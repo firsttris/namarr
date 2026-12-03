@@ -1,59 +1,77 @@
-<h1 align="center">namarr</h1>
-
 <div align="center">
+
+<h1>Every file, named right.</h1>
 
 <img src="docs/banner.png" alt="namarr: Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv becomes Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv" width="900">
 
-**The self-hosted renamer for movies, series and anime: a FileBot alternative for your home server.**<br>
-FileBot-style media matching and ReNamer-style rules in one web UI, in a Docker container.
-Every change starts as a preview, and every change can be undone.
+**The self-hosted renamer for movies, series and anime: a FileBot alternative for your home server.**
+
+FileBot-style matching against TMDB, TheTVDB, TVmaze and AniDB, and ReNamer-style rules for everything else, in one
+web UI in one Docker container. Every change starts as a preview, and every change can be undone.
 
 [![CI](https://github.com/firsttris/namarr/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/namarr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/namarr?logo=github&label=release)](https://github.com/firsttris/namarr/releases/latest)
-[![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/namarr?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/namarr)
-[![Image Size](https://img.shields.io/docker/image-size/tristanteu/namarr/latest?logo=docker&logoColor=white&label=image)](https://hub.docker.com/r/tristanteu/namarr)
-[![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-lightgrey)](https://hub.docker.com/r/tristanteu/namarr/tags)
-[![Bun](https://img.shields.io/badge/built%20with-Bun-fbf0df?logo=bun&logoColor=black)](https://bun.sh/)
-[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/namarr/)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/namarr/)
+[![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/namarr?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/namarr)
+[![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-lightgrey)](https://hub.docker.com/r/tristanteu/namarr/tags)
 
-[Features](#-features) •
-[Metadata](#-metadata-sources) •
-[Quick start](#-quick-start) •
-[AI agents](#-ai-agents) •
+[Why?](#why-namarr) •
+[Features](#features) •
+[Quick start](#quick-start) •
+[FAQ](#faq) •
 [Documentation](https://firsttris.github.io/namarr/) •
-[Contributing](#-contributing)
-
-<img src="docs/screenshot-workbench.png" alt="namarr workbench: eight Severance files with their new names, the template editor and the selected episode" width="900">
+[Development](#development)
 
 </div>
 
-## 💡 How it works
+> [!TIP]
+> **Nothing moves until you say so:** new jobs start in test mode and only show old → new. Every rename lands in
+> the history and can be undone per file, per job or back to a point in time
+> (see [Actions](https://firsttris.github.io/namarr/workbench.html#actions)).
 
-1. **Point it at a folder**: downloads, an old collection, photos or music.
-2. **Check the preview**: namarr matches every file against TMDB, TheTVDB, TVmaze or AniDB (or
-   applies your rules) and shows old → new. Nothing moves yet.
-3. **Rename**, and undo it any time, per file or per job.
+## Why namarr?
 
-One container for your home server: FileBot-style matching for movies, series and anime,
-ReNamer-style rules for everything else. Names come out in the format Plex, Jellyfin, Emby or Kodi
-expect, or in your own.
+**Your library deserves better names than `Show.S02E01.1080p.WEB.h264-GRP.mkv`.** 🎬
 
-## ✨ Features
+Downloads arrive with release names, old collections with whatever names someone gave them years ago. Plex,
+Jellyfin, Emby and Kodi want something else. namarr looks every file up in a real metadata database, shows you the
+new name before anything happens, and puts the file where your media server expects it. It runs on your own server,
+next to your download client.
 
-| | |
+**For whom?** Anyone with a home server and a media library: movies, series and anime from downloads or old
+collections, and for everything else (photos, music, scans) rules like in ReNamer.
+
+- **One way from download to library**: watch folder, match, preview, rename, library refresh
+- **Preview instead of "trust me"**: every name shows old → new with the match, its confidence and the reason;
+  uncertain matches wait in an inbox for you
+- **Undo, always**: per file, per job or back to a point in time, as long as the target is unchanged
+- **Your names, your format**: Plex, Jellyfin, Emby and Kodi built in, or your own template, or the format
+  **detected from your existing library**
+
+## Features
+
+Short per area; the details are on the linked page of the [documentation](https://firsttris.github.io/namarr/).
+
+| Area | What namarr does |
 |---|---|
-| 🎬 **Movies, series, anime** | Matching against TMDB, TheTVDB, TVmaze and AniDB · IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`) · ffprobe for names without resolution or codec |
-| ✏️ **Rules for everything else** | 16 ReNamer-style rules (replace, regex, numbering, clean up …) · photos by EXIF date · music by tags · rule sets as YAML |
-| 🧩 **Naming formats** | Template language with live example · built in: Plex, Jellyfin, Emby, Kodi · own formats per kind · **detect the format of your existing library** |
-| 🔍 **Preview & undo** | Test mode by default · diff view, keyboard control · conflicts incl. *keep better* (resolution, HDR, codecs, audio) · undo per file, job or point in time |
-| 🤖 **Automation** | Watch folders that wait for finished downloads · inbox for uncertain matches · hook for qBittorrent, SABnzbd, NZBGet · MCP server for AI agents |
-| 📚 **Libraries** | One default folder each for movies and series · move, copy or rename in place · folder browser for every path |
-| 🔔 **Notifications** | Library refresh for Jellyfin, Emby, Plex after a job · notifications via ntfy, Gotify, Telegram, Discord, webhook for job summaries and files waiting for approval |
-| 🌍 **UI** | English and German, including every server message |
+| 🎬 [Movies, series, anime](https://firsttris.github.io/namarr/metadata.html) | Matching against TMDB, TheTVDB, TVmaze and AniDB, IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`), aired, DVD and absolute order, ffprobe for names without resolution or codec |
+| 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Test mode by default, diff view, keyboard control, match picker, choices remembered per release name, undo per file, job or point in time |
+| ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite with backup, suffix, or *keep better* by resolution, source, HDR, codec and audio |
+| 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
+| ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style rules (replace, regex, numbering, clean up …), photos by EXIF date, music by tags, rule sets as YAML |
+| 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack, auto threshold, uncertain matches wait for your approval |
+| 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
+| 📚 [Libraries](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies and series, move, copy or rename in place, folder browser for every path |
+| 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
+| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do in the workbench |
 
-## 🗂️ Metadata sources
+Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
+[health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
+sign-in with a token or through a [trusted reverse proxy](https://firsttris.github.io/namarr/installation.html#environment-variables),
+UI in English and German, including every server message.
+
+### Metadata sources
 
 | Source | Movies | Series | Anime | Access |
 |---|:---:|:---:|:---:|---|
@@ -62,10 +80,33 @@ expect, or in your own.
 | **TVmaze** | | ✅ | | none, free |
 | **AniDB** | | | ✅ | registered client |
 
-Series and movies can come from different sources, and every watch folder can pick its own series
-source, for example AniDB for an anime folder. Details: [Metadata sources](https://firsttris.github.io/namarr/metadata.html).
+Series and movies can come from different sources, and every watch folder can pick its own series source, for
+example AniDB for an anime folder. Details: [Metadata sources](https://firsttris.github.io/namarr/metadata.html).
 
-## 🐳 Quick start
+## Screenshots
+
+<table>
+  <tr>
+    <td><a href="docs/screenshot-workbench.png?raw=true"><img src="docs/screenshot-workbench.png" alt="namarr workbench: eight Severance files with their new names, the template editor and the selected episode"></a><br><sub><b>Workbench</b>: a season of Severance, old → new, with the template editor and the selected episode</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshot-dashboard.png?raw=true"><img src="docs/screenshot-dashboard.png" alt="namarr dashboard with the inbox, watch folders and recent jobs"></a><br><sub><b>Dashboard</b>: inbox, watch folders and the latest jobs at a glance</sub></td>
+  </tr>
+</table>
+
+## namarr and the alternatives
+
+| | What it is | How namarr compares |
+|---|---|---|
+| FileBot | Desktop and command-line renamer with matching against online databases | The same idea as a web UI on your server, with preview, undo history, watch folders and an inbox |
+| ReNamer | Rule-based batch renamer for the Windows desktop | The rule stack is built in, without a database or combined with one (*Both* mode) |
+| Sonarr · Radarr | Download managers that rename what they import themselves | No downloading, just naming: for files they never saw, old collections and anime; their IDs in folder names are read directly |
+
+## Quick start
+
+namarr runs as one container (`tristanteu/namarr` or `ghcr.io/firsttris/namarr`, amd64 and arm64) with a SQLite
+database and a static `ffprobe` inside. You need a server with Docker or Podman and, for media, an API key for one of
+the [metadata sources](https://firsttris.github.io/namarr/metadata.html) (TVmaze needs none).
 
 ```bash
 mkdir namarr && cd namarr
@@ -74,9 +115,14 @@ curl -o compose.yml https://raw.githubusercontent.com/firsttris/namarr/main/dock
 docker compose up -d
 ```
 
-Open **http://localhost:8420**, sign in with your token, then under *Settings* add your
-[folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) (`/data`, or your download, movie and series
-mounts) and a TMDB API key, or set up one of the [other sources](https://firsttris.github.io/namarr/metadata.html).
+Pick the way that fits your server:
+
+- **Docker Compose:** the lines above, details under [Docker Compose](https://firsttris.github.io/namarr/installation.html#docker-compose).
+- **docker run:** a single command, see below.
+- **Podman Quadlet:** unit file, secret and auto-update under [Podman Quadlet](https://firsttris.github.io/namarr/installation.html#podman-quadlet).
+- **Unraid:** the template in [`docker/unraid/namarr.xml`](docker/unraid/namarr.xml).
+- **From an agent:** give Claude Code or another coding agent this repository and SSH access to your server and say:
+  "Set up namarr on my server, following the [installation guide](https://firsttris.github.io/namarr/installation.html)."
 
 <details>
 <summary><b>docker run</b></summary>
@@ -106,55 +152,115 @@ systemctl --user daemon-reload && systemctl --user start namarr
 
 </details>
 
-<details>
-<summary><b>Unraid</b></summary>
-
-Use the template in [`docker/unraid/namarr.xml`](docker/unraid/namarr.xml).
-
-</details>
-
 | Volume | Content |
 |---|---|
 | `/config` | SQLite database |
 | `/data` | your downloads and your library (or one mount each, see the installation guide) |
 
-Environment variables, image tags, updates and the API are in the
-[installation guide](https://firsttris.github.io/namarr/installation.html).
+Then open **http://localhost:8420**, sign in with your token, and under *Settings* add your
+[folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) (`/data`, or your download,
+movie and series mounts) and a TMDB API key, or set up one of the [other sources](https://firsttris.github.io/namarr/metadata.html).
+Environment variables, image tags and updates are in the [installation guide](https://firsttris.github.io/namarr/installation.html).
 
-## 🤖 AI agents
+> [!IMPORTANT]
+> Everything namarr keeps, including the history that undo works from, is the SQLite database in `/config`.
+> Back it up with the container stopped, see [Updates and backup](https://firsttris.github.io/namarr/installation.html#updates-and-backup).
 
-namarr is an MCP server: an agent such as Claude Code previews, corrects, renames and undoes like you do
-in the workbench. Nothing moves without an explicit `execute_job`, and `NAMARR_MCP=readonly` leaves
-out every tool that changes files.
+## FAQ
+
+<details>
+<summary><b>What does namarr cost?</b></summary>
+
+The software is free (AGPL). TMDB, TheTVDB and AniDB need your own key or client, TVmaze needs nothing; see
+[Metadata sources](https://firsttris.github.io/namarr/metadata.html).
+</details>
+
+<details>
+<summary><b>Will it mess up my library?</b></summary>
+
+Not without you seeing it first: new jobs start in test mode and only show old → new, conflicts included. When you
+run a job, every operation lands in the history and can be undone per file, per job or back to a point in time, as
+long as the target file is unchanged. A file replaced by *Overwrite* or *keep better* is kept as a backup and restored
+on undo ([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
+[Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts)).
+</details>
+
+<details>
+<summary><b>Does it work with Plex, Jellyfin, Emby and Kodi?</b></summary>
+
+Yes: each has a built-in naming format, and after a job namarr can refresh the library of Jellyfin, Emby and Plex so
+new episodes show up right away ([Formats](https://firsttris.github.io/namarr/workbench.html#formats),
+[After a job](https://firsttris.github.io/namarr/automation.html#after-a-job)).
+</details>
+
+<details>
+<summary><b>My library already has its own naming scheme. Do I have to change it?</b></summary>
+
+No. *Detect from library* takes one of your files, works out the template behind its name, checks it against more
+files of the same library and offers it as a format. New files then come out named like the old ones
+([Formats](https://firsttris.github.io/namarr/workbench.html#formats)).
+</details>
+
+<details>
+<summary><b>How does it work with my download client?</b></summary>
+
+Either a watch folder, which waits until a download is finished, or a hook that qBittorrent, SABnzbd or NZBGet call
+after every download. Sure matches are renamed right away, uncertain ones wait in the inbox, and a notification can
+tell you so ([Automation](https://firsttris.github.io/namarr/automation.html)).
+</details>
+
+<details>
+<summary><b>Can I use Claude or other agents with namarr?</b></summary>
+
+Yes, over MCP: an agent previews, corrects, renames and undoes like you do in the workbench. Nothing moves without an
+explicit `execute_job`, and `NAMARR_MCP=readonly` leaves out every tool that changes files.
 
 ```bash
 claude mcp add --transport http namarr http://localhost:8420/api/mcp --header "Authorization: Bearer $NAMARR_TOKEN"
 ```
 
 Tools and setup for other clients: [AI agents (MCP)](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp).
+</details>
 
-## 📸 Screenshots
+<details>
+<summary><b>Is it safe to expose?</b></summary>
 
-<div align="center">
-<img src="docs/screenshot-dashboard.png" alt="namarr dashboard with the inbox, watch folders and recent jobs" width="900">
-</div>
+- **Token required:** as soon as namarr listens on more than `127.0.0.1`, which is always the case in the Docker image,
+  the UI and the API need `NAMARR_TOKEN`. Behind a reverse proxy, a trusted header such as `Remote-User` can take its
+  place, accepted only from the addresses in `NAMARR_TRUSTED_PROXIES`.
+- **Only your folders:** namarr reads and writes only inside the folders listed under *Settings → Folders*.
+- **No root:** the server hands `/config` over and then runs as `PUID`/`PGID`.
+- **Open code:** anyone can read it and report problems.
 
-## 📚 Documentation
+See [Environment variables](https://firsttris.github.io/namarr/installation.html#environment-variables).
+</details>
 
-The full documentation is a website with search: **[firsttris.github.io/namarr](https://firsttris.github.io/namarr/)**.
-The same pages are in [`docs/`](docs/) here on GitHub.
+<details>
+<summary><b>namarr parsed a release name wrong. What now?</b></summary>
 
-| | |
-|---|---|
-| [Installation](https://firsttris.github.io/namarr/installation.html) | Compose, docker run, Quadlet, Unraid, folders, environment variables, image tags, updates and backup, health and events |
-| [Workbench](https://firsttris.github.io/namarr/workbench.html) | preview, actions, conflicts and *keep better*, undo, template language, naming formats and detecting them from a library, rules |
-| [Automation](https://firsttris.github.io/namarr/automation.html) | watch folders, inbox, download client hook, AI agents (MCP), library refresh, notifications |
-| [Metadata sources](https://firsttris.github.io/namarr/metadata.html) | TMDB, TheTVDB, TVmaze, AniDB, IDs in folder names, languages, episode order |
-| [Development](https://firsttris.github.io/namarr/development.html) | setup, checks, architecture, tests, parser corpus, roadmap |
+Please report it: a release name namarr gets wrong is the most useful issue there is. Every reported miss becomes an
+entry in the parser corpus ([Parser corpus](https://firsttris.github.io/namarr/development.html#parser-corpus)).
+</details>
 
-## 🛠️ Development
+## Documentation
 
-Requires [Bun](https://bun.sh/) 1.4.
+Everything in detail, with search: **https://firsttris.github.io/namarr/**. To get started
+[Installation](https://firsttris.github.io/namarr/installation.html) and the
+[Workbench](https://firsttris.github.io/namarr/workbench.html), for downloads that rename themselves
+[Automation](https://firsttris.github.io/namarr/automation.html), for the databases behind the names
+[Metadata sources](https://firsttris.github.io/namarr/metadata.html), and for the current state the
+[Roadmap](https://firsttris.github.io/namarr/development.html#roadmap). The same pages are in [`docs/`](docs/) here on GitHub.
+
+## Development
+
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Bun](https://img.shields.io/badge/Bun-000000?logo=bun&logoColor=white)](https://bun.sh)
+[![TanStack](https://img.shields.io/badge/TanStack-Start%20%7C%20Query-ff4154?logo=reactquery&logoColor=white)](https://tanstack.com/start)
+[![React](https://img.shields.io/badge/React-149eca?logo=react&logoColor=white)](https://react.dev)
+[![Tailwind](https://img.shields.io/badge/Tailwind-38bdf8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![SQLite](https://img.shields.io/badge/SQLite-Drizzle-003b57?logo=sqlite&logoColor=white)](https://orm.drizzle.team)
+
+Requirements: [Bun](https://bun.sh/) in the version from `packageManager` in `package.json`, and Git.
 
 ```bash
 git clone https://github.com/firsttris/namarr
@@ -163,25 +269,33 @@ bun install
 NAMARR_DEMO=1 bun run dev   # http://localhost:8420 with an offline demo catalog
 ```
 
-**Stack**: Bun, TanStack Start (React API on TanStack Redact, server functions), TanStack Query and Virtual, Tailwind,
-SQLite with Drizzle, Vitest and Playwright. More in [Development](https://firsttris.github.io/namarr/development.html).
+Checks, tests, the parser corpus and releases are described in [Development](https://firsttris.github.io/namarr/development.html).
 
-## 🤝 Contributing
+| Package | Content |
+|---|---|
+| `packages/core` | Domain logic without a framework: parser, matcher, formatter, rules, scanner, file operations, jobs |
+| `packages/providers` | TMDB, TheTVDB, TVmaze, AniDB (cache, rate limit, episode orders), demo catalog |
+| `packages/db` | Drizzle schema, migrations, repositories (`bun:sqlite`) |
+| `apps/server` | TanStack Start: routes, server functions, MCP server, job queue and watch folders |
+| `docker` | Dockerfile, Compose example, Quadlet, Unraid template |
 
-A release name that namarr parses wrong is the most useful issue there is: add it to
-`packages/core/test/corpus/releases.yaml` or paste it into an issue. Pull requests are welcome; please
-run `bun run lint`, `bun run typecheck` and `bun run test` before opening one.
+## Contributing
+
+Bugs and ideas are welcome as issues. A release name that namarr parses wrong is the most useful one: add it to
+`packages/core/test/corpus/releases.yaml` or paste it into an issue. Pull requests are welcome; please run
+`bun run lint`, `bun run typecheck` and `bun run test` before opening one.
 
 ---
 
 <div align="center">
 
-⭐ Like namarr? A [star on GitHub](https://github.com/firsttris/namarr) helps others find it.<br>
-🐛 [Report a bug](https://github.com/firsttris/namarr/issues/new) · 💡 [Request a feature](https://github.com/firsttris/namarr/issues/new)
+⭐ **Like namarr?** A [star on GitHub](https://github.com/firsttris/namarr) helps others find it.
+
+[Report a bug](https://github.com/firsttris/namarr/issues/new) &nbsp;·&nbsp; [Request a feature](https://github.com/firsttris/namarr/issues/new)
 
 <sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors<br>
 Changed versions you pass on or run for others must offer their source code under the AGPL; a commercial license without these obligations is available via <a href="https://teufel-it.de">teufel-it.de</a>.<br>
-namarr is not affiliated with TMDB, TheTVDB, TVmaze or AniDB.<br>
+namarr is not affiliated with TMDB, TheTVDB, TVmaze, AniDB, FileBot, ReNamer, Sonarr or Radarr.<br>
 This product uses the TMDB API but is not endorsed or certified by TMDB.</sub>
 
 </div>
