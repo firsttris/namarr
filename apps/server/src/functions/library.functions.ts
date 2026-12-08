@@ -18,6 +18,7 @@ import {
   listJobs,
   listOperations,
   listWatchFolders,
+  MEDIA_TYPES,
   MOVIE_PROVIDERS,
   NOTIFICATION_EVENTS,
   SERIES_PROVIDERS,
@@ -60,12 +61,17 @@ export const getDashboard = createServerFn({ method: "GET" })
 
 // ---------- folders ----------
 
-const targetsSchema = z.object({ movie: z.string().optional(), series: z.string().optional(), other: z.string().optional() });
+const targetsSchema = z.object({
+  movie: z.string().optional(),
+  series: z.string().optional(),
+  music: z.string().optional(),
+  other: z.string().optional(),
+});
 
 /** A profile's or watch folder's own targets must lie inside the allowed folders. */
 async function resolveTargetsIn(targets: Targets, roots: string[]): Promise<Targets> {
   const out: Targets = {};
-  for (const key of ["movie", "series", "other"] as const) if (targets[key]) out[key] = await resolveInRoots(targets[key]!, roots);
+  for (const key of ["movie", "series", "music", "other"] as const) if (targets[key]) out[key] = await resolveInRoots(targets[key]!, roots);
   return out;
 }
 
@@ -120,7 +126,7 @@ export const saveFormats = createServerFn({ method: "POST" })
           template: z.string().trim().min(1).max(500),
         }),
       ),
-      defaultFormats: z.object({ movie: z.string().optional(), series: z.string().optional() }),
+      defaultFormats: z.object({ movie: z.string().optional(), series: z.string().optional(), album: z.string().optional() }),
     }),
   )
   .handler(async ({ data, context: { rt } }) => {
@@ -128,7 +134,9 @@ export const saveFormats = createServerFn({ method: "POST" })
     if (new Set(formats.map((f) => f.id)).size !== formats.length) throw new Error(msg("formats_error_duplicate"));
     // A format a watch folder renames with cannot go: the folder would silently use another one.
     const gone = (fid?: string) => Boolean(fid?.startsWith("f-")) && !formats.some((f) => f.id === fid);
-    const users = listWatchFolders(rt.db).filter((w) => gone(w.options.formats?.movie) || gone(w.options.formats?.series));
+    const users = listWatchFolders(rt.db).filter(
+      (w) => gone(w.options.formats?.movie) || gone(w.options.formats?.series) || gone(w.options.formats?.album),
+    );
     if (users.length) throw new Error(msg("formats_error_inUse", { users: users.map((w) => w.name).join(", ") }));
     // A default that no longer exists falls back to Jellyfin.
     const defaultFormats = Object.fromEntries(
@@ -159,7 +167,8 @@ export const saveWatchFolder = createServerFn({ method: "POST" })
       path: z.string().min(1),
       targets: targetsSchema,
       options: z.object({
-        formats: z.object({ movie: z.string().optional(), series: z.string().optional() }).optional(),
+        media: z.enum(MEDIA_TYPES).optional(),
+        formats: z.object({ movie: z.string().optional(), series: z.string().optional(), album: z.string().optional() }).optional(),
         provider: z.enum(SERIES_PROVIDERS).optional(),
         action: z.enum(WATCH_ACTIONS).optional(),
         conflictPolicy: z.enum(CONFLICT_POLICIES).optional(),

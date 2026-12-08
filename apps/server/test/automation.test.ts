@@ -138,7 +138,7 @@ describe("Watch-Folder: Abgleich beim Start", () => {
     await jobs.idle();
     const [job] = listJobs(db);
     expect(job).toMatchObject({ kind: "watch", watchFolderId: folder.id, status: "done" });
-    expect(job!.config.formats).toEqual({ movie: "jellyfin", series: "plex" });
+    expect(job!.config.formats).toEqual({ movie: "jellyfin", series: "plex", album: "jellyfin" });
     expect(await exists(path.join(tmp, "media/Severance (2022)/Season 02"))).toBe(true);
   });
 

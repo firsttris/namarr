@@ -1,4 +1,4 @@
-import type { EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
+import type { AlbumQuery, EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider, MusicProvider } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 
 type Entry = MediaCandidate & { episodes?: EpisodeInfo[] };
@@ -104,5 +104,49 @@ export class DemoProvider implements MetadataProvider {
     if (!found) throw new Error(msg("providers_demo_unknownId", { id }));
     const { episodes: _, ...c } = found;
     return { ...c, ids: { tmdb: c.id, ...(IMDB[c.id] ? { imdb: IMDB[c.id] } : {}) } };
+  }
+}
+
+const mb = (n: number, title: string, lengthMs: number, disc = 1) => ({ disc, position: n, title, lengthMs });
+
+/** Albums of an invented band, for the demo and the Playwright tests: no network, no real recordings. */
+const ALBUMS: MediaCandidate[] = [
+  {
+    provider: "musicbrainz",
+    id: "5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01",
+    kind: "album",
+    title: "First Light",
+    artist: "The Sample Band",
+    year: 2019,
+    trackCount: 4,
+    discCount: 1,
+    ids: { musicbrainz: "5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01" },
+    tracks: [mb(1, "Opening", 201000), mb(2, "Morning Run", 187500), mb(3, "Long Way Home", 243200), mb(4, "Last Light", 312800)],
+  },
+];
+
+export class DemoMusicProvider implements MusicProvider {
+  readonly name = "musicbrainz";
+
+  private plain = ({ tracks: _, ...c }: MediaCandidate) => c;
+
+  async searchAlbum(query: AlbumQuery) {
+    const q = words(query.album ?? "");
+    return ALBUMS.filter((a) => words(a.title).some((w) => q.includes(w))).map(this.plain);
+  }
+
+  async searchTrack(title: string) {
+    const q = words(title);
+    return ALBUMS.filter((a) => a.tracks?.some((t) => words(t.title).some((w) => q.includes(w)))).map(this.plain);
+  }
+
+  async album(id: string) {
+    const found = ALBUMS.find((a) => a.id === id);
+    if (!found) throw new Error(msg("providers_demo_unknownId", { id }));
+    return found;
+  }
+
+  async findById(ids: ExternalIds) {
+    return ALBUMS.find((a) => a.id === ids.musicbrainz);
   }
 }

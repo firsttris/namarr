@@ -80,6 +80,14 @@ export const TOKEN_NAMES = [
   "provider",
   "orig",
   "kind",
+  "artist",
+  "albumartist",
+  "album",
+  "track",
+  "disc",
+  "discs",
+  "title",
+  "mbid",
 ] as const;
 
 export function parseTemplate(template: string): Node[] {

@@ -18,13 +18,13 @@ export type Mode = "media" | "rules" | "both";
 export type PreviewConfig = {
   mode: Mode;
   /** Template or preset id. Empty: preset `jellyfin`. */
-  template?: { movie?: string; episode?: string } | string;
+  template?: { movie?: string; episode?: string; album?: string } | string;
   preset?: string;
   rules?: Rule[];
   /** One absolute folder every target goes under; wins over `targets`. Rule mode without it renames in place. */
   targetRoot?: string;
   /** Library folders by kind for matched files (media and both modes). */
-  targets?: { movie?: string; series?: string };
+  targets?: { movie?: string; series?: string; music?: string };
   autoThreshold?: number;
   sanitize?: SanitizeOptions;
 };
@@ -58,7 +58,7 @@ function templateFor(config: PreviewConfig, kind: Parsed["kind"]["value"]): stri
   const t = config.template;
   if (typeof t === "string" && t.trim()) return t;
   if (t && typeof t === "object") {
-    const chosen = kind === "episode" ? t.episode : t.movie;
+    const chosen = kind === "episode" ? t.episode : kind === "track" ? t.album : t.movie;
     if (chosen?.trim()) return chosen;
   }
   return presetTemplate(config.preset ?? "jellyfin", kind);
@@ -96,18 +96,24 @@ export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): Pre
     if (!match?.best) {
       return { ...base, state: "needs_review", confidence: match?.confidence ?? 0, reasons: match?.reasons ?? [NO_MATCH] };
     }
-    const kind = match.best.kind === "series" ? "episode" : "movie";
+    const kind = match.best.kind === "series" ? "episode" : match.best.kind === "album" ? "track" : "movie";
     relative = formatPath(
       templateFor(config, kind),
-      { parsed, match: match.best, episodes: match.episodes, original: path.basename(file.path) },
+      { parsed, match: match.best, episodes: match.episodes, track: match.track, original: path.basename(file.path) },
       config.sanitize,
     );
     const decision = classify(match.confidence, config.autoThreshold);
-    const library = kind === "movie" ? config.targets?.movie : config.targets?.series;
+    const library = kind === "movie" ? config.targets?.movie : kind === "track" ? config.targets?.music : config.targets?.series;
     // No library folder for this kind (and none chosen for the job): renamed where it is, and said so.
     const noLibrary =
       !config.targetRoot && !library && config.targets
-        ? [kind === "movie" ? msg("jobs_reason_noMovieLibrary") : msg("jobs_reason_noSeriesLibrary")]
+        ? [
+            kind === "movie"
+              ? msg("jobs_reason_noMovieLibrary")
+              : kind === "track"
+                ? msg("jobs_reason_noMusicLibrary")
+                : msg("jobs_reason_noSeriesLibrary"),
+          ]
         : [];
     const reasons = approved && decision !== "auto" ? [...match.reasons, APPROVED] : match.reasons;
     return {

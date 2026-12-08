@@ -1,12 +1,18 @@
 import { splitExtension } from "../parser/index.ts";
-import type { EpisodeInfo, MediaCandidate, Parsed } from "../types.ts";
+import type { AlbumTrack, EpisodeInfo, MediaCandidate, Parsed } from "../types.ts";
 import { type SanitizeOptions, sanitizePath } from "./sanitize.ts";
 import { render, type Values } from "./template.ts";
 
 export * from "./sanitize.ts";
 export * from "./template.ts";
 
-export type Preset = { id: string; label: string; movie: string; episode: string };
+/**
+ * `album` is the template of one music file. `{disc}` is only set for albums on several discs, so
+ * `{?disc}…{/}` is where a server's disc layout goes: Jellyfin and Emby read `Disc 1` folders, Plex wants
+ * the disc number in front of the track (`101 - Title`), Navidrome reads tags only and keeps all discs
+ * in one folder (`1-01 - Title`).
+ */
+export type Preset = { id: string; label: string; movie: string; episode: string; album: string };
 
 export const PRESETS: Record<string, Preset> = {
   plex: {
@@ -14,24 +20,38 @@ export const PRESETS: Record<string, Preset> = {
     label: "Plex",
     movie: "{n} ({y})/{n} ({y}){?edition} \\{edition-{edition}\\}{/}{?part} - pt{part}{/}",
     episode: "{n} ({y})/Season {s00}/{n} ({y}) - {s00e00}{?t} - {t}{/}",
+    album: "{albumartist}/{album}{?y} ({y}){/}/{?disc}{disc}{/}{track} - {title}",
   },
   jellyfin: {
     id: "jellyfin",
     label: "Jellyfin",
     movie: "{n} ({y})/{n} ({y}){?edition} [{edition}]{/}{?part} - part{part}{/}",
     episode: "{n} ({y})/Season {s00}/{n} ({y}) - {s00e00}{?t} - {t}{/}",
+    album: "{albumartist}/{album}{?y} ({y}){/}/{?disc}Disc {disc}/{/}{track} - {title}",
   },
   emby: {
     id: "emby",
     label: "Emby",
     movie: "{n} ({y})/{n} ({y}){?edition} - {edition}{/}{?part} - part{part}{/}",
     episode: "{n} ({y})/Season {s00}/{n} ({y}) - {s00e00}{?t} - {t}{/}",
+    album: "{albumartist}/{album}{?y} ({y}){/}/{?disc}Disc {disc}/{/}{track} - {title}",
   },
   kodi: {
     id: "kodi",
     label: "Kodi",
     movie: "{n} ({y})/{n} ({y}){?part} - cd{part}{/}",
     episode: "{n}/Season {s}/{n} - {sxe}{?t} - {t}{/}",
+    album: "{albumartist}/{album}{?y} ({y}){/}/{?disc}{disc}-{/}{track} - {title}",
+  },
+};
+
+/** Servers that only play music: they have an album format and nothing for movies or series. */
+export const MUSIC_PRESETS: Record<string, { id: string; label: string; album: string }> = {
+  navidrome: {
+    id: "navidrome",
+    label: "Navidrome",
+    // Navidrome reads tags, not names; one folder per album keeps the discs together (`1-01 - Title`).
+    album: "{albumartist}/{album}{?y} ({y}){/}/{?disc}{disc}-{/}{track} - {title}",
   },
 };
 
@@ -39,6 +59,8 @@ export type FormatInput = {
   parsed: Parsed;
   match?: MediaCandidate;
   episodes?: EpisodeInfo[];
+  /** Music: the track of the release this file is. */
+  track?: AlbumTrack;
   /** Original file name, for `{orig}` and the extension. */
   original: string;
 };
@@ -46,7 +68,8 @@ export type FormatInput = {
 const pad = (n: number | undefined, width = 2) => (n === undefined ? undefined : String(n).padStart(width, "0"));
 
 /** The token values for one file. Provider data wins over the parsed name. */
-export function buildValues({ parsed, match, episodes = [], original }: FormatInput): Values {
+export function buildValues({ parsed, match, episodes = [], track, original }: FormatInput): Values {
+  if (match?.kind === "album") return albumValues(parsed, match, track, original);
   const first = episodes[0];
   const season = first?.season ?? parsed.season;
   const numbers = episodes.length ? episodes.map((e) => e.episode) : parsed.episodes;
@@ -101,6 +124,34 @@ export function buildValues({ parsed, match, episodes = [], original }: FormatIn
   };
 }
 
+/** The token values of a music file: the release gives album, artist, year, disc count; the track its title and position. */
+function albumValues(parsed: Parsed, match: MediaCandidate, track: AlbumTrack | undefined, original: string): Values {
+  const { stem, suffix } = splitExtension(original);
+  const tags = parsed.music?.tags;
+  const names = parsed.music?.names;
+  const multi = (match.discCount ?? 1) > 1;
+  const disc = track?.disc ?? tags?.disc ?? names?.disc;
+  const position = track?.position ?? tags?.track ?? names?.track;
+  return {
+    n: match.title,
+    y: match.year,
+    artist: track?.artist ?? tags?.artist ?? match.artist,
+    albumartist: match.artist ?? tags?.albumArtist ?? tags?.artist,
+    album: match.title,
+    track: pad(position),
+    disc: multi ? disc : undefined,
+    discs: multi ? match.discCount : undefined,
+    title: track?.title || tags?.title || names?.title || stem,
+    edition: match.edition,
+    ext: suffix.replace(/^\./, "") || undefined,
+    id: match.id,
+    provider: match.provider,
+    mbid: match.ids?.musicbrainz ?? parsed.ids?.musicbrainz,
+    orig: stem,
+    kind: "track",
+  };
+}
+
 export type FormatOptions = SanitizeOptions;
 
 /** Whether a template names IDs of other databases, which only the details of a title carry. */
@@ -117,6 +168,7 @@ export function formatPath(template: string, input: FormatInput, options: Format
 }
 
 export function presetTemplate(presetId: string, kind: Parsed["kind"]["value"]): string {
+  if (kind === "track") return (PRESETS[presetId] ?? MUSIC_PRESETS[presetId] ?? PRESETS.jellyfin!).album;
   const preset = PRESETS[presetId] ?? PRESETS.jellyfin!;
   return kind === "episode" ? preset.episode : preset.movie;
 }

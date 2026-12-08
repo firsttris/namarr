@@ -1,4 +1,4 @@
-import { type JobConfig, resolveFormats, type Settings, type Targets, type WatchFolder } from "@namarr/db";
+import { type JobConfig, type MediaType, resolveFormats, type Settings, type Targets, type WatchFolder } from "@namarr/db";
 
 /**
  * Config for jobs that run without a click (watch folders, download-client hooks): the watch
@@ -10,19 +10,22 @@ import { type JobConfig, resolveFormats, type Settings, type Targets, type Watch
 export function automaticConfig(
   settings: Settings,
   folder: Pick<WatchFolder, "options"> | undefined,
-  opts: { targets: Targets; targetRoot?: string; autoThreshold: number | null },
+  opts: { targets: Targets; targetRoot?: string; autoThreshold: number | null; media?: MediaType },
 ): JobConfig {
   const options = folder?.options ?? {};
   const formats = resolveFormats(settings, options.formats);
+  // The hook's `media` wins over the watch folder's.
+  const media = opts.media ?? options.media;
   return {
     mode: "media",
-    template: { movie: formats.movie.template, episode: formats.series.template },
-    formats: { movie: formats.movie.id, series: formats.series.id },
+    media: media === "music" ? "music" : undefined,
+    template: { movie: formats.movie.template, episode: formats.series.template, album: formats.album.template },
+    formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },
     action: options.action ?? "move",
     conflictPolicy: options.conflictPolicy ?? "skip",
     provider: options.provider,
     targetRoot: opts.targetRoot,
-    targets: { movie: opts.targets.movie, series: opts.targets.series },
+    targets: { movie: opts.targets.movie, series: opts.targets.series, music: opts.targets.music },
     autoThreshold: opts.autoThreshold ?? undefined,
     alwaysReview: opts.autoThreshold === null,
   };

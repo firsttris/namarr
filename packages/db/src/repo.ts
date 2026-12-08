@@ -52,7 +52,7 @@ export type Settings = {
   /** Own naming formats; the built-in ones come from the presets. */
   formats: NameFormat[];
   /** The format per kind used unless a job or watch folder picks another (ids; unset: Jellyfin). */
-  defaultFormats: { movie?: string; series?: string };
+  defaultFormats: { movie?: string; series?: string; album?: string };
   notifications: NotificationTarget[];
   /** Address namarr is reached at from outside (e.g. https://namarr.example); notifications link to it. */
   publicUrl?: string;

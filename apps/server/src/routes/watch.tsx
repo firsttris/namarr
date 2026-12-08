@@ -31,10 +31,11 @@ function Watch() {
   const folders = settings.data?.folders ?? [];
   const stored = { formats: settings.data?.formats ?? [], defaultFormats: settings.data?.defaultFormats ?? {} };
   /** Where a watch folder's files go, for its card: its own folders, else the defaults. */
-  const targetsOf = (f: Pick<WatchFolder, "targets">) => {
-    const fallback = (kind: "movies" | "series") => folders.find((x) => x.kind === kind && x.default)?.path;
+  const targetsOf = (f: Pick<WatchFolder, "targets" | "options">) => {
+    const fallback = (kind: "movies" | "series" | "music") => folders.find((x) => x.kind === kind && x.default)?.path;
     const movie = f.targets.movie ?? fallback("movies");
     const series = f.targets.series ?? fallback("series");
+    if (f.options.media === "music") return f.targets.music ?? fallback("music") ?? "–";
     return movie === series ? (movie ?? "–") : `${m.targets_movies()} ${movie ?? "–"} · ${m.targets_series()} ${series ?? "–"}`;
   };
   const setOptions = (d: Draft, options: Partial<Draft["options"]>) => setDraft({ ...d, options: { ...d.options, ...options } });
@@ -83,15 +84,30 @@ function Watch() {
                 required
               />
             </Field>
+            <Field label={m.watch_media()} htmlFor="w-media">
+              <Select
+                id="w-media"
+                value={draft.options.media ?? "video"}
+                onChange={(e) => setOptions(draft, { media: e.target.value === "music" ? "music" : undefined })}
+              >
+                <option value="video">{m.media_video()}</option>
+                <option value="music">{m.media_music()}</option>
+              </Select>
+            </Field>
             <TargetFields
               idPrefix="w-target"
               mode="media"
+              media={draft.options.media ?? "video"}
               targets={draft.targets}
               folders={folders}
               onChange={(targets) => setDraft({ ...draft, targets })}
             />
-            {FORMAT_KINDS.map((kind) => (
-              <Field key={kind} label={kind === "movie" ? m.watch_formatMovies() : m.watch_formatSeries()} htmlFor={`w-format-${kind}`}>
+            {FORMAT_KINDS.filter((kind) => (kind === "album") === (draft.options.media === "music")).map((kind) => (
+              <Field
+                key={kind}
+                label={kind === "movie" ? m.watch_formatMovies() : kind === "series" ? m.watch_formatSeries() : m.watch_formatAlbums()}
+                htmlFor={`w-format-${kind}`}
+              >
                 <Select
                   id={`w-format-${kind}`}
                   value={draft.options.formats?.[kind] ?? ""}
@@ -209,6 +225,7 @@ function Watch() {
               <Chip>
                 {(() => {
                   const fm = resolveFormats(stored, f.options.formats);
+                  if (f.options.media === "music") return fm.album.name;
                   return fm.movie.name === fm.series.name ? fm.movie.name : `${fm.movie.name} · ${fm.series.name}`;
                 })()}
               </Chip>

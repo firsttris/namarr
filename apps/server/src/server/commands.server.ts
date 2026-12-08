@@ -20,22 +20,25 @@ export async function createManualJob(rt: Runtime, data: z.infer<typeof createJo
   const mode = data.mode ?? "media";
   const targets = resolveTargets(settings);
   const formats = resolveFormats(settings, data.formats);
+  const media = data.media ?? "video";
   return rt.jobs.create({
     paths: data.paths,
     config: {
       mode,
+      media,
       template: {
         movie: data.template?.movie ?? formats.movie.template,
         episode: data.template?.episode ?? formats.series.template,
+        album: data.template?.album ?? formats.album.template,
       },
-      formats: { movie: formats.movie.id, series: formats.series.id },
+      formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },
       rules: data.rules ?? [],
       // Test mode is the default: nothing happens without a second, explicit step.
       action: data.action ?? "test",
       conflictPolicy: data.conflictPolicy ?? "skip",
       // Rule mode renames in place unless a folder is chosen; media sorts by kind into the library.
       targetRoot: data.targetRoot,
-      targets: data.targets === null ? undefined : (data.targets ?? { movie: targets.movie, series: targets.series }),
+      targets: data.targets === null ? undefined : (data.targets ?? { movie: targets.movie, series: targets.series, music: targets.music }),
       order: data.order,
       provider: data.provider,
       language: data.language,
@@ -56,8 +59,13 @@ export function undo(rt: Runtime, data: z.infer<typeof undoInput>) {
 
 export function searchMetadata(rt: Runtime, data: z.infer<typeof searchInput>) {
   // The job's series source, so the picker offers what the job matches against.
-  const provider = rt.provider({ series: data.jobId ? getJob(rt.db, data.jobId)?.config.provider : undefined });
+  const job = data.jobId ? getJob(rt.db, data.jobId) : undefined;
+  const provider = rt.provider({ series: job?.config.provider, media: data.kind === "album" ? "music" : job?.config.media });
   if (!provider) throw new Error(NO_PROVIDER);
+  if (data.kind === "album") {
+    if (!provider.music) throw new Error(msg("providers_musicOnly"));
+    return provider.music.searchAlbum({ album: data.q, year: data.year });
+  }
   return data.kind === "movie" ? provider.searchMovie(data.q, { year: data.year }) : provider.searchSeries(data.q, { year: data.year });
 }
 

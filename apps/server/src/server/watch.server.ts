@@ -1,7 +1,16 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { VIDEO_EXTENSIONS } from "@namarr/core";
-import { type Db, getSettings, knownSourcePaths, listWatchFolders, resolveTargets, updateWatchFolder, type WatchFolder } from "@namarr/db";
+import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from "@namarr/core";
+import {
+  type Db,
+  getSettings,
+  knownSourcePaths,
+  listWatchFolders,
+  type MediaType,
+  resolveTargets,
+  updateWatchFolder,
+  type WatchFolder,
+} from "@namarr/db";
 import { type FSWatcher, watch } from "chokidar";
 import { automaticConfig } from "./automation.server.ts";
 import type { EventBus } from "./events.server.ts";
@@ -10,11 +19,12 @@ import type { JobService } from "./jobs.server.ts";
 /** Endings of files still being written by a download client. */
 export const TEMP_ENDINGS = [".part", ".!qb", ".tmp", ".crdownload", ".partial", ".aria2"];
 
-export function isCandidate(file: string): boolean {
+/** `music`: audio files are what a watch folder waits for; `video` (default): video files. */
+export function isCandidate(file: string, media: MediaType = "video"): boolean {
   const lower = file.toLowerCase();
   if (TEMP_ENDINGS.some((e) => lower.endsWith(e))) return false;
   if (/(^|[\\/])(sample|@eadir)([\\/]|$)/i.test(file) || path.basename(file).startsWith(".")) return false;
-  return VIDEO_EXTENSIONS.includes(path.extname(lower).slice(1));
+  return (media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS).includes(path.extname(lower).slice(1));
 }
 
 type Deps = {
@@ -50,7 +60,7 @@ export class WatchService {
   private start(folder: WatchFolder) {
     const watcher = watch(folder.path, {
       ignoreInitial: true,
-      ignored: (p, stats) => Boolean(stats?.isFile() && !isCandidate(p)),
+      ignored: (p, stats) => Boolean(stats?.isFile() && !isCandidate(p, folder.options.media)),
       awaitWriteFinish: { stabilityThreshold: folder.stableSeconds * 1000, pollInterval: 1000 },
       depth: 10,
     });
@@ -73,7 +83,7 @@ export class WatchService {
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(folder.path)) {
-      if (!isCandidate(file) || known.has(file)) continue;
+      if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
       const st = await fs.stat(file).catch(() => undefined);
       if (st?.isFile() && st.ctimeMs >= since) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }
@@ -100,7 +110,7 @@ export class WatchService {
   }
 
   private detected(folder: WatchFolder, file: string) {
-    if (!isCandidate(file)) return;
+    if (!isCandidate(file, folder.options.media)) return;
     this.deps.bus.emit({ type: "watch.detected", watchFolderId: folder.id, path: file });
     updateWatchFolder(this.deps.db, folder.id, { lastEventAt: new Date() });
     let batch = this.pending.get(folder.id);

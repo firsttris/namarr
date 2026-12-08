@@ -20,7 +20,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
   const match = item?.matchJson as MatchResult | null | undefined;
   const [q, setQ] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [kind, setKind] = useState<"movie" | "series">("series");
+  const [kind, setKind] = useState<"movie" | "series" | "album">("series");
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -33,7 +33,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
     const title = parsed?.title ?? "";
     setQ(title);
     setSubmitted(title);
-    setKind(parsed?.kind.value === "movie" ? "movie" : "series");
+    setKind(parsed?.kind.value === "track" ? "album" : parsed?.kind.value === "movie" ? "movie" : "series");
     setError(null);
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [item, parsed]);
@@ -78,9 +78,16 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
             {m.picker_query()}
           </label>
           <input id="picker-q" className={cx(inputClass, "flex-grow")} value={q} onChange={(e) => setQ(e.target.value)} />
-          <Select aria-label={m.picker_kind()} value={kind} onChange={(e) => setKind(e.target.value as "movie" | "series")}>
-            <option value="series">{m.common_seriesOne()}</option>
-            <option value="movie">{m.common_movieOne()}</option>
+          <Select aria-label={m.picker_kind()} value={kind} onChange={(e) => setKind(e.target.value as "movie" | "series" | "album")}>
+            {/* A music file gets an album, a video a movie or series: the job's source has only the one. */}
+            {parsed?.kind.value === "track" ? (
+              <option value="album">{m.common_albumOne()}</option>
+            ) : (
+              <>
+                <option value="series">{m.common_seriesOne()}</option>
+                <option value="movie">{m.common_movieOne()}</option>
+              </>
+            )}
           </Select>
           <Button type="submit" variant="light">
             {m.common_search()}
@@ -121,6 +128,8 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
                     {c.provider.toUpperCase()} {c.id}
                     {c.originalTitle ? ` · ${c.originalTitle}` : ""}
                     {c.episodeCount ? m.picker_episodes({ n: c.episodeCount }) : ""}
+                    {c.trackCount ? m.picker_tracks({ n: c.trackCount }) : ""}
+                    {c.artist ? ` · ${c.artist}` : ""}
                     {match?.best?.id === c.id ? m.picker_current() : ""}
                   </div>
                 </div>

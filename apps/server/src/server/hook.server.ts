@@ -14,6 +14,7 @@ import type { Runtime } from "./runtime.server.ts";
  *   path         file or folder, as the client sees it (NAMARR_PATH_MAP translates it)
  *   watchFolder  watch folder id or name: take its formats, source, action, targets and threshold
  *   target       one folder for every file (else the watch folder's or the default libraries)
+ *   media        video (default) or music: what the folder holds (else the watch folder's setting)
  *   review       true: nothing runs without approval
  *   threshold    auto threshold 0..1 (default 0.9)
  */
@@ -23,6 +24,7 @@ const hookSchema = z.object({
   profile: z.union([z.coerce.number().int().positive(), z.string().min(1)]).optional(),
   watchFolder: z.union([z.coerce.number().int().positive(), z.string().min(1)]).optional(),
   target: z.string().min(1).optional(),
+  media: z.enum(["video", "music"]).optional(),
   review: z
     .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
     .transform((v) => v === true || v === "true" || v === "1")
@@ -82,8 +84,8 @@ export async function createHookJob(rt: Runtime, input: HookInput): Promise<Job>
 
   const targetRoot = input.target ? mapPath(input.target, rt.env.pathMap) : undefined;
   const targets = resolveTargets(settings, watchFolder?.targets);
-  if (!targetRoot && !targets.movie && !targets.series)
-    throw new HookError("No target folder: pass target, or add a library folder for movies or series in the settings", 400);
+  if (!targetRoot && !targets.movie && !targets.series && !targets.music)
+    throw new HookError("No target folder: pass target, or add a library folder for movies, series or music in the settings", 400);
   const autoThreshold = input.review ? null : (input.threshold ?? watchFolder?.autoThreshold ?? 0.9);
 
   const source = mapPath(input.path, rt.env.pathMap);
@@ -99,7 +101,7 @@ export async function createHookJob(rt: Runtime, input: HookInput): Promise<Job>
       paths: [source],
       kind: "hook",
       watchFolderId: watchFolder?.id ?? null,
-      config: automaticConfig(settings, watchFolder, { targets, targetRoot, autoThreshold }),
+      config: automaticConfig(settings, watchFolder, { targets, targetRoot, autoThreshold, media: input.media }),
     });
   } catch (e) {
     // By name, not instanceof: the server entry and the Start bundle each carry a copy of core.

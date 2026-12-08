@@ -87,8 +87,9 @@ function NewJob() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(search.mode ?? "media");
+  const [media, setMedia] = useState<"video" | "music">("video");
   const create = useMutation({
-    mutationFn: (path: string) => createJob({ data: { paths: [path], mode } }),
+    mutationFn: (path: string) => createJob({ data: { paths: [path], mode, media } }),
     onSuccess: ({ jobId }) => navigate({ to: "/rename", search: { job: jobId } }),
   });
 
@@ -99,6 +100,10 @@ function NewJob() {
           <h1 className="m-0 font-display text-[28px] font-bold tracking-[-0.02em]">{m.workbench_title()}</h1>
           <div className="text-[13px] text-muted">{m.workbench_intro()}</div>
         </div>
+        <Select aria-label={m.common_media()} value={media} onChange={(e) => setMedia(e.target.value === "music" ? "music" : "video")}>
+          <option value="video">{m.media_video()}</option>
+          <option value="music">{m.media_music()}</option>
+        </Select>
         <ModeToggle value={mode} onChange={setMode} />
       </header>
       <ErrorNote error={create.error} />
@@ -136,7 +141,12 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /** The template per kind is always spelled out; `formats` names the format it came from, if unchanged. */
-type Config = { mode: Mode; formats: { movie?: string; series?: string }; template: { movie: string; episode: string }; rules: Rule[] };
+type Config = {
+  mode: Mode;
+  formats: { movie?: string; series?: string; album?: string };
+  template: { movie: string; episode: string; album: string };
+  rules: Rule[];
+};
 
 function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: number }) {
   const localize = useLocalize();
@@ -172,7 +182,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     const initial: Config = {
       mode: c.mode,
       formats: c.formats ?? {},
-      template: { movie: c.template?.movie ?? preset.movie, episode: c.template?.episode ?? preset.episode },
+      template: {
+        movie: c.template?.movie ?? preset.movie,
+        episode: c.template?.episode ?? preset.episode,
+        album: c.template?.album ?? preset.album,
+      },
       rules: c.rules ?? [],
     };
     loaded.current = JSON.stringify(initial);
@@ -245,6 +259,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         data: {
           paths: extra.paths ?? j.sourcePaths,
           mode: config?.mode,
+          media: j.config.media,
           formats: config?.formats,
           template: config?.template,
           rules: config?.rules,
@@ -292,8 +307,14 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const parsed = selected?.parsedJson as Parsed | undefined;
   const match = selected?.matchJson as MatchResult | null | undefined;
   const sample = selected && parsed ? { parsed, match, original: selected.sourcePath.split("/").at(-1)! } : undefined;
-  const kind = match?.best?.kind === "movie" || parsed?.kind.value === "movie" ? "movie" : "episode";
-  const formatKind = kind === "movie" ? "movie" : "series";
+  const music = j?.config.media === "music";
+  const kind: "movie" | "episode" | "track" = music
+    ? "track"
+    : match?.best?.kind === "movie" || parsed?.kind.value === "movie"
+      ? "movie"
+      : "episode";
+  const templateKey = kind === "track" ? "album" : kind;
+  const formatKind = kind === "movie" ? "movie" : kind === "track" ? "album" : "series";
   const formatList = settings.data ? formatsOf(settings.data, formatKind) : [];
   const folders = settings.data?.folders ?? [];
   // Every allowed folder can take all files of the job; the one chosen stays listed even if no longer allowed.
@@ -478,7 +499,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                 value={targetChoice}
                 title={
                   targetChoice === "library"
-                    ? m.workbench_libraryTitle({ movie: j?.config.targets?.movie ?? "–", series: j?.config.targets?.series ?? "–" })
+                    ? m.workbench_libraryTitle({
+                        movie: j?.config.targets?.movie ?? "–",
+                        series: j?.config.targets?.series ?? "–",
+                        music: j?.config.targets?.music ?? "–",
+                      })
                     : undefined
                 }
                 onChange={(e) => retarget.mutate(e.target.value)}
@@ -502,8 +527,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
           {config && config.mode !== "rules" && (
             <TemplateEditor
               kind={kind}
-              value={config.template[kind]}
-              onChange={(v) => setConfig({ ...config, template: { ...config.template, [kind]: v } })}
+              value={config.template[templateKey]}
+              onChange={(v) => setConfig({ ...config, template: { ...config.template, [templateKey]: v } })}
               sample={sample}
               formats={{
                 list: formatList,
@@ -512,11 +537,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                   setConfig({
                     ...config,
                     formats: { ...config.formats, [formatKind]: f.id },
-                    template: { ...config.template, [kind]: f.template },
+                    template: { ...config.template, [templateKey]: f.template },
                   }),
                 onSaveAs: () => {
                   const name = prompt(m.template_saveAsName());
-                  if (name?.trim()) saveAsFormat.mutate({ name: name.trim(), kind: formatKind, template: config.template[kind] });
+                  if (name?.trim()) saveAsFormat.mutate({ name: name.trim(), kind: formatKind, template: config.template[templateKey] });
                 },
               }}
             />
@@ -610,7 +635,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         onPick={(c, remember) =>
           update.mutateAsync({
             itemId: picking!.id,
-            match: { id: c.id, kind: c.kind === "album" ? "movie" : c.kind },
+            match: { id: c.id, kind: c.kind },
             remember,
             approve: true,
           })

@@ -82,4 +82,8 @@ export const ruleSchema = z.discriminatedUnion("type", [
 ]);
 
 export const rulesSchema = z.array(ruleSchema).max(100);
-export const templateSchema = z.object({ movie: z.string().max(2000).optional(), episode: z.string().max(2000).optional() });
+export const templateSchema = z.object({
+  movie: z.string().max(2000).optional(),
+  episode: z.string().max(2000).optional(),
+  album: z.string().max(2000).optional(),
+});

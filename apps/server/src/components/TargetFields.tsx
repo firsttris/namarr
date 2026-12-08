@@ -10,11 +10,13 @@ type Props = {
   folders: LibraryFolder[];
   /** Rule mode has no library: a folder for everything, or in place. Undefined: show both. */
   mode?: "media" | "rules" | "both";
+  /** Music jobs have one library: the music folder. Default: video (movies, series). */
+  media?: "video" | "music";
 };
 
 /** Where a profile or watch folder puts files: library folders by kind, or one folder in rule mode. */
-export function TargetFields({ idPrefix, targets, onChange, folders, mode }: Props) {
-  const library = (kind: "movies" | "series", key: "movie" | "series", label: string) => {
+export function TargetFields({ idPrefix, targets, onChange, folders, mode, media = "video" }: Props) {
+  const library = (kind: "movies" | "series" | "music", key: "movie" | "series" | "music", label: string) => {
     const ofKind = folders.filter((f) => f.kind === kind);
     const fallback = ofKind.find((f) => f.default) ?? (ofKind.length === 1 ? ofKind[0] : undefined);
     const id = `${idPrefix}-${key}`;
@@ -40,8 +42,9 @@ export function TargetFields({ idPrefix, targets, onChange, folders, mode }: Pro
   };
   return (
     <>
-      {mode !== "rules" && library("movies", "movie", m.targets_movies())}
-      {mode !== "rules" && library("series", "series", m.targets_series())}
+      {mode !== "rules" && media === "video" && library("movies", "movie", m.targets_movies())}
+      {mode !== "rules" && media === "video" && library("series", "series", m.targets_series())}
+      {mode !== "rules" && media === "music" && library("music", "music", m.targets_music())}
       {mode !== "media" && mode !== "both" && (
         <Field label={m.targets_rules()} htmlFor={`${idPrefix}-other`} hint={m.targets_rulesHint()}>
           <PathInput

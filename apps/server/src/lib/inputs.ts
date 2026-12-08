@@ -1,15 +1,18 @@
 import { ACTIONS, CONFLICT_POLICIES } from "@namarr/core";
-import { ITEM_STATES, SERIES_PROVIDERS } from "@namarr/db";
+import { ITEM_STATES, MEDIA_TYPES, SERIES_PROVIDERS } from "@namarr/db";
 import { z } from "zod";
 import { rulesSchema, templateSchema } from "~/lib/schemas";
 
 /** Inputs shared by the server functions (UI) and the MCP tools (agents): one validation for both. */
 const id = z.number().int().positive();
-const kinds = z.object({ movie: z.string().optional(), series: z.string().optional() });
+const kinds = z.object({ movie: z.string().optional(), series: z.string().optional(), album: z.string().optional() });
+const targetKinds = z.object({ movie: z.string().optional(), series: z.string().optional(), music: z.string().optional() });
 
 export const createJobInput = z.object({
   paths: z.array(z.string().min(1)).min(1).max(100),
   mode: z.enum(["media", "rules", "both"]).optional(),
+  /** What is renamed: video (movies, series) or music (albums). Default: video. */
+  media: z.enum(MEDIA_TYPES).optional(),
   /** Format ids per kind (unset: the defaults); `template` wins where given. */
   formats: kinds.optional(),
   preset: z.string().optional(),
@@ -19,7 +22,7 @@ export const createJobInput = z.object({
   conflictPolicy: z.enum(CONFLICT_POLICIES).optional(),
   targetRoot: z.string().optional(),
   /** Library folders by kind (taken over when matching again); `null`: none. Unset: the profile's, else the defaults. */
-  targets: kinds.nullable().optional(),
+  targets: targetKinds.nullable().optional(),
   order: z.enum(["aired", "dvd", "absolute"]).optional(),
   provider: z.enum(SERIES_PROVIDERS).optional(),
   language: z.string().optional(),
@@ -36,7 +39,7 @@ export const jobItemsInput = z.object({
 
 export const updateItemInput = z.object({
   itemId: id,
-  match: z.object({ id: z.string(), kind: z.enum(["movie", "series"]) }).optional(),
+  match: z.object({ id: z.string(), kind: z.enum(["movie", "series", "album"]) }).optional(),
   targetPath: z.string().max(4096).nullable().optional(),
   excluded: z.boolean().optional(),
   remember: z.boolean().optional(),
@@ -73,7 +76,7 @@ export const undoInput = z.object({
 
 export const searchInput = z.object({
   q: z.string().min(1).max(200),
-  kind: z.enum(["movie", "series"]),
+  kind: z.enum(["movie", "series", "album"]),
   year: z.number().int().optional(),
   jobId: id.optional(),
 });

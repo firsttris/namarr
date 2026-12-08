@@ -4,6 +4,7 @@ import type { Rule } from "@namarr/core/rules";
 import type { Parsed } from "@namarr/core/types";
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { MediaType } from "./folders.ts";
 
 const now = sql`(unixepoch() * 1000)`;
 const createdAt = () => integer("created_at", { mode: "timestamp_ms" }).notNull().default(now);
@@ -19,11 +20,13 @@ export type MovieProvider = (typeof MOVIE_PROVIDERS)[number];
  * Where a profile or watch folder puts files: a movie and a series folder for media mode, a folder
  * for rule mode. Unset: the default library folder of that kind (settings), or in place for rules.
  */
-export type Targets = { movie?: string; series?: string; other?: string };
+export type Targets = { movie?: string; series?: string; music?: string; other?: string };
 
 /** How a watch folder renames: formats by kind (ids, unset = default), series source, action. */
 export type WatchOptions = {
-  formats?: { movie?: string; series?: string };
+  /** `music`: the folder holds albums; unset or `video`: movies and series. */
+  media?: MediaType;
+  formats?: { movie?: string; series?: string; album?: string };
   provider?: SeriesProvider;
   action?: WatchAction;
   conflictPolicy?: ConflictPolicy;
@@ -78,16 +81,18 @@ export const watchFolders = sqliteTable("watch_folders", {
 export type JobConfig = {
   mode: "media" | "rules" | "both";
   preset?: string;
-  template?: { movie?: string; episode?: string };
+  template?: { movie?: string; episode?: string; album?: string };
+  /** `music`: scan audio files and match albums; unset: video. */
+  media?: MediaType;
   rules?: Rule[];
   action: Action;
   conflictPolicy: ConflictPolicy;
   /** One folder for every file (chosen in the workbench, or the rule-mode target); wins over `targets`. */
   targetRoot?: string;
   /** Library folders by kind for media mode, resolved when the job is created. */
-  targets?: { movie?: string; series?: string };
+  targets?: { movie?: string; series?: string; music?: string };
   /** The formats `template` came from (ids), for showing which one is in use. */
-  formats?: { movie?: string; series?: string };
+  formats?: { movie?: string; series?: string; album?: string };
   language?: string;
   order?: "aired" | "dvd" | "absolute";
   /** Series source; unset = the setting. */
