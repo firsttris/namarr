@@ -26,14 +26,19 @@ export function splitExtension(fileName: string): SplitName {
   return { stem: parts.slice(0, cut).join("."), extension: ext, suffix: `.${parts.slice(cut).join(".")}` };
 }
 
-/** `[tvdbid-72073]`, `{tvdb-72073}`, `[tmdbid=1399]`, `{imdb-tt0106145}`, `[anidb-17617]` */
-const ID_TAG = /\s*[[{]\s*(tmdb|tvdb|imdb|anidb)(?:id)?\s*[-=:]\s*(tt\d+|\d+)\s*[\]}]/gi;
+/**
+ * `[tvdbid-72073]`, `{tvdb-72073}`, `[tmdbid=1399]`, `{imdb-tt0106145}`, `[anidb-17617]`, and for
+ * music the MusicBrainz release: `[mbid-2d1b1a0c-…]`.
+ */
+const ID_TAG =
+  /\s*[[{]\s*(tmdb|tvdb|imdb|anidb|mbid|musicbrainz)(?:id)?\s*[-=:]\s*(tt\d+|\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*[\]}]/gi;
 
 /** Reads external IDs from a name and returns the name without them. */
 export function extractIds(name: string): { ids?: ExternalIds; rest: string } {
   let ids: ExternalIds | undefined;
   const rest = name.replace(ID_TAG, (_, source: string, id: string) => {
-    ids = { ...ids, [source.toLowerCase()]: id };
+    const key = /^(mbid|musicbrainz)$/i.test(source) ? "musicbrainz" : (source.toLowerCase() as keyof ExternalIds);
+    ids = { ...ids, [key]: id.toLowerCase() };
     return "";
   });
   return { ids, rest };

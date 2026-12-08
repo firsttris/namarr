@@ -472,6 +472,8 @@
   "matcher_reason_noEpisode": "No episode found",
   "matcher_reason_episodeNotFound": "Episode not found at the provider",
   "matcher_reason_absoluteNumber": "Absolute number, season estimated",
+  "providers_musicbrainz_http": "MusicBrainz: HTTP {status}",
+  "providers_musicbrainz_idNotFound": "MusicBrainz: release {id} not found",
   "providers_tvmaze_noMovies": "TVmaze has no movies",
   "providers_tvmaze_idNotFound": "TVmaze: ID {id} not found",
   "providers_demo_unknownId": "Unknown ID {id}",

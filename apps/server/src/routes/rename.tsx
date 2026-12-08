@@ -607,7 +607,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
       <MatchPicker
         item={picking}
         onClose={() => setPicking(null)}
-        onPick={(c, remember) => update.mutateAsync({ itemId: picking!.id, match: { id: c.id, kind: c.kind }, remember, approve: true })}
+        onPick={(c, remember) => update.mutateAsync({ itemId: picking!.id, match: { id: c.id, kind: c.kind === "album" ? "movie" : c.kind }, remember, approve: true })}
       />
     </>
   );
