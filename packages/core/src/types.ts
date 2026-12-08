@@ -15,10 +15,49 @@ export type ReleaseInfo = {
   repack?: boolean;
 };
 
-export type MediaKind = "movie" | "episode" | "unknown";
+/** `track`: a music file; the folder it lies in is the album, see `MusicHints`. */
+export type MediaKind = "movie" | "episode" | "track" | "unknown";
 
-/** IDs written into folder names by Sonarr, Radarr, Jellyfin & co.: `[tvdbid-72073]`, `{imdb-tt0106145}`. */
-export type ExternalIds = Partial<Record<"tmdb" | "tvdb" | "imdb" | "anidb", string>>;
+/**
+ * IDs written into folder names by Sonarr, Radarr, Jellyfin & co.: `[tvdbid-72073]`, `{imdb-tt0106145}`.
+ * `musicbrainz` is a release (`[mbid-…]`).
+ */
+export type ExternalIds = Partial<Record<"tmdb" | "tvdb" | "imdb" | "anidb" | "musicbrainz", string>>;
+
+/** What a music file says about itself: its tags, its name and the folders above it. All optional. */
+export type MusicHints = {
+  /** The folder that holds the album: disc folders (`CD 2`) are looked through. Files of one folder are one album. */
+  folder: string;
+  /** A file passed in on its own, not inside an album folder: a release with one track. */
+  loose?: boolean;
+  /** Seconds, from ffprobe. */
+  duration?: number;
+  tags: {
+    album?: string;
+    artist?: string;
+    albumArtist?: string;
+    title?: string;
+    track?: number;
+    trackTotal?: number;
+    disc?: number;
+    discTotal?: number;
+    year?: number;
+    compilation?: boolean;
+  };
+  /** From the names: `Pink Floyd - The Wall (1979)/01 - In the Flesh.flac`. */
+  names: { album?: string; artist?: string; year?: number; title?: string; track?: number; disc?: number };
+};
+
+/** One track of a release as the music database lists it. */
+export type AlbumTrack = {
+  disc: number;
+  /** Position on its disc, from 1. */
+  position: number;
+  title: string;
+  artist?: string;
+  lengthMs?: number;
+  recordingId?: string;
+};
 
 export type Parsed = {
   kind: Guess<MediaKind>;
@@ -39,7 +78,7 @@ export type Parsed = {
 export type MediaCandidate = {
   provider: string;
   id: string;
-  kind: "movie" | "series";
+  kind: "movie" | "series" | "album";
   title: string;
   originalTitle?: string;
   /** Further known titles (synonyms, other languages); they count for matching, not for naming. */
@@ -57,6 +96,15 @@ export type MediaCandidate = {
    * leave it out, so a missing object means "not looked up yet".
    */
   ids?: ExternalIds;
+  /** Albums: the album artist as credited (`Various Artists` for compilations). */
+  artist?: string;
+  compilation?: boolean;
+  /** Albums: how the edition differs (MusicBrainz' disambiguation), for telling editions apart. */
+  edition?: string;
+  trackCount?: number;
+  discCount?: number;
+  /** Albums: the tracklist with lengths. Search results leave it out until `album()` loaded it. */
+  tracks?: AlbumTrack[];
 };
 
 export type EpisodeInfo = {
@@ -69,8 +117,26 @@ export type EpisodeInfo = {
 
 export type EpisodeOrder = "aired" | "dvd" | "absolute";
 
+/** What a search for an album may know; every part is optional. */
+export type AlbumQuery = { album?: string; artist?: string; year?: number; trackCount?: number };
+
+/** A source of albums (MusicBrainz): not tied to movies and series, so a provider carries it on the side. */
+export interface MusicProvider {
+  readonly name: string;
+  /** Releases for an album and artist; without tracklists (`album()` loads one). */
+  searchAlbum(query: AlbumQuery): Promise<MediaCandidate[]>;
+  /** Releases that contain a track of this title, for single files without an album tag. */
+  searchTrack(title: string, artist?: string): Promise<MediaCandidate[]>;
+  /** A release with its tracklist. */
+  album(id: string): Promise<MediaCandidate>;
+  /** Looks a release up by the ID from the folder name (`[mbid-…]`); undefined when it is unknown. */
+  findById?(ids: ExternalIds): Promise<MediaCandidate | undefined>;
+}
+
 export interface MetadataProvider {
   readonly name: string;
+  /** Albums; absent when the provider has no music source. */
+  readonly music?: MusicProvider;
   searchMovie(query: string, opts?: { year?: number; language?: string }): Promise<MediaCandidate[]>;
   searchSeries(query: string, opts?: { year?: number; language?: string }): Promise<MediaCandidate[]>;
   episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }): Promise<EpisodeInfo[]>;

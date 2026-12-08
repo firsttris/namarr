@@ -335,10 +335,11 @@ export async function loadIds(
   provider: MetadataProvider,
   options: { language?: string } = {},
 ): Promise<MatchResult[]> {
-  const todo = matches.filter((m) => m.best && !m.best.ids);
+  const todo = matches.filter((m) => m.best && m.best.kind !== "album" && !m.best.ids);
   const lookups = new Map<string, Promise<MediaCandidate["ids"]>>();
   for (const m of todo) {
-    const best = m.best!;
+    // Albums are filtered out above: MusicBrainz answers with the release's ID right away.
+    const best = m.best as MediaCandidate & { kind: "movie" | "series" };
     const key = `${best.kind}:${best.id}`;
     if (!lookups.has(key)) {
       lookups.set(

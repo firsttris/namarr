@@ -1,0 +1,634 @@
+{
+  "quality": "normal",
+  "barcode": "015775166622",
+  "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+  "media": [
+    {
+      "title": "",
+      "id": "6d0d5c1e-745b-3f38-8302-b7899a0b581b",
+      "track-count": 12,
+      "track-offset": 0,
+      "format-id": "9712d52a-4509-3d4b-a1a2-67c88c643e31",
+      "format": "CD",
+      "tracks": [
+        {
+          "number": "1",
+          "title": "Smells Like Teen Spirit",
+          "id": "e18075e4-fb74-3896-8967-d4b1e683702f",
+          "artist-credit": [
+            {
+              "name": "Nirvana",
+              "joinphrase": "",
+              "artist": {
+                "disambiguation": "1980s–1990s US grunge band",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "name": "Nirvana",
+                "sort-name": "Nirvana",
+                "country": "US",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "type": "Group"
+              }
+            }
+          ],
+          "recording": {
+            "first-release-date": "1991-09-10",
+            "id": "5fb524f1-8cc8-4c04-a921-e34c0a911ea7",
+            "artist-credit": [
+              {
+                "artist": {
+                  "type": "Group",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "disambiguation": "1980s–1990s US grunge band"
+                },
+                "joinphrase": "",
+                "name": "Nirvana"
+              }
+            ],
+            "title": "Smells Like Teen Spirit",
+            "disambiguation": "",
+            "length": 301133,
+            "video": false
+          },
+          "length": 301106,
+          "position": 1
+        },
+        {
+          "number": "2",
+          "id": "b1f200ee-2ff6-35d0-b53d-b50561e4d278",
+          "artist-credit": [
+            {
+              "artist": {
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "country": "US",
+                "sort-name": "Nirvana",
+                "name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "disambiguation": "1980s–1990s US grunge band"
+              },
+              "name": "Nirvana",
+              "joinphrase": ""
+            }
+          ],
+          "title": "In Bloom",
+          "position": 2,
+          "recording": {
+            "video": false,
+            "length": 255000,
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "name": "Nirvana",
+                "artist": {
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group",
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana"
+                }
+              }
+            ],
+            "id": "593e9317-a327-4a31-b796-416c62dcf49d",
+            "first-release-date": "1991-09-24",
+            "title": "In Bloom",
+            "disambiguation": "Nevermind version"
+          },
+          "length": 254893
+        },
+        {
+          "number": "3",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "name": "Nirvana",
+              "artist": {
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "name": "Nirvana",
+                "sort-name": "Nirvana",
+                "country": "US",
+                "disambiguation": "1980s–1990s US grunge band",
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              }
+            }
+          ],
+          "id": "e067005b-0206-36af-a6e7-43a92b5ba54d",
+          "title": "Come as You Are",
+          "position": 3,
+          "length": 219066,
+          "recording": {
+            "video": false,
+            "length": 219026,
+            "disambiguation": "original studio mix",
+            "id": "70ac6733-068f-4613-b06b-bea17cfbcc30",
+            "first-release-date": "1991-09-24",
+            "artist-credit": [
+              {
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "name": "Nirvana",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                },
+                "joinphrase": "",
+                "name": "Nirvana"
+              }
+            ],
+            "title": "Come as You Are"
+          }
+        },
+        {
+          "title": "Breed",
+          "id": "3a62f0f8-05f9-3f5d-ab95-991409394730",
+          "artist-credit": [
+            {
+              "artist": {
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "sort-name": "Nirvana",
+                "country": "US",
+                "disambiguation": "1980s–1990s US grunge band"
+              },
+              "joinphrase": "",
+              "name": "Nirvana"
+            }
+          ],
+          "number": "4",
+          "recording": {
+            "length": 183840,
+            "video": false,
+            "disambiguation": "",
+            "first-release-date": "1991-09-24",
+            "id": "0cf9f95f-70e7-4f2e-8075-5d8ba38dd4a3",
+            "artist-credit": [
+              {
+                "artist": {
+                  "type": "Group",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "disambiguation": "1980s–1990s US grunge band"
+                },
+                "name": "Nirvana",
+                "joinphrase": ""
+              }
+            ],
+            "title": "Breed"
+          },
+          "length": 183840,
+          "position": 4
+        },
+        {
+          "recording": {
+            "length": 257040,
+            "video": false,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "name": "Nirvana",
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "sort-name": "Nirvana",
+                  "country": "US",
+                  "name": "Nirvana",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                }
+              }
+            ],
+            "first-release-date": "1991-09-24",
+            "id": "3fac712c-4196-4865-8c1a-94231a7da309",
+            "title": "Lithium"
+          },
+          "length": 256960,
+          "position": 5,
+          "number": "5",
+          "title": "Lithium",
+          "artist-credit": [
+            {
+              "artist": {
+                "sort-name": "Nirvana",
+                "country": "US",
+                "name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "disambiguation": "1980s–1990s US grunge band",
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              },
+              "joinphrase": "",
+              "name": "Nirvana"
+            }
+          ],
+          "id": "27cd53a5-7c98-3aab-b636-e72ab362cfe8"
+        },
+        {
+          "title": "Polly",
+          "artist-credit": [
+            {
+              "artist": {
+                "disambiguation": "1980s–1990s US grunge band",
+                "country": "US",
+                "sort-name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "name": "Nirvana",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "type": "Group"
+              },
+              "name": "Nirvana",
+              "joinphrase": ""
+            }
+          ],
+          "id": "1f38cd48-3db9-37ab-a5e8-af8e056d6a74",
+          "number": "6",
+          "length": 177040,
+          "recording": {
+            "video": false,
+            "length": 177000,
+            "disambiguation": "",
+            "id": "d088ed9e-1921-4568-ae75-fba8b15ed206",
+            "first-release-date": "1991-09-24",
+            "artist-credit": [
+              {
+                "name": "Nirvana",
+                "joinphrase": "",
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "name": "Nirvana",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                }
+              }
+            ],
+            "title": "Polly"
+          },
+          "position": 6
+        },
+        {
+          "number": "7",
+          "artist-credit": [
+            {
+              "name": "Nirvana",
+              "joinphrase": "",
+              "artist": {
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "type": "Group",
+                "disambiguation": "1980s–1990s US grunge band",
+                "sort-name": "Nirvana",
+                "country": "US",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "name": "Nirvana"
+              }
+            }
+          ],
+          "id": "4ffe38d9-0d01-3124-9f17-c1e5908f2df8",
+          "title": "Territorial Pissings",
+          "position": 7,
+          "length": 143000,
+          "recording": {
+            "disambiguation": "",
+            "title": "Territorial Pissings",
+            "artist-credit": [
+              {
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                },
+                "joinphrase": "",
+                "name": "Nirvana"
+              }
+            ],
+            "id": "dbaa10b1-d46a-4960-8b50-4e2d80c8113c",
+            "first-release-date": "1991-09-24",
+            "length": 143000,
+            "video": false
+          }
+        },
+        {
+          "position": 8,
+          "recording": {
+            "video": false,
+            "length": 223880,
+            "disambiguation": "",
+            "title": "Drain You",
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "name": "Nirvana",
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "name": "Nirvana",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "sort-name": "Nirvana",
+                  "country": "US",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                }
+              }
+            ],
+            "first-release-date": "1991-09-10",
+            "id": "11cc49bd-f531-4cdd-9b59-e1f59b06c1d7"
+          },
+          "length": 223893,
+          "artist-credit": [
+            {
+              "artist": {
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "type": "Group",
+                "disambiguation": "1980s–1990s US grunge band",
+                "name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "sort-name": "Nirvana",
+                "country": "US"
+              },
+              "name": "Nirvana",
+              "joinphrase": ""
+            }
+          ],
+          "id": "f1156b95-5c37-3530-8530-949ac4bb2006",
+          "title": "Drain You",
+          "number": "8"
+        },
+        {
+          "title": "Lounge Act",
+          "artist-credit": [
+            {
+              "name": "Nirvana",
+              "joinphrase": "",
+              "artist": {
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "sort-name": "Nirvana",
+                "country": "US",
+                "name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "disambiguation": "1980s–1990s US grunge band"
+              }
+            }
+          ],
+          "id": "6eecb24e-2316-3038-bcb3-d774cf6dcd53",
+          "number": "9",
+          "recording": {
+            "length": 156800,
+            "video": false,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "sort-name": "Nirvana",
+                  "country": "US",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                },
+                "joinphrase": "",
+                "name": "Nirvana"
+              }
+            ],
+            "first-release-date": "1991-09-24",
+            "id": "aef0677b-93b4-4c66-be74-10120d0e6f5a",
+            "title": "Lounge Act"
+          },
+          "length": 156840,
+          "position": 9
+        },
+        {
+          "recording": {
+            "video": false,
+            "length": 212466,
+            "title": "Stay Away",
+            "artist-credit": [
+              {
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "sort-name": "Nirvana",
+                  "country": "US",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                },
+                "joinphrase": "",
+                "name": "Nirvana"
+              }
+            ],
+            "first-release-date": "1991-09-24",
+            "id": "8bf26383-8b9b-4252-9cb3-0efa4d3f47f1",
+            "disambiguation": ""
+          },
+          "length": 212493,
+          "position": 10,
+          "number": "10",
+          "title": "Stay Away",
+          "id": "df709867-9cce-34c7-8598-f65033415ebf",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "name": "Nirvana",
+              "artist": {
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "name": "Nirvana",
+                "country": "US",
+                "sort-name": "Nirvana",
+                "disambiguation": "1980s–1990s US grunge band",
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              }
+            }
+          ]
+        },
+        {
+          "position": 11,
+          "recording": {
+            "disambiguation": "",
+            "title": "On a Plain",
+            "artist-credit": [
+              {
+                "artist": {
+                  "disambiguation": "1980s–1990s US grunge band",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "name": "Nirvana",
+                  "sort-name": "Nirvana",
+                  "country": "US",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group"
+                },
+                "name": "Nirvana",
+                "joinphrase": ""
+              }
+            ],
+            "first-release-date": "1991-09-24",
+            "id": "ea61d42b-9a76-47fd-bcf7-df911640c309",
+            "video": false,
+            "length": 196373
+          },
+          "length": 196373,
+          "id": "8313da25-896d-33da-9acf-b94ddacf2021",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "name": "Nirvana",
+              "artist": {
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "name": "Nirvana",
+                "country": "US",
+                "sort-name": "Nirvana",
+                "disambiguation": "1980s–1990s US grunge band"
+              }
+            }
+          ],
+          "title": "On a Plain",
+          "number": "11"
+        },
+        {
+          "title": "Something in the Way / Endless, Nameless",
+          "artist-credit": [
+            {
+              "artist": {
+                "country": "US",
+                "sort-name": "Nirvana",
+                "name": "Nirvana",
+                "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                "disambiguation": "1980s–1990s US grunge band",
+                "type": "Group",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              },
+              "joinphrase": "",
+              "name": "Nirvana"
+            }
+          ],
+          "id": "d94b1fbe-b938-3849-8f5d-c52568473de6",
+          "number": "12",
+          "recording": {
+            "video": false,
+            "length": 1235066,
+            "disambiguation": "",
+            "id": "d506a8b2-4ba9-49b9-941f-40d1295ebd29",
+            "first-release-date": "1991-09-24",
+            "artist-credit": [
+              {
+                "artist": {
+                  "type": "Group",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Nirvana",
+                  "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                  "country": "US",
+                  "sort-name": "Nirvana",
+                  "disambiguation": "1980s–1990s US grunge band"
+                },
+                "name": "Nirvana",
+                "joinphrase": ""
+              }
+            ],
+            "title": "Something in the Way / Endless, Nameless"
+          },
+          "length": 1235160,
+          "position": 12
+        }
+      ],
+      "position": 1
+    }
+  ],
+  "date": "1996-03-12",
+  "cover-art-archive": {
+    "front": true,
+    "darkened": false,
+    "back": true,
+    "count": 7,
+    "artwork": true
+  },
+  "status": "Official",
+  "packaging": "Jewel Case",
+  "asin": "B000000IV0",
+  "release-events": [
+    {
+      "date": "1996-03-12",
+      "area": {
+        "iso-3166-1-codes": [
+          "US"
+        ],
+        "type": null,
+        "type-id": null,
+        "id": "489ce91b-6658-3307-9877-795b68554c98",
+        "name": "United States",
+        "sort-name": "United States",
+        "disambiguation": ""
+      }
+    }
+  ],
+  "disambiguation": "",
+  "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+  },
+  "id": "9dce399d-3ec7-34a4-97d0-b4bac54e5f08",
+  "country": "US",
+  "artist-credit": [
+    {
+      "joinphrase": "",
+      "name": "Nirvana",
+      "artist": {
+        "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+        "name": "Nirvana",
+        "country": "US",
+        "sort-name": "Nirvana",
+        "disambiguation": "1980s–1990s US grunge band",
+        "type": "Group",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+      }
+    }
+  ],
+  "title": "Nevermind",
+  "release-group": {
+    "secondary-types": [],
+    "disambiguation": "",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "secondary-type-ids": [],
+    "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+    "first-release-date": "1991-09-24",
+    "artist-credit": [
+      {
+        "name": "Nirvana",
+        "joinphrase": "",
+        "artist": {
+          "disambiguation": "1980s–1990s US grunge band",
+          "country": "US",
+          "sort-name": "Nirvana",
+          "name": "Nirvana",
+          "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+          "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+          "type": "Group"
+        }
+      }
+    ],
+    "title": "Nevermind",
+    "primary-type": "Album"
+  },
+  "status-id": "4e304316-386d-3409-af2e-78857eec5cfe"
+}

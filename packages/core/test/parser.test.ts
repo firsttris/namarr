@@ -178,6 +178,13 @@ describe("Ordnerkontext", () => {
     expect(parse("Dark.S01E01.mkv").ids).toBeUndefined();
   });
 
+  it("MusicBrainz-ID im Ordnernamen", () => {
+    const id = "9d14c055-4c82-44c7-bf12-e3741ee86e84";
+    expect(parse(`/music/Pink Floyd - The Wall [mbid-${id.toUpperCase()}]/01.flac`).ids).toMatchObject({ musicbrainz: id });
+    expect(parse(`/music/The Wall {musicbrainz-${id}}/01.flac`).ids).toMatchObject({ musicbrainz: id });
+    expect(parse("/music/The Wall [mbid-nope]/01.flac").ids?.musicbrainz).toBeUndefined();
+  });
+
   it("Windows-Pfade", () => {
     expect(parse("D:\\TV\\Dark\\Staffel 1\\03.mkv")).toMatchObject({ title: "Dark", season: 1, episodes: [3] });
   });

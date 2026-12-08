@@ -1,0 +1,666 @@
+{
+  "quality": "normal",
+  "packaging": "Cardboard/Paper Sleeve",
+  "cover-art-archive": {
+    "darkened": false,
+    "artwork": true,
+    "back": true,
+    "count": 3,
+    "front": true
+  },
+  "barcode": "050087316419",
+  "release-group": {
+    "disambiguation": "Original Motion Picture Soundtrack",
+    "artist-credit": [
+      {
+        "name": "Various Artists",
+        "joinphrase": "",
+        "artist": {
+          "sort-name": "Various Artists",
+          "country": null,
+          "type-id": "ac897045-5043-3294-969b-187360e45d86",
+          "type": "Other",
+          "disambiguation": "add compilations to this artist",
+          "name": "Various Artists",
+          "id": "89ad4ac3-39f7-470e-963a-56509c546377"
+        }
+      }
+    ],
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+    "primary-type": "Album",
+    "title": "Guardians of the Galaxy: Awesome Mix, Vol. 1: Original Motion Picture Soundtrack",
+    "first-release-date": "2014-07-28",
+    "id": "950092d6-45f6-4269-87da-99a9ff2fcc52",
+    "secondary-type-ids": [
+      "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1",
+      "22a628ad-c082-3c4f-b1b6-d41665107b88"
+    ],
+    "secondary-types": [
+      "Compilation",
+      "Soundtrack"
+    ]
+  },
+  "media": [
+    {
+      "id": "dce93cce-7573-3251-9105-3b96c32dd08b",
+      "title": "",
+      "format-id": "3e9080b0-5e6c-34ab-bd15-f526b6306a64",
+      "format": "12\" Vinyl",
+      "tracks": [
+        {
+          "title": "Hooked on a Feeling",
+          "id": "54836fef-3114-42a5-b33f-5adf1c26e8e1",
+          "position": 1,
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "name": "Blue Swede",
+              "artist": {
+                "type": "Group",
+                "disambiguation": "",
+                "name": "Blue Swede",
+                "id": "f98a61b4-394d-4e1f-a5f3-f747b9494e5a",
+                "sort-name": "Blue Swede",
+                "country": "SE",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              }
+            }
+          ],
+          "recording": {
+            "title": "Hooked on a Feeling",
+            "id": "30324901-70b8-4fef-bd5d-a01176644424",
+            "first-release-date": "1973",
+            "video": false,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "artist": {
+                  "country": "SE",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "sort-name": "Blue Swede",
+                  "name": "Blue Swede",
+                  "id": "f98a61b4-394d-4e1f-a5f3-f747b9494e5a",
+                  "type": "Group",
+                  "disambiguation": ""
+                },
+                "joinphrase": "",
+                "name": "Blue Swede"
+              }
+            ],
+            "length": 173000
+          },
+          "length": 174000,
+          "number": "A1"
+        },
+        {
+          "id": "e9b02446-87f5-4f54-98d0-888f64efdb18",
+          "title": "Go All the Way",
+          "position": 2,
+          "artist-credit": [
+            {
+              "artist": {
+                "sort-name": "Raspberries",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "country": "US",
+                "type": "Group",
+                "disambiguation": "",
+                "id": "01b405ae-8ca2-4dbe-8a30-0587b597f598",
+                "name": "Raspberries"
+              },
+              "name": "The Raspberries",
+              "joinphrase": ""
+            }
+          ],
+          "length": 203000,
+          "number": "A2",
+          "recording": {
+            "video": false,
+            "first-release-date": "1972",
+            "id": "ae50a22d-df78-4bdb-8d97-e98441bb90fd",
+            "title": "Go All the Way",
+            "artist-credit": [
+              {
+                "artist": {
+                  "type": "Group",
+                  "disambiguation": "",
+                  "name": "Raspberries",
+                  "id": "01b405ae-8ca2-4dbe-8a30-0587b597f598",
+                  "sort-name": "Raspberries",
+                  "country": "US",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+                },
+                "name": "Raspberries",
+                "joinphrase": ""
+              }
+            ],
+            "disambiguation": "",
+            "length": 201960
+          }
+        },
+        {
+          "position": 3,
+          "id": "fbb0dca0-f8d4-449b-a323-5d25b0cb0b63",
+          "title": "Spirit in the Sky",
+          "length": 244000,
+          "number": "A3",
+          "recording": {
+            "length": 240000,
+            "title": "Spirit in the Sky",
+            "first-release-date": "1969-01-01",
+            "id": "b2823384-7ee0-4cb3-942a-f93b52cb5389",
+            "video": false,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "name": "Norman Greenbaum",
+                "joinphrase": "",
+                "artist": {
+                  "type": "Person",
+                  "disambiguation": "",
+                  "name": "Norman Greenbaum",
+                  "id": "8f6ade41-0e4d-477c-9ef7-42591fed1133",
+                  "sort-name": "Greenbaum, Norman",
+                  "country": "US",
+                  "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+                }
+              }
+            ]
+          },
+          "artist-credit": [
+            {
+              "artist": {
+                "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                "country": "US",
+                "sort-name": "Greenbaum, Norman",
+                "id": "8f6ade41-0e4d-477c-9ef7-42591fed1133",
+                "name": "Norman Greenbaum",
+                "type": "Person",
+                "disambiguation": ""
+              },
+              "name": "Norman Greenbaum",
+              "joinphrase": ""
+            }
+          ]
+        },
+        {
+          "recording": {
+            "length": 279840,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "name": "David Bowie",
+                "artist": {
+                  "country": "GB",
+                  "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                  "sort-name": "Bowie, David",
+                  "name": "David Bowie",
+                  "id": "5441c29d-3602-4898-b1a1-b77fa23b8e50",
+                  "disambiguation": "English singer‐songwriter",
+                  "type": "Person"
+                }
+              }
+            ],
+            "video": false,
+            "title": "Moonage Daydream",
+            "id": "c0f27bed-7986-4c88-a9c6-1d16ebc9817b",
+            "first-release-date": "1972-06-06"
+          },
+          "length": 283000,
+          "number": "A4",
+          "artist-credit": [
+            {
+              "artist": {
+                "disambiguation": "English singer‐songwriter",
+                "type": "Person",
+                "name": "David Bowie",
+                "id": "5441c29d-3602-4898-b1a1-b77fa23b8e50",
+                "sort-name": "Bowie, David",
+                "country": "GB",
+                "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+              },
+              "name": "David Bowie",
+              "joinphrase": ""
+            }
+          ],
+          "position": 4,
+          "title": "Moonage Daydream",
+          "id": "247d6f57-9fcc-493d-9410-1c4e64944248"
+        },
+        {
+          "position": 5,
+          "id": "0f9377dd-e3b2-41f9-a299-7be7a0b754ca",
+          "title": "Fooled Around and Fell in Love",
+          "number": "A5",
+          "length": 277000,
+          "recording": {
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "artist": {
+                  "id": "b1768592-294e-4e15-a892-eb8837dec3e4",
+                  "name": "Elvin Bishop",
+                  "type": "Person",
+                  "disambiguation": "",
+                  "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                  "country": "US",
+                  "sort-name": "Bishop, Elvin"
+                },
+                "name": "Elvin Bishop",
+                "joinphrase": ""
+              }
+            ],
+            "video": false,
+            "title": "Fooled Around and Fell in Love",
+            "first-release-date": "1975-12",
+            "id": "12ecdcf0-7a7a-4586-82c2-fd4aa71f0ea7",
+            "length": 275720
+          },
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "name": "Elvin Bishop",
+              "artist": {
+                "type": "Person",
+                "disambiguation": "",
+                "name": "Elvin Bishop",
+                "id": "b1768592-294e-4e15-a892-eb8837dec3e4",
+                "sort-name": "Bishop, Elvin",
+                "country": "US",
+                "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+              }
+            }
+          ]
+        },
+        {
+          "recording": {
+            "length": 178853,
+            "artist-credit": [
+              {
+                "artist": {
+                  "name": "The Jacksons",
+                  "id": "e5257dc5-1edd-4fca-b7e6-1158e00522c8",
+                  "disambiguation": "formerly “The Jackson 5”",
+                  "type": "Group",
+                  "country": "US",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "sort-name": "Jacksons, The"
+                },
+                "joinphrase": "",
+                "name": "The Jackson 5"
+              }
+            ],
+            "disambiguation": "",
+            "first-release-date": "1969-10-07",
+            "id": "6a16fd65-347c-4875-8725-1618064de6bd",
+            "title": "I Want You Back",
+            "video": false
+          },
+          "number": "A6",
+          "length": 180000,
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "name": "The Jackson 5",
+              "artist": {
+                "id": "e5257dc5-1edd-4fca-b7e6-1158e00522c8",
+                "name": "The Jacksons",
+                "type": "Group",
+                "disambiguation": "formerly “The Jackson 5”",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "country": "US",
+                "sort-name": "Jacksons, The"
+              }
+            }
+          ],
+          "position": 6,
+          "title": "I Want You Back",
+          "id": "bf6048ba-cbed-48e0-bd05-d66916a2cfc2"
+        },
+        {
+          "position": 7,
+          "id": "a7db714b-ac71-4b9d-bea6-200cf6544f06",
+          "title": "I'm Not in Love",
+          "number": "B1",
+          "length": 365000,
+          "recording": {
+            "length": 362626,
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "name": "10cc",
+                "artist": {
+                  "type": "Group",
+                  "disambiguation": "",
+                  "id": "f37c537b-3557-4031-bfd6-ab63ced32854",
+                  "name": "10cc",
+                  "sort-name": "10cc",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "country": "GB"
+                }
+              }
+            ],
+            "disambiguation": "album version",
+            "video": false,
+            "id": "db63cb9b-a80c-4a81-9f0e-9a24fd4aec7c",
+            "first-release-date": "1975-03-11",
+            "title": "I’m Not in Love"
+          },
+          "artist-credit": [
+            {
+              "name": "10cc",
+              "joinphrase": "",
+              "artist": {
+                "disambiguation": "",
+                "type": "Group",
+                "id": "f37c537b-3557-4031-bfd6-ab63ced32854",
+                "name": "10cc",
+                "sort-name": "10cc",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "country": "GB"
+              }
+            }
+          ]
+        },
+        {
+          "position": 8,
+          "title": "Come and Get Your Love",
+          "id": "bf0d89ea-df04-4caa-a67c-ad351fbb26ac",
+          "recording": {
+            "length": 212000,
+            "id": "19743e71-e55d-4413-9450-0be53223675a",
+            "first-release-date": "1973",
+            "title": "Come and Get Your Love",
+            "video": false,
+            "artist-credit": [
+              {
+                "artist": {
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "country": "US",
+                  "sort-name": "Redbone",
+                  "id": "b3fa0e6f-93db-4aa5-b76e-393e24de35ba",
+                  "name": "Redbone",
+                  "type": "Group",
+                  "disambiguation": "1970s rock band"
+                },
+                "name": "Redbone",
+                "joinphrase": ""
+              }
+            ],
+            "disambiguation": "single edit"
+          },
+          "number": "B2",
+          "length": 208000,
+          "artist-credit": [
+            {
+              "artist": {
+                "name": "Redbone",
+                "id": "b3fa0e6f-93db-4aa5-b76e-393e24de35ba",
+                "type": "Group",
+                "disambiguation": "1970s rock band",
+                "country": "US",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "sort-name": "Redbone"
+              },
+              "joinphrase": "",
+              "name": "Redbone"
+            }
+          ]
+        },
+        {
+          "recording": {
+            "video": false,
+            "id": "d8cb3068-578e-4323-82d1-8b6248a9b8b5",
+            "first-release-date": "1976",
+            "title": "Cherry Bomb",
+            "artist-credit": [
+              {
+                "name": "The Runaways",
+                "joinphrase": "",
+                "artist": {
+                  "id": "ded0d67a-eb71-4fe9-83c0-1d18b8ed497e",
+                  "name": "The Runaways",
+                  "disambiguation": "US 1970s all girl rock group",
+                  "type": "Group",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "country": "US",
+                  "sort-name": "Runaways, The"
+                }
+              }
+            ],
+            "disambiguation": "",
+            "length": 138706
+          },
+          "length": 140000,
+          "number": "B3",
+          "artist-credit": [
+            {
+              "artist": {
+                "name": "The Runaways",
+                "id": "ded0d67a-eb71-4fe9-83c0-1d18b8ed497e",
+                "disambiguation": "US 1970s all girl rock group",
+                "type": "Group",
+                "country": "US",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "sort-name": "Runaways, The"
+              },
+              "joinphrase": "",
+              "name": "The Runaways"
+            }
+          ],
+          "position": 9,
+          "title": "Cherry Bomb",
+          "id": "62ee7df5-6d27-4bf6-9402-b07d7acc7034"
+        },
+        {
+          "position": 10,
+          "title": "Escape (The Piña Colada Song)",
+          "id": "7a6b64c7-ecfd-4e15-bb06-34da0814a2c8",
+          "recording": {
+            "length": 277000,
+            "video": false,
+            "title": "Escape (The Piña Colada Song)",
+            "first-release-date": "1979",
+            "id": "71709e8c-fb6b-48c6-972a-851ecff0a60d",
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "name": "Rupert Holmes",
+                "joinphrase": "",
+                "artist": {
+                  "id": "3e7ef7ed-18c1-436d-b946-7e7e63ace408",
+                  "name": "Rupert Holmes",
+                  "disambiguation": "",
+                  "type": "Person",
+                  "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                  "country": "US",
+                  "sort-name": "Holmes, Rupert"
+                }
+              }
+            ]
+          },
+          "number": "B4",
+          "length": 279000,
+          "artist-credit": [
+            {
+              "name": "Rupert Holmes",
+              "joinphrase": "",
+              "artist": {
+                "disambiguation": "",
+                "type": "Person",
+                "name": "Rupert Holmes",
+                "id": "3e7ef7ed-18c1-436d-b946-7e7e63ace408",
+                "sort-name": "Holmes, Rupert",
+                "country": "US",
+                "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+              }
+            }
+          ]
+        },
+        {
+          "position": 11,
+          "id": "170ac7f3-6c0f-4f2e-bfe6-7741965626dc",
+          "title": "O-o-h Child",
+          "length": 196000,
+          "number": "B5",
+          "recording": {
+            "length": 195600,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "name": "The Five Stairsteps",
+                "artist": {
+                  "sort-name": "Five Stairsteps",
+                  "country": "US",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "type": "Group",
+                  "disambiguation": "",
+                  "name": "Five Stairsteps",
+                  "id": "42700164-abe3-4b45-b627-f4c8deca5e82"
+                }
+              }
+            ],
+            "video": false,
+            "title": "O‐o‐h Child",
+            "id": "4af967a1-0a7f-42ac-93c8-e5e80f70a6c1",
+            "first-release-date": "1970"
+          },
+          "artist-credit": [
+            {
+              "artist": {
+                "sort-name": "Five Stairsteps",
+                "country": "US",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "type": "Group",
+                "disambiguation": "",
+                "name": "Five Stairsteps",
+                "id": "42700164-abe3-4b45-b627-f4c8deca5e82"
+              },
+              "name": "The Five Stairsteps",
+              "joinphrase": ""
+            }
+          ]
+        },
+        {
+          "length": 149013,
+          "number": "B6",
+          "recording": {
+            "artist-credit": [
+              {
+                "joinphrase": " & ",
+                "name": "Marvin Gaye",
+                "artist": {
+                  "type": "Person",
+                  "disambiguation": "",
+                  "name": "Marvin Gaye",
+                  "id": "afdb7919-059d-43c1-b668-ba1d265e7e42",
+                  "sort-name": "Gaye, Marvin",
+                  "country": "US",
+                  "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df"
+                }
+              },
+              {
+                "joinphrase": "",
+                "name": "Tammi Terrell",
+                "artist": {
+                  "sort-name": "Terrell, Tammi",
+                  "country": "US",
+                  "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                  "type": "Person",
+                  "disambiguation": "",
+                  "name": "Tammi Terrell",
+                  "id": "ce4582b6-aee7-4da1-b841-3c619d4fb5a5"
+                }
+              }
+            ],
+            "disambiguation": "stereo version",
+            "first-release-date": "1967-08-29",
+            "id": "b04b5028-da5b-4f05-bfe3-4f8f80396d98",
+            "title": "Ain’t No Mountain High Enough",
+            "video": false,
+            "length": 148573
+          },
+          "artist-credit": [
+            {
+              "artist": {
+                "sort-name": "Gaye, Marvin",
+                "country": "US",
+                "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                "disambiguation": "",
+                "type": "Person",
+                "name": "Marvin Gaye",
+                "id": "afdb7919-059d-43c1-b668-ba1d265e7e42"
+              },
+              "joinphrase": " & ",
+              "name": "Marvin Gaye"
+            },
+            {
+              "joinphrase": "",
+              "name": "Tammi Terrell",
+              "artist": {
+                "sort-name": "Terrell, Tammi",
+                "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                "country": "US",
+                "disambiguation": "",
+                "type": "Person",
+                "id": "ce4582b6-aee7-4da1-b841-3c619d4fb5a5",
+                "name": "Tammi Terrell"
+              }
+            }
+          ],
+          "position": 12,
+          "id": "93d60ecb-d7b6-46d9-a138-4082b99d0c8b",
+          "title": "Ain't No Mountain High Enough"
+        }
+      ],
+      "position": 1,
+      "track-count": 12,
+      "track-offset": 0
+    }
+  ],
+  "release-events": [
+    {
+      "area": {
+        "iso-3166-1-codes": [
+          "XE"
+        ],
+        "sort-name": "Europe",
+        "type-id": null,
+        "type": null,
+        "disambiguation": "",
+        "name": "Europe",
+        "id": "89a675c2-3e37-3518-b83c-418bad59a85a"
+      },
+      "date": "2014-09-29"
+    }
+  ],
+  "text-representation": {
+    "language": "eng",
+    "script": "Latn"
+  },
+  "title": "Guardians of the Galaxy: Awesome Mix, Vol. 1",
+  "packaging-id": "f7101ce3-0384-39ce-9fde-fbbd0044d35f",
+  "country": "XE",
+  "status": "Official",
+  "asin": null,
+  "date": "2014-09-29",
+  "id": "6ef1aa4d-8e7b-4075-bdfa-d7110ec1e80a",
+  "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+  "disambiguation": "",
+  "artist-credit": [
+    {
+      "artist": {
+        "type-id": "ac897045-5043-3294-969b-187360e45d86",
+        "country": null,
+        "sort-name": "Various Artists",
+        "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+        "name": "Various Artists",
+        "type": "Other",
+        "disambiguation": "add compilations to this artist"
+      },
+      "name": "Various Artists",
+      "joinphrase": ""
+    }
+  ]
+}

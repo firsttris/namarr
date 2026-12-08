@@ -1,0 +1,1925 @@
+{
+  "created": "2026-12-08T15:39:13.129Z",
+  "count": 155,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "9d14c055-4c82-44c7-bf12-e3741ee86e84",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1985-06-21",
+      "country": "JP",
+      "release-events": [
+        {
+          "date": "1985-06-21",
+          "area": {
+            "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+            "name": "Japan",
+            "sort-name": "Japan",
+            "iso-3166-1-codes": [
+              "JP"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "50DP 361~2",
+          "label": {
+            "id": "08f37a61-1c54-4257-b31d-810fa2ac5cd5",
+            "name": "CBS/Sony"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "ab0f5cf9-bd8d-34f4-b857-39de9a86cab9",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "f13082d6-b5cb-35af-8c2d-2665a8ac955e",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "1979"
+        }
+      ]
+    },
+    {
+      "id": "081823f7-573c-43e9-a25a-541ecc832706",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "c70b737a-0114-39a9-88f7-82843e54f906",
+      "artist-credit-id": "cecefd54-3d18-4ef1-b795-fa04ea7eebaf",
+      "count": 1,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Cassette Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "46899869-22c3-42f2-af3b-6f91775c90cc",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd",
+            "disambiguation": "online collective"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "78e1e9c9-ba17-4937-ad41-5d53d6bc44b0",
+        "type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "title": "The Wall",
+        "primary-type": "EP"
+      },
+      "date": "2023-08-26",
+      "country": "CZ",
+      "release-events": [
+        {
+          "date": "2023-08-26",
+          "area": {
+            "id": "51d34c28-61bf-3d21-849f-7492672a9d44",
+            "name": "Czechia",
+            "sort-name": "Czechia",
+            "iso-3166-1-codes": [
+              "CZ"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "FLEA043",
+          "label": {
+            "id": "3bbec15b-e9c1-4e11-bee3-46f8d3c2263a",
+            "name": "Flea Market"
+          }
+        }
+      ],
+      "track-count": 2,
+      "media": [
+        {
+          "id": "da9f790a-4359-4cf6-becb-6290fe65117b",
+          "format": "Cassette",
+          "disc-count": 0,
+          "track-count": 2
+        }
+      ]
+    },
+    {
+      "id": "527992ea-944f-3f5e-a078-3841f39afcec",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1979-11-30",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1979-11-30",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "PC2 36183",
+          "label": {
+            "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+            "name": "Columbia"
+          }
+        },
+        {
+          "catalog-number": "36183",
+          "label": {
+            "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+            "name": "Columbia"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "7581e0f9-3cdb-35ed-bd59-8fdc827a3712",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "dac3837d-c9a6-34f6-962a-c8ed38a8a187",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "5099920800727"
+        }
+      ]
+    },
+    {
+      "id": "d2ef6b62-9d76-40eb-92c0-f5d677c40ea1",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "f7101ce3-0384-39ce-9fde-fbbd0044d35f",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "half-speed mastered",
+      "packaging": "Cardboard/Paper Sleeve",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1982",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1982",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "H2C 46183",
+          "label": {
+            "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+            "name": "Columbia"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "ba7a835c-c17c-30fb-93eb-f327f8a65cc0",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "0ff821f1-9f23-39d8-9d83-6caf417e567c",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "b800b4d5-b6e5-4e5e-a964-6b3e6fa4aa30",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "made in Holland, glass mastered in UK by EMI Swindon",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "077774603683",
+      "label-info": [
+        {
+          "catalog-number": "CDS 7 46036 8",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "375a6897-909f-3053-9921-e2cc287cb326",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "d13b2cf3-823c-3e31-90c8-8931e05f48ef",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "92d9789e-d93e-475b-928b-6d98c6dafefc",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "2004",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2004",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "724383124329",
+      "label-info": [
+        {
+          "catalog-number": "CDP 7243 8 31245 2 7"
+        },
+        {
+          "catalog-number": "CDP 7243 8 31244 2 8"
+        },
+        {
+          "catalog-number": "CDP 7243 8 31243 2 9",
+          "label": {
+            "id": "abea2d3e-eabf-4480-ab24-9382dd642c73",
+            "name": "Capitol Records"
+          }
+        },
+        {
+          "catalog-number": "CDP 7243 8 31243 2 9",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "b074ae63-576f-3907-bf9b-78583a0345c2",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "9297b043-2183-389b-b346-ff161c1f16f3",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "a48597cd-6f20-4243-b45b-4c1eb3c1b8fb",
+      "score": 100,
+      "status-id": "6a3772de-4605-4132-993d-aa315cd19b4b",
+      "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Withdrawn",
+      "disambiguation": "Google Play",
+      "packaging": "None",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "label-info": [
+        {
+          "label": {
+            "id": "c029628b-6633-439e-bcee-ed02e8a338f7",
+            "name": "EMI"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "6892a3da-2fe8-3655-8cbf-5e73e1a1d7a6",
+          "format": "Digital Media",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "31c8d60f-b3c5-375c-97f8-6ed38a8adad9",
+          "format": "Digital Media",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "107ec9ce-33cb-414b-80ed-96cd8ef46e51",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "2005",
+      "country": "CN",
+      "release-events": [
+        {
+          "date": "2005",
+          "area": {
+            "id": "7c81bb69-a99b-3487-b6d4-0f76d7a29ca0",
+            "name": "China",
+            "sort-name": "China",
+            "iso-3166-1-codes": [
+              "CN"
+            ]
+          }
+        }
+      ],
+      "barcode": "9787799628660",
+      "label-info": [
+        {
+          "catalog-number": "5099952231728",
+          "label": {
+            "id": "ad7b385d-c1e8-4928-ab63-a26ce18ad755",
+            "name": "EMI China"
+          }
+        }
+      ],
+      "track-count": 25,
+      "media": [
+        {
+          "id": "14dc528f-b2ca-355e-be13-2b743284aa18",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 12
+        },
+        {
+          "id": "771271ed-29ff-339c-8c90-9e4ba0c2dfe8",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "118b5e37-d344-40ee-951a-5f8db76d4cfe",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "AU",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "106e0bec-b638-3b37-b731-f53d507dc00e",
+            "name": "Australia",
+            "sort-name": "Australia",
+            "iso-3166-1-codes": [
+              "AU"
+            ]
+          }
+        }
+      ],
+      "barcode": "9399708848528",
+      "label-info": [
+        {
+          "catalog-number": "CDCBS 88485",
+          "label": {
+            "id": "b8d33bec-92cc-40d9-bd92-4eb089b401a9",
+            "name": "CBS"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "56598ed0-65e0-33f9-9b23-369dd6c95b21",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "ffe49da9-b79b-3b30-8054-065086815582",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "d4611812-e7cd-42bf-885a-b1cea9fd52bc",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "JP",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+            "name": "Japan",
+            "sort-name": "Japan",
+            "iso-3166-1-codes": [
+              "JP"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "CDCBS 88485",
+          "label": {
+            "id": "b8d33bec-92cc-40d9-bd92-4eb089b401a9",
+            "name": "CBS"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "db61859e-5f95-329a-84de-6bdb96909217",
+          "format": "CD",
+          "disc-count": 2,
+          "track-count": 13
+        },
+        {
+          "id": "e0267132-11c6-3cd0-b4be-c469e4887384",
+          "format": "CD",
+          "disc-count": 2,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "f90d0f5c-edb5-4d3e-8776-9c9cd629c694",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1994",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1994",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "724383124329",
+      "label-info": [
+        {
+          "catalog-number": "CDP 7243 8 31243 2 9",
+          "label": {
+            "id": "abea2d3e-eabf-4480-ab24-9382dd642c73",
+            "name": "Capitol Records"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "834c0d8d-d32d-3b3d-9379-5cdc827c6b68",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "c8e5aa7e-cf1e-3de6-8560-dd83b217cc3f",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "74f99b2d-de3f-43b5-a7d9-3d9d9f1c054a",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "Made in Holland, glass master by EMI Swindon (not PM 613)",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "077774603683",
+      "label-info": [
+        {
+          "catalog-number": "CDS 7 46036 8",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "c385539f-537b-3fb4-94a1-1e54069995e7",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "50284860-ce47-37c9-bf56-5169d4cd6eff",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "8e084f59-9eee-4dd1-9449-462ae7a9747f",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1998-09-19",
+      "country": "JP",
+      "release-events": [
+        {
+          "date": "1998-09-19",
+          "area": {
+            "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+            "name": "Japan",
+            "sort-name": "Japan",
+            "iso-3166-1-codes": [
+              "JP"
+            ]
+          }
+        }
+      ],
+      "barcode": "4988009848594",
+      "label-info": [
+        {
+          "catalog-number": "SRCS 8485~6",
+          "label": {
+            "id": "dee62e1a-cfd1-466f-b578-846a0fdf435a",
+            "name": "Sony Records"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "fc0366be-1f4b-31a8-bb5b-75240f96a8e9",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "bf52aaa4-1fdd-320a-bfcb-256623d10d3f",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "2ad1817a-3305-437f-b3c4-37cb17af999a",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "made in the UK, printed in Holland",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "GB",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+            "name": "United Kingdom",
+            "sort-name": "United Kingdom",
+            "iso-3166-1-codes": [
+              "GB"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "CDS 7 46036 8",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "7385f322-7ff1-36a6-b1f2-cc97afe4b4f6",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "e149fc55-8edb-3e4f-96a9-231e33efc831",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "457a2f00-a4d0-4afc-a66a-b9b6229ea679",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "2016-02-05",
+      "country": "AU",
+      "release-events": [
+        {
+          "date": "2016-02-05",
+          "area": {
+            "id": "106e0bec-b638-3b37-b731-f53d507dc00e",
+            "name": "Australia",
+            "sort-name": "Australia",
+            "iso-3166-1-codes": [
+              "AU"
+            ]
+          }
+        },
+        {
+          "date": "2016-02-05",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "888751709423",
+      "label-info": [
+        {
+          "catalog-number": "88875170942",
+          "label": {
+            "id": "96772f8e-b725-4f74-a053-921a573fa0e8",
+            "name": "Pink Floyd Records"
+          }
+        },
+        {
+          "catalog-number": "PFR11",
+          "label": {
+            "id": "96772f8e-b725-4f74-a053-921a573fa0e8",
+            "name": "Pink Floyd Records"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "8fe98b46-5d63-3423-8f55-b3096369ac10",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "5dc0596a-f512-3a14-90d1-94ac6055d198",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "57af82e7-3bea-4789-ab4f-d2084555c2fb",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1979",
+      "country": "DK",
+      "release-events": [
+        {
+          "date": "1979",
+          "area": {
+            "id": "4757b525-2a60-324a-b060-578765d2c993",
+            "name": "Denmark",
+            "sort-name": "Denmark",
+            "iso-3166-1-codes": [
+              "DK"
+            ]
+          }
+        },
+        {
+          "date": "1979",
+          "area": {
+            "id": "6a264f94-6ff1-30b1-9a81-41f7bfabd616",
+            "name": "Finland",
+            "sort-name": "Finland",
+            "iso-3166-1-codes": [
+              "FI"
+            ]
+          }
+        },
+        {
+          "date": "1979",
+          "area": {
+            "id": "6743d351-6f37-3049-9724-5041161fff4d",
+            "name": "Norway",
+            "sort-name": "Norway",
+            "iso-3166-1-codes": [
+              "NO"
+            ]
+          }
+        },
+        {
+          "date": "1979",
+          "area": {
+            "id": "23d10872-f5ae-3f0c-bf55-332788a16ecb",
+            "name": "Sweden",
+            "sort-name": "Sweden",
+            "iso-3166-1-codes": [
+              "SE"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "7C 156-63411",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        },
+        {
+          "catalog-number": "7C 156-63410",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "c791a752-c4cb-3a6e-9e8d-98948a7860bf",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "0b7fc4ef-ebbc-352a-b3e5-d6f55ec7d833",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "98627ecf-12c6-42b1-8468-7129f18df4df",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1994",
+      "country": "AU",
+      "release-events": [
+        {
+          "date": "1994",
+          "area": {
+            "id": "106e0bec-b638-3b37-b731-f53d507dc00e",
+            "name": "Australia",
+            "sort-name": "Australia",
+            "iso-3166-1-codes": [
+              "AU"
+            ]
+          }
+        }
+      ],
+      "barcode": "9399700047370",
+      "label-info": [
+        {
+          "catalog-number": "8312432",
+          "label": {
+            "id": "8b74f0de-408c-4a31-ae4e-68b66c6bf83b",
+            "name": "EMI United Kingdom"
+          }
+        },
+        {
+          "catalog-number": "8312432",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "55cca0d8-fc36-3b65-b4bd-eab26d92b7ba",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "47475cbb-d6b8-3947-8fb7-d250e2990d93",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "fe60fc9c-0f14-4680-aa86-35c697a370e2",
+      "score": 100,
+      "status-id": "6a3772de-4605-4132-993d-aa315cd19b4b",
+      "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 1,
+      "title": "The Wall",
+      "status": "Withdrawn",
+      "disambiguation": "remastered",
+      "packaging": "None",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "barcode": "5099968032159",
+      "label-info": [
+        {
+          "catalog-number": "[none]",
+          "label": {
+            "id": "96772f8e-b725-4f74-a053-921a573fa0e8",
+            "name": "Pink Floyd Records"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "c05b976d-81df-3323-ba40-a229cdc8c9d6",
+          "format": "Digital Media",
+          "disc-count": 0,
+          "track-count": 26
+        }
+      ]
+    },
+    {
+      "id": "ecad6753-4d61-492f-96f5-f438f612bbf0",
+      "score": 100,
+      "status-id": "6a3772de-4605-4132-993d-aa315cd19b4b",
+      "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Withdrawn",
+      "packaging": "None",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "2025-09-09",
+      "country": "XW",
+      "release-events": [
+        {
+          "date": "2025-09-09",
+          "area": {
+            "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+            "name": "[Worldwide]",
+            "sort-name": "[Worldwide]",
+            "iso-3166-1-codes": [
+              "XW"
+            ]
+          }
+        }
+      ],
+      "barcode": "886445635850",
+      "label-info": [
+        {
+          "label": {
+            "id": "45ffe1d8-92da-4750-9a4a-f42861f46e2c",
+            "name": "Legacy"
+          }
+        },
+        {
+          "label": {
+            "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+            "name": "Columbia"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "9ceec398-0655-4882-a5f5-dbc189c38395",
+          "format": "Digital Media",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "2ebed1b5-483d-4daa-9e11-64c1eb0c62db",
+          "format": "Digital Media",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "5da676af-eee4-46a7-a18a-5fde07fc8acf",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "d60b6157-79fe-3913-ab8b-23b32de8690d",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 1,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Book",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1979",
+      "country": "NZ",
+      "release-events": [
+        {
+          "date": "1979",
+          "area": {
+            "id": "8524c7d9-f472-3890-a458-f28d5081d9c4",
+            "name": "New Zealand",
+            "sort-name": "New Zealand",
+            "iso-3166-1-codes": [
+              "NZ"
+            ]
+          }
+        }
+      ],
+      "barcode": "",
+      "label-info": [
+        {
+          "catalog-number": "2PC216",
+          "label": {
+            "id": "b8d33bec-92cc-40d9-bd92-4eb089b401a9",
+            "name": "CBS"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "a21fc9eb-a5a8-316d-93eb-71161ced8cc5",
+          "format": "Cassette",
+          "disc-count": 0,
+          "track-count": 26
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "classic rock"
+        }
+      ]
+    },
+    {
+      "id": "3c6cfce2-ea1b-4599-b964-ba7a737cf619",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "2016",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "2016",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "5099902988313",
+      "label-info": [
+        {
+          "catalog-number": "PFRLP11",
+          "label": {
+            "id": "ad448509-79b3-447e-8585-f0bcca98bb8a",
+            "name": "Pink Floyd Music Ltd."
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "911a9896-8861-383d-bf91-2ed0b789a2e1",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "506566fd-4fdf-3e42-b6ce-60009d3f41f9",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "38c18ef3-57df-442a-aded-5c12d95a43e0",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "9th issue, Pitman pressing",
+      "packaging": "Jewel Case",
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "074643618328",
+      "label-info": [
+        {
+          "catalog-number": "C2K 36183",
+          "label": {
+            "id": "011d1192-6f65-45bd-85c4-0400dd45693e",
+            "name": "Columbia"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "ed4ce85e-b4c0-3c93-90f4-5facc2c4687a",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "885d47ff-c3a6-3ab8-8f4c-062bc85a7bed",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "b13b64f6-85fc-3c1c-8aae-e5adb94d7181",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "made in Holland, printed in the UK",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1994-10-10",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "1994-10-10",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "724383124329",
+      "asin": "B000006TRV",
+      "label-info": [
+        {
+          "catalog-number": "CDEMD 1071",
+          "label": {
+            "id": "8b74f0de-408c-4a31-ae4e-68b66c6bf83b",
+            "name": "EMI United Kingdom"
+          }
+        },
+        {
+          "catalog-number": "7243 8 31243 2 9",
+          "label": {
+            "id": "8b74f0de-408c-4a31-ae4e-68b66c6bf83b",
+            "name": "EMI United Kingdom"
+          }
+        },
+        {
+          "catalog-number": "8312452",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        },
+        {
+          "catalog-number": "8312442",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "8c785cc4-b948-34a9-aa84-4e647fe8fede",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        },
+        {
+          "id": "e74a58f0-fc0b-3ce7-8318-a9d0d4e6b25a",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ],
+      "tags": [
+        {
+          "count": 2,
+          "name": "rock"
+        },
+        {
+          "count": 4,
+          "name": "progressive rock"
+        },
+        {
+          "count": 1,
+          "name": "psychedelic rock"
+        },
+        {
+          "count": 1,
+          "name": "art rock"
+        },
+        {
+          "count": 0,
+          "name": "symphonic rock"
+        },
+        {
+          "count": 1,
+          "name": "rock opera"
+        }
+      ]
+    },
+    {
+      "id": "ac2e7f37-b95c-3cc6-bf99-8f2a991d01d1",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "57429523-ffe6-3336-9381-32565c142c18",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "packaging": "Fatbox",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "1985",
+      "country": "DE",
+      "release-events": [
+        {
+          "date": "1985",
+          "area": {
+            "id": "85752fda-13c4-31a3-bee5-0e5cb1f51dad",
+            "name": "Germany",
+            "sort-name": "Germany",
+            "iso-3166-1-codes": [
+              "DE"
+            ]
+          }
+        }
+      ],
+      "barcode": "077774603683",
+      "asin": "B00004UPWW",
+      "label-info": [
+        {
+          "catalog-number": "CDP 7 46036 8",
+          "label": {
+            "id": "993af7f6-bb99-456b-83e7-5e728ea80a0e",
+            "name": "Harvest"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "147458a9-8547-3251-b049-26a5453a1d21",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "6fdb42f6-0006-343b-8947-5de226aab5cd",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "progressive rock"
+        },
+        {
+          "count": 1,
+          "name": "art rock"
+        }
+      ]
+    },
+    {
+      "id": "4825a33d-51dc-41ae-8c77-c412fc7fad9a",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "0b81ed37-abef-3a61-95a1-96078197007b",
+      "count": 2,
+      "title": "The Wall",
+      "status": "Official",
+      "disambiguation": "180gr",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pink Floyd",
+          "artist": {
+            "id": "83d91898-7763-47d7-b03b-b92132375c47",
+            "name": "Pink Floyd",
+            "sort-name": "Pink Floyd"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f2026101-945b-3d05-9ef4-aa718fc3feef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "The Wall",
+        "primary-type": "Album"
+      },
+      "date": "2016-08-26",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "2016-08-26",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "5099902988313",
+      "asin": "B01IOED4BK",
+      "label-info": [
+        {
+          "catalog-number": "PFRLP11",
+          "label": {
+            "id": "96772f8e-b725-4f74-a053-921a573fa0e8",
+            "name": "Pink Floyd Records"
+          }
+        }
+      ],
+      "track-count": 26,
+      "media": [
+        {
+          "id": "59077657-7a6b-3ace-b45a-f10c4b304220",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        },
+        {
+          "id": "e3854e07-6be2-3d26-84b0-63ade5fa3e6f",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 13
+        }
+      ]
+    }
+  ]
+}

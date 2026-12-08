@@ -1,0 +1,1932 @@
+{
+  "created": "2026-12-08T15:39:19.175Z",
+  "count": 111,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "0fb1bdd3-1443-4569-943f-fc69c6424f99",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "f7101ce3-0384-39ce-9fde-fbbd0044d35f",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Cardboard/Paper Sleeve",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2009-11-03",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2009-11-03",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "093624969556",
+      "label-info": [
+        {
+          "catalog-number": "B0012766-01",
+          "label": {
+            "id": "8aa8f64b-55a1-48db-b124-44fcba58836f",
+            "name": "Universal Music Special Markets"
+          }
+        },
+        {
+          "catalog-number": "ORG 032",
+          "label": {
+            "id": "e52bb6e2-a37c-4ac8-b004-8d152e85bba0",
+            "name": "Org Music"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "610d05d9-b636-39f4-9ae1-226ed884a68a",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ]
+    },
+    {
+      "id": "9dce399d-3ec7-34a4-97d0-b4bac54e5f08",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1996-03-12",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1996-03-12",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "015775166622",
+      "asin": "B000000IV0",
+      "label-info": [
+        {
+          "catalog-number": "UDCD 666",
+          "label": {
+            "id": "edd54e2f-2eef-46b1-a9b5-bedfe5ed33be",
+            "name": "Mobile Fidelity Sound Lab"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "6d0d5c1e-745b-3f38-8302-b7899a0b581b",
+          "format": "CD",
+          "disc-count": 31,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "f7930de3-081a-452a-bafe-f7285a2abb6d",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "blue",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2009",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2009",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "ORG 032",
+          "label": {
+            "id": "09e4a634-831e-443f-b938-bf9ccba7a37e",
+            "name": "Original Recordings Group"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "c8bfbfe5-a1f9-3453-b15e-d44bb14fc409",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "bcc627eb-1fc6-4b4c-a9d7-40161d3da800",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "bb14bb17-e8ad-375f-a3c6-b1f82fd2bcc4",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Keep Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2013",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2013",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "600753423844",
+      "asin": "B00BSDTG94",
+      "label-info": [
+        {
+          "catalog-number": "600753423844",
+          "label": {
+            "id": "62abedcd-f510-4d6b-b2a1-6bb8bffbbe14",
+            "name": "Universal UMC"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "79410e9f-5335-3fc9-b7e9-d9ed6cbaa57e",
+          "format": "Blu-ray",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "audio bluray"
+        },
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "af67f638-b9ff-4b76-9135-f9588ccdd281",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 2,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "30th Anniversary 2-CD Deluxe Edition",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2021",
+      "country": "XW",
+      "release-events": [
+        {
+          "date": "2021",
+          "area": {
+            "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+            "name": "[Worldwide]",
+            "sort-name": "[Worldwide]",
+            "iso-3166-1-codes": [
+              "XW"
+            ]
+          }
+        }
+      ],
+      "barcode": "602438625314",
+      "asin": "B09GWRC1QY",
+      "label-info": [
+        {
+          "catalog-number": "00602438625314",
+          "label": {
+            "id": "1391bdc7-a22c-48a4-a5fb-e7b8ef6ce143",
+            "name": "Universal"
+          }
+        }
+      ],
+      "track-count": 28,
+      "media": [
+        {
+          "id": "0fcd0252-120a-37fd-9469-ac4880dc7b7f",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        },
+        {
+          "id": "9db9e27a-6123-3d69-b006-6fc85e0f083d",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 16
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "14da9257-d8aa-374b-9d9a-59435947afb5",
+      "score": 100,
+      "status-id": "1156806e-d06a-38bd-83f0-cf2284a808b9",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Bootleg",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "barcode": "7015178246138",
+      "label-info": [
+        {
+          "catalog-number": "AD-098"
+        }
+      ],
+      "track-count": 13,
+      "media": [
+        {
+          "id": "1c880215-814c-3093-a2a6-7adf2520e127",
+          "format": "CD",
+          "disc-count": 5,
+          "track-count": 13
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "947348c2-7802-3030-a1ba-85bbac99bfe0",
+      "score": 100,
+      "status-id": "1156806e-d06a-38bd-83f0-cf2284a808b9",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Bootleg",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "label-info": [
+        {
+          "catalog-number": "DGCD 24426"
+        }
+      ],
+      "track-count": 13,
+      "media": [
+        {
+          "id": "78fb66ec-f09e-3b0c-a0b2-75fc18dde480",
+          "format": "CD",
+          "disc-count": 7,
+          "track-count": 13
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "43d27d70-3e4f-46f0-b40e-ef4467145b0c",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "text on outside of disc is Spanish; \"(P) 2004 Universal Music Argentina\". Text under barcode on case is also Spanish",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "AR",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "0df04709-c7d8-3b55-a6ea-f3e5069a947b",
+            "name": "Argentina",
+            "sort-name": "Argentina",
+            "iso-3166-1-codes": [
+              "AR"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442524",
+      "label-info": [
+        {
+          "catalog-number": "4244252",
+          "label": {
+            "id": "19d052fa-570a-4b17-9a3d-8f2f029b7b57",
+            "name": "Universal Music Group"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "03419f0a-a6a2-3dca-9e21-7e498b1ab584",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "c172330e-0840-46f6-92c4-5fce8fd54ef2",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2007",
+      "country": "JP",
+      "release-events": [
+        {
+          "date": "2007",
+          "area": {
+            "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+            "name": "Japan",
+            "sort-name": "Japan",
+            "iso-3166-1-codes": [
+              "JP"
+            ]
+          }
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "UIJY-9009",
+          "label": {
+            "id": "501f1fff-0079-47b2-9290-8fbfe4c51388",
+            "name": "USM JAPAN"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "395fa162-67e3-34fd-b8e9-7fe2cb885f1f",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "d0634387-179a-4360-8e94-0810fede6d8d",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "f7101ce3-0384-39ce-9fde-fbbd0044d35f",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "black",
+      "packaging": "Cardboard/Paper Sleeve",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2009",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2009",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "093624969556",
+      "label-info": [
+        {
+          "catalog-number": "ORG 032",
+          "label": {
+            "id": "09e4a634-831e-443f-b938-bf9ccba7a37e",
+            "name": "Original Recordings Group"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "d3529c53-29d3-38a4-8259-27bafbeba90c",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "rock"
+        },
+        {
+          "count": 1,
+          "name": "alternative rock"
+        },
+        {
+          "count": 1,
+          "name": "grunge"
+        },
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "24aff809-5d48-4b6e-8ac5-9bd738c95fb7",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "",
+      "country": "AU",
+      "release-events": [
+        {
+          "date": "",
+          "area": {
+            "id": "106e0bec-b638-3b37-b731-f53d507dc00e",
+            "name": "Australia",
+            "sort-name": "Australia",
+            "iso-3166-1-codes": [
+              "AU"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442524",
+      "label-info": [
+        {
+          "catalog-number": "DGCD-24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "cab0ab11-1779-39b5-b2d2-5000b7cacd13",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "d87a9a3b-a95a-4782-9e01-21fd5b8ef586",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "8f931351-d2e2-310f-afc6-37b89ddba246",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 2,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "deluxe edition, UMe logo",
+      "packaging": "Digipak",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2011",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "2011",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "602527779034",
+      "label-info": [
+        {
+          "catalog-number": "0602527779034",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "catalog-number": "B0015883-02",
+          "label": {
+            "id": "93ba13c1-5d3f-4618-a8e7-17aeffff1da6",
+            "name": "UMe"
+          }
+        },
+        {
+          "catalog-number": "B0015883-02",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 39,
+      "media": [
+        {
+          "id": "4f601a51-ebbf-30bc-b8a5-d1b707fd7098",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 21
+        },
+        {
+          "id": "93f310a4-95d1-3b69-a9b7-380a0c2b503e",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 18
+        }
+      ]
+    },
+    {
+      "id": "b03ae882-7616-485a-a4c6-2da96cf7932c",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1992",
+      "country": "ES",
+      "release-events": [
+        {
+          "date": "1992",
+          "area": {
+            "id": "471c46a7-afc5-31c4-923c-d0444f5053a4",
+            "name": "Spain",
+            "sort-name": "Spain",
+            "iso-3166-1-codes": [
+              "ES"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442524",
+      "label-info": [
+        {
+          "catalog-number": "GED 24425",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "catalog-number": "GED 24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 13,
+      "media": [
+        {
+          "id": "c1067bdc-7e6a-30a1-a721-dcc4470a6c61",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    },
+    {
+      "id": "c31c0754-3f52-427f-8708-5a84c485ec32",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "c1668fc7-8944-4a00-bc3e-46e8d861d211",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Box",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2009",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2009",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "619659000394",
+      "label-info": [
+        {
+          "catalog-number": "SDCM-14885-A57",
+          "label": {
+            "id": "0f69a575-55fe-4308-8590-96129a567b66",
+            "name": "SanDisk Corporation"
+          }
+        },
+        {
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "7b5d7ef6-268f-3d92-a083-9152df0cc9f9",
+          "format": "slotMusic",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "2aec556a-2c17-4d87-a5eb-dcec913ac309",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "d60b6157-79fe-3913-ab8b-23b32de8690d",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 5,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Book",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2011-10-12",
+      "country": "JP",
+      "release-events": [
+        {
+          "date": "2011-10-12",
+          "area": {
+            "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+            "name": "Japan",
+            "sort-name": "Japan",
+            "iso-3166-1-codes": [
+              "JP"
+            ]
+          }
+        }
+      ],
+      "barcode": "4988005677013",
+      "label-info": [
+        {
+          "catalog-number": "UICY-75124",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "catalog-number": "UICY-75124",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 92,
+      "media": [
+        {
+          "id": "22e8503c-9823-3c4f-984e-c05cac5096db",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 21
+        },
+        {
+          "id": "8ba669a6-e8b0-3f7b-a1a5-1ecf0e019004",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 18
+        },
+        {
+          "id": "6b6523fe-22f3-31bc-89cf-305496bee546",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 11
+        },
+        {
+          "id": "732b0798-8c83-3ef9-b6f3-f66ccb90c193",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 19
+        },
+        {
+          "id": "b60c56ea-2475-3b42-9a61-36c117b85a64",
+          "format": "DVD",
+          "disc-count": 0,
+          "track-count": 23
+        }
+      ]
+    },
+    {
+      "id": "84aed658-3a84-42d0-97f6-1eb3594a2175",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1997",
+      "country": "SA",
+      "release-events": [
+        {
+          "date": "1997",
+          "area": {
+            "id": "9705be0d-51fb-3990-8726-ec9f56c66ba0",
+            "name": "Saudi Arabia",
+            "sort-name": "Saudi Arabia",
+            "iso-3166-1-codes": [
+              "SA"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442524",
+      "label-info": [
+        {
+          "catalog-number": "DGCD-24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "0dd9678a-b362-46b5-9c16-f17b886d92f7",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "censored album cover"
+        }
+      ]
+    },
+    {
+      "id": "7fcef9db-4772-4960-8bd3-cbad0d5432ca",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "200 gram, remastered",
+      "packaging": "Gatefold Cover",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1996-04",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1996-04",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "015775125810",
+      "asin": "B000000EPT",
+      "label-info": [
+        {
+          "catalog-number": "MFSL 1-258",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "catalog-number": "MFSL 1-258",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        },
+        {
+          "catalog-number": "MFSL 1-258",
+          "label": {
+            "id": "edd54e2f-2eef-46b1-a9b5-bedfe5ed33be",
+            "name": "Mobile Fidelity Sound Lab"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "cb5698e5-71ef-3728-a012-f9eaee37b46e",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "rock"
+        },
+        {
+          "count": 1,
+          "name": "alternative rock"
+        },
+        {
+          "count": 1,
+          "name": "grunge"
+        },
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "1afdb0ff-25d1-4966-90ee-b1133f8243fb",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2002",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "2002",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442524",
+      "label-info": [
+        {
+          "catalog-number": "DGCD 24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        },
+        {
+          "catalog-number": "GED 24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        },
+        {
+          "catalog-number": "424 425-2",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "23e3a5ef-2421-3ec9-8f37-8b0392473068",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "3abd7100-c035-4acf-a70b-bc94d69d6ea1",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2020",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "2020",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442517",
+      "label-info": [
+        {
+          "catalog-number": "00720642442517",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "catalog-number": "00720642442517",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "b5fa3d47-b706-3cf1-bd51-851cb7bf68f1",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "fbf808f6-559e-4ff0-80a0-cec74b9d6c54",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1999",
+      "country": "ZA",
+      "release-events": [
+        {
+          "date": "1999",
+          "area": {
+            "id": "50cc7852-862e-30ae-aa82-385fe7135b7f",
+            "name": "South Africa",
+            "sort-name": "South Africa",
+            "iso-3166-1-codes": [
+              "ZA"
+            ]
+          }
+        }
+      ],
+      "barcode": "6001210152330",
+      "label-info": [
+        {
+          "catalog-number": "STARCD 6459",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        },
+        {
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "7f1dbd45-a51e-3479-85b4-99fda6b3efc2",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "2feb350a-41c3-4358-addd-5b66ce2c34ba",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2011-09-23",
+      "country": "DE",
+      "release-events": [
+        {
+          "date": "2011-09-23",
+          "area": {
+            "id": "85752fda-13c4-31a3-bee5-0e5cb1f51dad",
+            "name": "Germany",
+            "sort-name": "Germany",
+            "iso-3166-1-codes": [
+              "DE"
+            ]
+          }
+        }
+      ],
+      "barcode": "602527779089",
+      "asin": "B0057GYO9K",
+      "label-info": [
+        {
+          "catalog-number": "0602527779089",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        },
+        {
+          "catalog-number": "0602527779089",
+          "label": {
+            "id": "edaafb43-0124-4732-a2e3-f7a9936c8bd4",
+            "name": "Universal Music Group International"
+          }
+        },
+        {
+          "catalog-number": "0602527779089",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "ef4e740f-8af6-344f-8e61-7b39e734c49e",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "c12262e2-7185-4942-87ee-da27ddd45ddf",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "disambiguation": "First press error, no Endless Nameless",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1991-09-24",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1991-09-24",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442524",
+      "label-info": [
+        {
+          "catalog-number": "DGCD-24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "0efa0e1b-d604-39a8-8983-41bc14b38f1f",
+          "format": "CD",
+          "disc-count": 18,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "grunge"
+        },
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "9546f873-a3d1-4d37-8d32-5e6b6623fa26",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "1991",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1991",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442548",
+      "label-info": [
+        {
+          "catalog-number": "DGCC-24425",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "eeed7e6c-f747-3b0f-9de2-350e79b823d8",
+          "format": "Cassette",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "nsfw cover art"
+        }
+      ]
+    },
+    {
+      "id": "5da1a276-6d5f-46f2-9975-b11bd34c8135",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 2,
+      "title": "Nevermind",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2011",
+      "country": "GB",
+      "release-events": [
+        {
+          "date": "2011",
+          "area": {
+            "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+            "name": "United Kingdom",
+            "sort-name": "United Kingdom",
+            "iso-3166-1-codes": [
+              "GB"
+            ]
+          }
+        }
+      ],
+      "barcode": "602527851983",
+      "label-info": [
+        {
+          "catalog-number": "602527851983",
+          "label": {
+            "id": "38dc88de-7720-4100-9d5b-3cdc41b0c474",
+            "name": "Sub Pop Records"
+          }
+        },
+        {
+          "catalog-number": "602527851983",
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 24,
+      "media": [
+        {
+          "id": "18fff5c6-f230-3639-a845-e1ee0abb1bf8",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        },
+        {
+          "id": "6aaf50ad-9d4f-3c5e-b8af-95ccf3d4fca4",
+          "format": "CD",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ]
+    },
+    {
+      "id": "e4520f1b-80fc-4bb8-9f45-0d98ac3c152f",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "21861ceb-db10-3e6e-bab7-47a6e8a5492f",
+      "count": 1,
+      "title": "Nevermind",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Nirvana",
+          "artist": {
+            "id": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+            "name": "Nirvana",
+            "sort-name": "Nirvana",
+            "disambiguation": "1980s–1990s US grunge band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b022e01-4da6-387b-8658-8678046e4cef",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Nevermind",
+        "primary-type": "Album"
+      },
+      "date": "2008-10-20",
+      "country": "XE",
+      "release-events": [
+        {
+          "date": "2008-10-20",
+          "area": {
+            "id": "89a675c2-3e37-3518-b83c-418bad59a85a",
+            "name": "Europe",
+            "sort-name": "Europe",
+            "iso-3166-1-codes": [
+              "XE"
+            ]
+          }
+        }
+      ],
+      "barcode": "720642442517",
+      "label-info": [
+        {
+          "label": {
+            "id": "68803e28-86fe-4a95-985f-8e493795ab31",
+            "name": "DGC Records"
+          }
+        }
+      ],
+      "track-count": 12,
+      "media": [
+        {
+          "id": "9d2e6257-fe4e-3b90-b329-4a101ba6c21c",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 12
+        }
+      ]
+    }
+  ]
+}

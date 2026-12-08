@@ -18,6 +18,8 @@ export type HttpOptions = {
   /** Minimum pause between two requests in milliseconds. */
   minTime: number;
   maxConcurrent?: number;
+  /** Statuses that wait for `retry-after` and try again (up to three times). Default: 429. */
+  retryStatuses?: number[];
 };
 
 const MISSING = { namarrMissing: true } as const;
@@ -29,6 +31,7 @@ export class ProviderHttp {
   private readonly limiter: Bottleneck;
   readonly cache: ProviderCache;
   private readonly fetchImpl: typeof fetch;
+  private readonly retryStatuses: number[];
 
   constructor(
     private readonly provider: string,
@@ -37,6 +40,7 @@ export class ProviderHttp {
     this.limiter = new Bottleneck({ maxConcurrent: options.maxConcurrent ?? 4, minTime: options.minTime });
     this.cache = options.cache ?? new MemoryCache();
     this.fetchImpl = options.fetch ?? fetch;
+    this.retryStatuses = options.retryStatuses ?? [429];
   }
 
   /** Returns the cached value for `key` or loads, caches and returns it. Undefined is not cached. */
@@ -54,14 +58,14 @@ export class ProviderHttp {
     return value;
   }
 
-  /** A rate-limited request; 429 waits for `retry-after` up to three times. */
+  /** A rate-limited request; a retry status (429) waits for `retry-after` up to three times. */
   request(url: string, init: RequestInit = {}): Promise<Response> {
     return this.limiter.schedule(() => this.send(url, init, 0));
   }
 
   private async send(url: string, init: RequestInit, attempt: number): Promise<Response> {
     const res = await this.fetchImpl(url, init);
-    if (res.status === 429 && attempt < 3) {
+    if (this.retryStatuses.includes(res.status) && attempt < 3) {
       const wait = Number(res.headers.get("retry-after") ?? 1) * 1000;
       await new Promise((r) => setTimeout(r, Math.min(wait, 10_000)));
       return this.send(url, init, attempt + 1);
