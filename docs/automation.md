@@ -46,7 +46,8 @@ curl -X POST http://namarr:8420/api/jobs \
 |---|---|
 | `path` | file or folder, as the client sees it (`NAMARR_PATH_MAP` translates it) |
 | `watchFolder` | ID or name of a watch folder: its formats, series source, action, targets and auto threshold |
-| `target` | one folder for every file; otherwise movies and series go to the libraries of the watch folder or the defaults |
+| `target` | one folder for every file; otherwise movies, series and albums go to the libraries of the watch folder or the defaults |
+| `media` | `video` (default) or `music`: what the path holds; otherwise the setting of the watch folder |
 | `review` | `true`: nothing runs without approval, everything goes to the inbox |
 | `threshold` | auto threshold 0–1, default 0.9 |
 
