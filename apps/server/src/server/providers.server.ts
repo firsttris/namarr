@@ -1,9 +1,12 @@
 import type { MetadataProvider } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
-import type { SeriesProvider, Settings } from "@namarr/db";
+import type { MediaType, SeriesProvider, Settings } from "@namarr/db";
 import {
   AnidbProvider,
+  DemoMusicProvider,
   DemoProvider,
+  MusicBrainzProvider,
+  MusicOnlyProvider,
   type ProviderCache,
   ProviderError,
   RoutedProvider,
@@ -11,6 +14,7 @@ import {
   TvdbProvider,
   TvmazeProvider,
 } from "@namarr/providers";
+import { APP_VERSION } from "~/lib/version";
 
 export const MISSING = {
   tmdb: msg("settings_missing_tmdb"),
@@ -33,7 +37,9 @@ class Unavailable implements MetadataProvider {
   details = async () => this.fail();
 }
 
-export type ProviderFactory = (settings: Settings, choice?: { series?: SeriesProvider }) => MetadataProvider | undefined;
+/** `series`: the job's series source; `media: "music"`: the music source alone, no TMDB or TheTVDB key needed. */
+export type ProviderChoice = { series?: SeriesProvider; media?: MediaType };
+export type ProviderFactory = (settings: Settings, choice?: ProviderChoice) => MetadataProvider | undefined;
 
 /**
  * Builds the provider for a job: series from the job's (or profile's, or settings') source,
@@ -51,6 +57,9 @@ export function providerFactory(cache: ProviderCache, demo: boolean): ProviderFa
     return c;
   };
   const demoProvider = new DemoProvider();
+  // One MusicBrainz client for everything: its limiter is what keeps namarr at one request per second.
+  const music = demo ? new DemoMusicProvider() : new MusicBrainzProvider({ cache, version: APP_VERSION });
+  const musicProvider = new MusicOnlyProvider(music);
 
   const build = (name: SeriesProvider, s: Settings): MetadataProvider => {
     switch (name) {
@@ -75,6 +84,7 @@ export function providerFactory(cache: ProviderCache, demo: boolean): ProviderFa
   };
 
   return (s, choice) => {
+    if (choice?.media === "music") return musicProvider;
     const series = build(choice?.series ?? s.seriesProvider ?? "tmdb", s);
     const movies = build(s.movieProvider ?? "tmdb", s);
     if (series instanceof Unavailable && movies instanceof Unavailable) return undefined;

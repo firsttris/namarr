@@ -8,6 +8,7 @@ const kindLabel: Record<FolderKind, () => string> = {
   folder: m.folders_kind_folder,
   movies: m.folders_kind_movies,
   series: m.folders_kind_series,
+  music: m.folders_kind_music,
 };
 
 /** The first folder of a kind becomes its default; a kind keeps exactly one default while it has folders. */
@@ -28,7 +29,7 @@ export function FolderList({ folders, onChange }: { folders: LibraryFolder[]; on
     onChange(withDefaults(folders.map((f, k) => (k === i ? { ...f, ...patch } : f))));
   const makeDefault = (i: number) =>
     onChange(folders.map((f, k) => (f.kind === folders[i]!.kind && f.kind !== "folder" ? { ...f, default: k === i || undefined } : f)));
-  const library = (kind: "movies" | "series") => withDefaults(folders).find((f) => f.kind === kind && f.default);
+  const library = (kind: "movies" | "series" | "music") => withDefaults(folders).find((f) => f.kind === kind && f.default);
 
   return (
     <div className="flex flex-col gap-3">
@@ -89,6 +90,8 @@ export function FolderList({ folders, onChange }: { folders: LibraryFolder[]; on
         {library("movies") ? m.folders_moviesGoTo({ path: library("movies")!.path }) : m.folders_noMovieLibrary()}
         {" · "}
         {library("series") ? m.folders_seriesGoTo({ path: library("series")!.path }) : m.folders_noSeriesLibrary()}
+        {" · "}
+        {library("music") ? m.folders_musicGoTo({ path: library("music")!.path }) : m.folders_noMusicLibrary()}
       </p>
     </div>
   );

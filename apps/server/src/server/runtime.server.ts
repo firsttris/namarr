@@ -1,22 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type MetadataProvider, prober } from "@namarr/core";
-import {
-  type Db,
-  failInterruptedJobs,
-  getSettings,
-  migrateProfiles,
-  openDatabase,
-  type SeriesProvider,
-  SqliteProviderCache,
-  setSettings,
-} from "@namarr/db";
+import { type Db, failInterruptedJobs, getSettings, migrateProfiles, openDatabase, SqliteProviderCache, setSettings } from "@namarr/db";
 import pino from "pino";
 import { setSessionsValidAfter } from "./auth.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
-import { providerFactory } from "./providers.server.ts";
+import { type ProviderChoice, providerFactory } from "./providers.server.ts";
 import { WatchService } from "./watch.server.ts";
 
 export type Runtime = {
@@ -26,7 +17,7 @@ export type Runtime = {
   jobs: JobService;
   watch: WatchService;
   /** The metadata provider for the current settings; `series` picks another series source. */
-  provider: (choice?: { series?: SeriesProvider }) => MetadataProvider | undefined;
+  provider: (choice?: ProviderChoice) => MetadataProvider | undefined;
   log: pino.Logger;
   startedAt: Date;
 };

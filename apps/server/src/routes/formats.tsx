@@ -6,7 +6,7 @@ import { FolderBrowser } from "~/components/FolderBrowser";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { Button, Chip, cx, ErrorNote, Field, inputClass, PageHeader, Panel } from "~/components/ui";
 import { getSettingsFn, inferLibraryFormat, saveFormats } from "~/functions/library.functions";
-import { SAMPLE_EPISODE, SAMPLE_MOVIE } from "~/lib/samples";
+import { SAMPLE_ALBUM, SAMPLE_EPISODE, SAMPLE_MOVIE } from "~/lib/samples";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/formats")({
 
 type Stored = { formats: NameFormat[]; defaultFormats: { movie?: string; series?: string } };
 
-const kindLabel = (kind: FormatKind) => (kind === "movie" ? m.common_movies() : m.common_series());
+const kindLabel = (kind: FormatKind) => (kind === "movie" ? m.common_movies() : kind === "series" ? m.common_series() : m.common_albums());
 
 function Formats() {
   const initial = Route.useLoaderData();
@@ -151,11 +151,11 @@ function Formats() {
               {draft.builtin && <p className="m-0 text-[13px] text-muted md:col-span-2">{m.formats_builtinNote()}</p>}
             </Panel>
             <TemplateEditor
-              kind={draft.kind === "movie" ? "movie" : "episode"}
+              kind={draft.kind === "movie" ? "movie" : draft.kind === "album" ? "track" : "episode"}
               value={draft.template}
               readOnly={draft.builtin}
               onChange={(template) => setDraft({ ...draft, template })}
-              sample={draft.kind === "movie" ? SAMPLE_MOVIE : SAMPLE_EPISODE}
+              sample={draft.kind === "movie" ? SAMPLE_MOVIE : draft.kind === "album" ? SAMPLE_ALBUM : SAMPLE_EPISODE}
             />
             <ErrorNote error={store.error} />
             <div className="flex flex-wrap gap-2">

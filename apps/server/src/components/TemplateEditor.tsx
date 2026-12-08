@@ -11,7 +11,7 @@ import { Button, cx, Select } from "./ui";
 export type Sample = { parsed: Parsed; match?: MatchResult | null; original: string };
 
 type Props = {
-  kind: "movie" | "episode";
+  kind: "movie" | "episode" | "track";
   value: string;
   onChange: (template: string) => void;
   sample?: Sample;
@@ -40,6 +40,7 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
           parsed: sample.parsed,
           match: sample.match?.best,
           episodes: sample.match?.episodes,
+          track: sample.match?.track,
           original: sample.original,
         }),
         error: false,
@@ -88,7 +89,9 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
       <div className="flex items-center gap-2">
         <h2 id="fmt-h" className="m-0 flex-grow text-[15px] font-semibold">
           {title ?? m.template_format()}{" "}
-          <span className="text-xs font-normal text-muted">{kind === "episode" ? m.common_series() : m.common_movies()}</span>
+          <span className="text-xs font-normal text-muted">
+            {kind === "episode" ? m.common_series() : kind === "track" ? m.common_albums() : m.common_movies()}
+          </span>
         </h2>
         {formats && (
           <Select

@@ -2,6 +2,8 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
   type Action,
+  type AlbumFile,
+  assignTracks,
   buildPreview,
   type ConflictPolicy,
   cleanupEmptyDirs,
@@ -23,6 +25,7 @@ import {
   type PreviewItem,
   type ProbeInfo,
   parse,
+  parseTrack,
   type Quality,
   qualityOf,
   type Rule,
@@ -59,7 +62,6 @@ import {
   markUndone,
   removeFromInbox,
   resolveTargets,
-  type SeriesProvider,
   type Settings,
   saveOverride,
   updateItem,
@@ -67,12 +69,13 @@ import {
 } from "@namarr/db";
 import type { EventBus } from "./events.server.ts";
 import { afterExecution, afterInbox, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
+import type { ProviderChoice } from "./providers.server.ts";
 
 export type JobServiceDeps = {
   db: Db;
   bus: EventBus;
-  /** `series` is the job's series source; unset uses the setting. */
-  provider: (settings: Settings, choice?: { series?: SeriesProvider }) => MetadataProvider | undefined;
+  /** `series` is the job's series source (unset uses the setting); `media: "music"` the music source. */
+  provider: (settings: Settings, choice?: ProviderChoice) => MetadataProvider | undefined;
   log: { info: (o: object | string, msg?: string) => void; error: (o: object | string, msg?: string) => void };
   notify?: (settings: Settings, summary: JobSummary) => Promise<void>;
   /** Files of a watch or hook job went into the inbox. */
@@ -117,10 +120,13 @@ export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson"
   // Episode unknown at the provider: the numbers the name gives, like the formatter does.
   const season = episodes[0]?.season ?? item.parsedJson?.season;
   const numbers = episodes.length ? episodes.map((e) => e.episode) : (item.parsedJson?.episodes ?? []);
+  const track = item.matchJson?.track;
   const episode =
     best?.kind === "series" && season !== undefined && numbers.length
       ? `S${pad(season)}${numbers.map((n) => `E${pad(n)}`).join("")}`
-      : undefined;
+      : best?.kind === "album" && track
+        ? `${(best.discCount ?? 1) > 1 ? `${track.disc}-` : ""}${pad(track.position)}`
+        : undefined;
   return {
     itemId: item.id,
     file: path.basename(item.sourcePath),
@@ -215,10 +221,17 @@ export class JobService {
     try {
       this.progress(job, "scanning", 0, 0);
       const mode = job.config.mode;
+      const music = mode !== "rules" && job.config.media === "music";
       const files: ScannedFile[] = [];
       const parsed: Parsed[] = [];
+      const loose = new Set<string>();
       for (const root of job.sourcePaths) {
-        const result = await scan(root, { mode: mode === "rules" ? "all" : "media", recursive: job.config.recursive ?? true, signal });
+        const result = await scan(root, {
+          mode: mode === "rules" ? "all" : "media",
+          media: music ? "music" : "video",
+          recursive: job.config.recursive ?? true,
+          signal,
+        });
         const rootIsFile = (await fs.stat(root)).isFile();
         // A watch folder can flush a release folder twice while its files finish one by one: the
         // second job takes only what no job has yet (with copy the first files are still there).
@@ -226,6 +239,12 @@ export class JobService {
         for (const f of result.files) {
           if (known?.has(f.path)) continue;
           files.push(f);
+          if (music) {
+            // A file given on its own is a release of one track; the tags are read below, with ffprobe.
+            if (rootIsFile) loose.add(f.path);
+            parsed.push(parseTrack(f.path, { loose: rootIsFile }));
+            continue;
+          }
           // The source folder's own name is context too: "Severance.S02.German.DL-GRP/204.mkv".
           parsed.push(
             parse(rootIsFile ? path.join(path.basename(path.dirname(f.path)), f.relative) : path.join(path.basename(root), f.relative)),
@@ -233,7 +252,8 @@ export class JobService {
         }
       }
       if (signal.aborted) return this.finishCancelled(job);
-      if (mode !== "rules") await this.probeMissing(files, parsed);
+      if (music) await this.probeMusic(files, parsed, loose);
+      else if (mode !== "rules") await this.probeMissing(files, parsed);
 
       const rows = insertItems(
         db,
@@ -250,7 +270,7 @@ export class JobService {
       let matches = new Map<string, MatchResult>();
       if (mode !== "rules") {
         const settings = this.settings();
-        const provider = this.deps.provider(settings, { series: job.config.provider });
+        const provider = this.deps.provider(settings, { series: job.config.provider, media: job.config.media });
         if (!provider) throw new JobError(NO_PROVIDER);
         this.progress(job, "matching", 0, files.length);
         matches = await matchAll(
@@ -296,6 +316,20 @@ export class JobService {
         if (!info) return;
         p.release.resolution ??= info.resolution;
         p.release.videoCodec ??= info.videoCodec;
+      });
+    }
+  }
+
+  /**
+   * Tags and lengths of music files: they decide which album a file is on. Without ffprobe the
+   * names have to do (and the match never runs by itself, see the matcher). Four at a time.
+   */
+  private async probeMusic(files: ScannedFile[], parsed: Parsed[], loose: Set<string>) {
+    for (let i = 0; i < files.length; i += 4) {
+      const infos = await Promise.all(files.slice(i, i + 4).map((f) => this.deps.probe?.(f.path)));
+      infos.forEach((info, k) => {
+        const f = files[i + k]!;
+        if (info) parsed[i + k] = parseTrack(f.path, { probe: info, loose: loose.has(f.path) });
       });
     }
   }
@@ -380,7 +414,7 @@ export class JobService {
   private async resolveTargetFolders(targets: JobConfig["targets"], roots: string[]): Promise<JobConfig["targets"]> {
     if (!targets) return undefined;
     const resolve = async (p?: string) => (p ? resolveInRoots(p, roots) : undefined);
-    return { movie: await resolve(targets.movie), series: await resolve(targets.series) };
+    return { movie: await resolve(targets.movie), series: await resolve(targets.series), music: await resolve(targets.music) };
   }
 
   private previewConfig(config: JobConfig): PreviewConfig {
@@ -418,8 +452,8 @@ export class JobService {
       else if (targets === "library") {
         const watchId = job.watchFolderId;
         const watch = watchId ? listWatchFolders(db).find((w) => w.id === watchId) : undefined;
-        const { movie, series } = resolveTargets(settings, watch?.targets);
-        config.targets = await this.resolveTargetFolders({ movie, series }, allowedRoots(settings));
+        const { movie, series, music } = resolveTargets(settings, watch?.targets);
+        config.targets = await this.resolveTargetFolders({ movie, series, music }, allowedRoots(settings));
       }
       job = updateJob(db, jobId, { config })!;
     }
@@ -466,7 +500,7 @@ export class JobService {
     const matches = inputs.map((i) => i.match).filter((m): m is MatchResult => Boolean(m?.best && !m.best.ids));
     if (!matches.length) return;
     const settings = this.settings();
-    const provider = this.deps.provider(settings, { series: config.provider });
+    const provider = this.deps.provider(settings, { series: config.provider, media: config.media });
     if (!provider) return;
     const changed = new Set(await loadIds(matches, provider, { language: config.language ?? settings.language }));
     this.deps.db.transaction(() => {
@@ -517,7 +551,7 @@ export class JobService {
   async updateItem(
     itemId: number,
     change: {
-      match?: { id: string; kind: "movie" | "series" };
+      match?: { id: string; kind: "movie" | "series" | "album" };
       targetPath?: string | null;
       excluded?: boolean;
       remember?: boolean;
@@ -534,8 +568,12 @@ export class JobService {
 
     if (change.match) {
       const settings = this.settings();
-      const provider = this.deps.provider(settings, { series: job.config.provider });
+      const provider = this.deps.provider(settings, {
+        series: job.config.provider,
+        media: change.match.kind === "album" ? "music" : undefined,
+      });
       if (!provider) throw new JobError(NO_PROVIDER);
+      if (change.match.kind === "album") return this.chooseAlbum(item, job, provider, change.match.id, change);
       const best = await provider.details(change.match.kind, change.match.id, { language: settings.language });
       const parsed = item.parsedJson as Parsed;
       const episodes =
@@ -572,6 +610,60 @@ export class JobService {
     updateItem(db, itemId, values);
     await this.computePreview(item.jobId);
     return getItem(db, itemId)!;
+  }
+
+  /**
+   * Another release for an album: it holds for every file of the album folder (they are one release),
+   * so the tracks are assigned again to the new tracklist. A file given on its own changes alone.
+   */
+  private async chooseAlbum(
+    item: JobItem,
+    job: Job,
+    provider: MetadataProvider,
+    id: string,
+    change: { targetPath?: string | null; excluded?: boolean; remember?: boolean; approve?: boolean },
+  ) {
+    const { db } = this.deps;
+    if (!provider.music) throw new JobError(msg("matcher_reason_noMusicSource"));
+    const best = await provider.music.album(id);
+    const parsed = item.parsedJson as Parsed;
+    const folder = parsed.music?.folder;
+    const siblings = allItems(db, job.id).filter(
+      (i) =>
+        i.id === item.id ||
+        (!parsed.music?.loose &&
+          folder !== undefined &&
+          (i.parsedJson as Parsed | null)?.music?.folder === folder &&
+          !(i.parsedJson as Parsed).music?.loose),
+    );
+    const files: AlbumFile[] = siblings.map((i) => ({ key: String(i.id), music: (i.parsedJson as Parsed).music! }));
+    const { assignments } = assignTracks(files, best.tracks ?? []);
+    const byKey = new Map(assignments.map((a) => [a.file.key, a]));
+    const previous = item.matchJson as StoredMatch | null;
+    db.transaction(() => {
+      for (const sibling of siblings) {
+        const a = byKey.get(String(sibling.id));
+        const match: StoredMatch = {
+          best,
+          episodes: [],
+          alternatives: previous?.alternatives ?? [],
+          confidence: 1,
+          reasons: [msg("jobs_reason_chosenManually")],
+          overridden: true,
+          track: a?.track,
+          extraTrack: a?.extra || undefined,
+        };
+        updateItem(db, sibling.id, { matchJson: match, ...(sibling.id === item.id ? this.itemChanges(change) : {}) });
+      }
+    });
+    const pattern = overridePattern(parsed);
+    if (change.remember && pattern) saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
+    await this.computePreview(item.jobId);
+    return getItem(db, item.id)!;
+  }
+
+  private itemChanges(change: { excluded?: boolean; approve?: boolean }) {
+    return { ...(change.excluded !== undefined ? { excluded: change.excluded } : {}), ...(change.approve ? { approved: true } : {}) };
   }
 
   /** Approves several files at once; each job's preview is recomputed once. */
