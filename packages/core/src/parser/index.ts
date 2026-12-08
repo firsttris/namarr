@@ -6,8 +6,10 @@ export * from "./rules.ts";
 /** `iso`: disc images count as movies by their name; ffprobe cannot read them, so quality comes from the name only. */
 export const VIDEO_EXTENSIONS = ["mkv", "mp4", "avi", "m4v", "mov", "wmv", "ts", "m2ts", "webm", "mpg", "mpeg", "flv", "iso"];
 export const SUBTITLE_EXTENSIONS = ["srt", "ass", "ssa", "sub", "idx", "sup", "vtt"];
-export const SIDECAR_EXTENSIONS = [...SUBTITLE_EXTENSIONS, "nfo", "jpg", "jpeg", "png", "txt"];
-const KNOWN_EXTENSIONS = new Set([...VIDEO_EXTENSIONS, ...SIDECAR_EXTENSIONS]);
+/** Music files; `lrc` (synced lyrics) travels with its track as a sidecar. */
+export const AUDIO_EXTENSIONS = ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "wma", "aiff", "aif", "ape", "wv", "alac"];
+export const SIDECAR_EXTENSIONS = [...SUBTITLE_EXTENSIONS, "nfo", "jpg", "jpeg", "png", "txt", "lrc"];
+const KNOWN_EXTENSIONS = new Set([...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS, ...SIDECAR_EXTENSIONS]);
 
 /** Tags between the base name and a subtitle extension: Movie.de.forced.srt */
 const SUBTITLE_TAG = /^(?:[a-z]{2,3}(?:-[a-z]{2})?|forced|sdh|cc|hi|default)$/i;

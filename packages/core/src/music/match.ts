@@ -1,0 +1,400 @@
+import { msg } from "../i18n.ts";
+import { normalizeTitle, titleSimilarity } from "../matcher/similarity.ts";
+import type { AlbumTrack, ExternalIds, MediaCandidate, MusicHints, MusicProvider } from "../types.ts";
+
+/** Candidates whose tracklist is loaded and compared with the files: one request each. */
+export const DETAIL_CANDIDATES = 5;
+
+export type AlbumFile = { key: string; music: MusicHints };
+
+/** What the files of one album folder say about the album they belong to. */
+export type AlbumFacts = {
+  album?: string;
+  artist?: string;
+  year?: number;
+  compilation: boolean;
+  trackTotal?: number;
+  discTotal?: number;
+  files: number;
+};
+
+export type TrackAssignment = {
+  file: AlbumFile;
+  /** The track of the release this file is, or the file's own numbering when it is an extra. */
+  track: AlbumTrack;
+  /** How well file and track fit, 0 to 1. */
+  fit: number;
+  extra: boolean;
+};
+
+export type AlbumScore = {
+  candidate: MediaCandidate;
+  score: number;
+  /** The tracklist match without text and counts: the signal that decides between editions. */
+  fit: number | undefined;
+  assignments: TrackAssignment[];
+  reasons: string[];
+};
+
+const VARIOUS = /^various(?: artists)?$|^va$|^verschiedene(?: interpreten)?$/i;
+
+export const isVariousArtists = (name: string | undefined) => Boolean(name && VARIOUS.test(name.trim()));
+
+function mostCommon(values: (string | undefined)[]): string | undefined {
+  const counts = new Map<string, { value: string; n: number }>();
+  for (const v of values) {
+    if (!v) continue;
+    const key = normalizeTitle(v);
+    if (!key) continue;
+    const entry = counts.get(key) ?? { value: v, n: 0 };
+    entry.n++;
+    counts.set(key, entry);
+  }
+  return [...counts.values()].sort((a, b) => b.n - a.n)[0]?.value;
+}
+
+/** Album, artist and year as the files agree on them: tags first, then the folder name. */
+export function albumFacts(files: AlbumFile[]): AlbumFacts {
+  const artists = new Set(files.map((f) => normalizeTitle(f.music.tags.artist ?? "")).filter(Boolean));
+  const albumArtist = mostCommon(files.map((f) => f.music.tags.albumArtist));
+  const compilation =
+    files.some((f) => f.music.tags.compilation) ||
+    isVariousArtists(albumArtist) ||
+    isVariousArtists(mostCommon(files.map((f) => f.music.names.artist))) ||
+    // Different artists on every other file and no album artist: a sampler without the flag.
+    (!albumArtist && files.length >= 4 && artists.size >= Math.ceil(files.length / 2));
+  const artist = compilation
+    ? undefined
+    : (albumArtist ?? mostCommon(files.map((f) => f.music.tags.artist)) ?? mostCommon(files.map((f) => f.music.names.artist)));
+  const years = files.map((f) => f.music.tags.year ?? f.music.names.year).filter((y): y is number => y !== undefined);
+  return {
+    album: mostCommon(files.map((f) => f.music.tags.album)) ?? mostCommon(files.map((f) => f.music.names.album)),
+    artist,
+    year: years.sort((a, b) => a - b)[0],
+    compilation,
+    trackTotal: Math.max(0, ...files.map((f) => f.music.tags.trackTotal ?? 0)) || undefined,
+    discTotal: Math.max(0, ...files.map((f) => f.music.tags.discTotal ?? 0)) || undefined,
+    files: files.length,
+  };
+}
+
+/** `Nevermind (Remastered)`, `The Wall [Disc 1]`: the title without what editions add. */
+export function plainAlbumTitle(title: string): string {
+  return title
+    .replace(/\s*[[(][^\])]*(?:remaster|deluxe|edition|disc|cd\s*\d|bonus|expanded|anniversary|version|mono|stereo)[^\])]*[\])]/gi, "")
+    .replace(/\s+-\s+(?:remaster(?:ed)?|deluxe).*$/i, "")
+    .trim();
+}
+
+const words = (s: string) => new Set(normalizeTitle(s).split(" ").filter(Boolean));
+
+/** Soundtracks and series carry a longer title at the source (`Guardians of the Galaxy: Awesome Mix, Vol. 1`): all words of the shorter one inside the longer. */
+function containment(a: string, b: string): number {
+  const [small, large] = [words(a), words(b)].sort((x, y) => x.size - y.size) as [Set<string>, Set<string>];
+  if (small.size < 2 || ![...small].every((w) => large.has(w))) return 0;
+  return 0.8 + 0.15 * (small.size / large.size);
+}
+
+const albumSimilarity = (hint: string, candidate: string) =>
+  Math.max(
+    titleSimilarity(hint, candidate),
+    titleSimilarity(plainAlbumTitle(hint), plainAlbumTitle(candidate)),
+    containment(hint, candidate),
+  );
+
+/** 1 when the lengths agree to within what rips differ by, falling to 0 over the next two such margins. */
+export function durationScore(seconds: number, lengthMs: number): number {
+  const diff = Math.abs(seconds * 1000 - lengthMs);
+  const tolerance = 1500 + 0.001 * lengthMs;
+  return diff <= tolerance ? 1 : Math.max(0, 1 - (diff - tolerance) / (2 * tolerance));
+}
+
+const SIGNAL_WEIGHT = { duration: 0.5, title: 0.35, number: 0.15 };
+
+/** How well one file fits one track, from what is known of both; undefined when nothing can be compared. */
+export function pairScore(music: MusicHints, track: AlbumTrack): number | undefined {
+  const parts: [number, number][] = [];
+  if (music.duration !== undefined && track.lengthMs !== undefined)
+    parts.push([SIGNAL_WEIGHT.duration, durationScore(music.duration, track.lengthMs)]);
+  const title = music.tags.title ?? music.names.title;
+  if (title) parts.push([SIGNAL_WEIGHT.title, titleSimilarity(title, track.title)]);
+  const number = music.tags.track ?? music.names.track;
+  if (number !== undefined) {
+    const disc = music.tags.disc ?? music.names.disc;
+    parts.push([SIGNAL_WEIGHT.number, number === track.position && (disc === undefined || disc === track.disc) ? 1 : 0]);
+  }
+  if (!parts.length) return undefined;
+  const weight = parts.reduce((sum, [w]) => sum + w, 0);
+  return parts.reduce((sum, [w, s]) => sum + w * s, 0) / weight;
+}
+
+/**
+ * Optimal assignment of rows to columns for the lowest total cost (Hungarian method), rows ≤
+ * columns. Returns the column of each row.
+ */
+export function assignRows(cost: number[][]): number[] {
+  const n = cost.length;
+  const m = cost[0]?.length ?? 0;
+  const u = new Array<number>(n + 1).fill(0);
+  const v = new Array<number>(m + 1).fill(0);
+  const p = new Array<number>(m + 1).fill(0);
+  const way = new Array<number>(m + 1).fill(0);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Array<number>(m + 1).fill(Number.POSITIVE_INFINITY);
+    const used = new Array<boolean>(m + 1).fill(false);
+    do {
+      used[j0] = true;
+      const i0 = p[j0]!;
+      let delta = Number.POSITIVE_INFINITY;
+      let j1 = 0;
+      for (let j = 1; j <= m; j++) {
+        if (used[j]) continue;
+        const cur = cost[i0 - 1]![j - 1]! - u[i0]! - v[j]!;
+        if (cur < minv[j]!) {
+          minv[j] = cur;
+          way[j] = j0;
+        }
+        if (minv[j]! < delta) {
+          delta = minv[j]!;
+          j1 = j;
+        }
+      }
+      for (let j = 0; j <= m; j++) {
+        if (used[j]) {
+          u[p[j]!] = u[p[j]!]! + delta;
+          v[j] = v[j]! - delta;
+        } else minv[j] = minv[j]! - delta;
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do {
+      const j1 = way[j0]!;
+      p[j0] = p[j1]!;
+      j0 = j1;
+    } while (j0);
+  }
+  const result = new Array<number>(n).fill(-1);
+  for (let j = 1; j <= m; j++) if (p[j]) result[p[j]! - 1] = j - 1;
+  return result;
+}
+
+/** Files below this fit their track so badly that it is probably another track. */
+const WEAK_FIT = 0.4;
+
+/** Assigns every file to a track of the release; files that find none are extras (hidden tracks, bonus files). */
+export function assignTracks(files: AlbumFile[], tracks: AlbumTrack[]): { assignments: TrackAssignment[]; fit: number | undefined } {
+  const scores = files.map((f) => tracks.map((t) => pairScore(f.music, t)));
+  const comparable = scores.some((row) => row.some((s) => s !== undefined));
+  // Rows are the smaller side; the Hungarian method wants rows ≤ columns.
+  const filesAreRows = files.length <= tracks.length;
+  const cost = filesAreRows
+    ? scores.map((row) => row.map((s) => 1 - (s ?? 0.3)))
+    : tracks.map((_, t) => files.map((_, f) => 1 - (scores[f]![t] ?? 0.3)));
+  const chosen = assignRows(cost);
+  const trackOfFile = new Array<number>(files.length).fill(-1);
+  chosen.forEach((other, row) => {
+    if (filesAreRows) trackOfFile[row] = other;
+    else if (other >= 0) trackOfFile[other] = row;
+  });
+
+  const last = tracks.at(-1);
+  let extras = 0;
+  const assignments = files.map((file, f) => {
+    const t = trackOfFile[f]!;
+    const score = t >= 0 ? scores[f]![t] : undefined;
+    // A file whose own numbering and title say nothing is fitted by position only: no evidence it is extra.
+    const extra = t < 0 || (score !== undefined && score < WEAK_FIT && !filesAreRows && comparable);
+    if (!extra) return { file, track: tracks[t]!, fit: score ?? 0.3, extra: false };
+    const number = file.music.tags.track ?? file.music.names.track ?? (last ? last.position + ++extras : ++extras);
+    return {
+      file,
+      track: {
+        disc: file.music.tags.disc ?? file.music.names.disc ?? last?.disc ?? 1,
+        position: number,
+        title: file.music.tags.title ?? file.music.names.title ?? "",
+        artist: file.music.tags.artist,
+      },
+      fit: 0,
+      extra: true,
+    };
+  });
+  if (!comparable) return { assignments, fit: undefined };
+  const fit =
+    assignments.reduce((sum, a) => sum + (a.extra ? 0 : (scores[files.indexOf(a.file)]!.at(tracks.indexOf(a.track)) ?? 0.3)), 0) /
+    files.length;
+  return { assignments, fit };
+}
+
+/** How well the number of files (and the totals in their tags) fits the release. */
+export function countScore(facts: AlbumFacts, candidate: MediaCandidate): number | undefined {
+  const tracks = candidate.tracks?.length ?? candidate.trackCount;
+  if (!tracks) return undefined;
+  let score: number;
+  if (facts.trackTotal !== undefined) {
+    const diff = Math.abs(facts.trackTotal - tracks);
+    score = diff === 0 ? 1 : diff === 1 ? 0.6 : 0.2;
+  } else if (facts.files === 1) {
+    return undefined; // one file says nothing about the size of its album
+  } else if (facts.files === tracks) score = 1;
+  else if (facts.files > tracks)
+    score = facts.files <= tracks + 2 ? 0.85 : 0.3; // hidden or bonus tracks
+  else score = 0.5 + 0.5 * (facts.files / tracks); // an album that is not complete
+  if (facts.discTotal !== undefined && candidate.discCount !== undefined && facts.discTotal !== candidate.discCount) score *= 0.7;
+  return score;
+}
+
+/** Text signals of the search: album title, artist, year. Used to pick whose tracklist is worth loading. */
+export function textScore(facts: AlbumFacts, candidate: MediaCandidate): { score: number | undefined; parts: number } {
+  const parts: [number, number][] = [];
+  if (facts.album) parts.push([0.5, albumSimilarity(facts.album, candidate.title)]);
+  if (facts.artist && candidate.artist) parts.push([0.3, titleSimilarity(facts.artist, candidate.artist)]);
+  else if (facts.compilation) parts.push([0.3, candidate.compilation ? 1 : 0.6]);
+  if (facts.year !== undefined && candidate.year !== undefined) {
+    const diff = Math.abs(facts.year - candidate.year);
+    parts.push([0.2, diff === 0 ? 1 : diff <= 1 ? 0.7 : diff <= 3 ? 0.4 : 0.2]);
+  }
+  if (!parts.length) return { score: undefined, parts: 0 };
+  const weight = parts.reduce((sum, [w]) => sum + w, 0);
+  return { score: parts.reduce((sum, [w, s]) => sum + w * s, 0) / weight, parts: parts.length };
+}
+
+const WEIGHT = { text: 0.35, count: 0.15, fit: 0.5 };
+
+/** Scores one release with a tracklist against the files: text, count and, strongest, the tracks' fit. */
+export function scoreAlbum(facts: AlbumFacts, files: AlbumFile[], candidate: MediaCandidate): AlbumScore {
+  const reasons: string[] = [];
+  const { assignments, fit } = candidate.tracks?.length ? assignTracks(files, candidate.tracks) : { assignments: [], fit: undefined };
+  const text = textScore(facts, candidate).score;
+  const count = countScore(facts, candidate);
+  const parts: [number, number | undefined][] = [
+    [WEIGHT.text, text],
+    [WEIGHT.count, count],
+    [WEIGHT.fit, fit],
+  ];
+  const known = parts.filter((p): p is [number, number] => p[1] !== undefined);
+  const weight = known.reduce((sum, [w]) => sum + w, 0);
+  let score = weight ? known.reduce((sum, [w, s]) => sum + w * s, 0) / weight : 0;
+  // Texts alone, never checked against the tracks, are no proof.
+  if (fit === undefined) score = Math.min(score, 0.85);
+  if (text !== undefined && text < 0.5) score *= 0.6;
+  return { candidate, score, fit, assignments, reasons };
+}
+
+/** The same tracks in the same lengths: pressings of one release, which differ in year and label only. */
+export function sameTracklist(a: MediaCandidate, b: MediaCandidate): boolean {
+  if (!a.tracks?.length || a.tracks.length !== b.tracks?.length) return false;
+  return a.tracks.every((t, i) => {
+    const o = b.tracks![i]!;
+    const close = t.lengthMs === undefined || o.lengthMs === undefined || Math.abs(t.lengthMs - o.lengthMs) <= 1000;
+    return close && normalizeTitle(t.title) === normalizeTitle(o.title);
+  });
+}
+
+export type AlbumMatch = {
+  best?: MediaCandidate;
+  alternatives: { candidate: MediaCandidate; score: number }[];
+  assignments: TrackAssignment[];
+  confidence: number;
+  reasons: string[];
+  byId?: boolean;
+};
+
+export type AlbumMatchOptions = {
+  /** Remembered decision for this album: the release to take without searching. */
+  overrideId?: string;
+  /** IDs from the folder name (`[mbid-…]`). */
+  ids?: ExternalIds;
+};
+
+const GAP_PENALTY_BELOW = 0.03;
+
+/**
+ * Finds the release for the files of one album folder: by the ID in the folder name, by a remembered
+ * decision, or by searching and comparing the tracklists of the best few results with the files.
+ */
+export async function matchAlbum(files: AlbumFile[], music: MusicProvider, options: AlbumMatchOptions = {}): Promise<AlbumMatch> {
+  const facts = albumFacts(files);
+  const withTracks = async (c: MediaCandidate) => (c.tracks?.length ? c : await music.album(c.id).catch(() => undefined));
+
+  if (options.ids?.musicbrainz && music.findById && !options.overrideId) {
+    const best = await music.findById(options.ids);
+    if (best) {
+      const { assignments } = assignTracks(files, best.tracks ?? []);
+      return { best, alternatives: [], assignments, confidence: 1, reasons: [msg("matcher_reason_idFromFolder")], byId: true };
+    }
+  }
+  if (options.overrideId) {
+    const best = await withTracks({ provider: music.name, id: options.overrideId, kind: "album", title: "" });
+    if (best) {
+      const { assignments } = assignTracks(files, best.tracks ?? []);
+      return { best, alternatives: [], assignments, confidence: 1, reasons: [msg("matcher_reason_savedDecision")] };
+    }
+  }
+
+  let found: MediaCandidate[] = [];
+  if (facts.album || facts.artist) {
+    found = await music.searchAlbum({
+      album: facts.album,
+      artist: facts.artist,
+      year: facts.year,
+      trackCount: facts.trackTotal ?? facts.files,
+    });
+  }
+  if (!found.length) {
+    // No album anywhere: the releases that hold the track's title; its lengths and the others tell which one.
+    const titled = files.find((f) => f.music.tags.title ?? f.music.names.title)?.music;
+    const title = titled?.tags.title ?? titled?.names.title;
+    if (title) found = await music.searchTrack(title, titled?.tags.artist ?? titled?.names.artist ?? facts.artist);
+  }
+  if (!found.length) return { alternatives: [], assignments: [], confidence: 0, reasons: [msg("matcher_reason_noMatch")] };
+
+  // Whose tracklist to load: the best by the search's own text, those with the right size first.
+  const pre = found
+    .map((candidate) => {
+      const text = textScore(facts, candidate).score ?? 0.5;
+      const count = countScore(facts, candidate) ?? 0.5;
+      return { candidate, pre: 0.7 * text + 0.3 * count };
+    })
+    .sort((a, b) => b.pre - a.pre);
+  const loaded = (await Promise.all(pre.slice(0, DETAIL_CANDIDATES).map((p) => withTracks(p.candidate)))).filter((c): c is MediaCandidate =>
+    Boolean(c),
+  );
+  const scored = loaded.map((c) => scoreAlbum(facts, files, c)).sort((a, b) => b.score - a.score || (b.fit ?? 0) - (a.fit ?? 0));
+  const rest = pre.slice(DETAIL_CANDIDATES).map((p) => ({ candidate: p.candidate, score: p.pre * 0.6 }));
+  const [first, second] = scored;
+  if (!first || first.score < 0.5) {
+    return {
+      alternatives: [...scored.map((s) => ({ candidate: s.candidate, score: s.score })), ...rest].slice(0, 6),
+      assignments: [],
+      confidence: 0,
+      reasons: [msg("matcher_reason_noMatch")],
+    };
+  }
+  let confidence = first.score;
+  const reasons = [...first.reasons];
+  if (second && !sameTracklist(first.candidate, second.candidate)) {
+    const gap = first.score - second.score;
+    if (gap < GAP_PENALTY_BELOW) {
+      confidence *= 0.75 + 8 * gap;
+      reasons.push(msg("matcher_reason_otherEdition", { edition: second.candidate.edition ?? second.candidate.year ?? "" }));
+    }
+  }
+  // Without lengths the editions of an album cannot be told apart: a suggestion, never automatic.
+  if (!files.some((f) => f.music.duration !== undefined)) {
+    reasons.push(msg("matcher_reason_noDurations"));
+    confidence = Math.min(confidence, 0.85);
+  }
+  const extras = first.assignments.filter((a) => a.extra).length;
+  if (extras) reasons.push(msg("matcher_reason_extraTracks", { count: extras }));
+  const missing = (first.candidate.tracks?.length ?? 0) - (files.length - extras);
+  if (missing > 0 && files.length > 1) reasons.push(msg("matcher_reason_missingTracks", { count: missing }));
+  return {
+    best: first.candidate,
+    alternatives: [...scored.slice(1).map((s) => ({ candidate: s.candidate, score: s.score })), ...rest].slice(0, 6),
+    assignments: first.assignments,
+    confidence: Math.min(1, confidence),
+    reasons,
+  };
+}

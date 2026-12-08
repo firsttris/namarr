@@ -1,6 +1,7 @@
 import { mapLimit } from "../concurrency.ts";
 import { msg } from "../i18n.ts";
-import type { EpisodeInfo, EpisodeOrder, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
+import { type AlbumFile, matchAlbum } from "../music/match.ts";
+import type { AlbumTrack, EpisodeInfo, EpisodeOrder, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
 import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 
 export * from "./similarity.ts";
@@ -30,6 +31,10 @@ export type MatchResult = {
   confidence: number;
   reasons: string[];
   overridden?: boolean;
+  /** Albums: the track of the release this file is. */
+  track?: AlbumTrack;
+  /** Albums: the file is on no track of the release (a hidden or bonus track); `track` holds its own numbering. */
+  extraTrack?: boolean;
 };
 
 /** A learned manual decision: "this release group / title is always this series". */
@@ -123,13 +128,28 @@ const GROUP_CONCURRENCY = 4;
 /** Below this, a file's structure stays doubtful even when its episode exists ("severance.203"). */
 const SURE_STRUCTURE = 0.75;
 
-type Group = { kind: "movie" | "series"; title: string; year?: number; season?: number; items: MatchInput[] };
+type Group = { kind: "movie" | "series" | "album"; title: string; year?: number; season?: number; items: MatchInput[] };
 
 /** Files of the same series (or the same movie) share one lookup. */
 export function groupInputs(inputs: MatchInput[]): Group[] {
   const groups = new Map<string, Group>();
   for (const input of inputs) {
     const { parsed } = input;
+    if (parsed.kind.value === "track" && parsed.music) {
+      // The files of an album folder are one release; a file passed in on its own is a release of its own.
+      // Tracks of different albums in one folder (a pile of singles) are told apart by their album tag.
+      const tag = parsed.music.tags.album ? normalizeTitle(parsed.music.tags.album) : "";
+      const key = parsed.music.loose ? `album|loose|${input.key}` : `album|${parsed.music.folder}|${tag}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { kind: "album", title: parsed.title ?? "", year: parsed.year, items: [] };
+        groups.set(key, group);
+      }
+      group.title ||= parsed.title ?? "";
+      group.year ??= parsed.year;
+      group.items.push(input);
+      continue;
+    }
     if (!parsed.title || parsed.kind.value === "unknown") continue;
     const kind = parsed.kind.value === "episode" ? "series" : "movie";
     // Series with different years are different shows ("The.Office.2005" and "The.Office.2001").
@@ -141,6 +161,15 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
     }
     group.year ??= parsed.year;
     group.items.push(input);
+  }
+  // Tracks without an album tag belong to the folder's album when the others agree on one.
+  for (const [key, group] of groups) {
+    if (group.kind !== "album" || !key.endsWith("|") || key.startsWith("album|loose|")) continue;
+    const tagged = [...groups.entries()].filter(([k, g]) => k !== key && g.kind === "album" && k.startsWith(key));
+    if (tagged.length === 1) {
+      tagged[0]![1].items.push(...group.items);
+      groups.delete(key);
+    }
   }
   // Episodes without a year join their show when only one year of it is in the job.
   for (const [key, group] of groups) {
@@ -157,8 +186,20 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
 
 /** What a learned decision is remembered by: the title, and its year when the name has one. */
 export function overridePattern(parsed: Parsed): string | undefined {
-  if (!parsed.title) return undefined;
-  return parsed.year ? `${parsed.title} (${parsed.year})` : parsed.title;
+  const title = rememberedTitle(parsed);
+  if (!title) return undefined;
+  return parsed.year ? `${title} (${parsed.year})` : title;
+}
+
+/**
+ * Albums are remembered with their artist: "Greatest Hits" alone would hold for every band.
+ * Compilations go by the album artist ("Various Artists"), not by the artist of one track.
+ */
+function rememberedTitle(parsed: Parsed): string | undefined {
+  if (!parsed.title || parsed.kind.value !== "track" || !parsed.music) return parsed.title;
+  const { tags, names } = parsed.music;
+  const artist = tags.albumArtist ?? names.artist ?? tags.artist;
+  return artist ? `${artist} - ${parsed.title}` : parsed.title;
 }
 
 /**
@@ -239,9 +280,56 @@ export async function matchAll(
     });
   };
 
+  const matchAlbumGroup = async (group: Group) => {
+    const files: AlbumFile[] = group.items.map((i) => ({ key: i.key, music: i.parsed.music! }));
+    const music = provider.music;
+    if (!music) {
+      for (const f of files)
+        results.set(f.key, { episodes: [], alternatives: [], confidence: 0, reasons: [msg("matcher_reason_noMusicSource")] });
+      return;
+    }
+    const first = group.items[0]!.parsed;
+    const override = group.title
+      ? findOverride(
+          { ...first, title: rememberedTitle({ ...first, title: group.title }), year: group.year },
+          options.overrides,
+          music.name,
+        )
+      : undefined;
+    const ids = group.items.find((i) => i.parsed.ids?.musicbrainz)?.parsed.ids;
+    const match = await matchAlbum(files, music, { overrideId: override?.externalId, ids });
+    const byKey = new Map(match.assignments.map((a) => [a.file.key, a]));
+    for (const item of group.items) {
+      const assignment = byKey.get(item.key);
+      const result: MatchResult = {
+        best: match.best,
+        episodes: [],
+        alternatives: match.alternatives.map((a) => ({ candidate: a.candidate, score: a.score })),
+        confidence: match.confidence,
+        reasons: [...match.reasons],
+        overridden: Boolean(override),
+        track: assignment?.track,
+        extraTrack: assignment?.extra || undefined,
+      };
+      if (assignment?.extra) {
+        result.confidence = Math.min(result.confidence, 0.7);
+        result.reasons.push(msg("matcher_reason_extraTrack"));
+      } else if (assignment && assignment.fit < 0.4 && !override && !match.byId) {
+        result.confidence = Math.min(result.confidence, 0.7);
+        result.reasons.push(msg("matcher_reason_trackUnsure"));
+      }
+      results.set(item.key, result);
+    }
+  };
+
   let done = 0;
   // A few titles at once: each source's own limiter keeps its rate (AniDB one at a time).
   await mapLimit(groups, GROUP_CONCURRENCY, async (group) => {
+    if (group.kind === "album") {
+      await matchAlbumGroup(group);
+      options.onProgress?.(++done, groups.length);
+      return;
+    }
     const first = group.items[0]!.parsed;
     const override = findOverride(first, options.overrides, provider.nameFor?.(group.kind) ?? provider.name);
     const ids = group.items.find((i) => i.parsed.ids)?.parsed.ids;

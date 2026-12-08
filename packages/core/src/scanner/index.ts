@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import picomatch from "picomatch";
-import { SIDECAR_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
+import { AUDIO_EXTENSIONS, SIDECAR_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
 
 export type Companion = {
   path: string;
@@ -27,6 +27,8 @@ export type ScanOptions = {
   exclude?: string[];
   /** `media`: video files with sidecars attached. `all`: every file on its own (rule mode). */
   mode?: "media" | "all";
+  /** In media mode: `music` picks audio files instead of video (lyrics attach as sidecars). */
+  media?: "video" | "music";
   signal?: AbortSignal;
 };
 
@@ -84,7 +86,8 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   }
 
   const ext = (p: string) => path.extname(p).slice(1).toLowerCase();
-  const videos = all.filter((p) => VIDEO_EXTENSIONS.includes(ext(p)) && isIncluded(relative(p)));
+  const mainExtensions = options.media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
+  const videos = all.filter((p) => mainExtensions.includes(ext(p)) && isIncluded(relative(p)));
   const sidecars = all.filter((p) => SIDECAR_EXTENSIONS.includes(ext(p)));
   const files = await Promise.all(videos.map(toFile));
 

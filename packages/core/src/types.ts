@@ -73,6 +73,8 @@ export type Parsed = {
   sample?: boolean;
   extension?: string; // without dot, lower case
   ids?: ExternalIds;
+  /** Music files: what they say about their album. */
+  music?: MusicHints;
 };
 
 export type MediaCandidate = {
