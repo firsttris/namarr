@@ -137,7 +137,9 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
     const { parsed } = input;
     if (parsed.kind.value === "track" && parsed.music) {
       // The files of an album folder are one release; a file passed in on its own is a release of its own.
-      const key = parsed.music.loose ? `album|loose|${input.key}` : `album|${parsed.music.folder}`;
+      // Tracks of different albums in one folder (a pile of singles) are told apart by their album tag.
+      const tag = parsed.music.tags.album ? normalizeTitle(parsed.music.tags.album) : "";
+      const key = parsed.music.loose ? `album|loose|${input.key}` : `album|${parsed.music.folder}|${tag}`;
       let group = groups.get(key);
       if (!group) {
         group = { kind: "album", title: parsed.title ?? "", year: parsed.year, items: [] };
@@ -160,6 +162,15 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
     group.year ??= parsed.year;
     group.items.push(input);
   }
+  // Tracks without an album tag belong to the folder's album when the others agree on one.
+  for (const [key, group] of groups) {
+    if (group.kind !== "album" || !key.endsWith("|") || key.startsWith("album|loose|")) continue;
+    const tagged = [...groups.entries()].filter(([k, g]) => k !== key && g.kind === "album" && k.startsWith(key));
+    if (tagged.length === 1) {
+      tagged[0]![1].items.push(...group.items);
+      groups.delete(key);
+    }
+  }
   // Episodes without a year join their show when only one year of it is in the job.
   for (const [key, group] of groups) {
     if (group.kind !== "series" || group.year !== undefined) continue;
@@ -175,8 +186,20 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
 
 /** What a learned decision is remembered by: the title, and its year when the name has one. */
 export function overridePattern(parsed: Parsed): string | undefined {
-  if (!parsed.title) return undefined;
-  return parsed.year ? `${parsed.title} (${parsed.year})` : parsed.title;
+  const title = rememberedTitle(parsed);
+  if (!title) return undefined;
+  return parsed.year ? `${title} (${parsed.year})` : title;
+}
+
+/**
+ * Albums are remembered with their artist: "Greatest Hits" alone would hold for every band.
+ * Compilations go by the album artist ("Various Artists"), not by the artist of one track.
+ */
+function rememberedTitle(parsed: Parsed): string | undefined {
+  if (!parsed.title || parsed.kind.value !== "track" || !parsed.music) return parsed.title;
+  const { tags, names } = parsed.music;
+  const artist = tags.albumArtist ?? names.artist ?? tags.artist;
+  return artist ? `${artist} - ${parsed.title}` : parsed.title;
 }
 
 /**
@@ -267,7 +290,11 @@ export async function matchAll(
     }
     const first = group.items[0]!.parsed;
     const override = group.title
-      ? findOverride({ ...first, title: group.title, year: group.year }, options.overrides, music.name)
+      ? findOverride(
+          { ...first, title: rememberedTitle({ ...first, title: group.title }), year: group.year },
+          options.overrides,
+          music.name,
+        )
       : undefined;
     const ids = group.items.find((i) => i.parsed.ids?.musicbrainz)?.parsed.ids;
     const match = await matchAlbum(files, music, { overrideId: override?.externalId, ids });

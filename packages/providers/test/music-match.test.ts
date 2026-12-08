@@ -1,4 +1,13 @@
-import { type MatchResult, type MediaCandidate, type MetadataProvider, matchAll, type ProbeInfo, parseTrack } from "@namarr/core";
+import {
+  groupInputs,
+  type MatchResult,
+  type MediaCandidate,
+  type MetadataProvider,
+  matchAll,
+  overridePattern,
+  type ProbeInfo,
+  parseTrack,
+} from "@namarr/core";
 import { describe, expect, it } from "vitest";
 import { AWESOME_MIX, musicbrainz, NEVERMIND_1996, WALL } from "./musicbrainz-fixtures.ts";
 
@@ -282,12 +291,23 @@ describe("Alben zuordnen (aufgezeichnete MusicBrainz-Antworten)", () => {
     const nevermind = await album(music, NEVERMIND_2013);
     const inputs = filesOf(nevermind, { folder: "Nevermind", tags: { album: "Nevermind", artist: "Nirvana" }, nameTracks: true });
     const results = await matchAll(inputs, provider, {
-      overrides: [{ pattern: "Nevermind", provider: "musicbrainz", externalId: NEVERMIND_2013 }],
+      overrides: [{ pattern: "Nirvana - Nevermind", provider: "musicbrainz", externalId: NEVERMIND_2013 }],
     });
     const all = only(results);
     expect(all[0]!.best?.id).toBe(NEVERMIND_2013);
     expect(all[0]!.confidence).toBe(1);
     expect(calls.filter((c) => c.url.includes("/release?"))).toHaveLength(0);
+  });
+
+  it("gelernte Entscheidung gilt nur für denselben Künstler", async () => {
+    const parsed = parseTrack("/music/Greatest Hits/01 - Intro.flac", {
+      probe: { audio: [], tags: { album: "Greatest Hits", artist: "Queen", track: "1" } },
+    });
+    expect(overridePattern(parsed)).toBe("Queen - Greatest Hits");
+    const other = parseTrack("/music/Greatest Hits/01 - Intro.flac", {
+      probe: { audio: [], tags: { album: "Greatest Hits", album_artist: "ABBA", artist: "ABBA", track: "1" } },
+    });
+    expect(overridePattern(other)).toBe("ABBA - Greatest Hits");
   });
 
   it("ohne Musikquelle: Hinweis statt Absturz", async () => {
@@ -302,3 +322,21 @@ describe("Alben zuordnen (aufgezeichnete MusicBrainz-Antworten)", () => {
 function shortened(parsed: ReturnType<typeof parseTrack>, seconds: number) {
   return { ...parsed, music: { ...parsed.music!, duration: seconds } };
 }
+
+describe("Gruppen: ein Ordner, mehrere Alben", () => {
+  const track = (file: string, album?: string) => ({
+    key: file,
+    parsed: parseTrack(file, { probe: { audio: [], tags: { ...(album ? { album } : {}), artist: "X", title: file } } }),
+  });
+
+  it("Singles verschiedener Alben im selben Ordner sind getrennte Releases", () => {
+    const groups = groupInputs([track("/m/singles/a.mp3", "One"), track("/m/singles/b.mp3", "Two"), track("/m/singles/c.mp3", "One")]);
+    expect(groups.map((g) => g.items.map((i) => i.key))).toEqual([["/m/singles/a.mp3", "/m/singles/c.mp3"], ["/m/singles/b.mp3"]]);
+  });
+
+  it("ein Titel ohne Album-Tag gehört zum Album des Ordners", () => {
+    const groups = groupInputs([track("/m/Album/01.mp3", "One"), track("/m/Album/02.mp3"), track("/m/Album/03.mp3", "One")]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.items).toHaveLength(3);
+  });
+});
