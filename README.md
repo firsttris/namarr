@@ -56,13 +56,14 @@ Short per area; the details are on the linked page of the [documentation](https:
 | Area | What namarr does |
 |---|---|
 | 🎬 [Movies, series, anime](https://firsttris.github.io/namarr/metadata.html) | Matching against TMDB, TheTVDB, TVmaze and AniDB, IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`), aired, DVD and absolute order, ffprobe for names without resolution or codec |
+| 🎵 [Music](https://firsttris.github.io/namarr/workbench.html#music) | Albums like a season pack: matching against MusicBrainz by tags, folder and file names, track count and track lengths, `[mbid-…]` in folder names, multi-disc albums, compilations, built-in formats for Jellyfin, Emby, Plex, Kodi and Navidrome; files are only renamed or moved, never changed |
 | 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Test mode by default, diff view, keyboard control, match picker, choices remembered per release name, undo per file, job or point in time |
 | ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite with backup, suffix, or *keep better* by resolution, source, HDR, codec and audio |
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
-| ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style rules (replace, regex, numbering, clean up …), photos by EXIF date, music by tags, rule sets as YAML |
-| 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack, auto threshold, uncertain matches wait for your approval |
+| ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style rules (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rule sets as YAML |
+| 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
 | 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
-| 📚 [Libraries](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies and series, move, copy or rename in place, folder browser for every path |
+| 📚 [Libraries](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
 | 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
 | 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do in the workbench |
 
@@ -79,6 +80,7 @@ UI in English and German, including every server message.
 | **TheTVDB** | ✅ | ✅ | ✅ | API key, plus PIN for a user-supported key |
 | **TVmaze** | | ✅ | | none, free |
 | **AniDB** | | | ✅ | registered client |
+| **MusicBrainz** | | | | albums and tracks, none, free (1 request per second) |
 
 Series and movies can come from different sources, and every watch folder can pick its own series source, for
 example AniDB for an anime folder. Details: [Metadata sources](https://firsttris.github.io/namarr/metadata.html).
@@ -274,7 +276,7 @@ Checks, tests, the parser corpus and releases are described in [Development](htt
 | Package | Content |
 |---|---|
 | `packages/core` | Domain logic without a framework: parser, matcher, formatter, rules, scanner, file operations, jobs |
-| `packages/providers` | TMDB, TheTVDB, TVmaze, AniDB (cache, rate limit, episode orders), demo catalog |
+| `packages/providers` | TMDB, TheTVDB, TVmaze, AniDB, MusicBrainz (cache, rate limit, episode orders), demo catalog |
 | `packages/db` | Drizzle schema, migrations, repositories (`bun:sqlite`) |
 | `apps/server` | TanStack Start: routes, server functions, MCP server, job queue and watch folders |
 | `docker` | Dockerfile, Compose example, Quadlet, Unraid template |

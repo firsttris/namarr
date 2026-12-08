@@ -220,3 +220,56 @@ test("Formate: Format einer bestehenden Mediathek erkennen und übernehmen", asy
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByRole("group", { name: "Serien" }).getByRole("link", { name: /Wie tv/ })).toBeVisible();
 });
+
+test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }) => {
+  const music = path.join(data, "media/music");
+  const album = path.join(music, "The Sample Band/First Light (2019)");
+  fs.mkdirSync(music, { recursive: true });
+
+  // The music folder is a library of its own kind.
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "+ Ordner hinzufügen" }).click();
+  const row = page.getByRole("group").last();
+  await row.getByRole("textbox", { name: /^Pfad/ }).fill(music);
+  await row.getByLabel("Typ").selectOption("music");
+  await expect(page.getByText(`Musik kommt nach ${music}`)).toBeVisible();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Gespeichert.")).toBeVisible();
+
+  // The album folder is one unit: sure match through the ID in the folder name.
+  await page.goto("/rename");
+  await page.getByLabel("Medien").selectOption("music");
+  await openFolder(page, "downloads", "music");
+  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  const grid = page.getByRole("grid");
+  await expect(grid.getByText("The Sample Band/First Light (2019)/01 - Opening.flac")).toBeVisible();
+  await expect(grid.getByText("The Sample Band/First Light (2019)/04 - Last Light.flac")).toBeVisible();
+  await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /4 Dateien testen/ })).toBeVisible();
+  expect(fs.existsSync(album)).toBe(false);
+
+  await page.getByLabel("Aktion").selectOption("move");
+  await page.getByRole("button", { name: /4 Dateien umbenennen/ }).click();
+  await expect.poll(() => fs.existsSync(path.join(album, "01 - Opening.flac"))).toBe(true);
+  await expect.poll(() => fs.existsSync(path.join(album, "04 - Last Light.flac"))).toBe(true);
+  expect(
+    fs.existsSync(
+      path.join(data, "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/01 - Opening.flac"),
+    ),
+  ).toBe(false);
+
+  // Undo from the dashboard puts the tracks back.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Rückgängig" }).first().click();
+  await expect
+    .poll(() =>
+      fs.existsSync(
+        path.join(
+          data,
+          "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/01 - Opening.flac",
+        ),
+      ),
+    )
+    .toBe(true);
+  expect(fs.existsSync(path.join(music, "The Sample Band"))).toBe(false);
+});

@@ -94,12 +94,13 @@ Each folder has a type:
 
 | Type | Meaning |
 |---|---|
-| Folder | browse and change files there: downloads, photos, music |
+| Folder | browse and change files there: downloads, photos, scans |
 | Library: movies | also a target for movies in media mode |
 | Library: series | also a target for series in media mode |
+| Library: music | also a target for albums in media mode, see [Music](workbench.md#music) |
 
 Matched files go to the **default** library of their kind: a movie to the default movie library, an
-episode to the default series library. Mark one library per kind as default; the first one is it
+episode to the default series library, an album to the default music library. Mark one library per kind as default; the first one is it
 automatically. Watch folders can choose another library per kind (an anime download folder with
 its own series library, say), and the workbench can put a whole job into one folder or rename
 in place. Rule mode does not use libraries: it renames in place unless you choose a folder.

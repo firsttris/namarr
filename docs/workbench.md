@@ -97,12 +97,12 @@ reserved names, 255 bytes per segment, NFC.
 
 ## Formats
 
-A format is a named template for movies or for series. Under **Formats** (`/formats`):
+A format is a named template for movies, for series or for albums. Under **Formats** (`/formats`):
 
 - **Built-in** formats for Plex, Jellyfin, Emby and Kodi. They cannot be changed; *Copy* makes an
   own format from one.
 - **Own** formats: add, edit, copy and delete them, each with a live example.
-- One **default** per kind (Jellyfin unless you choose another). New jobs, watch folders and the
+- One **default** per kind (movies, series, music; Jellyfin unless you choose another). New jobs, watch folders and the
   download client hook use it unless they pick another format.
 
 **Detect from library**: pick one file of a library you already have, say
@@ -171,6 +171,45 @@ becomes a half-empty name.
 
 The values are read only when such a rule is active, and once per file version, so editing the rules
 stays fast. HEIC photos are not read yet.
+
+## Music
+
+Albums run in media mode like movies and series, with preview, inbox, auto threshold, watch folders
+and undo. How they are matched is described under [Metadata sources](metadata.md#music).
+
+1. Under *Settings → Folders* add your music library with the type **Music** (the first one of the
+   type is the default target).
+2. In the workbench choose **Music** next to the mode, pick the folder with the albums and create
+   the preview. A folder of tracks is one unit; the preview shows every track with its new name.
+3. Unsure albums wait in the [inbox](automation.md#inbox); you can pick the release by hand (type
+   *Album* in the match picker) and the choice is remembered. Choosing a release for one track
+   applies it to all tracks of the folder.
+4. A **watch folder** is set to *Music* in its settings: it has its own music target and format and
+   treats every album folder as one job.
+
+Files are only renamed or moved, never changed: tags and cover art stay as they are (writing tags
+and cover art are planned). Images and other files next to the tracks (`cover.jpg`) are not
+moved yet and stay behind in the source folder.
+
+### Placeholders
+
+`{artist}` `{albumartist}` `{album}` `{year}` `{track}` `{disc}` `{discs}` `{title}` `{mbid}` carry the data
+of the matched release (otherwise of the tags and names). `{track}` has two digits; `{disc}` and
+`{discs}` are only set for albums with more than one disc, so `{?disc}…{/}` is the condition for it.
+
+### Built-in formats
+
+| Format | Single disc | Disc 2 of several |
+|---|---|---|
+| Jellyfin, Emby | `Artist/Album (Year)/01 - Title.flac` | `Artist/Album (Year)/Disc 2/01 - Title.flac` |
+| Plex | `Artist/Album (Year)/01 - Title.flac` | `Artist/Album (Year)/201 - Title.flac` |
+| Navidrome | `Artist/Album (Year)/01 - Title.flac` | `Artist/Album (Year)/2-01 - Title.flac` |
+| Kodi | `Artist/Album (Year)/01 - Title.flac` | `Artist/Album (Year)/2-01 - Title.flac` |
+
+The folder uses the album artist (*Various Artists* for compilations). Jellyfin and Emby read disc
+folders; Plex wants one folder per album and orders by the number in the file name; Navidrome reads
+only the tags and takes the disc number from them, so it only needs unique names. If your server
+does it differently, copy a format and change it.
 
 ### Sharing rule sets
 
