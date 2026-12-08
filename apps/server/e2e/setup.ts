@@ -30,6 +30,12 @@ export default function setup() {
   const photos = path.join(root, "data/photos");
   fs.mkdirSync(photos, { recursive: true });
   for (const f of ["IMG_0003.JPG", "IMG_0001.JPG", "IMG_0002.JPG"]) fs.writeFileSync(path.join(photos, f), f);
+  // An album folder with the MusicBrainz ID of the demo catalog: no tags or lengths needed (no ffprobe).
+  const album = path.join(root, "data/downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]");
+  fs.mkdirSync(album, { recursive: true });
+  for (const f of ["01 - Opening.flac", "02 - Morning Run.flac", "03 - Long Way Home.flac", "04 - Last Light.flac"]) {
+    fs.writeFileSync(path.join(album, f), `fake ${f}`);
+  }
   const hook = path.join(root, "data/hook/Dark.S01.German.DL.1080p.WEB-GRP");
   fs.mkdirSync(hook, { recursive: true });
   fs.writeFileSync(path.join(hook, "Dark.S01E01.German.DL.1080p.WEB.h264-GRP.mkv"), "dark");
