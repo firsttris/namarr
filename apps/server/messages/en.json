@@ -508,6 +508,7 @@
   "jobs_error_noProvider": "No metadata provider: add access for TMDB, TheTVDB or AniDB in the settings, or choose TVmaze",
   "jobs_reason_alwaysReview": "Always review",
   "jobs_reason_belowThreshold": "Match below the auto threshold",
+  "jobs_error_notMusic": "Only music files can get an album",
   "jobs_error_fileNotFound": "File not found",
   "jobs_error_alreadyRenamed": "Already renamed: undo it first",
   "jobs_reason_chosenManually": "Chosen manually",

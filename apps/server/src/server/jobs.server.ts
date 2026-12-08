@@ -573,7 +573,10 @@ export class JobService {
         media: change.match.kind === "album" ? "music" : undefined,
       });
       if (!provider) throw new JobError(NO_PROVIDER);
-      if (change.match.kind === "album") return this.chooseAlbum(item, job, provider, change.match.id, change);
+      if (change.match.kind === "album") {
+        if (!(item.parsedJson as Parsed | null)?.music) throw new JobError(msg("jobs_error_notMusic"));
+        return this.chooseAlbum(item, job, provider, change.match.id, change);
+      }
       const best = await provider.details(change.match.kind, change.match.id, { language: settings.language });
       const parsed = item.parsedJson as Parsed;
       const episodes =
@@ -598,15 +601,7 @@ export class JobService {
         saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
       }
     }
-    if (change.targetPath !== undefined) {
-      if (change.targetPath) {
-        const root = job.config.targetRoot ?? path.dirname(item.sourcePath);
-        const absolute = path.isAbsolute(change.targetPath) ? change.targetPath : path.join(root, change.targetPath);
-        values.overrideTarget = await resolveInRoots(absolute, allowedRoots(this.settings()));
-      } else values.overrideTarget = null;
-    }
-    if (change.excluded !== undefined) values.excluded = change.excluded;
-    if (change.approve) values.approved = true;
+    Object.assign(values, await this.itemChanges(item, job, change));
     updateItem(db, itemId, values);
     await this.computePreview(item.jobId);
     return getItem(db, itemId)!;
@@ -640,6 +635,7 @@ export class JobService {
     const { assignments } = assignTracks(files, best.tracks ?? []);
     const byKey = new Map(assignments.map((a) => [a.file.key, a]));
     const previous = item.matchJson as StoredMatch | null;
+    const own = await this.itemChanges(item, job, change);
     db.transaction(() => {
       for (const sibling of siblings) {
         const a = byKey.get(String(sibling.id));
@@ -653,7 +649,8 @@ export class JobService {
           track: a?.track,
           extraTrack: a?.extra || undefined,
         };
-        updateItem(db, sibling.id, { matchJson: match, ...(sibling.id === item.id ? this.itemChanges(change) : {}) });
+        // Choosing the release decides for the whole album: its other tracks are approved with it.
+        updateItem(db, sibling.id, { matchJson: match, ...(sibling.id === item.id ? own : change.approve ? { approved: true } : {}) });
       }
     });
     const pattern = overridePattern(parsed);
@@ -662,8 +659,19 @@ export class JobService {
     return getItem(db, item.id)!;
   }
 
-  private itemChanges(change: { excluded?: boolean; approve?: boolean }) {
-    return { ...(change.excluded !== undefined ? { excluded: change.excluded } : {}), ...(change.approve ? { approved: true } : {}) };
+  /** Target, exclusion and approval of one file, as `updateItem` stores them. */
+  private async itemChanges(item: JobItem, job: Job, change: { targetPath?: string | null; excluded?: boolean; approve?: boolean }) {
+    const values: Parameters<typeof updateItem>[2] = {};
+    if (change.targetPath !== undefined) {
+      if (change.targetPath) {
+        const root = job.config.targetRoot ?? path.dirname(item.sourcePath);
+        const absolute = path.isAbsolute(change.targetPath) ? change.targetPath : path.join(root, change.targetPath);
+        values.overrideTarget = await resolveInRoots(absolute, allowedRoots(this.settings()));
+      } else values.overrideTarget = null;
+    }
+    if (change.excluded !== undefined) values.excluded = change.excluded;
+    if (change.approve) values.approved = true;
+    return values;
   }
 
   /** Approves several files at once; each job's preview is recomputed once. */

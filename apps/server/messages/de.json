@@ -508,6 +508,7 @@
   "jobs_error_noProvider": "Kein Metadaten-Anbieter: in den Einstellungen einen Zugang für TMDB, TheTVDB oder AniDB hinterlegen oder TVmaze wählen",
   "jobs_reason_alwaysReview": "Immer prüfen",
   "jobs_reason_belowThreshold": "Treffer unter der Auto-Schwelle",
+  "jobs_error_notMusic": "Nur Musikdateien können ein Album bekommen",
   "jobs_error_fileNotFound": "Datei nicht gefunden",
   "jobs_error_alreadyRenamed": "Bereits ausgeführt: erst rückgängig machen",
   "jobs_reason_chosenManually": "Manuell gewählt",

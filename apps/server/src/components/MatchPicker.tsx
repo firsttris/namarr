@@ -79,9 +79,15 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
           </label>
           <input id="picker-q" className={cx(inputClass, "flex-grow")} value={q} onChange={(e) => setQ(e.target.value)} />
           <Select aria-label={m.picker_kind()} value={kind} onChange={(e) => setKind(e.target.value as "movie" | "series" | "album")}>
-            <option value="series">{m.common_seriesOne()}</option>
-            <option value="movie">{m.common_movieOne()}</option>
-            <option value="album">{m.common_albumOne()}</option>
+            {/* A music file gets an album, a video a movie or series: the job's source has only the one. */}
+            {parsed?.kind.value === "track" ? (
+              <option value="album">{m.common_albumOne()}</option>
+            ) : (
+              <>
+                <option value="series">{m.common_seriesOne()}</option>
+                <option value="movie">{m.common_movieOne()}</option>
+              </>
+            )}
           </Select>
           <Button type="submit" variant="light">
             {m.common_search()}

@@ -1,6 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { msg } from "@namarr/core/i18n";
 import {
   allItems,
   createWatchFolder,
@@ -173,5 +174,24 @@ describe("Musik-Job: Album wie ein Staffelpaket", () => {
     const items = allItems(db, job.id);
     expect(items.every((i) => (i.matchJson as { best?: { id: string } } | null)?.best?.id === ALBUM_ID)).toBe(true);
     expect(items.map((i) => i.targetPath).sort()).toEqual(TRACKS.map((t) => path.join(albumDir(), t.file)).sort());
+    // Choosing the release decides for the whole album.
+    expect(items.every((i) => i.state === "ready")).toBe(true);
+  });
+
+  it("Album manuell wählen mit eigenem Ziel für die gewählte Datei", async () => {
+    const job = await jobs.create({ paths: [incoming()], config: config({ action: "test" }) });
+    await jobs.idle();
+    const first = allItems(db, job.id).find((i) => i.sourcePath.endsWith("01 - Opening.flac"))!;
+    const own = path.join(library(), "Intro.flac");
+    await jobs.updateItem(first.id, { match: { id: ALBUM_ID, kind: "album" }, targetPath: own, approve: true });
+    expect(allItems(db, job.id).find((i) => i.id === first.id)!.targetPath).toBe(own);
+  });
+
+  it("ein Album lässt sich nur Musikdateien zuweisen", async () => {
+    await touch("downloads/tv/Severance.S02E01.mkv");
+    const job = await jobs.create({ paths: [path.join(tmp, "downloads/tv")], config: config({ media: undefined, action: "test" }) });
+    await jobs.idle();
+    const [video] = allItems(db, job.id);
+    await expect(jobs.updateItem(video!.id, { match: { id: ALBUM_ID, kind: "album" } })).rejects.toThrow(msg("jobs_error_notMusic"));
   });
 });
