@@ -1,4 +1,4 @@
-# namarr documentation
+# Overview
 
 Everything about namarr in detail: installing it, the workbench, automation, where the metadata
 comes from and how it is built. The quick overview is the

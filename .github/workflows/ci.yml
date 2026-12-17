@@ -9,6 +9,7 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "requirements-docs.txt"
+      - "overrides/**"
       - "LICENSE"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -17,6 +18,7 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "requirements-docs.txt"
+      - "overrides/**"
       - "LICENSE"
   # The release workflow runs the same checks before it tags anything.
   workflow_call:

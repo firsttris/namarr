@@ -15,3 +15,15 @@
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
+/* Dark: a black shadow disappears on the dark ground, so a thin light edge and a soft glow */
+[data-md-color-scheme="slate"] .md-typeset img {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.16),
+    0 0 20px 1px rgb(255 255 255 / 0.08);
+}
+/* The main button in the app's amber with its dark ink (--color-accent-ink), as the app's buttons */
+.md-typeset .md-button--primary {
+  background-color: #f0a14a;
+  border-color: #f0a14a;
+  color: #1a1206;
+}
