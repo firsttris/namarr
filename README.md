@@ -2,7 +2,10 @@
 
 <h1>Every file, named right.</h1>
 
-<img src="docs/banner.png" alt="namarr: Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv becomes Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner.png">
+  <img src="docs/banner-light.png" alt="namarr: Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv becomes Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv" width="900">
+</picture>
 
 **The self-hosted renamer for movies, series and anime: a FileBot alternative for your home server.**
 
@@ -12,7 +15,7 @@ web UI in one Docker container. Every change starts as a preview, and every chan
 [![CI](https://github.com/firsttris/namarr/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/namarr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/namarr?logo=github&label=release)](https://github.com/firsttris/namarr/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/namarr/)
+[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e?logo=zensical&logoColor=white)](https://firsttris.github.io/namarr/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/namarr?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/namarr)
 [![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-lightgrey)](https://hub.docker.com/r/tristanteu/namarr/tags)
 
@@ -22,6 +25,12 @@ web UI in one Docker container. Every change starts as a preview, and every chan
 [FAQ](#faq) •
 [Documentation](https://firsttris.github.io/namarr/) •
 [Development](#development)
+
+🖼️ **[Tour in pictures](https://firsttris.github.io/namarr/)**: workbench, matching and the inbox, without installing anything
+
+🤖 **Let an agent set it up**: give Claude Code or another coding agent this repository and SSH access to your server, see [Quick start](#quick-start)
+
+<sub>Deutsch: namarr benennt Filme, Serien, Anime und Musik auf deinem eigenen Server um, mit Abgleich gegen TMDB, TheTVDB, TVmaze, AniDB und MusicBrainz und Regeln wie in ReNamer; jede Änderung beginnt als Vorschau und lässt sich rückgängig machen. Die Oberfläche gibt es auf Deutsch und Englisch, die [Dokumentation](https://firsttris.github.io/namarr/) auf Englisch.</sub>
 
 </div>
 
@@ -251,7 +260,8 @@ Everything in detail, with search: **https://firsttris.github.io/namarr/**. To g
 [Workbench](https://firsttris.github.io/namarr/workbench.html), for downloads that rename themselves
 [Automation](https://firsttris.github.io/namarr/automation.html), for the databases behind the names
 [Metadata sources](https://firsttris.github.io/namarr/metadata.html), and for the current state the
-[Roadmap](https://firsttris.github.io/namarr/development.html#roadmap). The same pages are in [`docs/`](docs/) here on GitHub.
+[Roadmap](https://firsttris.github.io/namarr/development.html#roadmap). The home page is a
+[tour in pictures](https://firsttris.github.io/namarr/); the same pages are in [`docs/`](docs/) here on GitHub.
 
 ## Development
 
@@ -280,6 +290,7 @@ Checks, tests, the parser corpus and releases are described in [Development](htt
 | `packages/db` | Drizzle schema, migrations, repositories (`bun:sqlite`) |
 | `apps/server` | TanStack Start: routes, server functions, MCP server, job queue and watch folders |
 | `docker` | Dockerfile, Compose example, Quadlet, Unraid template |
+| `docs` | The documentation, built with Zensical |
 
 ## Contributing
 
