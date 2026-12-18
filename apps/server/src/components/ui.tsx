@@ -16,8 +16,8 @@ export function Button({ variant = "ghost", size = "md", className, type = "butt
         size === "sm" && "h-8 px-3 text-xs",
         size === "md" && "h-9 px-3.5 text-[13px]",
         size === "lg" && "h-11 rounded-[10px] px-5 text-sm font-semibold",
-        variant === "accent" && "bg-accent text-accent-ink font-semibold hover:bg-accent-soft",
-        variant === "light" && "bg-ink text-nav font-semibold hover:bg-white",
+        variant === "accent" && "bg-accent-fill text-accent-ink font-semibold hover:bg-accent-fill-hover",
+        variant === "light" && "bg-ink text-nav font-semibold hover:bg-strong",
         variant === "ghost" && "border border-line-3 bg-transparent text-ink hover:bg-panel-2",
         className,
       )}
@@ -74,6 +74,7 @@ export function Progress({ value, tone = "accent" }: { value: number; tone?: "ac
   );
 }
 
+/** Dark tile with light initials; light swaps the pair (pale tile, dark initials). */
 const POSTER_TONES = [
   ["#2b3a55", "#cfe0ff"],
   ["#3a3226", "#f3dcb8"],
@@ -99,7 +100,7 @@ export function Poster({ title, src, size = "md" }: { title?: string; src?: stri
   return (
     <div
       className={cx(dims, "flex flex-shrink-0 items-end rounded-md p-1.5 text-[10px] font-semibold")}
-      style={{ background: bg, color: fg }}
+      style={{ background: `light-dark(${fg}, ${bg})`, color: `light-dark(${bg}, ${fg})` }}
       aria-hidden="true"
     >
       {size !== "sm" && initials}

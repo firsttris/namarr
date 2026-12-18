@@ -47,7 +47,7 @@ function Workbench() {
 
 function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
   return (
-    <div role="group" aria-label={m.common_mode()} className="flex rounded-[10px] border border-line-2 bg-[#161920] p-1">
+    <div role="group" aria-label={m.common_mode()} className="flex rounded-[10px] border border-line-2 bg-card p-1">
       {(Object.keys(msgGroup.modes) as Mode[]).map((mode) => (
         <button
           key={mode}
@@ -56,7 +56,7 @@ function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => v
           onClick={() => onChange(mode)}
           className={cx(
             "h-9 cursor-pointer rounded-[7px] border-0 px-4 text-[13px]",
-            value === mode ? "bg-toggle font-semibold text-white" : "bg-transparent text-soft",
+            value === mode ? "bg-toggle font-semibold text-strong" : "bg-transparent text-soft",
           )}
         >
           {msgGroup.modes[mode]()}
@@ -466,7 +466,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
               <span className="text-muted">
                 {n(counts.conflicts)} {m.workbench_conflicts({ n: counts.conflicts })}
               </span>
-              {counts.done > 0 && <span className="text-[#4fd1a5]">{m.workbench_done({ n: n(counts.done) })}</span>}
+              {counts.done > 0 && <span className="text-ok">{m.workbench_done({ n: n(counts.done) })}</span>}
               {counts.failed > 0 && <span className="text-danger">{m.workbench_failed({ n: n(counts.failed) })}</span>}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-3">

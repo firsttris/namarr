@@ -15,7 +15,7 @@ const base = (size: number): SVGProps<SVGSVGElement> => ({
 type P = { size?: number };
 
 export const Logo = ({ size = 18 }: P) => (
-  <svg {...base(size)} stroke="#1a1206" strokeWidth={2.2}>
+  <svg {...base(size)} className="text-accent-ink" strokeWidth={2.2}>
     <path d="M4 7h10" />
     <path d="M4 12h16" />
     <path d="M4 17h7" />
@@ -108,13 +108,33 @@ export const XIcon = ({ size = 14 }: P) => (
   </svg>
 );
 
-export const Arrow = ({ dashed, tone = "#5fb3ff" }: { dashed?: boolean; tone?: string }) => (
+export const SunIcon = ({ size = 14 }: P) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </svg>
+);
+export const MoonIcon = ({ size = 14 }: P) => (
+  <svg {...base(size)}>
+    <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+  </svg>
+);
+export const MonitorIcon = ({ size = 14 }: P) => (
+  <svg {...base(size)}>
+    <rect x="3" y="4" width="18" height="12" rx="2" />
+    <path d="M8 20h8M12 16v4" />
+  </svg>
+);
+
+/** The arrow between source and target; the colour comes from a text-* class (currentColor). */
+export const Arrow = ({ dashed, className = "text-info" }: { dashed?: boolean; className?: string }) => (
   <svg
+    className={className}
     width="28"
     height="12"
     viewBox="0 0 28 12"
     fill="none"
-    stroke={tone}
+    stroke="currentColor"
     strokeWidth="1.6"
     strokeLinecap="round"
     strokeDasharray={dashed ? "3 3" : undefined}

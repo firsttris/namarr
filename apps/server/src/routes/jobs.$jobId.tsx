@@ -99,4 +99,4 @@ function JobDetail() {
 }
 
 const chip = (active: boolean) =>
-  cx("rounded-md px-3 py-1.5 text-[13px] no-underline", active ? "bg-toggle text-white" : "bg-chip text-chip-ink hover:text-white");
+  cx("rounded-md px-3 py-1.5 text-[13px] no-underline", active ? "bg-toggle text-strong" : "bg-chip text-chip-ink hover:text-strong");

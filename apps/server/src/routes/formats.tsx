@@ -100,7 +100,7 @@ function Formats() {
                   search={{ kind, id: f.id }}
                   className={cx(
                     "flex items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline",
-                    draft?.kind === kind && draft.id === f.id ? "bg-active text-white" : "text-soft hover:bg-panel-2",
+                    draft?.kind === kind && draft.id === f.id ? "bg-active text-strong" : "text-soft hover:bg-panel-2",
                   )}
                 >
                   <span className="flex-grow font-semibold">{f.name}</span>

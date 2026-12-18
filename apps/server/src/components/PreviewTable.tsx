@@ -240,7 +240,7 @@ function ItemRow({
             ?
           </span>
         ) : (
-          <Arrow dashed={review} tone={review ? "#f0a14a" : done ? "#4fd1a5" : "#5fb3ff"} />
+          <Arrow dashed={review} className={review ? "text-accent" : done ? "text-ok" : "text-info"} />
         )}
       </div>
       <div className="flex min-w-0 items-center gap-2">
@@ -275,7 +275,7 @@ function ItemRow({
               <span
                 className={cx(
                   "flex-shrink-0 rounded-md px-2 py-[3px] text-[11px] font-semibold",
-                  done ? "bg-[#4fd1a5]/15 text-[#4fd1a5]" : failed ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent-soft",
+                  done ? "bg-ok/15 text-ok" : failed ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent-soft",
                 )}
                 title={localize(item.error ?? item.reasons.join(" · "))}
               >
