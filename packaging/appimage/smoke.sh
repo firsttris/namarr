@@ -105,12 +105,21 @@ for _ in $(seq 1 40); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
 kill -0 "$PID" 2>/dev/null && fail "still running 20 s after SIGTERM"
 [ ! -e "$DATA/instance.json" ] && [ ! -e "$DATA/namarr.lock" ] || fail "instance.json or lock left"
 # The window and message boxes run on after namarr, as on a desktop; close the ones of this test,
-# else the sandbox (firejail) waits for them
+# else the sandbox (firejail) waits for them. Wait until they are gone: firejail passes on the exit
+# code of the last process to end, which must be this script, not a closed window.
+closed=()
 for proc in /proc/[0-9]*; do
   [ -r "$proc/environ" ] || continue
   if grep -qxF "NAMARR_SMOKE=$T" < <(tr '\0' '\n' < "$proc/environ" 2>/dev/null); then
-    echo "closing ${proc#/proc/} $(tr '\0' ' ' < "$proc/cmdline" 2>/dev/null | cut -c1-80)"
+    echo "closing ${proc#/proc/} $(tr '\0' ' ' < "$proc/cmdline" 2>/dev/null | head -c 80)"
     kill "${proc#/proc/}" 2>/dev/null || true
+    closed+=("${proc#/proc/}")
   fi
+done
+for _ in $(seq 1 20); do
+  left=0
+  for pid in "${closed[@]}"; do [ -e "/proc/$pid" ] && left=1; done
+  [ "$left" = 0 ] && break
+  sleep 0.5
 done
 echo "OK"
