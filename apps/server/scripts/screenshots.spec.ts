@@ -3,7 +3,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { shotsData } from "./screenshots-setup";
 
 /**
- * The README pictures docs/screenshot-dashboard.png and docs/screenshot-workbench.png, in English,
+ * The README pictures docs/screenshot-dashboard.png and docs/screenshot-workbench.png, and
+ * docs/screenshot-inbox.png and docs/screenshot-history.png for the AppImage catalog (its AppStream
+ * metadata in packaging/appimage), in English,
  * from the demo backend (offline catalog) and the fake files of scripts/screenshots-setup.ts:
  * two libraries, two watch folders, three hook jobs (one renamed right away, two waiting in the
  * inbox), a season of Severance in the workbench. Run: bun run docs:screenshots
@@ -78,6 +80,23 @@ test("workbench with a season of Severance", async ({ page }) => {
   // A test run, so the dashboard lists a workbench job too
   await page.getByRole("button", { name: /^Test \d+ files$/ }).click();
   await expect(page.getByText("Test: OK").first()).toBeVisible();
+});
+
+test("inbox with two matches waiting for approval", async ({ page }) => {
+  await page.goto("/inbox");
+  await expect(page.getByText("Dune").first()).toBeVisible();
+  await expect(page.getByText("The Office").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.mouse.move(0, 0);
+  await shot(page, "inbox");
+});
+
+test("history of renamed files", async ({ page }) => {
+  await page.goto("/history");
+  await expect(page.getByText("Dark (2017)").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.mouse.move(0, 0);
+  await shot(page, "history");
 });
 
 test("dashboard", async ({ page }) => {

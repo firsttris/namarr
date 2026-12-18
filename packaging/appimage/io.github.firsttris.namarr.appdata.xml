@@ -46,6 +46,14 @@
       <caption>The dashboard with the inbox, watch folders and the latest jobs</caption>
       <image>https://raw.githubusercontent.com/firsttris/namarr/main/docs/screenshot-dashboard.png</image>
     </screenshot>
+    <screenshot>
+      <caption>The inbox: uncertain matches wait for your approval or a correction</caption>
+      <image>https://raw.githubusercontent.com/firsttris/namarr/main/docs/screenshot-inbox.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The history: every rename can be undone per file, per job or back to a point in time</caption>
+      <image>https://raw.githubusercontent.com/firsttris/namarr/main/docs/screenshot-history.png</image>
+    </screenshot>
   </screenshots>
   <keywords>
     <keyword>renamer</keyword>
@@ -78,6 +86,10 @@
     <binary>namarr</binary>
   </provides>
   <content_rating type="oars-1.1"/>
+  <branding>
+    <color type="primary" scheme_preference="light">#f6c48e</color>
+    <color type="primary" scheme_preference="dark">#6b4313</color>
+  </branding>
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <url type="details">https://github.com/firsttris/namarr/releases/tag/v@VERSION@</url>
