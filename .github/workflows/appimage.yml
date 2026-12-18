@@ -27,9 +27,9 @@ jobs:
         run: |
           set -euo pipefail
           for arch in x86_64 aarch64; do
-            # The update information sits in the .upd_info section of the runtime
-            objcopy -O binary --only-section=.upd_info "out/namarr-$arch.AppImage" upd.bin
-            info="$(tr -d '\0' < upd.bin)"
+            # The update information sits in the .upd_info section of the runtime, at its start
+            # (objcopy of this runner cannot read the aarch64 runtime)
+            info="$(LC_ALL=C grep -m 1 -aoE 'gh-releases-zsync\|[^[:cntrl:]]*' "out/namarr-$arch.AppImage")"
             echo "$arch: $info"
             test "$info" = "gh-releases-zsync|firsttris|namarr|latest|namarr-$arch.AppImage.zsync"
             test -s "out/namarr-$arch.AppImage.zsync"
