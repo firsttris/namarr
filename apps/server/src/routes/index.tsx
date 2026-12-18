@@ -148,7 +148,8 @@ function Dashboard() {
         </Panel>
       </div>
 
-      <Panel aria-labelledby="jobs-h">
+      {/* Fixed columns: on a narrow window (800 px) the table scrolls inside its panel, not the page */}
+      <Panel aria-labelledby="jobs-h" className="overflow-x-auto">
         <div className="flex items-center border-b border-line px-5 py-[18px]">
           <h2 id="jobs-h" className="m-0 flex-grow text-base font-semibold">
             {m.dashboard_recentJobs()}

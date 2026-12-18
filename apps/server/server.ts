@@ -1,21 +1,82 @@
 /**
  * Production entry: one long-lived Bun process. Serves the built client assets, hands every
  * other request to TanStack Start, and starts the runtime (migrations, job worker, watch
- * folders) once at boot instead of on the first request.
+ * folders) once at boot instead of on the first request. With `--desktop` or from the AppImage it
+ * runs in desktop mode (desktop.server.ts): 127.0.0.1 only, own window, one instance per user.
  */
 import { existsSync } from "node:fs";
 import * as path from "node:path";
+import pkg from "../../package.json" with { type: "json" };
 import { tagPeer } from "./src/server/auth.server.ts";
+import {
+  acquireLock,
+  DEFAULT_PORT,
+  dataDir,
+  guardRequest,
+  HELP,
+  instanceUrl,
+  launchCommand,
+  newToken,
+  parseArgs,
+  privateDir,
+  removeInstance,
+  serveOnFreePort,
+  setDesktop,
+  waitForInstance,
+  writeInstance,
+} from "./src/server/desktop.server.ts";
 import { assertSafeBinding, readEnv } from "./src/server/env.server.ts";
 import { dropPrivileges } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
+import { openWindow } from "./src/server/window.server.ts";
+
+const args = parseArgs(process.argv.slice(2));
+if (args.help || args.version) {
+  process.stdout.write(args.help ? HELP : `namarr ${pkg.version}\n`);
+  process.exit(0);
+}
+if (args.errors.length) {
+  process.stderr.write(`${args.errors.join("\n")}\n\n${HELP}`);
+  process.exit(2);
+}
+
+// Desktop mode: settle data folder, lock and token before the runtime reads its environment.
+const desktopDir = args.desktop ? dataDir() : undefined;
+let release = () => {};
+if (desktopDir) {
+  privateDir(desktopDir);
+  const lock = acquireLock(desktopDir);
+  if (!lock) {
+    // namarr runs already: open its window (unless hidden) and leave it running
+    const running = await waitForInstance(desktopDir);
+    if (!running) {
+      process.stderr.write(
+        `namarr is already running but does not answer. If it is not, remove ${path.join(desktopDir, "namarr.lock")}.\n`,
+      );
+      process.exit(1);
+    }
+    if (!args.hidden) await openWindow(instanceUrl(running), desktopDir, { info: () => {}, warn: (o, m) => console.warn(m, o) });
+    process.exit(0);
+  }
+  release = () => {
+    removeInstance(desktopDir);
+    lock.release();
+  };
+  process.env.NAMARR_CONFIG_DIR = desktopDir;
+  process.env.NAMARR_HOST = "127.0.0.1";
+  // The window logs in with this token; a proxy header has no place on the desktop
+  process.env.NAMARR_TOKEN ||= newToken();
+  delete process.env.NAMARR_AUTH_HEADER;
+}
 
 const env = readEnv();
 assertSafeBinding(env);
-const ids = dropPrivileges(env.configDir);
+const ids = desktopDir ? undefined : dropPrivileges(env.configDir);
 const rt = runtime();
 if (ids) rt.log.info(ids, "Running as PUID/PGID");
+// The runtime has it; programs namarr starts (browser, hooks) do not need it
+if (desktopDir) delete process.env.NAMARR_TOKEN;
 
 // Next to the sources (bun run server.ts) or bundled into dist/ (Docker).
 const dist = existsSync(path.join(import.meta.dir, "server/server.js")) ? import.meta.dir : path.join(import.meta.dir, "dist");
@@ -25,46 +86,73 @@ const { default: handler } = (await import(path.join(dist, "server/server.js")))
 const serveStatic = staticFiles(path.join(dist, "client"));
 const warnedPeers = new Set<string>();
 
-const server = Bun.serve({
-  hostname: env.host,
-  port: env.port,
-  // SSE connections stay open; Bun's default idle timeout would cut them.
-  idleTimeout: 0,
-  async fetch(req, srv) {
-    // Read from the original request: Bun has no address for a rebuilt one.
-    const peer = srv.requestIP(req)?.address;
-    const tagged = tagPeer(req, peer, env);
-    req = tagged.req;
-    if (tagged.untrusted) {
-      const from = peer ?? "unknown";
-      if (!warnedPeers.has(from)) {
-        warnedPeers.add(from);
-        rt.log.warn({ peer: from, header: env.authHeader }, "Proxy header from an untrusted address ignored (NAMARR_TRUSTED_PROXIES)");
+const serve = (port: number) =>
+  Bun.serve({
+    hostname: env.host,
+    port,
+    // SSE connections stay open; Bun's default idle timeout would cut them.
+    idleTimeout: 0,
+    async fetch(req, srv) {
+      if (desktopDir) {
+        const refused = guardRequest(req, srv.port ?? env.port);
+        if (refused) return refused;
       }
-    }
-    const url = new URL(req.url);
-    if (req.method === "GET" || req.method === "HEAD") {
-      const asset = serveStatic(req, decodeURIComponent(url.pathname));
-      if (asset) return asset;
-    }
-    return compressHtml(req, await handler.fetch(req));
-  },
-  error(err) {
-    rt.log.error({ err }, "Unhandled error");
-    return new Response("Internal error", { status: 500 });
-  },
-});
+      // Read from the original request: Bun has no address for a rebuilt one.
+      const peer = srv.requestIP(req)?.address;
+      const tagged = tagPeer(req, peer, env);
+      req = tagged.req;
+      if (tagged.untrusted) {
+        const from = peer ?? "unknown";
+        if (!warnedPeers.has(from)) {
+          warnedPeers.add(from);
+          rt.log.warn({ peer: from, header: env.authHeader }, "Proxy header from an untrusted address ignored (NAMARR_TRUSTED_PROXIES)");
+        }
+      }
+      const url = new URL(req.url);
+      if (req.method === "GET" || req.method === "HEAD") {
+        const asset = serveStatic(req, decodeURIComponent(url.pathname));
+        if (asset) return asset;
+      }
+      return compressHtml(req, await handler.fetch(req));
+    },
+    error(err) {
+      rt.log.error({ err }, "Unhandled error");
+      return new Response("Internal error", { status: 500 });
+    },
+  });
 
+// On the desktop the next free port from the wanted one; a server keeps its port or fails.
+let server: ReturnType<typeof serve>;
+try {
+  server = desktopDir ? serveOnFreePort(args.port ?? (process.env.NAMARR_PORT ? env.port : DEFAULT_PORT), serve) : serve(env.port);
+} catch (err) {
+  rt.log.error({ err }, "Could not listen");
+  release();
+  process.exit(1);
+}
+rt.env.port = server.port ?? env.port;
 rt.log.info({ url: `http://${server.hostname}:${server.port}` }, "namarr running");
 
+let stopping = false;
 async function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
   rt.log.info({ signal }, "Stopping namarr");
   await rt.watch.stop();
   // Let a running file operation finish; the queue stops between files.
   await Promise.race([rt.jobs.idle(), new Promise((r) => setTimeout(r, 10_000))]);
-  server.stop();
+  server.stop(true);
   rt.db.$client.close();
+  release();
   process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+
+if (desktopDir) {
+  const instance = { pid: process.pid, port: rt.env.port, token: rt.env.token! };
+  writeInstance(desktopDir, instance);
+  setDesktop({ dataDir: desktopDir, command: launchCommand(), quit: () => void shutdown("quit") });
+  rt.log.info({ dataDir: desktopDir }, "Desktop mode");
+  if (!args.hidden) void openWindow(instanceUrl(instance), desktopDir, rt.log);
+}

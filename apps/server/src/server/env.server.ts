@@ -22,6 +22,8 @@ export type Env = {
   /** MCP endpoint for AI agents (`/api/mcp`): all tools, only those that change no files, or none. */
   mcp: McpMode;
   logLevel: string;
+  /** ffprobe for container metadata: `NAMARR_FFPROBE`, else from `PATH` (the AppImage brings its own). */
+  ffprobe: string;
   /** Settings that were ignored, logged at startup. */
   warnings: string[];
 };
@@ -62,6 +64,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     demo: env.NAMARR_DEMO === "1" || env.NAMARR_DEMO === "true",
     mcp: MCP_MODES.includes(mcp as McpMode) ? (mcp as McpMode) : "off",
     logLevel: env.NAMARR_LOG_LEVEL ?? "info",
+    ffprobe: env.NAMARR_FFPROBE || "ffprobe",
     warnings,
   };
 }

@@ -110,6 +110,44 @@ After a change to the look, run **Update screenshots** (Actions → Run workflow
 `.github/workflows/screenshots.yml`) on the branch: it takes the pictures in the official
 Playwright image and commits the ones that changed.
 
+## AppImage
+
+The AppImage for the Linux desktop ([Desktop (AppImage)](installation.md#desktop-appimage)) holds
+the Bun runtime, the built server from `apps/server/dist` and a static `ffprobe`; `AppRun` starts
+`bun usr/lib/namarr/entry.js --desktop`. It is not a `bun build --compile` binary: the server loads its
+SSR bundle, the client assets and the database migrations as files next to it, as in the Docker image.
+The files are in [`packaging/appimage/`](https://github.com/firsttris/namarr/tree/main/packaging/appimage):
+the build script, `AppRun`, the desktop file and the AppStream metadata (`@VERSION@` and `@DATE@` are
+filled in at build time).
+
+To build it locally on an x86_64 Linux with Docker or Podman, `appstreamcli` and
+`desktop-file-validate`:
+
+```bash
+bun run build
+packaging/appimage/build.sh x86_64          # or: x86_64 aarch64
+./out/namarr-x86_64.AppImage --help         # options, without starting namarr
+```
+
+The script downloads Bun in the version from `packageManager` (checked against the release's
+checksums), the pinned `appimagetool` and AppImage runtime, and copies `ffprobe` out of the same image
+the Dockerfile uses. The output in `out/` is the AppImage, its `.zsync` (updates) and `.sha256`.
+
+To try the desktop mode without building the AppImage: `bun run build`, then
+`bun run --cwd apps/server start --desktop` (data in `~/.local/share/namarr`; use `--hidden` and
+another `HOME` to keep it apart from yours).
+
+`packaging/appimage/smoke.sh` starts a built AppImage as the AppImage catalog tests it, without
+network, and checks health, the window, a preview, the protection against other web pages and the
+second start. CI ([`appimage.yml`](https://github.com/firsttris/namarr/blob/main/.github/workflows/appimage.yml))
+builds both AppImages on Ubuntu 22.04 (see below for when) and runs this under Xvfb and firejail on
+an x86_64 and an ARM runner:
+
+```bash
+xvfb-run -a -s "-screen 0 800x600x24" firejail --noprofile --net=none \
+  packaging/appimage/smoke.sh out/namarr-x86_64.AppImage window
+```
+
 ## Releases
 
 A version is a tag. Without a checkout: *Actions → Bump version → Run workflow* with patch, minor or
@@ -133,13 +171,17 @@ The tag push starts the *Release* workflow (CI here, the rest from the shared
 2. the full CI (lint, typecheck, tests, parser benchmark, build, E2E), unless `main`'s CI already
    passed for the same code (a *Bump version* commit only changes the version),
 3. the image as `x.y.z`, `x.y` and `latest` on Docker Hub and GHCR, plus the Docker Hub description,
-4. only then the GitHub release with generated notes.
+4. only then the GitHub release with generated notes,
+5. the AppImages (`namarr-x86_64.AppImage`, `namarr-aarch64.AppImage`, each with `.zsync` and
+   `.sha256`), built and started as above, are added to it.
 
 Started by hand on `main` (Actions → *Release* → Run workflow), the workflow runs the same checks and
-pushes the image as `edge`; nothing is released.
+pushes the image as `edge`; the AppImages are an artifact of the run; nothing is released.
 
 CI runs lint, typecheck, tests, the parser benchmark, the build and the E2E tests on every push to
-`main` and on every pull request.
+`main` and on every pull request. The AppImage build with its smoke test runs for every release, for
+pull requests that change `packaging/appimage/` or the desktop mode, and by hand (Actions → AppImage →
+Run workflow).
 
 ## Roadmap
 

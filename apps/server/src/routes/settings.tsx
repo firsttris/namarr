@@ -1,10 +1,11 @@
 import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, Settings } from "@namarr/db/types";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
+import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
 import { getSettingsFn, saveSettings, testLibraryRefresh } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
@@ -367,6 +368,47 @@ function SettingsPage() {
           </Button>
         </div>
       </form>
+      <DesktopPanel />
     </>
+  );
+}
+
+/** Desktop mode only (AppImage): start at login and quit; on a server nothing. */
+function DesktopPanel() {
+  const qc = useQueryClient();
+  const info = useQuery({ queryKey: ["desktop"], queryFn: () => desktopInfo() });
+  const autostart = useMutation({
+    mutationFn: (on: boolean) => setDesktopAutostart({ data: { on } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["desktop"] }),
+  });
+  const quit = useMutation({ mutationFn: () => quitDesktop() });
+  if (!info.data?.desktop) return null;
+  return (
+    <Panel className="mt-5 flex max-w-3xl flex-col gap-4 p-5" data-testid="desktop-settings">
+      <h2 className="m-0 text-base font-semibold">{m.settings_desktop()}</h2>
+      <p className="m-0 text-[13px] text-muted">{m.settings_desktopHint()}</p>
+      <p className="m-0 font-mono text-xs text-muted">{m.settings_desktopData({ path: info.data.dataDir })}</p>
+      <label className="flex items-center gap-2 text-sm text-soft">
+        <input
+          type="checkbox"
+          className="h-4 w-4"
+          checked={info.data.autostart}
+          disabled={autostart.isPending}
+          onChange={(e) => autostart.mutate(e.target.checked)}
+        />
+        {m.settings_desktopAutostart()}
+      </label>
+      <ErrorNote error={autostart.error ?? quit.error} />
+      {quit.isSuccess ? (
+        <div className="text-sm text-[#4fd1a5]">{m.settings_desktopQuitDone()}</div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={() => quit.mutate()} disabled={quit.isPending}>
+            {m.settings_desktopQuit()}
+          </Button>
+          <span className="text-[13px] text-muted">{m.settings_desktopQuitHint()}</span>
+        </div>
+      )}
+    </Panel>
   );
 }
