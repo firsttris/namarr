@@ -290,6 +290,15 @@ describe("Desktop-Modus: Fenster", () => {
     expect(windowCommand(URL_, "/d", sys({ flatpaks: () => ["org.mozilla.firefox"] }))).toBeUndefined();
   });
 
+  it("Startseite in einem Ordner mit # oder ? im Namen: die file://-Adresse zeigt auf die Datei", () => {
+    const data = "/home/ana/Filme #1?/namarr";
+    const cmd = windowCommand(URL_, data, sys({ exists: (f) => f === "/usr/bin/google-chrome" }))!;
+    const app = cmd.args.find((a) => a.startsWith("--app="))!.slice("--app=".length);
+    expect(new URL(app).hash).toBe("");
+    expect(new URL(app).search).toBe("");
+    expect(decodeURIComponent(new URL(app).pathname)).toBe(cmd.launcher.file);
+  });
+
   it("der Token steht nie auf der Kommandozeile des Browsers", () => {
     for (const s of [
       sys({ exists: (f) => f === "/usr/bin/chromium" }),
