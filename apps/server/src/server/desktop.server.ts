@@ -202,7 +202,9 @@ export async function waitForInstance(
   const until = Date.now() + timeoutMs;
   do {
     const i = readInstance(dir);
-    if (i) {
+    // Left by a namarr that crashed: not the one holding the lock, whatever answers on its port
+    const holder = readPid(path.join(dir, LOCK));
+    if (i && (holder === undefined || holder === i.pid)) {
       const ok = await get(`http://127.0.0.1:${i.port}/api/health`, { signal: AbortSignal.timeout(2000) })
         .then((r) => r.ok)
         .catch(() => false);
