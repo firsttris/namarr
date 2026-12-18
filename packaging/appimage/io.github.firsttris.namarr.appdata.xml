@@ -34,7 +34,6 @@
   <url type="homepage">https://github.com/firsttris/namarr</url>
   <url type="bugtracker">https://github.com/firsttris/namarr/issues</url>
   <url type="help">https://firsttris.github.io/namarr/</url>
-  <url type="vcs-browser">https://github.com/firsttris/namarr</url>
   <developer id="io.github.firsttris">
     <name>Tristan Teufel</name>
   </developer>
