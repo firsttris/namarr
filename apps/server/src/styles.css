@@ -1,31 +1,48 @@
 @import "tailwindcss";
 
-/* Tokens from the Namarr design canvas: dark by default, dense like Sonarr/Radarr. */
+/*
+ * Tokens from the Namarr design canvas, dense like Sonarr/Radarr. Every colour is a pair
+ * light-dark(light, dark): the browser picks one by the color-scheme of <html>, which the theme
+ * switch sets through data-theme (src/lib/theme.tsx). Auto is "light dark" and follows the system
+ * live; dark stays the default. Light keeps WCAG AA text contrast (test/theme.test.ts checks it).
+ */
 @theme {
-  --color-bg: #0d0f13;
-  --color-nav: #111318;
-  --color-panel: #151820;
-  --color-panel-2: #1a1d25;
-  --color-panel-3: #13161c;
-  --color-field: #0f1116;
-  --color-line: #22262e;
-  --color-line-2: #262a33;
-  --color-line-3: #333844;
-  --color-row: #1f232b;
-  --color-ink: #e6e8ec;
-  --color-soft: #b3b9c4;
-  --color-muted: #9aa1ad;
-  --color-dim: #8c93a0;
-  --color-faint: #6d7482;
-  --color-chip: #232733;
-  --color-chip-ink: #c9ced7;
-  --color-active: #1c2029;
-  --color-toggle: #2a2f3a;
-  --color-accent: #f0a14a;
-  --color-accent-soft: #f6bd7a;
+  --color-bg: light-dark(#f4f5f7, #0d0f13);
+  --color-nav: light-dark(#eceef2, #111318);
+  --color-panel: light-dark(#ffffff, #151820);
+  --color-panel-2: light-dark(#f0f2f5, #1a1d25);
+  --color-panel-3: light-dark(#f7f8fa, #13161c);
+  /* Raised boxes on the page or the sidebar: search, switches, connection card */
+  --color-card: light-dark(#ffffff, #161920);
+  --color-field: light-dark(#ffffff, #0f1116);
+  --color-line: light-dark(#dfe2e8, #22262e);
+  --color-line-2: light-dark(#d3d7de, #262a33);
+  /* Frames of fields and buttons: 3:1 against the surfaces in light (WCAG 1.4.11) */
+  --color-line-3: light-dark(#7f8795, #333844);
+  --color-row: light-dark(#e6e9ee, #1f232b);
+  /* The strongest text: hover and the chosen item */
+  --color-strong: light-dark(#0b0d11, #ffffff);
+  --color-ink: light-dark(#191c22, #e6e8ec);
+  --color-soft: light-dark(#363b45, #b3b9c4);
+  --color-muted: light-dark(#4f5664, #9aa1ad);
+  --color-dim: light-dark(#555c69, #8c93a0);
+  --color-faint: light-dark(#596070, #6d7482);
+  --color-chip: light-dark(#e6e9ee, #232733);
+  --color-chip-ink: light-dark(#323742, #c9ced7);
+  --color-active: light-dark(#e2e6ec, #1c2029);
+  --color-toggle: light-dark(#dadfe7, #2a2f3a);
+  /* Accent for text, links, frames and focus: darker amber in light so it reads on white */
+  --color-accent: light-dark(#8f4e06, #f0a14a);
+  --color-accent-soft: light-dark(#7a4306, #f6bd7a);
+  /* Accent as a fill (buttons, logo, badge): namarr's amber in both themes, with dark text */
+  --color-accent-fill: #f0a14a;
+  --color-accent-fill-hover: light-dark(#e08e2f, #f6bd7a);
   --color-accent-ink: #1a1206;
-  --color-info: #5fb3ff;
-  --color-danger: #ff8a7a;
+  --color-info: light-dark(#1a5dab, #5fb3ff);
+  --color-ok: light-dark(#086a49, #4fd1a5);
+  --color-danger: light-dark(#b4261b, #ff8a7a);
+  --color-shadow: light-dark(rgb(15 17 22 / 0.22), rgb(0 0 0 / 0.55));
+  --color-backdrop: light-dark(rgb(15 17 22 / 0.35), rgb(0 0 0 / 0.6));
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --font-display: "Bricolage Grotesque", "IBM Plex Sans", sans-serif;
@@ -33,13 +50,23 @@
 
 /* Base styles live in the base layer, so utilities like text-soft still win on links. */
 @layer base {
+  /* The theme: scrollbars, form controls and dialogs follow it too. No data-theme means dark. */
+  :root {
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="auto"] {
+    color-scheme: light dark;
+  }
+
   html,
   body {
     margin: 0;
     background: var(--color-bg);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    color-scheme: dark;
   }
 
   a {
@@ -58,8 +85,19 @@
     accent-color: var(--color-accent);
   }
 
+  dialog[open] {
+    box-shadow: 0 24px 60px var(--color-shadow);
+  }
+
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.6);
+    /* The fallback for browsers that do not pass custom properties to ::backdrop */
+    background: var(--color-backdrop, rgb(0 0 0 / 0.6));
+  }
+
+  /* Poster tiles without an image (ui.tsx): light-dark() here, not inline, so the build's fallback covers them */
+  .poster-tile {
+    background: light-dark(var(--tile-light), var(--tile-dark));
+    color: light-dark(var(--tile-dark), var(--tile-light));
   }
 
   .sr-only {

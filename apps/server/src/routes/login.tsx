@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { LanguageSwitch } from "~/components/AppShell";
 import { Logo } from "~/components/icons";
+import { ThemeSwitch } from "~/components/ThemeSwitch";
 import { Button, ErrorNote, inputClass } from "~/components/ui";
 import { login } from "~/functions/auth.functions";
 import { type Search, searchString } from "~/lib/search";
@@ -39,11 +40,14 @@ function Login() {
         }}
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-fill">
             <Logo />
           </div>
           <h1 className="m-0 flex-grow font-display text-[22px] font-bold">namarr</h1>
+        </div>
+        <div className="flex gap-2">
           <LanguageSwitch />
+          <ThemeSwitch />
         </div>
         <label htmlFor="token" className="text-[13px] text-muted">
           {m.login_token()}

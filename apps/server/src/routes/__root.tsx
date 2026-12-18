@@ -5,6 +5,7 @@ import { AppShell } from "~/components/AppShell";
 import { getUiLang } from "~/functions/i18n.functions";
 import { LiveProvider } from "~/lib/events";
 import { LangProvider, useLang } from "~/lib/i18n";
+import { ThemeProvider, useTheme } from "~/lib/theme";
 import * as m from "~/paraglide/messages";
 import styles from "~/styles.css?url";
 
@@ -13,7 +14,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "color-scheme", content: "dark" },
+      { name: "color-scheme", content: "dark light" },
       { title: "namarr" },
     ],
     links: [
@@ -63,9 +64,20 @@ function NotFound() {
 }
 
 function Document({ children }: { children: ReactNode }) {
-  const { lang } = useLang();
+  // The theme for SSR comes with the language; afterwards the provider's state leads.
+  const { theme } = Route.useLoaderData();
   return (
-    <html lang={lang}>
+    <ThemeProvider initial={theme}>
+      <Html>{children}</Html>
+    </ThemeProvider>
+  );
+}
+
+function Html({ children }: { children: ReactNode }) {
+  const { lang } = useLang();
+  const { mode } = useTheme();
+  return (
+    <html lang={lang} data-theme={mode}>
       <head>
         <HeadContent />
       </head>

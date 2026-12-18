@@ -45,7 +45,7 @@ function Dashboard() {
       <PageHeader title={greeting()} subtitle={m.dashboard_subtitle({ folders: activeFolders, inbox: stats.inboxOpen })}>
         <form
           role="search"
-          className="flex h-11 w-80 items-center gap-2 rounded-[10px] border border-line-2 bg-[#161920] px-3.5"
+          className="flex h-11 w-80 items-center gap-2 rounded-[10px] border border-line-2 bg-card px-3.5"
           onSubmit={(e) => {
             e.preventDefault();
             navigate({ to: "/history", search: { q } });

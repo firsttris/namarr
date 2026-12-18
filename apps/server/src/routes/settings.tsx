@@ -360,7 +360,7 @@ function SettingsPage() {
         </Panel>
 
         <ErrorNote error={save.error} />
-        {save.isSuccess && <div className="text-sm text-[#4fd1a5]">{m.common_saved()}</div>}
+        {save.isSuccess && <div className="text-sm text-ok">{m.common_saved()}</div>}
         <div>
           <Button type="submit" variant="accent" size="lg" disabled={save.isPending}>
             {m.common_save()}

@@ -79,7 +79,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
 [health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
 sign-in with a token or through a [trusted reverse proxy](https://firsttris.github.io/namarr/installation.html#environment-variables),
-UI in English and German, including every server message.
+UI in English and German, including every server message, and in a light and a dark theme (*Auto* follows the system).
 
 ### Metadata sources
 

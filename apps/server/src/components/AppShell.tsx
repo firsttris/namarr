@@ -9,6 +9,7 @@ import { msgGroup } from "~/lib/msg-groups";
 import { APP_VERSION, releaseUrl } from "~/lib/version";
 import * as m from "~/paraglide/messages";
 import { DashboardIcon, EyeIcon, GearIcon, HistoryIcon, InboxIcon, ListIcon, Logo, PenIcon } from "./icons";
+import { ThemeSwitch } from "./ThemeSwitch";
 import { cx } from "./ui";
 
 const NAV = [
@@ -33,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="sticky top-0 flex h-screen w-[232px] flex-shrink-0 flex-col gap-7 border-r border-line bg-nav px-4 py-6"
       >
         <Link to="/" className="flex items-center gap-2.5 px-2 text-ink no-underline hover:text-ink">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-fill">
             <Logo />
           </div>
           <div className="font-display text-[22px] font-bold tracking-[-0.02em]">namarr</div>
@@ -45,13 +46,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={item.to}
               to={item.to}
               activeOptions={{ exact: "exact" in item }}
-              className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm text-soft no-underline hover:bg-active hover:text-white"
-              activeProps={{ className: "bg-active !text-white font-semibold", "aria-current": "page" }}
+              className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm text-soft no-underline hover:bg-active hover:text-strong"
+              activeProps={{ className: "bg-active !text-strong font-semibold", "aria-current": "page" }}
             >
               <item.icon />
               <span className="flex-grow">{pickMsg(msgGroup.nav, item.key)}</span>
               {"badge" in item && inbox > 0 && (
-                <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-[11px] bg-accent px-[7px] text-xs font-semibold text-accent-ink">
+                <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-[11px] bg-accent-fill px-[7px] text-xs font-semibold text-accent-ink">
                   {inbox}
                 </span>
               )}
@@ -60,8 +61,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <div className="mt-auto flex flex-col gap-3">
-          <LanguageSwitch />
-          <div className="flex flex-col gap-1.5 rounded-[10px] border border-line bg-[#161920] px-3 py-3.5">
+          <div className="flex flex-wrap gap-2">
+            <LanguageSwitch />
+            <ThemeSwitch />
+          </div>
+          <div className="flex flex-col gap-1.5 rounded-[10px] border border-line bg-card px-3 py-3.5">
             <div className="flex items-center gap-2 text-[13px] font-medium">
               <span className={cx("h-2 w-2 rounded-full", connected ? "bg-info" : "bg-faint")} />
               {connected ? m.nav_connected() : m.nav_disconnected()}
@@ -101,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function LanguageSwitch() {
   const { lang, setLang } = useLang();
   return (
-    <div role="group" aria-label={m.nav_language()} className="flex self-start rounded-lg border border-line-2 bg-[#161920] p-0.5">
+    <div role="group" aria-label={m.nav_language()} className="flex self-start rounded-lg border border-line-2 bg-card p-0.5">
       {LANGS.map((l) => (
         <button
           key={l.id}
@@ -112,7 +116,7 @@ export function LanguageSwitch() {
           onClick={() => setLang(l.id)}
           className={cx(
             "h-7 cursor-pointer rounded-md border-0 px-2.5 text-xs font-semibold uppercase",
-            lang === l.id ? "bg-toggle text-white" : "bg-transparent text-soft hover:text-white",
+            lang === l.id ? "bg-toggle text-strong ring-1 ring-line-3 ring-inset" : "bg-transparent text-soft hover:text-strong",
           )}
         >
           {l.id}
