@@ -108,13 +108,13 @@ const MAPPED = 0xffffn;
  * An IPv4-mapped IPv6 address (`::ffff:10.88.0.5`, as seen on a dual-stack socket) counts as IPv4.
  */
 function parseIp(text: string): { bits: 32 | 128; value: bigint; mapped: boolean } | undefined {
-  // A link-local peer carries its interface: `fe80::1%eth0`.
-  const ip = text.trim().replace(/%.*$/, "");
+  const ip = text.trim();
   if (!ip.includes(":")) {
     const value = ipv4(ip);
     return value === undefined ? undefined : { bits: 32, value, mapped: false };
   }
-  const value = ipv6(ip);
+  // A link-local peer carries its interface: `fe80::1%eth0`.
+  const value = ipv6(ip.replace(/%.*$/, ""));
   if (value === undefined) return undefined;
   if (value >> 32n === MAPPED) return { bits: 32, value: value & 0xffffffffn, mapped: true };
   return { bits: 128, value, mapped: false };
