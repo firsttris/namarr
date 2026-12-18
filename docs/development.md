@@ -140,7 +140,7 @@ another `HOME` to keep it apart from yours).
 `packaging/appimage/smoke.sh` starts a built AppImage as the AppImage catalog tests it, without
 network, and checks health, the window, a preview, the protection against other web pages and the
 second start. CI ([`appimage.yml`](https://github.com/firsttris/namarr/blob/main/.github/workflows/appimage.yml))
-builds both AppImages on Ubuntu 22.04 for every pull request and runs this under Xvfb and firejail on
+builds both AppImages on Ubuntu 22.04 (see below for when) and runs this under Xvfb and firejail on
 an x86_64 and an ARM runner:
 
 ```bash
@@ -178,8 +178,10 @@ The tag push starts the *Release* workflow (CI here, the rest from the shared
 Started by hand on `main` (Actions → *Release* → Run workflow), the workflow runs the same checks and
 pushes the image as `edge`; the AppImages are an artifact of the run; nothing is released.
 
-CI runs lint, typecheck, tests, the parser benchmark, the build, the E2E tests and the AppImage build
-with its smoke test on every push to `main` and on every pull request.
+CI runs lint, typecheck, tests, the parser benchmark, the build and the E2E tests on every push to
+`main` and on every pull request. The AppImage build with its smoke test runs for every release, for
+pull requests that change `packaging/appimage/` or the desktop mode, and by hand (Actions → AppImage →
+Run workflow).
 
 ## Roadmap
 

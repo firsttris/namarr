@@ -32,8 +32,11 @@ fail() {
 step() { echo "== $*"; }
 
 step "start $APP (LANG=${LANG:-}, DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-none})"
+# NAMARR_SMOKE marks namarr and what it starts (window, message box), to close them at the end
+export NAMARR_SMOKE="$T"
 "$APP" > "$T/first.log" 2>&1 &
 FIRST=$!
+unset NAMARR_SMOKE
 for _ in $(seq 1 120); do
   [ -s "$DATA/instance.json" ] && break
   kill -0 "$FIRST" 2>/dev/null || fail "namarr ended at start"
@@ -87,7 +90,7 @@ step "foreign host and origin"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/jobs")" = 401 ] || fail "API without token"
 
 step "second start"
-timeout 60 "$APP" > "$T/second.log" 2>&1 || fail "second start failed: $(cat "$T/second.log")"
+NAMARR_SMOKE="$T" timeout 60 "$APP" > "$T/second.log" 2>&1 || fail "second start failed: $(cat "$T/second.log")"
 kill -0 "$(jq -r .pid "$DATA/instance.json")" 2>/dev/null || fail "first namarr ended"
 [ "$(jq -r .pid "$DATA/instance.json")" = "$(cat "$DATA/namarr.lock")" ] || fail "instance changed"
 running="$(pgrep -fc 'usr/lib/namarr/entry.js --desktop' || true)"
@@ -101,5 +104,9 @@ kill -TERM "$PID"
 for _ in $(seq 1 40); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
 kill -0 "$PID" 2>/dev/null && fail "still running 20 s after SIGTERM"
 [ ! -e "$DATA/instance.json" ] && [ ! -e "$DATA/namarr.lock" ] || fail "instance.json or lock left"
-# The window (own process group) may still be open; the sandbox ends it
+# The window and message boxes run on after namarr, as on a desktop; close the ones of this test,
+# else the sandbox (firejail) waits for them
+for proc in /proc/[0-9]*; do
+  if grep -qxF "NAMARR_SMOKE=$T" < <(tr '\0' '\n' < "$proc/environ" 2>/dev/null); then kill "${proc#/proc/}" 2>/dev/null || true; fi
+done
 echo "OK"

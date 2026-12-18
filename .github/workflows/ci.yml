@@ -84,9 +84,3 @@ jobs:
         with:
           name: playwright-report
           path: apps/server/test-results
-
-  # The AppImages for the desktop: built and started as the AppImage catalog tests them. Not when the
-  # release calls this workflow: it builds them itself, for the release.
-  appimage:
-    if: ${{ !github.event.pull_request.draft && github.workflow == 'CI' }}
-    uses: ./.github/workflows/appimage.yml

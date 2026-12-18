@@ -1,13 +1,30 @@
 name: AppImage
 
-# The AppImages for the Linux desktop (packaging/appimage/): built on every pull request and push to
-# main (ci.yml) and for a release (release.yml), then started as the AppImage catalog tests them:
-# Ubuntu 22.04, Xvfb at 800×600 with a window manager, firejail without network, no D-Bus, LANG=C.UTF-8.
+# The AppImages for the Linux desktop (packaging/appimage/): built for every release (release.yml),
+# for pull requests that change the AppImage or the desktop mode, and by hand (Actions → AppImage →
+# Run workflow); then started as the AppImage catalog tests them: Ubuntu 22.04, Xvfb at 800×600 with
+# a window manager, firejail without network, no D-Bus, LANG=C.UTF-8. Other pull requests do not wait
+# for it.
 on:
   workflow_call:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "packaging/appimage/**"
+      - ".github/workflows/appimage.yml"
+      - "apps/server/server.ts"
+      - "apps/server/src/server/desktop.server.ts"
+      - "apps/server/src/server/window.server.ts"
+      - "apps/server/src/functions/desktop.functions.ts"
+
+concurrency:
+  group: appimage-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    if: ${{ !github.event.pull_request.draft }}
     # The oldest Ubuntu LTS with standard support: the AppImage catalog tests on it
     # (AppImage/appimage.github.io). Change it only when this LTS ends (April 2027).
     runs-on: ubuntu-22.04
