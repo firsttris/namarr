@@ -167,6 +167,18 @@ describe("Desktop-Modus: eine Instanz", () => {
     expect(await waitForInstance(dir, { fetch, timeoutMs: 20, sleep: () => new Promise((r) => setTimeout(r, 5)) })).toBeUndefined();
   });
 
+  it("eine instance.json einer abgestürzten Vorgängerin zählt nicht, auch wenn ihr Port antwortet", async () => {
+    const dir = tempDir();
+    // The namarr holding the lock is still starting; instance.json is left from one that crashed,
+    // its port now answered by something else (another user's namarr, or this one in a moment)
+    fs.writeFileSync(path.join(dir, "namarr.lock"), "5151");
+    writeInstance(dir, { pid: 4242, port: 8433, token: "alt" });
+    const fetch = (async () => new Response("{}", { status: 200 })) as unknown as typeof globalThis.fetch;
+    expect(await waitForInstance(dir, { fetch, timeoutMs: 20, sleep: () => new Promise((r) => setTimeout(r, 5)) })).toBeUndefined();
+    writeInstance(dir, { pid: 5151, port: 8434, token: "neu" });
+    expect(await waitForInstance(dir, { fetch, sleep: async () => {} })).toEqual({ pid: 5151, port: 8434, token: "neu" });
+  });
+
   it("nur die eigene instance.json wird beim Ende entfernt", () => {
     const dir = tempDir();
     writeInstance(dir, { pid: process.pid + 1, port: 1, token: "x" });
