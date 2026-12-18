@@ -77,13 +77,13 @@ const ipv4 = (ip: string): bigint | undefined => {
 const ipv6 = (ip: string): bigint | undefined => {
   const halves = ip.split("::");
   if (halves.length > 2) return undefined;
-  const groups = (half: string): bigint[] | undefined => {
+  const groups = (half: string, last: boolean): bigint[] | undefined => {
     if (half === "") return [];
     const out: bigint[] = [];
     const parts = half.split(":");
     for (const [i, part] of parts.entries()) {
       // The last 32 bits may be written as IPv4: `::ffff:10.88.0.5`.
-      if (i === parts.length - 1 && part.includes(".")) {
+      if (last && i === parts.length - 1 && part.includes(".")) {
         const v4 = ipv4(part);
         if (v4 === undefined) return undefined;
         out.push(v4 >> 16n, v4 & 0xffffn);
@@ -92,8 +92,8 @@ const ipv6 = (ip: string): bigint | undefined => {
     }
     return out;
   };
-  const head = groups(halves[0]!);
-  const tail = halves.length === 2 ? groups(halves[1]!) : [];
+  const head = groups(halves[0]!, halves.length === 1);
+  const tail = halves.length === 2 ? groups(halves[1]!, true) : [];
   if (!head || !tail) return undefined;
   const missing = 8 - head.length - tail.length;
   // `::` stands for at least one group of zeros; without it all eight must be there.
