@@ -141,6 +141,70 @@ describe("Auth", () => {
     expect(isTrustedProxy(undefined, trusted)).toBe(false);
   });
 
+  it("Vertrauenswürdige Proxys: IPv6 in jeder Schreibweise und als Bereich", () => {
+    // The same address, written differently: upper case, leading zeros, written out in full.
+    expect(isTrustedProxy("fd00::5", ["FD00::5"])).toBe(true);
+    expect(isTrustedProxy("fd00::5", ["fd00:0:0:0:0:0:0:5"])).toBe(true);
+    expect(isTrustedProxy("fd00::5", ["fd00:0000::0005"])).toBe(true);
+    expect(isTrustedProxy("0:0:0:0:0:0:0:1", ["::1"])).toBe(true);
+    expect(isTrustedProxy("fd00::6", ["fd00::5"])).toBe(false);
+    // A link-local peer carries its interface.
+    expect(isTrustedProxy("fe80::1%eth0", ["fe80::1"])).toBe(true);
+    // Ranges.
+    expect(isTrustedProxy("fd00:1::9", ["fd00::/8"])).toBe(true);
+    expect(isTrustedProxy("fd12:3456:789a:1::9", ["fd12:3456:789a::/48"])).toBe(true);
+    expect(isTrustedProxy("fd12:3456:789b:1::9", ["fd12:3456:789a::/48"])).toBe(false);
+    expect(isTrustedProxy("fd00::5", ["fd00::5/128"])).toBe(true);
+    expect(isTrustedProxy("fd00::6", ["fd00::5/128"])).toBe(false);
+    // An IPv4 peer arrives mapped on a dual-stack socket, in either notation.
+    expect(isTrustedProxy("::ffff:a58:5", ["10.88.0.5"])).toBe(true);
+    expect(isTrustedProxy("10.88.0.5", ["::ffff:10.88.0.5"])).toBe(true);
+    expect(isTrustedProxy("::ffff:10.88.3.4", ["::ffff:10.88.0.0/112"])).toBe(true);
+    expect(isTrustedProxy("::ffff:10.89.3.4", ["::ffff:10.88.0.0/112"])).toBe(false);
+    // The families stay apart, and nonsense trusts nobody.
+    expect(isTrustedProxy("::1", ["0.0.0.1"])).toBe(false);
+    expect(isTrustedProxy("10.0.0.1", ["::/0"])).toBe(false);
+    expect(isTrustedProxy("fd00::5", ["0.0.0.0/0"])).toBe(false);
+    expect(isTrustedProxy("10.0.0.1", ["0.0.0.0/0"])).toBe(true);
+    expect(isTrustedProxy("fd00::5", ["::/0"])).toBe(true);
+    for (const bad of [
+      "fd00::5/129",
+      "fd00::5/-1",
+      "fd00::5/",
+      "fd00::5/x",
+      "fd00:::5",
+      "fd00::5::1",
+      "1:2:3:4:5:6:7:8:9",
+      "g::1",
+      "10.0.0.1/33",
+      "10.0.0/8",
+      "",
+    ]) {
+      expect(isTrustedProxy("fd00::5", [bad]), bad).toBe(false);
+      expect(isTrustedProxy("10.0.0.1", [bad]), bad).toBe(false);
+    }
+    expect(isTrustedProxy("nonsense", ["nonsense"])).toBe(false);
+  });
+
+  it("Vertrauenswürdige Proxys: IPv4-Schreibweise nur in den letzten 32 Bit einer IPv6-Adresse", () => {
+    // `1.2.3.4::` is no address; it must not be read as `102:304::`.
+    expect(isTrustedProxy("102:304::", ["1.2.3.4::"])).toBe(false);
+    expect(isTrustedProxy("102:304::5", ["1.2.3.4::5"])).toBe(false);
+    expect(isTrustedProxy("102:ffff::1", ["1.2.3.4::/16"])).toBe(false);
+    expect(isTrustedProxy("1.2.3.4::", ["102:304::"])).toBe(false);
+    // At the end it stays valid, with and without `::`.
+    expect(isTrustedProxy("::102:304", ["::1.2.3.4"])).toBe(true);
+    expect(isTrustedProxy("1:2:3:4:5:6:102:304", ["1:2:3:4:5:6:1.2.3.4"])).toBe(true);
+    expect(isTrustedProxy("10.88.0.5", ["0:0:0:0:0:ffff:10.88.0.5"])).toBe(true);
+  });
+
+  it("Vertrauenswürdige Proxys: ein Interface-Suffix gibt es nur an IPv6", () => {
+    expect(isTrustedProxy("10.0.0.1", ["10.0.0.1%eth0"])).toBe(false);
+    expect(isTrustedProxy("10.0.0.1%eth0", ["10.0.0.1"])).toBe(false);
+    expect(isTrustedProxy("10.0.0.1", ["10.0.0.0%eth0/8"])).toBe(false);
+    expect(isTrustedProxy("fe80::1%eth0", ["fe80::1%eth0"])).toBe(true);
+  });
+
   it("Proxy-Header überlebt nur vom vertrauenswürdigen Peer", () => {
     const env = readEnv({ NAMARR_AUTH_HEADER: "Remote-User", NAMARR_TRUSTED_PROXIES: "10.88.0.5" });
     const incoming = () => new Request("http://namarr/", { headers: { "remote-user": "tristan", [PEER_HEADER]: "10.88.0.5" } });
