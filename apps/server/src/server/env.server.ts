@@ -68,26 +68,78 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 
-const ipv4 = (ip: string) => {
-  const parts = ip.split(".").map(Number);
-  return parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
-    ? parts.reduce((acc, n) => acc * 256 + n, 0)
-    : undefined;
+const ipv4 = (ip: string): bigint | undefined => {
+  const parts = ip.split(".");
+  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)) return undefined;
+  return parts.reduce((acc, p) => acc * 256n + BigInt(p), 0n);
 };
 
-/** Whether a peer address is one of the trusted proxies (`10.88.0.5`, `10.88.0.0/16`, `::1`). */
+const ipv6 = (ip: string): bigint | undefined => {
+  const halves = ip.split("::");
+  if (halves.length > 2) return undefined;
+  const groups = (half: string): bigint[] | undefined => {
+    if (half === "") return [];
+    const out: bigint[] = [];
+    const parts = half.split(":");
+    for (const [i, part] of parts.entries()) {
+      // The last 32 bits may be written as IPv4: `::ffff:10.88.0.5`.
+      if (i === parts.length - 1 && part.includes(".")) {
+        const v4 = ipv4(part);
+        if (v4 === undefined) return undefined;
+        out.push(v4 >> 16n, v4 & 0xffffn);
+      } else if (/^[0-9a-f]{1,4}$/i.test(part)) out.push(BigInt(`0x${part}`));
+      else return undefined;
+    }
+    return out;
+  };
+  const head = groups(halves[0]!);
+  const tail = halves.length === 2 ? groups(halves[1]!) : [];
+  if (!head || !tail) return undefined;
+  const missing = 8 - head.length - tail.length;
+  // `::` stands for at least one group of zeros; without it all eight must be there.
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return undefined;
+  return [...head, ...Array<bigint>(missing).fill(0n), ...tail].reduce((acc, g) => (acc << 16n) | g, 0n);
+};
+
+const MAPPED = 0xffffn;
+
+/**
+ * An address as a number with its width, so that two spellings of one address compare equal.
+ * An IPv4-mapped IPv6 address (`::ffff:10.88.0.5`, as seen on a dual-stack socket) counts as IPv4.
+ */
+function parseIp(text: string): { bits: 32 | 128; value: bigint; mapped: boolean } | undefined {
+  // A link-local peer carries its interface: `fe80::1%eth0`.
+  const ip = text.trim().replace(/%.*$/, "");
+  if (!ip.includes(":")) {
+    const value = ipv4(ip);
+    return value === undefined ? undefined : { bits: 32, value, mapped: false };
+  }
+  const value = ipv6(ip);
+  if (value === undefined) return undefined;
+  if (value >> 32n === MAPPED) return { bits: 32, value: value & 0xffffffffn, mapped: true };
+  return { bits: 128, value, mapped: false };
+}
+
+/**
+ * Whether a peer address is one of the trusted proxies: an address or a range, IPv4 or IPv6
+ * (`10.88.0.5`, `10.88.0.0/16`, `::1`, `fd00::/8`). An entry that cannot be read trusts nobody.
+ */
 export function isTrustedProxy(address: string | undefined, trusted: string[]): boolean {
-  if (!address) return false;
-  const ip = address.replace(/^::ffff:/i, "");
+  const peer = address ? parseIp(address) : undefined;
+  if (!peer) return false;
   return trusted.some((entry) => {
-    const [net, bits] = entry.split("/");
-    if (bits === undefined) return net === ip;
-    const a = ipv4(ip);
-    const b = ipv4(net!);
-    const n = Number(bits);
-    if (a === undefined || b === undefined || !Number.isInteger(n) || n < 0 || n > 32) return false;
-    const mask = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0;
-    return (a & mask) >>> 0 === (b & mask) >>> 0;
+    const [net, prefix, ...rest] = entry.split("/");
+    const range = parseIp(net!);
+    if (!range || range.bits !== peer.bits || rest.length > 0) return false;
+    let n: number = range.bits;
+    if (prefix !== undefined) {
+      if (!/^\d{1,3}$/.test(prefix)) return false;
+      // The prefix of a mapped range counts in IPv6 bits: `::ffff:10.88.0.0/112` is `10.88.0.0/16`.
+      n = Number(prefix) - (range.mapped ? 96 : 0);
+      if (n < 0 || n > range.bits) return false;
+    }
+    const shift = BigInt(range.bits - n);
+    return peer.value >> shift === range.value >> shift;
   });
 }
 

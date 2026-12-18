@@ -167,7 +167,19 @@ describe("Auth", () => {
     expect(isTrustedProxy("fd00::5", ["0.0.0.0/0"])).toBe(false);
     expect(isTrustedProxy("10.0.0.1", ["0.0.0.0/0"])).toBe(true);
     expect(isTrustedProxy("fd00::5", ["::/0"])).toBe(true);
-    for (const bad of ["fd00::5/129", "fd00::5/-1", "fd00::5/", "fd00::5/x", "fd00:::5", "fd00::5::1", "1:2:3:4:5:6:7:8:9", "g::1", "10.0.0.1/33", "10.0.0/8", ""]) {
+    for (const bad of [
+      "fd00::5/129",
+      "fd00::5/-1",
+      "fd00::5/",
+      "fd00::5/x",
+      "fd00:::5",
+      "fd00::5::1",
+      "1:2:3:4:5:6:7:8:9",
+      "g::1",
+      "10.0.0.1/33",
+      "10.0.0/8",
+      "",
+    ]) {
       expect(isTrustedProxy("fd00::5", [bad]), bad).toBe(false);
       expect(isTrustedProxy("10.0.0.1", [bad]), bad).toBe(false);
     }
