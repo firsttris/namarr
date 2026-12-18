@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { Env } from "./env.server.ts";
+import { type Env, isTrustedProxy } from "./env.server.ts";
 
 export const SESSION_COOKIE = "namarr_session";
 
@@ -75,6 +75,25 @@ export function sessionCookie(token: string, secure: boolean, issuedAt = Date.no
 
 /** Set by the production server to the peer address; a client's own value is replaced. */
 export const PEER_HEADER = "x-namarr-peer";
+
+/**
+ * Tags a request with the peer address (for the login throttle; never what the client claims) and
+ * drops the proxy's user header unless it comes from a trusted proxy: whoever reaches the port
+ * directly could set it themselves. `untrusted` says that a header was dropped.
+ *
+ * The peer is passed in because Bun only knows it for the original request, not for a rebuilt one.
+ */
+export function tagPeer(
+  req: Request,
+  peer: string | undefined,
+  env: Pick<Env, "authHeader" | "trustedProxies">,
+): { req: Request; untrusted: boolean } {
+  const headers = new Headers(req.headers);
+  headers.set(PEER_HEADER, peer ?? "unknown");
+  const untrusted = Boolean(env.authHeader && headers.has(env.authHeader) && !isTrustedProxy(peer, env.trustedProxies));
+  if (untrusted) headers.delete(env.authHeader!);
+  return { req: new Request(req, { headers }), untrusted };
+}
 
 const LOGIN_WINDOW_MS = 60_000;
 const LOGIN_MAX_FAILURES = 10;

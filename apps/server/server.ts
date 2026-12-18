@@ -5,8 +5,8 @@
  */
 import { existsSync } from "node:fs";
 import * as path from "node:path";
-import { PEER_HEADER } from "./src/server/auth.server.ts";
-import { assertSafeBinding, isTrustedProxy, readEnv } from "./src/server/env.server.ts";
+import { tagPeer } from "./src/server/auth.server.ts";
+import { assertSafeBinding, readEnv } from "./src/server/env.server.ts";
 import { dropPrivileges } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
@@ -31,22 +31,15 @@ const server = Bun.serve({
   // SSE connections stay open; Bun's default idle timeout would cut them.
   idleTimeout: 0,
   async fetch(req, srv) {
-    // Who is asking, for the login throttle; never what the client claims.
-    const tagged = new Headers(req.headers);
-    tagged.set(PEER_HEADER, srv.requestIP(req)?.address ?? "unknown");
-    req = new Request(req, { headers: tagged });
-    // The proxy's user header counts only from the proxy: whoever reaches the port directly could
-    // set it themselves.
-    if (env.authHeader && req.headers.has(env.authHeader)) {
-      const peer = srv.requestIP(req)?.address;
-      if (!isTrustedProxy(peer, env.trustedProxies)) {
-        const headers = new Headers(req.headers);
-        headers.delete(env.authHeader);
-        req = new Request(req, { headers });
-        if (peer && !warnedPeers.has(peer)) {
-          warnedPeers.add(peer);
-          rt.log.warn({ peer, header: env.authHeader }, "Proxy header from an untrusted address ignored (NAMARR_TRUSTED_PROXIES)");
-        }
+    // Read from the original request: Bun has no address for a rebuilt one.
+    const peer = srv.requestIP(req)?.address;
+    const tagged = tagPeer(req, peer, env);
+    req = tagged.req;
+    if (tagged.untrusted) {
+      const from = peer ?? "unknown";
+      if (!warnedPeers.has(from)) {
+        warnedPeers.add(from);
+        rt.log.warn({ peer: from, header: env.authHeader }, "Proxy header from an untrusted address ignored (NAMARR_TRUSTED_PROXIES)");
       }
     }
     const url = new URL(req.url);

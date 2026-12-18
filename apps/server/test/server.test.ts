@@ -11,10 +11,12 @@ import {
   isAuthenticated,
   isPublicPath,
   loginThrottle,
+  PEER_HEADER,
   SESSION_COOKIE,
   sessionCookie,
   sessionValue,
   setSessionsValidAfter,
+  tagPeer,
 } from "~/server/auth.server";
 import { assertSafeBinding, isTrustedProxy, readEnv } from "~/server/env.server";
 import { EventBus, sseResponse } from "~/server/events.server";
@@ -137,6 +139,30 @@ describe("Auth", () => {
     expect(isTrustedProxy("10.88.0.6", trusted)).toBe(false);
     expect(isTrustedProxy("192.168.1.10", trusted)).toBe(false);
     expect(isTrustedProxy(undefined, trusted)).toBe(false);
+  });
+
+  it("Proxy-Header überlebt nur vom vertrauenswürdigen Peer", () => {
+    const env = readEnv({ NAMARR_AUTH_HEADER: "Remote-User", NAMARR_TRUSTED_PROXIES: "10.88.0.5" });
+    const incoming = () => new Request("http://namarr/", { headers: { "remote-user": "tristan", [PEER_HEADER]: "10.88.0.5" } });
+
+    const fromProxy = tagPeer(incoming(), "10.88.0.5", env);
+    expect(fromProxy.untrusted).toBe(false);
+    expect(fromProxy.req.headers.get("remote-user")).toBe("tristan");
+    expect(isAuthenticated(env, fromProxy.req.headers)).toBe(true);
+
+    // The client's own peer header does not count, only the address of the connection.
+    const direct = tagPeer(incoming(), "192.168.1.10", env);
+    expect(direct.untrusted).toBe(true);
+    expect(direct.req.headers.has("remote-user")).toBe(false);
+    expect(direct.req.headers.get(PEER_HEADER)).toBe("192.168.1.10");
+    expect(isAuthenticated(env, direct.req.headers)).toBe(false);
+
+    // Without an address nothing is trusted, and that is reported too.
+    const unknown = tagPeer(incoming(), undefined, env);
+    expect(unknown.untrusted).toBe(true);
+    expect(unknown.req.headers.get(PEER_HEADER)).toBe("unknown");
+
+    expect(tagPeer(new Request("http://namarr/"), "192.168.1.10", env).untrusted).toBe(false);
   });
 
   it("Reverse-Proxy-Header", () => {
