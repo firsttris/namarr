@@ -12,11 +12,16 @@ import {
   sessionCookie,
   setSessionsValidAfter,
 } from "~/server/auth.server";
+import { desktop } from "~/server/desktop.server";
 import { runtime } from "~/server/runtime.server";
 
 export const authStatus = createServerFn({ method: "GET" }).handler(async () => {
   const rt = runtime();
-  return { required: Boolean(rt.env.token || rt.env.authHeader), authenticated: isAuthenticated(rt.env, getRequest().headers) };
+  return {
+    required: Boolean(rt.env.token || rt.env.authHeader),
+    authenticated: isAuthenticated(rt.env, getRequest().headers),
+    desktop: Boolean(desktop()),
+  };
 });
 
 /**

@@ -1,7 +1,8 @@
 # Installation
 
 namarr is one Bun process in one container: web UI, API, job queue and watch folders. It needs
-`/config` for its SQLite database and your files, in one mount (`/data`) or several.
+`/config` for its SQLite database and your files, in one mount (`/data`) or several. Without a home
+server, the same program runs on your Linux PC as an [AppImage](#desktop-appimage).
 
 ## Docker Compose
 
@@ -45,6 +46,54 @@ Updates: `podman auto-update` (the unit sets `AutoUpdate=registry`).
 ## Unraid
 
 A template is in [`docker/unraid/namarr.xml`](https://github.com/firsttris/namarr/blob/main/docker/unraid/namarr.xml).
+
+## Desktop (AppImage)
+
+For your own Linux PC, the way you would use FileBot or ReNamer: one file, a double-click, its own
+window. Free, without a home server and without Docker. The server ways above stay unchanged; the
+AppImage is the same program in a desktop mode.
+
+1. Download `namarr-x86_64.AppImage` (or `namarr-aarch64.AppImage` for ARM) from the
+   [latest release](https://github.com/firsttris/namarr/releases/latest).
+2. Make it executable (file properties, or `chmod +x namarr-x86_64.AppImage`) and start it.
+
+namarr then opens in a window of its own: an installed Chrome, Chromium, Brave, Edge or Vivaldi (also
+as Flatpak or Snap) in app mode, without address bar and tabs; without one, a tab in your default
+browser; without any browser, a message with the address to open. `NAMARR_BROWSER=/path/to/chrome`
+picks the browser. There is nothing to set up:
+
+| | Desktop | Server |
+|---|---|---|
+| Data (database with settings, API keys and the undo history) | `~/.local/share/namarr` (`$XDG_DATA_HOME/namarr`) | `/config` |
+| Address | `http://127.0.0.1:8420`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8420` |
+| Login | none: the window signs in by itself | `NAMARR_TOKEN` |
+| Folder browser | starts in your home folder | starts at `/` of the container |
+| ffprobe | inside the AppImage | inside the image |
+
+- **Closing the window** leaves namarr running, so watch folders keep working. Starting the AppImage
+  again opens the window of the running namarr instead of a second one. To quit, use
+  **Settings → Desktop → Quit namarr**.
+- **Start at login**: **Settings → Desktop**, off by default. It adds
+  `~/.config/autostart/namarr.desktop`, which starts namarr without a window.
+- **Port**: `namarr-x86_64.AppImage --port 9000` starts from another port; `--hidden` starts without a
+  window. `--help` prints the options without starting namarr.
+- **No login, but closed to others**: namarr listens on `127.0.0.1` only. Each start makes a new token;
+  the window gets it in its address (`#desktop=…`, never sent over the network) from a start page that
+  only your user can read, as can `~/.local/share/namarr/instance.json`. The API still needs that
+  token or the window's session; requests from other web pages (another `Origin`, or another host name
+  pointing at 127.0.0.1) are refused. Another browser sees a note to open namarr from the app menu.
+  Scripts and [MCP clients](automation.md#ai-agents-mcp) take the token from `instance.json`; it
+  changes with every start.
+- **Updates**: AppImageUpdate and launchers such as [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever)
+  update it from the GitHub release (zsync, only the changed parts are downloaded); or download the
+  new file and replace the old one. Your data stays in `~/.local/share/namarr`.
+- **Backup**: quit namarr, then copy `~/.local/share/namarr` (see [below](#updates-and-backup)).
+- The `NAMARR_*` [environment variables](#environment-variables) still apply, e.g.
+  `NAMARR_CONFIG_DIR=/mnt/data/namarr` for the data or `NAMARR_ROOTS` for the first folders.
+  `NAMARR_HOST` does not: the desktop mode listens on `127.0.0.1` only.
+
+To remove it: delete the AppImage, `~/.local/share/namarr` and, if you turned on the start at login,
+`~/.config/autostart/namarr.desktop`.
 
 ## Images and tags
 
@@ -133,13 +182,15 @@ target becomes the default library for movies and series.
 | `NAMARR_AUTH_HEADER` | – | Alternative: a header set by a trusted reverse proxy, e.g. `Remote-User`. It counts only from the addresses in `NAMARR_TRUSTED_PROXIES`; from anywhere else it is dropped, since whoever reaches the port could set it themselves. |
 | `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER` may come from: IPs or IPv4 ranges, e.g. `10.88.0.5` or `10.88.0.0/16`. A proxy in another container has that container's address. |
 | `NAMARR_ROOTS` | – | Optional: folders to set up on the very first start, comma-separated, e.g. `/downloads,/movies`; only those that exist. Afterwards the folders are managed under *Settings → Folders* (see [below](#folders-and-libraries)). |
-| `NAMARR_CONFIG_DIR` | `/config` (Docker), `./config` | SQLite database (WAL). |
+| `NAMARR_CONFIG_DIR` | `/config` (Docker), `~/.local/share/namarr` (AppImage), `./config` | SQLite database (WAL). |
 | `NAMARR_HOST` / `NAMARR_PORT` | `127.0.0.1` / `8420` | Outside Docker only reachable locally by default. |
 | `PUID` / `PGID` | `1000` | The server starts as root, hands `/config` over and then runs as this user. |
 | `NAMARR_PATH_MAP` | – | Maps paths of other containers to namarr's view, e.g. `/downloads:/data/downloads` (several separated by commas). Used by the [download client hook](automation.md#download-client-hook). |
 | `NAMARR_MCP` | `on` | [MCP endpoint](automation.md#ai-agents-mcp) for AI agents: `on`, `readonly` (no tools that change files) or `off`. An unknown value turns it off. |
 | `NAMARR_DEMO` | – | `1`: offline demo catalog instead of TMDB, to try the UI and for the E2E tests. |
 | `NAMARR_LOG_LEVEL` | `info` | pino log level. |
+| `NAMARR_FFPROBE` | `ffprobe` | The ffprobe to run; the AppImage sets its own. |
+| `NAMARR_BROWSER` | – | AppImage only: the browser for the window, e.g. `/usr/bin/chromium`. |
 
 ## Health and live events
 

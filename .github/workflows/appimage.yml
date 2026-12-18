@@ -1,0 +1,76 @@
+name: AppImage
+
+# The AppImages for the Linux desktop (packaging/appimage/): built on every pull request and push to
+# main (ci.yml) and for a release (release.yml), then started as the AppImage catalog tests them:
+# Ubuntu 22.04, Xvfb at 800×600 with a window manager, firejail without network, no D-Bus, LANG=C.UTF-8.
+on:
+  workflow_call:
+
+jobs:
+  build:
+    # The oldest Ubuntu LTS with standard support: the AppImage catalog tests on it
+    # (AppImage/appimage.github.io). Change it only when this LTS ends (April 2027).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      # appimagetool checks the AppStream metadata with appstreamcli and writes the .zsync for updates
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq appstream zsync desktop-file-utils
+      - name: AppImages (x86_64, aarch64)
+        run: packaging/appimage/build.sh x86_64 aarch64
+      - name: Update information and metadata
+        run: |
+          set -euo pipefail
+          for arch in x86_64 aarch64; do
+            # The update information sits in the .upd_info section of the runtime
+            objcopy -O binary --only-section=.upd_info "out/namarr-$arch.AppImage" upd.bin
+            info="$(tr -d '\0' < upd.bin)"
+            echo "$arch: $info"
+            test "$info" = "gh-releases-zsync|firsttris|namarr|latest|namarr-$arch.AppImage.zsync"
+            test -s "out/namarr-$arch.AppImage.zsync"
+          done
+          version=$(jq -r .version package.json)
+          grep -q "<release version=\"$version\"" build/appimage/AppDir-x86_64/usr/share/metainfo/io.github.firsttris.namarr.appdata.xml
+          test -L build/appimage/AppDir-x86_64/.DirIcon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: namarr-appimage
+          path: out/*
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Chrome is on the x86_64 runner: the app window must appear
+          - { arch: x86_64, runner: ubuntu-22.04, window: window }
+          # No Chromium on the ARM runner: the window or, without a browser, the message box
+          - { arch: aarch64, runner: ubuntu-22.04-arm, window: any }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: namarr-appimage
+          path: out
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils icewm firejail jq imagemagick fuse3
+      - run: chmod +x out/*.AppImage
+      - name: Start as in the AppImage catalog (Xvfb, firejail --net=none, no D-Bus)
+        run: |
+          env -u DBUS_SESSION_BUS_ADDRESS LANG=C.UTF-8 SCREENSHOT="$PWD/window-${{ matrix.arch }}.png" \
+            xvfb-run -a -s "-screen 0 800x600x24" bash -c \
+            'icewm >/dev/null 2>&1 & sleep 1; firejail --noprofile --net=none --quiet packaging/appimage/smoke.sh "out/namarr-${{ matrix.arch }}.AppImage" ${{ matrix.window }}'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-${{ matrix.arch }}
+          path: window-${{ matrix.arch }}.png
+          if-no-files-found: ignore

@@ -133,7 +133,7 @@ Every name shows old → new with the match, its confidence and the reason.
 <div markdown>
 **Next to your downloads**
 
-One container for amd64 and arm64, with SQLite and ffprobe inside. [Installation](installation.md)
+One container for amd64 and arm64, with SQLite and ffprobe inside, or an AppImage for your Linux desktop. [Installation](installation.md)
 </div>
 <div markdown>
 **Every source**

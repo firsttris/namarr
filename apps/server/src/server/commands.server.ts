@@ -1,10 +1,12 @@
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { allowedRoots, getItem, getJob, getSettings, listInbox, resolveFormats, resolveTargets } from "@namarr/db";
 import type { z } from "zod";
 import type { approveInboxInput, browseInput, createJobInput, executeJobInput, searchInput, undoInput } from "~/lib/inputs";
+import { desktop } from "./desktop.server.ts";
 import { NO_PROVIDER } from "./jobs.server.ts";
 import { hiddenInBrowser } from "./paths.server.ts";
 import type { Runtime } from "./runtime.server.ts";
@@ -74,7 +76,9 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
   const roots = all ? ["/"] : allowedRoots(getSettings(rt.db));
   if (!data.path && !all)
     return { path: null, parent: null, roots, entries: [] as { name: string; path: string; dir: boolean; video: boolean }[] };
-  const dir = all ? path.resolve(data.path ?? "/") : await resolveInRoots(data.path!, roots);
+  // On the desktop the whole file system starts at the user's home, not at a container mount
+  const start = desktop() ? os.homedir() : "/";
+  const dir = all ? path.resolve(data.path ?? start) : await resolveInRoots(data.path!, roots);
   const dirents = await fs.readdir(dir, { withFileTypes: true });
   const entries = dirents
     .filter(

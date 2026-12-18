@@ -10,7 +10,8 @@
 **The self-hosted renamer for movies, series and anime: a FileBot alternative for your home server.**
 
 FileBot-style matching against TMDB, TheTVDB, TVmaze and AniDB, and ReNamer-style rules for everything else, in one
-web UI in one Docker container. Every change starts as a preview, and every change can be undone.
+web UI in one Docker container, or as an AppImage on your Linux desktop. Every change starts as a preview, and every
+change can be undone.
 
 [![CI](https://github.com/firsttris/namarr/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/namarr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/namarr?logo=github&label=release)](https://github.com/firsttris/namarr/releases/latest)
@@ -18,6 +19,7 @@ web UI in one Docker container. Every change starts as a preview, and every chan
 [![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e?logo=zensical&logoColor=white)](https://firsttris.github.io/namarr/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/namarr?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/namarr)
 [![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-lightgrey)](https://hub.docker.com/r/tristanteu/namarr/tags)
+[![AppImage](https://img.shields.io/badge/desktop-AppImage-3d7ab8?logo=linux&logoColor=white)](https://github.com/firsttris/namarr/releases/latest)
 
 [Why?](#why-namarr) •
 [Features](#features) •
@@ -129,6 +131,7 @@ docker compose up -d
 Pick the way that fits your server:
 
 - **Docker Compose:** the lines above, details under [Docker Compose](https://firsttris.github.io/namarr/installation.html#docker-compose).
+- **Desktop (AppImage):** no server at hand? See [below](#desktop-appimage).
 - **docker run:** a single command, see below.
 - **Podman Quadlet:** unit file, secret and auto-update under [Podman Quadlet](https://firsttris.github.io/namarr/installation.html#podman-quadlet).
 - **Unraid:** the template in [`docker/unraid/namarr.xml`](docker/unraid/namarr.xml).
@@ -174,8 +177,24 @@ movie and series mounts) and a TMDB API key, or set up one of the [other sources
 Environment variables, image tags and updates are in the [installation guide](https://firsttris.github.io/namarr/installation.html).
 
 > [!IMPORTANT]
-> Everything namarr keeps, including the history that undo works from, is the SQLite database in `/config`.
+> Everything namarr keeps, including the history that undo works from, is the SQLite database in `/config`
+> (`~/.local/share/namarr` for the AppImage).
 > Back it up with the container stopped, see [Updates and backup](https://firsttris.github.io/namarr/installation.html#updates-and-backup).
+
+### Desktop (AppImage)
+
+On your own Linux PC, a free stand-in for FileBot and ReNamer, without Docker: download
+`namarr-x86_64.AppImage` (or `namarr-aarch64.AppImage`) from the
+[latest release](https://github.com/firsttris/namarr/releases/latest), make it executable and start it.
+
+```bash
+chmod +x namarr-x86_64.AppImage && ./namarr-x86_64.AppImage
+```
+
+namarr opens in its own window (Chrome, Chromium, Brave or Edge in app mode, else your default browser),
+listens only on this computer, needs no login and keeps its data in `~/.local/share/namarr`. Closing the
+window leaves it running for your watch folders; *Settings → Desktop* quits it or starts it at login.
+Ports, updates with Gear Lever or AppImageUpdate, and removal: [Desktop (AppImage)](https://firsttris.github.io/namarr/installation.html#desktop-appimage).
 
 ## FAQ
 
@@ -290,6 +309,7 @@ Checks, tests, the parser corpus and releases are described in [Development](htt
 | `packages/db` | Drizzle schema, migrations, repositories (`bun:sqlite`) |
 | `apps/server` | TanStack Start: routes, server functions, MCP server, job queue and watch folders |
 | `docker` | Dockerfile, Compose example, Quadlet, Unraid template |
+| `packaging/appimage` | AppImage for the Linux desktop: build script, desktop file, AppStream metadata, smoke test |
 | `docs` | The documentation, built with Zensical |
 
 ## Contributing

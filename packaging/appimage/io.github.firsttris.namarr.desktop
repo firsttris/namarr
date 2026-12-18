@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=namarr
+GenericName=Media Renamer
+GenericName[de]=Medien-Umbenenner
+Comment=Rename movies, series, anime and music with a preview and undo
+Comment[de]=Filme, Serien, Anime und Musik umbenennen, mit Vorschau und Rückgängig
+Exec=namarr
+Icon=namarr
+Terminal=false
+Categories=AudioVideo;Utility;
+Keywords=renamer;rename;media;movies;series;anime;music;TMDB;TheTVDB;AniDB;Plex;Jellyfin;Kodi;FileBot;ReNamer;
+Keywords[de]=Umbenennen;Renamer;Medien;Filme;Serien;Anime;Musik;TMDB;TheTVDB;AniDB;Plex;Jellyfin;Kodi;FileBot;ReNamer;
+StartupWMClass=namarr

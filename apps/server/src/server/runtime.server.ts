@@ -63,7 +63,7 @@ export function runtime(): Runtime {
   const cache = new SqliteProviderCache(db);
   // One client per source and key, so rate limits hold across jobs and manual searches.
   const provider = providerFactory(cache, env.demo);
-  const jobs = new JobService({ db, bus, provider, log, probe: prober() });
+  const jobs = new JobService({ db, bus, provider, log, probe: prober(env.ffprobe) });
   const watch = new WatchService({ db, bus, jobs, log });
   const rt: Runtime = { env, db, bus, jobs, watch, provider: (choice) => provider(getSettings(db), choice), log, startedAt: new Date() };
   holder[KEY] = rt;

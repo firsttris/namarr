@@ -18,3 +18,7 @@ playwright-report
 # Paraglide (generated from apps/server/messages/*.json)
 apps/server/src/paraglide
 **/project.inlang/cache/
+
+# AppImage build (packaging/appimage/build.sh)
+/build
+/out

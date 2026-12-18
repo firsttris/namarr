@@ -7,3 +7,5 @@ config
 *.sqlite*
 .git
 docker
+build
+out

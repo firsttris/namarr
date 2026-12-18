@@ -31,6 +31,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { approveInboxInput, browseInput, historyInput } from "~/lib/inputs";
 import * as commands from "~/server/commands.server";
+import { desktop } from "~/server/desktop.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary } from "~/server/notify.server";
 import { forbiddenFolder } from "~/server/paths.server";
@@ -308,4 +309,6 @@ export const getShellInfo = createServerFn({ method: "GET" })
     host: `${rt.env.host}:${rt.env.port}`,
     demo: rt.env.demo,
     authRequired: Boolean(rt.env.token || rt.env.authHeader),
+    // The desktop window signs in by itself: no logout
+    desktop: Boolean(desktop()),
   }));
