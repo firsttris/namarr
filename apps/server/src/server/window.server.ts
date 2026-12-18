@@ -8,6 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { privateDir, writePrivate } from "./desktop.server.ts";
 
 /** Window class under X11 (`--class`), the same as `StartupWMClass` in the desktop file. */
@@ -69,7 +70,8 @@ export function launcherPage(url: string): string {
 
 function appArgs(profile: string): string[] {
   return [
-    `--app=file://${encodeURI(path.join(profile, LAUNCHER))}`,
+    // pathToFileURL, not encodeURI: a `#` or `?` in the folder must not end the path
+    `--app=${pathToFileURL(path.join(profile, LAUNCHER)).href}`,
     `--user-data-dir=${profile}`,
     `--class=${WINDOW_CLASS}`,
     "--no-first-run",
