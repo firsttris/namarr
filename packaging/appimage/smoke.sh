@@ -107,6 +107,10 @@ kill -0 "$PID" 2>/dev/null && fail "still running 20 s after SIGTERM"
 # The window and message boxes run on after namarr, as on a desktop; close the ones of this test,
 # else the sandbox (firejail) waits for them
 for proc in /proc/[0-9]*; do
-  if grep -qxF "NAMARR_SMOKE=$T" < <(tr '\0' '\n' < "$proc/environ" 2>/dev/null); then kill "${proc#/proc/}" 2>/dev/null || true; fi
+  [ -r "$proc/environ" ] || continue
+  if grep -qxF "NAMARR_SMOKE=$T" < <(tr '\0' '\n' < "$proc/environ" 2>/dev/null); then
+    echo "closing ${proc#/proc/} $(tr '\0' ' ' < "$proc/cmdline" 2>/dev/null | cut -c1-80)"
+    kill "${proc#/proc/}" 2>/dev/null || true
+  fi
 done
 echo "OK"

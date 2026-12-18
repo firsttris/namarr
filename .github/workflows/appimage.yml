@@ -84,7 +84,7 @@ jobs:
         run: |
           env -u DBUS_SESSION_BUS_ADDRESS LANG=C.UTF-8 SCREENSHOT="$PWD/window-${{ matrix.arch }}.png" \
             xvfb-run -a -s "-screen 0 800x600x24" bash -c \
-            'icewm >/dev/null 2>&1 & sleep 1; firejail --noprofile --net=none --quiet packaging/appimage/smoke.sh "out/namarr-${{ matrix.arch }}.AppImage" ${{ matrix.window }}'
+            'icewm >/dev/null 2>&1 & sleep 1; firejail --noprofile --net=none --quiet packaging/appimage/smoke.sh "out/namarr-${{ matrix.arch }}.AppImage" ${{ matrix.window }}; rc=$?; echo "smoke.sh exit $rc"; exit $rc'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
