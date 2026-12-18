@@ -104,12 +104,12 @@ test("Desktop: Ordnerauswahl beginnt im Home-Ordner, Autostart und Beenden unter
   const box = panel.getByRole("checkbox", { name: "Bei der Anmeldung starten (ohne Fenster)" });
   await expect(box).not.toBeChecked();
   await box.check();
+  // The checkbox shows the tick before the server has answered: wait for the file itself
+  await expect.poll(() => (fs.existsSync(autostart) ? fs.readFileSync(autostart, "utf8") : "")).toContain("--desktop --hidden");
   await expect(box).toBeChecked();
-  const entry = fs.readFileSync(autostart, "utf8");
-  expect(entry).toContain("--desktop --hidden");
   await box.uncheck();
+  await expect.poll(() => fs.existsSync(autostart)).toBe(false);
   await expect(box).not.toBeChecked();
-  expect(fs.existsSync(autostart)).toBe(false);
 
   await panel.getByRole("button", { name: "namarr beenden" }).click();
   await expect(panel.getByText("namarr ist beendet")).toBeVisible();
