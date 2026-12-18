@@ -186,6 +186,25 @@ describe("Auth", () => {
     expect(isTrustedProxy("nonsense", ["nonsense"])).toBe(false);
   });
 
+  it("Vertrauenswürdige Proxys: IPv4-Schreibweise nur in den letzten 32 Bit einer IPv6-Adresse", () => {
+    // `1.2.3.4::` is no address; it must not be read as `102:304::`.
+    expect(isTrustedProxy("102:304::", ["1.2.3.4::"])).toBe(false);
+    expect(isTrustedProxy("102:304::5", ["1.2.3.4::5"])).toBe(false);
+    expect(isTrustedProxy("102:ffff::1", ["1.2.3.4::/16"])).toBe(false);
+    expect(isTrustedProxy("1.2.3.4::", ["102:304::"])).toBe(false);
+    // At the end it stays valid, with and without `::`.
+    expect(isTrustedProxy("::102:304", ["::1.2.3.4"])).toBe(true);
+    expect(isTrustedProxy("1:2:3:4:5:6:102:304", ["1:2:3:4:5:6:1.2.3.4"])).toBe(true);
+    expect(isTrustedProxy("10.88.0.5", ["0:0:0:0:0:ffff:10.88.0.5"])).toBe(true);
+  });
+
+  it("Vertrauenswürdige Proxys: ein Interface-Suffix gibt es nur an IPv6", () => {
+    expect(isTrustedProxy("10.0.0.1", ["10.0.0.1%eth0"])).toBe(false);
+    expect(isTrustedProxy("10.0.0.1%eth0", ["10.0.0.1"])).toBe(false);
+    expect(isTrustedProxy("10.0.0.1", ["10.0.0.0%eth0/8"])).toBe(false);
+    expect(isTrustedProxy("fe80::1%eth0", ["fe80::1%eth0"])).toBe(true);
+  });
+
   it("Proxy-Header überlebt nur vom vertrauenswürdigen Peer", () => {
     const env = readEnv({ NAMARR_AUTH_HEADER: "Remote-User", NAMARR_TRUSTED_PROXIES: "10.88.0.5" });
     const incoming = () => new Request("http://namarr/", { headers: { "remote-user": "tristan", [PEER_HEADER]: "10.88.0.5" } });
