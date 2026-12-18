@@ -94,6 +94,12 @@
     background: var(--color-backdrop, rgb(0 0 0 / 0.6));
   }
 
+  /* Poster tiles without an image (ui.tsx): light-dark() here, not inline, so the build's fallback covers them */
+  .poster-tile {
+    background: light-dark(var(--tile-light), var(--tile-dark));
+    color: light-dark(var(--tile-dark), var(--tile-light));
+  }
+
   .sr-only {
     position: absolute;
     width: 1px;

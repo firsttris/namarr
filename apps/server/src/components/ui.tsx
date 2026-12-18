@@ -99,8 +99,8 @@ export function Poster({ title, src, size = "md" }: { title?: string; src?: stri
   const [bg, fg] = POSTER_TONES[[...t].reduce((a, c) => a + c.charCodeAt(0), 0) % POSTER_TONES.length]!;
   return (
     <div
-      className={cx(dims, "flex flex-shrink-0 items-end rounded-md p-1.5 text-[10px] font-semibold")}
-      style={{ background: `light-dark(${fg}, ${bg})`, color: `light-dark(${bg}, ${fg})` }}
+      className={cx(dims, "poster-tile flex flex-shrink-0 items-end rounded-md p-1.5 text-[10px] font-semibold")}
+      style={{ "--tile-dark": bg, "--tile-light": fg } as React.CSSProperties}
       aria-hidden="true"
     >
       {size !== "sm" && initials}
