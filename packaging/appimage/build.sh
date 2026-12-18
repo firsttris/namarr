@@ -112,8 +112,10 @@ EOF
   sum="RUNTIME_${upper}_SHA256"
   fetch "$RUNTIME/runtime-$arch" "runtime-$arch" "${!sum}"
   rm -f "$OUT/namarr-$arch.AppImage" "$OUT/namarr-$arch.AppImage.zsync"
-  # No FUSE needed for appimagetool itself (it is an AppImage too)
-  (cd "$OUT" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$arch" "$WORK/appimagetool" --runtime-file "$WORK/runtime-$arch" \
+  # No FUSE needed for appimagetool itself (it is an AppImage too). --no-appstream: its check goes
+  # online and fails on screenshots that reach main only with this change; validate-tree --no-net
+  # above checks the same metadata offline
+  (cd "$OUT" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$arch" "$WORK/appimagetool" --no-appstream --runtime-file "$WORK/runtime-$arch" \
     -u "gh-releases-zsync|firsttris|namarr|latest|namarr-$arch.AppImage.zsync" \
     "$dir" "namarr-$arch.AppImage")
   (cd "$OUT" && sha256sum "namarr-$arch.AppImage" > "namarr-$arch.AppImage.sha256")
