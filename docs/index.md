@@ -11,7 +11,8 @@ hide:
 
 <!-- The page to pass on: what namarr does, in pictures. Running it and the details are on the linked
      pages; the screenshots come from the demo backend with bun run docs:screenshots (development.md).
-     The app is dark only, so its screenshots are too; the banner has a light version. -->
+     The screenshots stay dark (colorScheme in playwright.screenshots.config.ts), though the app has a
+     light theme too; the banner has a light version. -->
 
 <div class="showcase-hero" markdown>
 

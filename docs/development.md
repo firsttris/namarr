@@ -34,6 +34,13 @@ rendered in it (`lang.server.ts`). `apps/server/test/i18n.test.ts` checks that b
 the same keys and placeholders, that every message is used and every used key exists, and that no
 German is left in English.
 
+The theme works the same way: the switch *Auto / Light / Dark* next to DE | EN keeps the choice in
+the `namarr_theme` cookie, and the server renders `<html data-theme>` with it, so no wrong theme
+flashes (`src/lib/theme.tsx`). `styles.css` turns `data-theme` into `color-scheme` (*Auto* is
+`light dark`, so it follows `prefers-color-scheme` live), and every colour token is a
+`light-dark(light, dark)` pair; components only use the tokens. `apps/server/test/theme.test.ts`
+checks the cookie, the Auto resolution and the light palette's contrast (text 4.5:1, field frames 3:1).
+
 ## Architecture
 
 ```
