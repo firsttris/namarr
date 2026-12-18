@@ -50,12 +50,12 @@ cd "$WORK"
 # Downloads $1 to $2 unless $2 is there with checksum $3; fails on another checksum
 fetch() {
   if [ -f "$2" ] && echo "$3  $2" | sha256sum --check --strict --status; then return; fi
-  curl -fsSL --retry 3 -o "$2" "$1"
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$2" "$1"
   echo "$3  $2" | sha256sum --check --strict
 }
 fetch "$APPIMAGETOOL" appimagetool "$APPIMAGETOOL_SHA256"
 chmod +x appimagetool
-curl -fsSL --retry 3 -o bun-SHASUMS256.txt "$BUN_RELEASE/SHASUMS256.txt"
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o bun-SHASUMS256.txt "$BUN_RELEASE/SHASUMS256.txt"
 
 for arch in "$@"; do
   case "$arch" in
