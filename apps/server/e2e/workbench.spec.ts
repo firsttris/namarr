@@ -205,7 +205,7 @@ test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Fold
   const series = page.getByRole("group", { name: "Serien" });
   await expect(series.getByText("Jellyfin")).toBeVisible();
   await series.getByRole("button", { name: "+ Neu" }).click();
-  await page.getByLabel("Name").fill("Kurz");
+  await page.getByLabel("Name", { exact: true }).fill("Kurz");
   await page.getByLabel("Namensschema").fill("{n}/{s00e00}");
   await expect(page.getByText("Severance/S02E01.mkv")).toBeVisible();
   await page.getByRole("button", { name: "Speichern" }).click();
@@ -236,7 +236,7 @@ test("Formate: Format einer bestehenden Mediathek erkennen und übernehmen", asy
   await expect(result.getByText(/Passt auf 2 von 2 Dateien/)).toBeVisible();
 
   await result.getByRole("button", { name: "Als Format übernehmen" }).click();
-  await expect(page.getByLabel("Name")).toHaveValue("Wie tv");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Wie tv");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByRole("group", { name: "Serien" }).getByRole("link", { name: /Wie tv/ })).toBeVisible();
 });

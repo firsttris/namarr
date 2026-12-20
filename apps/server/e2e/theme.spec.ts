@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 // --color-bg of each theme (styles.css)
-const LIGHT_BG = "rgb(244, 245, 247)";
-const DARK_BG = "rgb(13, 15, 19)";
+const LIGHT_BG = "rgb(245, 246, 248)";
+const DARK_BG = "rgb(15, 17, 19)";
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const colorScheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
