@@ -1,12 +1,12 @@
 import type { KeyboardEvent } from "react";
-import { cx } from "./ui";
+import { cx, segmentClass, segmentGroupClass } from "./ui";
 
 /** The id of a tab's panel, for `aria-controls` / `aria-labelledby`. */
 export const tabPanelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 export const tabId = (prefix: string, id: string) => `${prefix}-tab-${id}`;
 
 /**
- * Tabs in the look of the mode switch. Arrow keys, Home and End move between them (WAI-ARIA tabs
+ * Tabs in the look of every segmented switch (segmentClass). Arrow keys, Home and End move between them (WAI-ARIA tabs
  * pattern); only the chosen tab is in the tab order.
  */
 export function Tabs<T extends string>({
@@ -31,7 +31,8 @@ export function Tabs<T extends string>({
     document.getElementById(tabId(prefix, tabs[next]!.id))?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="flex w-fit flex-wrap rounded-[10px] border border-line-2 bg-card p-1">
+    // One row; on a narrow screen it scrolls sideways instead of wrapping over the page
+    <div role="tablist" aria-label={label} className={cx(segmentGroupClass(), "overflow-x-auto")}>
       {tabs.map((tab, i) => (
         <button
           key={tab.id}
@@ -43,10 +44,7 @@ export function Tabs<T extends string>({
           tabIndex={value === tab.id ? 0 : -1}
           onClick={() => onChange(tab.id)}
           onKeyDown={(e) => move(e, i)}
-          className={cx(
-            "h-9 cursor-pointer rounded-[7px] border-0 px-4 text-[13px]",
-            value === tab.id ? "bg-toggle font-semibold text-strong" : "bg-transparent text-soft",
-          )}
+          className={segmentClass(value === tab.id)}
         >
           {tab.label}
         </button>

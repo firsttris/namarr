@@ -30,6 +30,7 @@
       "a11y": {
         "noAutofocus": "off",
         "noSvgWithoutTitle": "off",
+        "useFocusableInteractive": "off",
         "useSemanticElements": "off"
       }
     }

@@ -144,3 +144,9 @@ export const Arrow = ({ dashed, className = "text-info" }: { dashed?: boolean; c
     <path d="M20 2l4 4-4 4" />
   </svg>
 );
+
+export const ChevronIcon = ({ size = 14, direction = "down" }: P & { direction?: "up" | "down" }) => (
+  <svg {...base(size)} strokeWidth={2}>
+    <path d={direction === "up" ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+  </svg>
+);

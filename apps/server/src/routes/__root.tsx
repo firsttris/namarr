@@ -20,11 +20,6 @@ export const Route = createRootRoute({
     links: [
       { rel: "stylesheet", href: styles },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap",
-      },
     ],
   }),
   // The language for SSR; afterwards the provider's state leads.
@@ -79,6 +74,8 @@ function Document({ children }: { children: ReactNode }) {
   );
 }
 
+const THEME_COLOR = { light: "#f4f5f7", dark: "#0d0f13" } as const;
+
 function Html({ children }: { children: ReactNode }) {
   const { lang } = useLang();
   const { mode } = useTheme();
@@ -86,6 +83,15 @@ function Html({ children }: { children: ReactNode }) {
     <html lang={lang} data-theme={mode}>
       <head>
         <HeadContent />
+        {/* The browser's own bar in the colour of the page (--color-bg); Auto follows the system. */}
+        {mode === "auto" ? (
+          <>
+            <meta name="theme-color" content={THEME_COLOR.light} media="(prefers-color-scheme: light)" />
+            <meta name="theme-color" content={THEME_COLOR.dark} media="(prefers-color-scheme: dark)" />
+          </>
+        ) : (
+          <meta name="theme-color" content={THEME_COLOR[mode]} />
+        )}
       </head>
       <body>
         {children}
