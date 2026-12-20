@@ -14,6 +14,7 @@ import { PathInput } from "~/components/PathInput";
 import { PreviewTable } from "~/components/PreviewTable";
 import { RuleStack } from "~/components/RuleStack";
 import { TemplateEditor } from "~/components/TemplateEditor";
+import { TransferProgress } from "~/components/TransferProgress";
 import { Button, cx, ErrorNote, Panel, Poster, Progress, Select } from "~/components/ui";
 import { cancelJob, createJob, executeJob, getJob, getJobItems, recomputePreview, updateJobItem } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
@@ -153,7 +154,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const n = (x: number) => num(x, localeOf());
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { progress } = useLive();
+  const { progress, transfers } = useLive();
   const job = useQuery({
     queryKey: ["job", jobId],
     queryFn: () => getJob({ data: { jobId } }),
@@ -393,7 +394,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
           </>
         )}
         <div className="flex-grow" />
-        {busy && status !== "executing" && <Button onClick={() => cancel.mutate()}>{m.common_cancel()}</Button>}
+        {busy && (
+          <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+            {m.common_cancel()}
+          </Button>
+        )}
         <Button onClick={() => setAddingFolder((a) => !a)} aria-expanded={addingFolder}>
           {m.workbench_addFiles()}
         </Button>
@@ -421,6 +426,24 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         }
       />
 
+      {/* What became of the click: the button alone would only turn grey and back. */}
+      {j && j.config.action !== "test" && status === "done" && counts.done > 0 && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-4 rounded-lg border border-line bg-panel px-4 py-2.5 text-[13px]"
+        >
+          <span className="text-ok">{m.workbench_finished({ n: n(counts.done) })}</span>
+          <Link to="/history" className="font-medium no-underline">
+            {m.dashboard_toHistory()}
+          </Link>
+        </div>
+      )}
+      {j && j.config.action !== "test" && status === "cancelled" && (
+        <div role="status" className="rounded-lg border border-line bg-panel px-4 py-2.5 text-[13px] text-soft">
+          {m.workbench_cancelled()}
+        </div>
+      )}
+
       <div
         className="grid min-h-0 flex-grow grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_312px]"
         style={{ height: "calc(100vh - 230px)", minHeight: 520 }}
@@ -435,6 +458,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
             <div />
             <div>{m.workbench_newName()}</div>
           </div>
+          {status === "executing" && (
+            <div className="flex items-center border-b border-line px-4 py-3">
+              <TransferProgress transfer={transfers[jobId]} done={live?.done ?? 0} total={live?.total ?? 0} />
+            </div>
+          )}
           {busy && status !== "executing" ? (
             <div className="flex flex-col gap-3 p-6">
               <div className="text-sm">{pickMsg(msgGroup.jobStatus, status)}…</div>

@@ -252,6 +252,46 @@ describe("JobService: Ausführen in der Warteschlange", () => {
   });
 });
 
+describe("JobService: Fortschritt in Bytes", () => {
+  const bytes = (jobId: number) =>
+    events.filter((e): e is Extract<NamarrEvent, { type: "job.bytes" }> => e.type === "job.bytes" && e.jobId === jobId);
+
+  it("copy meldet die Bytes über alle Dateien des Jobs, von 0 bis zur Summe", async () => {
+    const { job, items } = await analyzed();
+    const ready = items.filter((i) => i.state === "ready");
+    const sum = ready.reduce((total, i) => total + i.size, 0);
+    expect(sum).toBeGreaterThan(0);
+    await jobs.executeNow(job.id);
+    const reported = bytes(job.id);
+    expect(reported[0]).toMatchObject({ done: 0, total: sum });
+    expect(reported.at(-1)).toMatchObject({ done: sum, total: sum });
+    expect(reported.map((e) => e.done)).toEqual([...reported.map((e) => e.done)].sort((a, b) => a - b));
+    expect(new Set(reported.map((e) => e.file))).toEqual(new Set(ready.map((i) => path.basename(i.sourcePath))));
+  });
+
+  it("test meldet keine Bytes", async () => {
+    const { job } = await analyzed();
+    await jobs.executeNow(job.id, { action: "test" });
+    expect(bytes(job.id)).toEqual([]);
+  });
+
+  it("Abbrechen, sobald eine Datei beginnt: sie bleibt, wo sie war, und der Job ist abgebrochen", async () => {
+    const { job, items } = await analyzed();
+    const ready = items.filter((i) => i.state === "ready");
+    bus.subscribe((e) => {
+      if (e.type === "job.bytes" && e.jobId === job.id) jobs.cancel(job.id);
+    });
+    await jobs.executeNow(job.id, { action: "move" });
+    expect(getJob(db, job.id)!.status).toBe("cancelled");
+    for (const item of allItems(db, job.id).filter((i) => ready.some((r) => r.id === i.id))) {
+      expect(item.state).toBe("ready");
+      expect(await exists(item.sourcePath)).toBe(true);
+      expect(await exists(item.targetPath!)).toBe(false);
+    }
+    expect(listOperations(db, { jobId: job.id })).toEqual([]);
+  });
+});
+
 describe("JobService: Watch-Jobs auf denselben Release-Ordner", () => {
   it("der zweite Job nimmt nur, was noch kein Job kennt", async () => {
     const release = path.join(tv(), "Severance.S02.German.DL.1080p.WEB-GRP");

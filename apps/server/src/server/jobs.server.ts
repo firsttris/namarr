@@ -70,6 +70,7 @@ import {
 import type { EventBus } from "./events.server.ts";
 import { afterExecution, afterInbox, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
+import { byteReporter } from "./transfer.server.ts";
 
 export type JobServiceDeps = {
   db: Db;
@@ -738,16 +739,30 @@ export class JobService {
     );
     const summary: JobSummary = { jobId, done: 0, failed: 0, skipped: 0, source: job.sourcePaths.join(", ") };
     this.progress(job, "executing", 0, items.length);
+    // A single large file between two disks takes minutes; the file count alone would sit at 0 / 1.
+    const reportBytes = byteReporter(
+      (e) => bus.emit(e),
+      jobId,
+      items.reduce((sum, i) => sum + i.size, 0),
+    );
+    let bytesBefore = 0;
 
     for (const [index, item] of items.entries()) {
       if (signal.aborted) break;
+      const name = path.basename(item.sourcePath);
+      if (action !== "test") reportBytes(name, bytesBefore, true);
       try {
         const target = await resolveInRoots(item.targetPath!, allowedRoots(settings));
         const quality =
           conflict === "keep-better"
             ? (file: string, role: string) => this.quality(file, role === "incoming" ? item : undefined)
             : undefined;
-        const result = await executeOperation({ from: item.sourcePath, to: target, action }, { conflict, quality });
+        const result = await executeOperation(
+          { from: item.sourcePath, to: target, action },
+          { conflict, quality, abort: signal, onBytes: (done) => reportBytes(name, bytesBefore + done) },
+        );
+        // Cancelled inside the copy: the file is where it was, so the item stays ready.
+        if (result.status === "failed" && signal.aborted) break;
         if (result.status === "done") {
           this.record(jobId, item.id, result.record);
           // Companions follow their main file with the same action. Subtitles of a replaced
@@ -790,6 +805,8 @@ export class JobService {
         updateItem(db, item.id, { state: "failed", error: (e as Error).message });
         summary.failed++;
       }
+      bytesBefore += item.size;
+      if (action !== "test") reportBytes(name, bytesBefore, true);
       bus.emit({ type: "item.updated", jobId, itemIds: [item.id] });
       this.progress(job, "executing", index + 1, items.length);
     }

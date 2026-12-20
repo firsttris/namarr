@@ -41,6 +41,13 @@ The target of a single file can be set in the side panel, typed or picked with *
 
 Hardlinks and symlinks are gone; operations of earlier versions that used them can still be undone.
 
+While a job moves or copies, the workbench and the dashboard show the bytes: the file being
+written, how much of the job is done, the speed and the time left. A move within one file system is
+a rename and finishes at once; between two disks it is a copy and takes as long as the disks need.
+**Cancel** stops the job right away, also in the middle of a large file: that file stays where it
+was and its partial copy is removed, files already finished stay finished. When the job is done, a
+note above the preview says how many files were handled and links to the history.
+
 Every operation lands in the **history** and can be undone per file, per job or back to a point in
 time, but only while the target file is unchanged since. Folders that namarr created are removed
 again when they are empty.

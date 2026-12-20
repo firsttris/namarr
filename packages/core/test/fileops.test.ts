@@ -259,6 +259,56 @@ describe("Batch und Abbruch", () => {
   });
 });
 
+describe("Fortschritt und Abbruch innerhalb einer Datei", () => {
+  /** 10 MiB: mehr als zwei Lesepuffer, damit die Kopie mehrmals Fortschritt meldet. */
+  const BIG = 10 * 1024 * 1024;
+  const big = (rel: string) => write(rel, "x".repeat(BIG));
+
+  it("copy meldet die geschriebenen Bytes bis zur vollen Größe", async () => {
+    const from = await big("in/film.mkv");
+    const calls: [number, number][] = [];
+    done(await executeOperation({ from, to: p("out/film.mkv"), action: "copy" }, { onBytes: (d, t) => calls.push([d, t]) }));
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.every(([, total]) => total === BIG)).toBe(true);
+    expect(calls.map(([d]) => d)).toEqual([...calls.map(([d]) => d)].sort((a, b) => a - b));
+    expect(calls.at(-1)).toEqual([BIG, BIG]);
+    expect((await fs.stat(p("out/film.mkv"))).size).toBe(BIG);
+  });
+
+  it("move im selben Dateisystem meldet einmal die ganze Größe", async () => {
+    const from = await write("in/a.mkv", "12345");
+    const calls: [number, number][] = [];
+    done(await executeOperation({ from, to: p("out/a.mkv"), action: "move" }, { onBytes: (d, t) => calls.push([d, t]) }));
+    expect(calls).toEqual([[5, 5]]);
+  });
+
+  it("Abbruch mitten in der Kopie: kein halbes Ziel, Quelle und Ordner wie vorher", async () => {
+    const from = await big("in/film.mkv");
+    const controller = new AbortController();
+    const result = await executeOperation(
+      { from, to: p("out/2026/film.mkv"), action: "copy" },
+      { abort: controller.signal, onBytes: () => controller.abort() },
+    );
+    expect(result.status).toBe("failed");
+    expect(await exists("out/2026/film.mkv")).toBe(false);
+    expect(await exists("out")).toBe(false);
+    expect((await fs.stat(from)).size).toBe(BIG);
+  });
+
+  it("Abbruch vor dem Start ersetzt kein vorhandenes Ziel (overwrite stellt es wieder her)", async () => {
+    const from = await big("in/film.mkv");
+    await write("out/film.mkv", "alt");
+    const controller = new AbortController();
+    controller.abort();
+    const result = await executeOperation(
+      { from, to: p("out/film.mkv"), action: "copy" },
+      { conflict: "overwrite", abort: controller.signal },
+    );
+    expect(result.status).toBe("failed");
+    expect(await read("out/film.mkv")).toBe("alt");
+  });
+});
+
 describe("Aufräumen", () => {
   it("entfernt leere Ordner und Junk bis zur Wurzel", async () => {
     await write("dl/Show.S01/Season/RARBG.txt");

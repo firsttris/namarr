@@ -1,6 +1,8 @@
-import { constants, type Stats } from "node:fs";
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { msg } from "../i18n.ts";
 import { splitExtension } from "../parser/index.ts";
 import { compareQuality, type Quality } from "./quality.ts";
@@ -51,7 +53,22 @@ export type ExecuteOptions = {
   quality?: (file: string, role: "incoming" | "existing") => Quality | undefined | Promise<Quality | undefined>;
   /** Clock for backup names, injectable for tests. */
   now?: () => number;
+  /**
+   * Bytes of this file written so far. Called while a copy runs (copy, and move across file
+   * systems), once with the full size when a rename was enough.
+   */
+  onBytes?: (done: number, total: number) => void;
+  /**
+   * Stops a running copy: the partial target is removed, the source stays, the operation fails.
+   * A rename is too short to stop. Not the batch's `signal`, which only stops between files.
+   */
+  abort?: AbortSignal;
 };
+
+type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort">;
+
+/** Large reads keep a copy between two disks as fast as `copyFile`, and the callbacks few. */
+const COPY_CHUNK = 4 * 1024 * 1024;
 
 export class FileOpError extends Error {
   constructor(message: string) {
@@ -108,9 +125,31 @@ export async function freeName(target: string): Promise<string> {
   throw new FileOpError(msg("fileops_error_noFreeName", { path: target }));
 }
 
-/** Copies without ever replacing, then checks the size. */
-async function copyVerified(from: string, to: string): Promise<void> {
-  await fs.copyFile(from, to, constants.COPYFILE_EXCL);
+/**
+ * Copies without ever replacing, then checks the size. Streams instead of `copyFile` so the
+ * progress of a large file is known and a copy can be stopped; a stopped or failed copy leaves
+ * no partial file behind.
+ */
+async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOptions = {}): Promise<void> {
+  const total = (await fs.stat(from)).size;
+  let done = 0;
+  const count = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      done += chunk.length;
+      onBytes?.(done, total);
+      callback(null, chunk);
+    },
+  });
+  try {
+    // "wx": fails instead of replacing a file that appeared since the conflict check.
+    await pipeline(createReadStream(from, { highWaterMark: COPY_CHUNK }), count, createWriteStream(to, { flags: "wx" }), {
+      signal: abort,
+    });
+  } catch (e) {
+    // EEXIST: the file at the target is not ours to remove.
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") await fs.rm(to, { force: true });
+    throw e;
+  }
   const [a, b] = await Promise.all([fs.stat(from), fs.stat(to)]);
   if (a.size !== b.size) {
     await fs.rm(to, { force: true });
@@ -120,24 +159,26 @@ async function copyVerified(from: string, to: string): Promise<void> {
 }
 
 /** rename() when possible; across file systems copy + verify + delete. */
-async function moveFile(from: string, to: string): Promise<void> {
+async function moveFile(from: string, to: string, options: CopyOptions = {}): Promise<void> {
   try {
     if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
     await fs.rename(from, to);
+    const { size } = await fs.stat(to);
+    options.onBytes?.(size, size);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
-    await copyVerified(from, to);
+    await copyVerified(from, to, options);
     await fs.unlink(from);
   }
 }
 
-async function perform(action: Action, from: string, to: string): Promise<void> {
+async function perform(action: Action, from: string, to: string, options: CopyOptions): Promise<void> {
   switch (action) {
     case "move":
     case "rename":
-      return moveFile(from, to);
+      return moveFile(from, to, options);
     case "copy":
-      return copyVerified(from, to);
+      return copyVerified(from, to, options);
     case "test":
       return;
   }
@@ -155,6 +196,8 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
 
     const existing = await lstatOrUndefined(to);
     if (op.action === "test") return { status: "tested", to, conflict: existing !== undefined };
+    // Stopped before this file began: nothing is moved aside or written.
+    options.abort?.throwIfAborted();
 
     let backup: string | undefined;
     let note: string | undefined;
@@ -187,7 +230,7 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
 
     const createdDirs = await ensureDir(path.dirname(to));
     try {
-      await perform(op.action, from, to);
+      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort });
     } catch (e) {
       if (backup) await fs.rename(backup, to).catch(() => {});
       await removeEmptyDirs(createdDirs);

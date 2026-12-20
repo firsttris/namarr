@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { InboxRow } from "~/components/InboxRow";
 import { PlusIcon, SearchIcon } from "~/components/icons";
+import { TransferProgress } from "~/components/TransferProgress";
 import { Button, Chip, cx, ErrorNote, PageHeader, Panel, PanelHeader, Progress } from "~/components/ui";
 import { cancelJob, undoJob } from "~/functions/jobs.functions";
 import { approveInbox, getDashboard } from "~/functions/library.functions";
@@ -22,7 +23,7 @@ function Dashboard() {
   const initial = Route.useLoaderData();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { progress } = useLive();
+  const { progress, transfers } = useLive();
   const { data = initial } = useQuery({ queryKey: ["dashboard"], queryFn: () => getDashboard(), initialData: initial });
   const [q, setQ] = useState("");
 
@@ -196,12 +197,16 @@ function Dashboard() {
                       : m.dashboard_triggerWorkbench()}
                 <span className="block text-xs text-faint">{pickMsg(msgGroup.actions, job.config.action) ?? job.config.action}</span>
               </div>
-              <div className="flex items-center gap-2.5">
-                <Progress value={total ? done / total : status === "done" ? 1 : 0} tone={running ? "accent" : "info"} />
-                <span className="text-xs whitespace-nowrap text-soft">
-                  {total ? `${n(done)} / ${n(total)}` : pickMsg(msgGroup.jobStatus, status)}
-                </span>
-              </div>
+              {status === "executing" && transfers[job.id] ? (
+                <TransferProgress compact transfer={transfers[job.id]} done={done} total={total} />
+              ) : (
+                <div className="flex items-center gap-2.5">
+                  <Progress value={total ? done / total : status === "done" ? 1 : 0} tone={running ? "accent" : "info"} />
+                  <span className="text-xs whitespace-nowrap text-soft">
+                    {total ? `${n(done)} / ${n(total)}` : pickMsg(msgGroup.jobStatus, status)}
+                  </span>
+                </div>
+              )}
               <div className="text-right">
                 {running ? (
                   <Button size="sm" onClick={() => cancel.mutate(job.id)}>
