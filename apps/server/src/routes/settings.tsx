@@ -1,7 +1,7 @@
 import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, Settings } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
@@ -92,6 +92,7 @@ function SettingsPage() {
     refresh,
   });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
+  const invalidSeen = useRef(false);
   const dirty = snapshot !== savedSnapshot;
   useLeaveGuard(dirty, ask);
   // Connection test per server row; an edit of the row clears its result.
@@ -155,6 +156,22 @@ function SettingsPage() {
       />
       <form
         className={cx("flex flex-col gap-5", tab === "desktop" && "hidden")}
+        // The browser cannot show its message on a field in a hidden tab and would refuse to save
+        // without a word: open the tab of the first refused field, then let the browser say why.
+        onInvalidCapture={(e) => {
+          if (invalidSeen.current) return;
+          invalidSeen.current = true;
+          setTimeout(() => {
+            invalidSeen.current = false;
+          });
+          const field = e.target as HTMLInputElement;
+          const panel = field.closest<HTMLElement>('[role="tabpanel"]');
+          const id = panel?.hidden ? TABS.find((t) => tabPanelId("settings", t) === panel.id) : undefined;
+          if (id)
+            navigate({ search: { tab: id === "metadata" ? undefined : id }, replace: true }).then(() =>
+              requestAnimationFrame(() => field.reportValidity()),
+            );
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
