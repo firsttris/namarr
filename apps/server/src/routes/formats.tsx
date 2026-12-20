@@ -2,6 +2,7 @@ import { FORMAT_KINDS, type FormatKind, formatsOf, type NameFormat, newFormatId 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useConfirm } from "~/components/ConfirmDialog";
 import { FolderBrowser } from "~/components/FolderBrowser";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { Button, Chip, cx, ErrorNote, Field, inputClass, PageHeader, Panel } from "~/components/ui";
@@ -74,6 +75,7 @@ function Formats() {
   const makeDefault = (d: NameFormat) => store.mutate({ ...stored, defaultFormats: { ...stored.defaultFormats, [d.kind]: d.id }, open: d });
 
   const saved = draft ? stored.formats.find((f) => f.id === draft.id) : undefined;
+  const [ask, confirmDialog] = useConfirm();
   const isNew = Boolean(draft && !draft.builtin && !saved);
 
   return (
@@ -93,21 +95,36 @@ function Formats() {
                   {m.formats_add()}
                 </Button>
               </div>
-              {formatsOf(stored, kind).map((f) => (
-                <Link
-                  key={f.id}
-                  to="/formats"
-                  search={{ kind, id: f.id }}
-                  className={cx(
-                    "flex items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline",
-                    draft?.kind === kind && draft.id === f.id ? "bg-active text-strong" : "text-soft hover:bg-panel-2",
-                  )}
-                >
-                  <span className="flex-grow font-semibold">{f.name}</span>
-                  {isDefault(f) && <Chip>{m.formats_default()}</Chip>}
-                  {f.builtin && <Chip>{m.formats_builtin()}</Chip>}
-                </Link>
-              ))}
+              {/* Own formats first; the built-in ones under their own heading instead of a chip on each */}
+              {[formatsOf(stored, kind).filter(own), formatsOf(stored, kind).filter((f) => f.builtin)].map((group, g) =>
+                group.length ? (
+                  <div key={g === 0 ? "own" : "builtin"} className="flex flex-col">
+                    {g === 1 && (
+                      <h3 className="m-0 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.05em] text-dim uppercase">
+                        {m.formats_builtin()}
+                      </h3>
+                    )}
+                    {group.map((f) => {
+                      const current = draft?.kind === kind && draft.id === f.id;
+                      return (
+                        <Link
+                          key={f.id}
+                          to="/formats"
+                          search={{ kind, id: f.id }}
+                          aria-current={current ? "page" : undefined}
+                          className={cx(
+                            "flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline",
+                            current ? "bg-active text-strong" : "text-soft hover:bg-hover hover:text-strong",
+                          )}
+                        >
+                          <span className="flex-grow font-semibold">{f.name}</span>
+                          {isDefault(f) && <Chip>{m.formats_default()}</Chip>}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null,
+              )}
             </Panel>
           ))}
         </div>
@@ -134,20 +151,28 @@ function Formats() {
               if (own(draft)) saveDraft(draft);
             }}
           >
-            <Panel className="grid gap-4 p-5 md:grid-cols-2">
-              <Field label={m.common_name()} htmlFor="f-name">
-                <input
-                  id="f-name"
-                  className={inputClass}
-                  value={draft.name}
-                  readOnly={draft.builtin}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                  required
-                />
-              </Field>
-              <Field label={m.formats_kind()} htmlFor="f-kind">
-                <input id="f-kind" className={inputClass} value={kindLabel(draft.kind)} readOnly />
-              </Field>
+            <Panel className="grid gap-4 p-4 sm:p-5 md:grid-cols-2">
+              {/* What cannot be changed is text, not a field that looks editable */}
+              {draft.builtin ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="text-[13px] font-medium text-muted">{m.common_name()}</div>
+                  <div className="text-sm font-semibold">{draft.name}</div>
+                </div>
+              ) : (
+                <Field label={m.common_name()} htmlFor="f-name">
+                  <input
+                    id="f-name"
+                    className={inputClass}
+                    value={draft.name}
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    required
+                  />
+                </Field>
+              )}
+              <div className="flex flex-col gap-1.5">
+                <div className="text-[13px] font-medium text-muted">{m.formats_kind()}</div>
+                <div className="text-sm">{kindLabel(draft.kind)}</div>
+              </div>
               {draft.builtin && <p className="m-0 text-[13px] text-muted md:col-span-2">{m.formats_builtinNote()}</p>}
             </Panel>
             <TemplateEditor
@@ -175,7 +200,13 @@ function Formats() {
                 </Button>
               )}
               {saved && (
-                <Button size="lg" onClick={() => confirm(m.formats_confirmDelete({ name: draft.name })) && remove(draft)}>
+                <Button
+                  size="lg"
+                  onClick={async () => {
+                    const ok = await ask({ title: m.formats_confirmDelete({ name: draft.name }), confirm: m.formats_delete() });
+                    if (ok !== null) remove(draft);
+                  }}
+                >
                   {m.formats_delete()}
                 </Button>
               )}
@@ -185,6 +216,7 @@ function Formats() {
           <Panel className="p-6 text-sm text-muted">{m.formats_pick()}</Panel>
         )}
       </div>
+      {confirmDialog}
     </>
   );
 }

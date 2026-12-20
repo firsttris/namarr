@@ -1,15 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useConfirm } from "~/components/ConfirmDialog";
 import { InboxRow } from "~/components/InboxRow";
 import { PlusIcon, SearchIcon } from "~/components/icons";
 import { TransferProgress } from "~/components/TransferProgress";
-import { Button, Chip, cx, ErrorNote, PageHeader, Panel, PanelHeader, Progress } from "~/components/ui";
+import {
+  Button,
+  buttonClass,
+  Chip,
+  cx,
+  ErrorNote,
+  PageHeader,
+  Panel,
+  PanelHeader,
+  Progress,
+  StatusNote,
+  tableHeadClass,
+} from "~/components/ui";
 import { cancelJob, undoJob } from "~/functions/jobs.functions";
 import { approveInbox, getDashboard } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { ago, greeting, num, pct } from "~/lib/format";
-import { localeOf, pickMsg } from "~/lib/i18n";
+import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import * as m from "~/paraglide/messages";
 
@@ -20,12 +33,17 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const n = (x: number) => num(x, localeOf());
+  const localize = useLocalize();
   const initial = Route.useLoaderData();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { progress, transfers } = useLive();
   const { data = initial } = useQuery({ queryKey: ["dashboard"], queryFn: () => getDashboard(), initialData: initial });
   const [q, setQ] = useState("");
+  const [ask, confirmDialog] = useConfirm();
+  // The time of day only in the browser: the server's clock and time zone may differ (no hydration mismatch)
+  const [hello, setHello] = useState<string>();
+  useEffect(() => setHello(greeting()), []);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -40,13 +58,34 @@ function Dashboard() {
 
   const { stats } = data;
   const activeFolders = data.watchFolders.filter((f) => f.enabled).length;
+  // The four shown are all there is: count exactly; else the server decides.
+  const complete = data.inbox.length === data.inboxTotal;
+  const sure = data.inbox.filter((e) => e.item.confidence >= AUTO && e.item.targetPath).length;
+  const canApproveSure = complete ? sure > 0 : data.inboxTotal > 0;
+
+  const approveSure = async () => {
+    const ok = await ask({
+      title: m.confirm_approveTitle({ pct: pct(AUTO) }),
+      body: complete ? m.confirm_approveCount({ n: sure }) : m.confirm_approveBody(),
+      confirm: m.dashboard_approveAbove({ pct: pct(AUTO) }),
+    });
+    if (ok !== null) approve.mutate({ minConfidence: AUTO });
+  };
+  const undoJobAsk = async (job: (typeof data.jobs)[number]) => {
+    const ok = await ask({
+      title: m.confirm_undoJobTitle({ id: job.id }),
+      body: m.confirm_undoJobBody({ n: job.progressDone, source: job.sourcePaths.join(", ") }),
+      confirm: m.job_undoJob(),
+    });
+    if (ok !== null) undo.mutate(job.id);
+  };
 
   return (
     <>
-      <PageHeader title={greeting()} subtitle={m.dashboard_subtitle({ folders: activeFolders, inbox: stats.inboxOpen })}>
+      <PageHeader title={hello ?? m.nav_dashboard()} subtitle={m.dashboard_subtitle({ folders: activeFolders, inbox: stats.inboxOpen })}>
         <form
           role="search"
-          className="flex h-11 w-80 items-center gap-2 rounded-[10px] border border-line-2 bg-card px-3.5"
+          className="flex h-11 w-full items-center gap-2 rounded-[10px] border border-line-3 bg-field px-3.5 focus-within:border-accent focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent sm:w-80"
           onSubmit={(e) => {
             e.preventDefault();
             navigate({ to: "/history", search: { q } });
@@ -58,48 +97,73 @@ function Dashboard() {
           <label htmlFor="q" className="sr-only">
             {m.dashboard_search()}
           </label>
+          {/* The form draws the focus ring around field and icon (focus-within) */}
           <input
             id="q"
             type="search"
             value={q}
+            spellCheck={false}
+            autoComplete="off"
             onChange={(e) => setQ(e.target.value)}
             placeholder={m.dashboard_searchPlaceholder()}
-            className="flex-grow border-0 bg-transparent text-sm text-ink outline-none"
+            className="min-w-0 flex-grow border-0 bg-transparent text-sm text-ink focus:outline-none"
           />
         </form>
-        <Link to="/rename" className="no-underline">
-          <Button variant="accent" size="lg">
-            <PlusIcon /> {m.dashboard_newJob()}
-          </Button>
+        <Link to="/rename" className={buttonClass({ variant: "accent", size: "lg", className: "max-sm:w-full" })}>
+          <PlusIcon /> {m.dashboard_newJob()}
         </Link>
       </PageHeader>
       {data.noFolders && (
         <Panel role="status" className="flex flex-wrap items-center gap-4 border-accent/40 p-5">
-          <div className="flex min-w-0 flex-grow flex-col gap-1">
+          <div className="flex min-w-0 flex-grow basis-60 flex-col gap-1">
             <div className="text-sm font-semibold">{m.dashboard_noFoldersTitle()}</div>
             <div className="text-[13px] text-muted">{m.dashboard_noFoldersText()}</div>
           </div>
-          <Link to="/settings" className="no-underline">
-            <Button variant="accent">{m.dashboard_noFoldersAction()}</Button>
+          <Link to="/settings" search={{ tab: "folders" }} className={buttonClass()}>
+            {m.dashboard_noFoldersAction()}
           </Link>
         </Panel>
       )}
 
-      <section aria-label={m.dashboard_stats()} className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <section aria-label={m.dashboard_stats()} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label={m.dashboard_renamedToday()} value={n(stats.renamedToday)} unit={m.dashboard_files()} />
-        <Stat label={m.dashboard_inboxOpen()} value={n(stats.inboxOpen)} unit={m.dashboard_needYou()} highlight={stats.inboxOpen > 0} />
-        <Stat label={m.dashboard_autoRate()} value={stats.autoRate === null ? "–" : pct(stats.autoRate)} unit={m.dashboard_last7Days()} />
-        <Stat label={m.dashboard_undoable()} value={n(stats.undoable)} unit={m.common_operations()} />
+        <Stat
+          label={m.dashboard_inboxOpen()}
+          value={n(stats.inboxOpen)}
+          unit={stats.inboxOpen ? m.dashboard_needYou() : m.dashboard_nothingOpen()}
+          highlight={stats.inboxOpen > 0}
+          action={stats.inboxOpen > 0 ? { to: "/inbox", label: m.dashboard_openInbox() } : undefined}
+        />
+        <Stat
+          label={m.dashboard_autoRate()}
+          value={stats.autoRate === null ? "–" : pct(stats.autoRate)}
+          unit={stats.autoRate === null ? m.dashboard_noData() : m.dashboard_last7Days()}
+        />
+        <Stat
+          label={m.dashboard_undoable()}
+          value={n(stats.undoable)}
+          unit={m.common_operations()}
+          action={stats.undoable > 0 ? { to: "/history", label: m.dashboard_toHistory() } : undefined}
+        />
       </section>
 
       <ErrorNote error={approve.error ?? undo.error ?? cancel.error} />
+      {approve.data && <StatusNote>{m.inbox_result({ done: approve.data.done, approved: approve.data.approved })}</StatusNote>}
+      {undo.data && (
+        <StatusNote tone="ok">
+          {m.job_undoResult({ undone: undo.data.undone })}
+          {undo.data.failed.length ? m.job_undoFailed({ n: undo.data.failed.length, reason: localize(undo.data.failed[0]!.reason) }) : ""}
+        </StatusNote>
+      )}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel aria-labelledby="inbox-h" className="flex flex-col">
           <PanelHeader title={m.dashboard_waiting()} id="inbox-h">
-            <Button onClick={() => approve.mutate({ minConfidence: 0.8 })} disabled={approve.isPending || !data.inboxTotal}>
-              {m.dashboard_approveAbove80()}
-            </Button>
+            {canApproveSure && (
+              <Button onClick={approveSure} disabled={approve.isPending}>
+                {m.dashboard_approveAbove({ pct: pct(AUTO) })}
+              </Button>
+            )}
           </PanelHeader>
           {data.inbox.length === 0 ? (
             <p className="m-0 px-5 py-8 text-sm text-muted">{m.dashboard_inboxEmpty()}</p>
@@ -114,9 +178,11 @@ function Dashboard() {
               />
             ))
           )}
-          <Link to="/inbox" className="mt-auto border-t border-line px-5 py-3.5 text-[13px] font-medium no-underline">
-            {m.dashboard_inboxAll({ n: data.inboxTotal })}
-          </Link>
+          {data.inboxTotal > 0 && (
+            <Link to="/inbox" className="mt-auto border-t border-line px-5 py-3.5 text-[13px] font-medium no-underline">
+              {m.dashboard_inboxAll({ n: data.inboxTotal })}
+            </Link>
+          )}
         </Panel>
 
         <Panel aria-labelledby="watch-h" className="flex flex-col">
@@ -129,17 +195,17 @@ function Dashboard() {
             )}
             {data.watchFolders.map((f) => (
               <div key={f.id} className="flex flex-col gap-2.5 rounded-[10px] border border-line-2 bg-panel-2 p-3.5">
-                <div className="flex items-center gap-2">
-                  <span className={cx("h-2 w-2 rounded-full", !f.enabled ? "bg-faint" : f.inboxCount ? "bg-accent" : "bg-info")} />
-                  <div className="flex-grow text-sm font-semibold">{f.name}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cx("h-2 w-2 rounded-full", !f.enabled ? "bg-faint" : f.inboxCount ? "bg-accent" : "bg-ok")} />
+                  <div className="min-w-0 flex-grow text-sm font-semibold">{f.name}</div>
                   <div className={cx("text-xs", f.inboxCount ? "text-accent" : "text-muted")}>
                     {f.inboxCount ? m.dashboard_inInbox({ n: f.inboxCount }) : f.enabled ? ago(f.lastEventAt) : m.dashboard_paused()}
                   </div>
                 </div>
-                <div className="font-mono text-xs text-soft">
+                <div className="font-mono text-xs [overflow-wrap:anywhere] text-soft">
                   {f.path} → {f.targets.movie && f.targets.movie === f.targets.series ? f.targets.movie : m.targets_library()}
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   <Chip>{f.autoThreshold === null ? m.dashboard_alwaysReview() : m.dashboard_autoFrom({ pct: pct(f.autoThreshold) })}</Chip>
                   <Chip>{m.dashboard_stableSeconds({ n: f.stableSeconds })}</Chip>
                 </div>
@@ -149,95 +215,147 @@ function Dashboard() {
         </Panel>
       </div>
 
-      {/* Fixed columns: on a narrow window (800 px) the table scrolls inside its panel, not the page */}
-      <Panel aria-labelledby="jobs-h" className="overflow-x-auto">
-        <div className="flex items-center border-b border-line px-5 py-[18px]">
+      {/* A table from md on; on a phone each job is a small card (the same cells, stacked) */}
+      <Panel aria-labelledby="jobs-h" className="overflow-hidden">
+        <div className="flex items-center border-b border-line px-4 py-3.5 sm:px-5 sm:py-4">
           <h2 id="jobs-h" className="m-0 flex-grow text-base font-semibold">
             {m.dashboard_recentJobs()}
           </h2>
-          <Link to="/history" className="text-[13px] font-medium no-underline">
+          <Link to="/history" className="inline-flex min-h-6 items-center text-[13px] font-medium no-underline">
             {m.dashboard_toHistory()}
           </Link>
         </div>
-        <div className="grid grid-cols-[90px_minmax(0,1fr)_160px_220px_120px] gap-4 border-b border-row px-5 py-2.5 text-xs text-muted">
-          <div>{m.dashboard_job()}</div>
-          <div>{m.common_source()}</div>
-          <div>{m.dashboard_trigger()}</div>
-          <div>{m.dashboard_progress()}</div>
-          <div className="text-right">{m.common_action()}</div>
-        </div>
-        {data.jobs.length === 0 && <p className="m-0 px-5 py-6 text-sm text-muted">{m.dashboard_noJobs()}</p>}
-        {data.jobs.map((job, i) => {
-          const live = progress[job.id];
-          const status = live?.status ?? job.status;
-          const done = live?.done ?? job.progressDone;
-          const total = live?.total ?? job.progressTotal;
-          const running = ["scanning", "matching", "executing", "pending"].includes(status);
-          return (
-            <div
-              key={job.id}
-              className={cx(
-                "grid grid-cols-[90px_minmax(0,1fr)_160px_220px_120px] items-center gap-4 px-5 py-3 text-[13px]",
-                i < data.jobs.length - 1 && "border-b border-row",
-              )}
-            >
-              <Link to="/jobs/$jobId" params={{ jobId: String(job.id) }} className="font-mono text-soft no-underline">
-                #{job.id}
-              </Link>
-              <div className="truncate font-mono" title={job.sourcePaths.join(", ")}>
-                {job.sourcePaths.join(", ")}
-              </div>
-              <div className="text-soft">
-                {job.kind === "watch"
-                  ? m.dashboard_triggerWatch()
-                  : job.kind === "hook"
-                    ? m.dashboard_triggerHook()
-                    : job.config.mode === "rules"
-                      ? m.dashboard_triggerRules()
-                      : m.dashboard_triggerWorkbench()}
-                <span className="block text-xs text-faint">{pickMsg(msgGroup.actions, job.config.action) ?? job.config.action}</span>
-              </div>
-              {status === "executing" && transfers[job.id] ? (
-                <TransferProgress compact transfer={transfers[job.id]} done={done} total={total} />
-              ) : (
-                <div className="flex items-center gap-2.5">
-                  <Progress value={total ? done / total : status === "done" ? 1 : 0} tone={running ? "accent" : "info"} />
-                  <span className="text-xs whitespace-nowrap text-soft">
-                    {total ? `${n(done)} / ${n(total)}` : pickMsg(msgGroup.jobStatus, status)}
-                  </span>
-                </div>
-              )}
-              <div className="text-right">
-                {running ? (
-                  <Button size="sm" onClick={() => cancel.mutate(job.id)}>
-                    {m.common_cancel()}
-                  </Button>
-                ) : status === "done" && job.config.action !== "test" ? (
-                  <Button size="sm" onClick={() => undo.mutate(job.id)} disabled={undo.isPending}>
-                    {m.common_undo()}
-                  </Button>
-                ) : (
-                  <Link to="/rename" search={{ job: job.id }} className="no-underline">
-                    <Button size="sm">{m.common_open()}</Button>
-                  </Link>
-                )}
+        {data.jobs.length === 0 ? (
+          <p className="m-0 px-5 py-6 text-sm text-muted">{m.dashboard_noJobs()}</p>
+        ) : (
+          <div role="table" aria-labelledby="jobs-h">
+            <div role="row" className={cx(JOB_ROW, tableHeadClass, "border-b border-row py-2.5 max-md:hidden")}>
+              <div role="columnheader">{m.dashboard_job()}</div>
+              <div role="columnheader">{m.common_source()}</div>
+              <div role="columnheader">{m.dashboard_trigger()}</div>
+              <div role="columnheader">{m.dashboard_progress()}</div>
+              <div role="columnheader" className="text-right">
+                {m.common_action()}
               </div>
             </div>
-          );
-        })}
+            {data.jobs.map((job, i) => {
+              const live = progress[job.id];
+              const status = live?.status ?? job.status;
+              const done = live?.done ?? job.progressDone;
+              const total = live?.total ?? job.progressTotal;
+              const running = ["scanning", "matching", "executing", "pending"].includes(status);
+              return (
+                <div key={job.id} role="row" className={cx(JOB_ROW, "py-3 text-[13px]", i < data.jobs.length - 1 && "border-b border-row")}>
+                  <div role="cell">
+                    <Link
+                      to="/jobs/$jobId"
+                      params={{ jobId: String(job.id) }}
+                      className="inline-flex min-h-6 items-center font-mono text-soft no-underline hover:text-strong"
+                    >
+                      #{job.id}
+                    </Link>
+                  </div>
+                  <div
+                    role="cell"
+                    className="min-w-0 truncate font-mono max-md:col-span-2 max-md:row-start-2"
+                    title={job.sourcePaths.join(", ")}
+                  >
+                    {job.sourcePaths.join(", ")}
+                  </div>
+                  <div role="cell" className="text-soft max-md:text-xs">
+                    {job.kind === "watch"
+                      ? m.dashboard_triggerWatch()
+                      : job.kind === "hook"
+                        ? m.dashboard_triggerHook()
+                        : job.config.mode === "rules"
+                          ? m.dashboard_triggerRules()
+                          : m.dashboard_triggerWorkbench()}
+                    <span className="block text-xs text-faint max-md:inline max-md:before:content-['_·_']">
+                      {pickMsg(msgGroup.actions, job.config.action) ?? job.config.action}
+                    </span>
+                  </div>
+                  <div role="cell" className="max-md:col-span-2 max-md:row-start-3">
+                    {status === "executing" && transfers[job.id] ? (
+                      <TransferProgress compact transfer={transfers[job.id]} done={done} total={total} />
+                    ) : status === "undone" ? (
+                      <Chip tone="muted">{m.jobStatus_undone()}</Chip>
+                    ) : (
+                      <div className="flex items-center gap-2.5">
+                        <Progress
+                          value={total ? done / total : status === "done" ? 1 : 0}
+                          tone={running ? "accent" : "info"}
+                          label={m.job_title({ id: job.id })}
+                          text={total ? `${n(done)} / ${n(total)}` : pickMsg(msgGroup.jobStatus, status)}
+                        />
+                        <span className="text-xs whitespace-nowrap text-soft">
+                          {total ? `${n(done)} / ${n(total)}` : pickMsg(msgGroup.jobStatus, status)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div role="cell" className="text-right max-md:col-start-3 max-md:row-span-3 max-md:row-start-1 max-md:self-start">
+                    {running ? (
+                      <Button size="sm" onClick={() => cancel.mutate(job.id)}>
+                        {m.common_cancel()}
+                      </Button>
+                    ) : status === "done" && job.config.action !== "test" ? (
+                      <Button size="sm" onClick={() => undoJobAsk(job)} disabled={undo.isPending}>
+                        {m.common_undo()}
+                      </Button>
+                    ) : (
+                      <Link to="/rename" search={{ job: job.id }} className={buttonClass({ size: "sm" })}>
+                        {m.common_open()}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Panel>
+      {confirmDialog}
     </>
   );
 }
 
-function Stat({ label, value, unit, highlight }: { label: string; value: string; unit: string; highlight?: boolean }) {
+/** Inbox entries from this confidence on are approved together. */
+const AUTO = 0.8;
+
+const JOB_ROW =
+  "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 sm:px-5 md:grid-cols-[72px_minmax(0,1fr)_150px_200px_110px] md:gap-4";
+
+function Stat({
+  label,
+  value,
+  unit,
+  highlight,
+  action,
+}: {
+  label: string;
+  value: string;
+  unit: string;
+  highlight?: boolean;
+  /** The step the number asks for ("Eingang öffnen"). */
+  action?: { to: "/inbox" | "/history"; label: string };
+}) {
   return (
-    <div className={cx("flex flex-col gap-2 rounded-xl border bg-panel px-5 py-[18px]", highlight ? "border-accent" : "border-line")}>
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className="flex items-baseline gap-2.5">
-        <div className={cx("font-display text-[34px] font-bold", highlight && "text-accent")}>{value}</div>
-        <div className="text-[13px] text-muted">{unit}</div>
+    <div
+      className={cx(
+        "flex flex-col gap-1.5 rounded-xl border bg-panel px-4 py-3.5 sm:px-5 sm:py-[18px]",
+        highlight ? "border-accent" : "border-line",
+      )}
+    >
+      <div className="text-[13px] text-dim">{label}</div>
+      <div className="flex flex-wrap items-baseline gap-x-2.5">
+        <div className={cx("font-mono text-[22px] font-medium sm:text-[28px]", highlight && "text-accent")}>{value}</div>
+        <div className="text-[13px] text-dim">{unit}</div>
       </div>
+      {action && (
+        <Link to={action.to} className="inline-flex min-h-6 items-center self-start text-[13px] font-medium">
+          {action.label} →
+        </Link>
+      )}
     </div>
   );
 }

@@ -29,7 +29,7 @@ import {
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { approveInboxInput, browseInput, historyInput } from "~/lib/inputs";
+import { approveInboxInput, browseInput, HISTORY_PAGE, historyInput } from "~/lib/inputs";
 import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { libraryFormat } from "~/server/infer.server";
@@ -110,7 +110,7 @@ export const approveInbox = createServerFn({ method: "POST" })
 export const listHistory = createServerFn({ method: "GET" })
   .middleware([authed])
   .validator(historyInput)
-  .handler(async ({ data, context: { rt } }) => listOperations(rt.db, { ...data, limit: 200 }));
+  .handler(async ({ data, context: { rt } }) => listOperations(rt.db, { ...data, limit: data.limit ?? HISTORY_PAGE }));
 
 // ---------- naming formats ----------
 

@@ -2,6 +2,7 @@ import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, S
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
+import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
@@ -9,6 +10,7 @@ import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } f
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
 import { getSettingsFn, saveSettings, testLibraryRefresh } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
+import { useListKeys } from "~/lib/keys";
 import { msgGroup } from "~/lib/msg-groups";
 import { MOVIE_SOURCES, SERIES_SOURCES } from "~/lib/providers";
 import { type Search, searchEnum } from "~/lib/search";
@@ -71,6 +73,27 @@ function SettingsPage() {
   const [publicUrl, setPublicUrl] = useState(initial.publicUrl ?? "");
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
   const localize = useLocalize();
+  const [ask, confirmDialog] = useConfirm();
+  const refreshKeys = useListKeys(refresh.length);
+  const notificationKeys = useListKeys(notifications.length);
+  // What the form holds against what was saved last: leaving with changes asks first.
+  const snapshot = JSON.stringify({
+    key,
+    tvdbKey,
+    tvdbPin,
+    seriesProvider,
+    movieProvider,
+    anidbClient,
+    anidbVersion,
+    language,
+    folders,
+    notifications,
+    publicUrl,
+    refresh,
+  });
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
+  const dirty = snapshot !== savedSnapshot;
+  useLeaveGuard(dirty, ask);
   // Connection test per server row; an edit of the row clears its result.
   const [checks, setChecks] = useState<Record<number, Awaited<ReturnType<typeof testLibraryRefresh>> | "pending">>({});
   const editRefresh = (i: number, patch: Partial<Settings["libraryRefresh"][number]>) => {
@@ -114,6 +137,7 @@ function SettingsPage() {
       setKey("");
       setTvdbKey("");
       setTvdbPin("");
+      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), key: "", tvdbKey: "", tvdbPin: "" }));
       qc.invalidateQueries();
       router.invalidate();
     },
@@ -216,15 +240,18 @@ function SettingsPage() {
               <input
                 id="s-anidb"
                 autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 className={inputClass}
                 value={anidbClient}
                 onChange={(e) => setAnidbClient(e.target.value)}
               />
             </Field>
-            <Field label={m.settings_anidbClientVersion()} htmlFor="s-anidb-ver">
+            <Field label={m.settings_anidbClientVersion()} htmlFor="s-anidb-ver" hint={m.settings_anidbVersionHelp()}>
               <input
                 id="s-anidb-ver"
                 inputMode="numeric"
+                autoComplete="off"
                 className={inputClass}
                 value={anidbVersion}
                 onChange={(e) => setAnidbVersion(e.target.value)}
@@ -260,8 +287,8 @@ function SettingsPage() {
         <Panel className="flex flex-col gap-3 p-5" {...tabPanel("refresh", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_refresh()}</h2>
           {refresh.map((r, i) => (
-            <div key={i} className="flex flex-col gap-1.5">
-              <div className="flex gap-2">
+            <div key={refreshKeys.keys[i]} className="flex flex-col gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 <Select
                   aria-label={m.settings_server()}
                   value={r.kind}
@@ -273,7 +300,11 @@ function SettingsPage() {
                 </Select>
                 <input
                   aria-label={m.settings_url()}
-                  className={cx(inputClass, "flex-grow")}
+                  type="url"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-56")}
                   placeholder="http://jellyfin:8096"
                   value={r.url}
                   onChange={(e) => editRefresh(i, { url: e.target.value })}
@@ -281,7 +312,8 @@ function SettingsPage() {
                 <input
                   aria-label={m.common_token()}
                   type="password"
-                  className={inputClass}
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-40")}
                   placeholder={m.settings_apiToken()}
                   value={r.token}
                   onChange={(e) => editRefresh(i, { token: e.target.value })}
@@ -290,8 +322,10 @@ function SettingsPage() {
                   {m.settings_refreshTest()}
                 </Button>
                 <Button
-                  aria-label={m.common_remove()}
+                  aria-label={m.folders_remove({ name: r.url.trim() || `${r.kind} ${i + 1}` })}
+                  title={m.folders_remove({ name: r.url.trim() || `${r.kind} ${i + 1}` })}
                   onClick={() => {
+                    refreshKeys.remove(i);
                     setRefresh(refresh.filter((_, k) => k !== i));
                     setChecks({});
                   }}
@@ -302,7 +336,7 @@ function SettingsPage() {
               {checks[i] && (
                 <div
                   role="status"
-                  className={cx("text-[13px]", checks[i] === "pending" ? "text-muted" : checks[i].ok ? "text-info" : "text-danger")}
+                  className={cx("text-[13px]", checks[i] === "pending" ? "text-muted" : checks[i].ok ? "text-ok" : "text-danger")}
                 >
                   {checks[i] === "pending"
                     ? m.settings_refreshChecking()
@@ -323,8 +357,8 @@ function SettingsPage() {
         <Panel className="flex flex-col gap-3 p-5" {...tabPanel("notifications", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_notifications()}</h2>
           {notifications.map((n, i) => (
-            <div key={i} className="flex flex-col gap-2">
-              <div className="flex gap-2">
+            <div key={notificationKeys.keys[i]} className="flex flex-col gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Select
                   aria-label={m.settings_service()}
                   value={n.kind}
@@ -338,22 +372,34 @@ function SettingsPage() {
                 </Select>
                 <input
                   aria-label={m.settings_url()}
-                  className={cx(inputClass, "flex-grow")}
-                  placeholder="https://ntfy.sh/mein-topic"
+                  type="url"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-56")}
+                  placeholder={m.settings_ntfyPlaceholder()}
                   value={n.url}
                   onChange={(e) => setNotifications(notifications.map((x, k) => (k === i ? { ...x, url: e.target.value } : x)))}
                 />
                 <input
                   aria-label={m.common_token()}
                   type="password"
-                  className={inputClass}
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-40")}
                   placeholder={m.settings_tokenOptional()}
                   value={n.token ?? ""}
                   onChange={(e) =>
                     setNotifications(notifications.map((x, k) => (k === i ? { ...x, token: e.target.value || undefined } : x)))
                   }
                 />
-                <Button aria-label={m.common_remove()} onClick={() => setNotifications(notifications.filter((_, k) => k !== i))}>
+                <Button
+                  aria-label={m.folders_remove({ name: n.url.trim() || `${n.kind} ${i + 1}` })}
+                  title={m.folders_remove({ name: n.url.trim() || `${n.kind} ${i + 1}` })}
+                  onClick={() => {
+                    notificationKeys.remove(i);
+                    setNotifications(notifications.filter((_, k) => k !== i));
+                  }}
+                >
                   <XIcon />
                 </Button>
               </div>
@@ -385,6 +431,9 @@ function SettingsPage() {
             <input
               id="s-public-url"
               type="url"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
               className={inputClass}
               placeholder="https://namarr.example"
               value={publicUrl}
@@ -394,14 +443,17 @@ function SettingsPage() {
         </Panel>
 
         <ErrorNote error={save.error} />
-        {save.isSuccess && <div className="text-sm text-ok">{m.common_saved()}</div>}
-        <div>
+        <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" variant="accent" size="lg" disabled={save.isPending}>
             {m.common_save()}
           </Button>
+          <div role="status" className={cx("text-sm", dirty ? "text-accent" : "text-ok")}>
+            {dirty ? m.unsaved_note() : save.isSuccess ? m.common_saved() : ""}
+          </div>
         </div>
       </form>
       <DesktopPanel hidden={tab !== "desktop"} />
+      {confirmDialog}
     </>
   );
 }
@@ -424,7 +476,6 @@ function DesktopPanel({ hidden }: { hidden: boolean }) {
       <label className="flex items-center gap-2 text-sm text-soft">
         <input
           type="checkbox"
-          className="h-4 w-4"
           checked={info.data.autostart}
           disabled={autostart.isPending}
           onChange={(e) => autostart.mutate(e.target.checked)}
@@ -433,7 +484,9 @@ function DesktopPanel({ hidden }: { hidden: boolean }) {
       </label>
       <ErrorNote error={autostart.error ?? quit.error} />
       {quit.isSuccess ? (
-        <div className="text-sm text-[#4fd1a5]">{m.settings_desktopQuitDone()}</div>
+        <div role="status" className="text-sm text-ok">
+          {m.settings_desktopQuitDone()}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => quit.mutate()} disabled={quit.isPending}>

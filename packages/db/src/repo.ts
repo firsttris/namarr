@@ -440,9 +440,11 @@ export type DashboardStats = { renamedToday: number; inboxOpen: number; autoRate
 export function dashboardStats(db: AnyDb, now = new Date()): DashboardStats {
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+  // Files, like a job counts them: a subtitle moved along with its episode is no file of its own
+  // (operations of one item count once; operations without an item each count).
   const renamedToday =
     db
-      .select({ n: count() })
+      .select({ n: sql<number>`count(distinct coalesce(${operations.jobItemId}, -${operations.id}))` })
       .from(operations)
       .where(and(gte(operations.executedAt, startOfDay), isNull(operations.undoneAt)))
       .get()?.n ?? 0;
