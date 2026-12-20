@@ -163,12 +163,17 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
   try {
     if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
     await fs.rename(from, to);
-    const { size } = await fs.stat(to);
-    options.onBytes?.(size, size);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
     await copyVerified(from, to, options);
     await fs.unlink(from);
+    return;
+  }
+  try {
+    const { size } = await fs.stat(to);
+    options.onBytes?.(size, size);
+  } catch {
+    // The file is moved: a failing report must not make the caller undo it.
   }
 }
 
