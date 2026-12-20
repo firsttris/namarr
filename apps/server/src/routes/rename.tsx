@@ -14,12 +14,14 @@ import { PathInput } from "~/components/PathInput";
 import { PreviewTable } from "~/components/PreviewTable";
 import { RuleStack } from "~/components/RuleStack";
 import { TemplateEditor } from "~/components/TemplateEditor";
+import { TransferProgress } from "~/components/TransferProgress";
 import { Button, cx, ErrorNote, Panel, Poster, Progress, Select } from "~/components/ui";
 import { cancelJob, createJob, executeJob, getJob, getJobItems, recomputePreview, updateJobItem } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { num, pct } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
+import { libraryLabel, libraryTargets } from "~/lib/library";
 import { msgGroup } from "~/lib/msg-groups";
 import { SERIES_SOURCES } from "~/lib/providers";
 import { type Search, searchEnum, searchNumber, searchString } from "~/lib/search";
@@ -153,7 +155,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const n = (x: number) => num(x, localeOf());
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { progress } = useLive();
+  const { progress, transfers } = useLive();
   const job = useQuery({
     queryKey: ["job", jobId],
     queryFn: () => getJob({ data: { jobId } }),
@@ -320,6 +322,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   // Every allowed folder can take all files of the job; the one chosen stays listed even if no longer allowed.
   const fixedTargets = [...new Set([j?.config.targetRoot, ...folders.map((f) => f.path)].filter((t): t is string => Boolean(t)))];
   const targetChoice = j?.config.targetRoot ?? (j?.config.targets ? "library" : "");
+  // Says where "library" puts files instead of a name that sounds like one more folder.
+  const library = libraryLabel(libraryTargets(j?.config.targets, settings.data));
   const targetRoots = j ? jobTargetRoots(j.config) : [];
 
   const setMode = (mode: Mode) => {
@@ -393,7 +397,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
           </>
         )}
         <div className="flex-grow" />
-        {busy && status !== "executing" && <Button onClick={() => cancel.mutate()}>{m.common_cancel()}</Button>}
+        {busy && (
+          <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+            {m.common_cancel()}
+          </Button>
+        )}
         <Button onClick={() => setAddingFolder((a) => !a)} aria-expanded={addingFolder}>
           {m.workbench_addFiles()}
         </Button>
@@ -421,6 +429,24 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         }
       />
 
+      {/* What became of the click: the button alone would only turn grey and back. */}
+      {j && j.config.action !== "test" && status === "done" && counts.done > 0 && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-4 rounded-lg border border-line bg-panel px-4 py-2.5 text-[13px]"
+        >
+          <span className="text-ok">{m.workbench_finished({ n: n(counts.done) })}</span>
+          <Link to="/history" className="font-medium no-underline">
+            {m.dashboard_toHistory()}
+          </Link>
+        </div>
+      )}
+      {j && j.config.action !== "test" && status === "cancelled" && (
+        <div role="status" className="rounded-lg border border-line bg-panel px-4 py-2.5 text-[13px] text-soft">
+          {m.workbench_cancelled()}
+        </div>
+      )}
+
       <div
         className="grid min-h-0 flex-grow grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_312px]"
         style={{ height: "calc(100vh - 230px)", minHeight: 520 }}
@@ -435,6 +461,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
             <div />
             <div>{m.workbench_newName()}</div>
           </div>
+          {status === "executing" && (
+            <div className="flex items-center border-b border-line px-4 py-3">
+              <TransferProgress transfer={transfers[jobId]} done={live?.done ?? 0} total={live?.total ?? 0} />
+            </div>
+          )}
           {busy && status !== "executing" ? (
             <div className="flex flex-col gap-3 p-6">
               <div className="text-sm">{pickMsg(msgGroup.jobStatus, status)}…</div>
@@ -495,20 +526,12 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
               </label>
               <Select
                 id="target"
-                className="h-10 max-w-60 font-mono"
+                className="h-10 max-w-96 font-mono"
                 value={targetChoice}
-                title={
-                  targetChoice === "library"
-                    ? m.workbench_libraryTitle({
-                        movie: j?.config.targets?.movie ?? "–",
-                        series: j?.config.targets?.series ?? "–",
-                        music: j?.config.targets?.music ?? "–",
-                      })
-                    : undefined
-                }
+                title={targetChoice === "library" ? library : targetChoice || undefined}
                 onChange={(e) => retarget.mutate(e.target.value)}
               >
-                {config?.mode !== "rules" && <option value="library">{m.workbench_library()}</option>}
+                {config?.mode !== "rules" && <option value="library">{library}</option>}
                 <option value="">{m.workbench_inPlace()}</option>
                 {fixedTargets.map((t) => (
                   <option key={t} value={t}>

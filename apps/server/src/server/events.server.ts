@@ -1,5 +1,7 @@
 export type NamarrEvent =
   | { type: "job.progress"; jobId: number; status: string; done: number; total: number }
+  /** Bytes written by a running job: `done` / `total` over all its files, `file` the current one. */
+  | { type: "job.bytes"; jobId: number; file: string; done: number; total: number }
   | { type: "item.updated"; jobId: number; itemIds: number[] }
   | { type: "inbox.added"; itemIds: number[] }
   | { type: "watch.detected"; watchFolderId: number; path: string };
