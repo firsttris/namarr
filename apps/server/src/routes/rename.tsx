@@ -21,6 +21,7 @@ import { getSettingsFn, saveFormats } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { num, pct } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
+import { libraryLabel, libraryTargets } from "~/lib/library";
 import { msgGroup } from "~/lib/msg-groups";
 import { SERIES_SOURCES } from "~/lib/providers";
 import { type Search, searchEnum, searchNumber, searchString } from "~/lib/search";
@@ -321,6 +322,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   // Every allowed folder can take all files of the job; the one chosen stays listed even if no longer allowed.
   const fixedTargets = [...new Set([j?.config.targetRoot, ...folders.map((f) => f.path)].filter((t): t is string => Boolean(t)))];
   const targetChoice = j?.config.targetRoot ?? (j?.config.targets ? "library" : "");
+  // Says where "library" puts files instead of a name that sounds like one more folder.
+  const library = libraryLabel(libraryTargets(j?.config.targets, settings.data));
   const targetRoots = j ? jobTargetRoots(j.config) : [];
 
   const setMode = (mode: Mode) => {
@@ -523,20 +526,12 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
               </label>
               <Select
                 id="target"
-                className="h-10 max-w-60 font-mono"
+                className="h-10 max-w-96 font-mono"
                 value={targetChoice}
-                title={
-                  targetChoice === "library"
-                    ? m.workbench_libraryTitle({
-                        movie: j?.config.targets?.movie ?? "–",
-                        series: j?.config.targets?.series ?? "–",
-                        music: j?.config.targets?.music ?? "–",
-                      })
-                    : undefined
-                }
+                title={targetChoice === "library" ? library : targetChoice || undefined}
                 onChange={(e) => retarget.mutate(e.target.value)}
               >
-                {config?.mode !== "rules" && <option value="library">{m.workbench_library()}</option>}
+                {config?.mode !== "rules" && <option value="library">{library}</option>}
                 <option value="">{m.workbench_inPlace()}</option>
                 {fixedTargets.map((t) => (
                   <option key={t} value={t}>
