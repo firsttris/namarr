@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { logout } from "~/functions/auth.functions";
 import { getShellInfo } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { LANGS, pickMsg, useLang } from "~/lib/i18n";
@@ -81,18 +80,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               {m.nav_version({ version: APP_VERSION })}
             </a>
-            {shell.data?.authRequired && !shell.data.desktop && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await logout();
-                  window.location.href = "/login";
-                }}
-                className="mt-1 cursor-pointer self-start border-0 bg-transparent p-0 text-xs text-accent hover:text-accent-soft"
-              >
-                {m.nav_logout()}
-              </button>
-            )}
           </div>
         </div>
       </nav>

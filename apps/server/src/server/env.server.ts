@@ -8,12 +8,11 @@ export type Env = {
   configDir: string;
   host: string;
   port: number;
-  /** Required whenever the server listens on anything but loopback. */
-  token?: string;
-  /** Trusted reverse-proxy header carrying the user (e.g. `Remote-User`). */
-  authHeader?: string;
-  /** Where that header may come from: IPs or IPv4 CIDR; loopback unless set. */
-  trustedProxies: string[];
+  /**
+   * Host names a browser may reach namarr by besides IP addresses and local names (`nas`,
+   * `*.home`, `*.ts.net`, …): `namarr.example.com`, `.example.com` with subdomains, `*` for any.
+   */
+  allowedHosts: string[];
   /** Allowed root paths seeded on first start (comma separated). */
   roots: string[];
   /** Path prefixes of other containers mapped to namarr's view: `/downloads:/data/downloads`. */
@@ -42,6 +41,9 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     if (from && to) pathMap.push([from, to]);
     else warnings.push(`NAMARR_PATH_MAP: "${entry}" ignored, expected /from:/to`);
   }
+  // The login is gone: say so instead of letting a token look like protection.
+  for (const name of ["NAMARR_TOKEN", "NAMARR_AUTH_HEADER", "NAMARR_TRUSTED_PROXIES"])
+    if (env[name]) warnings.push(`${name} is no longer used: namarr has no login (see docs/installation.md#security)`);
   const mcp = (env.NAMARR_MCP ?? "on").trim().toLowerCase();
   // A typo must not open more than was meant: an unknown value turns the endpoint off.
   if (!MCP_MODES.includes(mcp as McpMode))
@@ -50,9 +52,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     configDir: path.resolve(env.NAMARR_CONFIG_DIR ?? "./config"),
     host: env.NAMARR_HOST ?? "127.0.0.1",
     port: Number(env.NAMARR_PORT ?? env.PORT ?? 8420),
-    token: env.NAMARR_TOKEN || undefined,
-    authHeader: env.NAMARR_AUTH_HEADER || undefined,
-    trustedProxies: (env.NAMARR_TRUSTED_PROXIES ?? "127.0.0.1,::1")
+    allowedHosts: (env.NAMARR_ALLOWED_HOSTS ?? "")
       .split(",")
       .map((p) => p.trim())
       .filter(Boolean),
@@ -69,91 +69,9 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
   };
 }
 
-const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
-
-const ipv4 = (ip: string): bigint | undefined => {
-  const parts = ip.split(".");
-  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)) return undefined;
-  return parts.reduce((acc, p) => acc * 256n + BigInt(p), 0n);
-};
-
-const ipv6 = (ip: string): bigint | undefined => {
-  const halves = ip.split("::");
-  if (halves.length > 2) return undefined;
-  const groups = (half: string, last: boolean): bigint[] | undefined => {
-    if (half === "") return [];
-    const out: bigint[] = [];
-    const parts = half.split(":");
-    for (const [i, part] of parts.entries()) {
-      // The last 32 bits may be written as IPv4: `::ffff:10.88.0.5`.
-      if (last && i === parts.length - 1 && part.includes(".")) {
-        const v4 = ipv4(part);
-        if (v4 === undefined) return undefined;
-        out.push(v4 >> 16n, v4 & 0xffffn);
-      } else if (/^[0-9a-f]{1,4}$/i.test(part)) out.push(BigInt(`0x${part}`));
-      else return undefined;
-    }
-    return out;
-  };
-  const head = groups(halves[0]!, halves.length === 1);
-  const tail = halves.length === 2 ? groups(halves[1]!, true) : [];
-  if (!head || !tail) return undefined;
-  const missing = 8 - head.length - tail.length;
-  // `::` stands for at least one group of zeros; without it all eight must be there.
-  if (halves.length === 2 ? missing < 1 : missing !== 0) return undefined;
-  return [...head, ...Array<bigint>(missing).fill(0n), ...tail].reduce((acc, g) => (acc << 16n) | g, 0n);
-};
-
-const MAPPED = 0xffffn;
-
-/**
- * An address as a number with its width, so that two spellings of one address compare equal.
- * An IPv4-mapped IPv6 address (`::ffff:10.88.0.5`, as seen on a dual-stack socket) counts as IPv4.
- */
-function parseIp(text: string): { bits: 32 | 128; value: bigint; mapped: boolean } | undefined {
-  const ip = text.trim();
-  if (!ip.includes(":")) {
-    const value = ipv4(ip);
-    return value === undefined ? undefined : { bits: 32, value, mapped: false };
-  }
-  // A link-local peer carries its interface: `fe80::1%eth0`.
-  const value = ipv6(ip.replace(/%.*$/, ""));
-  if (value === undefined) return undefined;
-  if (value >> 32n === MAPPED) return { bits: 32, value: value & 0xffffffffn, mapped: true };
-  return { bits: 128, value, mapped: false };
-}
-
-/**
- * Whether a peer address is one of the trusted proxies: an address or a range, IPv4 or IPv6
- * (`10.88.0.5`, `10.88.0.0/16`, `::1`, `fd00::/8`). An entry that cannot be read trusts nobody.
- */
-export function isTrustedProxy(address: string | undefined, trusted: string[]): boolean {
-  const peer = address ? parseIp(address) : undefined;
-  if (!peer) return false;
-  return trusted.some((entry) => {
-    const [net, prefix, ...rest] = entry.split("/");
-    const range = parseIp(net!);
-    if (!range || range.bits !== peer.bits || rest.length > 0) return false;
-    let n: number = range.bits;
-    if (prefix !== undefined) {
-      if (!/^\d{1,3}$/.test(prefix)) return false;
-      // The prefix of a mapped range counts in IPv6 bits: `::ffff:10.88.0.0/112` is `10.88.0.0/16`.
-      n = Number(prefix) - (range.mapped ? 96 : 0);
-      if (n < 0 || n > range.bits) return false;
-    }
-    const shift = BigInt(range.bits - n);
-    return peer.value >> shift === range.value >> shift;
-  });
-}
-
-/** Outside loopback a token is mandatory: the server can move and delete files. */
-export function assertSafeBinding(env: Env): void {
+/** A port number, checked before listening. */
+export function assertValidPort(env: Env): void {
   if (!Number.isInteger(env.port) || env.port < 1 || env.port > 65535) {
     throw new Error(`NAMARR_PORT must be a port number from 1 to 65535 (got: ${env.port})`);
-  }
-  if (!LOOPBACK.has(env.host) && !env.token && !env.authHeader) {
-    throw new Error(
-      `NAMARR_TOKEN is required: without a token namarr only listens on 127.0.0.1 (requested: ${env.host}). / NAMARR_TOKEN fehlt: Ohne Token lauscht namarr nur auf 127.0.0.1.`,
-    );
   }
 }

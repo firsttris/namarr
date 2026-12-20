@@ -31,18 +31,17 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { approveInboxInput, browseInput, historyInput } from "~/lib/inputs";
 import * as commands from "~/server/commands.server";
-import { desktop } from "~/server/desktop.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary } from "~/server/notify.server";
 import { forbiddenFolder } from "~/server/paths.server";
-import { authed } from "./middleware";
+import { withRuntime } from "./middleware";
 
 const id = z.number().int().positive();
 
 // ---------- dashboard ----------
 
 export const getDashboard = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .handler(async ({ context: { rt } }) => {
     const stats = dashboardStats(rt.db);
     const folders = listWatchFolders(rt.db);
@@ -89,26 +88,26 @@ export function normalizeFolders(folders: LibraryFolder[]): LibraryFolder[] {
 // ---------- folder browser ----------
 
 export const browseFolder = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(browseInput)
   .handler(async ({ data, context: { rt } }) => commands.browseFolder(rt, data));
 
 // ---------- inbox ----------
 
 export const getInbox = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .handler(async ({ context: { rt } }) => listInbox(rt.db, 500));
 
 /** Approve: mark ready and execute with the job's action. */
 export const approveInbox = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(approveInboxInput)
   .handler(async ({ data, context: { rt } }) => commands.approveInbox(rt, data));
 
 // ---------- history ----------
 
 export const listHistory = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(historyInput)
   .handler(async ({ data, context: { rt } }) => listOperations(rt.db, { ...data, limit: 200 }));
 
@@ -116,7 +115,7 @@ export const listHistory = createServerFn({ method: "GET" })
 
 /** Built-in formats (with the presets) are fixed; own ones are saved as a whole with the defaults. */
 export const saveFormats = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(
     z.object({
       formats: z.array(
@@ -149,18 +148,18 @@ export const saveFormats = createServerFn({ method: "POST" })
 
 /** The format of an existing library, from one of its files (checked against more of them). */
 export const inferLibraryFormat = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(z.object({ path: z.string().min(1).max(4096) }))
   .handler(async ({ data, context: { rt } }) => libraryFormat(rt, data.path));
 
 // ---------- watch folders ----------
 
 export const getWatchFolders = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .handler(async ({ context: { rt } }) => listWatchFolders(rt.db));
 
 export const saveWatchFolder = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(
     z.object({
       id: id.optional(),
@@ -189,7 +188,7 @@ export const saveWatchFolder = createServerFn({ method: "POST" })
   });
 
 export const removeWatchFolder = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(z.object({ id }))
   .handler(async ({ data, context: { rt } }) => {
     deleteWatchFolder(rt.db, data.id);
@@ -201,14 +200,14 @@ export const removeWatchFolder = createServerFn({ method: "POST" })
 
 /** Tests a library refresh target as entered (not saved yet), without refreshing it. */
 export const testLibraryRefresh = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: z.string().max(2000), token: z.string().max(500) }))
   .handler(async ({ data }) => checkLibrary(data));
 
 const mask = (key?: string) => (key ? `${key.slice(0, 4)}…${key.slice(-4)}` : undefined);
 
 export const getSettingsFn = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .handler(async ({ context: { rt } }) => {
     const s = getSettings(rt.db);
     return {
@@ -223,7 +222,7 @@ export const getSettingsFn = createServerFn({ method: "GET" })
   });
 
 export const saveSettings = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .validator(
     z.object({
       tmdbApiKey: z.string().max(500).optional(),
@@ -303,12 +302,9 @@ export const saveSettings = createServerFn({ method: "POST" })
 // ---------- shell ----------
 
 export const getShellInfo = createServerFn({ method: "GET" })
-  .middleware([authed])
+  .middleware([withRuntime])
   .handler(async ({ context: { rt } }) => ({
     inboxOpen: dashboardStats(rt.db).inboxOpen,
     host: `${rt.env.host}:${rt.env.port}`,
     demo: rt.env.demo,
-    authRequired: Boolean(rt.env.token || rt.env.authHeader),
-    // The desktop window signs in by itself: no logout
-    desktop: Boolean(desktop()),
   }));

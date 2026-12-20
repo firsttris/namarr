@@ -1,13 +1,12 @@
 /**
  * Desktop mode: namarr on the user's own Linux PC, started from the AppImage (`$APPIMAGE`) or with
  * `--desktop`. Listens on 127.0.0.1 only, keeps its data in `$XDG_DATA_HOME/namarr`, takes the next
- * free port, runs once per user (a second start opens the window of the running one) and logs the
- * window in with a token per run, passed in the address fragment (`#desktop=…`), never sent.
+ * free port and runs once per user (a second start opens the window of the running one).
  */
-import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { checkRequest } from "./guard.server.ts";
 
 export const DEFAULT_PORT = 8420;
 /** Ports tried from the first one on, when it is taken. */
@@ -91,8 +90,6 @@ export function writePrivate(file: string, content: string): void {
   fs.renameSync(tmp, file);
 }
 
-export const newToken = () => randomBytes(32).toString("base64url");
-
 /**
  * Binds `serve` to the first free port from `start` on: tries the port itself instead of probing
  * first, so no other program can take it in between.
@@ -112,9 +109,9 @@ export function serveOnFreePort<T>(start: number, serve: (port: number) => T, tr
 
 // ---------- one instance per user ----------
 
-export type Instance = { pid: number; port: number; token: string };
+export type Instance = { pid: number; port: number };
 
-export const instanceUrl = (i: Instance) => `http://127.0.0.1:${i.port}/#desktop=${i.token}`;
+export const instanceUrl = (i: Instance) => `http://127.0.0.1:${i.port}/`;
 
 /** Whether `pid` is a running namarr in desktop mode (not a process that got its number later). */
 export function isDesktopProcess(pid: number): boolean {
@@ -178,7 +175,7 @@ export function writeInstance(dir: string, instance: Instance): void {
 export function readInstance(dir: string): Instance | undefined {
   try {
     const i = JSON.parse(fs.readFileSync(path.join(dir, INSTANCE), "utf8")) as Partial<Instance>;
-    if (Number.isInteger(i.pid) && Number.isInteger(i.port) && typeof i.token === "string" && i.token) return i as Instance;
+    if (Number.isInteger(i.pid) && Number.isInteger(i.port)) return { pid: i.pid!, port: i.port! };
   } catch {
     // not there (yet) or half written
   }
@@ -283,27 +280,10 @@ export function setAutostart(on: boolean, command: string[], vars: Vars = proces
 
 /**
  * In desktop mode the server listens on 127.0.0.1, which every web page in the user's browser can
- * reach. Refused: another host name (DNS rebinding: a foreign domain resolving to 127.0.0.1), an
- * `Origin` of another site, and cross-site requests apart from opening a page (a link or the
- * window's start page). The session cookie alone would not stop a page from sending one.
+ * reach. Only its own addresses count, for every request: another host name (DNS rebinding), an
+ * `Origin` of another site and cross-site requests apart from opening a page are refused.
  */
 export function guardRequest(req: Request, port: number): Response | undefined {
   const own = [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`];
-  const host = (req.headers.get("host") ?? "").toLowerCase();
-  if (!own.includes(host)) return new Response("Misdirected request", { status: 421 });
-  const origin = req.headers.get("origin");
-  if (origin !== null && !own.some((h) => origin.toLowerCase() === `http://${h}`)) {
-    return new Response("Cross-origin request refused", { status: 403 });
-  }
-  const site = req.headers.get("sec-fetch-site");
-  if (site === "cross-site" || site === "same-site") {
-    const pathname = new URL(req.url).pathname;
-    const navigation =
-      (req.method === "GET" || req.method === "HEAD") &&
-      req.headers.get("sec-fetch-mode") === "navigate" &&
-      !pathname.startsWith("/api/") &&
-      !pathname.startsWith("/_serverFn/");
-    if (!navigation) return new Response("Cross-site request refused", { status: 403 });
-  }
-  return undefined;
+  return checkRequest(req, { host: (h) => own.includes(h), origin: (h) => own.includes(h), anyClient: true });
 }

@@ -16,7 +16,6 @@
   <Config Name="WebUI" Target="8420" Default="8420" Mode="tcp" Description="Web UI port" Type="Port" Display="always" Required="true" Configurable="true">8420</Config>
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/namarr" Mode="rw" Description="Database and settings" Type="Path" Display="always" Required="true" Configurable="true">/mnt/user/appdata/namarr</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="Downloads and library" Type="Path" Display="always" Required="true" Configurable="true">/mnt/user/data</Config>
-  <Config Name="Token" Target="NAMARR_TOKEN" Default="" Mode="" Description="Required: access token for the web UI and the API" Type="Variable" Display="always" Required="true" Configurable="true" Mask="true"></Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for written files (Unraid: 99 = nobody)" Type="Variable" Display="advanced" Required="false" Configurable="true">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID (Unraid: 100 = users)" Type="Variable" Display="advanced" Required="false" Configurable="true">100</Config>
 </Container>

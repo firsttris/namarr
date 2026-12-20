@@ -44,7 +44,6 @@ for _ in $(seq 1 120); do
 done
 [ -s "$DATA/instance.json" ] || fail "no instance.json after 60 s"
 PORT="$(jq -r .port "$DATA/instance.json")"
-TOKEN="$(jq -r .token "$DATA/instance.json")"
 BASE="http://127.0.0.1:$PORT"
 echo "listening on $BASE"
 
@@ -53,7 +52,6 @@ curl -fsS "$BASE/api/health" | tee "$T/health.json" | jq -e '.status == "ok"' >/
 echo
 [ "$(stat -c %a "$DATA")" = 700 ] || fail "data folder not 700"
 [ "$(stat -c %a "$DATA/instance.json")" = 600 ] || fail "instance.json not 600"
-grep -q "$TOKEN" "$T/first.log" && fail "token in the log"
 
 step "window ($EXPECT)"
 found=""
@@ -70,13 +68,13 @@ done
 [ -n "$found" ] || fail "no window after 30 s"
 grep -E '"namarr"\)|xmessage|zenity|kdialog' <<<"$tree" | head -3
 if [ -n "${SCREENSHOT:-}" ] && command -v import >/dev/null; then
-  sleep 8 # the page loads and signs in
+  sleep 8 # the page loads
   import -window root "$SCREENSHOT" && echo "screenshot: $SCREENSHOT"
 fi
 
 step "preview of $SHOW (offline, demo catalog)"
 body="$(jq -nc --arg p "$SHOW" '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"create_job",arguments:{paths:[$p],mode:"media",waitSeconds:30}}}')"
-curl -fsS -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "$body" "$BASE/api/mcp" > "$T/preview.json" || fail "MCP create_job"
+curl -fsS -H 'content-type: application/json' -d "$body" "$BASE/api/mcp" > "$T/preview.json" || fail "MCP create_job"
 jq -r '.result.content[0].text' "$T/preview.json" > "$T/job.json"
 jq -r '.items[] | "\(.source | split("/") | last) -> \(.target)"' "$T/job.json"
 [ "$(jq '[.items[] | select(.target != null and (.target | test("Severance \\(2022\\)/Season 02/Severance \\(2022\\) - S02E0[12]")))] | length' "$T/job.json")" = 2 ] ||
@@ -85,9 +83,12 @@ jq -r '.items[] | "\(.source | split("/") | last) -> \(.target)"' "$T/job.json"
 
 step "foreign host and origin"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PORT" "$BASE/api/health")" = 421 ] || fail "foreign host answered"
-[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' -H "Authorization: Bearer $TOKEN" "$BASE/api/jobs")" = 403 ] ||
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' "$BASE/api/jobs")" = 403 ] ||
   fail "foreign origin answered"
-[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/jobs")" = 401 ] || fail "API without token"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: cross-site' "$BASE/api/jobs")" = 403 ] ||
+  fail "cross-site request answered"
+# A program without Origin needs no token: the empty hook is refused for its content
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/jobs")" = 400 ] || fail "API without Origin refused"
 
 step "second start"
 NAMARR_SMOKE="$T" timeout 60 "$APP" > "$T/second.log" 2>&1 || fail "second start failed: $(cat "$T/second.log")"

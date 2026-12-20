@@ -1,24 +1,22 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
-import { isAuthenticated, isPublicPath } from "./server/auth.server";
+import { checkRequest, serverPolicy } from "./server/guard.server";
 import { withRequestLang } from "./server/lang.server";
 import { runtime } from "./server/runtime.server";
 
 /** Every request renders in its viewer's language (cookie, else Accept-Language). */
 const lang = createMiddleware().server(({ next, request }) => withRequestLang(request.headers, () => next()));
 
-/** Pages and server routes need a session; server functions check it in their own middleware. */
-const authGate = createMiddleware().server(async ({ next, request }) => {
-  const url = new URL(request.url);
-  if (isPublicPath(url.pathname)) return next();
-  const rt = runtime();
-  if (isAuthenticated(rt.env, request.headers)) return next();
-  if (url.pathname.startsWith("/api/")) {
-    return new Response("Unauthorized", { status: 401, headers: { "www-authenticate": 'Bearer realm="namarr"' } });
-  }
-  return new Response(null, { status: 302, headers: { location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` } });
+/**
+ * No login: pages, API and MCP are open to whoever reaches the port. Refused are requests that a
+ * page of another site sends from the user's browser (foreign Origin or Host, Sec-Fetch-Site).
+ */
+const sameSite = createMiddleware().server(async ({ next, request }) => {
+  const refused = checkRequest(request, serverPolicy(runtime().env.allowedHosts));
+  if (refused) return refused;
+  return next();
 });
 
 /** Server functions are same-origin RPC: reject cross-site calls (Sec-Fetch-Site, then Origin/Referer). */
 const csrf = createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === "serverFn" });
 
-export const startInstance = createStart(() => ({ requestMiddleware: [lang, csrf, authGate] }));
+export const startInstance = createStart(() => ({ requestMiddleware: [lang, sameSite, csrf] }));

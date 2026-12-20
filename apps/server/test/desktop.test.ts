@@ -13,7 +13,6 @@ import {
   guardRequest,
   instanceUrl,
   launchCommand,
-  newToken,
   parseArgs,
   privateDir,
   readInstance,
@@ -82,9 +81,9 @@ describe("Desktop-Modus: Pfade", () => {
     privateDir(dir);
     expect(mode(dir)).toBe(0o700);
     fs.writeFileSync(path.join(dir, "instance.json"), "{}", { mode: 0o644 });
-    writeInstance(dir, { pid: 42, port: 8420, token: "t" });
+    writeInstance(dir, { pid: 42, port: 8420 });
     expect(mode(path.join(dir, "instance.json"))).toBe(0o600);
-    expect(readInstance(dir)).toEqual({ pid: 42, port: 8420, token: "t" });
+    expect(readInstance(dir)).toEqual({ pid: 42, port: 8420 });
   });
 });
 
@@ -146,21 +145,21 @@ describe("Desktop-Modus: eine Instanz", () => {
 
   it("der zweite Start findet den laufenden über instance.json und /api/health", async () => {
     const dir = tempDir();
-    writeInstance(dir, { pid: 4242, port: 8433, token: "abc" });
+    writeInstance(dir, { pid: 4242, port: 8433 });
     const asked: string[] = [];
     const fetch = (async (url: string) => {
       asked.push(url);
       return new Response("{}", { status: 200 });
     }) as unknown as typeof globalThis.fetch;
     const running = await waitForInstance(dir, { fetch, sleep: async () => {} });
-    expect(running).toEqual({ pid: 4242, port: 8433, token: "abc" });
+    expect(running).toEqual({ pid: 4242, port: 8433 });
     expect(asked).toEqual(["http://127.0.0.1:8433/api/health"]);
-    expect(instanceUrl(running!)).toBe("http://127.0.0.1:8433/#desktop=abc");
+    expect(instanceUrl(running!)).toBe("http://127.0.0.1:8433/");
   });
 
   it("antwortet der laufende nicht, gibt der zweite Start auf", async () => {
     const dir = tempDir();
-    writeInstance(dir, { pid: 4242, port: 8433, token: "abc" });
+    writeInstance(dir, { pid: 4242, port: 8433 });
     const fetch = (async () => {
       throw new Error("ECONNREFUSED");
     }) as unknown as typeof globalThis.fetch;
@@ -172,33 +171,27 @@ describe("Desktop-Modus: eine Instanz", () => {
     // The namarr holding the lock is still starting; instance.json is left from one that crashed,
     // its port now answered by something else (another user's namarr, or this one in a moment)
     fs.writeFileSync(path.join(dir, "namarr.lock"), "5151");
-    writeInstance(dir, { pid: 4242, port: 8433, token: "alt" });
+    writeInstance(dir, { pid: 4242, port: 8433 });
     const fetch = (async () => new Response("{}", { status: 200 })) as unknown as typeof globalThis.fetch;
     expect(await waitForInstance(dir, { fetch, timeoutMs: 20, sleep: () => new Promise((r) => setTimeout(r, 5)) })).toBeUndefined();
-    writeInstance(dir, { pid: 5151, port: 8434, token: "neu" });
-    expect(await waitForInstance(dir, { fetch, sleep: async () => {} })).toEqual({ pid: 5151, port: 8434, token: "neu" });
+    writeInstance(dir, { pid: 5151, port: 8434 });
+    expect(await waitForInstance(dir, { fetch, sleep: async () => {} })).toEqual({ pid: 5151, port: 8434 });
   });
 
   it("nur die eigene instance.json wird beim Ende entfernt", () => {
     const dir = tempDir();
-    writeInstance(dir, { pid: process.pid + 1, port: 1, token: "x" });
+    writeInstance(dir, { pid: process.pid + 1, port: 1 });
     removeInstance(dir);
     expect(readInstance(dir)).toBeDefined();
-    writeInstance(dir, { pid: process.pid, port: 1, token: "x" });
+    writeInstance(dir, { pid: process.pid, port: 1 });
     removeInstance(dir);
     expect(readInstance(dir)).toBeUndefined();
   });
 });
 
-describe("Desktop-Modus: Token und fremde Seiten", () => {
+describe("Desktop-Modus: fremde Seiten", () => {
   const req = (url: string, headers: Record<string, string>, method = "GET") => new Request(url, { method, headers });
   const own = { host: "127.0.0.1:8420" };
-
-  it("jeder Start bekommt einen neuen, langen Token", () => {
-    const a = newToken();
-    expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(newToken()).not.toBe(a);
-  });
 
   it("das Fenster selbst und seine Anfragen gehen durch", () => {
     expect(guardRequest(req("http://127.0.0.1:8420/", own), 8420)).toBeUndefined();
@@ -209,12 +202,14 @@ describe("Desktop-Modus: Token und fremde Seiten", () => {
     const fromLauncher = { ...own, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
     expect(guardRequest(req("http://127.0.0.1:8420/", fromLauncher), 8420)).toBeUndefined();
     // Scripts and MCP clients send neither Origin nor Sec-Fetch-*
-    expect(guardRequest(req("http://127.0.0.1:8420/api/jobs", { ...own, authorization: "Bearer t" }, "POST"), 8420)).toBeUndefined();
+    expect(guardRequest(req("http://127.0.0.1:8420/api/jobs", own, "POST"), 8420)).toBeUndefined();
   });
 
   it("DNS-Rebinding: ein fremder Hostname auf 127.0.0.1 wird abgewiesen", () => {
     expect(guardRequest(req("http://evil.example:8420/api/jobs", { host: "evil.example:8420" }), 8420)?.status).toBe(421);
     expect(guardRequest(req("http://127.0.0.1:8420/", { host: "127.0.0.1:9999" }), 8420)?.status).toBe(421);
+    // Stricter than on a server: a local name is not the desktop's own, for programs neither
+    expect(guardRequest(req("http://nas:8420/api/jobs", { host: "nas:8420" }, "POST"), 8420)?.status).toBe(421);
   });
 
   it("eine fremde Seite kann die API nicht bedienen", () => {
@@ -257,7 +252,7 @@ describe("Desktop-Modus: Start bei Anmeldung", () => {
 });
 
 describe("Desktop-Modus: Fenster", () => {
-  const URL_ = "http://127.0.0.1:8420/#desktop=0123456789abcdef";
+  const URL_ = "http://127.0.0.1:8420/";
   const sys = (over: Partial<System>): System => ({
     exists: () => false,
     isSnapWrapper: (f) => f === "/usr/bin/chromium-browser",
@@ -299,17 +294,7 @@ describe("Desktop-Modus: Fenster", () => {
     expect(decodeURIComponent(new URL(app).pathname)).toBe(cmd.launcher.file);
   });
 
-  it("der Token steht nie auf der Kommandozeile des Browsers", () => {
-    for (const s of [
-      sys({ exists: (f) => f === "/usr/bin/chromium" }),
-      sys({ flatpaks: () => ["org.chromium.Chromium"] }),
-      sys({ exists: (f) => f === SNAP }),
-    ]) {
-      expect(windowCommand(URL_, "/d", s)!.args.join(" ")).not.toContain("0123456789abcdef");
-    }
-  });
-
-  it("ohne Browser: Meldung mit Adresse, ohne Token, in der Sprache des Systems", () => {
+  it("ohne Browser: Meldung mit Adresse in der Sprache des Systems", () => {
     expect(noBrowserText("http://127.0.0.1:8420/", "de_DE.UTF-8")).toContain("Öffne http://127.0.0.1:8420/");
     expect(noBrowserText("http://127.0.0.1:8420/", "C.UTF-8")).toContain("Open http://127.0.0.1:8420/ in a browser");
     expect(dialogCommands("x").map(([p]) => p)).toEqual(["zenity", "kdialog", "xmessage"]);

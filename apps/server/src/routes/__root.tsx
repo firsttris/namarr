@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, HeadContent, Outlet, Scripts, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
 import { AppShell } from "~/components/AppShell";
 import { getUiLang } from "~/functions/i18n.functions";
 import { LiveProvider } from "~/lib/events";
@@ -39,26 +39,15 @@ function RootComponent() {
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: false, retry: 1 } } }),
   );
   const { lang } = Route.useLoaderData();
-  const bare = useRouterState({ select: (s) => s.location.pathname === "/login" });
-  // Started again while signed in, the desktop window still carries its token in the address; the
-  // login page reads it itself (it may mount after this)
-  useEffect(() => {
-    const { hash, pathname, search } = window.location;
-    if (hash.startsWith("#desktop=") && pathname !== "/login") window.history.replaceState(window.history.state, "", pathname + search);
-  }, []);
   return (
     <LangProvider initial={lang}>
       <Document>
         <QueryClientProvider client={queryClient}>
-          {bare ? (
-            <Outlet />
-          ) : (
-            <LiveProvider>
-              <AppShell>
-                <Outlet />
-              </AppShell>
-            </LiveProvider>
-          )}
+          <LiveProvider>
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          </LiveProvider>
         </QueryClientProvider>
       </Document>
     </LangProvider>

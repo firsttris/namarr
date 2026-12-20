@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as FormatsRouteImport } from './routes/formats'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as InboxRouteImport } from './routes/inbox'
-import { Route as LoginRouteImport } from './routes/login'
 import { Route as RenameRouteImport } from './routes/rename'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as WatchRouteImport } from './routes/watch'
@@ -42,11 +41,6 @@ const HistoryRoute = HistoryRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RenameRoute = RenameRouteImport.update({
@@ -100,7 +94,6 @@ export interface FileRoutesByFullPath {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
   '/watch': typeof WatchRoute
@@ -116,7 +109,6 @@ export interface FileRoutesByTo {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
   '/watch': typeof WatchRoute
@@ -133,7 +125,6 @@ export interface FileRoutesById {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
   '/watch': typeof WatchRoute
@@ -151,7 +142,6 @@ export interface FileRouteTypes {
     | '/formats'
     | '/history'
     | '/inbox'
-    | '/login'
     | '/rename'
     | '/settings'
     | '/watch'
@@ -167,7 +157,6 @@ export interface FileRouteTypes {
     | '/formats'
     | '/history'
     | '/inbox'
-    | '/login'
     | '/rename'
     | '/settings'
     | '/watch'
@@ -183,7 +172,6 @@ export interface FileRouteTypes {
     | '/formats'
     | '/history'
     | '/inbox'
-    | '/login'
     | '/rename'
     | '/settings'
     | '/watch'
@@ -200,7 +188,6 @@ export interface RootRouteChildren {
   FormatsRoute: typeof FormatsRoute
   HistoryRoute: typeof HistoryRoute
   InboxRoute: typeof InboxRoute
-  LoginRoute: typeof LoginRoute
   RenameRoute: typeof RenameRoute
   SettingsRoute: typeof SettingsRoute
   WatchRoute: typeof WatchRoute
@@ -239,13 +226,6 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rename': {
@@ -330,7 +310,6 @@ const rootRouteChildren: RootRouteChildren = {
   FormatsRoute: FormatsRoute,
   HistoryRoute: HistoryRoute,
   InboxRoute: InboxRoute,
-  LoginRoute: LoginRoute,
   RenameRoute: RenameRoute,
   SettingsRoute: SettingsRoute,
   WatchRoute: WatchRoute,

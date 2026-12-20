@@ -161,7 +161,7 @@ AGPL-3.0; issues and pull requests welcome. [Development](development.md)
 
 ## Your library. <span class="showcase-akzent">Named right.</span>
 
-<p class="showcase-claim">Get the example compose file, set your token and your media mount, then start it:</p>
+<p class="showcase-claim">Get the example compose file, set your media mount, then start it:</p>
 
 ```bash
 curl -o compose.yml https://raw.githubusercontent.com/firsttris/namarr/main/docker/compose.example.yml

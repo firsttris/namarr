@@ -38,7 +38,6 @@ the inbox.
 
 ```bash
 curl -X POST http://namarr:8420/api/jobs \
-  -H "Authorization: Bearer $NAMARR_TOKEN" \
   -d path="/data/downloads/tv/Severance.S02.German.DL.1080p.WEB-GRP" -d watchFolder=Series
 ```
 
@@ -54,14 +53,14 @@ curl -X POST http://namarr:8420/api/jobs \
 Fields may be sent as JSON, as a form or as query parameters. Without `watchFolder` the job uses the
 default formats and moves the files. The answer is
 `202 {"jobId", "status", "url"}`; `GET /api/jobs/<id>` reports the progress. Errors come as
-`{"error"}` with 400 (invalid, or no target at all), 401 (token), 403 (outside the folders) or 404 (path or watch folder
-unknown).
+`{"error"}` with 400 (invalid, or no target at all), 403 (outside the folders) or 404 (path or watch folder
+unknown). The hook needs no token: namarr has no login, see [Security](installation.md#security).
 
 > **Note:** Profiles are gone. A call that still sends `profile` gets a 400 that says to send `watchFolder`
 > instead; the watch folders that used a profile took over its settings.
 
 - **qBittorrent** → Options → Downloads → *Run external program on torrent finished*:
-  `curl -s -X POST http://namarr:8420/api/jobs -H "Authorization: Bearer TOKEN" --data-urlencode "path=%F" -d watchFolder=Series`
+  `curl -s -X POST http://namarr:8420/api/jobs --data-urlencode "path=%F" -d watchFolder=Series`
   (`%F` is the content path: the folder for several files, otherwise the file.)
 - **SABnzbd / NZBGet**: a post-processing script with the same line, `path` from
   `$SAB_COMPLETE_DIR` or `$NZBPP_DIRECTORY`.
@@ -72,10 +71,10 @@ unknown).
 
 namarr is an [MCP](https://modelcontextprotocol.io) server, so an AI agent (Claude Code, Claude
 Desktop, Cursor, VS Code, …) can rename files the way you do in the workbench: preview first, then
-execute, and undo whenever needed. The endpoint is `/api/mcp` (Streamable HTTP) and takes the same token as the API.
+execute, and undo whenever needed. The endpoint is `/api/mcp` (Streamable HTTP) and, like the rest of namarr, needs no token.
 
 ```bash
-claude mcp add --transport http namarr http://namarr:8420/api/mcp --header "Authorization: Bearer $NAMARR_TOKEN"
+claude mcp add --transport http namarr http://namarr:8420/api/mcp
 ```
 
 For clients that configure servers in JSON:
@@ -85,8 +84,7 @@ For clients that configure servers in JSON:
   "mcpServers": {
     "namarr": {
       "type": "http",
-      "url": "http://namarr:8420/api/mcp",
-      "headers": { "Authorization": "Bearer <NAMARR_TOKEN>" }
+      "url": "http://namarr:8420/api/mcp"
     }
   }
 }

@@ -3,7 +3,6 @@ import * as path from "node:path";
 import { type MetadataProvider, prober } from "@namarr/core";
 import { type Db, failInterruptedJobs, getSettings, migrateProfiles, openDatabase, SqliteProviderCache, setSettings } from "@namarr/db";
 import pino from "pino";
-import { setSessionsValidAfter } from "./auth.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
@@ -55,7 +54,6 @@ export function runtime(): Runtime {
 
   for (const warning of env.warnings) log.warn(warning);
   seedFolders(db, env.roots, log);
-  setSessionsValidAfter(getSettings(db).sessionsValidAfter ?? 0);
   const { skippedRules } = migrateProfiles(db);
   if (skippedRules.length) log.warn({ profiles: skippedRules }, "Profiles with rules: rules not taken over (set them up in the workbench)");
 

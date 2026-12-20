@@ -20,7 +20,7 @@ WORKDIR /app
 COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
 COPY --from=build /app/apps/server/dist ./dist
 
-# Bound to all interfaces inside the container, so NAMARR_TOKEN is mandatory (checked at start).
+# Bound to all interfaces inside the container. No login: run it in a trusted network (docs/installation.md#security).
 # PUID/PGID: the server starts as root, hands /config over and drops to that user.
 ENV NODE_ENV=production \
     NAMARR_HOST=0.0.0.0 \

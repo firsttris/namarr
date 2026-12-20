@@ -50,7 +50,6 @@ export const msgGroup = {
     disconnected: m.nav_disconnected,
     demo: m.nav_demo,
     language: m.nav_language,
-    logout: m.nav_logout,
   },
   providers: {
     tmdb: m.providers_tmdb,

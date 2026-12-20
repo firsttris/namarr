@@ -62,12 +62,3 @@ test("Dunkel gewinnt gegen ein helles System; zurück auf Auto folgt wieder dem 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "auto");
   expect(await background(page)).toBe(LIGHT_BG);
 });
-
-test("die Login-Seite hat den Schalter auch", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/login");
-  await themeSwitch(page).getByRole("button", { name: "Hell" }).click();
-  expect(await background(page)).toBe(LIGHT_BG);
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-});

@@ -7,7 +7,6 @@
 import { existsSync } from "node:fs";
 import * as path from "node:path";
 import pkg from "../../package.json" with { type: "json" };
-import { tagPeer } from "./src/server/auth.server.ts";
 import {
   acquireLock,
   DEFAULT_PORT,
@@ -16,7 +15,6 @@ import {
   HELP,
   instanceUrl,
   launchCommand,
-  newToken,
   parseArgs,
   privateDir,
   removeInstance,
@@ -25,7 +23,7 @@ import {
   waitForInstance,
   writeInstance,
 } from "./src/server/desktop.server.ts";
-import { assertSafeBinding, readEnv } from "./src/server/env.server.ts";
+import { assertValidPort, readEnv } from "./src/server/env.server.ts";
 import { dropPrivileges } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
@@ -41,7 +39,7 @@ if (args.errors.length) {
   process.exit(2);
 }
 
-// Desktop mode: settle data folder, lock and token before the runtime reads its environment.
+// Desktop mode: settle data folder and lock before the runtime reads its environment.
 const desktopDir = args.desktop ? dataDir() : undefined;
 let release = () => {};
 if (desktopDir) {
@@ -65,18 +63,13 @@ if (desktopDir) {
   };
   process.env.NAMARR_CONFIG_DIR = desktopDir;
   process.env.NAMARR_HOST = "127.0.0.1";
-  // The window logs in with this token; a proxy header has no place on the desktop
-  process.env.NAMARR_TOKEN ||= newToken();
-  delete process.env.NAMARR_AUTH_HEADER;
 }
 
 const env = readEnv();
-assertSafeBinding(env);
+assertValidPort(env);
 const ids = desktopDir ? undefined : dropPrivileges(env.configDir);
 const rt = runtime();
 if (ids) rt.log.info(ids, "Running as PUID/PGID");
-// The runtime has it; programs namarr starts (browser, hooks) do not need it
-if (desktopDir) delete process.env.NAMARR_TOKEN;
 
 // Next to the sources (bun run server.ts) or bundled into dist/ (Docker).
 const dist = existsSync(path.join(import.meta.dir, "server/server.js")) ? import.meta.dir : path.join(import.meta.dir, "dist");
@@ -84,7 +77,6 @@ const { default: handler } = (await import(path.join(dist, "server/server.js")))
   default: { fetch: (req: Request) => Promise<Response> };
 };
 const serveStatic = staticFiles(path.join(dist, "client"));
-const warnedPeers = new Set<string>();
 
 const serve = (port: number) =>
   Bun.serve({
@@ -96,17 +88,6 @@ const serve = (port: number) =>
       if (desktopDir) {
         const refused = guardRequest(req, srv.port ?? env.port);
         if (refused) return refused;
-      }
-      // Read from the original request: Bun has no address for a rebuilt one.
-      const peer = srv.requestIP(req)?.address;
-      const tagged = tagPeer(req, peer, env);
-      req = tagged.req;
-      if (tagged.untrusted) {
-        const from = peer ?? "unknown";
-        if (!warnedPeers.has(from)) {
-          warnedPeers.add(from);
-          rt.log.warn({ peer: from, header: env.authHeader }, "Proxy header from an untrusted address ignored (NAMARR_TRUSTED_PROXIES)");
-        }
       }
       const url = new URL(req.url);
       if (req.method === "GET" || req.method === "HEAD") {
@@ -150,7 +131,7 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
 if (desktopDir) {
-  const instance = { pid: process.pid, port: rt.env.port, token: rt.env.token! };
+  const instance = { pid: process.pid, port: rt.env.port };
   writeInstance(desktopDir, instance);
   setDesktop({ dataDir: desktopDir, command: launchCommand(), quit: () => void shutdown("quit") });
   rt.log.info({ dataDir: desktopDir }, "Desktop mode");

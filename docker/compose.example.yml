@@ -5,7 +5,6 @@ services:
     environment:
       PUID: 1000
       PGID: 1000
-      NAMARR_TOKEN: change-me
     volumes:
       - ./config:/config
       - /mnt/data:/data # downloads and library; separate mounts work too (see docs/installation.md)

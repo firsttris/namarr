@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { isAuthenticated } from "~/server/auth.server";
 import { createHookJob, HookError, readHookInput } from "~/server/hook.server";
 import { runtime } from "~/server/runtime.server";
 
@@ -9,7 +8,6 @@ export const Route = createFileRoute("/api/jobs")({
     handlers: {
       POST: async ({ request }) => {
         const rt = runtime();
-        if (!isAuthenticated(rt.env, request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
         try {
           const job = await createHookJob(rt, await readHookInput(request));
           rt.log.info({ jobId: job.id, paths: job.sourcePaths }, "Hook: job created");

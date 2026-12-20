@@ -80,7 +80,6 @@ Short per area; the details are on the linked page of the [documentation](https:
 
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
 [health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
-sign-in with a token or through a [trusted reverse proxy](https://firsttris.github.io/namarr/installation.html#environment-variables),
 UI in English and German, including every server message, and in a light and a dark theme (*Auto* follows the system).
 
 ### Metadata sources
@@ -124,7 +123,7 @@ the [metadata sources](https://firsttris.github.io/namarr/metadata.html) (TVmaze
 ```bash
 mkdir namarr && cd namarr
 curl -o compose.yml https://raw.githubusercontent.com/firsttris/namarr/main/docker/compose.example.yml
-# set NAMARR_TOKEN and your media mount, then
+# set your media mount, then
 docker compose up -d
 ```
 
@@ -145,7 +144,6 @@ Pick the way that fits your server:
 docker run -d --name namarr --restart unless-stopped \
   -p 8420:8420 \
   -e PUID=1000 -e PGID=1000 \
-  -e NAMARR_TOKEN="$(openssl rand -hex 24)" \
   -v ./config:/config \
   -v /mnt/data:/data \
   tristanteu/namarr:latest
@@ -160,7 +158,6 @@ docker run -d --name namarr --restart unless-stopped \
 mkdir -p ~/.config/containers/systemd ~/namarr/config
 curl -o ~/.config/containers/systemd/namarr.container https://raw.githubusercontent.com/firsttris/namarr/main/docker/quadlet/namarr.container
 # adjust /mnt/data in namarr.container, then
-printf 'a-long-token' | podman secret create namarr-token -
 systemctl --user daemon-reload && systemctl --user start namarr
 ```
 
@@ -171,7 +168,7 @@ systemctl --user daemon-reload && systemctl --user start namarr
 | `/config` | SQLite database |
 | `/data` | your downloads and your library (or one mount each, see the installation guide) |
 
-Then open **http://localhost:8420**, sign in with your token, and under *Settings* add your
+Then open **http://localhost:8420** and under *Settings* add your
 [folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) (`/data`, or your download,
 movie and series mounts) and a TMDB API key, or set up one of the [other sources](https://firsttris.github.io/namarr/metadata.html).
 Environment variables, image tags and updates are in the [installation guide](https://firsttris.github.io/namarr/installation.html).
@@ -246,7 +243,7 @@ Yes, over MCP: an agent previews, corrects, renames and undoes like you do in th
 explicit `execute_job`, and `NAMARR_MCP=readonly` leaves out every tool that changes files.
 
 ```bash
-claude mcp add --transport http namarr http://localhost:8420/api/mcp --header "Authorization: Bearer $NAMARR_TOKEN"
+claude mcp add --transport http namarr http://localhost:8420/api/mcp
 ```
 
 Tools and setup for other clients: [AI agents (MCP)](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp).
@@ -255,14 +252,15 @@ Tools and setup for other clients: [AI agents (MCP)](https://firsttris.github.io
 <details>
 <summary><b>Is it safe to expose?</b></summary>
 
-- **Token required:** as soon as namarr listens on more than `127.0.0.1`, which is always the case in the Docker image,
-  the UI and the API need `NAMARR_TOKEN`. Behind a reverse proxy, a trusted header such as `Remote-User` can take its
-  place, accepted only from the addresses in `NAMARR_TRUSTED_PROXIES`.
+- **No login:** whoever reaches the port can use namarr. Run it in your home network or tailnet only, or behind a
+  reverse proxy that signs you in (and set `NAMARR_ALLOWED_HOSTS` to its name).
+- **Closed to other web pages:** requests from another site in your browser (foreign `Origin`, cross-site, or a foreign
+  host name pointing at namarr) are refused, so a web page cannot rename or delete your files through your browser.
 - **Only your folders:** namarr reads and writes only inside the folders listed under *Settings → Folders*.
 - **No root:** the server hands `/config` over and then runs as `PUID`/`PGID`.
 - **Open code:** anyone can read it and report problems.
 
-See [Environment variables](https://firsttris.github.io/namarr/installation.html#environment-variables).
+See [Security](https://firsttris.github.io/namarr/installation.html#security).
 </details>
 
 <details>

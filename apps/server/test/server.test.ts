@@ -7,19 +7,9 @@ import { createWatchFolder, type Db, getSettings, listJobs, openDatabase, type S
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localizeIn } from "~/lib/i18n";
-import {
-  isAuthenticated,
-  isPublicPath,
-  loginThrottle,
-  PEER_HEADER,
-  SESSION_COOKIE,
-  sessionCookie,
-  sessionValue,
-  setSessionsValidAfter,
-  tagPeer,
-} from "~/server/auth.server";
-import { assertSafeBinding, isTrustedProxy, readEnv } from "~/server/env.server";
+import { assertValidPort, readEnv } from "~/server/env.server";
 import { EventBus, sseResponse } from "~/server/events.server";
+import { checkRequest, hostName, isLocalName, serverPolicy } from "~/server/guard.server";
 import { inboxEntry, JobService } from "~/server/jobs.server";
 import {
   afterExecution,
@@ -39,14 +29,20 @@ import { isCandidate, WatchService } from "~/server/watch.server";
 describe("Umgebung und Bindung", () => {
   it("liest Variablen mit sicheren Defaults", () => {
     const env = readEnv({ NAMARR_ROOTS: "/data, /media ", NAMARR_DEMO: "1" });
-    expect(env).toMatchObject({ host: "127.0.0.1", port: 8420, roots: ["/data", "/media"], demo: true, token: undefined });
+    expect(env).toMatchObject({ host: "127.0.0.1", port: 8420, roots: ["/data", "/media"], demo: true, allowedHosts: [] });
   });
 
-  it("ohne Token nur auf Loopback", () => {
-    expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0" }))).toThrow(/NAMARR_TOKEN/);
-    expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0", NAMARR_TOKEN: "x" }))).not.toThrow();
-    expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0", NAMARR_AUTH_HEADER: "Remote-User" }))).not.toThrow();
-    expect(() => assertSafeBinding(readEnv({}))).not.toThrow();
+  it("ohne Anmeldung auf jeder Adresse, erlaubte Hostnamen aus NAMARR_ALLOWED_HOSTS", () => {
+    expect(() => assertValidPort(readEnv({ NAMARR_HOST: "0.0.0.0" }))).not.toThrow();
+    expect(() => assertValidPort(readEnv({}))).not.toThrow();
+    expect(readEnv({ NAMARR_ALLOWED_HOSTS: " namarr.example.com, .example.org ," }).allowedHosts).toEqual([
+      "namarr.example.com",
+      ".example.org",
+    ]);
+    expect(readEnv({ NAMARR_TOKEN: "x", NAMARR_AUTH_HEADER: "Remote-User" }).warnings).toEqual([
+      "NAMARR_TOKEN is no longer used: namarr has no login (see docs/installation.md#security)",
+      "NAMARR_AUTH_HEADER is no longer used: namarr has no login (see docs/installation.md#security)",
+    ]);
   });
 
   it("Pfad-Zuordnung am ersten Doppelpunkt, Unbrauchbares wird gemeldet; Port wird geprüft", () => {
@@ -59,50 +55,88 @@ describe("Umgebung und Bindung", () => {
       'NAMARR_PATH_MAP: "kaputt" ignored, expected /from:/to',
       'NAMARR_PATH_MAP: ":/x" ignored, expected /from:/to',
     ]);
-    expect(() => assertSafeBinding(readEnv({ NAMARR_PORT: "achtzig" }))).toThrow(/NAMARR_PORT/);
-    expect(() => assertSafeBinding(readEnv({ NAMARR_PORT: "70000" }))).toThrow(/NAMARR_PORT/);
+    expect(() => assertValidPort(readEnv({ NAMARR_PORT: "achtzig" }))).toThrow(/NAMARR_PORT/);
+    expect(() => assertValidPort(readEnv({ NAMARR_PORT: "70000" }))).toThrow(/NAMARR_PORT/);
   });
 });
 
-describe("Auth", () => {
-  const env = readEnv({ NAMARR_TOKEN: "geheim" });
-  const h = (init: Record<string, string>) => new Headers(init);
+describe("Anfragen fremder Seiten", () => {
+  const policy = serverPolicy([]);
+  const req = (url: string, headers: Record<string, string>, method = "POST") =>
+    checkRequest(new Request(url, { method, headers }), policy)?.status;
 
-  it("ohne Token konfiguriert ist alles offen (nur Loopback)", () => {
-    expect(isAuthenticated(readEnv({}), h({}))).toBe(true);
+  it("Programme ohne Origin und Sec-Fetch-* kommen durch, auch unter jedem Hostnamen", () => {
+    expect(req("http://192.168.1.10:8420/api/jobs", { host: "192.168.1.10:8420" })).toBeUndefined();
+    expect(req("http://namarr:8420/api/mcp", { host: "namarr:8420" })).toBeUndefined();
+    // Hooks from containers call by any name, without a browser no rebinding.
+    expect(req("http://namarr.dns.podman:8420/api/jobs", { host: "namarr.dns.podman:8420" })).toBeUndefined();
+    expect(req("http://x/api/jobs", {})).toBeUndefined();
   });
 
-  it("Session-Cookie, Bearer, Basic", () => {
-    expect(isAuthenticated(env, h({}))).toBe(false);
-    expect(isAuthenticated(env, h({ cookie: `a=b; ${SESSION_COOKIE}=${sessionValue("geheim")}` }))).toBe(true);
-    expect(isAuthenticated(env, h({ cookie: `${SESSION_COOKIE}=${sessionValue("falsch")}` }))).toBe(false);
-    expect(isAuthenticated(env, h({ authorization: "Bearer geheim" }))).toBe(true);
-    expect(isAuthenticated(env, h({ authorization: "Bearer nein" }))).toBe(false);
-    expect(isAuthenticated(env, h({ authorization: `Basic ${btoa("user:geheim")}` }))).toBe(true);
-    expect(isAuthenticated(env, h({ authorization: `Basic ${btoa("user:nein")}` }))).toBe(false);
+  it("die eigene Seite im Browser darf alles", () => {
+    const own = { host: "nas.fritz.box:8420", origin: "http://nas.fritz.box:8420", "sec-fetch-site": "same-origin" };
+    expect(req("http://nas.fritz.box:8420/_serverFn/x", own)).toBeUndefined();
+    expect(req("http://nas.fritz.box:8420/api/jobs", own)).toBeUndefined();
+    // Behind a TLS proxy that passes the host on: the scheme does not matter.
+    expect(req("http://namarr.home/api/jobs", { host: "namarr.home", origin: "https://namarr.home" })).toBeUndefined();
+    expect(req("http://[fd00::5]:8420/api/jobs", { host: "[fd00::5]:8420", origin: "http://[fd00::5]:8420" })).toBeUndefined();
   });
 
-  it("Sessions: jede anders, laufen ab, Logout beendet alle", () => {
-    const now = Date.now();
-    const cookie = (v: string) => h({ cookie: `${SESSION_COOKIE}=${v}` });
-    const first = sessionValue("geheim", now - 1000);
-    expect(sessionValue("geheim", now)).not.toBe(first);
-    expect(isAuthenticated(env, cookie(first), now)).toBe(true);
-    // Expired on the server, whatever the browser keeps.
-    expect(isAuthenticated(env, cookie(sessionValue("geheim", now - 31 * 24 * 3600 * 1000)), now)).toBe(false);
-    // Tampered timestamp: the signature no longer fits.
-    expect(isAuthenticated(env, cookie(`${now}.${first.split(".")[1]}`), now)).toBe(false);
-    expect(isAuthenticated(env, cookie("kaputt"), now)).toBe(false);
-    // Logout: every session issued so far is void, a new login works.
-    setSessionsValidAfter(now);
-    try {
-      expect(isAuthenticated(env, cookie(first), now)).toBe(false);
-      expect(isAuthenticated(env, cookie(sessionValue("geheim", now + 1)), now + 2)).toBe(true);
-    } finally {
-      setSessionsValidAfter(0);
-    }
+  it("fremde Origin, null und Cross-Site werden abgewiesen (CSRF)", () => {
+    const host = { host: "192.168.1.10:8420" };
+    expect(req("http://192.168.1.10:8420/api/jobs", { ...host, origin: "https://evil.example" })).toBe(403);
+    expect(req("http://192.168.1.10:8420/api/jobs", { ...host, origin: "null" })).toBe(403);
+    expect(req("http://192.168.1.10:8420/api/jobs", { ...host, origin: "http://192.168.1.10:9999" })).toBe(403);
+    expect(req("http://192.168.1.10:8420/api/mcp", { ...host, "sec-fetch-site": "cross-site" })).toBe(403);
+    expect(req("http://192.168.1.10:8420/_serverFn/x", { ...host, "sec-fetch-site": "same-site" })).toBe(403);
+    // A form posted from another site, navigating: still a change, refused.
+    expect(req("http://192.168.1.10:8420/settings", { ...host, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" })).toBe(403);
+    // Opening a page from a link or bookmark stays possible; the API does not open that way.
+    const link = { ...host, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" };
+    expect(req("http://192.168.1.10:8420/inbox", link, "GET")).toBeUndefined();
+    expect(req("http://192.168.1.10:8420/api/jobs/1", link, "GET")).toBe(403);
+    expect(
+      req("http://192.168.1.10:8420/inbox", { ...host, "sec-fetch-site": "none", "sec-fetch-mode": "navigate" }, "GET"),
+    ).toBeUndefined();
   });
 
+  it("fremder Hostname im Browser wird abgewiesen (DNS-Rebinding)", () => {
+    // evil.example resolves to namarr's address: the page is same-origin, its host is foreign.
+    const rebound = { host: "evil.example:8420", origin: "http://evil.example:8420", "sec-fetch-site": "same-origin" };
+    expect(req("http://evil.example:8420/api/jobs", rebound)).toBe(421);
+    expect(req("http://evil.example:8420/api/jobs/1", { host: "evil.example:8420", "sec-fetch-site": "same-origin" }, "GET")).toBe(421);
+    expect(req("http://namarr.example.com/api/jobs", { host: "namarr.example.com", origin: "https://namarr.example.com" })).toBe(421);
+  });
+
+  it("NAMARR_ALLOWED_HOSTS: eigene Domain, Subdomains, Origin hinter einem Proxy, der den Host ändert", () => {
+    const listed = serverPolicy(["namarr.example.com", ".example.org"]);
+    const check = (headers: Record<string, string>) =>
+      checkRequest(new Request("http://x/api/jobs", { method: "POST", headers }), listed)?.status;
+    expect(check({ host: "namarr.example.com", origin: "https://namarr.example.com" })).toBeUndefined();
+    expect(check({ host: "a.b.example.org", origin: "https://a.b.example.org" })).toBeUndefined();
+    expect(check({ host: "notexample.org", origin: "https://notexample.org" })).toBe(421);
+    // nginx passes `namarr:8420` on as Host; the page's origin is the listed domain.
+    expect(check({ host: "namarr:8420", origin: "https://namarr.example.com" })).toBeUndefined();
+    expect(check({ host: "namarr:8420", origin: "https://evil.example" })).toBe(403);
+    expect(
+      checkRequest(
+        new Request("http://x/", { method: "POST", headers: { host: "any.example", origin: "http://any.example" } }),
+        serverPolicy(["*"]),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("lokale Namen", () => {
+    expect(hostName("[::1]:8420")).toBe("::1");
+    expect(hostName("NAS.Fritz.Box.:8420")).toBe("nas.fritz.box");
+    for (const name of ["localhost", "nas", "192.168.1.10", "::1", "nas.local", "namarr.home.arpa", "box.tail1234.ts.net", "app.localhost"])
+      expect(isLocalName(name), name).toBe(true);
+    for (const name of ["", "evil.example", "home.evil.example", "localhost.evil.example", "ts.net.evil.example", "a b"])
+      expect(isLocalName(name), name).toBe(false);
+  });
+});
+
+describe("Ordner", () => {
   it("Ordner: nicht das ganze Dateisystem, keine Systemordner, nicht die eigene Datenbank", () => {
     expect(forbiddenFolder("/", "/config")).toBe(true);
     expect(forbiddenFolder("/proc/self", "/config")).toBe(true);
@@ -116,138 +150,6 @@ describe("Auth", () => {
     expect(hiddenInBrowser("/proc", "/srv/namarr/config")).toBe(true);
     expect(hiddenInBrowser("/srv/namarr/config", "/srv/namarr/config")).toBe(true);
     expect(hiddenInBrowser("/srv", "/srv/namarr/config")).toBe(false);
-  });
-
-  it("Login: nach 10 Fehlversuchen pro Minute und Adresse ist Pause", () => {
-    const t = 1_000_000;
-    for (let i = 0; i < 10; i++) loginThrottle.failed("10.0.0.9", t + i);
-    expect(loginThrottle.blocked("10.0.0.9", t + 20)).toBe(true);
-    // Other addresses are not affected; after a minute it is over.
-    expect(loginThrottle.blocked("10.0.0.8", t + 20)).toBe(false);
-    expect(loginThrottle.blocked("10.0.0.9", t + 61_000)).toBe(false);
-    loginThrottle.failed("10.0.0.7", t);
-    loginThrottle.succeeded("10.0.0.7");
-    expect(loginThrottle.blocked("10.0.0.7", t)).toBe(false);
-  });
-
-  it("Proxy-Header nur von vertrauenswürdigen Adressen", () => {
-    expect(readEnv({}).trustedProxies).toEqual(["127.0.0.1", "::1"]);
-    const trusted = readEnv({ NAMARR_TRUSTED_PROXIES: "10.88.0.5, 172.16.0.0/12" }).trustedProxies;
-    expect(isTrustedProxy("10.88.0.5", trusted)).toBe(true);
-    expect(isTrustedProxy("::ffff:10.88.0.5", trusted)).toBe(true);
-    expect(isTrustedProxy("172.20.1.2", trusted)).toBe(true);
-    expect(isTrustedProxy("10.88.0.6", trusted)).toBe(false);
-    expect(isTrustedProxy("192.168.1.10", trusted)).toBe(false);
-    expect(isTrustedProxy(undefined, trusted)).toBe(false);
-  });
-
-  it("Vertrauenswürdige Proxys: IPv6 in jeder Schreibweise und als Bereich", () => {
-    // The same address, written differently: upper case, leading zeros, written out in full.
-    expect(isTrustedProxy("fd00::5", ["FD00::5"])).toBe(true);
-    expect(isTrustedProxy("fd00::5", ["fd00:0:0:0:0:0:0:5"])).toBe(true);
-    expect(isTrustedProxy("fd00::5", ["fd00:0000::0005"])).toBe(true);
-    expect(isTrustedProxy("0:0:0:0:0:0:0:1", ["::1"])).toBe(true);
-    expect(isTrustedProxy("fd00::6", ["fd00::5"])).toBe(false);
-    // A link-local peer carries its interface.
-    expect(isTrustedProxy("fe80::1%eth0", ["fe80::1"])).toBe(true);
-    // Ranges.
-    expect(isTrustedProxy("fd00:1::9", ["fd00::/8"])).toBe(true);
-    expect(isTrustedProxy("fd12:3456:789a:1::9", ["fd12:3456:789a::/48"])).toBe(true);
-    expect(isTrustedProxy("fd12:3456:789b:1::9", ["fd12:3456:789a::/48"])).toBe(false);
-    expect(isTrustedProxy("fd00::5", ["fd00::5/128"])).toBe(true);
-    expect(isTrustedProxy("fd00::6", ["fd00::5/128"])).toBe(false);
-    // An IPv4 peer arrives mapped on a dual-stack socket, in either notation.
-    expect(isTrustedProxy("::ffff:a58:5", ["10.88.0.5"])).toBe(true);
-    expect(isTrustedProxy("10.88.0.5", ["::ffff:10.88.0.5"])).toBe(true);
-    expect(isTrustedProxy("::ffff:10.88.3.4", ["::ffff:10.88.0.0/112"])).toBe(true);
-    expect(isTrustedProxy("::ffff:10.89.3.4", ["::ffff:10.88.0.0/112"])).toBe(false);
-    // The families stay apart, and nonsense trusts nobody.
-    expect(isTrustedProxy("::1", ["0.0.0.1"])).toBe(false);
-    expect(isTrustedProxy("10.0.0.1", ["::/0"])).toBe(false);
-    expect(isTrustedProxy("fd00::5", ["0.0.0.0/0"])).toBe(false);
-    expect(isTrustedProxy("10.0.0.1", ["0.0.0.0/0"])).toBe(true);
-    expect(isTrustedProxy("fd00::5", ["::/0"])).toBe(true);
-    for (const bad of [
-      "fd00::5/129",
-      "fd00::5/-1",
-      "fd00::5/",
-      "fd00::5/x",
-      "fd00:::5",
-      "fd00::5::1",
-      "1:2:3:4:5:6:7:8:9",
-      "g::1",
-      "10.0.0.1/33",
-      "10.0.0/8",
-      "",
-    ]) {
-      expect(isTrustedProxy("fd00::5", [bad]), bad).toBe(false);
-      expect(isTrustedProxy("10.0.0.1", [bad]), bad).toBe(false);
-    }
-    expect(isTrustedProxy("nonsense", ["nonsense"])).toBe(false);
-  });
-
-  it("Vertrauenswürdige Proxys: IPv4-Schreibweise nur in den letzten 32 Bit einer IPv6-Adresse", () => {
-    // `1.2.3.4::` is no address; it must not be read as `102:304::`.
-    expect(isTrustedProxy("102:304::", ["1.2.3.4::"])).toBe(false);
-    expect(isTrustedProxy("102:304::5", ["1.2.3.4::5"])).toBe(false);
-    expect(isTrustedProxy("102:ffff::1", ["1.2.3.4::/16"])).toBe(false);
-    expect(isTrustedProxy("1.2.3.4::", ["102:304::"])).toBe(false);
-    // At the end it stays valid, with and without `::`.
-    expect(isTrustedProxy("::102:304", ["::1.2.3.4"])).toBe(true);
-    expect(isTrustedProxy("1:2:3:4:5:6:102:304", ["1:2:3:4:5:6:1.2.3.4"])).toBe(true);
-    expect(isTrustedProxy("10.88.0.5", ["0:0:0:0:0:ffff:10.88.0.5"])).toBe(true);
-  });
-
-  it("Vertrauenswürdige Proxys: ein Interface-Suffix gibt es nur an IPv6", () => {
-    expect(isTrustedProxy("10.0.0.1", ["10.0.0.1%eth0"])).toBe(false);
-    expect(isTrustedProxy("10.0.0.1%eth0", ["10.0.0.1"])).toBe(false);
-    expect(isTrustedProxy("10.0.0.1", ["10.0.0.0%eth0/8"])).toBe(false);
-    expect(isTrustedProxy("fe80::1%eth0", ["fe80::1%eth0"])).toBe(true);
-  });
-
-  it("Proxy-Header überlebt nur vom vertrauenswürdigen Peer", () => {
-    const env = readEnv({ NAMARR_AUTH_HEADER: "Remote-User", NAMARR_TRUSTED_PROXIES: "10.88.0.5" });
-    const incoming = () => new Request("http://namarr/", { headers: { "remote-user": "tristan", [PEER_HEADER]: "10.88.0.5" } });
-
-    const fromProxy = tagPeer(incoming(), "10.88.0.5", env);
-    expect(fromProxy.untrusted).toBe(false);
-    expect(fromProxy.req.headers.get("remote-user")).toBe("tristan");
-    expect(isAuthenticated(env, fromProxy.req.headers)).toBe(true);
-
-    // The client's own peer header does not count, only the address of the connection.
-    const direct = tagPeer(incoming(), "192.168.1.10", env);
-    expect(direct.untrusted).toBe(true);
-    expect(direct.req.headers.has("remote-user")).toBe(false);
-    expect(direct.req.headers.get(PEER_HEADER)).toBe("192.168.1.10");
-    expect(isAuthenticated(env, direct.req.headers)).toBe(false);
-
-    // Without an address nothing is trusted, and that is reported too.
-    const unknown = tagPeer(incoming(), undefined, env);
-    expect(unknown.untrusted).toBe(true);
-    expect(unknown.req.headers.get(PEER_HEADER)).toBe("unknown");
-
-    expect(tagPeer(new Request("http://namarr/"), "192.168.1.10", env).untrusted).toBe(false);
-  });
-
-  it("Reverse-Proxy-Header", () => {
-    const proxied = readEnv({ NAMARR_AUTH_HEADER: "Remote-User" });
-    expect(isAuthenticated(proxied, h({ "remote-user": "tristan" }))).toBe(true);
-    expect(isAuthenticated(proxied, h({}))).toBe(false);
-  });
-
-  it("Cookie ist HttpOnly, SameSite und enthält nicht das Token", () => {
-    const c = sessionCookie("geheim", true);
-    expect(c).toContain("HttpOnly");
-    expect(c).toContain("SameSite=Lax");
-    expect(c).toContain("Secure");
-    expect(c).not.toContain("geheim");
-  });
-
-  it("öffentliche Pfade", () => {
-    expect(isPublicPath("/login")).toBe(true);
-    expect(isPublicPath("/api/health")).toBe(true);
-    expect(isPublicPath("/api/events")).toBe(false);
-    expect(isPublicPath("/rename")).toBe(false);
   });
 });
 

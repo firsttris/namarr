@@ -11,7 +11,7 @@ const root = path.resolve("e2e/.tmp/desktop");
 const home = path.join(root, "home");
 const data = path.join(home, ".local/share/namarr");
 const autostart = path.join(home, ".config/autostart/namarr.desktop");
-type Instance = { pid: number; port: number; token: string };
+type Instance = { pid: number; port: number };
 
 let proc: ChildProcess;
 let instance: Instance;
@@ -43,7 +43,7 @@ test.afterAll(async () => {
   if (proc.exitCode === null) proc.kill("SIGTERM");
 });
 
-test("Desktop: das Fenster meldet sich per Fragment an, ein fremder Browser nicht", async ({ page, browser }) => {
+test("Desktop: das Fenster öffnet namarr ohne Anmeldung", async ({ page }) => {
   expect(instance.pid).toBe(proc.pid);
   // 8450 is free here; taken, it would be the next free one
   expect(instance.port).toBe(8450);
@@ -51,31 +51,19 @@ test("Desktop: das Fenster meldet sich per Fragment an, ein fremder Browser nich
   expect(fs.statSync(data).mode & 0o777).toBe(0o700);
 
   const base = `http://127.0.0.1:${instance.port}`;
-  await page.goto(`${base}/#desktop=${instance.token}`);
+  await page.goto(`${base}/`);
   await expect(page).toHaveURL(`${base}/`);
   await expect(page.getByRole("link", { name: "Einstellungen" })).toBeVisible();
-  // No token left in the address, no logout in the window
-  expect(await page.evaluate(() => window.location.hash)).toBe("");
-  await expect(page.getByRole("button", { name: "Abmelden" })).toHaveCount(0);
-
-  // Without the token: a note, no token field
-  const other = await browser.newContext({ locale: "en-US" });
-  const stranger = await other.newPage();
-  await stranger.goto(`${base}/`);
-  await expect(stranger).toHaveURL(/\/login/);
-  await expect(stranger.getByText("namarr runs as a desktop app on this computer")).toBeVisible();
-  await expect(stranger.locator("input#token")).toHaveCount(0);
-  await other.close();
 });
 
 test("Desktop: fremde Seiten und fremde Hostnamen kommen nicht an die API", async ({ request }) => {
   const base = `http://127.0.0.1:${instance.port}`;
-  const auth = { authorization: `Bearer ${instance.token}` };
   expect((await request.get(`${base}/api/health`)).status()).toBe(200);
-  expect((await request.post(`${base}/api/jobs`, { headers: { ...auth, origin: "https://evil.example" }, data: {} })).status()).toBe(403);
+  expect((await request.post(`${base}/api/jobs`, { headers: { origin: "https://evil.example" }, data: {} })).status()).toBe(403);
+  expect((await request.post(`${base}/api/jobs`, { headers: { "sec-fetch-site": "cross-site" }, data: {} })).status()).toBe(403);
   expect((await request.get(`${base}/api/health`, { headers: { host: `evil.example:${instance.port}` } })).status()).toBe(421);
-  // Without the session the API stays closed
-  expect((await request.post(`${base}/api/jobs`, { data: {} })).status()).toBe(401);
+  // A program without Origin gets through: the empty hook is refused for its content, not for its origin
+  expect((await request.post(`${base}/api/jobs`, { data: {} })).status()).toBe(400);
 });
 
 test("Desktop: ein zweiter Start öffnet nur das Fenster des laufenden", async () => {
@@ -87,7 +75,7 @@ test("Desktop: ein zweiter Start öffnet nur das Fenster des laufenden", async (
 
 test("Desktop: Ordnerauswahl beginnt im Home-Ordner, Autostart und Beenden unter Einstellungen", async ({ page }) => {
   const base = `http://127.0.0.1:${instance.port}`;
-  await page.goto(`${base}/#desktop=${instance.token}`);
+  await page.goto(`${base}/`);
   await page.getByRole("link", { name: "Einstellungen" }).click();
   // Choosing a folder starts at the user's home, not at /
   await page.getByRole("button", { name: "+ Ordner hinzufügen" }).click();

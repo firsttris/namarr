@@ -14,7 +14,6 @@ services:
     environment:
       PUID: 1000
       PGID: 1000
-      NAMARR_TOKEN: change-me
     volumes:
       - ./config:/config
       - /mnt/data:/data # downloads and library
@@ -22,7 +21,7 @@ services:
 ```
 
 The same file is in [`docker/compose.example.yml`](https://github.com/firsttris/namarr/blob/main/docker/compose.example.yml). Then open
-`http://<host>:8420`, sign in with the token and, under **Settings**:
+`http://<host>:8420` and, under **Settings**:
 
 1. add your [folders](#folders-and-libraries): `/data` from the example, or your own mounts, each
    picked with *Browse …*; until then the dashboard asks for them;
@@ -34,7 +33,6 @@ The same file is in [`docker/compose.example.yml`](https://github.com/firsttris/
 ```sh
 mkdir -p ~/.config/containers/systemd ~/namarr/config
 cp docker/quadlet/namarr.container ~/.config/containers/systemd/   # adjust /mnt/data in it
-printf 'a-long-token' | podman secret create namarr-token -
 systemctl --user daemon-reload && systemctl --user start namarr
 loginctl enable-linger $USER   # start after boot, even without a login
 ```
@@ -46,6 +44,27 @@ Updates: `podman auto-update` (the unit sets `AutoUpdate=registry`).
 ## Unraid
 
 A template is in [`docker/unraid/namarr.xml`](https://github.com/firsttris/namarr/blob/main/docker/unraid/namarr.xml).
+
+## Security
+
+namarr has **no login**: whoever reaches its port can rename, move and delete files in the folders
+set up in it, and read the API keys in the settings. Run it only in a network you trust, such as
+your home network or a [Tailscale](https://tailscale.com) tailnet, and do not forward the port to the
+internet. To reach it from outside, put it behind a reverse proxy that does the sign-in itself
+(Authelia, Authentik, oauth2-proxy, Cloudflare Access, the proxy's Basic Auth) and set
+[`NAMARR_ALLOWED_HOSTS`](#environment-variables) to the proxy's host name.
+
+What namarr does refuse are requests that a web page of another site makes from your browser:
+
+- a different `Origin` (a form or script on another site posting to namarr) or a cross-site request
+  (`Sec-Fetch-Site`) gets `403`; opening a namarr page from a link or bookmark still works;
+- a browser request to a host name that is not namarr's own gets `421` (DNS rebinding: a foreign
+  domain made to point at namarr's address). namarr's own names are IP addresses, names without a dot
+  (`nas`, `localhost`, a container name), names under `.local`, `.lan`, `.home`, `.home.arpa`,
+  `.internal`, `.fritz.box` or `.ts.net` (Tailscale MagicDNS), and those in `NAMARR_ALLOWED_HOSTS`.
+
+Programs such as download clients, scripts and [MCP clients](automation.md#ai-agents-mcp) send no
+`Origin`; they get through under any host name and need no token.
 
 ## Desktop (AppImage)
 
@@ -66,7 +85,7 @@ picks the browser. There is nothing to set up:
 |---|---|---|
 | Data (database with settings, API keys and the undo history) | `~/.local/share/namarr` (`$XDG_DATA_HOME/namarr`) | `/config` |
 | Address | `http://127.0.0.1:8420`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8420` |
-| Login | none: the window signs in by itself | `NAMARR_TOKEN` |
+| Login | none | none, see [Security](#security) |
 | Folder browser | starts in your home folder | starts at `/` of the container |
 | ffprobe | inside the AppImage | inside the image |
 
@@ -77,13 +96,11 @@ picks the browser. There is nothing to set up:
   `~/.config/autostart/namarr.desktop`, which starts namarr without a window.
 - **Port**: `namarr-x86_64.AppImage --port 9000` starts from another port; `--hidden` starts without a
   window. `--help` prints the options without starting namarr.
-- **No login, but closed to others**: namarr listens on `127.0.0.1` only. Each start makes a new token;
-  the window gets it in its address (`#desktop=…`, never sent over the network) from a start page that
-  only your user can read, as can `~/.local/share/namarr/instance.json`. The API still needs that
-  token or the window's session; requests from other web pages (another `Origin`, or another host name
-  pointing at 127.0.0.1) are refused. Another browser sees a note to open namarr from the app menu.
-  Scripts and [MCP clients](automation.md#ai-agents-mcp) take the token from `instance.json`; it
-  changes with every start.
+- **No login, closed to other computers**: namarr listens on `127.0.0.1` only. Requests from other
+  web pages (another `Origin`, a cross-site request, or another host name pointing at 127.0.0.1) are
+  refused; only `127.0.0.1`, `localhost` and `[::1]` with namarr's port count as its own.
+  Scripts and [MCP clients](automation.md#ai-agents-mcp) use the address without a token; the port
+  is in `~/.local/share/namarr/instance.json`.
 - **Updates**: AppImageUpdate and launchers such as [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever)
   update it from the GitHub release (zsync, only the changed parts are downloaded); or download the
   new file and replace the old one. Your data stays in `~/.local/share/namarr`.
@@ -178,12 +195,10 @@ target becomes the default library for movies and series.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NAMARR_TOKEN` | – | Access token for the UI (login) and the API (`Authorization: Bearer …` or Basic auth). **Required** as soon as namarr listens on more than `127.0.0.1`, so always in the Docker image. |
-| `NAMARR_AUTH_HEADER` | – | Alternative: a header set by a trusted reverse proxy, e.g. `Remote-User`. It counts only from the addresses in `NAMARR_TRUSTED_PROXIES`; from anywhere else it is dropped, since whoever reaches the port could set it themselves. |
-| `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. A proxy in another container has that container's address. |
+| `NAMARR_ALLOWED_HOSTS` | – | Further host names a browser may open namarr by (see [Security](#security)), comma-separated: `namarr.example.com`, `.example.com` for the domain and its subdomains, `*` for any (turns the host check off). Needed behind a reverse proxy with a public name. |
 | `NAMARR_ROOTS` | – | Optional: folders to set up on the very first start, comma-separated, e.g. `/downloads,/movies`; only those that exist. Afterwards the folders are managed under *Settings → Folders* (see [below](#folders-and-libraries)). |
 | `NAMARR_CONFIG_DIR` | `/config` (Docker), `~/.local/share/namarr` (AppImage), `./config` | SQLite database (WAL). |
-| `NAMARR_HOST` / `NAMARR_PORT` | `127.0.0.1` / `8420` | Outside Docker only reachable locally by default. |
+| `NAMARR_HOST` / `NAMARR_PORT` | `127.0.0.1` / `8420` | Outside Docker only reachable locally by default; `0.0.0.0` for your network (no login, see [Security](#security)). |
 | `PUID` / `PGID` | `1000` | The server starts as root, hands `/config` over and then runs as this user. |
 | `NAMARR_PATH_MAP` | – | Maps paths of other containers to namarr's view, e.g. `/downloads:/data/downloads` (several separated by commas). Used by the [download client hook](automation.md#download-client-hook). |
 | `NAMARR_MCP` | `on` | [MCP endpoint](automation.md#ai-agents-mcp) for AI agents: `on`, `readonly` (no tools that change files) or `off`. An unknown value turns it off. |

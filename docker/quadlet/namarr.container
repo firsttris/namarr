@@ -3,7 +3,6 @@
 # Rootless (recommended): copy to ~/.config/containers/systemd/namarr.container.
 # Rootful: copy to /etc/containers/systemd/namarr.container and set PUID/PGID below.
 #
-#   printf 'my-long-token' | podman secret create namarr-token -
 #   mkdir -p ~/namarr/config
 #   systemctl --user daemon-reload
 #   systemctl --user start namarr
@@ -21,7 +20,6 @@ Image=ghcr.io/firsttris/namarr:latest
 AutoUpdate=registry
 
 PublishPort=8420:8420
-Secret=namarr-token,type=env,target=NAMARR_TOKEN
 
 # Rootless: container root already is your host user. A PUID would map to a subuid, and the
 # files would belong to a foreign UID on the host. So leave it empty.

@@ -47,10 +47,7 @@ export const SNAP = "/snap/bin/chromium";
 const PROFILE = "window";
 /** Profile of a Flatpak or Snap browser, in the one folder it may write to. */
 const SANDBOX_PROFILE = "namarr-window";
-/**
- * The page the window opens first: it goes on to the address with the token. Any local user can
- * read a process's command line (`ps`), only this user the page (0600).
- */
+/** The page the window opens first: it goes on to namarr's address. */
 const LAUNCHER = "open.html";
 
 export type System = {
@@ -174,7 +171,7 @@ export type Opened = "window" | "browser" | "dialog" | "none";
 
 /**
  * Opens the UI: as a window when there is a Chromium browser, else in the default browser, else a
- * message box with the address (never the token). Logged, never thrown: namarr keeps running.
+ * message box with the address. Logged, never thrown: namarr keeps running.
  */
 export async function openWindow(url: string, data: string, log: Log): Promise<Opened> {
   const address = url.split("#")[0]!;
