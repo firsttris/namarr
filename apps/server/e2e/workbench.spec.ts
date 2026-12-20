@@ -96,7 +96,9 @@ test("Workbench: Media-Modus, Vorschau, Treffer korrigieren, ausführen, rückg�
     .poll(() => fs.existsSync(path.join(media, "Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.de.srt")))
     .toBe(true);
   await expect.poll(() => fs.existsSync(path.join(movies, "The Matrix (1999)/The Matrix (1999).mp4"))).toBe(true);
-  await expect(page.getByText("6 erledigt")).toBeVisible();
+  await expect(page.getByText("6 erledigt", { exact: true })).toBeVisible();
+  // The note above the preview says what became of the click.
+  await expect(page.getByRole("status").filter({ hasText: "Fertig: 6 erledigt." })).toBeVisible();
   // Copy: the download stays
   expect(fs.existsSync(path.join(data, "downloads/tv/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv"))).toBe(true);
 
