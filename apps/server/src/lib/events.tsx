@@ -43,7 +43,13 @@ export function applyEvent(qc: QueryClient, e: LiveEvent) {
 /** The live state after an event: progress per job and the bytes of a running copy. */
 export function liveUpdate(l: Live, e: LiveEvent, at: number): Live {
   if (e.type === "job.bytes") return { ...l, transfers: { ...l.transfers, [e.jobId]: nextTransfer(l.transfers[e.jobId], e, at) } };
-  if (e.type === "job.progress") return { ...l, progress: { ...l.progress, [e.jobId]: { status: e.status, done: e.done, total: e.total } } };
+  if (e.type === "job.progress") {
+    const progress = { ...l.progress, [e.jobId]: { status: e.status, done: e.done, total: e.total } };
+    if (e.status === "executing" || !(e.jobId in l.transfers)) return { ...l, progress };
+    // The execution is over: the next one measures from its own start, not from this one's.
+    const { [e.jobId]: _ended, ...transfers } = l.transfers;
+    return { ...l, progress, transfers };
+  }
   return l;
 }
 
