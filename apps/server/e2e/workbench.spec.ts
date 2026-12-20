@@ -25,7 +25,7 @@ test("Einstellungen: Serien-Mediathek per Datei-Explorer anlegen", async ({ page
   await page.getByRole("button", { name: "+ Ordner hinzufügen" }).click();
   const row = page.getByRole("group").last();
   await row.getByRole("textbox", { name: /^Pfad/ }).fill(data);
-  await row.getByRole("button", { name: /^Ordner wählen/ }).click();
+  await row.getByRole("button", { name: /^Durchsuchen/ }).click();
   const dialog = page.getByRole("dialog", { name: "Ordner wählen" });
   await dialog.getByRole("button", { name: "media", exact: true }).click();
   await dialog.getByRole("button", { name: "tv", exact: true }).click();
@@ -47,7 +47,7 @@ test("Einstellungen: Serien-Mediathek per Datei-Explorer anlegen", async ({ page
   await expect(page.getByText("Gespeichert.")).toBeVisible();
 });
 
-test("Workbench: Media-Modus, Vorschau, Treffer korrigieren, ausführen, rückgängig", async ({ page }) => {
+test("Werkbank: Modus Medien, Vorschau, Treffer korrigieren, ausführen, rückgängig", async ({ page }) => {
   await page.goto("/rename");
   await openFolder(page, "downloads", "tv");
   await page.getByRole("button", { name: "Vorschau erstellen" }).click();
@@ -83,14 +83,17 @@ test("Workbench: Media-Modus, Vorschau, Treffer korrigieren, ausführen, rückg�
   await expect(dialog).toBeHidden();
   await expect(grid.getByText("The Matrix (1999)/").first()).toBeVisible();
 
-  // Approve the review item via the side panel
-  await grid.getByText("severance.204-205.720p.mkv").click();
-  await page.getByRole("button", { name: "Freigeben" }).click();
+  // Approve the review item in its row, next to its "% prüfen"
+  await grid.getByRole("button", { name: "severance.204-205.720p.mkv freigeben" }).click();
   await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
 
-  // Execute as copy
+  // Execute as copy: the button names the action, a summary asks first
   await page.getByLabel("Aktion").selectOption("copy");
-  await page.getByRole("button", { name: /6 Dateien umbenennen/ }).click();
+  await page.getByRole("button", { name: "6 Dateien kopieren" }).click();
+  const confirm = page.getByRole("dialog", { name: "Kopieren?" });
+  await expect(confirm.getByText("6 Dateien werden umbenannt kopiert, die Originale bleiben")).toBeVisible();
+  await confirm.getByRole("button", { name: "6 Dateien kopieren" }).click();
+  await expect(confirm).toBeHidden();
   await expect(grid.getByText("erledigt").first()).toBeVisible();
   await expect
     .poll(() => fs.existsSync(path.join(media, "Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv")))
@@ -109,7 +112,9 @@ test("Workbench: Media-Modus, Vorschau, Treffer korrigieren, ausführen, rückg�
   await page.goto("/");
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.getByRole("button", { name: "Rückgängig" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Job rückgängig machen" }).click();
   await expect.poll(() => fs.existsSync(path.join(media, "Severance (2022)"))).toBe(false);
+  await expect(page.getByRole("status").filter({ hasText: "rückgängig gemacht" })).toBeVisible();
 });
 
 test("Regel-Modus: Fotos nummerieren", async ({ page }) => {
@@ -126,8 +131,13 @@ test("Regel-Modus: Fotos nummerieren", async ({ page }) => {
   await expect(grid.getByText("01 - IMG_0001.jpg")).toBeVisible();
   await expect(grid.getByText("03 - IMG_0003.jpg")).toBeVisible();
 
+  // Rule mode shows no matching: what the rules change instead of "matched"
+  await expect(page.getByRole("button", { name: /Neu zuordnen/ })).toHaveCount(0);
+  await expect(page.getByText("geändert", { exact: true })).toBeVisible();
+
   await page.getByLabel("Aktion").selectOption("rename");
-  await page.getByRole("button", { name: /3 Dateien umbenennen/ }).click();
+  await page.getByRole("button", { name: "3 Dateien umbenennen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "3 Dateien umbenennen" }).click();
   await expect
     .poll(() => fs.readdirSync(path.join(data, "photos")).sort())
     .toEqual(["01 - IMG_0001.jpg", "02 - IMG_0002.jpg", "03 - IMG_0003.jpg"]);
@@ -152,6 +162,11 @@ test("Regel-Modus: Zahlen auffüllen, Regeln exportieren und wieder importieren"
   expect(yaml).toContain("type: pad");
   expect(yaml).toContain("digits: 3");
 
+  await page.getByRole("button", { name: "Regel 1 entfernen" }).click();
+  await expect(grid.getByText("001 - IMG_0001.jpg")).toHaveCount(0);
+  // Removed by mistake: one click brings it back
+  await page.getByRole("status").filter({ hasText: "Regel entfernt" }).getByRole("button", { name: "Rückgängig" }).click();
+  await expect(grid.getByText("001 - IMG_0001.jpg")).toBeVisible();
   await page.getByRole("button", { name: "Regel 1 entfernen" }).click();
   await expect(grid.getByText("001 - IMG_0001.jpg")).toHaveCount(0);
   await page.getByLabel("Importieren").setInputFiles({ name: "rules.yaml", mimeType: "application/yaml", buffer: Buffer.from(yaml) });
@@ -191,7 +206,7 @@ test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Fold
   await expect(series.getByText("Jellyfin")).toBeVisible();
   await series.getByRole("button", { name: "+ Neu" }).click();
   await page.getByLabel("Name").fill("Kurz");
-  await page.getByLabel("Format-Template").fill("{n}/{s00e00}");
+  await page.getByLabel("Namensschema").fill("{n}/{s00e00}");
   await expect(page.getByText("Severance/S02E01.mkv")).toBeVisible();
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(series.getByRole("link", { name: /Kurz/ })).toBeVisible();
@@ -204,7 +219,7 @@ test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Fold
   await expect(page.getByRole("button", { name: "Speichern" })).toHaveCount(0);
 
   await page.goto("/watch");
-  await page.getByRole("button", { name: "Watch-Folder anlegen" }).click();
+  await page.getByRole("button", { name: "Ordner überwachen" }).click();
   await expect(page.getByLabel("Format für Serien")).toContainText("Wie in den Einstellungen (Kurz)");
   await expect(page.getByLabel("Aktion").locator("option")).toHaveText(["Verschieben", "Kopieren"]);
 });
@@ -254,7 +269,8 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   expect(fs.existsSync(album)).toBe(false);
 
   await page.getByLabel("Aktion").selectOption("move");
-  await page.getByRole("button", { name: /4 Dateien umbenennen/ }).click();
+  await page.getByRole("button", { name: "4 Dateien verschieben" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "4 Dateien verschieben" }).click();
   await expect.poll(() => fs.existsSync(path.join(album, "01 - Opening.flac"))).toBe(true);
   await expect.poll(() => fs.existsSync(path.join(album, "04 - Last Light.flac"))).toBe(true);
   expect(
@@ -266,6 +282,7 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   // Undo from the dashboard puts the tracks back.
   await page.goto("/");
   await page.getByRole("button", { name: "Rückgängig" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Job rückgängig machen" }).click();
   await expect
     .poll(() =>
       fs.existsSync(

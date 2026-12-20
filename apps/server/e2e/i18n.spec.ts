@@ -51,7 +51,7 @@ test.describe("Englischer Browser", () => {
       ["/inbox"],
       ["/history"],
       ["/formats", () => page.getByRole("button", { name: "+ New" }).first().click()],
-      ["/watch", () => page.getByRole("button", { name: "Create watch folder" }).click()],
+      ["/watch", () => page.getByRole("button", { name: "Watch a folder" }).click()],
       ["/settings"],
       ["/jobs/1"],
       ["/rename?job=1", () => page.getByRole("grid").waitFor()],

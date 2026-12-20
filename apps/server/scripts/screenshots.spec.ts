@@ -39,7 +39,7 @@ test("libraries and watch folders", async ({ page }) => {
     ["TV", at("downloads/tv"), "0.9", "30"],
   ]) {
     await page.goto("/watch");
-    await page.getByRole("button", { name: "Create watch folder" }).click();
+    await page.getByRole("button", { name: "Watch a folder" }).click();
     await page.locator("#w-name").fill(name!);
     await page.locator("#w-path").fill(folder!);
     await page.locator("#w-auto").selectOption(auto!);

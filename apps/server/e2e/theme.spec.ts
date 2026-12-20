@@ -52,7 +52,7 @@ test("Dunkel gewinnt gegen ein helles System; zurück auf Auto folgt wieder dem 
   expect(await colorScheme(page)).toBe("dark");
 
   // Navigating inside the app keeps the choice
-  await page.getByRole("link", { name: "History" }).click();
+  await page.getByRole("link", { name: "Verlauf" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await themeSwitch(page).getByRole("button", { name: /^Auto/ }).click();
