@@ -63,6 +63,10 @@ test("Werkbank: Modus Medien, Vorschau, Treffer korrigieren, ausführen, rückg�
   await expect(grid.getByText("Übersprungen: Sample-Datei")).toBeVisible();
   await expect(grid.getByText("Kein Treffer gefunden")).toBeVisible();
   await expect(page.getByRole("button", { name: /4 Dateien testen/ })).toBeVisible();
+  // One file waits for approval, one for a match: each counted once, two in all that will not run
+  await expect(page.getByText("1 prüfen", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 ohne Treffer", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 weitere warten auf Freigabe oder einen Treffer und werden nicht ausgeführt")).toBeVisible();
 
   // Template editor: live example at the selected file
   await expect(page.getByText("Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv").first()).toBeVisible();
