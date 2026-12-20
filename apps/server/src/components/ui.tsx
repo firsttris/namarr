@@ -28,7 +28,7 @@ export function Button({ variant = "ghost", size = "md", className, type = "butt
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={cx("h-9 rounded-lg border border-line-3 bg-panel-2 px-3 text-[13px] text-ink", className)} {...rest}>
+    <select className={cx("h-9 rounded-lg border border-line-3 bg-panel-2 pr-8 pl-3 text-[13px] text-ink", className)} {...rest}>
       {children}
     </select>
   );

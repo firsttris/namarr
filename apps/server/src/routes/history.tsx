@@ -38,7 +38,7 @@ function History() {
   return (
     <>
       <PageHeader title={m.history_title()} subtitle={m.history_subtitle()} />
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <form
           role="search"
           className="flex gap-2"
@@ -70,7 +70,7 @@ function History() {
         </label>
         <div className="flex-grow" />
         <form
-          className="flex items-end gap-2"
+          className="flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (until && confirm(m.history_confirmSince({ when: until.replace("T", " ") })))

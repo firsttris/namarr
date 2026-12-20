@@ -53,12 +53,20 @@
   /* The theme: scrollbars, form controls and dialogs follow it too. No data-theme means dark. */
   :root {
     color-scheme: dark;
+    /* The select arrow in --color-muted; an image cannot take light-dark(), so one per theme. */
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%239aa1ad' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
   }
   :root[data-theme="light"] {
     color-scheme: light;
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%234f5664' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
   }
   :root[data-theme="auto"] {
     color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root[data-theme="auto"] {
+      --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%234f5664' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+    }
   }
 
   html,
@@ -83,6 +91,63 @@
 
   input[type="checkbox"] {
     accent-color: var(--color-accent);
+  }
+
+  /*
+   * Selects: the browser's arrow sat at the very edge and its option list stayed in the system's
+   * colours. Our own arrow keeps the field's inner spacing (the padding for it is in ui.tsx);
+   * the options take the panel colours where the browser lets them.
+   */
+  select {
+    appearance: none;
+    background-image: var(--select-arrow);
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 0.75rem;
+  }
+  select option {
+    background-color: var(--color-panel-2);
+    color: var(--color-ink);
+  }
+
+  /* Browsers with customizable selects draw the whole list in the theme, hover included. */
+  @supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+      appearance: base-select;
+    }
+    /* The customizable select lays its text out at the top; centre it like the native one. */
+    select {
+      display: inline-flex;
+      align-items: center;
+    }
+    select::picker-icon {
+      display: none;
+    }
+    ::picker(select) {
+      margin-top: 4px;
+      padding: 4px;
+      border: 1px solid var(--color-line-3);
+      border-radius: 8px;
+      background: var(--color-panel-2);
+      box-shadow: 0 12px 30px var(--color-shadow);
+    }
+    select option {
+      padding: 6px 10px;
+      border-radius: 6px;
+    }
+    select option::checkmark {
+      display: none;
+    }
+    select option:hover,
+    select option:focus-visible {
+      background-color: var(--color-active);
+      color: var(--color-strong);
+    }
+    select option:checked {
+      color: var(--color-accent);
+      font-weight: 600;
+    }
   }
 
   dialog[open] {

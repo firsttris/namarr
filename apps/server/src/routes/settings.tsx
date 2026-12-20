@@ -1,15 +1,17 @@
 import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, Settings } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
+import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
 import { getSettingsFn, saveSettings, testLibraryRefresh } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import { MOVIE_SOURCES, SERIES_SOURCES } from "~/lib/providers";
+import { type Search, searchEnum } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
 const NOTIFY_EVENTS: [NotificationEvent, () => string][] = [
@@ -22,7 +24,20 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
+const TABS = ["metadata", "folders", "refresh", "notifications", "desktop"] as const;
+type Tab = (typeof TABS)[number];
+const searchTab = searchEnum(TABS);
+
+/** The props that make a panel the content of its tab; hidden panels keep their state and stay in the form. */
+const tabPanel = (id: Tab, current: Tab) => ({
+  role: "tabpanel",
+  id: tabPanelId("settings", id),
+  "aria-labelledby": tabId("settings", id),
+  hidden: id !== current,
+});
+
 export const Route = createFileRoute("/settings")({
+  validateSearch: (s: Search): { tab?: Tab } => ({ tab: searchTab(s.tab) }),
   loader: () => getSettingsFn(),
   component: SettingsPage,
 });
@@ -31,6 +46,17 @@ function SettingsPage() {
   const { lang, setLang } = useLang();
   const initial = Route.useLoaderData();
   const router = useRouter();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const desktop = useQuery({ queryKey: ["desktop"], queryFn: () => desktopInfo() });
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "metadata", label: m.settings_metadata() },
+    { id: "folders", label: m.settings_folders() },
+    { id: "refresh", label: m.settings_refresh() },
+    { id: "notifications", label: m.settings_notifications() },
+    ...(desktop.data?.desktop ? [{ id: "desktop" as const, label: m.settings_desktop() }] : []),
+  ];
+  const requested = Route.useSearch().tab ?? "metadata";
+  const tab = tabs.some((t) => t.id === requested) ? requested : "metadata";
   const qc = useQueryClient();
   const [key, setKey] = useState("");
   const [seriesProvider, setSeriesProvider] = useState<SeriesProvider>(initial.seriesProvider ?? "tmdb");
@@ -96,14 +122,21 @@ function SettingsPage() {
   return (
     <>
       <PageHeader title={m.settings_title()} subtitle={m.settings_subtitle()} />
+      <Tabs
+        label={m.settings_title()}
+        prefix="settings"
+        tabs={tabs}
+        value={tab}
+        onChange={(next) => navigate({ search: { tab: next === "metadata" ? undefined : next }, replace: true })}
+      />
       <form
-        className="flex max-w-3xl flex-col gap-5"
+        className={cx("flex flex-col gap-5", tab === "desktop" && "hidden")}
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        <Panel className="flex flex-col gap-4 p-5">
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("metadata", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_metadata()}</h2>
           <Field
             label={m.settings_tmdbKey()}
@@ -218,13 +251,13 @@ function SettingsPage() {
           </Field>
         </Panel>
 
-        <Panel className="flex flex-col gap-4 p-5">
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("folders", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_folders()}</h2>
           <p className="m-0 text-[13px] text-muted">{m.settings_foldersIntro()}</p>
           <FolderList folders={folders} onChange={setFolders} />
         </Panel>
 
-        <Panel className="flex flex-col gap-3 p-5">
+        <Panel className="flex flex-col gap-3 p-5" {...tabPanel("refresh", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_refresh()}</h2>
           {refresh.map((r, i) => (
             <div key={i} className="flex flex-col gap-1.5">
@@ -287,7 +320,7 @@ function SettingsPage() {
           </div>
         </Panel>
 
-        <Panel className="flex flex-col gap-3 p-5">
+        <Panel className="flex flex-col gap-3 p-5" {...tabPanel("notifications", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_notifications()}</h2>
           {notifications.map((n, i) => (
             <div key={i} className="flex flex-col gap-2">
@@ -368,13 +401,13 @@ function SettingsPage() {
           </Button>
         </div>
       </form>
-      <DesktopPanel />
+      <DesktopPanel hidden={tab !== "desktop"} />
     </>
   );
 }
 
 /** Desktop mode only (AppImage): start at login and quit; on a server nothing. */
-function DesktopPanel() {
+function DesktopPanel({ hidden }: { hidden: boolean }) {
   const qc = useQueryClient();
   const info = useQuery({ queryKey: ["desktop"], queryFn: () => desktopInfo() });
   const autostart = useMutation({
@@ -384,7 +417,7 @@ function DesktopPanel() {
   const quit = useMutation({ mutationFn: () => quitDesktop() });
   if (!info.data?.desktop) return null;
   return (
-    <Panel className="mt-5 flex max-w-3xl flex-col gap-4 p-5" data-testid="desktop-settings">
+    <Panel className="flex flex-col gap-4 p-5" data-testid="desktop-settings" {...tabPanel("desktop", hidden ? "metadata" : "desktop")}>
       <h2 className="m-0 text-base font-semibold">{m.settings_desktop()}</h2>
       <p className="m-0 text-[13px] text-muted">{m.settings_desktopHint()}</p>
       <p className="m-0 font-mono text-xs text-muted">{m.settings_desktopData({ path: info.data.dataDir })}</p>

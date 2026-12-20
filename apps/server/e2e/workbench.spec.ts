@@ -15,6 +15,9 @@ test.describe.configure({ mode: "serial" });
 
 test("Einstellungen: Serien-Mediathek per Datei-Explorer anlegen", async ({ page }) => {
   await page.goto("/settings");
+  // The settings are tabs; the folders are the second, and the URL remembers the tab.
+  await page.getByRole("tab", { name: "Ordner" }).click();
+  await expect(page).toHaveURL(/tab=folders/);
   // NAMARR_ROOTS became the first folder.
   await expect(page.getByRole("group", { name: "data" })).toBeVisible();
   await expect(page.getByText("Kein Standard-Ziel für Serien")).toBeVisible();
@@ -229,7 +232,7 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   fs.mkdirSync(music, { recursive: true });
 
   // The music folder is a library of its own kind.
-  await page.goto("/settings");
+  await page.goto("/settings?tab=folders");
   await page.getByRole("button", { name: "+ Ordner hinzufügen" }).click();
   const row = page.getByRole("group").last();
   await row.getByRole("textbox", { name: /^Pfad/ }).fill(music);
