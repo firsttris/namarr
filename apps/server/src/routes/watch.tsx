@@ -206,44 +206,54 @@ function Watch() {
           </form>
         </Panel>
       )}
-      <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-        {data.length === 0 && !draft && <Panel className="p-6 text-sm text-muted">{m.watch_none()}</Panel>}
-        {data.map((f) => (
-          <Panel key={f.id} className="flex flex-col gap-2.5 p-4">
-            <div className="flex items-center gap-2">
-              <span className={cx("h-2 w-2 rounded-full", f.enabled ? "bg-info" : "bg-faint")} />
-              <div className="flex-grow text-sm font-semibold">{f.name}</div>
-              <div className="text-xs text-muted">{f.enabled ? m.watch_lastEvent({ when: ago(f.lastEventAt) }) : m.watch_paused()}</div>
+      {/* One row per folder over the full width, like the jobs on the dashboard and the history. */}
+      {data.length === 0 && !draft && <Panel className="p-6 text-sm text-muted">{m.watch_none()}</Panel>}
+      {data.length > 0 && (
+        <Panel aria-label={m.watch_title()}>
+          {data.map((f) => (
+            <div
+              key={f.id}
+              className="grid gap-3 border-b border-row px-5 py-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-6"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex items-center gap-2">
+                  <span className={cx("h-2 w-2 flex-shrink-0 rounded-full", f.enabled ? "bg-info" : "bg-faint")} />
+                  <span className="text-sm font-semibold">{f.name}</span>
+                  <span className="text-xs text-muted">
+                    {f.enabled ? m.watch_lastEvent({ when: ago(f.lastEventAt) }) : m.watch_paused()}
+                  </span>
+                </div>
+                <div className="truncate font-mono text-xs text-soft" title={`${f.path} → ${targetsOf(f)}`}>
+                  {f.path} → {targetsOf(f)}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Chip>{f.autoThreshold === null ? m.watch_alwaysReview() : m.dashboard_autoFrom({ pct: pct(f.autoThreshold) })}</Chip>
+                <Chip>{m.dashboard_stableSeconds({ n: f.stableSeconds })}</Chip>
+                <Chip>{pickMsg(msgGroup.actions, f.options.action ?? "move")}</Chip>
+                <Chip>
+                  {(() => {
+                    const fm = resolveFormats(stored, f.options.formats);
+                    if (f.options.media === "music") return fm.album.name;
+                    return fm.movie.name === fm.series.name ? fm.movie.name : `${fm.movie.name} · ${fm.series.name}`;
+                  })()}
+                </Chip>
+              </div>
+              <div className="flex gap-2 lg:justify-end">
+                <Button size="sm" onClick={() => setDraft({ ...f })}>
+                  {m.common_edit()}
+                </Button>
+                <Button size="sm" onClick={() => save.mutate({ ...f, enabled: !f.enabled })}>
+                  {f.enabled ? m.watch_pause() : m.watch_activate()}
+                </Button>
+                <Button size="sm" onClick={() => confirm(m.watch_confirmRemove({ name: f.name })) && remove.mutate(f.id)}>
+                  {m.common_remove()}
+                </Button>
+              </div>
             </div>
-            <div className="font-mono text-xs text-soft">
-              {f.path} → {targetsOf(f)}
-            </div>
-            <div className="flex gap-1.5">
-              <Chip>{f.autoThreshold === null ? m.watch_alwaysReview() : m.dashboard_autoFrom({ pct: pct(f.autoThreshold) })}</Chip>
-              <Chip>{m.dashboard_stableSeconds({ n: f.stableSeconds })}</Chip>
-              <Chip>{pickMsg(msgGroup.actions, f.options.action ?? "move")}</Chip>
-              <Chip>
-                {(() => {
-                  const fm = resolveFormats(stored, f.options.formats);
-                  if (f.options.media === "music") return fm.album.name;
-                  return fm.movie.name === fm.series.name ? fm.movie.name : `${fm.movie.name} · ${fm.series.name}`;
-                })()}
-              </Chip>
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" onClick={() => setDraft({ ...f })}>
-                {m.common_edit()}
-              </Button>
-              <Button size="sm" onClick={() => save.mutate({ ...f, enabled: !f.enabled })}>
-                {f.enabled ? m.watch_pause() : m.watch_activate()}
-              </Button>
-              <Button size="sm" onClick={() => confirm(m.watch_confirmRemove({ name: f.name })) && remove.mutate(f.id)}>
-                {m.common_remove()}
-              </Button>
-            </div>
-          </Panel>
-        ))}
-      </div>
+          ))}
+        </Panel>
+      )}
     </>
   );
 }
