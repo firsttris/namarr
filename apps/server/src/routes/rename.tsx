@@ -294,7 +294,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
       const out = i.excluded || i.state === "skipped";
       if (out) c.skipped++;
       else if (i.state === "ready") c.ready++;
-      else if (i.state === "needs_review") c.review++;
+      // Without a target it waits for a match, not for an approval: counted as noMatch below
+      else if (i.state === "needs_review") c.review += i.targetPath ? 1 : 0;
       else if (i.state === "done") c.done++;
       else if (i.state === "failed") c.failed++;
       else if (i.state === "undone") c.undone++;
