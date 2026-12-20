@@ -9,7 +9,7 @@ export type LiveEvent =
   | { type: "inbox.added"; itemIds: number[] }
   | { type: "watch.detected"; watchFolderId: number; path: string };
 
-type Live = {
+export type Live = {
   connected: boolean;
   progress: Record<number, { status: string; done: number; total: number }>;
   /** Bytes of a job that is moving or copying; only meaningful while it is executing. */
@@ -40,6 +40,13 @@ export function applyEvent(qc: QueryClient, e: LiveEvent) {
   }
 }
 
+/** The live state after an event: progress per job and the bytes of a running copy. */
+export function liveUpdate(l: Live, e: LiveEvent, at: number): Live {
+  if (e.type === "job.bytes") return { ...l, transfers: { ...l.transfers, [e.jobId]: nextTransfer(l.transfers[e.jobId], e, at) } };
+  if (e.type === "job.progress") return { ...l, progress: { ...l.progress, [e.jobId]: { status: e.status, done: e.done, total: e.total } } };
+  return l;
+}
+
 export function LiveProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [live, setLive] = useState<Live>({ connected: false, progress: {}, transfers: {} });
@@ -49,14 +56,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     const onEvent = (msg: MessageEvent<string>) => {
       const e = JSON.parse(msg.data) as LiveEvent;
       // Several per second during a copy: only the live state, no query is refetched.
-      if (e.type === "job.bytes") {
-        const at = Date.now();
-        setLive((l) => ({ ...l, transfers: { ...l.transfers, [e.jobId]: nextTransfer(l.transfers[e.jobId], e, at) } }));
-        return;
-      }
-      if (e.type === "job.progress") {
-        setLive((l) => ({ ...l, progress: { ...l.progress, [e.jobId]: { status: e.status, done: e.done, total: e.total } } }));
-      }
+      const at = Date.now();
+      if (e.type === "job.bytes" || e.type === "job.progress") setLive((l) => liveUpdate(l, e, at));
+      if (e.type === "job.bytes") return;
       applyEvent(qc, e);
     };
     for (const t of ["job.progress", "job.bytes", "item.updated", "inbox.added", "watch.detected"])
