@@ -126,11 +126,18 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
           onChange={(e) => onInput(e.target.value, e.target.selectionStart)}
           onKeyDown={onKeyDown}
           onBlur={() => setTimeout(() => setSuggest(null), 150)}
+          autoCapitalize="off"
+          autoComplete="off"
           aria-autocomplete="list"
-          aria-controls="tpl-suggest"
+          // Only while the list is there: a reference to a missing id names nothing
+          aria-controls={options.length ? "tpl-suggest" : undefined}
           aria-activedescendant={options.length ? `tpl-opt-${active}` : undefined}
-          className="box-border w-full resize-none rounded-lg border border-line-3 bg-field px-3 py-2.5 font-mono text-xs leading-relaxed text-ink"
+          className="box-border w-full resize-none rounded-lg border border-line-3 bg-field px-3 py-2.5 font-mono text-xs leading-relaxed text-ink focus:border-accent"
         />
+        {/* Says once that suggestions are there; arrow keys move through them */}
+        <span role="status" className="sr-only">
+          {options.length ? m.template_suggestions({ n: options.length }) : ""}
+        </span>
         {options.length > 0 && (
           <div
             id="tpl-suggest"
@@ -166,15 +173,18 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
             key={t}
             type="button"
             onClick={() => insert(t)}
-            className="cursor-pointer rounded-md border-0 bg-chip px-[7px] py-[3px] font-mono text-[11px] text-chip-ink hover:bg-toggle"
+            className="min-h-6 cursor-pointer rounded-md border-0 bg-chip px-[7px] py-[3px] font-mono text-[11px] text-chip-ink hover:bg-hover hover:text-strong"
           >
             {`{${t}}`} {pickMsg(msgGroup.template_tokens, t)}
           </button>
         ))}
       </div>
-      <div className="flex flex-col gap-1 rounded-lg bg-panel-2 px-3 py-2.5" aria-live="polite">
+      {/* No live region: it would read the example out at every key press */}
+      <div className="flex flex-col gap-1 rounded-lg bg-panel-2 px-3 py-2.5">
         <div className="text-[11px] text-muted">{m.template_example()}</div>
-        <div className={cx("font-mono text-xs leading-normal break-all", example.error && "text-danger")}>{example.text}</div>
+        <div className={cx("font-mono text-xs leading-normal [overflow-wrap:anywhere]", example.error && "text-danger")}>
+          {example.error ? example.text : breakAtSlashes(example.text)}
+        </div>
       </div>
       {changed && formats?.onSaveAs && !example.error && (
         <div>
@@ -185,4 +195,18 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
       )}
     </section>
   );
+}
+
+/** A path may break after each "/" (and at spaces), not in the middle of a name. */
+function breakAtSlashes(text: string) {
+  return text.split("/").map((part, i, all) => (
+    <span key={i}>
+      {part}
+      {i < all.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </span>
+  ));
 }

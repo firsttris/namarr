@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useConfirm } from "~/components/ConfirmDialog";
 import { InboxRow } from "~/components/InboxRow";
-import { Button, ErrorNote, PageHeader, Panel } from "~/components/ui";
+import { Button, ErrorNote, PageHeader, Panel, StatusNote } from "~/components/ui";
 import { approveInbox, getInbox } from "~/functions/library.functions";
+import { pct } from "~/lib/format";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/inbox")({
@@ -14,6 +16,7 @@ function Inbox() {
   const initial = Route.useLoaderData();
   const qc = useQueryClient();
   const { data = initial } = useQuery({ queryKey: ["inbox"], queryFn: () => getInbox(), initialData: initial });
+  const [ask, confirmDialog] = useConfirm();
   const approve = useMutation({
     mutationFn: (v: { itemIds?: number[]; minConfidence?: number }) => approveInbox({ data: v }),
     onSuccess: () => {
@@ -22,17 +25,26 @@ function Inbox() {
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
+  const sure = data.filter((e) => e.item.confidence >= AUTO && e.item.targetPath).length;
+  const approveSure = async () => {
+    const ok = await ask({
+      title: m.confirm_approveTitle({ pct: pct(AUTO) }),
+      body: m.confirm_approveCount({ n: sure }),
+      confirm: m.dashboard_approveAbove({ pct: pct(AUTO) }),
+    });
+    if (ok !== null) approve.mutate({ minConfidence: AUTO });
+  };
   return (
     <>
       <PageHeader title={m.inbox_title()} subtitle={m.inbox_subtitle({ n: data.length })}>
-        <Button onClick={() => approve.mutate({ minConfidence: 0.8 })} disabled={approve.isPending || !data.length}>
-          {m.dashboard_approveAbove80()}
-        </Button>
+        {sure > 0 && (
+          <Button onClick={approveSure} disabled={approve.isPending}>
+            {m.dashboard_approveAbove({ pct: pct(AUTO) })}
+          </Button>
+        )}
       </PageHeader>
       <ErrorNote error={approve.error} />
-      {approve.data && (
-        <div className="text-sm text-muted">{m.inbox_result({ done: approve.data.done, approved: approve.data.approved })}</div>
-      )}
+      {approve.data && <StatusNote>{m.inbox_result({ done: approve.data.done, approved: approve.data.approved })}</StatusNote>}
       <Panel>
         {data.length === 0 && <p className="m-0 px-5 py-8 text-sm text-muted">{m.inbox_empty()}</p>}
         {data.map((entry, i) => (
@@ -45,6 +57,10 @@ function Inbox() {
           />
         ))}
       </Panel>
+      {confirmDialog}
     </>
   );
 }
+
+/** Entries from this confidence on are approved together. */
+const AUTO = 0.8;

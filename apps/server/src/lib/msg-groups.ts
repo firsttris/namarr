@@ -10,6 +10,26 @@ export const msgGroup = {
     copy: m.actions_copy,
     rename: m.actions_rename,
   },
+  /** The action as a verb, for questions and buttons ("Verschieben?"). */
+  actionVerbs: {
+    test: m.actionVerbs_test,
+    move: m.actionVerbs_move,
+    copy: m.actionVerbs_copy,
+    rename: m.actionVerbs_rename,
+  },
+  /** What a conflict policy does with an existing file, for the confirmation before running. */
+  conflictOutcomes: {
+    skip: m.conflictOutcomes_skip,
+    overwrite: m.conflictOutcomes_overwrite,
+    suffix: m.conflictOutcomes_suffix,
+    "keep-better": m.conflictOutcomes_keep_better,
+  },
+  /** The kinds of library folders, in running text. */
+  libraryKinds: {
+    movie: m.libraryKinds_movie,
+    series: m.libraryKinds_series,
+    music: m.libraryKinds_music,
+  },
   /** Actions of earlier versions, still in the history. */
   pastActions: {
     hardlink: m.actions_hardlink,

@@ -369,6 +369,16 @@ describe("Dashboard", () => {
     expect(dashboardStats(db)).toEqual({ renamedToday: 2, inboxOpen: 1, autoRate: 2 / 3, undoable: 2 });
   });
 
+  it("heute umbenannt zählt Dateien wie der Job: eine Folge samt Untertitel ist eine", () => {
+    const db = fresh();
+    const job = createJob(db, { sourcePaths: ["/a"], config });
+    const [episode] = insertItems(db, [{ jobId: job.id, sourcePath: "/a/1.mkv", state: "done", confidence: 0.95 }]);
+    const op = { jobId: job.id, jobItemId: episode!.id, action: "move", size: 1 };
+    insertOperation(db, { ...op, fromPath: "/a/1.mkv", toPath: "/b/1.mkv", inode: 1 });
+    insertOperation(db, { ...op, fromPath: "/a/1.de.srt", toPath: "/b/1.de.srt", inode: 2 });
+    expect(dashboardStats(db)).toMatchObject({ renamedToday: 1, undoable: 2 });
+  });
+
   it("Inbox pro Watch-Folder, auch über eine Seite hinaus", () => {
     const db = fresh();
     const job = createJob(db, { sourcePaths: ["/dl/tv"], config });

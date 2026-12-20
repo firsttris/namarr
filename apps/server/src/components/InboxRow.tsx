@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { pct, splitTarget } from "~/lib/format";
 import { useLocalize } from "~/lib/i18n";
 import * as m from "~/paraglide/messages";
-import { Button, Poster, Progress } from "./ui";
+import { Button, buttonClass, PathName, Poster, Progress } from "./ui";
 
 export type InboxEntry = {
   reason: string;
@@ -30,18 +30,15 @@ export function InboxRow({ entry, onApprove, busy, last }: { entry: InboxEntry; 
   const target = item.targetPath ? splitTarget(item.targetPath, entry.targetRoots) : null;
   const tone = item.confidence >= 0.8 ? "info" : "accent";
   return (
-    <div className={`flex items-center gap-4 px-5 py-4 ${last ? "" : "border-b border-row"}`}>
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-5 ${last ? "" : "border-b border-row"}`}>
       <Poster title={match?.best?.title ?? parsed?.title} src={match?.best?.poster} />
-      <div className="flex min-w-0 flex-grow flex-col gap-1.5">
+      <div className="flex min-w-0 flex-grow basis-48 flex-col gap-1.5">
         <div className="truncate font-mono text-xs text-dim" title={item.sourcePath}>
           {fileName}
         </div>
-        <div className="truncate font-mono text-[13px] text-ink">
+        <div className="font-mono text-[13px] text-ink">
           {target ? (
-            <>
-              <span className="text-accent-soft">{target.dir}</span>
-              {target.file}
-            </>
+            <PathName path={item.targetPath!} dir={target.dir} file={target.file} />
           ) : (
             <span className="text-muted">{m.inbox_noTarget()}</span>
           )}
@@ -50,18 +47,13 @@ export function InboxRow({ entry, onApprove, busy, last }: { entry: InboxEntry; 
       </div>
       <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">
         <div className="text-[13px] font-semibold">{pct(item.confidence)}</div>
-        <Progress value={item.confidence} tone={tone} />
+        <Progress value={item.confidence} tone={tone} label={m.common_confidence()} text={pct(item.confidence)} />
       </div>
-      <div className="flex flex-shrink-0 gap-2">
-        <Link to="/rename" search={{ job: item.jobId, item: item.id }} className="no-underline">
-          <Button>{m.common_change()}</Button>
+      <div className="ml-auto flex flex-shrink-0 gap-2">
+        <Link to="/rename" search={{ job: item.jobId, item: item.id }} className={buttonClass()}>
+          {m.common_change()}
         </Link>
-        <Button
-          variant="light"
-          onClick={onApprove}
-          disabled={busy || !item.targetPath}
-          aria-label={m.inbox_approveFile({ file: fileName })}
-        >
+        <Button onClick={onApprove} disabled={busy || !item.targetPath} aria-label={m.inbox_approveFile({ file: fileName })}>
           {m.common_approve()}
         </Button>
       </div>

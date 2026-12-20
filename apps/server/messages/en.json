@@ -140,7 +140,6 @@
   "dashboard_last7Days": "last 7 days",
   "dashboard_undoable": "Undoable",
   "dashboard_waiting": "Waiting for approval",
-  "dashboard_approveAbove80": "Approve all above 80 %",
   "dashboard_inboxEmpty": "Nothing open. Uncertain matches from watch folders end up here.",
   "dashboard_inboxAll": "See all {n} in the inbox",
   "dashboard_noWatchFolders": "No watch folders yet.",
@@ -181,7 +180,7 @@
   "history_searchPlaceholder": "Search path",
   "history_showUndone": "Show undone",
   "history_undoSince": "Undo everything since",
-  "history_confirmSince": "Undo all operations since {when}?",
+  "history_confirmSince": "Undo everything since {when}?",
   "history_result": "{undone} undone",
   "history_refused": " · {n} refused: {reason}",
   "history_time": "Time",
@@ -203,10 +202,10 @@
   "workbench_creating": "Creating…",
   "workbench_createPreview": "Create preview",
   "workbench_changeFolder": "Change folder",
-  "workbench_order": "Order",
-  "workbench_orderAired": "Aired",
-  "workbench_orderDvd": "DVD",
-  "workbench_orderAbsolute": "Absolute",
+  "workbench_order": "Episode order",
+  "workbench_orderAired": "As aired",
+  "workbench_orderDvd": "As on the DVD",
+  "workbench_orderAbsolute": "Counted on (anime)",
   "workbench_addFiles": "Add files",
   "workbench_rematch": "Match again",
   "workbench_preview": "Preview",
@@ -230,13 +229,17 @@
   "workbench_inPlace": "In place (next to the source)",
   "workbench_run": [
     {
-      "declarations": ["input n", "input count", "input test", "local countPlural = count: plural"],
-      "selectors": ["countPlural", "test"],
+      "declarations": ["input n", "input count", "input action", "local countPlural = count: plural"],
+      "selectors": ["countPlural", "action"],
       "match": {
-        "countPlural=one, test=true": "Test {n} file",
-        "countPlural=one, test=*": "Rename {n} file",
-        "countPlural=other, test=true": "Test {n} files",
-        "countPlural=other, test=*": "Rename {n} files"
+        "countPlural=one, action=test": "Test {n} file",
+        "countPlural=other, action=test": "Test {n} files",
+        "countPlural=one, action=move": "Move {n} file",
+        "countPlural=other, action=move": "Move {n} files",
+        "countPlural=one, action=copy": "Copy {n} file",
+        "countPlural=other, action=copy": "Copy {n} files",
+        "countPlural=one, action=*": "Rename {n} file",
+        "countPlural=other, action=*": "Rename {n} files"
       }
     }
   ],
@@ -245,12 +248,12 @@
   "workbench_rulesAfter": "Rules afterwards",
   "workbench_rulesNote": "Rules apply in order to every file name.",
   "workbench_rulesAfterNote": "Rules apply to every new name after the format.",
-  "workbench_noRelease": "No release info",
+  "workbench_noRelease": "No resolution or codec found",
   "workbench_confidence": "Confidence {pct}",
   "workbench_otherMatch": "Choose another match",
-  "workbench_targetOverride": "Override target",
-  "workbench_targetPlaceholder": "Override target (relative)",
-  "workbench_targetClear": "Remove manual target: save empty",
+  "workbench_targetOverride": "Custom target for this file",
+  "workbench_targetPlaceholder": "Custom target…",
+  "workbench_targetClear": "Save empty to remove the custom target",
   "workbench_set": "Set",
   "preview_grid": "Preview: arrow keys select, space includes or excludes, enter searches another match",
   "preview_seriesFound": "Series found · {n} files",
@@ -264,8 +267,8 @@
   "preview_conflict": "Conflict",
   "preview_review": "{pct} review",
   "template_format": "Format",
-  "template_preset": "Preset",
-  "template_label": "Format template",
+  "template_preset": "Choose format",
+  "template_label": "Naming scheme",
   "template_example": "Example for the selected file",
   "template_pickFile": "Select a file in the preview",
   "template_tokens_n": "Name",
@@ -376,7 +379,7 @@
   "folders_empty": "Empty.",
   "watch_title": "Watch folders",
   "watch_subtitle": "New downloads are sorted without a click as long as the match is certain. Everything uncertain waits in the inbox.",
-  "watch_create": "Create watch folder",
+  "watch_create": "Watch a folder",
   "watch_folder": "Watched folder",
   "watch_autoFrom": "Automatic from",
   "watch_recommended": "{pct} (recommended)",
@@ -388,7 +391,7 @@
   "watch_paused": "paused",
   "watch_pause": "Pause",
   "watch_activate": "Activate",
-  "watch_confirmRemove": "Remove watch folder “{name}”?",
+  "watch_confirmRemove": "Stop watching “{name}”?",
   "settings_title": "Settings",
   "settings_subtitle": "API keys, language, folders and libraries, notifications.",
   "settings_metadata": "Metadata",
@@ -405,13 +408,13 @@
   "settings_tvdbKey": "TheTVDB API key",
   "settings_tvdbPin": "TheTVDB subscriber PIN (optional)",
   "settings_tvdbHelp": "API key from thetvdb.com → dashboard → API keys; with a user-supported key also the PIN of your subscription.",
-  "settings_anidbClient": "AniDB client",
-  "settings_anidbClientVersion": "Client version",
+  "settings_anidbClient": "AniDB client name",
+  "settings_anidbClientVersion": "AniDB client version",
   "settings_anidbHelp": "AniDB requires a registered client: anidb.net → settings → register a client (HTTP API). namarr asks at most every 2.5 seconds and keeps answers for days.",
   "settings_missingAccess": "{name} is selected but not set up yet.",
   "settings_titleLanguage": "Language of titles",
   "settings_uiLanguage": "Interface language",
-  "settings_refresh": "Library refresh after renaming",
+  "settings_refresh": "Media server refresh",
   "settings_server": "Server",
   "settings_url": "URL",
   "settings_apiToken": "API key / token",
@@ -557,8 +560,8 @@
   ],
   "notify_inboxMore": "… and {n} more",
   "folders_addFolder": "+ Add folder",
-  "folders_browse": "Browse …",
-  "folders_browseFor": "Choose folder: {field}",
+  "folders_browse": "Browse…",
+  "folders_browseFor": "Browse: {field}",
   "folders_chooseFolder": "Choose a folder",
   "folders_chooseTargetFolder": "Choose the target folder",
   "folders_default": "Default",
@@ -632,7 +635,7 @@
   "watch_formatSeries": "Format for series",
   "formats_infer": "Detect from library",
   "formats_inferIntro": "Pick a file of your existing library. namarr works out how it is named and checks that against more files of the same library.",
-  "formats_inferRunning": "Detecting format …",
+  "formats_inferRunning": "Detecting format…",
   "formats_inferResult": "Detected format",
   "formats_inferBuiltin": "Your library fits: {name} ({kind}).",
   "formats_inferOwn": "Detected format for {kind}:",
@@ -646,7 +649,7 @@
   "formats_infer_notAVideo": "Pick a video file in one of the folders from the settings",
   "formats_infer_unknownKind": "Neither a movie nor an episode: the name does not tell",
   "settings_refreshTest": "Test connection",
-  "settings_refreshChecking": "Testing connection …",
+  "settings_refreshChecking": "Testing connection…",
   "settings_refreshConnected": "✓ Connected to {name} (version {version}). The refresh runs after every job that renamed files.",
   "settings_refreshCheck_badUrl": "Invalid URL, e.g. http://jellyfin:8096",
   "settings_refreshCheck_unreachable": "{host} cannot be reached ({detail}). Are address and port right, and can the namarr container reach the server?",
@@ -660,5 +663,134 @@
   "formats_inferRatingDiffers": "Fits, only the rating is a different one today. namarr would write: {path}",
   "settings_error_folderForbidden": "{path} cannot be a folder: the whole file system, a system folder or namarr's own database",
   "auth_error_tooManyAttempts": "Too many failed attempts. Please wait a minute.",
-  "desktop_error_notDesktop": "Only in desktop mode (AppImage)."
+  "desktop_error_notDesktop": "Only in desktop mode (AppImage).",
+  "confirm_runFiles": [
+    {
+      "declarations": ["input n", "input count", "input action", "local countPlural = count: plural"],
+      "selectors": ["countPlural", "action"],
+      "match": {
+        "countPlural=one, action=move": "{n} file is renamed and moved",
+        "countPlural=other, action=move": "{n} files are renamed and moved",
+        "countPlural=one, action=copy": "{n} file is copied under its new name, the original stays",
+        "countPlural=other, action=copy": "{n} files are copied under their new names, the originals stay",
+        "countPlural=one, action=*": "{n} file is renamed where it is",
+        "countPlural=other, action=*": "{n} files are renamed where they are"
+      }
+    }
+  ],
+  "workbench_notRun": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} more waits for approval or a match and is not run",
+        "countPlural=other": "{n} more wait for approval or a match and are not run"
+      }
+    }
+  ],
+  "confirm_runTitle": "{action}?",
+  "confirm_runTarget": "Target: {target}",
+  "confirm_noConflicts": "No conflicts with existing files",
+  "confirm_undoHint": "Everything can be undone in the history as long as the files are unchanged.",
+  "actionVerbs_test": "Test",
+  "actionVerbs_move": "Move",
+  "actionVerbs_copy": "Copy",
+  "actionVerbs_rename": "Rename",
+  "conflictOutcomes_skip": "the existing files stay, the new ones are skipped",
+  "conflictOutcomes_overwrite": "the existing files are replaced, a backup is kept",
+  "conflictOutcomes_suffix": "the new files get a number appended, the existing ones stay",
+  "conflictOutcomes_keep_better": "the better file stays, the other one is kept as a backup",
+  "libraryKinds_movie": "movies",
+  "libraryKinds_series": "series",
+  "libraryKinds_music": "music",
+  "common_confidence": "Confidence",
+  "confirm_approveTitle": "Approve everything from {pct}?",
+  "confirm_approveCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file is run right away with the action of its job.",
+        "nPlural=other": "{n} files are run right away with the action of their jobs."
+      }
+    }
+  ],
+  "confirm_approveBody": "Every entry in the inbox from this confidence on is run right away with the action of its job.",
+  "confirm_undoJobTitle": "Undo job #{id}?",
+  "confirm_undoJobBody": [
+    {
+      "declarations": ["input source", "input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file from {source} goes back to its old place and name.",
+        "nPlural=other": "{n} files from {source} go back to their old place and name."
+      }
+    }
+  ],
+  "dashboard_approveAbove": "Approve all from {pct}",
+  "dashboard_noData": "no data yet",
+  "dashboard_nothingOpen": "nothing open",
+  "dashboard_openInbox": "Open inbox",
+  "folders_loading": "Loading…",
+  "folders_path": "Path",
+  "folders_pathLabel": "Path",
+  "history_confirmSinceBody": "Every operation since then is reversed, as far as its target file is unchanged.",
+  "history_loadMore": "Load more",
+  "history_newest": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Showing the newest {n} operation.",
+        "nPlural=other": "Showing the newest {n} operations."
+      }
+    }
+  ],
+  "history_to": "to",
+  "nav_inboxOpen": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "entry open",
+        "nPlural=other": "entries open"
+      }
+    }
+  ],
+  "nav_skip": "Skip to content",
+  "preview_gridReadOnly": "Files of the job: arrow keys select a file",
+  "preview_includeColumn": "Include",
+  "preview_stateColumn": "State",
+  "preview_waitsApproval": "Waits for approval",
+  "preview_waitsMatch": "Waits for a match",
+  "rules_moveUp": "Move rule {n} up",
+  "rules_moveDown": "Move rule {n} down",
+  "rules_removed": "Rule removed: {rule}",
+  "settings_anidbVersionHelp": "The version number you registered the client under at AniDB (usually 1).",
+  "settings_ntfyPlaceholder": "https://ntfy.sh/my-topic",
+  "targets_noLibrary": "No library folder set up for these: the files stay in the watched folder.",
+  "targets_setUpLibrary": "Settings → Folders",
+  "template_suggestions": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} suggestion: arrow keys choose, enter takes it",
+        "nPlural=other": "{n} suggestions: arrow keys choose, enter takes one"
+      }
+    }
+  ],
+  "unsaved_title": "Discard unsaved changes?",
+  "unsaved_body": "What you changed here is not saved yet and is lost when you leave.",
+  "unsaved_leave": "Discard and leave",
+  "unsaved_note": "Unsaved changes",
+  "watch_confirmRemoveBody": "New files there are no longer sorted. Files already renamed and their history stay.",
+  "workbench_changed": "changed",
+  "workbench_unchanged": "unchanged",
+  "workbench_noLibrary": "No library folder for {kinds}: these files stay in their source folder.",
+  "workbench_noMatch": "without a match",
+  "workbench_orderHint": "Episode order: as aired, as on the DVD, or counted on across all seasons (anime). Changes apply on “Match again”.",
+  "workbench_rematchStaged": "Match again (changed)",
+  "workbench_stagedHint": "Source, order or language changed: apply with “Match again”.",
+  "workbench_undone": "Undone: {n} files are back where they were."
 }

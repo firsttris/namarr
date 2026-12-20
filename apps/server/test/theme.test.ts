@@ -78,20 +78,21 @@ const SURFACES = ["bg", "nav", "panel", "panel-2", "panel-3", "card", "field", "
 const TEXTS = ["strong", "ink", "soft", "muted", "dim", "faint", "chip-ink", "accent", "accent-soft", "info", "ok", "danger"];
 
 describe("Palette", () => {
-  it("jede Farbe hat einen hellen und einen dunklen Wert; nur die Akzentfüllung ist in beiden gleich", () => {
+  it("jede Farbe hat einen hellen und einen dunklen Wert", () => {
     const same = [...tokens].filter(([, v]) => v.light === v.dark).map(([k]) => k);
-    expect(same.sort()).toEqual(["accent-fill", "accent-ink"]);
+    expect(same).toEqual([]);
   });
 
-  it("Hell: jeder Text auf jeder Fläche erreicht 4.5:1 (WCAG 1.4.3)", () => {
+  // Dark is the default theme: it has to hold the same floors as light.
+  it.each(["light", "dark"] as const)("%s: jeder Text auf jeder Fläche erreicht 4.5:1 (WCAG 1.4.3)", (theme) => {
     const misses = SURFACES.flatMap((bg) =>
-      TEXTS.filter((fg) => ratio("light", fg, bg) < 4.5).map((fg) => `${fg} on ${bg}: ${ratio("light", fg, bg)}`),
+      TEXTS.filter((fg) => ratio(theme, fg, bg) < 4.5).map((fg) => `${fg} on ${bg}: ${ratio(theme, fg, bg)}`),
     );
     expect(misses).toEqual([]);
   });
 
-  it("Hell: Feld- und Knopfrahmen erreichen 3:1 (WCAG 1.4.11)", () => {
-    const misses = ["bg", "panel", "panel-2", "card", "field"].filter((bg) => ratio("light", "line-3", bg) < 3);
+  it.each(["light", "dark"] as const)("%s: Feld- und Knopfrahmen erreichen 3:1 (WCAG 1.4.11)", (theme) => {
+    const misses = ["bg", "panel", "panel-2", "card", "field"].filter((bg) => ratio(theme, "line-3", bg) < 3);
     expect(misses).toEqual([]);
   });
 
@@ -102,7 +103,7 @@ describe("Palette", () => {
     }
   });
 
-  it("Hell: Hinweise und Status-Badges auf ihrer getönten Fläche erreichen 4.5:1", () => {
+  it.each(["light", "dark"] as const)("%s: Hinweise und Status-Badges auf ihrer getönten Fläche erreichen 4.5:1", (theme) => {
     const badges: [string, string, number][] = [
       ["ok", "ok", 0.15],
       ["danger", "danger", 0.15],
@@ -111,8 +112,8 @@ describe("Palette", () => {
     ];
     for (const surface of ["panel", "panel-2", "bg"]) {
       for (const [fg, tone, share] of badges) {
-        const bg = tint(hex("light", tone), hex("light", surface), share);
-        expect({ fg, surface, ok: contrast(hex("light", fg), bg) >= 4.5 }).toEqual({ fg, surface, ok: true });
+        const bg = tint(hex(theme, tone), hex(theme, surface), share);
+        expect({ fg, surface, ok: contrast(hex(theme, fg), bg) >= 4.5 }).toEqual({ fg, surface, ok: true });
       }
     }
   });

@@ -1,15 +1,19 @@
 import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, Settings } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
+import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
 import { getSettingsFn, saveSettings, testLibraryRefresh } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
+import { useListKeys } from "~/lib/keys";
 import { msgGroup } from "~/lib/msg-groups";
 import { MOVIE_SOURCES, SERIES_SOURCES } from "~/lib/providers";
+import { type Search, searchEnum } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
 const NOTIFY_EVENTS: [NotificationEvent, () => string][] = [
@@ -22,7 +26,20 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
+const TABS = ["metadata", "folders", "refresh", "notifications", "desktop"] as const;
+type Tab = (typeof TABS)[number];
+const searchTab = searchEnum(TABS);
+
+/** The props that make a panel the content of its tab; hidden panels keep their state and stay in the form. */
+const tabPanel = (id: Tab, current: Tab) => ({
+  role: "tabpanel",
+  id: tabPanelId("settings", id),
+  "aria-labelledby": tabId("settings", id),
+  hidden: id !== current,
+});
+
 export const Route = createFileRoute("/settings")({
+  validateSearch: (s: Search): { tab?: Tab } => ({ tab: searchTab(s.tab) }),
   loader: () => getSettingsFn(),
   component: SettingsPage,
 });
@@ -31,6 +48,17 @@ function SettingsPage() {
   const { lang, setLang } = useLang();
   const initial = Route.useLoaderData();
   const router = useRouter();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const desktop = useQuery({ queryKey: ["desktop"], queryFn: () => desktopInfo() });
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "metadata", label: m.settings_metadata() },
+    { id: "folders", label: m.settings_folders() },
+    { id: "refresh", label: m.settings_refresh() },
+    { id: "notifications", label: m.settings_notifications() },
+    ...(desktop.data?.desktop ? [{ id: "desktop" as const, label: m.settings_desktop() }] : []),
+  ];
+  const requested = Route.useSearch().tab ?? "metadata";
+  const tab = tabs.some((t) => t.id === requested) ? requested : "metadata";
   const qc = useQueryClient();
   const [key, setKey] = useState("");
   const [seriesProvider, setSeriesProvider] = useState<SeriesProvider>(initial.seriesProvider ?? "tmdb");
@@ -45,6 +73,28 @@ function SettingsPage() {
   const [publicUrl, setPublicUrl] = useState(initial.publicUrl ?? "");
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
   const localize = useLocalize();
+  const [ask, confirmDialog] = useConfirm();
+  const refreshKeys = useListKeys(refresh.length);
+  const notificationKeys = useListKeys(notifications.length);
+  // What the form holds against what was saved last: leaving with changes asks first.
+  const snapshot = JSON.stringify({
+    key,
+    tvdbKey,
+    tvdbPin,
+    seriesProvider,
+    movieProvider,
+    anidbClient,
+    anidbVersion,
+    language,
+    folders,
+    notifications,
+    publicUrl,
+    refresh,
+  });
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
+  const invalidSeen = useRef(false);
+  const dirty = snapshot !== savedSnapshot;
+  useLeaveGuard(dirty, ask);
   // Connection test per server row; an edit of the row clears its result.
   const [checks, setChecks] = useState<Record<number, Awaited<ReturnType<typeof testLibraryRefresh>> | "pending">>({});
   const editRefresh = (i: number, patch: Partial<Settings["libraryRefresh"][number]>) => {
@@ -88,6 +138,7 @@ function SettingsPage() {
       setKey("");
       setTvdbKey("");
       setTvdbPin("");
+      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), key: "", tvdbKey: "", tvdbPin: "" }));
       qc.invalidateQueries();
       router.invalidate();
     },
@@ -96,14 +147,37 @@ function SettingsPage() {
   return (
     <>
       <PageHeader title={m.settings_title()} subtitle={m.settings_subtitle()} />
+      <Tabs
+        label={m.settings_title()}
+        prefix="settings"
+        tabs={tabs}
+        value={tab}
+        onChange={(next) => navigate({ search: { tab: next === "metadata" ? undefined : next }, replace: true })}
+      />
       <form
-        className="flex max-w-3xl flex-col gap-5"
+        className={cx("flex flex-col gap-5", tab === "desktop" && "hidden")}
+        // The browser cannot show its message on a field in a hidden tab and would refuse to save
+        // without a word: open the tab of the first refused field, then let the browser say why.
+        onInvalidCapture={(e) => {
+          if (invalidSeen.current) return;
+          invalidSeen.current = true;
+          setTimeout(() => {
+            invalidSeen.current = false;
+          });
+          const field = e.target as HTMLInputElement;
+          const panel = field.closest<HTMLElement>('[role="tabpanel"]');
+          const id = panel?.hidden ? TABS.find((t) => tabPanelId("settings", t) === panel.id) : undefined;
+          if (id)
+            navigate({ search: { tab: id === "metadata" ? undefined : id }, replace: true }).then(() =>
+              requestAnimationFrame(() => field.reportValidity()),
+            );
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        <Panel className="flex flex-col gap-4 p-5">
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("metadata", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_metadata()}</h2>
           <Field
             label={m.settings_tmdbKey()}
@@ -183,15 +257,18 @@ function SettingsPage() {
               <input
                 id="s-anidb"
                 autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 className={inputClass}
                 value={anidbClient}
                 onChange={(e) => setAnidbClient(e.target.value)}
               />
             </Field>
-            <Field label={m.settings_anidbClientVersion()} htmlFor="s-anidb-ver">
+            <Field label={m.settings_anidbClientVersion()} htmlFor="s-anidb-ver" hint={m.settings_anidbVersionHelp()}>
               <input
                 id="s-anidb-ver"
                 inputMode="numeric"
+                autoComplete="off"
                 className={inputClass}
                 value={anidbVersion}
                 onChange={(e) => setAnidbVersion(e.target.value)}
@@ -218,17 +295,17 @@ function SettingsPage() {
           </Field>
         </Panel>
 
-        <Panel className="flex flex-col gap-4 p-5">
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("folders", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_folders()}</h2>
           <p className="m-0 text-[13px] text-muted">{m.settings_foldersIntro()}</p>
           <FolderList folders={folders} onChange={setFolders} />
         </Panel>
 
-        <Panel className="flex flex-col gap-3 p-5">
+        <Panel className="flex flex-col gap-3 p-5" {...tabPanel("refresh", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_refresh()}</h2>
           {refresh.map((r, i) => (
-            <div key={i} className="flex flex-col gap-1.5">
-              <div className="flex gap-2">
+            <div key={refreshKeys.keys[i]} className="flex flex-col gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 <Select
                   aria-label={m.settings_server()}
                   value={r.kind}
@@ -240,7 +317,11 @@ function SettingsPage() {
                 </Select>
                 <input
                   aria-label={m.settings_url()}
-                  className={cx(inputClass, "flex-grow")}
+                  type="url"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-56")}
                   placeholder="http://jellyfin:8096"
                   value={r.url}
                   onChange={(e) => editRefresh(i, { url: e.target.value })}
@@ -248,7 +329,8 @@ function SettingsPage() {
                 <input
                   aria-label={m.common_token()}
                   type="password"
-                  className={inputClass}
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-40")}
                   placeholder={m.settings_apiToken()}
                   value={r.token}
                   onChange={(e) => editRefresh(i, { token: e.target.value })}
@@ -257,8 +339,10 @@ function SettingsPage() {
                   {m.settings_refreshTest()}
                 </Button>
                 <Button
-                  aria-label={m.common_remove()}
+                  aria-label={m.folders_remove({ name: r.url.trim() || `${r.kind} ${i + 1}` })}
+                  title={m.folders_remove({ name: r.url.trim() || `${r.kind} ${i + 1}` })}
                   onClick={() => {
+                    refreshKeys.remove(i);
                     setRefresh(refresh.filter((_, k) => k !== i));
                     setChecks({});
                   }}
@@ -269,7 +353,7 @@ function SettingsPage() {
               {checks[i] && (
                 <div
                   role="status"
-                  className={cx("text-[13px]", checks[i] === "pending" ? "text-muted" : checks[i].ok ? "text-info" : "text-danger")}
+                  className={cx("text-[13px]", checks[i] === "pending" ? "text-muted" : checks[i].ok ? "text-ok" : "text-danger")}
                 >
                   {checks[i] === "pending"
                     ? m.settings_refreshChecking()
@@ -287,11 +371,11 @@ function SettingsPage() {
           </div>
         </Panel>
 
-        <Panel className="flex flex-col gap-3 p-5">
+        <Panel className="flex flex-col gap-3 p-5" {...tabPanel("notifications", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_notifications()}</h2>
           {notifications.map((n, i) => (
-            <div key={i} className="flex flex-col gap-2">
-              <div className="flex gap-2">
+            <div key={notificationKeys.keys[i]} className="flex flex-col gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Select
                   aria-label={m.settings_service()}
                   value={n.kind}
@@ -305,22 +389,34 @@ function SettingsPage() {
                 </Select>
                 <input
                   aria-label={m.settings_url()}
-                  className={cx(inputClass, "flex-grow")}
-                  placeholder="https://ntfy.sh/mein-topic"
+                  type="url"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-56")}
+                  placeholder={m.settings_ntfyPlaceholder()}
                   value={n.url}
                   onChange={(e) => setNotifications(notifications.map((x, k) => (k === i ? { ...x, url: e.target.value } : x)))}
                 />
                 <input
                   aria-label={m.common_token()}
                   type="password"
-                  className={inputClass}
+                  autoComplete="off"
+                  className={cx(inputClass, "flex-grow basis-40")}
                   placeholder={m.settings_tokenOptional()}
                   value={n.token ?? ""}
                   onChange={(e) =>
                     setNotifications(notifications.map((x, k) => (k === i ? { ...x, token: e.target.value || undefined } : x)))
                   }
                 />
-                <Button aria-label={m.common_remove()} onClick={() => setNotifications(notifications.filter((_, k) => k !== i))}>
+                <Button
+                  aria-label={m.folders_remove({ name: n.url.trim() || `${n.kind} ${i + 1}` })}
+                  title={m.folders_remove({ name: n.url.trim() || `${n.kind} ${i + 1}` })}
+                  onClick={() => {
+                    notificationKeys.remove(i);
+                    setNotifications(notifications.filter((_, k) => k !== i));
+                  }}
+                >
                   <XIcon />
                 </Button>
               </div>
@@ -352,6 +448,9 @@ function SettingsPage() {
             <input
               id="s-public-url"
               type="url"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
               className={inputClass}
               placeholder="https://namarr.example"
               value={publicUrl}
@@ -361,20 +460,23 @@ function SettingsPage() {
         </Panel>
 
         <ErrorNote error={save.error} />
-        {save.isSuccess && <div className="text-sm text-ok">{m.common_saved()}</div>}
-        <div>
+        <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" variant="accent" size="lg" disabled={save.isPending}>
             {m.common_save()}
           </Button>
+          <div role="status" className={cx("text-sm", dirty ? "text-accent" : "text-ok")}>
+            {dirty ? m.unsaved_note() : save.isSuccess ? m.common_saved() : ""}
+          </div>
         </div>
       </form>
-      <DesktopPanel />
+      <DesktopPanel hidden={tab !== "desktop"} />
+      {confirmDialog}
     </>
   );
 }
 
 /** Desktop mode only (AppImage): start at login and quit; on a server nothing. */
-function DesktopPanel() {
+function DesktopPanel({ hidden }: { hidden: boolean }) {
   const qc = useQueryClient();
   const info = useQuery({ queryKey: ["desktop"], queryFn: () => desktopInfo() });
   const autostart = useMutation({
@@ -384,14 +486,13 @@ function DesktopPanel() {
   const quit = useMutation({ mutationFn: () => quitDesktop() });
   if (!info.data?.desktop) return null;
   return (
-    <Panel className="mt-5 flex max-w-3xl flex-col gap-4 p-5" data-testid="desktop-settings">
+    <Panel className="flex flex-col gap-4 p-5" data-testid="desktop-settings" {...tabPanel("desktop", hidden ? "metadata" : "desktop")}>
       <h2 className="m-0 text-base font-semibold">{m.settings_desktop()}</h2>
       <p className="m-0 text-[13px] text-muted">{m.settings_desktopHint()}</p>
       <p className="m-0 font-mono text-xs text-muted">{m.settings_desktopData({ path: info.data.dataDir })}</p>
       <label className="flex items-center gap-2 text-sm text-soft">
         <input
           type="checkbox"
-          className="h-4 w-4"
           checked={info.data.autostart}
           disabled={autostart.isPending}
           onChange={(e) => autostart.mutate(e.target.checked)}
@@ -400,7 +501,9 @@ function DesktopPanel() {
       </label>
       <ErrorNote error={autostart.error ?? quit.error} />
       {quit.isSuccess ? (
-        <div className="text-sm text-[#4fd1a5]">{m.settings_desktopQuitDone()}</div>
+        <div role="status" className="text-sm text-ok">
+          {m.settings_desktopQuitDone()}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => quit.mutate()} disabled={quit.isPending}>

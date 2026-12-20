@@ -2,8 +2,9 @@ import { type ItemStateName, jobTargetRoots } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useConfirm } from "~/components/ConfirmDialog";
 import { PreviewTable } from "~/components/PreviewTable";
-import { Button, cx, ErrorNote, PageHeader, Progress } from "~/components/ui";
+import { Button, buttonClass, cx, ErrorNote, PageHeader, Progress, StatusNote } from "~/components/ui";
 import { getJob, getJobItems, undoJob } from "~/functions/jobs.functions";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
@@ -28,6 +29,7 @@ function JobDetail() {
   const qc = useQueryClient();
   const { progress } = useLive();
   const [selected, setSelected] = useState<number>();
+  const [ask, confirmDialog] = useConfirm();
   const job = useQuery({ queryKey: ["job", jobId], queryFn: () => getJob({ data: { jobId } }) });
   const items = useQuery({
     queryKey: ["items", jobId, state ?? "all"],
@@ -43,46 +45,73 @@ function JobDetail() {
   const counts = job.data?.counts;
   const live = progress[jobId];
   const status = live?.status ?? j?.status ?? "pending";
+  const undoAsk = async () => {
+    const ok = await ask({
+      title: m.confirm_undoJobTitle({ id: jobId }),
+      body: m.confirm_undoJobBody({ n: counts?.done ?? 0, source: j?.sourcePaths.join(", ") ?? "" }),
+      confirm: m.job_undoJob(),
+    });
+    if (ok !== null) undo.mutate();
+  };
 
   return (
     <>
       <PageHeader
         title={m.job_title({ id: jobId })}
         subtitle={
-          j
-            ? `${pickMsg(msgGroup.jobStatus, status)} · ${pickMsg(msgGroup.actions, j.config.action) ?? j.config.action} · ${j.sourcePaths.join(", ")}`
-            : "…"
+          j ? (
+            <span className="[overflow-wrap:anywhere]">
+              {`${pickMsg(msgGroup.jobStatus, status)} · ${pickMsg(msgGroup.actions, j.config.action) ?? j.config.action} · ${j.sourcePaths.join(", ")}`}
+            </span>
+          ) : (
+            "…"
+          )
         }
       >
-        <Link to="/rename" search={{ job: jobId }} className="no-underline">
-          <Button>{m.job_openWorkbench()}</Button>
+        <Link to="/rename" search={{ job: jobId }} className={buttonClass()}>
+          {m.job_openWorkbench()}
         </Link>
-        <Button variant="light" onClick={() => undo.mutate()} disabled={!counts?.done || undo.isPending}>
+        <Button onClick={undoAsk} disabled={!counts?.done || undo.isPending}>
           {m.job_undoJob()}
         </Button>
       </PageHeader>
-      {live && live.total > 0 && <Progress value={live.done / live.total} />}
+      {live && live.total > 0 && (
+        <Progress value={live.done / live.total} label={m.dashboard_progress()} text={`${live.done} / ${live.total}`} />
+      )}
       <ErrorNote error={undo.error ?? items.error} />
       {undo.data && (
-        <div className="text-sm text-muted">
+        <StatusNote tone="ok">
           {m.job_undoResult({ undone: undo.data.undone })}
           {undo.data.failed.length ? m.job_undoFailed({ n: undo.data.failed.length, reason: localize(undo.data.failed[0]!.reason) }) : ""}
-        </div>
+        </StatusNote>
       )}
       <nav aria-label={m.job_filter()} className="flex flex-wrap gap-2">
-        <Link to="/jobs/$jobId" params={{ jobId: String(jobId) }} search={{}} className={chip(!state)}>
+        <Link
+          to="/jobs/$jobId"
+          params={{ jobId: String(jobId) }}
+          search={{}}
+          className={chip(!state)}
+          aria-current={!state ? "page" : undefined}
+        >
           {m.job_all()}
         </Link>
         {FILTERS.map((s) => (
-          <Link key={s} to="/jobs/$jobId" params={{ jobId: String(jobId) }} search={{ state: s }} className={chip(state === s)}>
+          <Link
+            key={s}
+            to="/jobs/$jobId"
+            params={{ jobId: String(jobId) }}
+            search={{ state: s }}
+            className={chip(state === s)}
+            aria-current={state === s ? "page" : undefined}
+          >
             {pickMsg(msgGroup.states, s)} {counts ? num(counts[s], localeOf()) : ""}
           </Link>
         ))}
       </nav>
+      {/* A fixed height only from xl on; below it the table takes most of the screen and the page scrolls on */}
       <section
         aria-label={m.job_files()}
-        className="flex flex-col overflow-hidden rounded-[14px] border border-line bg-panel"
-        style={{ height: "calc(100vh - 260px)", minHeight: 400 }}
+        className="flex h-[70vh] min-h-[360px] flex-col overflow-hidden rounded-xl border border-line bg-panel xl:h-[calc(100dvh-260px)] xl:min-h-[400px]"
       >
         <PreviewTable
           items={items.data?.items ?? []}
@@ -90,13 +119,16 @@ function JobDetail() {
           sourceRoot={j?.sourcePaths.length === 1 ? j.sourcePaths[0] : undefined}
           selectedId={selected}
           onSelect={setSelected}
-          onToggle={() => {}}
-          onSearch={() => {}}
         />
       </section>
+      {confirmDialog}
     </>
   );
 }
 
+/** Filter chips like haul's: round, framed; the chosen one raised. */
 const chip = (active: boolean) =>
-  cx("rounded-md px-3 py-1.5 text-[13px] no-underline", active ? "bg-toggle text-strong" : "bg-chip text-chip-ink hover:text-strong");
+  cx(
+    "inline-flex h-9 items-center rounded-full border px-3.5 text-[13px] no-underline pointer-coarse:h-11",
+    active ? "border-line-hover bg-active font-medium text-strong" : "border-line-2 text-muted hover:border-line-hover hover:text-strong",
+  );

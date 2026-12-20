@@ -89,14 +89,16 @@ test("Desktop: Ordnerauswahl beginnt im Home-Ordner, Autostart und Beenden unter
   const base = `http://127.0.0.1:${instance.port}`;
   await page.goto(`${base}/#desktop=${instance.token}`);
   await page.getByRole("link", { name: "Einstellungen" }).click();
+  await page.getByRole("tab", { name: "Ordner" }).click();
   // Choosing a folder starts at the user's home, not at /
   await page.getByRole("button", { name: "+ Ordner hinzufügen" }).click();
-  await page.getByRole("button", { name: "Ordner wählen: Neuer Ordner" }).click();
+  await page.getByRole("button", { name: "Durchsuchen: Neuer Ordner" }).click();
   const picker = page.getByRole("dialog");
   await expect(picker.getByTitle(home, { exact: true })).toBeVisible();
   await expect(picker.getByRole("button", { name: "Videos" })).toBeVisible();
   await page.keyboard.press("Escape");
 
+  await page.getByRole("tab", { name: "Desktop" }).click();
   const panel = page.getByTestId("desktop-settings");
   await expect(panel.getByRole("heading", { name: "Desktop" })).toBeVisible();
   await expect(panel.getByText(data)).toBeVisible();

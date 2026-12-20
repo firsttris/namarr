@@ -86,8 +86,13 @@ export const browseInput = z.object({ path: z.string().optional(), scope: z.enum
 
 export const approveInboxInput = z.object({ itemIds: z.array(id).optional(), minConfidence: z.number().min(0).max(1).optional() });
 
+/** Operations per page of the history. */
+export const HISTORY_PAGE = 200;
+
 export const historyInput = z.object({
   search: z.string().max(200).optional(),
   before: z.number().int().optional(),
   includeUndone: z.boolean().optional(),
+  /** How many of the newest operations; the page asks for more on "Mehr laden". */
+  limit: z.number().int().min(1).max(10_000).optional(),
 });

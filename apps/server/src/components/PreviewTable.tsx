@@ -1,19 +1,17 @@
 import type { MatchResult } from "@namarr/core/matcher";
 import type { JobItem } from "@namarr/db/types";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, useMemo, useRef } from "react";
-import { diffWords, pct, splitTarget } from "~/lib/format";
+import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
+import { diffWords, num, pct, splitTarget } from "~/lib/format";
 import { useLocalize } from "~/lib/i18n";
 import * as m from "~/paraglide/messages";
 import { Arrow } from "./icons";
-import { Button, cx, Poster } from "./ui";
+import { Button, cx, PathName, Poster, tableHeadClass } from "./ui";
 
 type Row =
   | { kind: "group"; key: string; match: MatchResult; count: number }
   | { kind: "item"; key: string; item: JobItem; index: number }
   | { kind: "companion"; key: string; item: JobItem; from: string; to: string };
-
-const GRID = "grid grid-cols-[28px_minmax(0,1fr)_44px_minmax(0,1fr)] items-center gap-3 px-4";
 
 /** Groups consecutive files of the same match under a header, companions as ↳ rows. */
 export function buildRows(items: JobItem[]): Row[] {
@@ -47,12 +45,20 @@ type Props = {
   sourceRoot?: string;
   selectedId?: number;
   onSelect: (id: number) => void;
-  onToggle: (item: JobItem) => void;
-  onSearch: (item: JobItem) => void;
-  height?: number;
+  /** Without these the table only shows (a finished job): no checkboxes, no search, no approve. */
+  onToggle?: (item: JobItem) => void;
+  onSearch?: (item: JobItem) => void;
+  onApprove?: (item: JobItem) => void;
 };
 
-export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSelect, onToggle, onSearch }: Props) {
+/** Height of the sticky head row (h-10): the rows scroll beneath it. */
+const HEAD = 40;
+
+/** Two lines on a phone (old name, then the new one), four columns from md on. */
+const GRID =
+  "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[28px_minmax(0,1fr)_44px_minmax(0,1fr)] md:gap-y-0";
+
+export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSelect, onToggle, onSearch, onApprove }: Props) {
   const rows = useMemo(() => buildRows(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -60,6 +66,9 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
     getScrollElement: () => parentRef.current,
     estimateSize: (i) => (rows[i]!.kind === "group" ? 46 : 41),
     overscan: 20,
+    // The list starts below the sticky head row; scrolling to a row keeps it out from under the head.
+    scrollMargin: HEAD,
+    scrollPaddingStart: HEAD,
   });
   const fileRows = useMemo(() => rows.flatMap((r, i) => (r.kind === "item" ? [i] : [])), [rows]);
 
@@ -80,8 +89,8 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
     else if (e.key === "ArrowUp") move(pos < 0 ? 0 : pos - 1);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(fileRows.length - 1);
-    else if (e.key === " " && selected?.kind === "item") onToggle(selected.item);
-    else if (e.key === "Enter" && selected?.kind === "item") onSearch(selected.item);
+    else if (e.key === " " && selected?.kind === "item" && onToggle) onToggle(selected.item);
+    else if (e.key === "Enter" && selected?.kind === "item" && onSearch) onSearch(selected.item);
     else return;
     e.preventDefault();
   };
@@ -93,39 +102,56 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
       onKeyDown={onKeyDown}
       role="grid"
       aria-activedescendant={selectedId ? `row-${selectedId}` : undefined}
-      aria-label={m.preview_grid()}
-      aria-rowcount={rows.length}
-      className="min-h-0 flex-grow overflow-auto outline-none"
+      aria-label={onToggle ? m.preview_grid() : m.preview_gridReadOnly()}
+      aria-rowcount={rows.length + 1}
+      className="relative min-h-0 flex-grow overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
+      <div role="row" aria-rowindex={1} className={cx(GRID, tableHeadClass, "sticky top-0 z-10 h-10 border-b border-line")}>
+        <div role="columnheader" aria-label={m.preview_includeColumn()} />
+        <div role="columnheader">
+          {m.workbench_original({ n: num(items.length) })}
+          <span className="md:hidden"> → {m.workbench_newName()}</span>
+        </div>
+        <div role="columnheader" className="max-md:hidden" aria-label={m.preview_stateColumn()} />
+        <div role="columnheader" className="max-md:hidden">
+          {m.workbench_newName()}
+        </div>
+      </div>
       <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {virtualizer.getVirtualItems().map((v) => {
           const row = rows[v.index]!;
+          const rowIndex = v.index + 2;
           return (
             <div
               key={row.key}
               data-index={v.index}
               ref={virtualizer.measureElement}
-              style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${v.start}px)` }}
+              style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${v.start - HEAD}px)` }}
             >
-              {row.kind === "group" && <GroupRow match={row.match} count={row.count} />}
+              {row.kind === "group" && <GroupRow match={row.match} count={row.count} rowIndex={rowIndex} />}
               {row.kind === "item" && (
                 <ItemRow
                   item={row.item}
+                  rowIndex={rowIndex}
                   original={relative(row.item.sourcePath)}
                   targetRoots={targetRoots}
                   selected={row.item.id === selectedId}
                   onSelect={() => onSelect(row.item.id)}
-                  onToggle={() => onToggle(row.item)}
-                  onSearch={() => onSearch(row.item)}
+                  onToggle={onToggle && (() => onToggle(row.item))}
+                  onSearch={onSearch && (() => onSearch(row.item))}
+                  onApprove={onApprove && (() => onApprove(row.item))}
                 />
               )}
               {row.kind === "companion" && (
-                // biome-ignore lint/a11y/useFocusableInteractive: rows are reached through the grid's aria-activedescendant
-                <div role="row" className={cx(GRID, "border-b border-row py-[11px]")}>
-                  <span />
-                  <div className="truncate pl-4 font-mono text-xs text-muted">↳ {row.from.split("/").at(-1)}</div>
-                  <div className="flex justify-center">{row.to && <Arrow />}</div>
-                  <div className="truncate pl-4 font-mono text-xs text-soft">
+                <div role="row" aria-rowindex={rowIndex} className={cx(GRID, "border-b border-row py-2 md:py-[11px]")}>
+                  <span role="gridcell" className="max-md:row-span-2" />
+                  <div role="gridcell" className="truncate pl-4 font-mono text-xs text-muted">
+                    ↳ {row.from.split("/").at(-1)}
+                  </div>
+                  <div role="gridcell" className="flex justify-center max-md:hidden">
+                    {row.to && <Arrow />}
+                  </div>
+                  <div role="gridcell" className="truncate pl-4 font-mono text-xs text-soft">
                     {row.to ? <>↳ {companionLabel(row.to, row.item.targetPath)}</> : "–"}
                   </div>
                 </div>
@@ -155,16 +181,17 @@ function companionLabel(to: string, main: string | null) {
   return file;
 }
 
-function GroupRow({ match, count }: { match: MatchResult; count: number }) {
+function GroupRow({ match, count, rowIndex }: { match: MatchResult; count: number; rowIndex: number }) {
   const best = match.best!;
   const season = match.episodes[0]?.season;
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: rows are reached through the grid's aria-activedescendant
-    <div role="row" className={cx(GRID, "border-b border-line bg-panel-2 py-1.5")}>
-      <div />
-      <div className="text-xs text-muted">{m.preview_seriesFound({ n: count })}</div>
-      <div />
-      <div className="flex items-center gap-2.5">
+    <div role="row" aria-rowindex={rowIndex} className={cx(GRID, "border-b border-line bg-panel-2 py-1.5")}>
+      <div role="gridcell" className="max-md:row-span-2" />
+      <div role="gridcell" className="text-xs text-muted">
+        {m.preview_seriesFound({ n: count })}
+      </div>
+      <div role="gridcell" className="max-md:hidden" />
+      <div role="gridcell" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
         <Poster title={best.title} src={best.poster} size="sm" />
         <div className="text-[13px] font-semibold">
           {best.title}
@@ -181,20 +208,24 @@ function GroupRow({ match, count }: { match: MatchResult; count: number }) {
 
 function ItemRow({
   item,
+  rowIndex,
   original,
   targetRoots,
   selected,
   onSelect,
   onToggle,
   onSearch,
+  onApprove,
 }: {
   item: JobItem;
+  rowIndex: number;
   original: string;
   targetRoots: string[];
   selected: boolean;
   onSelect: () => void;
-  onToggle: () => void;
-  onSearch: () => void;
+  onToggle?: () => void;
+  onSearch?: () => void;
+  onApprove?: () => void;
 }) {
   const localize = useLocalize();
   const review = item.state === "needs_review";
@@ -203,73 +234,96 @@ function ItemRow({
   const failed = item.state === "failed";
   const target = item.targetPath ? splitTarget(item.targetPath, [...targetRoots, item.sourcePath.replace(/\/[^/]*$/, "")]) : null;
   const fileName = item.sourcePath.split("/").at(-1)!;
+  // Ticked: runs with the next click. Half: included, but waits for an approval or a match first.
+  const waits = !skipped && !done && (review || !target);
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = waits;
+  }, [waits]);
+  const arrow = skipped ? (
+    <span className="text-base text-faint" aria-hidden="true">
+      –
+    </span>
+  ) : !target ? (
+    <span className="text-[15px] font-semibold text-accent" aria-hidden="true">
+      ?
+    </span>
+  ) : (
+    <Arrow dashed={review} className={review ? "text-accent" : done ? "text-ok" : "text-info"} />
+  );
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/useFocusableInteractive: the grid container handles the keyboard and points at this row via aria-activedescendant
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the grid container handles the keyboard and points at this row via aria-activedescendant
     <div
       id={`row-${item.id}`}
       role="row"
+      aria-rowindex={rowIndex}
       aria-selected={selected}
       onClick={onSelect}
       className={cx(
         GRID,
-        "cursor-default border-b border-row py-[11px]",
+        "cursor-default border-b border-row py-2 md:py-[11px]",
         (review || item.conflict) && !skipped && "bg-accent/[0.07]",
-        selected && "outline outline-1 -outline-offset-1 outline-accent/60",
+        selected && "bg-active outline-2 -outline-offset-2 outline-accent",
       )}
     >
-      <input
-        type="checkbox"
-        checked={!skipped}
-        onChange={onToggle}
-        onClick={(e) => e.stopPropagation()}
-        disabled={done}
-        aria-label={m.preview_include({ file: fileName })}
-        className="h-4 w-4"
-      />
-      <div className={cx("truncate font-mono text-xs", skipped ? "text-faint line-through" : "text-muted")} title={item.sourcePath}>
-        {original}
-      </div>
-      <div className="flex justify-center">
-        {skipped ? (
-          <span className="text-base text-faint" aria-hidden="true">
-            –
-          </span>
-        ) : !target ? (
-          <span className="text-[15px] font-semibold text-accent" aria-hidden="true">
-            ?
-          </span>
-        ) : (
-          <Arrow dashed={review} className={review ? "text-accent" : done ? "text-ok" : "text-info"} />
+      <div role="gridcell" className="flex max-md:row-span-2 max-md:self-start max-md:pt-0.5">
+        {onToggle && (
+          <input
+            ref={box}
+            type="checkbox"
+            checked={!skipped}
+            onChange={onToggle}
+            onClick={(e) => e.stopPropagation()}
+            disabled={done}
+            aria-label={m.preview_include({ file: fileName })}
+            title={waits ? (review ? m.preview_waitsApproval() : m.preview_waitsMatch()) : undefined}
+          />
         )}
       </div>
-      <div className="flex min-w-0 items-center gap-2">
+      <div
+        role="gridcell"
+        className={cx("truncate font-mono text-xs", skipped ? "text-faint line-through" : "text-muted")}
+        title={item.sourcePath}
+      >
+        {original}
+      </div>
+      <div role="gridcell" className="flex justify-center max-md:hidden">
+        {arrow}
+      </div>
+      <div role="gridcell" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="flex-shrink-0 md:hidden">{arrow}</span>
         {skipped ? (
           <div className="text-xs text-muted">
             {item.excluded ? m.preview_excluded() : item.reasons.length ? localize(item.reasons.at(-1)) : m.preview_skipped()}
           </div>
         ) : !target ? (
           <>
-            <div className="flex-grow text-xs text-muted">{item.reasons.length ? localize(item.reasons[0]) : m.preview_noMatch()}</div>
-            <Button
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSearch();
-              }}
-            >
-              {m.preview_searchManually()}
-            </Button>
+            <div className="min-w-0 flex-grow text-xs text-muted">
+              {item.reasons.length ? localize(item.reasons[0]) : m.preview_noMatch()}
+            </div>
+            {onSearch && (
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSearch();
+                }}
+              >
+                {m.preview_searchManually()}
+              </Button>
+            )}
           </>
         ) : (
           <>
-            <div className="min-w-0 flex-grow truncate font-mono text-xs" title={item.targetPath!}>
-              <span className="text-accent-soft">{target.dir}</span>
-              {diffWords(fileName, target.file).map((seg, i) => (
-                <span key={i} className={seg.added ? "text-accent-soft" : undefined}>
-                  {seg.text}
-                </span>
-              ))}
+            <div className="min-w-0 flex-grow basis-40 font-mono text-xs">
+              <PathName path={item.targetPath!} dir={target.dir} file={target.file}>
+                {diffWords(fileName, target.file).map((seg, i) => (
+                  <span key={i} className={seg.added ? "text-accent-soft" : undefined}>
+                    {seg.text}
+                  </span>
+                ))}
+              </PathName>
             </div>
             {(review || item.conflict || failed || done) && (
               <span
@@ -289,6 +343,18 @@ function ItemRow({
                         : m.preview_conflict()
                       : m.preview_review({ pct: pct(item.confidence) })}
               </span>
+            )}
+            {review && onApprove && (
+              <Button
+                size="sm"
+                aria-label={m.inbox_approveFile({ file: fileName })}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onApprove();
+                }}
+              >
+                {m.common_approve()}
+              </Button>
             )}
           </>
         )}

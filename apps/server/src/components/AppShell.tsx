@@ -10,7 +10,7 @@ import { APP_VERSION, releaseUrl } from "~/lib/version";
 import * as m from "~/paraglide/messages";
 import { DashboardIcon, EyeIcon, GearIcon, HistoryIcon, InboxIcon, ListIcon, Logo, PenIcon } from "./icons";
 import { ThemeSwitch } from "./ThemeSwitch";
-import { cx } from "./ui";
+import { cx, segmentClass, segmentGroupClass } from "./ui";
 
 const NAV = [
   { to: "/", key: "dashboard", icon: DashboardIcon, exact: true },
@@ -28,55 +28,69 @@ export function AppShell({ children }: { children: ReactNode }) {
   const inbox = shell.data?.inboxOpen ?? 0;
 
   return (
-    <div className="flex min-h-screen bg-bg text-ink">
-      <nav
-        aria-label={m.nav_main()}
-        className="sticky top-0 flex h-screen w-[232px] flex-shrink-0 flex-col gap-7 border-r border-line bg-nav px-4 py-6"
+    // Like haul: a sidebar from lg on; below it the same parts as a bar above the page, the
+    // navigation wrapped into rows (a grid of icons with their names on a phone).
+    <div className="flex min-h-dvh flex-col bg-bg text-ink lg:flex-row">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-lg bg-accent-fill px-4 py-2 font-semibold text-accent-ink no-underline focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
+        {m.nav_skip()}
+      </a>
+      <aside className="flex flex-wrap items-center gap-3 border-b border-line-2 bg-nav px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:w-[232px] lg:flex-shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-7 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
         <Link to="/" className="flex items-center gap-2.5 px-2 text-ink no-underline hover:text-ink">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-fill">
+          <div className="flex h-[30px] w-[30px] items-center justify-center rounded-lg bg-accent-fill">
             <Logo />
           </div>
-          <div className="font-display text-[22px] font-bold tracking-[-0.02em]">namarr</div>
+          <div className="text-[19px] font-bold tracking-[-0.02em]">namarr</div>
         </Link>
 
-        <div className="flex flex-col gap-1">
+        <div className="ml-auto flex items-center gap-2 lg:hidden">
+          <LanguageSwitch />
+          <ThemeSwitch />
+        </div>
+
+        <nav
+          aria-label={m.nav_main()}
+          className="grid basis-full grid-cols-4 gap-1 sm:flex sm:flex-wrap sm:gap-0.5 lg:basis-auto lg:flex-col lg:flex-nowrap"
+        >
           {NAV.map((item) => (
             <Link
               key={item.to}
               to={item.to}
               activeOptions={{ exact: "exact" in item }}
-              className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm text-soft no-underline hover:bg-active hover:text-strong"
-              activeProps={{ className: "bg-active !text-strong font-semibold", "aria-current": "page" }}
+              className="relative flex min-h-[52px] flex-col items-center justify-center gap-[3px] rounded-lg px-0.5 py-1.5 text-center text-[11px] leading-tight font-medium text-muted no-underline hover:bg-hover hover:text-strong sm:min-h-0 sm:h-10 sm:flex-row sm:gap-3 sm:px-3 sm:py-0 sm:text-left sm:text-sm"
+              activeProps={{ className: "bg-active !text-strong", "aria-current": "page" }}
             >
               <item.icon />
-              <span className="flex-grow">{pickMsg(msgGroup.nav, item.key)}</span>
+              <span className="max-w-full [overflow-wrap:anywhere] sm:flex-grow">{pickMsg(msgGroup.nav, item.key)}</span>
               {"badge" in item && inbox > 0 && (
-                <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-[11px] bg-accent-fill px-[7px] text-xs font-semibold text-accent-ink">
+                <span className="absolute top-1 right-[calc(50%-26px)] font-mono text-[11px] text-accent sm:static sm:text-xs">
                   {inbox}
+                  <span className="sr-only"> {m.nav_inboxOpen({ n: inbox })}</span>
                 </span>
               )}
             </Link>
           ))}
-        </div>
+        </nav>
 
-        <div className="mt-auto flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">
+        <div className="flex basis-full flex-col gap-3 lg:mt-auto lg:basis-auto">
+          <div className="hidden flex-wrap gap-2 lg:flex">
             <LanguageSwitch />
             <ThemeSwitch />
           </div>
-          <div className="flex flex-col gap-1.5 rounded-[10px] border border-line bg-card px-3 py-3.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:flex-col lg:items-stretch lg:gap-1.5 lg:rounded-[10px] lg:border lg:border-line-2 lg:bg-card lg:p-4">
             <div className="flex items-center gap-2 text-[13px] font-medium">
-              <span className={cx("h-2 w-2 rounded-full", connected ? "bg-info" : "bg-faint")} />
-              {connected ? m.nav_connected() : m.nav_disconnected()}
+              <span className={cx("h-2 w-2 rounded-full", connected ? "bg-ok" : "bg-danger")} />
+              <span role="status">{connected ? m.nav_connected() : m.nav_disconnected()}</span>
             </div>
-            <div className="font-mono text-xs text-muted">{shell.data?.host ?? "…"}</div>
+            <div className="hidden font-mono text-xs text-dim lg:block">{shell.data?.host ?? "…"}</div>
             {shell.data?.demo && <div className="text-xs text-accent-soft">{m.nav_demo()}</div>}
             <a
               href={releaseUrl()}
               target="_blank"
               rel="noreferrer"
-              className="font-mono text-xs text-muted no-underline hover:text-ink"
+              className="inline-flex min-h-6 items-center self-start font-mono text-xs text-dim no-underline hover:text-ink"
               title={m.nav_releaseNotes()}
             >
               {m.nav_version({ version: APP_VERSION })}
@@ -88,15 +102,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                   await logout();
                   window.location.href = "/login";
                 }}
-                className="mt-1 cursor-pointer self-start border-0 bg-transparent p-0 text-xs text-accent hover:text-accent-soft"
+                className="inline-flex min-h-6 cursor-pointer items-center self-start border-0 bg-transparent p-0 text-xs text-accent hover:text-accent-soft"
               >
                 {m.nav_logout()}
               </button>
             )}
           </div>
         </div>
-      </nav>
-      <main className="flex min-w-0 flex-grow flex-col gap-6 px-9 py-7">{children}</main>
+      </aside>
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex min-w-0 flex-grow flex-col gap-5 px-4 py-5 outline-none sm:gap-6 sm:px-6 lg:px-10 lg:py-7"
+      >
+        {children}
+      </main>
     </div>
   );
 }
@@ -105,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function LanguageSwitch() {
   const { lang, setLang } = useLang();
   return (
-    <div role="group" aria-label={m.nav_language()} className="flex self-start rounded-lg border border-line-2 bg-card p-0.5">
+    <div role="group" aria-label={m.nav_language()} className={segmentGroupClass("sm")}>
       {LANGS.map((l) => (
         <button
           key={l.id}
@@ -114,10 +134,7 @@ export function LanguageSwitch() {
           aria-pressed={lang === l.id}
           title={l.label}
           onClick={() => setLang(l.id)}
-          className={cx(
-            "h-7 cursor-pointer rounded-md border-0 px-2.5 text-xs font-semibold uppercase",
-            lang === l.id ? "bg-toggle text-strong ring-1 ring-line-3 ring-inset" : "bg-transparent text-soft hover:text-strong",
-          )}
+          className={cx(segmentClass(lang === l.id, "sm"), "px-2.5 font-mono uppercase")}
         >
           {l.id}
         </button>

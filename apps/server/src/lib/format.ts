@@ -1,7 +1,10 @@
+import { localeOf } from "~/lib/i18n";
 import * as m from "~/paraglide/messages";
 
-export const num = (n: number, locale = "de-DE") => new Intl.NumberFormat(locale).format(n);
-export const pct = (n: number) => `${Math.round(n * 100)} %`;
+/** Numbers and percentages in the viewer's language: "1.234" and "90 %" in German, "1,234" and "90%" in English. */
+export const num = (n: number, locale = localeOf()) => new Intl.NumberFormat(locale).format(n);
+export const pct = (n: number, locale = localeOf()) =>
+  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(n);
 
 export function ago(date: Date | string | number | null | undefined, now = Date.now()): string {
   if (!date) return m.time_never();

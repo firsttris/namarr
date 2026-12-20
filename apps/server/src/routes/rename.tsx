@@ -7,6 +7,7 @@ import { formatsOf, type JobItem, jobTargetRoots, type NameFormat, newFormatId, 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useConfirm } from "~/components/ConfirmDialog";
 import { FolderBrowser } from "~/components/FolderBrowser";
 import { SearchIcon } from "~/components/icons";
 import { MatchPicker } from "~/components/MatchPicker";
@@ -15,7 +16,7 @@ import { PreviewTable } from "~/components/PreviewTable";
 import { RuleStack } from "~/components/RuleStack";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { TransferProgress } from "~/components/TransferProgress";
-import { Button, cx, ErrorNote, Panel, Poster, Progress, Select } from "~/components/ui";
+import { Button, ErrorNote, Panel, Poster, Progress, Select, StatusNote, segmentClass, segmentGroupClass } from "~/components/ui";
 import { cancelJob, createJob, executeJob, getJob, getJobItems, recomputePreview, updateJobItem } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
@@ -49,17 +50,14 @@ function Workbench() {
 
 function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
   return (
-    <div role="group" aria-label={m.common_mode()} className="flex rounded-[10px] border border-line-2 bg-card p-1">
+    <div role="group" aria-label={m.common_mode()} className={segmentGroupClass()}>
       {(Object.keys(msgGroup.modes) as Mode[]).map((mode) => (
         <button
           key={mode}
           type="button"
           aria-pressed={value === mode}
           onClick={() => onChange(mode)}
-          className={cx(
-            "h-9 cursor-pointer rounded-[7px] border-0 px-4 text-[13px]",
-            value === mode ? "bg-toggle font-semibold text-strong" : "bg-transparent text-soft",
-          )}
+          className={segmentClass(value === mode)}
         >
           {msgGroup.modes[mode]()}
         </button>
@@ -97,10 +95,10 @@ function NewJob() {
 
   return (
     <>
-      <header className="flex items-center gap-4">
-        <div className="flex flex-grow flex-col gap-1">
-          <h1 className="m-0 font-display text-[28px] font-bold tracking-[-0.02em]">{m.workbench_title()}</h1>
-          <div className="text-[13px] text-muted">{m.workbench_intro()}</div>
+      <header className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <div className="flex min-w-0 flex-grow basis-64 flex-col gap-1">
+          <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.workbench_title()}</h1>
+          <div className="text-sm text-dim">{m.workbench_intro()}</div>
         </div>
         <Select aria-label={m.common_media()} value={media} onChange={(e) => setMedia(e.target.value === "music" ? "music" : "video")}>
           <option value="video">{m.media_video()}</option>
@@ -109,7 +107,7 @@ function NewJob() {
         <ModeToggle value={mode} onChange={setMode} />
       </header>
       <ErrorNote error={create.error} />
-      <Panel className="p-5">
+      <Panel className="p-4 sm:p-5">
         <FolderBrowser
           initial={search.path}
           onChoose={(p) => create.mutate(p)}
@@ -173,6 +171,9 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const [picking, setPicking] = useState<JobItem | null>(null);
   const [addingFolder, setAddingFolder] = useState(false);
   const [targetDraft, setTargetDraft] = useState("");
+  /** Source, order and language picked but not yet applied: "Neu zuordnen" applies them. */
+  const [pending, setPending] = useState<{ provider?: SeriesProvider; order?: "aired" | "dvd" | "absolute"; language?: string }>({});
+  const [ask, confirmDialog] = useConfirm();
 
   // Take the job's settings once; afterwards local edits lead.
   const loaded = useRef<string | null>(null);
@@ -288,14 +289,23 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   useEffect(() => setTargetDraft(""), [selectedId]);
 
   const counts = useMemo(() => {
-    const c = { ready: 0, review: 0, skipped: 0, conflicts: 0, done: 0, failed: 0 };
+    const c = { ready: 0, review: 0, noMatch: 0, skipped: 0, conflicts: 0, done: 0, failed: 0, undone: 0, changed: 0, unchanged: 0 };
     for (const i of list) {
-      if (i.excluded || i.state === "skipped") c.skipped++;
+      const out = i.excluded || i.state === "skipped";
+      if (out) c.skipped++;
       else if (i.state === "ready") c.ready++;
-      else if (i.state === "needs_review") c.review++;
+      // Without a target it waits for a match, not for an approval: counted as noMatch below
+      else if (i.state === "needs_review") c.review += i.targetPath ? 1 : 0;
       else if (i.state === "done") c.done++;
       else if (i.state === "failed") c.failed++;
+      else if (i.state === "undone") c.undone++;
+      if (!out && !i.targetPath && i.state !== "done" && i.state !== "undone") c.noMatch++;
       if (i.conflict && !i.excluded) c.conflicts++;
+      // Rule mode: what the rules change at all
+      if (!out) {
+        if (i.targetPath && i.targetPath !== i.sourcePath) c.changed++;
+        else c.unchanged++;
+      }
     }
     return c;
   }, [list]);
@@ -310,6 +320,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const match = selected?.matchJson as MatchResult | null | undefined;
   const sample = selected && parsed ? { parsed, match, original: selected.sourcePath.split("/").at(-1)! } : undefined;
   const music = j?.config.media === "music";
+  // Rule mode renames by rules alone: no matches, posters, release info or confidence to show.
+  const rulesMode = (config?.mode ?? j?.config.mode) === "rules";
   const kind: "movie" | "episode" | "track" = music
     ? "track"
     : match?.best?.kind === "movie" || parsed?.kind.value === "movie"
@@ -323,8 +335,23 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const fixedTargets = [...new Set([j?.config.targetRoot, ...folders.map((f) => f.path)].filter((t): t is string => Boolean(t)))];
   const targetChoice = j?.config.targetRoot ?? (j?.config.targets ? "library" : "");
   // Says where "library" puts files instead of a name that sounds like one more folder.
-  const library = libraryLabel(libraryTargets(j?.config.targets, settings.data));
+  const libraryFolders = libraryTargets(j?.config.targets, settings.data);
+  const library = libraryLabel(libraryFolders);
+  // The kinds this job has files of, and those without a library folder: their files would stay in the source folder.
+  const kinds = new Set<"movie" | "series" | "music">(
+    music
+      ? ["music"]
+      : list.flatMap((i) => {
+          const best = (i.matchJson as MatchResult | null)?.best;
+          return best?.kind === "movie" ? ["movie" as const] : best?.kind === "series" ? ["series" as const] : [];
+        }),
+  );
+  const missingLibraries = [...kinds].filter((k) => !libraryFolders[k]);
+  const noLibraryAtAll = kinds.size > 0 && missingLibraries.length === kinds.size;
   const targetRoots = j ? jobTargetRoots(j.config) : [];
+  const waiting = counts.review + counts.noMatch;
+  const runLabel = m.workbench_run({ n: n(counts.ready), count: counts.ready, action });
+  const staged = Object.keys(pending).length > 0;
 
   const setMode = (mode: Mode) => {
     if (!config) return;
@@ -337,17 +364,48 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     setConfig({ ...config, mode });
   };
 
+  /** Moving, copying or renaming changes files: say what will happen first. A test only previews. */
+  const run = async () => {
+    if (action !== "test") {
+      const where = targetChoice === "library" ? library : targetChoice || m.workbench_inPlace();
+      const ok = await ask({
+        title: m.confirm_runTitle({ action: pickMsg(msgGroup.actionVerbs, action) ?? action }),
+        body: (
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+            <li>{m.confirm_runFiles({ n: n(counts.ready), count: counts.ready, action })}</li>
+            <li className="[overflow-wrap:anywhere]">{m.confirm_runTarget({ target: where })}</li>
+            <li>
+              {counts.conflicts
+                ? `${n(counts.conflicts)} ${m.workbench_conflicts({ n: counts.conflicts })}: ${pickMsg(msgGroup.conflictOutcomes, conflict)}`
+                : m.confirm_noConflicts()}
+            </li>
+            {waiting > 0 && <li>{m.workbench_notRun({ n: n(waiting), count: waiting })}</li>}
+            {action === "move" && <li>{m.confirm_undoHint()}</li>}
+          </ul>
+        ),
+        confirm: runLabel,
+      });
+      if (ok === null) return;
+    }
+    execute.mutate();
+  };
+
+  const applyStaged = () => {
+    rematch.mutate(pending);
+    setPending({});
+  };
+
   return (
     <>
-      <header className="flex items-center gap-4">
-        <div className="flex min-w-0 flex-grow flex-col gap-1">
-          <h1 className="m-0 font-display text-[28px] font-bold tracking-[-0.02em]">{m.workbench_title()}</h1>
-          <div className="flex min-w-0 items-center gap-1.5 font-mono text-[13px] text-muted">
-            <span className="truncate">
+      <header className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <div className="flex min-w-0 flex-grow basis-64 flex-col gap-1">
+          <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.workbench_title()}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-muted">
+            <span className="min-w-0 truncate">
               <Breadcrumb path={j?.sourcePaths[0]} />
             </span>
             {j && j.sourcePaths.length > 1 && <span>+{j.sourcePaths.length - 1}</span>}
-            <Link to="/rename" search={{}} className="ml-2 font-sans text-[13px] no-underline">
+            <Link to="/rename" search={{}} className="ml-1 inline-flex min-h-6 items-center font-sans text-[13px]">
               {m.workbench_changeFolder()}
             </Link>
           </div>
@@ -355,45 +413,56 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         {config && <ModeToggle value={config.mode} onChange={setMode} />}
       </header>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3">
-        {config?.mode !== "rules" && (
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-panel px-4 py-3">
+        {!rulesMode && (
           <>
-            <label htmlFor="prov" className="text-[13px] text-muted">
-              {m.common_seriesSource()}
-            </label>
-            <Select
-              id="prov"
-              value={j?.config.provider ?? settings.data?.seriesProvider ?? "tmdb"}
-              onChange={(e) => rematch.mutate({ provider: e.target.value as SeriesProvider })}
-            >
-              {SERIES_SOURCES.map((p) => (
-                <option key={p} value={p}>
-                  {pickMsg(msgGroup.providers, p)}
-                </option>
-              ))}
-            </Select>
-            <label htmlFor="order" className="ml-2 text-[13px] text-muted">
-              {m.workbench_order()}
-            </label>
-            <Select id="order" value={j?.config.order ?? "aired"} onChange={(e) => rematch.mutate({ order: e.target.value as "aired" })}>
-              <option value="aired">{m.workbench_orderAired()}</option>
-              <option value="dvd">{m.workbench_orderDvd()}</option>
-              <option value="absolute">{m.workbench_orderAbsolute()}</option>
-            </Select>
-            <label htmlFor="lang" className="ml-2 text-[13px] text-muted">
-              {m.common_language()}
-            </label>
-            <Select
-              id="lang"
-              value={j?.config.language ?? settings.data?.language ?? "de-DE"}
-              onChange={(e) => rematch.mutate({ language: e.target.value })}
-            >
-              {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label()}
-                </option>
-              ))}
-            </Select>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="prov" className="text-xs font-medium text-muted">
+                {m.common_seriesSource()}
+              </label>
+              <Select
+                id="prov"
+                value={pending.provider ?? j?.config.provider ?? settings.data?.seriesProvider ?? "tmdb"}
+                onChange={(e) => setPending({ ...pending, provider: e.target.value as SeriesProvider })}
+              >
+                {SERIES_SOURCES.map((p) => (
+                  <option key={p} value={p}>
+                    {pickMsg(msgGroup.providers, p)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="order" className="text-xs font-medium text-muted">
+                {m.workbench_order()}
+              </label>
+              <Select
+                id="order"
+                aria-describedby="order-hint"
+                value={pending.order ?? j?.config.order ?? "aired"}
+                onChange={(e) => setPending({ ...pending, order: e.target.value as "aired" })}
+              >
+                <option value="aired">{m.workbench_orderAired()}</option>
+                <option value="dvd">{m.workbench_orderDvd()}</option>
+                <option value="absolute">{m.workbench_orderAbsolute()}</option>
+              </Select>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="lang" className="text-xs font-medium text-muted">
+                {m.common_language()}
+              </label>
+              <Select
+                id="lang"
+                value={pending.language ?? j?.config.language ?? settings.data?.language ?? "de-DE"}
+                onChange={(e) => setPending({ ...pending, language: e.target.value })}
+              >
+                {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label()}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </>
         )}
         <div className="flex-grow" />
@@ -405,9 +474,17 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         <Button onClick={() => setAddingFolder((a) => !a)} aria-expanded={addingFolder}>
           {m.workbench_addFiles()}
         </Button>
-        <Button variant="light" onClick={() => rematch.mutate({})} disabled={!j || rematch.isPending}>
-          <SearchIcon size={15} /> {m.workbench_rematch()}
-        </Button>
+        {!rulesMode && (
+          // Changed sources take effect here, not on every turn of a select (WCAG 3.2.2)
+          <Button variant={staged ? "marked" : "ghost"} onClick={applyStaged} disabled={!j || rematch.isPending}>
+            <SearchIcon size={15} /> {staged ? m.workbench_rematchStaged() : m.workbench_rematch()}
+          </Button>
+        )}
+        {!rulesMode && (
+          <p id="order-hint" className="m-0 basis-full text-xs text-dim">
+            {staged ? m.workbench_stagedHint() : m.workbench_orderHint()}
+          </p>
+        )}
       </div>
 
       {addingFolder && j && (
@@ -431,66 +508,86 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
 
       {/* What became of the click: the button alone would only turn grey and back. */}
       {j && j.config.action !== "test" && status === "done" && counts.done > 0 && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-4 rounded-lg border border-line bg-panel px-4 py-2.5 text-[13px]"
-        >
+        <StatusNote className="justify-between">
           <span className="text-ok">{m.workbench_finished({ n: n(counts.done) })}</span>
           <Link to="/history" className="font-medium no-underline">
             {m.dashboard_toHistory()}
           </Link>
-        </div>
+        </StatusNote>
       )}
-      {j && j.config.action !== "test" && status === "cancelled" && (
-        <div role="status" className="rounded-lg border border-line bg-panel px-4 py-2.5 text-[13px] text-soft">
-          {m.workbench_cancelled()}
-        </div>
+      {j && j.config.action !== "test" && status === "cancelled" && <StatusNote>{m.workbench_cancelled()}</StatusNote>}
+      {/* Undone (here, on the dashboard or in the history): the job's files are back, nothing left to run */}
+      {status === "undone" && (
+        <StatusNote className="justify-between">
+          <span>{m.workbench_undone({ n: n(counts.undone) })}</span>
+          <Link to="/history" search={{ undone: true }} className="font-medium no-underline">
+            {m.dashboard_toHistory()}
+          </Link>
+        </StatusNote>
       )}
 
-      <div
-        className="grid min-h-0 flex-grow grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_312px]"
-        style={{ height: "calc(100vh - 230px)", minHeight: 520 }}
-      >
+      {/* From xl on, preview and sidebar side by side at a fixed height; below that, one after the other and the page scrolls */}
+      <div className="grid gap-4 xl:h-[calc(100dvh-230px)] xl:min-h-[520px] xl:grid-cols-[minmax(0,1fr)_312px]">
         <section
           aria-label={m.workbench_preview()}
-          className="flex min-h-0 flex-col overflow-hidden rounded-[14px] border border-line bg-panel"
+          className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-panel"
         >
-          <div className="grid grid-cols-[28px_minmax(0,1fr)_44px_minmax(0,1fr)] items-center gap-3 border-b border-line px-4 py-3 text-xs font-semibold tracking-[0.02em] text-muted">
-            <div />
-            <div>{m.workbench_original({ n: n(list.length) })}</div>
-            <div />
-            <div>{m.workbench_newName()}</div>
-          </div>
           {status === "executing" && (
             <div className="flex items-center border-b border-line px-4 py-3">
               <TransferProgress transfer={transfers[jobId]} done={live?.done ?? 0} total={live?.total ?? 0} />
             </div>
           )}
-          {busy && status !== "executing" ? (
-            <div className="flex flex-col gap-3 p-6">
-              <div className="text-sm">{pickMsg(msgGroup.jobStatus, status)}…</div>
-              <Progress value={live?.total ? live.done / live.total : 0.05} />
-            </div>
-          ) : (
-            <PreviewTable
-              items={list}
-              targetRoots={targetRoots}
-              sourceRoot={sourceRoot}
-              selectedId={selected?.id}
-              onSelect={setSelectedId}
-              onToggle={(item) => update.mutate({ itemId: item.id, excluded: !(item.excluded || item.state === "skipped") })}
-              onSearch={(item) => setPicking(item)}
-            />
-          )}
-          <div className="mt-auto flex flex-col gap-3 border-t border-line bg-panel-3 px-4 py-3.5">
-            <div className="flex flex-wrap items-center gap-4 text-[13px]" aria-live="polite">
-              <span>
-                <strong className="font-semibold">{n(counts.ready)}</strong> <span className="text-muted">{m.workbench_matched()}</span>
-              </span>
-              <span>
-                <strong className="font-semibold text-accent">{n(counts.review)}</strong>{" "}
-                <span className="text-muted">{m.workbench_review()}</span>
-              </span>
+          <div className="flex h-[65vh] min-h-[320px] flex-col xl:h-auto xl:min-h-0 xl:flex-grow">
+            {busy && status !== "executing" ? (
+              <div className="flex flex-col gap-3 p-6">
+                <div role="status" className="text-sm">
+                  {pickMsg(msgGroup.jobStatus, status)}…
+                </div>
+                <Progress value={live?.total ? live.done / live.total : 0.05} label={pickMsg(msgGroup.jobStatus, status) ?? status} />
+              </div>
+            ) : (
+              <PreviewTable
+                items={list}
+                targetRoots={targetRoots}
+                sourceRoot={sourceRoot}
+                selectedId={selected?.id}
+                onSelect={setSelectedId}
+                onToggle={(item) => update.mutate({ itemId: item.id, excluded: !(item.excluded || item.state === "skipped") })}
+                onSearch={rulesMode ? undefined : (item) => setPicking(item)}
+                onApprove={(item) => update.mutate({ itemId: item.id, approve: true })}
+              />
+            )}
+          </div>
+          <div className="flex flex-col gap-3 border-t border-line bg-panel-3 px-4 py-3.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+              {rulesMode ? (
+                <>
+                  <span>
+                    <strong className="font-semibold">{n(counts.changed)}</strong>{" "}
+                    <span className="text-muted">{m.workbench_changed()}</span>
+                  </span>
+                  <span>
+                    <strong className="font-semibold">{n(counts.unchanged)}</strong>{" "}
+                    <span className="text-muted">{m.workbench_unchanged()}</span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    <strong className="font-semibold">{n(counts.ready)}</strong> <span className="text-muted">{m.workbench_matched()}</span>
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-accent">{n(counts.review)}</strong>{" "}
+                    <span className="text-muted">{m.workbench_review()}</span>
+                  </span>
+                  {counts.noMatch > 0 && (
+                    <span>
+                      <strong className="font-semibold text-accent">{n(counts.noMatch)}</strong>{" "}
+                      <span className="text-muted">{m.workbench_noMatch()}</span>
+                    </span>
+                  )}
+                </>
+              )}
               <span>
                 <strong className="font-semibold">{n(counts.skipped)}</strong> <span className="text-muted">{m.workbench_skipped()}</span>
               </span>
@@ -500,53 +597,82 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
               {counts.done > 0 && <span className="text-ok">{m.workbench_done({ n: n(counts.done) })}</span>}
               {counts.failed > 0 && <span className="text-danger">{m.workbench_failed({ n: n(counts.failed) })}</span>}
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <label htmlFor="action" className="text-[13px] text-muted">
-                {m.common_action()}
-              </label>
-              <Select id="action" className="h-10" value={action} onChange={(e) => setAction(e.target.value as Action)}>
-                {Object.entries(msgGroup.actions).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v()}
-                  </option>
-                ))}
-              </Select>
-              <label htmlFor="conflict" className="text-[13px] text-muted">
-                {m.common_conflicts()}
-              </label>
-              <Select id="conflict" className="h-10" value={conflict} onChange={(e) => setConflict(e.target.value as ConflictPolicy)}>
-                {Object.entries(msgGroup.conflictPolicies).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v()}
-                  </option>
-                ))}
-              </Select>
-              <label htmlFor="target" className="text-[13px] text-muted">
-                {m.common_target()}
-              </label>
-              <Select
-                id="target"
-                className="h-10 max-w-96 font-mono"
-                value={targetChoice}
-                title={targetChoice === "library" ? library : targetChoice || undefined}
-                onChange={(e) => retarget.mutate(e.target.value)}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end lg:justify-end">
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor="action" className="text-xs font-medium text-muted">
+                  {m.common_action()}
+                </label>
+                <Select id="action" value={action} onChange={(e) => setAction(e.target.value as Action)}>
+                  {Object.entries(msgGroup.actions).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v()}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor="conflict" className="text-xs font-medium text-muted">
+                  {m.common_conflicts()}
+                </label>
+                <Select id="conflict" value={conflict} onChange={(e) => setConflict(e.target.value as ConflictPolicy)}>
+                  {Object.entries(msgGroup.conflictPolicies).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v()}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:max-w-96">
+                <label htmlFor="target" className="text-xs font-medium text-muted">
+                  {m.common_target()}
+                </label>
+                <Select
+                  id="target"
+                  className="font-mono"
+                  value={targetChoice}
+                  title={targetChoice === "library" ? library : targetChoice || undefined}
+                  aria-describedby={targetChoice === "library" && missingLibraries.length ? "target-warning" : undefined}
+                  onChange={(e) => retarget.mutate(e.target.value)}
+                >
+                  {!rulesMode && (
+                    // Without any library folder for this job's files "library" would only nest them in their source folder
+                    <option value="library" disabled={noLibraryAtAll && targetChoice !== "library"}>
+                      {library}
+                    </option>
+                  )}
+                  <option value="">{m.workbench_inPlace()}</option>
+                  {fixedTargets.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                variant="accent"
+                size="lg"
+                className="sm:col-span-2"
+                onClick={run}
+                disabled={!counts.ready || busy || execute.isPending}
               >
-                {config?.mode !== "rules" && <option value="library">{library}</option>}
-                <option value="">{m.workbench_inPlace()}</option>
-                {fixedTargets.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </Select>
-              <Button variant="accent" size="lg" onClick={() => execute.mutate()} disabled={!counts.ready || busy || execute.isPending}>
-                {m.workbench_run({ n: n(counts.ready), count: counts.ready, test: String(action === "test") })}
+                {runLabel}
               </Button>
             </div>
+            {targetChoice === "library" && missingLibraries.length > 0 && !rulesMode && (
+              <p id="target-warning" role="status" className="m-0 text-[13px] text-accent">
+                {m.workbench_noLibrary({ kinds: missingLibraries.map((k) => pickMsg(msgGroup.libraryKinds, k)).join(", ") })}{" "}
+                <Link to="/settings" search={{ tab: "folders" }}>
+                  {m.targets_setUpLibrary()}
+                </Link>
+              </p>
+            )}
+            {waiting > 0 && !rulesMode && counts.ready > 0 && (
+              <p className="m-0 text-xs text-dim lg:text-right">{m.workbench_notRun({ n: n(waiting), count: waiting })}</p>
+            )}
           </div>
         </section>
 
-        <aside aria-label={m.workbench_sidebar()} className="flex min-h-0 flex-col gap-4 overflow-auto">
+        <aside aria-label={m.workbench_sidebar()} className="flex min-h-0 flex-col gap-4 xl:overflow-auto">
           {config && config.mode !== "rules" && (
             <TemplateEditor
               kind={kind}
@@ -562,9 +688,13 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                     formats: { ...config.formats, [formatKind]: f.id },
                     template: { ...config.template, [templateKey]: f.template },
                   }),
-                onSaveAs: () => {
-                  const name = prompt(m.template_saveAsName());
-                  if (name?.trim()) saveAsFormat.mutate({ name: name.trim(), kind: formatKind, template: config.template[templateKey] });
+                onSaveAs: async () => {
+                  const name = await ask({
+                    title: m.template_saveAsFormat(),
+                    input: { label: m.template_saveAsName() },
+                    confirm: m.common_save(),
+                  });
+                  if (name) saveAsFormat.mutate({ name, kind: formatKind, template: config.template[templateKey] });
                 },
               }}
             />
@@ -580,32 +710,34 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
             />
           )}
           {selected && (
-            <section aria-labelledby="sel-h" className="flex flex-col gap-3 rounded-[14px] border border-line bg-panel p-4">
+            <section aria-labelledby="sel-h" className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
               <div className="flex gap-3">
-                <Poster title={match?.best?.title ?? parsed?.title} src={match?.best?.poster} size="lg" />
+                {!rulesMode && <Poster title={match?.best?.title ?? parsed?.title} src={match?.best?.poster} size="lg" />}
                 <div className="flex min-w-0 flex-col gap-1">
-                  <h2 id="sel-h" className="m-0 text-sm font-semibold">
-                    {selectedTitle(selected, parsed, match)}
+                  <h2 id="sel-h" className="m-0 text-sm font-semibold [overflow-wrap:anywhere]">
+                    {rulesMode ? selected.sourcePath.split("/").at(-1) : selectedTitle(selected, parsed, match)}
                   </h2>
-                  {match?.best && (
+                  {!rulesMode && match?.best && (
                     <div className="text-xs text-muted">
                       {match.best.title}
                       {match.best.year ? ` (${match.best.year})` : ""} · {match.best.provider.toUpperCase()}
                     </div>
                   )}
-                  <div className="text-xs text-muted">
-                    {[parsed?.release.resolution, parsed?.release.videoCodec, languageNames(parsed?.release.languages)]
-                      .filter(Boolean)
-                      .join(" · ") || m.workbench_noRelease()}
-                  </div>
-                  {selected.confidence > 0 && (
+                  {!rulesMode && (
+                    <div className="text-xs text-muted">
+                      {[parsed?.release.resolution, parsed?.release.videoCodec, languageNames(parsed?.release.languages)]
+                        .filter(Boolean)
+                        .join(" · ") || m.workbench_noRelease()}
+                    </div>
+                  )}
+                  {!rulesMode && selected.confidence > 0 && (
                     <div className="text-xs text-muted">{m.workbench_confidence({ pct: pct(selected.confidence) })}</div>
                   )}
-                  {config?.mode !== "rules" && (
+                  {!rulesMode && (
                     <button
                       type="button"
                       onClick={() => setPicking(selected)}
-                      className="mt-1 cursor-pointer border-0 bg-transparent p-0 text-left text-xs text-accent hover:text-accent-soft"
+                      className="mt-1 min-h-6 cursor-pointer self-start border-0 bg-transparent p-0 text-left text-xs text-accent underline underline-offset-2 hover:text-accent-soft"
                     >
                       {m.workbench_otherMatch()}
                     </button>
@@ -621,7 +753,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                   update.mutate({ itemId: selected.id, targetPath: targetDraft || null });
                 }}
               >
-                <label htmlFor="target-override" className="sr-only">
+                <label htmlFor="target-override" className="text-xs font-medium text-muted">
                   {m.workbench_targetOverride()}
                 </label>
                 <PathInput
@@ -642,11 +774,6 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                   {m.workbench_set()}
                 </Button>
               </form>
-              {selected.state === "needs_review" && selected.targetPath && (
-                <Button variant="light" onClick={() => update.mutate({ itemId: selected.id, approve: true })} disabled={update.isPending}>
-                  {m.common_approve()}
-                </Button>
-              )}
             </section>
           )}
         </aside>
@@ -664,6 +791,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
           })
         }
       />
+      {confirmDialog}
     </>
   );
 }

@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 // --color-bg of each theme (styles.css)
-const LIGHT_BG = "rgb(244, 245, 247)";
-const DARK_BG = "rgb(13, 15, 19)";
+const LIGHT_BG = "rgb(245, 246, 248)";
+const DARK_BG = "rgb(15, 17, 19)";
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const colorScheme = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
@@ -52,7 +52,7 @@ test("Dunkel gewinnt gegen ein helles System; zurück auf Auto folgt wieder dem 
   expect(await colorScheme(page)).toBe("dark");
 
   // Navigating inside the app keeps the choice
-  await page.getByRole("link", { name: "History" }).click();
+  await page.getByRole("link", { name: "Verlauf" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await themeSwitch(page).getByRole("button", { name: /^Auto/ }).click();
