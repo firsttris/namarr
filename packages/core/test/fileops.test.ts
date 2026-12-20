@@ -310,6 +310,25 @@ describe("Fortschritt und Abbruch innerhalb einer Datei", () => {
 });
 
 describe("Review #72: Abbruch und Fortschritt", () => {
+  it("ein Fehler nach gelungenem rename stellt die Sicherung nicht über die verschobene Datei", async () => {
+    const from = await write("in/neu.mkv", "neu");
+    await write("out/neu.mkv", "alt");
+    const result = await executeOperation(
+      { from, to: p("out/neu.mkv"), action: "move" },
+      {
+        conflict: "overwrite",
+        now: () => 1,
+        onBytes: () => {
+          throw new Error("Meldung kaputt");
+        },
+      },
+    );
+    // Die Quelle ist schon umbenannt: der neue Inhalt muss am Ziel liegen, die Sicherung daneben.
+    expect(result.status).toBe("done");
+    expect(await read("out/neu.mkv")).toBe("neu");
+    expect(await read("out/neu.mkv.namarr-bak-1")).toBe("alt");
+  });
+
   it("move im selben Dateisystem nach dem Abbruch verschiebt nichts mehr", async () => {
     const from = await write("in/a.mkv", "12345");
     const controller = new AbortController();
