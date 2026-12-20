@@ -309,6 +309,18 @@ describe("Fortschritt und Abbruch innerhalb einer Datei", () => {
   });
 });
 
+describe("Review #72: Abbruch und Fortschritt", () => {
+  it("move im selben Dateisystem nach dem Abbruch verschiebt nichts mehr", async () => {
+    const from = await write("in/a.mkv", "12345");
+    const controller = new AbortController();
+    controller.abort();
+    const result = await executeOperation({ from, to: p("out/a.mkv"), action: "move" }, { abort: controller.signal });
+    expect(result.status).toBe("failed");
+    expect(await read("in/a.mkv")).toBe("12345");
+    expect(await exists("out")).toBe(false);
+  });
+});
+
 describe("Aufräumen", () => {
   it("entfernt leere Ordner und Junk bis zur Wurzel", async () => {
     await write("dl/Show.S01/Season/RARBG.txt");
