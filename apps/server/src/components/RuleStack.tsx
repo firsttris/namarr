@@ -1,11 +1,11 @@
 import { describeRule, previewRules, type Rule, RuleError } from "@namarr/core/rules";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { parse as parseYaml, stringify as toYaml } from "yaml";
 import { pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import { rulesSchema } from "~/lib/schemas";
 import * as m from "~/paraglide/messages";
-import { GripIcon, PlusIcon, XIcon } from "./icons";
+import { ChevronIcon, GripIcon, PlusIcon, XIcon } from "./icons";
 import { cx, inputClass, Select } from "./ui";
 
 const NEW_RULES: Record<Rule["type"], Rule> = {
@@ -65,13 +65,15 @@ type Props = {
   note?: string;
 };
 
-/** Ordered rule stack: drag to reorder, toggle, edit inline, preview per rule. */
+/** Ordered rule stack: reorder by drag, by the up/down buttons or Alt+arrow keys; toggle, edit inline, preview per rule. */
 export function RuleStack({ rules, onChange, sample, title, note }: Props) {
   const localize = useLocalize();
   const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  /** The rule just removed, for the undo link next to the list. */
+  const [removed, setRemoved] = useState<{ rule: Rule; index: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const download = () => {
@@ -102,11 +104,25 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
 
   const update = (i: number, patch: Partial<Rule>) => onChange(rules.map((r, k) => (k === i ? ({ ...r, ...patch } as Rule) : r)));
   const move = (from: number, to: number) => {
-    if (from === to) return;
+    if (from === to || to < 0 || to >= rules.length) return;
     const next = [...rules];
     const [r] = next.splice(from, 1);
     next.splice(to, 0, r!);
     onChange(next);
+    if (open === from) setOpen(to);
+  };
+  /** Alt+↑/↓ on a rule moves it, and keeps the focus on the moved rule. */
+  const moveByKey = (e: KeyboardEvent<HTMLElement>, i: number) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    const to = e.key === "ArrowUp" ? i - 1 : i + 1;
+    move(i, to);
+    requestAnimationFrame(() => document.getElementById(`rule-name-${to}`)?.focus());
+  };
+  const remove = (i: number) => {
+    setRemoved({ rule: rules[i]!, index: i });
+    onChange(rules.filter((_, k) => k !== i));
+    if (open === i) setOpen(null);
   };
 
   return (
@@ -120,7 +136,7 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
           aria-label={m.rules_add()}
           aria-expanded={adding}
           onClick={() => setAdding((a) => !a)}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] border border-line-3 bg-transparent text-ink hover:bg-panel-2"
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-btn-line bg-panel-2 text-ink hover:border-line-hover hover:bg-btn-hover pointer-coarse:h-11 pointer-coarse:w-11"
         >
           <PlusIcon size={14} />
         </button>
@@ -136,7 +152,7 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
                 setOpen(rules.length);
                 setAdding(false);
               }}
-              className="cursor-pointer rounded-md border-0 bg-chip px-2 py-1 text-xs text-chip-ink hover:bg-toggle"
+              className="min-h-6 cursor-pointer rounded-md border-0 bg-chip px-2 py-1 text-xs text-chip-ink hover:bg-hover hover:text-strong"
             >
               {pickMsg(msgGroup.rules_types, type)}
             </button>
@@ -157,17 +173,20 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
             }}
             className={cx("flex flex-col gap-2 rounded-lg border border-line-2 bg-panel-2 px-3 py-2.5", drag === i && "opacity-50")}
           >
-            <div className="flex items-center gap-2.5">
-              <span className="cursor-grab text-faint" title={m.rules_drag()}>
+            <div className="flex items-center gap-2">
+              <span className="cursor-grab text-faint" title={m.rules_drag()} aria-hidden="true">
                 <GripIcon />
               </span>
               <span className="font-mono text-[11px] text-faint">{i + 1}</span>
               <button
+                id={`rule-name-${i}`}
                 type="button"
                 onClick={() => setOpen(open === i ? null : i)}
+                onKeyDown={(e) => moveByKey(e, i)}
                 aria-expanded={open === i}
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                 className={cx(
-                  "flex-grow cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] text-ink",
+                  "min-h-6 min-w-0 flex-grow cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] text-ink",
                   rule.enabled === false && "text-faint line-through",
                 )}
               >
@@ -178,14 +197,28 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
                 checked={rule.enabled !== false}
                 onChange={(e) => update(i, { enabled: e.target.checked })}
                 aria-label={m.rules_active({ n: i + 1 })}
-                className="h-4 w-4"
               />
               <button
                 type="button"
-                aria-label={m.rules_remove({ n: i + 1 })}
-                onClick={() => onChange(rules.filter((_, k) => k !== i))}
-                className="cursor-pointer border-0 bg-transparent p-1 text-faint hover:text-ink"
+                aria-label={m.rules_moveUp({ n: i + 1 })}
+                title={m.rules_moveUp({ n: i + 1 })}
+                disabled={i === 0}
+                onClick={() => move(i, i - 1)}
+                className={iconButton}
               >
+                <ChevronIcon direction="up" />
+              </button>
+              <button
+                type="button"
+                aria-label={m.rules_moveDown({ n: i + 1 })}
+                title={m.rules_moveDown({ n: i + 1 })}
+                disabled={i === rules.length - 1}
+                onClick={() => move(i, i + 1)}
+                className={iconButton}
+              >
+                <ChevronIcon direction="down" />
+              </button>
+              <button type="button" aria-label={m.rules_remove({ n: i + 1 })} onClick={() => remove(i)} className={iconButton}>
                 <XIcon />
               </button>
             </div>
@@ -199,20 +232,37 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
           </li>
         ))}
       </ol>
+      {removed && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
+          {m.rules_removed({ rule: localize(describeRule(removed.rule)) })}
+          <button
+            type="button"
+            onClick={() => {
+              const next = [...rules];
+              next.splice(Math.min(removed.index, next.length), 0, removed.rule);
+              onChange(next);
+              setRemoved(null);
+            }}
+            className="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-accent underline underline-offset-2 hover:text-accent-soft"
+          >
+            {m.common_undo()}
+          </button>
+        </div>
+      )}
       <div className="text-xs text-muted">{note ?? m.workbench_rulesAfterNote()}</div>
       <div className="flex gap-3 text-xs">
         <button
           type="button"
           onClick={download}
           disabled={!rules.length}
-          className="cursor-pointer border-0 bg-transparent p-0 text-accent hover:text-accent-soft disabled:cursor-default disabled:text-faint"
+          className="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-accent hover:text-accent-soft disabled:cursor-default disabled:text-faint pointer-coarse:min-h-11"
         >
           {m.rules_exportRules()}
         </button>
         <button
           type="button"
           onClick={() => file.current?.click()}
-          className="cursor-pointer border-0 bg-transparent p-0 text-accent hover:text-accent-soft"
+          className="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-accent hover:text-accent-soft pointer-coarse:min-h-11"
         >
           {m.rules_importRules()}
         </button>
@@ -250,6 +300,9 @@ function Row({ label, id, children }: { label: string; id: string; children: Rea
 
 const small = cx(inputClass, "h-8 min-w-0 flex-grow font-mono text-xs");
 
+const iconButton =
+  "flex h-6 w-6 flex-shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted hover:bg-hover hover:text-strong disabled:cursor-default disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11";
+
 function RuleEditor({ rule, index, onChange }: { rule: Rule; index: number; onChange: (patch: Partial<Rule>) => void }) {
   const id = (f: string) => `rule-${index}-${f}`;
   const target = (
@@ -284,6 +337,9 @@ function RuleEditor({ rule, index, onChange }: { rule: Rule; index: number; onCh
       <input
         id={id(field)}
         className={small}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoComplete="off"
         value={value ?? ""}
         onChange={(e) => onChange({ [field]: e.target.value } as Partial<Rule>)}
       />
@@ -439,6 +495,7 @@ function RuleEditor({ rule, index, onChange }: { rule: Rule; index: number; onCh
           <textarea
             id={id("names")}
             rows={5}
+            spellCheck={false}
             className={cx(inputClass, "h-auto py-2 font-mono text-xs")}
             value={rule.names.join("\n")}
             onChange={(e) => onChange({ names: e.target.value.split("\n") } as Partial<Rule>)}

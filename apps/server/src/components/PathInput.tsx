@@ -17,10 +17,24 @@ type Props = {
   size?: "sm" | "md";
   /** What the path is for, for the browse button's accessible name. */
   label?: string;
+  /** The field's name when no visible <label for> names it. */
+  inputLabel?: string;
 };
 
 /** A path field with a folder browser: type the path, or pick it. */
-export function PathInput({ id, value, onChange, placeholder, required, className, scope, fileName, size = "md", label }: Props) {
+export function PathInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+  required,
+  className,
+  scope,
+  fileName,
+  size = "md",
+  label,
+  inputLabel,
+}: Props) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -33,16 +47,19 @@ export function PathInput({ id, value, onChange, placeholder, required, classNam
     <div className={cx("flex min-w-0 gap-2", className)}>
       <input
         id={id}
-        aria-label={label ? m.folders_pathOf({ field: label }) : undefined}
+        aria-label={inputLabel}
         className={cx(inputClass, "min-w-0 flex-grow font-mono", size === "sm" && "h-8 text-xs")}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoComplete="off"
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         required={required}
       />
       <Button
-        size="sm"
-        className={size === "md" ? "h-9" : undefined}
+        size={size}
+        className="flex-shrink-0"
         onClick={() => setOpen(true)}
         aria-label={label ? m.folders_browseFor({ field: label }) : undefined}
       >
@@ -52,7 +69,7 @@ export function PathInput({ id, value, onChange, placeholder, required, classNam
         ref={dialog}
         onClose={() => setOpen(false)}
         aria-labelledby={`${id}-browse-h`}
-        className="m-auto w-[640px] max-w-[95vw] rounded-[14px] border border-line bg-panel p-0 text-ink"
+        className="m-auto w-[min(680px,calc(100vw-32px))] rounded-[14px] border border-btn-line bg-panel p-0 text-ink"
       >
         {open && (
           <div className="flex flex-col gap-4 p-5">

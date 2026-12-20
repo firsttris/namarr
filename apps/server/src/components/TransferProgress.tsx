@@ -24,7 +24,7 @@ export function TransferProgress({
 }) {
   const locale = localeOf();
   if (!transfer || transfer.total === 0) {
-    return <Progress value={total ? done / total : 0.05} />;
+    return <Progress value={total ? done / total : 0.05} label={m.dashboard_progress()} text={total ? `${done} / ${total}` : undefined} />;
   }
   const { fraction, rate, secondsLeft } = transferStats(transfer);
   const amount = m.transfer_amount({ done: formatBytes(transfer.done, locale), total: formatBytes(transfer.total, locale) });
@@ -39,7 +39,7 @@ export function TransferProgress({
           {m.transfer_file({ file: transfer.file })}
         </div>
       )}
-      <Progress value={fraction} />
+      <Progress value={fraction} label={m.dashboard_progress()} text={amount} />
       <div className="truncate text-xs text-soft" aria-live="polite">
         {details}
       </div>

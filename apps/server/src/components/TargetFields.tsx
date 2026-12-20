@@ -1,4 +1,5 @@
 import type { LibraryFolder, Targets } from "@namarr/db/types";
+import { Link } from "@tanstack/react-router";
 import * as m from "~/paraglide/messages";
 import { PathInput } from "./PathInput";
 import { Field, Select } from "./ui";
@@ -21,7 +22,21 @@ export function TargetFields({ idPrefix, targets, onChange, folders, mode, media
     const fallback = ofKind.find((f) => f.default) ?? (ofKind.length === 1 ? ofKind[0] : undefined);
     const id = `${idPrefix}-${key}`;
     return (
-      <Field label={label} htmlFor={id}>
+      <Field
+        label={label}
+        htmlFor={id}
+        hint={
+          // Without a library folder of this kind the files stay in the watched folder: say so here
+          !fallback && !targets[key] ? (
+            <span className="text-accent">
+              {m.targets_noLibrary()}{" "}
+              <Link to="/settings" search={{ tab: "folders" }}>
+                {m.targets_setUpLibrary()}
+              </Link>
+            </span>
+          ) : undefined
+        }
+      >
         <Select
           id={id}
           className="font-mono"

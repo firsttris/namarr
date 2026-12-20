@@ -21,7 +21,8 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
   const [q, setQ] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [kind, setKind] = useState<"movie" | "series" | "album">("series");
-  const [remember, setRemember] = useState(true);
+  // Off unless asked for: a remembered decision changes every later file with this title.
+  const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -35,6 +36,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
     setSubmitted(title);
     setKind(parsed?.kind.value === "track" ? "album" : parsed?.kind.value === "movie" ? "movie" : "series");
     setError(null);
+    setRemember(false);
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [item, parsed]);
 
@@ -55,7 +57,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
       ref={dialog}
       onClose={onClose}
       aria-labelledby="picker-h"
-      className="m-auto w-[640px] max-w-[95vw] rounded-[14px] border border-line bg-panel p-0 text-ink"
+      className="m-auto w-[min(680px,calc(100vw-32px))] rounded-[14px] border border-btn-line bg-panel p-0 text-ink"
     >
       <div className="flex flex-col gap-4 p-5">
         <div className="flex items-center gap-2">
@@ -68,7 +70,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
         </div>
         <div className="truncate font-mono text-xs text-muted">{item?.sourcePath.split("/").at(-1)}</div>
         <form
-          className="flex gap-2"
+          className="flex flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             setSubmitted(q.trim());
@@ -77,7 +79,15 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
           <label htmlFor="picker-q" className="sr-only">
             {m.picker_query()}
           </label>
-          <input id="picker-q" className={cx(inputClass, "flex-grow")} value={q} onChange={(e) => setQ(e.target.value)} />
+          <input
+            id="picker-q"
+            type="search"
+            spellCheck={false}
+            autoComplete="off"
+            className={cx(inputClass, "flex-grow basis-48")}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
           <Select aria-label={m.picker_kind()} value={kind} onChange={(e) => setKind(e.target.value as "movie" | "series" | "album")}>
             {/* A music file gets an album, a video a movie or series: the job's source has only the one. */}
             {parsed?.kind.value === "track" ? (
@@ -89,13 +99,20 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
               </>
             )}
           </Select>
-          <Button type="submit" variant="light">
+          <Button type="submit" variant="accent">
             {m.common_search()}
           </Button>
         </form>
         <ErrorNote error={results.error ?? error} />
-        <ul className="m-0 flex max-h-[420px] list-none flex-col gap-1 overflow-auto p-0">
-          {results.isFetching && !list.length && <li className="text-sm text-muted">{m.picker_searching()}</li>}
+        <ul
+          className="m-0 flex max-h-[min(420px,50vh)] list-none flex-col gap-1 overflow-auto overscroll-contain p-0"
+          aria-busy={results.isFetching}
+        >
+          {results.isFetching && !list.length && (
+            <li role="status" className="text-sm text-muted">
+              {m.picker_searching()}
+            </li>
+          )}
           {!results.isFetching && !list.length && submitted && <li className="text-sm text-muted">{m.picker_none()}</li>}
           {list.map((c) => (
             <li key={`${c.provider}-${c.id}`}>
@@ -115,7 +132,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
                   }
                 }}
                 className={cx(
-                  "flex w-full cursor-pointer items-center gap-3 rounded-lg border border-transparent bg-transparent p-2 text-left text-ink hover:border-line-3 hover:bg-panel-2",
+                  "flex w-full cursor-pointer items-center gap-3 rounded-lg border border-transparent bg-transparent p-2 text-left text-ink hover:border-line-hover hover:bg-hover",
                   match?.best?.id === c.id && "border-line-3",
                 )}
               >
@@ -139,7 +156,7 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
           ))}
         </ul>
         <label className="flex items-center gap-2 text-[13px] text-soft">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4" />
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           {m.picker_remember({ title: parsed?.title ? `${parsed.title}${parsed.year ? ` (${parsed.year})` : ""}` : m.picker_thisTitle() })}
         </label>
       </div>
