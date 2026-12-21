@@ -7,6 +7,7 @@ import {
   type AuthContext,
   authMethod,
   changeAccountPassword,
+  createLoginThrottle,
   crossSiteRefusal,
   expiredSessionCookie,
   HTTPS_HEADER,
@@ -359,5 +360,45 @@ describe("Weiterleitung nach dem Login", () => {
     }
     expect(safeNext(undefined)).toBe("/");
     expect(safeNext("/library?tab=movies#top")).toBe("/library?tab=movies#top");
+  });
+});
+
+describe("Fehlversuche: der Speicher bleibt begrenzt", () => {
+  const now = 1_000_000;
+
+  it("abgelaufene Einträge anderer Adressen werden aufgeräumt", () => {
+    const throttle = createLoginThrottle({ maxTracked: 100 });
+    for (let i = 0; i < 50; i++) throttle.failed(`10.1.0.${i}`, now + i);
+    expect(throttle.size()).toBe(50);
+    // A minute later another address tries: the old ones go, although none of them came back
+    throttle.failed("10.2.0.1", now + 61_000);
+    expect(throttle.size()).toBe(1);
+  });
+
+  it("nie mehr Adressen als die Obergrenze, und eine laufende Sperre bleibt", () => {
+    const throttle = createLoginThrottle({ maxTracked: 5 });
+    for (let i = 0; i < 10; i++) throttle.failed("10.3.0.1", now);
+    for (let i = 0; i < 1000; i++) throttle.failed(`10.4.${i >> 8}.${i & 255}`, now + 1);
+    // The limit plus one shared entry for the overflow
+    expect(throttle.size()).toBeLessThanOrEqual(6);
+    expect(throttle.blocked("10.3.0.1", now + 2)).toBe(true);
+  });
+
+  it("bei voller Tabelle teilen sich neue Adressen eine Sperre, bis die Minute um ist", () => {
+    const throttle = createLoginThrottle({ maxTracked: 3 });
+    for (const peer of ["10.5.0.1", "10.5.0.2", "10.5.0.3"]) throttle.failed(peer, now);
+    // Each new address tries once: alone none would be locked
+    for (let i = 0; i < 10; i++) {
+      expect(throttle.blocked(`10.6.0.${i}`, now + 1)).toBe(false);
+      throttle.failed(`10.6.0.${i}`, now + 1);
+    }
+    expect(throttle.blocked("10.6.0.200", now + 2)).toBe(true);
+    // The tracked addresses keep their own count
+    expect(throttle.blocked("10.5.0.1", now + 2)).toBe(false);
+    // Signing in from a new address does not clear the shared lock
+    throttle.succeeded("10.6.0.201");
+    expect(throttle.blocked("10.6.0.202", now + 3)).toBe(true);
+    expect(throttle.blocked("10.6.0.203", now + 62_000)).toBe(false);
+    expect(throttle.size()).toBe(0);
   });
 });

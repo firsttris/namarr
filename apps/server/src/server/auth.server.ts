@@ -159,27 +159,36 @@ export function tagPeer(
 
 const LOGIN_WINDOW_MS = 60_000;
 const LOGIN_MAX_FAILURES = 10;
-const failures = new Map<string, number[]>();
+
+/** How long the throttle keeps failures, how many lock an address, how many addresses it tracks. */
+export type LoginThrottleOptions = { windowMs?: number; maxFailures?: number; maxTracked?: number };
 
 /**
  * Failed sign-ins per client address (login, setup, desktop window): after 10 within a minute,
  * the next attempts are refused at once. The delay on a wrong password alone does not stop
  * parallel guessing.
  */
-export const loginThrottle = {
-  blocked(peer: string, now = Date.now()): boolean {
-    const recent = (failures.get(peer) ?? []).filter((t) => now - t < LOGIN_WINDOW_MS);
-    if (recent.length) failures.set(peer, recent);
-    else failures.delete(peer);
-    return recent.length >= LOGIN_MAX_FAILURES;
-  },
-  failed(peer: string, now = Date.now()) {
-    failures.set(peer, [...(failures.get(peer) ?? []), now]);
-  },
-  succeeded(peer: string) {
-    failures.delete(peer);
-  },
-};
+export function createLoginThrottle({ windowMs = LOGIN_WINDOW_MS, maxFailures = LOGIN_MAX_FAILURES }: LoginThrottleOptions = {}) {
+  const failures = new Map<string, number[]>();
+  return {
+    blocked(peer: string, now = Date.now()): boolean {
+      const recent = (failures.get(peer) ?? []).filter((t) => now - t < windowMs);
+      if (recent.length) failures.set(peer, recent);
+      else failures.delete(peer);
+      return recent.length >= maxFailures;
+    },
+    failed(peer: string, now = Date.now()) {
+      failures.set(peer, [...(failures.get(peer) ?? []), now]);
+    },
+    succeeded(peer: string) {
+      failures.delete(peer);
+    },
+    /** Tracked addresses (tests). */
+    size: () => failures.size,
+  };
+}
+
+export const loginThrottle = createLoginThrottle();
 
 /** Paths reachable without login. Server functions check auth themselves (middleware). */
 export function isPublicPath(pathname: string): boolean {
