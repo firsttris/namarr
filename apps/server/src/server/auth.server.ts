@@ -199,15 +199,15 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
  * Cross-site requests to the API with the browser's session (CSRF): the cookie is SameSite=Lax,
- * which a sibling subdomain still counts as the same site. Only for a session; the API token is
- * never sent by a browser on its own. Server functions have TanStack's check (start.ts).
+ * which a sibling subdomain still counts as the same site. For a session and a proxy login (its
+ * cookie lives at the proxy); not for the API token, which a browser never sends on its own. Server functions have TanStack's check (start.ts).
  */
 export function crossSiteRefusal(
   req: Request,
   method: AuthMethod | undefined,
   publicUrl: () => string | undefined = () => undefined,
 ): string | undefined {
-  if (method !== "session" || SAFE_METHODS.has(req.method)) return undefined;
+  if (!method || method === "token" || SAFE_METHODS.has(req.method)) return undefined;
   const allowed = [new URL(req.url).origin];
   const own = publicUrl();
   if (own) {
@@ -244,8 +244,9 @@ export type AttemptFrom = {
 async function attempt(from: AttemptFrom, check: () => boolean | Promise<boolean>, error: string): Promise<void> {
   const peer = from.headers.get(PEER_HEADER) ?? "local";
   if (loginThrottle.blocked(peer)) throw new Error(msg("auth_error_tooManyAttempts"));
+  // Counted before the check: while argon2 runs, parallel attempts would all pass `blocked`
+  loginThrottle.failed(peer);
   if (!(await check())) {
-    loginThrottle.failed(peer);
     await new Promise((r) => setTimeout(r, from.delayMs ?? 500));
     throw new Error(error);
   }
