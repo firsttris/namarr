@@ -413,3 +413,15 @@ describe("Fehlversuche: der Speicher bleibt begrenzt", () => {
     expect(throttle.size()).toBe(0);
   });
 });
+
+describe("Kurzes NAMARR_TOKEN", () => {
+  it("beim Start eine Warnung, wenn das Token kürzer als 24 Zeichen ist", () => {
+    const tokenWarnings = (vars: Record<string, string>) => readEnv(vars).warnings.filter((w) => w.includes("NAMARR_TOKEN"));
+    expect(tokenWarnings({ NAMARR_TOKEN: "change-me" })).toEqual([expect.stringContaining("openssl rand -hex 32")]);
+    expect(tokenWarnings({ NAMARR_TOKEN: "a".repeat(23) })).toHaveLength(1);
+    expect(tokenWarnings({ NAMARR_TOKEN: "a".repeat(24) })).toEqual([]);
+    expect(tokenWarnings({})).toEqual([]);
+    // Still used: the warning only advises
+    expect(readEnv({ NAMARR_TOKEN: "change-me" }).token).toBe("change-me");
+  });
+});
