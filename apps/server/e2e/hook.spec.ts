@@ -6,9 +6,14 @@ import { E2E_TOKEN } from "./auth";
 const data = path.resolve("e2e/.tmp/data");
 
 test("Download-Client-Hook: POST /api/jobs benennt sichere Treffer sofort um", async ({ playwright, page, baseURL }) => {
-  // A download client: the API token, no browser session
-  const request = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${E2E_TOKEN}` } });
-  const stranger = await playwright.request.newContext({ baseURL });
+  // A download client: the API token, no browser session (the project's storageState would bring one)
+  const noSession = { cookies: [], origins: [] };
+  const request = await playwright.request.newContext({
+    baseURL,
+    storageState: noSession,
+    extraHTTPHeaders: { authorization: `Bearer ${E2E_TOKEN}` },
+  });
+  const stranger = await playwright.request.newContext({ baseURL, storageState: noSession });
   expect((await stranger.post("/api/jobs", { data: {} })).status()).toBe(401);
   expect((await stranger.post("/api/jobs", { data: {}, headers: { authorization: "Bearer falsch" } })).status()).toBe(401);
   await stranger.dispose();
