@@ -147,6 +147,57 @@ test("Regel-Modus: Fotos nummerieren", async ({ page }) => {
     .toEqual(["01 - IMG_0001.jpg", "02 - IMG_0002.jpg", "03 - IMG_0003.jpg"]);
 });
 
+test("Beliebige Dateien: Vorlage übernehmen, als Regelsatz speichern und wieder laden", async ({ page }) => {
+  await page.goto("/rename");
+  await page.getByRole("radio", { name: /^Beliebige Dateien/ }).click();
+  await openFolder(page, "photos");
+  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await expect(page.getByText("ORIGINAL · 3 DATEIEN")).toBeVisible();
+  // In rule mode the bar of sources is gone; adding files moves up next to the mode
+  await expect(page.getByRole("button", { name: /Neu zuordnen/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Dateien hinzufügen" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Webtauglich/ }).click();
+  const grid = page.getByRole("grid");
+  await expect(grid.getByText("img-0001.jpg")).toBeVisible();
+  await expect(page.getByText("Schreibweise: klein")).toBeVisible();
+
+  await page.getByRole("button", { name: "Als Regelsatz speichern …" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Web");
+  await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByLabel("Regelsatz laden …")).toHaveValue(/^r-/);
+
+  // A new job starts empty; the saved set brings the rules back
+  await page.goto("/rename?mode=rules");
+  await openFolder(page, "photos");
+  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await expect(grid.getByText("IMG_0001.jpg").first()).toBeVisible();
+  await page.getByLabel("Regelsatz laden …").selectOption({ label: "Web" });
+  await expect(grid.getByText("img-0001.jpg")).toBeVisible();
+
+  // The formats page lists it with what it does
+  await page.goto("/formats");
+  await expect(page.getByRole("group", { name: "Regelsätze" }).getByText("Web", { exact: true })).toBeVisible();
+});
+
+test("Regelsatz: direkt nach dem Speichern gibt es nichts mehr zu speichern", async ({ page }) => {
+  await page.goto("/rename?mode=rules");
+  await openFolder(page, "photos");
+  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("button", { name: /^Webtauglich/ }).click();
+  await expect(page.getByText("Schreibweise: klein")).toBeVisible();
+  // Eine Regel abschalten, dann den Stapel als Regelsatz speichern
+  await page.getByLabel("Regel 2 aktiv").uncheck();
+
+  await page.getByRole("button", { name: "Als Regelsatz speichern …" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Web ohne klein");
+  await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByLabel("Regelsatz laden …")).toHaveValue(/^r-/);
+  await expect(page.getByLabel("Regelsatz laden …").locator("option:checked")).toHaveText("Web ohne klein");
+  // Der geladene Satz ist genau der Stapel: „Speichern“ bleibt aus
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeDisabled();
+});
+
 test("Regel-Modus: Zahlen auffüllen, Regeln exportieren und wieder importieren", async ({ page }) => {
   await page.goto("/rename?mode=rules");
   await openFolder(page, "photos");
@@ -262,7 +313,7 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
 
   // The album folder is one unit: sure match through the ID in the folder name.
   await page.goto("/rename");
-  await page.getByLabel("Medien").selectOption("music");
+  await page.getByRole("radio", { name: /^Musik/ }).click();
   await openFolder(page, "downloads", "music");
   await page.getByRole("button", { name: "Vorschau erstellen" }).click();
   const grid = page.getByRole("grid");

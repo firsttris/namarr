@@ -1,8 +1,9 @@
-import { type JobConfig, type MediaType, resolveFormats, type Settings, type Targets, type WatchFolder } from "@namarr/db";
+import { findRuleSet, type JobConfig, type MediaType, resolveFormats, type Settings, type Targets, type WatchFolder } from "@namarr/db";
 
 /**
  * Config for jobs that run without a click (watch folders, download-client hooks): the watch
  * folder's formats, series source and action (move unless set), and the auto threshold — `null` means "always review".
+ * A rule set of the watch folder polishes the matched names (mode "both"); a deleted one is left out.
  *
  * `targets`: the folders resolved for this job (see resolveTargets); `targetRoot`: one folder for
  * every file, given explicitly (download client hook).
@@ -16,8 +17,10 @@ export function automaticConfig(
   const formats = resolveFormats(settings, options.formats);
   // The hook's `media` wins over the watch folder's.
   const media = opts.media ?? options.media;
+  const ruleSet = findRuleSet(settings, options.ruleSet);
   return {
-    mode: "media",
+    mode: ruleSet?.rules.length ? "both" : "media",
+    rules: ruleSet?.rules.length ? ruleSet.rules : undefined,
     media: media === "music" ? "music" : undefined,
     template: { movie: formats.movie.template, episode: formats.series.template, album: formats.album.template },
     formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },

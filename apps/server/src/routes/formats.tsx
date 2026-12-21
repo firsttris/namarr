@@ -4,6 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { FolderBrowser } from "~/components/FolderBrowser";
+import { RuleSetList } from "~/components/RuleSets";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { Button, Chip, cx, ErrorNote, Field, inputClass, PageHeader, Panel } from "~/components/ui";
 import { getSettingsFn, inferLibraryFormat, saveFormats } from "~/functions/library.functions";
@@ -127,6 +128,20 @@ function Formats() {
               )}
             </Panel>
           ))}
+          <Panel className="flex flex-col p-2" aria-labelledby="rulesets-h" role="group">
+            <div className="flex flex-col gap-1 px-3 py-2">
+              <h2 id="rulesets-h" className="m-0 text-sm font-semibold">
+                {m.ruleSets_title()}
+              </h2>
+              <p className="m-0 text-xs text-muted">
+                {m.ruleSets_hint()}{" "}
+                <Link to="/rename" search={{ mode: "rules" }}>
+                  {m.workbench_title()}
+                </Link>
+              </p>
+            </div>
+            <RuleSetList />
+          </Panel>
         </div>
         {detecting ? (
           <Detect

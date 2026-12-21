@@ -142,6 +142,28 @@ describe("Watch-Folder: Abgleich beim Start", () => {
     expect(await exists(path.join(tmp, "media/Severance (2022)/Season 02"))).toBe(true);
   });
 
+  it("ein Regelsatz des Watch-Folders poliert die gefundenen Namen (Modus „beides“)", async () => {
+    setSettings(db, { ruleSets: [{ id: "r-upper", name: "GROSS", rules: [{ type: "case", mode: "upper" }] }] });
+    const dl = path.join(tmp, "dl");
+    createWatchFolder(db, {
+      name: "TV",
+      path: dl,
+      targets: { movie: path.join(tmp, "media"), series: path.join(tmp, "media") },
+      options: { action: "copy", ruleSet: "r-upper" },
+      stableSeconds: 1,
+    });
+    await touch("dl/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv");
+    watch = new WatchService({ db, bus: new EventBus(), jobs, log }, 50);
+    await watch.reload();
+    await expect.poll(() => listJobs(db).length, { timeout: 5000 }).toBe(1);
+    await jobs.idle();
+    const [job] = listJobs(db);
+    expect(job!.config).toMatchObject({ mode: "both", rules: [{ type: "case", mode: "upper" }] });
+    const season = path.join(tmp, "media/Severance (2022)/Season 02");
+    const [file] = await fs.readdir(season);
+    expect(file).toMatch(/^SEVERANCE \(2022\) - S02E01/);
+  });
+
   it("stop() bricht einen laufenden Abgleich ab", async () => {
     const folder = createWatchFolder(db, {
       name: "TV",

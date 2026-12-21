@@ -14,4 +14,5 @@ export type {
   Settings,
   WatchFolder,
 } from "./repo.ts";
+export * from "./rule-sets.ts";
 export type { JobConfig, MovieProvider, SeriesProvider, Targets } from "./schema.ts";

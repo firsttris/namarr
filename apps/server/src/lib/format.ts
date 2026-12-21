@@ -39,6 +39,47 @@ const norm = (w: string) =>
     .normalize("NFKD")
     .replace(/[^a-z0-9]/g, "");
 
+type Seg = { text: string; changed: boolean };
+
+function pushSeg(out: Seg[], text: string, changed: boolean) {
+  const last = out.at(-1);
+  if (last && last.changed === changed) last.text += text;
+  else out.push({ text, changed });
+}
+
+/**
+ * Character-exact difference of two names (longest common subsequence): what a rule removed from
+ * the old name and what it put into the new one, case and spaces included ("scan_1.PDF" →
+ * "Scan 1.pdf"). For rule mode, where every character counts; media mode keeps `diffWords`.
+ */
+export function diffChars(oldName: string, newName: string): { old: Seg[]; new: Seg[] } {
+  const a = [...oldName];
+  const b = [...newName];
+  // lcs[i][j]: length of the common subsequence of a[i..] and b[j..]
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  const out = { old: [] as Seg[], new: [] as Seg[] };
+  const walk = { i: 0, j: 0 };
+  while (walk.i < a.length || walk.j < b.length) {
+    const { i, j } = walk;
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      pushSeg(out.old, a[i]!, false);
+      pushSeg(out.new, b[j]!, false);
+      walk.i++;
+      walk.j++;
+    } else if (j < b.length && (i >= a.length || lcs[i]![j + 1]! >= lcs[i + 1]![j]!)) {
+      pushSeg(out.new, b[j]!, true);
+      walk.j++;
+    } else {
+      pushSeg(out.old, a[i]!, true);
+      walk.i++;
+    }
+  }
+  return out;
+}
+
 /**
  * Marks the words of the new name that do not appear in the old one: what the rename adds
  * (episode titles, years, S01E12). Returns segments for rendering.

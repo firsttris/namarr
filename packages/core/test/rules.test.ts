@@ -186,6 +186,26 @@ describe("Regel-Engine", () => {
     expect(text(describeRule({ type: "transliterate" }), "en")).toBe("Transliterate ä → ae");
     expect(text(describeRule({ type: "replace", find: ":", replace: " -" }), "de")).toBe('Ersetzen : → " -"');
   });
+
+  it("Beschriftungen nennen Schreibweise, Trenner und Endung in Worten, nicht als Schlüssel", () => {
+    expect(text(describeRule({ type: "case", mode: "title" }), "de")).toBe("Schreibweise: Titel");
+    expect(text(describeRule({ type: "case", mode: "upper" }), "en")).toBe("Case: UPPER");
+    expect(text(describeRule({ type: "separators", separator: " " }), "de")).toBe("Trenner → Leerzeichen");
+    expect(text(describeRule({ type: "separators", separator: "." }), "en")).toBe('Separators → "."');
+    expect(text(describeRule({ type: "extension", case: "lower" }), "de")).toBe("Endung: klein");
+    expect(text(describeRule({ type: "extension", to: "jpeg" }), "en")).toBe("Extension: .jpeg");
+    expect(text(describeRule({ type: "extension" }), "de")).toBe("Endung: unverändert");
+  });
+
+  it("die Beschriftung der Endungs-Regel sagt, was die Regel tut", () => {
+    // Ein geleertes Feld „Neue Endung“ entfernt die Endung: die Beschriftung darf nicht „unverändert“ sagen
+    expect(applyRules([{ path: "a.jpg" }], [{ type: "extension", to: "" }])).toEqual(["a"]);
+    expect(text(describeRule({ type: "extension", to: "" }), "de")).not.toBe("Endung: unverändert");
+    expect(text(describeRule({ type: "extension", to: "" }), "en")).not.toBe("Extension: unchanged");
+    // Neue Endung und Schreibweise zusammen: „.JPG“, nicht „.jpg“
+    expect(applyRules([{ path: "a.png" }], [{ type: "extension", to: "jpg", case: "upper" }])).toEqual(["a.JPG"]);
+    expect(text(describeRule({ type: "extension", to: "jpg", case: "upper" }), "en")).toBe("Extension: .JPG");
+  });
 });
 
 const ruleArb: fc.Arbitrary<Rule> = fc.oneof(

@@ -31,6 +31,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { approveInboxInput, browseInput, HISTORY_PAGE, historyInput } from "~/lib/inputs";
+import { rulesSchema } from "~/lib/schemas";
 import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
@@ -149,6 +150,29 @@ export const saveFormats = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// ---------- rule sets ----------
+
+/** Named rule stacks, saved as a whole like the own formats. */
+export const saveRuleSets = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(
+    z.object({
+      ruleSets: z
+        .array(z.object({ id: z.string().regex(/^r-[a-z0-9]+$/), name: z.string().trim().min(1).max(100), rules: rulesSchema }))
+        .max(200),
+    }),
+  )
+  .handler(async ({ data, context: { rt } }) => {
+    // The ids the rule stack gives each rule are not kept: a loaded copy gets new ones.
+    const ruleSets = data.ruleSets.map((r) => ({ id: r.id, name: r.name, rules: r.rules.map(({ id: _, ...rule }) => rule) }));
+    if (new Set(ruleSets.map((r) => r.id)).size !== ruleSets.length) throw new Error(msg("ruleSets_error_duplicate"));
+    // A set a watch folder polishes with cannot go: the folder would silently rename without it.
+    const users = listWatchFolders(rt.db).filter((w) => w.options.ruleSet && !ruleSets.some((r) => r.id === w.options.ruleSet));
+    if (users.length) throw new Error(msg("ruleSets_error_inUse", { users: users.map((w) => w.name).join(", ") }));
+    setSettings(rt.db, { ruleSets });
+    return { ok: true };
+  });
+
 /** The format of an existing library, from one of its files (checked against more of them). */
 export const inferLibraryFormat = createServerFn({ method: "POST" })
   .middleware([authed])
@@ -175,6 +199,7 @@ export const saveWatchFolder = createServerFn({ method: "POST" })
         provider: z.enum(SERIES_PROVIDERS).optional(),
         action: z.enum(WATCH_ACTIONS).optional(),
         conflictPolicy: z.enum(CONFLICT_POLICIES).optional(),
+        ruleSet: z.string().max(40).optional(),
       }),
       autoThreshold: z.number().min(0).max(1).nullable(),
       stableSeconds: z.number().int().min(1).max(3600),

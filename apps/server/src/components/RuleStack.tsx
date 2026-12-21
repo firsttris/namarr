@@ -63,10 +63,14 @@ type Props = {
   sample?: string;
   title?: string;
   note?: string;
+  /** Below the heading: loading and saving rule sets. */
+  children?: ReactNode;
+  /** Shown instead of "no rules" while the stack is empty (the presets). */
+  empty?: ReactNode;
 };
 
 /** Ordered rule stack: reorder by drag, by the up/down buttons or Alt+arrow keys; toggle, edit inline, preview per rule. */
-export function RuleStack({ rules, onChange, sample, title, note }: Props) {
+export function RuleStack({ rules, onChange, sample, title, note, children, empty }: Props) {
   const localize = useLocalize();
   const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -159,7 +163,8 @@ export function RuleStack({ rules, onChange, sample, title, note }: Props) {
           ))}
         </div>
       )}
-      {rules.length === 0 && <div className="text-xs text-faint">{m.rules_none()}</div>}
+      {children}
+      {rules.length === 0 && (empty ?? <div className="text-xs text-faint">{m.rules_none()}</div>)}
       <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {rules.map((rule, i) => (
           <li

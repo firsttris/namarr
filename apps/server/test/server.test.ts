@@ -256,6 +256,7 @@ describe("Benachrichtigungen und Library-Refresh", () => {
       folders: [],
       formats: [],
       defaultFormats: {},
+      ruleSets: [],
       notifications: [{ kind: "webhook", url: "https://hook.example/x" }],
       libraryRefresh: [{ kind: "jellyfin", url: "http://jf:8096", token: "t" }],
     };
@@ -311,6 +312,7 @@ describe("Benachrichtigungen und Library-Refresh", () => {
       folders: [],
       formats: [],
       defaultFormats: {},
+      ruleSets: [],
       publicUrl: "https://n.example",
       notifications: [
         { kind: "ntfy", url: "https://ntfy.sh/all" },
@@ -369,6 +371,7 @@ describe("Benachrichtigungen und Library-Refresh", () => {
         folders: [],
         formats: [],
         defaultFormats: {},
+        ruleSets: [],
         notifications: [],
         libraryRefresh: [{ kind: "plex", url: "http://p", token: "t" }],
       },

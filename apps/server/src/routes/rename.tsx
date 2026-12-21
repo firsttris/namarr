@@ -13,10 +13,11 @@ import { SearchIcon } from "~/components/icons";
 import { MatchPicker } from "~/components/MatchPicker";
 import { PathInput } from "~/components/PathInput";
 import { PreviewTable } from "~/components/PreviewTable";
+import { RulePresets, RuleSetBar } from "~/components/RuleSets";
 import { RuleStack } from "~/components/RuleStack";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { TransferProgress } from "~/components/TransferProgress";
-import { Button, ErrorNote, Panel, Poster, Progress, Select, StatusNote, segmentClass, segmentGroupClass } from "~/components/ui";
+import { Button, cx, ErrorNote, Panel, Poster, Progress, Select, StatusNote, segmentClass, segmentGroupClass } from "~/components/ui";
 import { cancelJob, createJob, executeJob, getJob, getJobItems, recomputePreview, updateJobItem } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
@@ -81,33 +82,64 @@ function Breadcrumb({ path }: { path?: string }) {
   );
 }
 
-// ---------- start: choose folder and mode ----------
+// ---------- start: what to rename, then the folder ----------
+
+/** The three ways in: matched against a database (video or music), or renamed by rules alone. */
+const KINDS = [
+  { id: "video", label: m.workbench_kindVideo, hint: m.workbench_kindVideoHint },
+  { id: "music", label: m.workbench_kindMusic, hint: m.workbench_kindMusicHint },
+  { id: "files", label: m.workbench_kindFiles, hint: m.workbench_kindFilesHint },
+] as const;
+type Kind = (typeof KINDS)[number]["id"];
+
+function KindChoice({ value, onChange }: { value: Kind; onChange: (k: Kind) => void }) {
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 p-0 text-sm font-semibold">{m.workbench_what()}</legend>
+      <div role="radiogroup" aria-label={m.workbench_what()} className="grid gap-2 sm:grid-cols-3">
+        {KINDS.map((k) => (
+          <button
+            key={k.id}
+            type="button"
+            role="radio"
+            aria-checked={value === k.id}
+            onClick={() => onChange(k.id)}
+            className={cx(
+              "flex cursor-pointer flex-col items-start gap-1 rounded-[10px] border px-4 py-3 text-left",
+              value === k.id
+                ? "border-accent bg-accent/10 ring-1 ring-accent ring-inset"
+                : "border-line-2 bg-panel-2 hover:border-line-hover hover:bg-hover",
+            )}
+          >
+            <span className="text-sm font-semibold text-ink">{k.label()}</span>
+            <span className="text-xs text-muted">{k.hint()}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 function NewJob() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(search.mode ?? "media");
-  const [media, setMedia] = useState<"video" | "music">("video");
+  const [kind, setKind] = useState<Kind>(search.mode === "rules" ? "files" : "video");
+  // "Beides" (match, then rules) is chosen in the job itself; a link can still ask for it.
+  const mode: Mode = kind === "files" ? "rules" : search.mode === "both" ? "both" : "media";
   const create = useMutation({
-    mutationFn: (path: string) => createJob({ data: { paths: [path], mode, media } }),
+    mutationFn: (path: string) => createJob({ data: { paths: [path], mode, media: kind === "music" ? "music" : "video" } }),
     onSuccess: ({ jobId }) => navigate({ to: "/rename", search: { job: jobId } }),
   });
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-3 sm:gap-4">
-        <div className="flex min-w-0 flex-grow basis-64 flex-col gap-1">
-          <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.workbench_title()}</h1>
-          <div className="text-sm text-dim">{m.workbench_intro()}</div>
-        </div>
-        <Select aria-label={m.common_media()} value={media} onChange={(e) => setMedia(e.target.value === "music" ? "music" : "video")}>
-          <option value="video">{m.media_video()}</option>
-          <option value="music">{m.media_music()}</option>
-        </Select>
-        <ModeToggle value={mode} onChange={setMode} />
+      <header className="flex flex-col gap-1">
+        <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.workbench_title()}</h1>
+        <div className="text-sm text-dim">{m.workbench_intro()}</div>
       </header>
       <ErrorNote error={create.error} />
-      <Panel className="p-4 sm:p-5">
+      <Panel className="flex flex-col gap-5 p-4 sm:p-5">
+        <KindChoice value={kind} onChange={setKind} />
         <FolderBrowser
           initial={search.path}
           onChoose={(p) => create.mutate(p)}
@@ -390,6 +422,19 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     execute.mutate();
   };
 
+  const tools = (
+    <>
+      {busy && (
+        <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+          {m.common_cancel()}
+        </Button>
+      )}
+      <Button onClick={() => setAddingFolder((a) => !a)} aria-expanded={addingFolder}>
+        {m.workbench_addFiles()}
+      </Button>
+    </>
+  );
+
   const applyStaged = () => {
     rematch.mutate(pending);
     setPending({});
@@ -410,82 +455,72 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
             </Link>
           </div>
         </div>
+        {rulesMode && <div className="flex flex-wrap gap-2">{tools}</div>}
         {config && <ModeToggle value={config.mode} onChange={setMode} />}
       </header>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-panel px-4 py-3">
-        {!rulesMode && (
-          <>
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="prov" className="text-xs font-medium text-muted">
-                {m.common_seriesSource()}
-              </label>
-              <Select
-                id="prov"
-                value={pending.provider ?? j?.config.provider ?? settings.data?.seriesProvider ?? "tmdb"}
-                onChange={(e) => setPending({ ...pending, provider: e.target.value as SeriesProvider })}
-              >
-                {SERIES_SOURCES.map((p) => (
-                  <option key={p} value={p}>
-                    {pickMsg(msgGroup.providers, p)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="order" className="text-xs font-medium text-muted">
-                {m.workbench_order()}
-              </label>
-              <Select
-                id="order"
-                aria-describedby="order-hint"
-                value={pending.order ?? j?.config.order ?? "aired"}
-                onChange={(e) => setPending({ ...pending, order: e.target.value as "aired" })}
-              >
-                <option value="aired">{m.workbench_orderAired()}</option>
-                <option value="dvd">{m.workbench_orderDvd()}</option>
-                <option value="absolute">{m.workbench_orderAbsolute()}</option>
-              </Select>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="lang" className="text-xs font-medium text-muted">
-                {m.common_language()}
-              </label>
-              <Select
-                id="lang"
-                value={pending.language ?? j?.config.language ?? settings.data?.language ?? "de-DE"}
-                onChange={(e) => setPending({ ...pending, language: e.target.value })}
-              >
-                {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label()}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </>
-        )}
-        <div className="flex-grow" />
-        {busy && (
-          <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
-            {m.common_cancel()}
-          </Button>
-        )}
-        <Button onClick={() => setAddingFolder((a) => !a)} aria-expanded={addingFolder}>
-          {m.workbench_addFiles()}
-        </Button>
-        {!rulesMode && (
-          // Changed sources take effect here, not on every turn of a select (WCAG 3.2.2)
+      {/* Sources, order and language only matter for matching; in rule mode the buttons sit in the header */}
+      {!rulesMode && (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-panel px-4 py-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="prov" className="text-xs font-medium text-muted">
+              {m.common_seriesSource()}
+            </label>
+            <Select
+              id="prov"
+              value={pending.provider ?? j?.config.provider ?? settings.data?.seriesProvider ?? "tmdb"}
+              onChange={(e) => setPending({ ...pending, provider: e.target.value as SeriesProvider })}
+            >
+              {SERIES_SOURCES.map((p) => (
+                <option key={p} value={p}>
+                  {pickMsg(msgGroup.providers, p)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="order" className="text-xs font-medium text-muted">
+              {m.workbench_order()}
+            </label>
+            <Select
+              id="order"
+              aria-describedby="order-hint"
+              value={pending.order ?? j?.config.order ?? "aired"}
+              onChange={(e) => setPending({ ...pending, order: e.target.value as "aired" })}
+            >
+              <option value="aired">{m.workbench_orderAired()}</option>
+              <option value="dvd">{m.workbench_orderDvd()}</option>
+              <option value="absolute">{m.workbench_orderAbsolute()}</option>
+            </Select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="lang" className="text-xs font-medium text-muted">
+              {m.common_language()}
+            </label>
+            <Select
+              id="lang"
+              value={pending.language ?? j?.config.language ?? settings.data?.language ?? "de-DE"}
+              onChange={(e) => setPending({ ...pending, language: e.target.value })}
+            >
+              {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label()}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="flex-grow" />
+          {tools}
+          {/* Changed sources take effect here, not on every turn of a select (WCAG 3.2.2) */}
           <Button variant={staged ? "marked" : "ghost"} onClick={applyStaged} disabled={!j || rematch.isPending}>
             <SearchIcon size={15} /> {staged ? m.workbench_rematchStaged() : m.workbench_rematch()}
           </Button>
-        )}
-        {!rulesMode && (
           <p id="order-hint" className="m-0 basis-full text-xs text-dim">
             {staged ? m.workbench_stagedHint() : m.workbench_orderHint()}
           </p>
-        )}
-      </div>
+        </div>
+      )}
 
       {addingFolder && j && (
         <Panel className="p-4">
@@ -707,7 +742,10 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
               sample={selected?.targetPath ?? selected?.sourcePath}
               title={config.mode === "rules" ? m.workbench_rules() : m.workbench_rulesAfter()}
               note={config.mode === "rules" ? m.workbench_rulesNote() : m.workbench_rulesAfterNote()}
-            />
+              empty={config.mode === "rules" ? <RulePresets onPick={(rules) => setConfig({ ...config, rules })} /> : undefined}
+            >
+              <RuleSetBar rules={config.rules} onLoad={(rules) => setConfig({ ...config, rules })} />
+            </RuleStack>
           )}
           {selected && (
             <section aria-labelledby="sel-h" className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
