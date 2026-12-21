@@ -273,6 +273,13 @@ Please report it: a release name namarr gets wrong is the most useful issue ther
 entry in the parser corpus ([Parser corpus](https://firsttris.github.io/namarr/development.html#parser-corpus)).
 </details>
 
+## namarr and Haul
+
+Need the files first? **[Haul](https://github.com/firsttris/haul)**, namarr's sibling project, is a self-hosted
+download manager for direct links, videos, cloud storage and file hosters, an alternative to JDownloader and pyLoad.
+It extracts what it downloads and puts each finished package in `/downloads/done`; a namarr watch folder on that
+folder renames it into your library. Both have the same look, both run in Docker or as an AppImage.
+
 ## Documentation
 
 Everything in detail, with search: **https://firsttris.github.io/namarr/**. To get started
