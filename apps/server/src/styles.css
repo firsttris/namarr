@@ -1,93 +1,74 @@
 @import "tailwindcss";
-/* Fonts bundled with the app: a self-hosted server (or the desktop app offline) asks no third party. */
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
-
 /*
- * Tokens of haul, namarr's sister app (firsttris/haul ui/src/styles.css), under namarr's names;
- * the table in the pull request that brought them maps one to the other. Every colour is a pair
- * light-dark(light, dark): the browser picks one by the color-scheme of <html>, which the theme
- * switch sets through data-theme (src/lib/theme.tsx). Auto is "light dark" and follows the system
- * live; dark stays the default. Both keep WCAG AA text and frame contrast (test/theme.test.ts checks it).
+ * Fonts, colour tokens and base styles shared with haul: @firsttris/design (github.com/firsttris/design).
+ * fonts.css bundles Geist and Geist Mono with the app (a self-hosted server or the desktop app offline
+ * asks no third party). tokens.css holds every colour as a pair light-dark(light, dark) and turns
+ * data-theme on <html> (src/lib/theme.tsx) into color-scheme: "auto" is "light dark" and follows the
+ * system live, no data-theme is dark. base.css (in the base layer, so utilities still win) styles the
+ * page, link colours, the focus ring, checkboxes, radios and selects. The package checks WCAG AA of
+ * its pairs; test/theme.test.ts checks the pairs namarr puts together.
  */
+@import "@firsttris/design/fonts.css";
+@import "@firsttris/design/tokens.css";
+@import "@firsttris/design/base.css";
+
+/* The package's tokens under namarr's names (the table in the README of @firsttris/design names each) */
 @theme {
-  --color-bg: light-dark(#f5f6f8, #0f1113);
-  --color-nav: light-dark(#eceef1, #14171a);
-  --color-panel: light-dark(#ffffff, #15181b);
-  --color-panel-2: light-dark(#fafbfc, #181b1f);
-  --color-panel-3: light-dark(#f2f3f5, #171a1e);
+  --color-bg: var(--bg);
+  --color-nav: var(--sidebar);
+  --color-panel: var(--surface);
+  --color-panel-2: var(--surface-2);
+  /* Table heads */
+  --color-panel-3: var(--table-head);
   /* Raised boxes on the page or the sidebar: search, switches, connection card */
-  --color-card: light-dark(#fafbfc, #181b1f);
-  --color-field: light-dark(#ffffff, #15181b);
-  --color-line: light-dark(#dde0e4, #22262b);
-  --color-line-2: light-dark(#d6dae0, #23272c);
-  /* Frames of fields and buttons: 3:1 against the surfaces in both themes (WCAG 1.4.11) */
-  --color-line-3: light-dark(#868d97, #6b727c);
+  --color-card: var(--surface-2);
+  --color-field: var(--surface);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  /* Frames of fields and checkboxes: 3:1 against the surfaces in both themes (WCAG 1.4.11) */
+  --color-line-3: var(--control-line);
   /* Frames and hover of buttons: quieter than the frame of a field (a button names itself by its text) */
-  --color-btn-line: light-dark(#c6ccd3, #2d3238);
-  --color-btn-hover: light-dark(#f0f2f4, #1d2025);
-  --color-line-hover: light-dark(#a9b0b9, #3a4048);
-  --color-hover: light-dark(#e2e5e9, #1b1e22);
-  --color-row: light-dark(#e8eaed, #1d2125);
+  --color-btn-line: var(--line-3);
+  --color-btn-hover: var(--btn-hover);
+  --color-line-hover: var(--line-hover);
+  --color-hover: var(--hover);
+  --color-row: var(--line-soft);
   /* The strongest text: hover and the chosen item */
-  --color-strong: light-dark(#0e1013, #f5f6f7);
-  --color-ink: light-dark(#1c1f23, #e7e9ec);
-  --color-soft: light-dark(#3b4148, #c3c8cf);
-  --color-muted: light-dark(#4f5660, #aab0b8);
-  --color-dim: light-dark(#59606a, #9aa1ab);
-  --color-faint: light-dark(#5c636d, #8b929c);
-  --color-chip: light-dark(#e8eaee, #1f2328);
-  --color-chip-ink: light-dark(#3b4148, #c3c8cf);
-  --color-active: light-dark(#dde0e5, #22262b);
-  --color-toggle: light-dark(#dde0e5, #22262b);
+  --color-strong: var(--text-strong);
+  --color-ink: var(--text);
+  --color-soft: var(--text-3);
+  --color-muted: var(--muted);
+  --color-dim: var(--muted-2);
+  --color-faint: var(--dim);
+  --color-chip: var(--chip);
+  --color-chip-ink: var(--text-3);
+  --color-active: var(--active);
+  --color-toggle: var(--active);
   /* Accent for text, links, frames and focus: darker amber in light so it reads on white */
-  --color-accent: light-dark(#965200, #f0a43a);
-  --color-accent-soft: light-dark(#7a4300, #ffc36e);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-hover);
   /* Accent as a fill (buttons, logo, checkboxes): amber in both themes, a shade deeper in light, with dark text */
-  --color-accent-fill: light-dark(#e8952f, #f0a43a);
-  --color-accent-fill-hover: light-dark(#d9831c, #ffc36e);
-  --color-accent-ink: light-dark(#1a1208, #16130e);
-  --color-info: light-dark(#1a5dab, #5fb3ff);
-  --color-ok: light-dark(#186b3b, #6fcf97);
-  --color-danger: light-dark(#a12c1b, #f07a6a);
-  --color-shadow: light-dark(rgb(20 24 30 / 0.18), rgb(0 0 0 / 0.55));
-  --color-backdrop: light-dark(rgb(20 24 30 / 0.35), rgb(5 6 8 / 0.7));
-  --font-sans: "Geist Variable", "Geist", system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-fill-hover);
+  --color-accent-ink: var(--on-accent);
+  --color-info: var(--info);
+  --color-ok: var(--ok);
+  /* Light takes --err-text: --err misses 4.5:1 on its own 10 % tint over the page (4.39); dark keeps --err */
+  --color-danger: light-dark(var(--err-text), var(--err));
+  --color-shadow: var(--shadow);
+  --color-backdrop: var(--backdrop);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
   /* Headings in the same face as the text, like haul */
   --font-display: var(--font-sans);
 }
 
 /* Base styles live in the base layer, so utilities like text-soft still win on links. */
 @layer base {
-  /* The theme: scrollbars, form controls and dialogs follow it too. No data-theme means dark. */
-  :root {
-    color-scheme: dark;
-    /* The select arrow in --color-muted; an image cannot take light-dark(), so one per theme. */
-    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23aab0b8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-  }
-  :root[data-theme="light"] {
-    color-scheme: light;
-    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%234f5660' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-  }
-  :root[data-theme="auto"] {
-    color-scheme: light dark;
-  }
-  @media (prefers-color-scheme: light) {
-    :root[data-theme="auto"] {
-      --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%234f5660' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-    }
-  }
-
+  /* Background, text colour, font and tabular numbers: base.css of the package */
   html,
   body {
     margin: 0;
-    background: var(--color-bg);
-    color: var(--color-ink);
-    font-family: var(--font-sans);
-    /* Counters, percentages and times keep their width while they change */
-    font-variant-numeric: tabular-nums;
-    -webkit-font-smoothing: antialiased;
   }
 
   /* No double-tap zoom delay on touch screens. */
@@ -101,145 +82,14 @@
   }
 
   /* Links in running text are underlined: colour alone does not mark them (WCAG 1.4.1). Links that
-     look like buttons or navigation take no-underline. */
+     look like buttons or navigation take no-underline. Colour, hover and the focus ring: base.css. */
   a {
-    color: var(--color-accent);
     text-decoration: underline;
     text-underline-offset: 0.18em;
   }
-  a:hover {
-    color: var(--color-accent-soft);
-  }
 
-  :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  /* Checkboxes and radios as in haul (shadcn/ui style), the same in every browser: a rounded
-     square filled with the accent and a check, or a dash while partly chosen. */
-  input[type="checkbox"],
-  input[type="radio"] {
-    appearance: none;
-    display: inline-grid;
-    place-content: center;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    flex-shrink: 0;
-    border: 1px solid var(--color-line-3);
-    border-radius: 4px;
-    background: transparent;
-    cursor: pointer;
-    transition:
-      background-color 0.12s,
-      border-color 0.12s;
-  }
-  input[type="radio"] {
-    border-radius: 50%;
-  }
-  input[type="checkbox"]:disabled,
-  input[type="radio"]:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  input[type="checkbox"]::before {
-    content: "";
-    width: 12px;
-    height: 12px;
-    background: var(--color-accent-ink);
-    mask:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
-      center / contain no-repeat;
-    transform: scale(0);
-    transition: transform 0.12s;
-  }
-  input[type="checkbox"]:indeterminate::before {
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
-  }
-  input[type="radio"]::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--color-accent-fill);
-    transform: scale(0);
-    transition: transform 0.12s;
-  }
-  input[type="checkbox"]:checked,
-  input[type="checkbox"]:indeterminate {
-    border-color: var(--color-accent-fill);
-    background: var(--color-accent-fill);
-  }
-  input[type="radio"]:checked {
-    border-color: var(--color-accent-fill);
-  }
-  input[type="checkbox"]:checked::before,
-  input[type="checkbox"]:indeterminate::before,
-  input[type="radio"]:checked::before {
-    transform: scale(1);
-  }
-  input[type="checkbox"]:hover:not(:disabled):not(:checked),
-  input[type="radio"]:hover:not(:disabled):not(:checked) {
-    border-color: var(--color-accent);
-  }
-
-  /*
-   * Selects: the browser's arrow sat at the very edge and its option list stayed in the system's
-   * colours. Our own arrow keeps the field's inner spacing (the padding for it is in ui.tsx);
-   * the options take the panel colours where the browser lets them.
-   */
-  select {
-    appearance: none;
-    background-image: var(--select-arrow);
-    background-repeat: no-repeat;
-    background-position: right 0.7rem center;
-    background-size: 0.75rem;
-  }
-  select option {
-    background-color: var(--color-panel-2);
-    color: var(--color-ink);
-  }
-
-  /* Browsers with customizable selects draw the whole list in the theme, hover included. */
-  @supports (appearance: base-select) {
-    select,
-    ::picker(select) {
-      appearance: base-select;
-    }
-    /* The customizable select lays its text out at the top; centre it like the native one. */
-    select {
-      display: inline-flex;
-      align-items: center;
-    }
-    select::picker-icon {
-      display: none;
-    }
-    ::picker(select) {
-      margin-top: 4px;
-      padding: 4px;
-      border: 1px solid var(--color-btn-line);
-      border-radius: 8px;
-      background: var(--color-panel);
-      box-shadow: 0 12px 30px var(--color-shadow);
-    }
-    select option {
-      padding: 6px 10px;
-      border-radius: 6px;
-    }
-    select option::checkmark {
-      display: none;
-    }
-    select option:hover,
-    select option:focus-visible {
-      background-color: var(--color-active);
-      color: var(--color-strong);
-    }
-    select option:checked {
-      color: var(--color-accent);
-      font-weight: 600;
-    }
-  }
+  /* Checkboxes, radios and selects (our own arrow, base-select where supported): base.css. The
+     padding a select needs for its arrow is in ui.tsx. */
 
   dialog[open] {
     box-shadow: 0 24px 60px var(--color-shadow);
@@ -254,17 +104,5 @@
   .poster-tile {
     background: light-dark(var(--tile-light), var(--tile-dark));
     color: light-dark(var(--tile-dark), var(--tile-light));
-  }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
   }
 }

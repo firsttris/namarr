@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { parseThemeMode, resolveTheme, THEME_COOKIE, THEME_MODES, themeCookie, themeModeFrom } from "~/lib/theme";
 
@@ -42,17 +43,37 @@ describe("Theme-Wahl", () => {
   });
 });
 
-// --- Palette: the tokens in styles.css, as light-dark(light, dark) pairs ---
+type Theme = "light" | "dark";
+
+// --- Palette: namarr's names (the @theme block of styles.css) resolved to the light-dark(light, dark)
+// pairs of @firsttris/design's tokens.css. The package checks its own pairs; this checks the ones namarr
+// puts together (text on a surface, badges on their tint).
 
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const tokensCss = readFileSync(createRequire(import.meta.url).resolve("@firsttris/design/tokens.css"), "utf8");
+const COLOUR = String.raw`#\w+|rgb\([^)]*\)|var\(--[\w-]+\)`;
+const pairOf = (value: string) => new RegExp(String.raw`^light-dark\((${COLOUR}),\s*(${COLOUR})\)$`).exec(value.trim());
+const design = new Map<string, { light: string; dark: string }>();
+for (const [, name, value] of tokensCss.matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)) {
+  const pair = pairOf(value!);
+  design.set(name!, pair ? { light: pair[1]!, dark: pair[2]! } : { light: value!.trim(), dark: value!.trim() });
+}
+/** A package token by var(--name), in one theme */
+const fromDesign = (value: string, theme: Theme) => {
+  const name = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
+  if (!name) return value;
+  const token = design.get(name);
+  if (!token) throw new Error(`--${name} is not in @firsttris/design`);
+  return token[theme];
+};
 const themeBlock = /@theme\s*\{([\s\S]*?)\n\}/.exec(css)![1]!;
 const tokens = new Map<string, { light: string; dark: string }>();
 for (const [, name, value] of themeBlock.matchAll(/--color-([\w-]+):\s*([^;]+);/g)) {
-  const pair = /^light-dark\((.+),\s*(rgb\(.+\)|#\w+)\)$/.exec(value!.trim());
-  tokens.set(name!, pair ? { light: pair[1]!.trim(), dark: pair[2]!.trim() } : { light: value!.trim(), dark: value!.trim() });
+  const pair = pairOf(value!);
+  const [light, dark] = pair ? [pair[1]!, pair[2]!] : [value!.trim(), value!.trim()];
+  tokens.set(name!, { light: fromDesign(light, "light"), dark: fromDesign(dark, "dark") });
 }
 
-type Theme = "light" | "dark";
 const hex = (theme: Theme, name: string): [number, number, number] => {
   const v = tokens.get(name)?.[theme];
   if (!v?.startsWith("#")) throw new Error(`--color-${name} is no hex colour in ${theme}: ${v}`);
