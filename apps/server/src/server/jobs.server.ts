@@ -10,6 +10,7 @@ import {
   entryParsed,
   executeOperation,
   type FileMeta,
+  isInside,
   loadIds,
   type MatchResult,
   type MetadataProvider,
@@ -114,13 +115,17 @@ export async function cleanupStop(
 ): Promise<string> {
   const source = job.sourcePaths.find((p) => file === p || file.startsWith(p + path.sep));
   if (!source || source === file) return path.dirname(file);
-  if (job.kind === "manual") return source;
   // By real path, not by name: source paths have their symlinks resolved, the settings keep the name
   // the user gave. On Fedora Atomic /home is a symlink to /var/home, so one folder has two names.
-  const real = await realpathLoose(source);
-  const roots = await Promise.all(allowedRoots(settings).map(realpathLoose));
-  return roots.includes(real) ? source : path.dirname(source);
+  const roots = await Promise.all(allowedRoots(settings).map(realpathOrName));
+  const stop = job.kind === "manual" || roots.includes(await realpathOrName(source)) ? source : path.dirname(source);
+  // A folder from the settings between the file and the stop would be emptied and removed too.
+  const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
+  return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
 }
+
+/** A folder realpath can't resolve (a symlink loop, no permission) is compared by its name instead. */
+const realpathOrName = (p: string): Promise<string> => realpathLoose(p).catch(() => path.resolve(p));
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
 export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson" | "parsedJson">, reason: string): InboxEntry {
