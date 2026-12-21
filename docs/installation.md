@@ -14,7 +14,7 @@ services:
     environment:
       PUID: 1000
       PGID: 1000
-      NAMARR_TOKEN: change-me
+      NAMARR_TOKEN: change-me # a long random one: openssl rand -hex 32
     volumes:
       - ./config:/config
       - /mnt/data:/data # downloads and library
@@ -35,7 +35,7 @@ file (see [Sign-in](#sign-in)). Then, under **Settings**:
 ```sh
 mkdir -p ~/.config/containers/systemd ~/namarr/config
 cp docker/quadlet/namarr.container ~/.config/containers/systemd/   # adjust /mnt/data in it
-printf 'a-long-token' | podman secret create namarr-token -
+openssl rand -hex 32 | tr -d '\n' | podman secret create namarr-token -
 systemctl --user daemon-reload && systemctl --user start namarr
 loginctl enable-linger $USER   # start after boot, even without a login
 ```
@@ -213,7 +213,7 @@ target becomes the default library for movies and series.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NAMARR_TOKEN` | – | API token for scripts, download clients and MCP (`Authorization: Bearer …` or Basic auth with the token as password). While no account exists, the [setup](#sign-in) asks for it too. Recommended; without it the API only works with a browser session and the first visitor creates the account. |
+| `NAMARR_TOKEN` | – | API token for scripts, download clients and MCP (`Authorization: Bearer …` or Basic auth with the token as password). While no account exists, the [setup](#sign-in) asks for it too. Recommended; without it the API only works with a browser session and the first visitor creates the account. Use a long random one, e.g. from `openssl rand -hex 32`; under 24 characters namarr warns at the start. |
 | `NAMARR_USER` / `NAMARR_PASSWORD` | – | Optional: the account, created on the first start instead of the setup page (password at least 8 characters). Ignored once an account exists. |
 | `NAMARR_AUTH_HEADER` | – | Alternative: a header set by a trusted reverse proxy, e.g. `Remote-User`. It counts only from the addresses in `NAMARR_TRUSTED_PROXIES`; from anywhere else it is dropped, since whoever reaches the port could set it themselves. |
 | `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER`, `X-Forwarded-For` (the client address for the login limit) and `X-Forwarded-Proto` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. Enter only the address of your proxy, not your whole LAN: a client inside a trusted range counts as a proxy itself and could set its own `X-Forwarded-For` (or a proxy header). A proxy in another container has that container's address; a proxy on the host reaches a container through the network's gateway, e.g. `10.88.0.1` (Podman) or `172.17.0.1` (Docker). namarr reads one proxy in front of it: the entry that proxy wrote is the client. |
