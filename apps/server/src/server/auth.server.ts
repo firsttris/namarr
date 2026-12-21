@@ -159,6 +159,10 @@ export function tagPeer(
 
 const LOGIN_WINDOW_MS = 60_000;
 const LOGIN_MAX_FAILURES = 10;
+/** Addresses with failures the throttle keeps apart; beyond that new ones share one count. */
+const LOGIN_MAX_TRACKED = 10_000;
+/** The shared count of new addresses while the table is full (no address looks like this). */
+const OVERFLOW = "(overflow)";
 
 /** How long the throttle keeps failures, how many lock an address, how many addresses it tracks. */
 export type LoginThrottleOptions = { windowMs?: number; maxFailures?: number; maxTracked?: number };
@@ -167,19 +171,43 @@ export type LoginThrottleOptions = { windowMs?: number; maxFailures?: number; ma
  * Failed sign-ins per client address (login, setup, desktop window): after 10 within a minute,
  * the next attempts are refused at once. The delay on a wrong password alone does not stop
  * parallel guessing.
+ *
+ * The memory stays bounded without letting a running lock go: expired entries are dropped on
+ * every call (the table is ordered by the last failure, so they are at the front), and while the
+ * table is full of running counts, new addresses share one count, so many addresses guess no
+ * more than one.
  */
-export function createLoginThrottle({ windowMs = LOGIN_WINDOW_MS, maxFailures = LOGIN_MAX_FAILURES }: LoginThrottleOptions = {}) {
+export function createLoginThrottle({
+  windowMs = LOGIN_WINDOW_MS,
+  maxFailures = LOGIN_MAX_FAILURES,
+  maxTracked = LOGIN_MAX_TRACKED,
+}: LoginThrottleOptions = {}) {
   const failures = new Map<string, number[]>();
+  const sweep = (now: number) => {
+    for (const [peer, times] of failures) {
+      if (now - times.at(-1)! < windowMs) break;
+      failures.delete(peer);
+    }
+  };
+  const key = (peer: string) => (failures.has(peer) || failures.size < maxTracked ? peer : OVERFLOW);
   return {
     blocked(peer: string, now = Date.now()): boolean {
-      const recent = (failures.get(peer) ?? []).filter((t) => now - t < windowMs);
-      if (recent.length) failures.set(peer, recent);
-      else failures.delete(peer);
+      sweep(now);
+      const k = key(peer);
+      const recent = (failures.get(k) ?? []).filter((t) => now - t < windowMs);
+      if (recent.length) failures.set(k, recent);
+      else failures.delete(k);
       return recent.length >= maxFailures;
     },
     failed(peer: string, now = Date.now()) {
-      failures.set(peer, [...(failures.get(peer) ?? []), now]);
+      sweep(now);
+      const k = key(peer);
+      const recent = [...(failures.get(k) ?? []).filter((t) => now - t < windowMs), now].slice(-maxFailures);
+      // To the end: the table stays ordered by the last failure
+      failures.delete(k);
+      failures.set(k, recent);
     },
+    /** Clears the address's own count; never the shared one. */
     succeeded(peer: string) {
       failures.delete(peer);
     },
