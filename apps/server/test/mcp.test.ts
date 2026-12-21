@@ -7,14 +7,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readEnv } from "~/server/env.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
-import { handleMcp, PROTOCOL_VERSIONS } from "~/server/mcp.server";
+import { handleMcp, serveMcp } from "~/server/mcp.server";
 import type { Runtime } from "~/server/runtime.server";
 
 let tmp: string;
 let db: Db;
 let rt: Runtime;
 
-const log = { info: () => {}, warn: () => {}, error: () => {} };
+let logged: unknown[] = [];
+const log = { info: () => {}, warn: () => {}, error: (o: unknown) => void logged.push(o) };
 const tv = () => path.join(tmp, "downloads/tv");
 const media = () => path.join(tmp, "media/tv");
 const episode = "Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv";
@@ -38,6 +39,7 @@ beforeEach(async () => {
   await fs.mkdir(tv(), { recursive: true });
   await fs.writeFile(path.join(tv(), episode), "x");
   await fs.mkdir(media(), { recursive: true });
+  logged = [];
   rt = runtimeWith();
 });
 
@@ -54,23 +56,26 @@ type ToolInfo = {
 type RpcResult = { protocolVersion?: string; instructions?: string; tools?: ToolInfo[]; isError?: boolean; content?: { text: string }[] };
 
 let nextId = 1;
-const post = (body: unknown, headers: Record<string, string> = {}) =>
-  handleMcp(
-    rt,
-    new Request("http://namarr:8420/api/mcp", {
-      method: "POST",
-      headers: { "content-type": "application/json", host: "namarr:8420", ...headers },
-      body: typeof body === "string" ? body : JSON.stringify(body),
-    }),
-  );
+// Streamable HTTP: a client accepts JSON and a stream (namarr always answers with JSON).
+const ACCEPT = "application/json, text/event-stream";
+const request = (body: unknown, headers: Record<string, string> = {}) =>
+  new Request("http://namarr:8420/api/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: ACCEPT, host: "namarr:8420", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+const post = (body: unknown, headers: Record<string, string> = {}) => handleMcp(rt, request(body, headers));
 async function rpc(method: string, params?: unknown) {
   const res = await post({ jsonrpc: "2.0", id: nextId++, method, params });
   expect(res.status).toBe(200);
   return (await res.json()) as { result: RpcResult; error?: { code: number; message: string } };
 }
+/** A result as JSON; an error as the text the model reads. */
 async function call(name: string, args: object = {}) {
   const { result } = await rpc("tools/call", { name, arguments: args });
-  return { isError: result.isError, data: JSON.parse(result.content![0]!.text) };
+  const text = result.content![0]!.text;
+  const isError = Boolean(result.isError);
+  return { isError, data: isError ? text : JSON.parse(text) };
 }
 
 describe("MCP: Protokoll", () => {
@@ -82,8 +87,30 @@ describe("MCP: Protokoll", () => {
     });
     expect(result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "namarr" } });
     expect(result.instructions).toMatch(/create_job/);
-    // Unknown: the newest, the client decides.
-    expect((await rpc("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
+    // Unknown: the newest with initialize (the SDK's), the client decides. The SDK checks the params
+    // (capabilities and clientInfo are required by the spec), so they are sent in full.
+    const hello = { capabilities: {}, clientInfo: { name: "t", version: "1" } };
+    expect((await rpc("initialize", { protocolVersion: "1999-01-01", ...hello })).result.protocolVersion).toBe("2025-11-25");
+    // Older clients down to 2024-10-07 (the SDK's list).
+    expect((await rpc("initialize", { protocolVersion: "2024-10-07", ...hello })).result.protocolVersion).toBe("2024-10-07");
+  });
+
+  it("2026-07-28 ohne initialize: server/discover und tools/call", async () => {
+    const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+    const modern = async (method: string, params: object, headers: Record<string, string> = {}) => {
+      const res = await post(
+        { jsonrpc: "2.0", id: nextId++, method, params: { ...params, _meta: meta } },
+        { "mcp-protocol-version": "2026-07-28", "mcp-method": method, ...headers },
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toMatch(/application\/json/);
+      return ((await res.json()) as { result: RpcResult & { supportedVersions?: string[] } }).result;
+    };
+    const discover = await modern("server/discover", {});
+    expect(discover.supportedVersions).toContain("2026-07-28");
+    expect(discover.instructions).toMatch(/create_job/);
+    const job = await modern("tools/call", { name: "get_job", arguments: { jobId: 999 } }, { "mcp-name": "get_job" });
+    expect(job).toMatchObject({ isError: true, content: [{ text: "Job not found" }] });
   });
 
   it("Notifications ohne Antwort, unbekannte Methoden als JSON-RPC-Fehler", async () => {
@@ -91,19 +118,49 @@ describe("MCP: Protokoll", () => {
     expect((await rpc("resources/list")).error).toMatchObject({ code: -32601 });
     expect((await rpc("ping")).result).toEqual({});
     expect((await post("{kaputt")).status).toBe(400);
-    expect((await post([{ jsonrpc: "2.0", id: 1, method: "ping" }])).status).toBe(400);
+    // Batches were part of 2025-03-26, which the SDK speaks: answered now instead of refused.
+    expect((await post([{ jsonrpc: "2.0", id: 1, method: "ping" }])).status).toBe(200);
   });
 
   it("nur POST mit JSON, keine fremde Origin", async () => {
     const req = (init: RequestInit) => handleMcp(rt, new Request("http://namarr:8420/api/mcp", init));
     expect((await req({ method: "GET" })).status).toBe(405);
-    expect((await req({ method: "POST", headers: { "content-type": "text/plain" }, body: "{}" })).status).toBe(415);
+    expect((await req({ method: "POST", headers: { "content-type": "text/plain", accept: ACCEPT }, body: "{}" })).status).toBe(415);
     const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
     expect((await post(ping, { origin: "http://evil.example" })).status).toBe(403);
     expect((await post(ping, { origin: "null" })).status).toBe(403);
     expect((await post(ping, { origin: "http://namarr:8420" })).status).toBe(200);
     // Media types are case-insensitive.
     expect((await post(ping, { "content-type": "Application/JSON; charset=utf-8" })).status).toBe(200);
+    // Streamable HTTP: the client accepts JSON and a stream (the SDK insists, as the spec says).
+    expect((await post(ping, { accept: "application/json" })).status).toBe(406);
+  });
+
+  it("Origin exakt: Schema, Host und Port müssen stimmen", async () => {
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    for (const origin of ["https://namarr:8420", "http://namarr:8421", "http://namarr", "http://namarr.evil:8420"])
+      expect((await post(ping, { origin })).status, origin).toBe(403);
+    // Behind a trusted HTTPS proxy the browser sends https.
+    expect((await post(ping, { origin: "https://namarr:8420", "x-namarr-https": "1" })).status).toBe(200);
+    // The public address from the settings.
+    expect((await post(ping, { origin: "https://namarr.example.de" })).status).toBe(403);
+    setSettings(db, { publicUrl: "https://namarr.example.de/" });
+    expect((await post(ping, { origin: "https://namarr.example.de" })).status).toBe(200);
+    expect((await post(ping, { origin: "http://namarr.example.de" })).status).toBe(403);
+  });
+
+  it("ohne Anmeldung abgelehnt; mit NAMARR_TOKEN dabei; NAMARR_MCP=off ist aus", async () => {
+    rt = runtimeWith({ NAMARR_TOKEN: "geheim-geheim-geheim" });
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    const none = await serveMcp(rt, request(ping));
+    expect(none.status).toBe(401);
+    expect(none.headers.get("www-authenticate")).toMatch(/Bearer/);
+    expect((await serveMcp(rt, request(ping, { authorization: "Bearer falsch" }))).status).toBe(401);
+    const ok = await serveMcp(rt, request(ping, { authorization: "Bearer geheim-geheim-geheim" }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ id: 1, result: {} });
+    rt = runtimeWith({ NAMARR_TOKEN: "geheim-geheim-geheim", NAMARR_MCP: "off" });
+    expect((await serveMcp(rt, request(ping, { authorization: "Bearer geheim-geheim-geheim" }))).status).toBe(404);
   });
 
   it("tools/list mit JSON-Schema und Hinweisen; readonly lässt Dateiänderungen weg", async () => {
@@ -122,6 +179,19 @@ describe("MCP: Protokoll", () => {
     expect(readonly).not.toContain("execute_job");
     expect(readonly).not.toContain("undo");
     expect((await rpc("tools/call", { name: "undo", arguments: { jobId: 1 } })).error).toMatchObject({ code: -32602 });
+  });
+
+  it("Namen, Beschreibungen und Hinweise wie bisher", async () => {
+    const tools = (await rpc("tools/list")).result.tools!;
+    const named = (n: string) => tools.find((t) => t.name === n)! as ToolInfo & { title: string; description: string };
+    expect(named("get_overview")).toMatchObject({
+      title: "Overview",
+      description: expect.stringMatching(/^Start here\./),
+      annotations: { title: "Overview", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    });
+    expect(named("create_job").annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
+    expect(named("execute_job").annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: false });
+    expect(tools).toHaveLength(14);
   });
 
   it("NAMARR_MCP: on, readonly, off; Unbekanntes schaltet ab", () => {
@@ -170,12 +240,22 @@ describe("MCP: Tools", () => {
   it("Fehler kommen als Tool-Ergebnis zurück, lesbar fürs Modell", async () => {
     const bad = await call("create_job", { paths: [] });
     expect(bad.isError).toBe(true);
-    expect(bad.data.error).toMatch(/paths/);
+    expect(bad.data).toMatch(/paths/);
     const outside = await call("create_job", { paths: ["/etc"] });
     expect(outside.isError).toBe(true);
-    expect(outside.data.error).not.toMatch(/paths_outsideRoots/);
-    expect((await call("get_job", { jobId: 999 })).isError).toBe(true);
-    expect((await call("approve_inbox", {})).data.error).toMatch(/itemIds or minConfidence/);
+    expect(outside.data).toBe("Path is outside the allowed root paths: /etc");
+    expect(await call("get_job", { jobId: 999 })).toEqual({ isError: true, data: "Job not found" });
+    expect((await call("approve_inbox", {})).data).toMatch(/itemIds or minConfidence/);
+  });
+
+  it("interne Fehler erreichen das Modell nicht, nur das Log", async () => {
+    rt.jobs.cancel = () => {
+      throw new Error("SQLITE_ERROR: no such table: jobs (/config/namarr.db)");
+    };
+    expect(await call("cancel_job", { jobId: 1 })).toEqual({ isError: true, data: "Internal error" });
+    expect(logged).toEqual([
+      expect.objectContaining({ tool: "cancel_job", err: expect.objectContaining({ message: expect.stringMatching(/SQLITE/) }) }),
+    ]);
   });
 
   it("Korrektur per search_metadata und update_item", async () => {

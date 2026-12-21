@@ -1,4 +1,5 @@
-import { ACTIONS } from "@namarr/core";
+import { type AuthInfo, McpServer } from "@modelcontextprotocol/server";
+import { ACTIONS, FileOpError, PathOutsideRootError, RuleError, TemplateError } from "@namarr/core";
 import {
   countItemsByState,
   dashboardStats,
@@ -16,6 +17,8 @@ import {
   listWatchFolders,
   type Operation,
 } from "@namarr/db";
+import { ProviderError } from "@namarr/providers";
+import { createMcpEndpoint, type McpEndpoint, runTool, toolError } from "@speicherstadt/mcp";
 import { z } from "zod";
 import { localizeIn } from "~/lib/i18n";
 import {
@@ -31,8 +34,9 @@ import {
   updateItemInput,
 } from "~/lib/inputs";
 import { APP_VERSION } from "~/lib/version";
+import { authMethod, isHttps } from "./auth.server.ts";
 import * as commands from "./commands.server.ts";
-import { JOB_NOT_FOUND } from "./jobs.server.ts";
+import { JOB_NOT_FOUND, JobError } from "./jobs.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
 /**
@@ -40,11 +44,11 @@ import type { Runtime } from "./runtime.server.ts";
  * are the workbench's steps, so an agent works like a person does: preview first (test mode),
  * look at old → new, correct, then execute; everything it does can be undone.
  *
+ * Protocol, Origin check and tool results come from @speicherstadt/mcp (official SDK v2); namarr
+ * signs the request in first and supplies the tools.
+ *
  * `NAMARR_MCP=readonly` leaves out the tools that touch files (execute, approve, undo).
  */
-
-/** Newest first; an unknown version gets the newest, the client decides whether it can go on. */
-export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS = `namarr renames movies, series and anime (matched against TMDB, TheTVDB, TVmaze, AniDB) and other files by rules.
 Workflow: get_overview (folders, libraries, formats) → browse_folder → create_job (always a preview in test mode, nothing moves) → list_job_items (old → new, confidence, reasons, conflicts) → fix doubtful files with search_metadata + update_item → execute_job with action move, copy or rename. Every executed operation can be undone with undo.
@@ -150,7 +154,7 @@ const operationView = (op: Operation) => ({
 });
 
 function jobOrThrow(job: Job | undefined): Job {
-  if (!job) throw new Error(JOB_NOT_FOUND);
+  if (!job) throw new JobError(JOB_NOT_FOUND);
   return job;
 }
 
@@ -342,113 +346,110 @@ export function toolsFor(rt: Pick<Runtime, "env">): Tool[] {
   return rt.env.mcp === "readonly" ? TOOLS.filter((t) => t.effect !== "files") : TOOLS;
 }
 
-function describe(t: Tool) {
-  const { $schema: _, ...inputSchema } = z.toJSONSchema(t.input, { io: "input" }) as Record<string, unknown>;
-  return {
-    name: t.name,
-    title: t.title,
-    description: t.description,
-    inputSchema,
-    annotations: {
-      title: t.title,
-      readOnlyHint: t.effect === "read",
-      destructiveHint: t.effect === "files",
-      openWorldHint: Boolean(t.external),
-    },
-  };
+/** Errors namarr throws for people (missing job, path outside the folders, a provider's answer …): the model may read them. */
+const FOR_PEOPLE = [JobError, PathOutsideRootError, FileOpError, RuleError, TemplateError, ProviderError];
+
+/**
+ * The error as the model reads it, in English; `undefined` for anything else (a database or file
+ * system error with paths and table names), which the model only sees as "Internal error".
+ */
+function forModel(error: unknown): Error | undefined {
+  if (!(error instanceof Error)) return undefined;
+  // A message key (msg()) is a text written for people, whatever the class
+  if (FOR_PEOPLE.some((type) => error instanceof type) || error.message.includes("\u0002"))
+    return toolError(localizeIn(error.message, "en"));
+  return undefined;
 }
 
-async function callTool(rt: Runtime, params: unknown) {
-  const { name, arguments: args } = (params ?? {}) as { name?: unknown; arguments?: unknown };
-  const t = toolsFor(rt).find((x) => x.name === name);
-  if (!t) throw new RpcError(-32602, `Unknown tool: ${String(name)}`);
-  const text = (value: unknown, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(value, null, 2) }], isError });
-  // Bad arguments and failures are tool results, not protocol errors: the model can read and correct them.
-  const parsed = t.input.safeParse(args ?? {});
-  if (!parsed.success)
-    return text(
-      { error: `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"} ${i.message}`).join("; ")}` },
-      true,
+/** One server per request with the tools this configuration allows (readonly leaves out file changes). */
+function serverFor(rt: Runtime): McpServer {
+  const server = new McpServer({ name: "namarr", title: "namarr", version: APP_VERSION }, { instructions: INSTRUCTIONS });
+  for (const t of toolsFor(rt)) {
+    server.registerTool(
+      t.name,
+      {
+        title: t.title,
+        description: t.description,
+        inputSchema: t.input,
+        annotations: {
+          title: t.title,
+          readOnlyHint: t.effect === "read",
+          destructiveHint: t.effect === "files",
+          openWorldHint: Boolean(t.external),
+        },
+      },
+      // Bad arguments come back from the SDK, failures from runTool: both as tool results the model can read and correct.
+      (args: Record<string, unknown>) =>
+        runTool(
+          async () => {
+            try {
+              return (await t.run(rt, args)) ?? { ok: true };
+            } catch (error) {
+              throw forModel(error) ?? error;
+            }
+          },
+          (err) => rt.log.error({ tool: t.name, err }, "MCP tool failed"),
+        ),
     );
-  try {
-    return text((await t.run(rt, parsed.data)) ?? { ok: true });
-  } catch (e) {
-    rt.log.info({ tool: t.name, err: e }, "MCP tool failed");
-    return text({ error: en((e as Error).message) ?? String(e) }, true);
   }
+  return server;
 }
 
-class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-type RpcMessage = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
-
-async function dispatch(rt: Runtime, message: RpcMessage): Promise<unknown> {
-  switch (message.method) {
-    case "initialize": {
-      const asked = (message.params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
-      return {
-        protocolVersion: PROTOCOL_VERSIONS.includes(asked as string) ? asked : PROTOCOL_VERSIONS[0],
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "namarr", title: "namarr", version: APP_VERSION },
-        instructions: INSTRUCTIONS,
-      };
+/**
+ * The origins a browser may call from: namarr's own address as requested (also as https when a
+ * trusted proxy reports it) and the public address from the settings. Agents send no Origin.
+ */
+function ownOrigins(rt: Runtime, request: Request): string[] {
+  const url = new URL(request.url);
+  const origins = [url.origin];
+  if (isHttps(request)) origins.push(`https://${url.host}`);
+  const publicUrl = getSettings(rt.db).publicUrl;
+  if (publicUrl) {
+    try {
+      origins.push(new URL(publicUrl).origin);
+    } catch {
+      // an address that cannot be read allows nothing more
     }
-    case "ping":
-      return {};
-    case "tools/list":
-      return { tools: toolsFor(rt).map(describe) };
-    case "tools/call":
-      return callTool(rt, message.params);
-    default:
-      throw new RpcError(-32601, `Method not found: ${String(message.method)}`);
   }
+  return origins;
 }
 
-const rpcError = (id: unknown, code: number, message: string, status = 200) =>
-  Response.json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }, { status });
+// One endpoint per runtime and set of origins: the SDK's handler is meant to live long (and says so in the log).
+const endpoints = new WeakMap<Runtime, Map<string, McpEndpoint>>();
+/** The Host header picks the origin: a few addresses per installation, more only from someone signed in. */
+const MAX_ENDPOINTS = 8;
 
-/** Agents send no Origin; a browser does, and then it has to be namarr's own. */
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try {
-    const host = new URL(origin).host;
-    return host === new URL(request.url).host || host === request.headers.get("host");
-  } catch {
-    return false;
+function endpointFor(rt: Runtime, allowedOrigins: string[]): McpEndpoint {
+  const byOrigins = endpoints.get(rt) ?? new Map<string, McpEndpoint>();
+  endpoints.set(rt, byOrigins);
+  const key = allowedOrigins.join(" ");
+  let mcp = byOrigins.get(key);
+  if (!mcp) {
+    if (byOrigins.size >= MAX_ENDPOINTS) byOrigins.delete(byOrigins.keys().next().value!);
+    mcp = createMcpEndpoint({
+      allowedOrigins,
+      server: () => serverFor(rt),
+      // Errors outside a tool and requests the SDK refuses (bad JSON, wrong Accept …)
+      onError: (err) => rt.log.warn({ err }, "MCP request failed"),
+    });
+    byOrigins.set(key, mcp);
   }
+  return mcp;
 }
 
-/** One JSON-RPC message per POST; notifications and client responses get 202 without a body. */
-export async function handleMcp(rt: Runtime, request: Request): Promise<Response> {
-  if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
-  // Against DNS rebinding: a browser page on another site must not reach the tools.
-  if (!sameOrigin(request)) return new Response("Forbidden origin", { status: 403 });
-  // JSON only: a cross-site form or text/plain POST cannot get past the browser's preflight then.
-  if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("application/json"))
-    return new Response("Content-Type must be application/json", { status: 415 });
+/**
+ * The MCP endpoint (Streamable HTTP without sessions, JSON answers) from @speicherstadt/mcp; the
+ * caller has signed the request in. Protocol 2026-07-28 and 2025-11-25 down to 2024-10-07.
+ */
+export function handleMcp(rt: Runtime, request: Request, authInfo?: AuthInfo): Promise<Response> {
+  return endpointFor(rt, ownOrigins(rt, request))(request, authInfo ? { authInfo } : undefined);
+}
 
-  let message: RpcMessage;
-  try {
-    message = await request.json();
-  } catch {
-    return rpcError(null, -32700, "Parse error", 400);
-  }
-  if (Array.isArray(message)) return rpcError(null, -32600, "Batches are not supported", 400);
-  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return rpcError(null, -32600, "Invalid request", 400);
-  if (message.method === undefined || message.id === undefined) return new Response(null, { status: 202 });
-  try {
-    return Response.json({ jsonrpc: "2.0", id: message.id, result: await dispatch(rt, message) });
-  } catch (e) {
-    if (e instanceof RpcError) return rpcError(message.id, e.code, e.message);
-    rt.log.error({ err: e }, "MCP request failed");
-    return rpcError(message.id, -32603, "Internal error");
-  }
+/** POST /api/mcp: off, then signed in like the API (token, session, proxy header), then the endpoint. */
+export function serveMcp(rt: Runtime, request: Request): Promise<Response> | Response {
+  if (rt.env.mcp === "off") return Response.json({ error: "MCP is turned off (NAMARR_MCP=off)" }, { status: 404 });
+  const method = authMethod(rt, request.headers);
+  if (!method) return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "www-authenticate": 'Bearer realm="namarr"' } });
+  // One account, no scopes: the tools need only to know that someone signed in, and how. The token stays here.
+  return handleMcp(rt, request, { token: "", clientId: method, scopes: [] });
 }

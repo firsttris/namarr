@@ -12,10 +12,12 @@
     "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "@namarr/core": "workspace:*",
     "@namarr/db": "workspace:*",
     "@namarr/providers": "workspace:*",
     "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
+    "@speicherstadt/mcp": "https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz",
     "@tanstack/react-query": "^5",
     "@tanstack/react-router": "^1",
     "@tanstack/react-start": "^1",
