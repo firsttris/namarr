@@ -5,7 +5,7 @@ services:
     environment:
       PUID: 1000
       PGID: 1000
-      NAMARR_TOKEN: change-me
+      NAMARR_TOKEN: change-me # a long random one: openssl rand -hex 32
     volumes:
       - ./config:/config
       - /mnt/data:/data # downloads and library; separate mounts work too (see docs/installation.md)

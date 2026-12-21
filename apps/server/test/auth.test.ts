@@ -1,15 +1,18 @@
 import { localize } from "@namarr/core/i18n";
 import { type Db, getUser, openDatabase } from "@namarr/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { safeNext } from "~/lib/next";
 import {
   type AttemptFrom,
   type AuthContext,
   authMethod,
   changeAccountPassword,
+  createLoginThrottle,
   crossSiteRefusal,
   expiredSessionCookie,
   HTTPS_HEADER,
   isAuthenticated,
+  loginThrottle,
   PEER_HEADER,
   SESSION_COOKIE,
   SESSION_MAX_AGE_S,
@@ -263,6 +266,17 @@ describe("Client-Adresse und HTTPS hinter dem Proxy", () => {
     expect(tagPeer(req({}), "::ffff:10.0.0.3", env).req.headers.get(PEER_HEADER)).toBe("10.0.0.3");
   });
 
+  it("ein Client im vertrauten Netz kann hinter dem Proxy keine fremde Adresse vorschieben", () => {
+    // Trusted too broadly: the whole LAN, the client 192.168.1.50 included
+    const lan = readEnv({ NAMARR_TRUSTED_PROXIES: "192.168.0.0/16" });
+    const peerOf = (forwardedFor: string) =>
+      tagPeer(req({ "x-forwarded-for": forwardedFor }), "192.168.1.1", lan).req.headers.get(PEER_HEADER);
+    // The proxy appends the address it saw; what the client wrote before it does not count
+    expect(peerOf("203.0.113.1, 192.168.1.50")).toBe("192.168.1.50");
+    expect(peerOf("203.0.113.2, 192.168.1.50")).toBe("192.168.1.50");
+    expect(peerOf("203.0.113.7")).toBe("203.0.113.7");
+  });
+
   it("HTTPS nur, wenn der vertrauenswürdige Proxy es sagt; ein eigener Wert des Clients fällt weg", () => {
     expect(tagPeer(req({ "x-forwarded-proto": "https" }), "10.88.0.5", env).req.headers.get(HTTPS_HEADER)).toBe("1");
     expect(tagPeer(req({ "x-forwarded-proto": "https" }), "192.168.1.10", env).req.headers.has(HTTPS_HEADER)).toBe(false);
@@ -313,5 +327,187 @@ describe("Review: parallele Versuche und Proxy-CSRF", () => {
     expect(crossSiteRefusal(post({ origin: "https://evil.example" }), "proxy")).toBeDefined();
     expect(crossSiteRefusal(post({ "sec-fetch-site": "same-origin" }), "proxy")).toBeUndefined();
     expect(crossSiteRefusal(post({}), "proxy")).toBeUndefined();
+  });
+});
+
+describe("Weiterleitung nach dem Login", () => {
+  const base = "http://namarr.test";
+  /** What the browser makes of the target: the expected value comes from the URL parser, not from safeNext. */
+  const sameOrigin = (next: string) => {
+    try {
+      return new URL(next, base).origin === base;
+    } catch {
+      return false;
+    }
+  };
+
+  it("nur Pfade derselben Origin, alles andere führt zur Startseite", () => {
+    const targets = [
+      "/library?tab=movies#top",
+      "/settings?tab=folders",
+      "/%2F%2Fevil.example",
+      "//evil.example",
+      "/\\evil.example",
+      "/\\\\evil.example",
+      "\\/evil.example",
+      "\\\\evil.example",
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\r\n/evil.example",
+      "\t//evil.example",
+      "/..//evil.example",
+      "/a/..//evil.example",
+      "javascript:alert(1)",
+      "https://evil.example/",
+      "",
+    ];
+    for (const next of targets) {
+      const result = safeNext(next);
+      if (!(next.startsWith("/") && sameOrigin(next))) expect(result, JSON.stringify(next)).toBe("/");
+      else {
+        // Kept: it lands at the same place
+        expect(new URL(result, base).href, JSON.stringify(next)).toBe(new URL(next, base).href);
+        expect(sameOrigin(result) && result.startsWith("/"), JSON.stringify(result)).toBe(true);
+      }
+    }
+    expect(safeNext(undefined)).toBe("/");
+    expect(safeNext("/library?tab=movies#top")).toBe("/library?tab=movies#top");
+  });
+});
+
+describe("Fehlversuche: der Speicher bleibt begrenzt", () => {
+  const now = 1_000_000;
+
+  it("abgelaufene Einträge anderer Adressen werden aufgeräumt", () => {
+    const throttle = createLoginThrottle({ maxTracked: 100 });
+    for (let i = 0; i < 50; i++) throttle.failed(`10.1.0.${i}`, now + i);
+    expect(throttle.size()).toBe(50);
+    // A minute later another address tries: the old ones go, although none of them came back
+    throttle.failed("10.2.0.1", now + 61_000);
+    expect(throttle.size()).toBe(1);
+  });
+
+  it("nie mehr Adressen als die Obergrenze, und eine laufende Sperre bleibt", () => {
+    const throttle = createLoginThrottle({ maxTracked: 5 });
+    for (let i = 0; i < 10; i++) throttle.failed("10.3.0.1", now);
+    for (let i = 0; i < 1000; i++) throttle.failed(`10.4.${i >> 8}.${i & 255}`, now + 1);
+    // The limit plus one shared entry for the overflow
+    expect(throttle.size()).toBeLessThanOrEqual(6);
+    expect(throttle.blocked("10.3.0.1", now + 2)).toBe(true);
+  });
+
+  it("bei voller Tabelle teilen sich neue Adressen eine Sperre, bis die Minute um ist", () => {
+    const throttle = createLoginThrottle({ maxTracked: 3 });
+    for (const peer of ["10.5.0.1", "10.5.0.2", "10.5.0.3"]) throttle.failed(peer, now);
+    // Each new address tries once: alone none would be locked
+    for (let i = 0; i < 10; i++) {
+      expect(throttle.blocked(`10.6.0.${i}`, now + 1)).toBe(false);
+      throttle.failed(`10.6.0.${i}`, now + 1);
+    }
+    expect(throttle.blocked("10.6.0.200", now + 2)).toBe(true);
+    // The tracked addresses keep their own count
+    expect(throttle.blocked("10.5.0.1", now + 2)).toBe(false);
+    // Signing in from a new address does not clear the shared lock
+    throttle.succeeded("10.6.0.201");
+    expect(throttle.blocked("10.6.0.202", now + 3)).toBe(true);
+    expect(throttle.blocked("10.6.0.203", now + 62_000)).toBe(false);
+    expect(throttle.size()).toBe(0);
+  });
+});
+
+describe("Kurzes NAMARR_TOKEN", () => {
+  it("beim Start eine Warnung, wenn das Token kürzer als 24 Zeichen ist", () => {
+    const tokenWarnings = (vars: Record<string, string>) => readEnv(vars).warnings.filter((w) => w.includes("NAMARR_TOKEN"));
+    expect(tokenWarnings({ NAMARR_TOKEN: "change-me" })).toEqual([expect.stringContaining("openssl rand -hex 32")]);
+    expect(tokenWarnings({ NAMARR_TOKEN: "a".repeat(23) })).toHaveLength(1);
+    expect(tokenWarnings({ NAMARR_TOKEN: "a".repeat(24) })).toEqual([]);
+    expect(tokenWarnings({})).toEqual([]);
+    // Still used: the warning only advises
+    expect(readEnv({ NAMARR_TOKEN: "change-me" }).token).toBe("change-me");
+  });
+});
+
+describe("Review #79: Proxy-Kette, Überlauf, Weiterleitung", () => {
+  const req = (headers: Record<string, string>) => new Request("http://namarr/", { headers });
+
+  it("zwei einzeln eingetragene Proxys (Tunnel vor Caddy): jeder Client behält seine Adresse", () => {
+    const chain = readEnv({ NAMARR_TRUSTED_PROXIES: "10.88.0.5, 10.88.0.6" });
+    const peerOf = (forwardedFor: string) =>
+      tagPeer(req({ "x-forwarded-for": forwardedFor }), "10.88.0.5", chain).req.headers.get(PEER_HEADER);
+    // The tunnel 10.88.0.6 appends the client, Caddy 10.88.0.5 appends the tunnel
+    expect(peerOf("203.0.113.9, 10.88.0.6")).toBe("203.0.113.9");
+    expect(peerOf("198.51.100.4, 10.88.0.6")).toBe("198.51.100.4");
+    // What the client wrote itself in front of that still does not count
+    expect(peerOf("1.2.3.4, 10.88.0.6, 203.0.113.9, 10.88.0.6")).toBe("203.0.113.9");
+    // A range stays one hop: a LAN client cannot pass itself off as a further proxy
+    const lan = readEnv({ NAMARR_TRUSTED_PROXIES: "10.88.0.5, 192.168.0.0/16" });
+    expect(tagPeer(req({ "x-forwarded-for": "203.0.113.1, 192.168.1.50" }), "10.88.0.5", lan).req.headers.get(PEER_HEADER)).toBe(
+      "192.168.1.50",
+    );
+  });
+
+  async function withFullThrottle(run: (ctx: AuthContext) => Promise<void>) {
+    const ctx = context();
+    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    const now = Date.now();
+    // Exactly full: earlier tests left addresses of their own, the shared count stays empty
+    for (let i = 0; loginThrottle.size() < 10_000; i++) loginThrottle.failed(`10.70.${i >> 8}.${i & 255}`, now);
+    try {
+      await run(ctx);
+    } finally {
+      // A minute later everything is swept: later tests start with an empty table
+      loginThrottle.blocked("cleanup", Date.now() + 61_000);
+    }
+  }
+
+  it("bei voller Tabelle verbrauchen gelungene Anmeldungen neuer Adressen die gemeinsame Sperre nicht", async () => {
+    await withFullThrottle(async (ctx) => {
+      for (let i = 0; i < 12; i++) {
+        const session = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+        expect(authMethod(ctx, withSession(session))).toBe("session");
+      }
+    });
+  });
+
+  it("bei voller Tabelle umgehen parallele Fehlversuche neuer Adressen die gemeinsame Sperre nicht", async () => {
+    await withFullThrottle(async (ctx) => {
+      const results = await Promise.all(
+        Array.from({ length: 20 }, (_, i) => rejects(signIn(ctx, { user: "tristan", password: `falsch${i}xx` }, client()))),
+      );
+      expect(results.filter((r) => r === "auth_error_wrongCredentials").length).toBeLessThanOrEqual(10);
+      expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, client()))).toBe("auth_error_tooManyAttempts");
+    });
+  });
+
+  it("weitere Umgehungen der Weiterleitung führen zur Startseite oder bleiben auf derselben Origin", () => {
+    const base = "http://namarr.test";
+    for (const next of ["//evil.example", "/\\evil.example", "/\t/evil.example", "\u0000//evil.example"])
+      expect(safeNext(next), JSON.stringify(next)).toBe("/");
+    for (const next of [
+      "/／evil.example",
+      "/∕evil.example",
+      "/%5C%5Cevil.example",
+      "/%2F%2Fevil.example",
+      "/%09/evil.example",
+      // Only tab and line breaks are dropped, a vertical tab stays in the path
+      "/\u000b/evil.example",
+      "/.%2e//evil.example",
+      "/%2e%2e//evil.example",
+      `/${"a".repeat(100_000)}`,
+      "/JAVASCRIPT:alert(1)",
+    ]) {
+      const result = safeNext(next);
+      expect(result.startsWith("/") && new URL(result, base).origin === base, JSON.stringify(next)).toBe(true);
+    }
+    for (const next of ["JAVASCRIPT:alert(1)", "HTTPS://evil.example", "Https:evil.example", " /x", "\\/evil.example"])
+      expect(safeNext(next), JSON.stringify(next)).toBe("/");
+  });
+
+  it("die Warnung zum kurzen Token verrät das Token nicht", () => {
+    const token = "kurz-geheim-42";
+    const warnings = readEnv({ NAMARR_TOKEN: token }).warnings.join("\n");
+    expect(warnings).toContain("NAMARR_TOKEN");
+    expect(warnings).not.toContain(token);
+    expect(warnings).not.toContain("kurz");
   });
 });

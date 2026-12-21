@@ -33,6 +33,9 @@ export type Env = {
   warnings: string[];
 };
 
+/** Shorter tokens get a warning at the start: guessing one only meets the login throttle. */
+const TOKEN_ADVISED = 24;
+
 export function readEnv(env: Record<string, string | undefined> = process.env): Env {
   const warnings: string[] = [];
   const pathMap: [string, string][] = [];
@@ -47,6 +50,10 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     if (from && to) pathMap.push([from, to]);
     else warnings.push(`NAMARR_PATH_MAP: "${entry}" ignored, expected /from:/to`);
   }
+  if (env.NAMARR_TOKEN && env.NAMARR_TOKEN.length < TOKEN_ADVISED)
+    warnings.push(
+      `NAMARR_TOKEN is shorter than ${TOKEN_ADVISED} characters; it guards the setup and the API, use a long random one (openssl rand -hex 32)`,
+    );
   const userName = env.NAMARR_USER?.trim();
   const password = env.NAMARR_PASSWORD;
   if (Boolean(userName) !== Boolean(password)) warnings.push("NAMARR_USER and NAMARR_PASSWORD only count together; ignored");
