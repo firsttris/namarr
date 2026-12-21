@@ -61,7 +61,9 @@ describe("Migrationen", () => {
       "operations",
       "profiles",
       "provider_cache",
+      "sessions",
       "settings",
+      "users",
       "watch_folders",
     ]);
   });
