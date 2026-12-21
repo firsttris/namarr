@@ -246,6 +246,40 @@ describe("JobService: Aufräumen nach dem Verschieben", () => {
     expect(await exists(path.join(media(), "Severance (2022)/Season 02/Severance (2022) - S02E03 - Wer ist lebendig.mkv"))).toBe(true);
     expect(await exists(real)).toBe(true);
   });
+
+  it("a settings folder that cannot be resolved does not stop the cleanup", async () => {
+    // A folder in the settings that is a symlink loop (or unreadable) makes realpath fail with ELOOP/EACCES.
+    const loop = path.join(tmp, "loop");
+    await fs.symlink(loop, loop);
+    setSettings(db, {
+      folders: [
+        { path: tmp, name: "root", kind: "folder" },
+        { path: loop, name: "loop", kind: "folder" },
+      ],
+    });
+    const release = path.join(tv(), "Severance.S02.German.DL.1080p.WEB-GRP");
+    await touch("downloads/tv/Severance.S02.German.DL.1080p.WEB-GRP/Severance.S02E03.German.DL.1080p.WEB.h264-GRP.mkv");
+    await jobs.create({ paths: [release], config: config({ action: "move", autoThreshold: 0.5 }), kind: "watch" });
+    await jobs.idle();
+    expect(await exists(path.join(media(), "Severance (2022)/Season 02/Severance (2022) - S02E03 - Wer ist lebendig.mkv"))).toBe(true);
+    expect(await exists(release)).toBe(false);
+  });
+
+  it("a folder from the settings below the job's source stays", async () => {
+    const inbox = path.join(tmp, "downloads/inbox");
+    await touch("downloads/inbox/Severance.S02E03.German.DL.1080p.WEB.h264-GRP.mkv");
+    setSettings(db, {
+      folders: [
+        { path: tmp, name: "root", kind: "folder" },
+        { path: inbox, name: "inbox", kind: "folder" },
+      ],
+    });
+    await fs.rm(tv(), { recursive: true });
+    await jobs.create({ paths: [path.join(tmp, "downloads")], config: config({ action: "move", autoThreshold: 0.5 }), kind: "hook" });
+    await jobs.idle();
+    expect(await exists(path.join(media(), "Severance (2022)/Season 02/Severance (2022) - S02E03 - Wer ist lebendig.mkv"))).toBe(true);
+    expect(await exists(inbox)).toBe(true);
+  });
 });
 
 describe("JobService: create", () => {
