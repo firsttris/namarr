@@ -265,6 +265,17 @@ describe("Client-Adresse und HTTPS hinter dem Proxy", () => {
     expect(tagPeer(req({}), "::ffff:10.0.0.3", env).req.headers.get(PEER_HEADER)).toBe("10.0.0.3");
   });
 
+  it("ein Client im vertrauten Netz kann hinter dem Proxy keine fremde Adresse vorschieben", () => {
+    // Trusted too broadly: the whole LAN, the client 192.168.1.50 included
+    const lan = readEnv({ NAMARR_TRUSTED_PROXIES: "192.168.0.0/16" });
+    const peerOf = (forwardedFor: string) =>
+      tagPeer(req({ "x-forwarded-for": forwardedFor }), "192.168.1.1", lan).req.headers.get(PEER_HEADER);
+    // The proxy appends the address it saw; what the client wrote before it does not count
+    expect(peerOf("203.0.113.1, 192.168.1.50")).toBe("192.168.1.50");
+    expect(peerOf("203.0.113.2, 192.168.1.50")).toBe("192.168.1.50");
+    expect(peerOf("203.0.113.7")).toBe("203.0.113.7");
+  });
+
   it("HTTPS nur, wenn der vertrauenswürdige Proxy es sagt; ein eigener Wert des Clients fällt weg", () => {
     expect(tagPeer(req({ "x-forwarded-proto": "https" }), "10.88.0.5", env).req.headers.get(HTTPS_HEADER)).toBe("1");
     expect(tagPeer(req({ "x-forwarded-proto": "https" }), "192.168.1.10", env).req.headers.has(HTTPS_HEADER)).toBe(false);
