@@ -306,4 +306,19 @@ describe("Hook für Download-Clients", () => {
       expect.stringContaining("watchFolder"),
     ]);
   });
+
+  it("a path named through a symlink alias of the root passes the pre-check (Fedora Atomic: /home → /var/home)", async () => {
+    // The settings name the root through tmp/home, the download client sends the real tmp/var/home.
+    await fs.mkdir(path.join(tmp, "var/home"), { recursive: true });
+    await fs.symlink(path.join(tmp, "var/home"), path.join(tmp, "home"));
+    setSettings(db, { folders: [{ path: path.join(tmp, "home"), name: "home", kind: "folder" }] });
+    await touch("var/home/dl/Severance.S02.German.DL.1080p.WEB-GRP/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv");
+    const job = await createHookJob(rt(), {
+      path: path.join(tmp, "var/home/dl/Severance.S02.German.DL.1080p.WEB-GRP"),
+      target: path.join(tmp, "home/media"),
+      review: true,
+    });
+    expect(job.sourcePaths).toEqual([path.join(tmp, "var/home/dl/Severance.S02.German.DL.1080p.WEB-GRP")]);
+    await jobs.idle();
+  });
 });

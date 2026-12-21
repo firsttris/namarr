@@ -295,11 +295,11 @@ export const saveSettings = createServerFn({ method: "POST" })
         if (!path.isAbsolute(f.path)) throw new Error(msg("settings_error_rootNotAbsolute", { path: f.path }));
         const st = await fs.stat(f.path).catch(() => undefined);
         if (!st?.isDirectory()) throw new Error(msg("settings_error_rootMissing", { path: f.path }));
-        if (forbiddenFolder(f.path, rt.env.configDir)) throw new Error(msg("settings_error_folderForbidden", { path: f.path }));
+        if (await forbiddenFolder(f.path, rt.env.configDir)) throw new Error(msg("settings_error_folderForbidden", { path: f.path }));
       }
       data.folders = normalizeFolders(data.folders);
       // A folder still used by a watch folder cannot go: it would point nowhere.
-      const users = pathsOutsideRoots(allowedRoots({ folders: data.folders }), listWatchFolders(rt.db));
+      const users = await pathsOutsideRoots(allowedRoots({ folders: data.folders }), listWatchFolders(rt.db));
       if (users.length) {
         const first = users[0]!;
         throw new Error(msg("settings_error_folderInUse", { path: first.path, users: [...new Set(users.map((u) => u.name))].join(", ") }));
