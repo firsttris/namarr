@@ -113,7 +113,8 @@ const clientIps = new WeakMap<string[], ReturnType<typeof createClientIp>>();
 /**
  * The client's address behind trusted proxies (`X-Forwarded-For` only as far as they wrote it),
  * an IPv6 client by its /64: whoever has an IPv6 network can pick a fresh address per request.
- * Only the last proxy's entry is read (one proxy in front of namarr).
+ * From a proxy in a trusted range only its own entry is read; proxies entered by their own
+ * address (a tunnel in front of Caddy) are followed further, as before.
  * Entries of NAMARR_TRUSTED_PROXIES that cannot be read trust nobody, as for the proxy header.
  */
 function clientAddress(headers: Headers, peer: string | undefined, trusted: string[]): string {
@@ -127,9 +128,17 @@ function clientAddress(headers: Headers, peer: string | undefined, trusted: stri
         return false;
       }
     });
-    // One proxy in front: its entry is the client, even from a trusted network (a LAN client
-    // behind the proxy could otherwise prepend any address and count as another proxy)
-    clientIp = createClientIp({ trustedProxies: readable, maxProxies: 1 });
+    // The entry of the proxy in front is the client, even from a trusted network (a LAN client
+    // behind the proxy could otherwise prepend any address and count as another proxy) ...
+    const first = createClientIp({ trustedProxies: readable, maxProxies: 1 });
+    // ... unless it is a proxy entered by its own address: then the chain goes on through those
+    const further = createClientIp({ trustedProxies: readable.filter((entry) => !entry.includes("/")) });
+    clientIp = (headers, remote) => {
+      const ip = first(headers, remote);
+      const chain = (headers.get("x-forwarded-for") ?? "").split(",").filter((entry) => entry.trim());
+      if (!ip || !chain.length || !isTrustedProxy(remote ?? undefined, readable)) return ip;
+      return further(new Headers({ "x-forwarded-for": chain.slice(0, -1).join(",") }), ip);
+    };
     clientIps.set(trusted, clientIp);
   }
   const ip = clientIp(headers, peer);
@@ -169,6 +178,8 @@ const OVERFLOW = "(overflow)";
 
 /** How long the throttle keeps failures, how many lock an address, how many addresses it tracks. */
 export type LoginThrottleOptions = { windowMs?: number; maxFailures?: number; maxTracked?: number };
+/** An attempt as `failed` counted it: under its own address or the shared count, and when. */
+export type CountedAttempt = { key: string; at: number };
 
 /**
  * Failed sign-ins per client address (login, setup, desktop window): after 10 within a minute,
@@ -202,17 +213,27 @@ export function createLoginThrottle({
       else failures.delete(k);
       return recent.length >= maxFailures;
     },
-    failed(peer: string, now = Date.now()) {
+    /** Counts an attempt; `succeeded` takes it back from the shared count. */
+    failed(peer: string, now = Date.now()): CountedAttempt {
       sweep(now);
       const k = key(peer);
       const recent = [...(failures.get(k) ?? []).filter((t) => now - t < windowMs), now].slice(-maxFailures);
       // To the end: the table stays ordered by the last failure
       failures.delete(k);
       failures.set(k, recent);
+      return { key: k, at: now };
     },
-    /** Clears the address's own count; never the shared one. */
-    succeeded(peer: string) {
+    /**
+     * Clears the address's own count; from the shared one only this attempt: a sign-in that
+     * succeeded is no guess, and must not lock out other new addresses.
+     */
+    succeeded(peer: string, counted?: CountedAttempt) {
       failures.delete(peer);
+      if (counted?.key !== OVERFLOW) return;
+      const shared = failures.get(OVERFLOW);
+      const i = shared?.lastIndexOf(counted.at) ?? -1;
+      if (i >= 0) shared!.splice(i, 1);
+      if (shared && !shared.length) failures.delete(OVERFLOW);
     },
     /** Tracked addresses (tests). */
     size: () => failures.size,
@@ -285,12 +306,12 @@ async function attempt(from: AttemptFrom, check: () => boolean | Promise<boolean
   const peer = from.headers.get(PEER_HEADER) ?? "local";
   if (loginThrottle.blocked(peer)) throw new Error(msg("auth_error_tooManyAttempts"));
   // Counted before the check: while argon2 runs, parallel attempts would all pass `blocked`
-  loginThrottle.failed(peer);
+  const counted = loginThrottle.failed(peer);
   if (!(await check())) {
     await new Promise((r) => setTimeout(r, from.delayMs ?? 500));
     throw new Error(error);
   }
-  loginThrottle.succeeded(peer);
+  loginThrottle.succeeded(peer, counted);
 }
 
 /** The first start: creates the one account. Returns the new session's value. */

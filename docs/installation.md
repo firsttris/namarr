@@ -113,8 +113,8 @@ A server installation has one account, as in haul:
   (`sqlite3 config/namarr.sqlite "DELETE FROM users; DELETE FROM sessions;"`) and start it again:
   the setup appears.
 - **Wrong attempts:** after 10 failed sign-ins (or setup tokens) within a minute, an address has to wait
-  a minute. Behind a trusted proxy, the address is the client's (the last `X-Forwarded-For` entry,
-  written by the proxy), not the proxy's. Trust only the proxy's own address in
+  a minute. Behind a trusted proxy, the address is the client's (the `X-Forwarded-For` entry written
+  by the proxy, or by the proxy before it if that one is trusted by its own address), not the proxy's. Trust only the proxy's own address in
   `NAMARR_TRUSTED_PROXIES`, not a whole network.
 - **API:** scripts, [download clients](automation.md#download-client-hook) and
   [MCP clients](automation.md#ai-agents-mcp) keep sending `Authorization: Bearer <NAMARR_TOKEN>` (or
@@ -216,7 +216,7 @@ target becomes the default library for movies and series.
 | `NAMARR_TOKEN` | – | API token for scripts, download clients and MCP (`Authorization: Bearer …` or Basic auth with the token as password). While no account exists, the [setup](#sign-in) asks for it too. Recommended; without it the API only works with a browser session and the first visitor creates the account. Use a long random one, e.g. from `openssl rand -hex 32`; under 24 characters namarr warns at the start. |
 | `NAMARR_USER` / `NAMARR_PASSWORD` | – | Optional: the account, created on the first start instead of the setup page (password at least 8 characters). Ignored once an account exists. |
 | `NAMARR_AUTH_HEADER` | – | Alternative: a header set by a trusted reverse proxy, e.g. `Remote-User`. It counts only from the addresses in `NAMARR_TRUSTED_PROXIES`; from anywhere else it is dropped, since whoever reaches the port could set it themselves. |
-| `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER`, `X-Forwarded-For` (the client address for the login limit) and `X-Forwarded-Proto` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. Enter only the address of your proxy, not your whole LAN: a client inside a trusted range counts as a proxy itself and could set its own `X-Forwarded-For` (or a proxy header). A proxy in another container has that container's address; a proxy on the host reaches a container through the network's gateway, e.g. `10.88.0.1` (Podman) or `172.17.0.1` (Docker). namarr reads one proxy in front of it: the entry that proxy wrote is the client. |
+| `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER`, `X-Forwarded-For` (the client address for the login limit) and `X-Forwarded-Proto` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. Enter only the address of your proxy, not your whole LAN: a client inside a trusted range counts as a proxy itself and could set its own `X-Forwarded-For` (or a proxy header). A proxy in another container has that container's address; a proxy on the host reaches a container through the network's gateway, e.g. `10.88.0.1` (Podman) or `172.17.0.1` (Docker). From a proxy in a range, namarr reads only the entry that proxy wrote; proxies entered by their own address are followed further, e.g. a tunnel in front of Caddy (enter both addresses). |
 | `NAMARR_ROOTS` | – | Optional: folders to set up on the very first start, comma-separated, e.g. `/downloads,/movies`; only those that exist. Afterwards the folders are managed under *Settings → Folders* (see [below](#folders-and-libraries)). |
 | `NAMARR_CONFIG_DIR` | `/config` (Docker), `~/.local/share/namarr` (AppImage), `./config` | SQLite database (WAL). |
 | `NAMARR_HOST` / `NAMARR_PORT` | `127.0.0.1` / `8420` | Outside Docker only reachable locally by default. |
