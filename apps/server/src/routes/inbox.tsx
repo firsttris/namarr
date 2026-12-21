@@ -5,6 +5,7 @@ import { InboxRow } from "~/components/InboxRow";
 import { Button, ErrorNote, PageHeader, Panel, StatusNote } from "~/components/ui";
 import { approveInbox, getInbox } from "~/functions/library.functions";
 import { pct } from "~/lib/format";
+import { AUTO_APPROVE } from "~/lib/inputs";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/inbox")({
@@ -25,21 +26,21 @@ function Inbox() {
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
-  const sure = data.filter((e) => e.item.confidence >= AUTO && e.item.targetPath).length;
+  const sure = data.filter((e) => e.item.confidence >= AUTO_APPROVE && e.item.targetPath).length;
   const approveSure = async () => {
     const ok = await ask({
-      title: m.confirm_approveTitle({ pct: pct(AUTO) }),
+      title: m.confirm_approveTitle({ pct: pct(AUTO_APPROVE) }),
       body: m.confirm_approveCount({ n: sure }),
-      confirm: m.dashboard_approveAbove({ pct: pct(AUTO) }),
+      confirm: m.dashboard_approveAbove({ pct: pct(AUTO_APPROVE) }),
     });
-    if (ok !== null) approve.mutate({ minConfidence: AUTO });
+    if (ok !== null) approve.mutate({ minConfidence: AUTO_APPROVE });
   };
   return (
     <>
       <PageHeader title={m.inbox_title()} subtitle={m.inbox_subtitle({ n: data.length })}>
         {sure > 0 && (
           <Button onClick={approveSure} disabled={approve.isPending}>
-            {m.dashboard_approveAbove({ pct: pct(AUTO) })}
+            {m.dashboard_approveAbove({ pct: pct(AUTO_APPROVE) })}
           </Button>
         )}
       </PageHeader>
@@ -61,6 +62,3 @@ function Inbox() {
     </>
   );
 }
-
-/** Entries from this confidence on are approved together. */
-const AUTO = 0.8;

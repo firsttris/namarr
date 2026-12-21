@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
+import { DayBars, Shares, type Tone } from "~/components/charts";
 import { InboxRow } from "~/components/InboxRow";
 import { PlusIcon, SearchIcon } from "~/components/icons";
 import { TransferProgress } from "~/components/TransferProgress";
@@ -23,6 +24,7 @@ import { approveInbox, getDashboard } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { ago, greeting, num, pct } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
+import { AUTO_APPROVE } from "~/lib/inputs";
 import { msgGroup } from "~/lib/msg-groups";
 import * as m from "~/paraglide/messages";
 
@@ -60,16 +62,22 @@ function Dashboard() {
   const activeFolders = data.watchFolders.filter((f) => f.enabled).length;
   // The four shown are all there is: count exactly; else the server decides.
   const complete = data.inbox.length === data.inboxTotal;
-  const sure = data.inbox.filter((e) => e.item.confidence >= AUTO && e.item.targetPath).length;
+  const sure = data.inbox.filter((e) => e.item.confidence >= AUTO_APPROVE && e.item.targetPath).length;
   const canApproveSure = complete ? sure > 0 : data.inboxTotal > 0;
+  const renamedDays = stats.renamedByDay.reduce((s, d) => s + d.files, 0);
+  const inboxParts: { name: string; value: number; tone: Tone }[] = [
+    { name: m.dashboard_shareSure({ pct: pct(AUTO_APPROVE) }), value: data.inboxShares.sure, tone: "fine" },
+    { name: m.dashboard_shareCheck(), value: data.inboxShares.check, tone: "you" },
+    { name: m.dashboard_shareUnmatched(), value: data.inboxShares.unmatched, tone: "empty" },
+  ];
 
   const approveSure = async () => {
     const ok = await ask({
-      title: m.confirm_approveTitle({ pct: pct(AUTO) }),
+      title: m.confirm_approveTitle({ pct: pct(AUTO_APPROVE) }),
       body: complete ? m.confirm_approveCount({ n: sure }) : m.confirm_approveBody(),
-      confirm: m.dashboard_approveAbove({ pct: pct(AUTO) }),
+      confirm: m.dashboard_approveAbove({ pct: pct(AUTO_APPROVE) }),
     });
-    if (ok !== null) approve.mutate({ minConfidence: AUTO });
+    if (ok !== null) approve.mutate({ minConfidence: AUTO_APPROVE });
   };
   const undoJobAsk = async (job: (typeof data.jobs)[number]) => {
     const ok = await ask({
@@ -126,18 +134,48 @@ function Dashboard() {
       )}
 
       <section aria-label={m.dashboard_stats()} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <Stat label={m.dashboard_renamedToday()} value={n(stats.renamedToday)} unit={m.dashboard_files()} />
+        <Stat
+          label={m.dashboard_renamedToday()}
+          value={n(stats.renamedToday)}
+          unit={m.dashboard_files()}
+          chart={
+            <DayBars
+              days={stats.renamedByDay.map((d) => ({ name: m.dashboard_dayFiles({ day: dayName(d.day), n: d.files }), value: d.files }))}
+            />
+          }
+          detail={m.dashboard_lastDays({ n: renamedDays, days: stats.renamedByDay.length })}
+        />
         <Stat
           label={m.dashboard_inboxOpen()}
           value={n(stats.inboxOpen)}
           unit={stats.inboxOpen ? m.dashboard_needYou() : m.dashboard_nothingOpen()}
           highlight={stats.inboxOpen > 0}
+          chart={stats.inboxOpen > 0 && <Shares parts={inboxParts} />}
+          detail={
+            inboxParts
+              .filter((p) => p.value > 0)
+              .map((p) => `${n(p.value)} ${p.name}`)
+              .join(" · ") || undefined
+          }
           action={stats.inboxOpen > 0 ? { to: "/inbox", label: m.dashboard_openInbox() } : undefined}
         />
         <Stat
           label={m.dashboard_autoRate()}
           value={stats.autoRate === null ? "–" : pct(stats.autoRate)}
           unit={stats.autoRate === null ? m.dashboard_noData() : m.dashboard_last7Days()}
+          chart={
+            stats.autoFiles.total > 0 && (
+              <Shares
+                parts={[
+                  { name: m.dashboard_shareAuto(), value: stats.autoFiles.auto, tone: "fine" },
+                  { name: m.dashboard_shareReview(), value: stats.autoFiles.total - stats.autoFiles.auto, tone: "empty" },
+                ]}
+              />
+            )
+          }
+          detail={
+            stats.autoFiles.total > 0 ? m.dashboard_autoFiles({ auto: n(stats.autoFiles.auto), n: stats.autoFiles.total }) : undefined
+          }
         />
         <Stat
           label={m.dashboard_undoable()}
@@ -161,7 +199,7 @@ function Dashboard() {
           <PanelHeader title={m.dashboard_waiting()} id="inbox-h">
             {canApproveSure && (
               <Button onClick={approveSure} disabled={approve.isPending}>
-                {m.dashboard_approveAbove({ pct: pct(AUTO) })}
+                {m.dashboard_approveAbove({ pct: pct(AUTO_APPROVE) })}
               </Button>
             )}
           </PanelHeader>
@@ -319,8 +357,11 @@ function Dashboard() {
   );
 }
 
-/** Inbox entries from this confidence on are approved together. */
-const AUTO = 0.8;
+/** "Mon, Dec 14" for the date of a day ("2026-12-14", the server's day), in the page's language. */
+const dayName = (day: string) => {
+  const [y, mo, d] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(localeOf(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(y!, mo! - 1, d));
+};
 
 const JOB_ROW =
   "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 sm:px-5 md:grid-cols-[72px_minmax(0,1fr)_150px_200px_110px] md:gap-4";
@@ -330,12 +371,17 @@ function Stat({
   value,
   unit,
   highlight,
+  chart,
+  detail,
   action,
 }: {
   label: string;
   value: string;
   unit: string;
   highlight?: boolean;
+  /** A small chart of what `detail` says in words (hidden from screen readers). */
+  chart?: ReactNode;
+  detail?: string;
   /** The step the number asks for ("Eingang öffnen"). */
   action?: { to: "/inbox" | "/history"; label: string };
 }) {
@@ -351,8 +397,10 @@ function Stat({
         <div className={cx("font-mono text-[22px] font-medium sm:text-[28px]", highlight && "text-accent")}>{value}</div>
         <div className="text-[13px] text-dim">{unit}</div>
       </div>
+      {chart && <div className="flex h-8 items-center">{chart}</div>}
+      {detail && <div className="text-[13px] text-dim">{detail}</div>}
       {action && (
-        <Link to={action.to} className="inline-flex min-h-6 items-center self-start text-[13px] font-medium">
+        <Link to={action.to} className="mt-auto inline-flex min-h-6 items-center self-start text-[13px] font-medium">
           {action.label} →
         </Link>
       )}

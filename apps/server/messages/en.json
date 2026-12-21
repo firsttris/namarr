@@ -756,6 +756,41 @@
   "dashboard_noData": "no data yet",
   "dashboard_nothingOpen": "nothing open",
   "dashboard_openInbox": "Open inbox",
+  "dashboard_lastDays": [
+    {
+      "declarations": ["input n", "input days", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file in the last {days} days",
+        "nPlural=other": "{n} files in the last {days} days"
+      }
+    }
+  ],
+  "dashboard_dayFiles": [
+    {
+      "declarations": ["input n", "input day", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{day}: {n} file",
+        "nPlural=other": "{day}: {n} files"
+      }
+    }
+  ],
+  "dashboard_shareSure": "sure from {pct}",
+  "dashboard_shareCheck": "to check",
+  "dashboard_shareUnmatched": "no match",
+  "dashboard_shareAuto": "automatically",
+  "dashboard_shareReview": "for review",
+  "dashboard_autoFiles": [
+    {
+      "declarations": ["input n", "input auto", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{auto} of {n} file automatically",
+        "nPlural=other": "{auto} of {n} files automatically"
+      }
+    }
+  ],
   "folders_loading": "Loading…",
   "folders_path": "Path",
   "folders_pathLabel": "Path",

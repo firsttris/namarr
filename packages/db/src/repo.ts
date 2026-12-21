@@ -434,34 +434,3 @@ export class SqliteProviderCache {
       .all().length;
   }
 }
-
-// ---------- dashboard ----------
-
-export type DashboardStats = { renamedToday: number; inboxOpen: number; autoRate: number | null; undoable: number };
-
-export function dashboardStats(db: AnyDb, now = new Date()): DashboardStats {
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
-  // Files, like a job counts them: a subtitle moved along with its episode is no file of its own
-  // (operations of one item count once; operations without an item each count).
-  const renamedToday =
-    db
-      .select({ n: sql<number>`count(distinct coalesce(${operations.jobItemId}, -${operations.id}))` })
-      .from(operations)
-      .where(and(gte(operations.executedAt, startOfDay), isNull(operations.undoneAt)))
-      .get()?.n ?? 0;
-  const inboxOpen = db.select({ n: count() }).from(inbox).get()?.n ?? 0;
-  const undoable = db.select({ n: count() }).from(operations).where(isNull(operations.undoneAt)).get()?.n ?? 0;
-  const recent = db
-    // Sure by the job's own threshold (a watch folder can set 0.8 or 0.95), 0.9 where it has none.
-    .select({
-      auto: sql<number>`sum(case when ${jobItems.confidence} >= coalesce(json_extract(${jobs.config}, '$.autoThreshold'), 0.9) then 1 else 0 end)`,
-      n: count(),
-    })
-    .from(jobItems)
-    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
-    .where(and(gte(jobs.createdAt, weekAgo), inArray(jobItems.state, ["done", "ready", "needs_review"])))
-    .get();
-  const autoRate = recent && recent.n > 0 ? (recent.auto ?? 0) / recent.n : null;
-  return { renamedToday, inboxOpen, autoRate, undoable };
-}
