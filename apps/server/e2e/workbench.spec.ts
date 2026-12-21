@@ -180,6 +180,24 @@ test("Beliebige Dateien: Vorlage übernehmen, als Regelsatz speichern und wieder
   await expect(page.getByRole("group", { name: "Regelsätze" }).getByText("Web", { exact: true })).toBeVisible();
 });
 
+test("Regelsatz: direkt nach dem Speichern gibt es nichts mehr zu speichern", async ({ page }) => {
+  await page.goto("/rename?mode=rules");
+  await openFolder(page, "photos");
+  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("button", { name: /^Webtauglich/ }).click();
+  await expect(page.getByText("Schreibweise: klein")).toBeVisible();
+  // Eine Regel abschalten, dann den Stapel als Regelsatz speichern
+  await page.getByLabel("Regel 2 aktiv").uncheck();
+
+  await page.getByRole("button", { name: "Als Regelsatz speichern …" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Web ohne klein");
+  await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByLabel("Regelsatz laden …")).toHaveValue(/^r-/);
+  await expect(page.getByLabel("Regelsatz laden …").locator("option:checked")).toHaveText("Web ohne klein");
+  // Der geladene Satz ist genau der Stapel: „Speichern“ bleibt aus
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeDisabled();
+});
+
 test("Regel-Modus: Zahlen auffüllen, Regeln exportieren und wieder importieren", async ({ page }) => {
   await page.goto("/rename?mode=rules");
   await openFolder(page, "photos");
