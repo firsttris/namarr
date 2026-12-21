@@ -113,6 +113,21 @@ marked as destructive, so clients ask for confirmation. `NAMARR_MCP=readonly` le
 the agent can look and prepare previews, but only you run them in the workbench. `NAMARR_MCP=off` turns the
 endpoint off.
 
+The endpoint is built on the official MCP SDK (through `@speicherstadt/mcp`) and works without sessions:
+
+- **Protocol versions**: `2026-07-28` (without `initialize`, start with `server/discover`) and, for older
+  clients, `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` and `2024-10-07`. An unknown version in
+  `initialize` gets `2025-11-25`, and the client decides whether it can go on.
+- **Requests**: `POST` with `Content-Type: application/json` and `Accept: application/json, text/event-stream`,
+  as Streamable HTTP asks of every client. The answer is always JSON, never a stream.
+- **Sign-in** as for the API: `Authorization: Bearer <NAMARR_TOKEN>`, a browser session or the proxy header;
+  without it the answer is `401`.
+- **Browsers**: a request with an `Origin` header must come from namarr's own address (scheme, host and port
+  exactly, or *Public address of namarr* from *Settings*), otherwise `403`. Agents send no `Origin`.
+- **Errors** are tool results with `isError` and a plain English text the model can act on (`Job not found`,
+  `Path is outside the allowed root paths: …`, invalid arguments). Anything unexpected only says
+  `Internal error`; the details go to namarr's log, not to the model.
+
 ## After a job
 
 - **Library refresh** for Jellyfin, Emby and Plex, so new episodes show up right away. *Test
