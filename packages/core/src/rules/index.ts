@@ -293,6 +293,14 @@ const CASE_LABEL = {
 /** A separator as people read it: "space" for a blank, otherwise the character in quotes. */
 const separatorLabel = (separator: string) => (separator === " " ? msg("rules_describe_space") : `"${separator}"`);
 
+/** What the extension rule makes of the extension, as `applyRule` does: an empty `to` removes it. */
+function extensionLabel(rule: Extract<Rule, { type: "extension" }>): string {
+  if (rule.to === undefined) return rule.case ? msg(CASE_LABEL[rule.case]) : msg("rules_unchanged");
+  const ext = rule.to.replace(/^\./, "");
+  const cased = rule.case === "lower" ? ext.toLowerCase() : rule.case === "upper" ? ext.toUpperCase() : ext;
+  return cased ? `.${cased}` : msg("rules_extensionRemoved");
+}
+
 /** Short label for the rule stack UI, in both languages (see `localize`). */
 export function describeRule(rule: Rule): string {
   switch (rule.type) {
@@ -311,9 +319,7 @@ export function describeRule(rule: Rule): string {
     case "date":
       return msg("rules_describe_date", { format: rule.format ?? "YYYY-MM-DD" });
     case "extension":
-      return msg("rules_describe_extension", {
-        extension: rule.to ? `.${rule.to.replace(/^\./, "")}` : rule.case ? msg(CASE_LABEL[rule.case]) : msg("rules_unchanged"),
-      });
+      return msg("rules_describe_extension", { extension: extensionLabel(rule) });
     case "transliterate":
       return msg("rules_describe_transliterate");
     case "cutAfter":

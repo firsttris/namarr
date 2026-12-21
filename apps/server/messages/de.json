@@ -339,6 +339,7 @@
   "rules_format": "Format",
   "rules_newExtension": "Neue Endung",
   "rules_unchanged": "unverändert",
+  "rules_extensionRemoved": "entfernt",
   "rules_stripDiacritics": "Auch Akzente entfernen (é → e)",
   "rules_pattern": "Muster",
   "rules_keepMatch": "Treffer behalten",

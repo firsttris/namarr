@@ -339,6 +339,7 @@
   "rules_format": "Format",
   "rules_newExtension": "New extension",
   "rules_unchanged": "unchanged",
+  "rules_extensionRemoved": "removed",
   "rules_stripDiacritics": "Also remove accents (é → e)",
   "rules_pattern": "Pattern",
   "rules_keepMatch": "Keep match",
