@@ -550,9 +550,12 @@ function AccountPanel({ user, hidden }: { user: string; hidden: boolean }) {
 function DesktopPanel({ hidden }: { hidden: boolean }) {
   const qc = useQueryClient();
   const info = useQuery({ queryKey: ["desktop"], queryFn: () => desktopInfo() });
+  // The box is controlled: while the request runs it shows the value just chosen, afterwards
+  // the server's answer. Without that, React puts the old value back right after the click and
+  // the tick disappears until a refetch brings it back.
   const autostart = useMutation({
     mutationFn: (on: boolean) => setDesktopAutostart({ data: { on } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["desktop"] }),
+    onSuccess: (r) => qc.setQueryData(["desktop"], (d: typeof info.data) => (d?.desktop ? { ...d, autostart: r.autostart } : d)),
   });
   const quit = useMutation({ mutationFn: () => quitDesktop() });
   if (!info.data?.desktop) return null;
@@ -564,7 +567,7 @@ function DesktopPanel({ hidden }: { hidden: boolean }) {
       <label className="flex items-center gap-2 text-sm text-soft">
         <input
           type="checkbox"
-          checked={info.data.autostart}
+          checked={autostart.isPending ? autostart.variables : info.data.autostart}
           disabled={autostart.isPending}
           onChange={(e) => autostart.mutate(e.target.checked)}
         />

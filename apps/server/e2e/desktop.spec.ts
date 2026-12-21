@@ -104,14 +104,18 @@ test("Desktop: Ordnerauswahl beginnt im Home-Ordner, Autostart und Beenden unter
   await expect(panel.getByText(data)).toBeVisible();
 
   const box = panel.getByRole("checkbox", { name: "Bei der Anmeldung starten (ohne Fenster)" });
+  // Each click is one request; the next click only after the server has answered and the box is
+  // usable again. The file is there or gone once the answer is in, no polling.
+  const saved = () => page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/_serverFn/"));
   await expect(box).not.toBeChecked();
-  await box.check();
-  // The checkbox shows the tick before the server has answered: wait for the file itself
-  await expect.poll(() => (fs.existsSync(autostart) ? fs.readFileSync(autostart, "utf8") : "")).toContain("--desktop --hidden");
+  await Promise.all([saved(), box.check()]);
+  expect(fs.readFileSync(autostart, "utf8")).toContain("--desktop --hidden");
   await expect(box).toBeChecked();
-  await box.uncheck();
-  await expect.poll(() => fs.existsSync(autostart)).toBe(false);
+  await expect(box).toBeEnabled();
+  await Promise.all([saved(), box.uncheck()]);
+  expect(fs.existsSync(autostart)).toBe(false);
   await expect(box).not.toBeChecked();
+  await expect(box).toBeEnabled();
 
   await panel.getByRole("button", { name: "namarr beenden" }).click();
   await expect(panel.getByText("namarr ist beendet")).toBeVisible();
