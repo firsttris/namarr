@@ -80,6 +80,23 @@ describe("Format einer bestehenden Mediathek", () => {
     ]);
   });
 
+  it("a library named through a symlink alias (Fedora Atomic: /home → /var/home)", async () => {
+    // The settings name tmp/home/tv, the file resolves to its real path under tmp/var/home.
+    await fs.mkdir(path.join(tmp, "var/home"), { recursive: true });
+    await fs.symlink(path.join(tmp, "var/home"), path.join(tmp, "home"));
+    setSettings(db, { folders: [{ path: path.join(tmp, "home/tv"), name: "tv", kind: "series", default: true }] });
+    await touch("var/home/tv/Severance/Staffel 02/Severance - S02E04 - Woe's Hollow.mkv");
+    const chosen = path.join(tmp, "home/tv/Severance/Staffel 02/Severance - S02E04 - Woe's Hollow.mkv");
+    const result = await libraryFormat(rt(), chosen);
+    // The root is shown by the name the settings give it.
+    expect(result).toMatchObject({
+      kind: "series",
+      root: path.join(tmp, "home/tv"),
+      template: "{n}/Staffel {s00}/{n} - {s00e00}{?t} - {t}{/}",
+    });
+    expect(result.checks.map((c) => c.path)).toEqual(["Severance/Staffel 02/Severance - S02E04 - Woe's Hollow.mkv"]);
+  });
+
   it("verständliche Fehler", async () => {
     await expect(libraryFormat(rt(), await touch("tv/notes.txt"))).rejects.toThrow(/formats_infer_notAVideo/);
     await expect(libraryFormat(rt(), "/etc/passwd")).rejects.toThrow();

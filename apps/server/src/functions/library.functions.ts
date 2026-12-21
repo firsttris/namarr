@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { CONFLICT_POLICIES, isInside, resolveInRoots, WATCH_ACTIONS } from "@namarr/core";
+import { CONFLICT_POLICIES, resolveInRoots, WATCH_ACTIONS } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
@@ -37,7 +37,7 @@ import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary } from "~/server/notify.server";
-import { forbiddenFolder } from "~/server/paths.server";
+import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -295,17 +295,11 @@ export const saveSettings = createServerFn({ method: "POST" })
         if (!path.isAbsolute(f.path)) throw new Error(msg("settings_error_rootNotAbsolute", { path: f.path }));
         const st = await fs.stat(f.path).catch(() => undefined);
         if (!st?.isDirectory()) throw new Error(msg("settings_error_rootMissing", { path: f.path }));
-        if (forbiddenFolder(f.path, rt.env.configDir)) throw new Error(msg("settings_error_folderForbidden", { path: f.path }));
+        if (await forbiddenFolder(f.path, rt.env.configDir)) throw new Error(msg("settings_error_folderForbidden", { path: f.path }));
       }
       data.folders = normalizeFolders(data.folders);
       // A folder still used by a watch folder cannot go: it would point nowhere.
-      const roots = allowedRoots({ folders: data.folders });
-      const outside = (p?: string) => Boolean(p) && !roots.some((r) => isInside(path.resolve(p!), path.resolve(r)));
-      const users = [
-        ...listWatchFolders(rt.db).flatMap((w) =>
-          [w.path, ...Object.values(w.targets)].filter(outside).map((t) => ({ name: w.name, path: t! })),
-        ),
-      ];
+      const users = await pathsOutsideRoots(allowedRoots({ folders: data.folders }), listWatchFolders(rt.db));
       if (users.length) {
         const first = users[0]!;
         throw new Error(msg("settings_error_folderInUse", { path: first.path, users: [...new Set(users.map((u) => u.name))].join(", ") }));

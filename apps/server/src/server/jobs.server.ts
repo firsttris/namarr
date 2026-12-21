@@ -31,7 +31,7 @@ import {
   qualityOf,
   type Rule,
   readMetadata,
-  realpathLoose,
+  realpathOrName,
   resolveEpisodes,
   resolveInRoots,
   type ScannedFile,
@@ -123,9 +123,6 @@ export async function cleanupStop(
   const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
   return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
 }
-
-/** A folder realpath can't resolve (a symlink loop, no permission) is compared by its name instead. */
-const realpathOrName = (p: string): Promise<string> => realpathLoose(p).catch(() => path.resolve(p));
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
 export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson" | "parsedJson">, reason: string): InboxEntry {

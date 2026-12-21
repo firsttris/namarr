@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
+import { realpathOrName, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { allowedRoots, getItem, getJob, getSettings, listInbox, resolveFormats, resolveTargets } from "@namarr/db";
 import type { z } from "zod";
@@ -80,13 +80,9 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
   const start = desktop() ? os.homedir() : "/";
   const dir = all ? path.resolve(data.path ?? start) : await resolveInRoots(data.path!, roots);
   const dirents = await fs.readdir(dir, { withFileTypes: true });
+  const hidden = await Promise.all(dirents.map((d) => all && d.isDirectory() && hiddenInBrowser(path.join(dir, d.name), rt.env.configDir)));
   const entries = dirents
-    .filter(
-      (d) =>
-        !d.name.startsWith(".") &&
-        d.name !== "@eaDir" &&
-        (!all || (d.isDirectory() && !hiddenInBrowser(path.join(dir, d.name), rt.env.configDir))),
-    )
+    .filter((d, i) => !d.name.startsWith(".") && d.name !== "@eaDir" && (!all || (d.isDirectory() && !hidden[i])))
     .map((d) => ({
       name: d.name,
       path: path.join(dir, d.name),
@@ -94,7 +90,10 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
       video: VIDEO_EXTENSIONS.includes(path.extname(d.name).slice(1).toLowerCase()),
     }))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, "de", { numeric: true }));
-  const atRoot = roots.some((r) => path.resolve(r) === dir);
+  // `dir` is a real path, the settings keep the name the user gave: on Fedora Atomic /home is a
+  // symlink to /var/home, so the root is compared by its real path too.
+  const realRoots = await Promise.all(roots.map(realpathOrName));
+  const atRoot = [...roots.map((r) => path.resolve(r)), ...realRoots].includes(dir);
   return { path: dir, parent: atRoot ? null : path.dirname(dir), roots, entries };
 }
 

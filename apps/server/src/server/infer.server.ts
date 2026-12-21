@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { isInside, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
+import { isInside, realpathOrName, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
 import { type InferResult, type InferSample, inferFormat } from "@namarr/core/formatter/infer";
 import { msg } from "@namarr/core/i18n";
 import { loadIds, type MatchResult, matchAll } from "@namarr/core/matcher";
@@ -66,17 +66,18 @@ const formatKind = (p: Parsed) => (p.kind.value === "movie" ? "movie" : p.kind.v
 export async function libraryFormat(rt: Runtime, file: string): Promise<LibraryFormat> {
   const settings = getSettings(rt.db);
   const real = await resolveInRoots(file, allowedRoots(settings));
-  // The innermost folder from the settings: paths are relative to the library, not to /.
-  const root = settings.folders
-    .map((f) => path.resolve(f.path))
-    .filter((f) => isInside(real, f))
-    .sort((a, b) => b.length - a.length)[0];
-  if (!root || !isVideo(real)) throw new Error(msg("formats_infer_notAVideo"));
+  // The innermost folder from the settings: paths are relative to the library, not to /. Compared by
+  // real path, as `real` is: on Fedora Atomic the settings may say /home, the file lies in /var/home.
+  const folders = await Promise.all(
+    settings.folders.map(async (f) => ({ name: path.resolve(f.path), real: await realpathOrName(f.path) })),
+  );
+  const library = folders.filter((f) => isInside(real, f.real)).sort((a, b) => b.real.length - a.real.length)[0];
+  if (!library || !isVideo(real)) throw new Error(msg("formats_infer_notAVideo"));
 
-  const kind = formatKind(parse(path.relative(root, real)));
+  const kind = formatKind(parse(path.relative(library.real, real)));
   if (!kind) throw new Error(msg("formats_infer_unknownKind"));
-  const files = (await sampleFiles(root, real))
-    .map((f) => ({ file: f, rel: path.relative(root, f) }))
+  const files = (await sampleFiles(library.real, real))
+    .map((f) => ({ file: f, rel: path.relative(library.real, f) }))
     .map((f) => ({ ...f, parsed: parse(f.rel) }))
     .filter((f) => formatKind(f.parsed) === kind);
 
@@ -104,5 +105,5 @@ export async function libraryFormat(rt: Runtime, file: string): Promise<LibraryF
     const english = await infer("en-US");
     if (english.matched > result.matched) result = english;
   }
-  return { ...result, kind: kind === "movie" ? "movie" : "series", root, offline: !provider };
+  return { ...result, kind: kind === "movie" ? "movie" : "series", root: library.name, offline: !provider };
 }

@@ -27,6 +27,13 @@ export async function realpathLoose(p: string): Promise<string> {
   }
 }
 
+/**
+ * The real path for comparing folders: on Fedora Atomic /home is a symlink to /var/home, so one
+ * folder has two names. A folder realpath can't resolve (a symlink loop, no permission) is compared
+ * by its name instead.
+ */
+export const realpathOrName = (p: string): Promise<string> => realpathLoose(p).catch(() => path.resolve(p));
+
 export function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));

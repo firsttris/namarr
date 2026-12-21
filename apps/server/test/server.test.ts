@@ -5,9 +5,10 @@ import * as zlib from "node:zlib";
 import { msg, parse } from "@namarr/core";
 import { createWatchFolder, type Db, getSettings, listJobs, openDatabase, type Settings, setSettings } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localizeIn } from "~/lib/i18n";
 import { isAuthenticated, isPublicPath, loginThrottle, PEER_HEADER, tagPeer } from "~/server/auth.server";
+import { browseFolder } from "~/server/commands.server";
 import { assertSafeBinding, isTrustedProxy, readEnv } from "~/server/env.server";
 import { EventBus, sseResponse } from "~/server/events.server";
 import { inboxEntry, JobService } from "~/server/jobs.server";
@@ -21,8 +22,8 @@ import {
   refreshRequest,
   summaryText,
 } from "~/server/notify.server";
-import { forbiddenFolder, hiddenInBrowser } from "~/server/paths.server";
-import { seedFolders } from "~/server/runtime.server";
+import { forbiddenFolder, hiddenInBrowser, pathsOutsideRoots } from "~/server/paths.server";
+import { type Runtime, seedFolders } from "~/server/runtime.server";
 import { accepts, compressHtml, precompress, staticFiles } from "~/server/static.server";
 import { isCandidate, WatchService } from "~/server/watch.server";
 
@@ -74,19 +75,19 @@ describe("Auth", () => {
     expect(isAuthenticated({ env: readEnv({}), db }, h({}))).toBe(false);
   });
 
-  it("Ordner: nicht das ganze Dateisystem, keine Systemordner, nicht die eigene Datenbank", () => {
-    expect(forbiddenFolder("/", "/config")).toBe(true);
-    expect(forbiddenFolder("/proc/self", "/config")).toBe(true);
-    expect(forbiddenFolder("/dev", "/config")).toBe(true);
-    expect(forbiddenFolder("/config", "/config")).toBe(true);
-    expect(forbiddenFolder("/srv", "/srv/namarr/config")).toBe(true);
-    expect(forbiddenFolder("/config/sub", "/config")).toBe(true);
-    expect(forbiddenFolder("/data", "/config")).toBe(false);
-    expect(forbiddenFolder("/devices", "/config")).toBe(false);
+  it("Ordner: nicht das ganze Dateisystem, keine Systemordner, nicht die eigene Datenbank", async () => {
+    expect(await forbiddenFolder("/", "/config")).toBe(true);
+    expect(await forbiddenFolder("/proc/self", "/config")).toBe(true);
+    expect(await forbiddenFolder("/dev", "/config")).toBe(true);
+    expect(await forbiddenFolder("/config", "/config")).toBe(true);
+    expect(await forbiddenFolder("/srv", "/srv/namarr/config")).toBe(true);
+    expect(await forbiddenFolder("/config/sub", "/config")).toBe(true);
+    expect(await forbiddenFolder("/data", "/config")).toBe(false);
+    expect(await forbiddenFolder("/devices", "/config")).toBe(false);
     // Browsing the whole disk: the system trees and the config are left out, its parents stay.
-    expect(hiddenInBrowser("/proc", "/srv/namarr/config")).toBe(true);
-    expect(hiddenInBrowser("/srv/namarr/config", "/srv/namarr/config")).toBe(true);
-    expect(hiddenInBrowser("/srv", "/srv/namarr/config")).toBe(false);
+    expect(await hiddenInBrowser("/proc", "/srv/namarr/config")).toBe(true);
+    expect(await hiddenInBrowser("/srv/namarr/config", "/srv/namarr/config")).toBe(true);
+    expect(await hiddenInBrowser("/srv", "/srv/namarr/config")).toBe(false);
   });
 
   it("Login: nach 10 Fehlversuchen pro Minute und Adresse ist Pause", () => {
@@ -597,5 +598,48 @@ describe("Library-Refresh: Verbindung testen", () => {
     };
     expect(de(await checkLibrary(target, bun))).toContain("(ConnectionRefused)");
     expect(de(await checkLibrary({ ...target, url: "jf" }, json({})))).toBe("Ungültige URL, z. B. http://jellyfin:8096");
+  });
+});
+
+describe("Folders named through a symlink alias (Fedora Atomic: /home → /var/home)", () => {
+  let tmp: string;
+  const db = openDatabase(":memory:");
+  beforeEach(async () => {
+    // tmp/home is an alias of tmp/var/home: one folder, two names.
+    tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-alias-")));
+    await fs.mkdir(path.join(tmp, "var/home/config"), { recursive: true });
+    await fs.mkdir(path.join(tmp, "var/home/media/tv"), { recursive: true });
+    await fs.symlink(path.join(tmp, "var/home"), path.join(tmp, "home"));
+  });
+  afterEach(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+
+  it("namarr's own config stays forbidden and hidden under its other name", async () => {
+    const config = path.join(tmp, "var/home/config");
+    expect(await forbiddenFolder(path.join(tmp, "home/config"), config)).toBe(true);
+    expect(await forbiddenFolder(path.join(tmp, "home"), config)).toBe(true);
+    expect(await forbiddenFolder(path.join(tmp, "var/home"), path.join(tmp, "home/config"))).toBe(true);
+    expect(await forbiddenFolder(path.join(tmp, "home/media"), config)).toBe(false);
+    expect(await hiddenInBrowser(path.join(tmp, "home/config"), config)).toBe(true);
+    expect(await hiddenInBrowser(path.join(tmp, "home/media"), config)).toBe(false);
+  });
+
+  it("watch folders under the real name stay inside roots named through the alias", async () => {
+    const roots = [path.join(tmp, "home/media")];
+    const tv = { name: "TV", path: path.join(tmp, "var/home/media/tv"), targets: { series: path.join(tmp, "var/home/media/tv") } };
+    expect(await pathsOutsideRoots(roots, [tv])).toEqual([]);
+    expect(await pathsOutsideRoots(roots, [{ ...tv, path: path.join(tmp, "var/home/config") }])).toEqual([
+      { name: "TV", path: path.join(tmp, "var/home/config") },
+    ]);
+  });
+
+  it("browsing stops at a root named through the alias", async () => {
+    setSettings(db, { folders: [{ path: path.join(tmp, "home/media"), name: "media", kind: "folder" }] });
+    const rt = { db, env: readEnv({}) } as unknown as Runtime;
+    const top = await browseFolder(rt, { path: path.join(tmp, "home/media") });
+    expect(top.parent).toBeNull();
+    const tv = await browseFolder(rt, { path: path.join(tmp, "home/media/tv") });
+    expect(tv.parent).toBe(path.join(tmp, "var/home/media"));
   });
 });
