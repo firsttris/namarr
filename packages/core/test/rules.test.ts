@@ -196,6 +196,16 @@ describe("Regel-Engine", () => {
     expect(text(describeRule({ type: "extension", to: "jpeg" }), "en")).toBe("Extension: .jpeg");
     expect(text(describeRule({ type: "extension" }), "de")).toBe("Endung: unverändert");
   });
+
+  it("die Beschriftung der Endungs-Regel sagt, was die Regel tut", () => {
+    // Ein geleertes Feld „Neue Endung“ entfernt die Endung: die Beschriftung darf nicht „unverändert“ sagen
+    expect(applyRules([{ path: "a.jpg" }], [{ type: "extension", to: "" }])).toEqual(["a"]);
+    expect(text(describeRule({ type: "extension", to: "" }), "de")).not.toBe("Endung: unverändert");
+    expect(text(describeRule({ type: "extension", to: "" }), "en")).not.toBe("Extension: unchanged");
+    // Neue Endung und Schreibweise zusammen: „.JPG“, nicht „.jpg“
+    expect(applyRules([{ path: "a.png" }], [{ type: "extension", to: "jpg", case: "upper" }])).toEqual(["a.JPG"]);
+    expect(text(describeRule({ type: "extension", to: "jpg", case: "upper" }), "en")).toBe("Extension: .JPG");
+  });
 });
 
 const ruleArb: fc.Arbitrary<Rule> = fc.oneof(
