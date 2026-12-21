@@ -273,6 +273,12 @@ Please report it: a release name namarr gets wrong is the most useful issue ther
 entry in the parser corpus ([Parser corpus](https://firsttris.github.io/namarr/development.html#parser-corpus)).
 </details>
 
+## namarr and Haul
+
+**[Haul](https://github.com/firsttris/haul)** is namarr's sibling project: a self-hosted download manager for large
+files from direct links and cloud storage. It queues, resumes and extracts downloads on your server and shows them
+live in the browser. Same look, same setup: Docker on your server or an AppImage on your desktop.
+
 ## Documentation
 
 Everything in detail, with search: **https://firsttris.github.io/namarr/**. To get started
