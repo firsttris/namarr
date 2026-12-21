@@ -756,6 +756,41 @@
   "dashboard_noData": "noch keine Daten",
   "dashboard_nothingOpen": "nichts offen",
   "dashboard_openInbox": "Eingang öffnen",
+  "dashboard_lastDays": [
+    {
+      "declarations": ["input n", "input days", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei in den letzten {days} Tagen",
+        "nPlural=other": "{n} Dateien in den letzten {days} Tagen"
+      }
+    }
+  ],
+  "dashboard_dayFiles": [
+    {
+      "declarations": ["input n", "input day", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{day}: {n} Datei",
+        "nPlural=other": "{day}: {n} Dateien"
+      }
+    }
+  ],
+  "dashboard_shareSure": "sicher ab {pct}",
+  "dashboard_shareCheck": "zu prüfen",
+  "dashboard_shareUnmatched": "ohne Treffer",
+  "dashboard_shareAuto": "automatisch",
+  "dashboard_shareReview": "zur Prüfung",
+  "dashboard_autoFiles": [
+    {
+      "declarations": ["input n", "input auto", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{auto} von {n} Datei automatisch",
+        "nPlural=other": "{auto} von {n} Dateien automatisch"
+      }
+    }
+  ],
   "folders_loading": "Lädt…",
   "folders_path": "Pfad",
   "folders_pathLabel": "Pfad",

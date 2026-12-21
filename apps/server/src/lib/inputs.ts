@@ -84,6 +84,9 @@ export const searchInput = z.object({
 // scope "all": the whole file system, folders only, for choosing the folders themselves (settings).
 export const browseInput = z.object({ path: z.string().optional(), scope: z.enum(["allowed", "all"]).optional() });
 
+/** Inbox entries from this confidence on are approved together (start page, inbox). */
+export const AUTO_APPROVE = 0.8;
+
 export const approveInboxInput = z.object({ itemIds: z.array(id).optional(), minConfidence: z.number().min(0).max(1).optional() });
 
 /** Operations per page of the history. */

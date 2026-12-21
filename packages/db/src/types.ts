@@ -1,9 +1,9 @@
 // Type-only entry point: safe to import from browser code (no bun:sqlite).
 
+export type { DashboardStats } from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
 export type {
-  DashboardStats,
   ItemStateName,
   Job,
   JobItem,

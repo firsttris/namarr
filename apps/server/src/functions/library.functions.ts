@@ -13,6 +13,7 @@ import {
   findFormat,
   getSettings,
   inboxCountUnder,
+  inboxShares,
   type LibraryFolder,
   listInbox,
   listJobs,
@@ -30,7 +31,7 @@ import {
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { approveInboxInput, browseInput, HISTORY_PAGE, historyInput } from "~/lib/inputs";
+import { AUTO_APPROVE, approveInboxInput, browseInput, HISTORY_PAGE, historyInput } from "~/lib/inputs";
 import { rulesSchema } from "~/lib/schemas";
 import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
@@ -54,6 +55,8 @@ export const getDashboard = createServerFn({ method: "GET" })
       stats,
       inbox: listInbox(rt.db, 4),
       inboxTotal: stats.inboxOpen,
+      /** The open inbox as sure, to check and without a match: the bar on the start page. */
+      inboxShares: inboxShares(rt.db, AUTO_APPROVE),
       // Counted in the database: right with more than a page of entries too.
       watchFolders: folders.map((f) => ({ ...f, inboxCount: inboxCountUnder(rt.db, f.path) })),
       jobs,

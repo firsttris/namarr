@@ -7,14 +7,12 @@ import {
   countItemsByState,
   createJob,
   createWatchFolder,
-  dashboardStats,
   defaultFolder,
   failInterruptedJobs,
   formatsOf,
   getJob,
   getSettings,
   getWatchFolder,
-  inboxCountUnder,
   insertItems,
   insertOperation,
   type JobConfig,
@@ -352,59 +350,5 @@ describe("Provider-Cache", () => {
     now += 61_000;
     expect(await cache.get("tmdb", "/search/tv?query=x")).toBeUndefined();
     expect(cache.prune()).toBe(1);
-  });
-});
-
-describe("Dashboard", () => {
-  it("Kennzahlen", () => {
-    const db = fresh();
-    const job = createJob(db, { sourcePaths: ["/a"], config });
-    const items = insertItems(db, [
-      { jobId: job.id, sourcePath: "/a/1.mkv", state: "done", confidence: 0.95 },
-      { jobId: job.id, sourcePath: "/a/2.mkv", state: "done", confidence: 0.97 },
-      { jobId: job.id, sourcePath: "/a/3.mkv", state: "needs_review", confidence: 0.7 },
-      { jobId: job.id, sourcePath: "/a/4.mkv", state: "skipped", confidence: 0 },
-    ]);
-    insertOperation(db, { jobId: job.id, action: "hardlink", fromPath: "/a/1.mkv", toPath: "/b/1.mkv", size: 1, inode: 1 });
-    insertOperation(db, { jobId: job.id, action: "hardlink", fromPath: "/a/2.mkv", toPath: "/b/2.mkv", size: 1, inode: 2 });
-    addToInbox(db, items[2]!.id, "x");
-    expect(dashboardStats(db)).toEqual({ renamedToday: 2, inboxOpen: 1, autoRate: 2 / 3, undoable: 2 });
-  });
-
-  it("heute umbenannt zählt Dateien wie der Job: eine Folge samt Untertitel ist eine", () => {
-    const db = fresh();
-    const job = createJob(db, { sourcePaths: ["/a"], config });
-    const [episode] = insertItems(db, [{ jobId: job.id, sourcePath: "/a/1.mkv", state: "done", confidence: 0.95 }]);
-    const op = { jobId: job.id, jobItemId: episode!.id, action: "move", size: 1 };
-    insertOperation(db, { ...op, fromPath: "/a/1.mkv", toPath: "/b/1.mkv", inode: 1 });
-    insertOperation(db, { ...op, fromPath: "/a/1.de.srt", toPath: "/b/1.de.srt", inode: 2 });
-    expect(dashboardStats(db)).toMatchObject({ renamedToday: 1, undoable: 2 });
-  });
-
-  it("Inbox pro Watch-Folder, auch über eine Seite hinaus", () => {
-    const db = fresh();
-    const job = createJob(db, { sourcePaths: ["/dl/tv"], config });
-    const items = insertItems(
-      db,
-      Array.from({ length: 60 }, (_, i) => ({ jobId: job.id, sourcePath: `/dl/tv/${i}.mkv`, state: "needs_review" as const })),
-    );
-    const other = insertItems(db, [{ jobId: job.id, sourcePath: "/dl/tvx/a.mkv", state: "needs_review" as const }]);
-    for (const it of [...items, ...other]) addToInbox(db, it.id, "x");
-    expect(inboxCountUnder(db, "/dl/tv")).toBe(60);
-    expect(inboxCountUnder(db, "/dl/tv/")).toBe(60);
-    expect(inboxCountUnder(db, "/dl")).toBe(61);
-  });
-
-  it("Auto-Quote nach der Schwelle des Jobs", () => {
-    const db = fresh();
-    const lenient = createJob(db, { sourcePaths: ["/a"], config: { ...config, autoThreshold: 0.8 } });
-    const strict = createJob(db, { sourcePaths: ["/b"], config: { ...config, autoThreshold: 0.95 } });
-    insertItems(db, [
-      { jobId: lenient.id, sourcePath: "/a/1.mkv", state: "done", confidence: 0.85 },
-      { jobId: lenient.id, sourcePath: "/a/2.mkv", state: "done", confidence: 0.82 },
-      { jobId: strict.id, sourcePath: "/b/1.mkv", state: "needs_review", confidence: 0.92 },
-    ]);
-    // Sure by 0.8, but not by 0.9; the 0.92 is not sure by 0.95.
-    expect(dashboardStats(db).autoRate).toBe(2 / 3);
   });
 });
