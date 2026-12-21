@@ -1,6 +1,7 @@
 import { localize } from "@namarr/core/i18n";
 import { type Db, getUser, openDatabase } from "@namarr/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { safeNext } from "~/lib/next";
 import {
   type AttemptFrom,
   type AuthContext,
@@ -313,5 +314,50 @@ describe("Review: parallele Versuche und Proxy-CSRF", () => {
     expect(crossSiteRefusal(post({ origin: "https://evil.example" }), "proxy")).toBeDefined();
     expect(crossSiteRefusal(post({ "sec-fetch-site": "same-origin" }), "proxy")).toBeUndefined();
     expect(crossSiteRefusal(post({}), "proxy")).toBeUndefined();
+  });
+});
+
+describe("Weiterleitung nach dem Login", () => {
+  const base = "http://namarr.test";
+  /** What the browser makes of the target: the expected value comes from the URL parser, not from safeNext. */
+  const sameOrigin = (next: string) => {
+    try {
+      return new URL(next, base).origin === base;
+    } catch {
+      return false;
+    }
+  };
+
+  it("nur Pfade derselben Origin, alles andere führt zur Startseite", () => {
+    const targets = [
+      "/library?tab=movies#top",
+      "/settings?tab=folders",
+      "/%2F%2Fevil.example",
+      "//evil.example",
+      "/\\evil.example",
+      "/\\\\evil.example",
+      "\\/evil.example",
+      "\\\\evil.example",
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\r\n/evil.example",
+      "\t//evil.example",
+      "/..//evil.example",
+      "/a/..//evil.example",
+      "javascript:alert(1)",
+      "https://evil.example/",
+      "",
+    ];
+    for (const next of targets) {
+      const result = safeNext(next);
+      if (!(next.startsWith("/") && sameOrigin(next))) expect(result, JSON.stringify(next)).toBe("/");
+      else {
+        // Kept: it lands at the same place
+        expect(new URL(result, base).href, JSON.stringify(next)).toBe(new URL(next, base).href);
+        expect(sameOrigin(result) && result.startsWith("/"), JSON.stringify(result)).toBe(true);
+      }
+    }
+    expect(safeNext(undefined)).toBe("/");
+    expect(safeNext("/library?tab=movies#top")).toBe("/library?tab=movies#top");
   });
 });

@@ -5,6 +5,7 @@ import { Logo } from "~/components/icons";
 import { ThemeSwitch } from "~/components/ThemeSwitch";
 import { Button, ErrorNote, Field, inputClass } from "~/components/ui";
 import { authStatus, desktopLogin, login, setup } from "~/functions/auth.functions";
+import { safeNext } from "~/lib/next";
 import { type Search, searchString } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
@@ -17,9 +18,6 @@ export const Route = createFileRoute("/login")({
 /** The desktop window's token, from the address fragment (`#desktop=…`, never sent to the server). */
 export const DESKTOP_HASH = "#desktop=";
 const desktopToken = () => (window.location.hash.startsWith(DESKTOP_HASH) ? window.location.hash.slice(DESKTOP_HASH.length) : "");
-
-/** Only same-site paths: never redirect to another origin. */
-const safeNext = (next?: string) => (next?.startsWith("/") && !next.startsWith("//") ? next : "/");
 
 /** The card of the login page: name, language and theme, then the content. */
 function Card({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: React.FormEvent) => void }) {
