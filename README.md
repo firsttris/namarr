@@ -275,10 +275,9 @@ entry in the parser corpus ([Parser corpus](https://firsttris.github.io/namarr/d
 
 ## namarr and Haul
 
-Need the files first? **[Haul](https://github.com/firsttris/haul)**, namarr's sibling project, is a self-hosted
-download manager for direct links, videos, cloud storage and file hosters, an alternative to JDownloader and pyLoad.
-It extracts what it downloads and puts each finished package in `/downloads/done`; a namarr watch folder on that
-folder renames it into your library. Both have the same look, both run in Docker or as an AppImage.
+**[Haul](https://github.com/firsttris/haul)** is namarr's sibling project: a self-hosted download manager for large
+files from direct links and cloud storage. It queues, resumes and extracts downloads on your server and shows them
+live in the browser. Same look, same setup: Docker on your server or an AppImage on your desktop.
 
 ## Documentation
 
