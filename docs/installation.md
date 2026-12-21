@@ -22,7 +22,8 @@ services:
 ```
 
 The same file is in [`docker/compose.example.yml`](https://github.com/firsttris/namarr/blob/main/docker/compose.example.yml). Then open
-`http://<host>:8420`, sign in with the token and, under **Settings**:
+`http://<host>:8420` and create your account: user name, password and, once, the token from the
+file (see [Sign-in](#sign-in)). Then, under **Settings**:
 
 1. add your [folders](#folders-and-libraries): `/data` from the example, or your own mounts, each
    picked with *Browse …*; until then the dashboard asks for them;
@@ -66,7 +67,7 @@ picks the browser. There is nothing to set up:
 |---|---|---|
 | Data (database with settings, API keys and the undo history) | `~/.local/share/namarr` (`$XDG_DATA_HOME/namarr`) | `/config` |
 | Address | `http://127.0.0.1:8420`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8420` |
-| Login | none: the window signs in by itself | `NAMARR_TOKEN` |
+| Login | none: the window signs in by itself | user and password, set up on the first start ([Sign-in](#sign-in)) |
 | Folder browser | starts in your home folder | starts at `/` of the container |
 | ffprobe | inside the AppImage | inside the image |
 
@@ -94,6 +95,39 @@ picks the browser. There is nothing to set up:
 
 To remove it: delete the AppImage, `~/.local/share/namarr` and, if you turned on the start at login,
 `~/.config/autostart/namarr.desktop`.
+
+## Sign-in
+
+A server installation has one account, as in haul:
+
+- **First start:** `/login` shows the setup: user name and password (at least 8 characters). With
+  `NAMARR_TOKEN` set, the setup also asks for that token, so that nobody who reaches the port before
+  you can create the account. Without a token the first visitor creates it, so set one, or create the
+  account through the environment instead: `NAMARR_USER` and `NAMARR_PASSWORD` make it on the first
+  start (later changes of the two do nothing).
+- **Session:** a login holds 30 days in an `HttpOnly`, `SameSite=Lax` cookie, `Secure` over HTTPS
+  (also behind a proxy in `NAMARR_TRUSTED_PROXIES` that sends `X-Forwarded-Proto: https`). Only a hash
+  of it is stored in the database. **Sign out** in the navigation ends it on the server too.
+- **Password:** **Settings → Account → Change password**; every other browser is signed out.
+  Forgotten: stop namarr, remove the account with the `sqlite3` tool on the host
+  (`sqlite3 config/namarr.sqlite "DELETE FROM users; DELETE FROM sessions;"`) and start it again:
+  the setup appears.
+- **Wrong attempts:** after 10 failed sign-ins (or setup tokens) within a minute, an address has to wait
+  a minute. Behind a trusted proxy, the address is the client's (`X-Forwarded-For`, as far as the
+  trusted proxies wrote it), not the proxy's.
+- **API:** scripts, [download clients](automation.md#download-client-hook) and
+  [MCP clients](automation.md#ai-agents-mcp) keep sending `Authorization: Bearer <NAMARR_TOKEN>` (or
+  Basic auth with the token as password); they need no account. Without `NAMARR_TOKEN` the API only
+  works with a browser session.
+- **Reverse proxy login** (`NAMARR_AUTH_HEADER`): unchanged, the proxy's header signs in without an
+  account. Without `NAMARR_TOKEN`, the setup only opens through the proxy.
+
+### Coming from 0.2.x (token login)
+
+Up to 0.2 the login page asked for `NAMARR_TOKEN`. After the update, the first visit shows the setup
+instead: choose a user name and password and enter the token you used to sign in with, once. Keep
+`NAMARR_TOKEN` set: hooks, scripts and MCP clients go on using it unchanged. Earlier sessions end
+with the update, so every browser signs in once more.
 
 ## Images and tags
 
@@ -178,9 +212,10 @@ target becomes the default library for movies and series.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NAMARR_TOKEN` | – | Access token for the UI (login) and the API (`Authorization: Bearer …` or Basic auth). **Required** as soon as namarr listens on more than `127.0.0.1`, so always in the Docker image. |
+| `NAMARR_TOKEN` | – | API token for scripts, download clients and MCP (`Authorization: Bearer …` or Basic auth with the token as password). While no account exists, the [setup](#sign-in) asks for it too. Recommended; without it the API only works with a browser session and the first visitor creates the account. |
+| `NAMARR_USER` / `NAMARR_PASSWORD` | – | Optional: the account, created on the first start instead of the setup page (password at least 8 characters). Ignored once an account exists. |
 | `NAMARR_AUTH_HEADER` | – | Alternative: a header set by a trusted reverse proxy, e.g. `Remote-User`. It counts only from the addresses in `NAMARR_TRUSTED_PROXIES`; from anywhere else it is dropped, since whoever reaches the port could set it themselves. |
-| `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. A proxy in another container has that container's address. |
+| `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER`, `X-Forwarded-For` (the client address for the login limit) and `X-Forwarded-Proto` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. A proxy in another container has that container's address. |
 | `NAMARR_ROOTS` | – | Optional: folders to set up on the very first start, comma-separated, e.g. `/downloads,/movies`; only those that exist. Afterwards the folders are managed under *Settings → Folders* (see [below](#folders-and-libraries)). |
 | `NAMARR_CONFIG_DIR` | `/config` (Docker), `~/.local/share/namarr` (AppImage), `./config` | SQLite database (WAL). |
 | `NAMARR_HOST` / `NAMARR_PORT` | `127.0.0.1` / `8420` | Outside Docker only reachable locally by default. |

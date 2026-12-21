@@ -95,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               {m.nav_version({ version: APP_VERSION })}
             </a>
-            {shell.data?.authRequired && !shell.data.desktop && (
+            {shell.data?.canLogout && (
               <button
                 type="button"
                 onClick={async () => {

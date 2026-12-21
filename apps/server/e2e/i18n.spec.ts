@@ -3,8 +3,9 @@ import { expect, test } from "@playwright/test";
 test.describe("Englischer Browser", () => {
   test.use({ locale: "en-US" });
 
-  test("startet auf Englisch, schon im Server-Rendering", async ({ page, request }) => {
-    const html = await (await request.get("/", { headers: { "accept-language": "en-US,en;q=0.9" } })).text();
+  test("startet auf Englisch, schon im Server-Rendering", async ({ page }) => {
+    // With the browser's session (page.request shares its cookies)
+    const html = await (await page.request.get("/", { headers: { "accept-language": "en-US,en;q=0.9" } })).text();
     expect(html).toContain('lang="en"');
     expect(html).toContain("Renamed today");
 

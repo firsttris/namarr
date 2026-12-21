@@ -1,10 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { LanguageSwitch } from "~/components/AppShell";
 import { Logo } from "~/components/icons";
 import { ThemeSwitch } from "~/components/ThemeSwitch";
-import { Button, ErrorNote, inputClass } from "~/components/ui";
-import { authStatus, login } from "~/functions/auth.functions";
+import { Button, ErrorNote, Field, inputClass } from "~/components/ui";
+import { authStatus, desktopLogin, login, setup } from "~/functions/auth.functions";
 import { type Search, searchString } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
@@ -21,10 +21,46 @@ const desktopToken = () => (window.location.hash.startsWith(DESKTOP_HASH) ? wind
 /** Only same-site paths: never redirect to another origin. */
 const safeNext = (next?: string) => (next?.startsWith("/") && !next.startsWith("//") ? next : "/");
 
+/** The card of the login page: name, language and theme, then the content. */
+function Card({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: React.FormEvent) => void }) {
+  const head = (
+    <>
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-fill">
+          <Logo />
+        </div>
+        <div className="m-0 flex-grow font-display text-[22px] font-bold">namarr</div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <LanguageSwitch />
+        <ThemeSwitch />
+      </div>
+    </>
+  );
+  const className = "flex w-full max-w-[380px] flex-col gap-4 rounded-[14px] border border-line bg-panel p-6";
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-bg p-4">
+      {onSubmit ? (
+        <form className={className} onSubmit={onSubmit}>
+          {head}
+          {children}
+        </form>
+      ) : (
+        <div className={className}>
+          {head}
+          {children}
+        </div>
+      )}
+    </main>
+  );
+}
+
 function Login() {
   const { next } = Route.useSearch();
   const status = Route.useLoaderData();
   const navigate = useNavigate();
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -35,75 +71,98 @@ function Login() {
     const fromWindow = desktopToken();
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     if (!fromWindow) return setAuto(false);
-    login({ data: { token: fromWindow } })
+    desktopLogin({ data: { token: fromWindow } })
       .then(() => navigate({ href: safeNext(next), reloadDocument: true }))
       .catch((err) => {
         setError(err);
         setAuto(false);
       });
   }, [status.desktop, next, navigate]);
+
   if (status.desktop) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-bg p-4">
-        <div className="flex w-[420px] flex-col gap-4 rounded-[14px] border border-line bg-panel p-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent">
-              <Logo />
-            </div>
-            <h1 className="m-0 flex-grow font-display text-[22px] font-bold">namarr</h1>
-            <LanguageSwitch />
-          </div>
-          <p className="m-0 text-sm text-soft">{auto ? m.login_desktopSigningIn() : m.login_desktop()}</p>
-          <ErrorNote error={error} />
-        </div>
-      </main>
+      <Card>
+        <p className="m-0 text-sm text-soft">{auto ? m.login_desktopSigningIn() : m.login_desktop()}</p>
+        <ErrorNote error={error} />
+      </Card>
     );
   }
+
+  const isSetup = status.setup;
+  if (isSetup && status.setupGuard === "proxy") {
+    return (
+      <Card>
+        <h1 className="m-0 text-base font-semibold">{m.login_setup()}</h1>
+        <p className="m-0 text-sm text-soft">{m.login_setupViaProxy()}</p>
+      </Card>
+    );
+  }
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg p-4">
-      <form
-        className="flex w-[360px] flex-col gap-4 rounded-[14px] border border-line bg-panel p-6"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            await login({ data: { token } });
-            await navigate({ href: safeNext(next), reloadDocument: true });
-          } catch (err) {
-            setError(err);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-fill">
-            <Logo />
-          </div>
-          <h1 className="m-0 flex-grow font-display text-[22px] font-bold">namarr</h1>
-        </div>
-        <div className="flex gap-2">
-          <LanguageSwitch />
-          <ThemeSwitch />
-        </div>
-        <label htmlFor="token" className="text-[13px] text-muted">
-          {m.login_token()}
-        </label>
+    <Card
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        try {
+          if (isSetup) await setup({ data: { user, password, token: status.setupGuard === "token" ? token : undefined } });
+          else await login({ data: { user, password } });
+          await navigate({ href: safeNext(next), reloadDocument: true });
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 text-base font-semibold">{isSetup ? m.login_setup() : m.login_title()}</h1>
+        {isSetup && <p className="m-0 text-[13px] text-muted">{m.login_setupHint()}</p>}
+      </div>
+      <Field label={m.login_userName()} htmlFor="user">
         <input
-          id="token"
-          type="password"
-          autoComplete="current-password"
+          id="user"
+          name="username"
           className={inputClass}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
+          autoComplete="username"
+          autoCapitalize="off"
+          spellCheck={false}
+          value={user}
+          onChange={(e) => setUser(e.target.value)}
           required
         />
-        <ErrorNote error={error} />
-        <Button type="submit" variant="accent" size="lg" disabled={busy}>
-          {m.login_submit()}
-        </Button>
-      </form>
-    </main>
+      </Field>
+      <Field label={m.login_password()} htmlFor="password" hint={isSetup ? m.login_minLength() : undefined}>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          className={inputClass}
+          autoComplete={isSetup ? "new-password" : "current-password"}
+          minLength={isSetup ? 8 : undefined}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+      </Field>
+      {isSetup && status.setupGuard === "token" && (
+        <Field label={m.login_token()} htmlFor="token" hint={m.login_setupTokenHint()}>
+          <input
+            id="token"
+            name="token"
+            type="password"
+            className={inputClass}
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            required
+          />
+        </Field>
+      )}
+      <ErrorNote error={error} />
+      <Button type="submit" variant="accent" size="lg" disabled={busy}>
+        {isSetup ? m.login_createUser() : m.login_submit()}
+      </Button>
+    </Card>
   );
 }

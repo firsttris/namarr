@@ -1,5 +1,6 @@
+import { getSettings } from "@namarr/db";
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
-import { isAuthenticated, isPublicPath } from "./server/auth.server";
+import { authMethod, crossSiteRefusal, isPublicPath } from "./server/auth.server";
 import { withRequestLang } from "./server/lang.server";
 import { runtime } from "./server/runtime.server";
 
@@ -11,7 +12,12 @@ const authGate = createMiddleware().server(async ({ next, request }) => {
   const url = new URL(request.url);
   if (isPublicPath(url.pathname)) return next();
   const rt = runtime();
-  if (isAuthenticated(rt.env, request.headers)) return next();
+  const method = authMethod(rt, request.headers);
+  if (method && url.pathname.startsWith("/api/")) {
+    const refused = crossSiteRefusal(request, method, () => getSettings(rt.db).publicUrl);
+    if (refused) return Response.json({ error: "Cross-site request refused" }, { status: 403 });
+  }
+  if (method) return next();
   if (url.pathname.startsWith("/api/")) {
     return new Response("Unauthorized", { status: 401, headers: { "www-authenticate": 'Bearer realm="namarr"' } });
   }

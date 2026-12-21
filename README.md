@@ -80,7 +80,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
 [health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
-sign-in with a token or through a [trusted reverse proxy](https://firsttris.github.io/namarr/installation.html#environment-variables),
+[sign-in](https://firsttris.github.io/namarr/installation.html#sign-in) with user and password, an API token for scripts, or through a trusted reverse proxy,
 UI in English and German, including every server message, and in a light and a dark theme (*Auto* follows the system).
 
 ### Metadata sources
@@ -171,7 +171,7 @@ systemctl --user daemon-reload && systemctl --user start namarr
 | `/config` | SQLite database |
 | `/data` | your downloads and your library (or one mount each, see the installation guide) |
 
-Then open **http://localhost:8420**, sign in with your token, and under *Settings* add your
+Then open **http://localhost:8420**, create your account (the setup asks for the token once), and under *Settings* add your
 [folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) (`/data`, or your download,
 movie and series mounts) and a TMDB API key, or set up one of the [other sources](https://firsttris.github.io/namarr/metadata.html).
 Environment variables, image tags and updates are in the [installation guide](https://firsttris.github.io/namarr/installation.html).
@@ -255,9 +255,10 @@ Tools and setup for other clients: [AI agents (MCP)](https://firsttris.github.io
 <details>
 <summary><b>Is it safe to expose?</b></summary>
 
-- **Token required:** as soon as namarr listens on more than `127.0.0.1`, which is always the case in the Docker image,
-  the UI and the API need `NAMARR_TOKEN`. Behind a reverse proxy, a trusted header such as `Remote-User` can take its
-  place, accepted only from the addresses in `NAMARR_TRUSTED_PROXIES`.
+- **Sign-in required:** the UI needs the account's user and password (set up on the first start; with `NAMARR_TOKEN` set,
+  the setup asks for that token, so nobody else can create the account first), the API needs `NAMARR_TOKEN`. Failed
+  sign-ins are limited per address. Behind a reverse proxy, a trusted header such as `Remote-User` can take the place of
+  the login, accepted only from the addresses in `NAMARR_TRUSTED_PROXIES`.
 - **Only your folders:** namarr reads and writes only inside the folders listed under *Settings → Folders*.
 - **No root:** the server hands `/config` over and then runs as `PUID`/`PGID`.
 - **Open code:** anyone can read it and report problems.

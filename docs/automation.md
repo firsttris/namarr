@@ -57,6 +57,9 @@ default formats and moves the files. The answer is
 `{"error"}` with 400 (invalid, or no target at all), 401 (token), 403 (outside the folders) or 404 (path or watch folder
 unknown).
 
+The API takes `NAMARR_TOKEN`, not the user and password of the [account](installation.md#sign-in):
+a download client, script or agent needs no account, and changing the password does not touch it.
+
 > **Note:** Profiles are gone. A call that still sends `profile` gets a 400 that says to send `watchFolder`
 > instead; the watch folders that used a profile took over its settings.
 

@@ -7,17 +7,7 @@ import { createWatchFolder, type Db, getSettings, listJobs, openDatabase, type S
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localizeIn } from "~/lib/i18n";
-import {
-  isAuthenticated,
-  isPublicPath,
-  loginThrottle,
-  PEER_HEADER,
-  SESSION_COOKIE,
-  sessionCookie,
-  sessionValue,
-  setSessionsValidAfter,
-  tagPeer,
-} from "~/server/auth.server";
+import { isAuthenticated, isPublicPath, loginThrottle, PEER_HEADER, tagPeer } from "~/server/auth.server";
 import { assertSafeBinding, isTrustedProxy, readEnv } from "~/server/env.server";
 import { EventBus, sseResponse } from "~/server/events.server";
 import { inboxEntry, JobService } from "~/server/jobs.server";
@@ -42,11 +32,23 @@ describe("Umgebung und Bindung", () => {
     expect(env).toMatchObject({ host: "127.0.0.1", port: 8420, roots: ["/data", "/media"], demo: true, token: undefined });
   });
 
-  it("ohne Token nur auf Loopback", () => {
-    expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0" }))).toThrow(/NAMARR_TOKEN/);
+  it("kein Token nötig: die Oberfläche fragt nach Benutzer und Passwort", () => {
+    expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0" }))).not.toThrow();
     expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0", NAMARR_TOKEN: "x" }))).not.toThrow();
-    expect(() => assertSafeBinding(readEnv({ NAMARR_HOST: "0.0.0.0", NAMARR_AUTH_HEADER: "Remote-User" }))).not.toThrow();
     expect(() => assertSafeBinding(readEnv({}))).not.toThrow();
+  });
+
+  it("Konto aus NAMARR_USER/NAMARR_PASSWORD nur vollständig und mit 8 Zeichen", () => {
+    expect(readEnv({ NAMARR_USER: " tristan ", NAMARR_PASSWORD: "geheim123" }).initialUser).toEqual({
+      name: "tristan",
+      password: "geheim123",
+    });
+    const half = readEnv({ NAMARR_USER: "tristan" });
+    expect(half.initialUser).toBeUndefined();
+    expect(half.warnings).toEqual(["NAMARR_USER and NAMARR_PASSWORD only count together; ignored"]);
+    const short = readEnv({ NAMARR_USER: "tristan", NAMARR_PASSWORD: "kurz" });
+    expect(short.initialUser).toBeUndefined();
+    expect(short.warnings).toEqual(["NAMARR_PASSWORD is shorter than 8 characters; ignored"]);
   });
 
   it("Pfad-Zuordnung am ersten Doppelpunkt, Unbrauchbares wird gemeldet; Port wird geprüft", () => {
@@ -65,42 +67,11 @@ describe("Umgebung und Bindung", () => {
 });
 
 describe("Auth", () => {
-  const env = readEnv({ NAMARR_TOKEN: "geheim" });
+  const db = openDatabase(":memory:");
   const h = (init: Record<string, string>) => new Headers(init);
 
-  it("ohne Token konfiguriert ist alles offen (nur Loopback)", () => {
-    expect(isAuthenticated(readEnv({}), h({}))).toBe(true);
-  });
-
-  it("Session-Cookie, Bearer, Basic", () => {
-    expect(isAuthenticated(env, h({}))).toBe(false);
-    expect(isAuthenticated(env, h({ cookie: `a=b; ${SESSION_COOKIE}=${sessionValue("geheim")}` }))).toBe(true);
-    expect(isAuthenticated(env, h({ cookie: `${SESSION_COOKIE}=${sessionValue("falsch")}` }))).toBe(false);
-    expect(isAuthenticated(env, h({ authorization: "Bearer geheim" }))).toBe(true);
-    expect(isAuthenticated(env, h({ authorization: "Bearer nein" }))).toBe(false);
-    expect(isAuthenticated(env, h({ authorization: `Basic ${btoa("user:geheim")}` }))).toBe(true);
-    expect(isAuthenticated(env, h({ authorization: `Basic ${btoa("user:nein")}` }))).toBe(false);
-  });
-
-  it("Sessions: jede anders, laufen ab, Logout beendet alle", () => {
-    const now = Date.now();
-    const cookie = (v: string) => h({ cookie: `${SESSION_COOKIE}=${v}` });
-    const first = sessionValue("geheim", now - 1000);
-    expect(sessionValue("geheim", now)).not.toBe(first);
-    expect(isAuthenticated(env, cookie(first), now)).toBe(true);
-    // Expired on the server, whatever the browser keeps.
-    expect(isAuthenticated(env, cookie(sessionValue("geheim", now - 31 * 24 * 3600 * 1000)), now)).toBe(false);
-    // Tampered timestamp: the signature no longer fits.
-    expect(isAuthenticated(env, cookie(`${now}.${first.split(".")[1]}`), now)).toBe(false);
-    expect(isAuthenticated(env, cookie("kaputt"), now)).toBe(false);
-    // Logout: every session issued so far is void, a new login works.
-    setSessionsValidAfter(now);
-    try {
-      expect(isAuthenticated(env, cookie(first), now)).toBe(false);
-      expect(isAuthenticated(env, cookie(sessionValue("geheim", now + 1)), now + 2)).toBe(true);
-    } finally {
-      setSessionsValidAfter(0);
-    }
+  it("ohne Token und ohne Session ist nichts offen, auch nicht auf Loopback", () => {
+    expect(isAuthenticated({ env: readEnv({}), db }, h({}))).toBe(false);
   });
 
   it("Ordner: nicht das ganze Dateisystem, keine Systemordner, nicht die eigene Datenbank", () => {
@@ -212,14 +183,14 @@ describe("Auth", () => {
     const fromProxy = tagPeer(incoming(), "10.88.0.5", env);
     expect(fromProxy.untrusted).toBe(false);
     expect(fromProxy.req.headers.get("remote-user")).toBe("tristan");
-    expect(isAuthenticated(env, fromProxy.req.headers)).toBe(true);
+    expect(isAuthenticated({ env, db }, fromProxy.req.headers)).toBe(true);
 
     // The client's own peer header does not count, only the address of the connection.
     const direct = tagPeer(incoming(), "192.168.1.10", env);
     expect(direct.untrusted).toBe(true);
     expect(direct.req.headers.has("remote-user")).toBe(false);
     expect(direct.req.headers.get(PEER_HEADER)).toBe("192.168.1.10");
-    expect(isAuthenticated(env, direct.req.headers)).toBe(false);
+    expect(isAuthenticated({ env, db }, direct.req.headers)).toBe(false);
 
     // Without an address nothing is trusted, and that is reported too.
     const unknown = tagPeer(incoming(), undefined, env);
@@ -230,17 +201,9 @@ describe("Auth", () => {
   });
 
   it("Reverse-Proxy-Header", () => {
-    const proxied = readEnv({ NAMARR_AUTH_HEADER: "Remote-User" });
+    const proxied = { env: readEnv({ NAMARR_AUTH_HEADER: "Remote-User" }), db };
     expect(isAuthenticated(proxied, h({ "remote-user": "tristan" }))).toBe(true);
     expect(isAuthenticated(proxied, h({}))).toBe(false);
-  });
-
-  it("Cookie ist HttpOnly, SameSite und enthält nicht das Token", () => {
-    const c = sessionCookie("geheim", true);
-    expect(c).toContain("HttpOnly");
-    expect(c).toContain("SameSite=Lax");
-    expect(c).toContain("Secure");
-    expect(c).not.toContain("geheim");
   });
 
   it("öffentliche Pfade", () => {

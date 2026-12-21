@@ -1,9 +1,18 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type MetadataProvider, prober } from "@namarr/core";
-import { type Db, failInterruptedJobs, getSettings, migrateProfiles, openDatabase, SqliteProviderCache, setSettings } from "@namarr/db";
+import {
+  createUser,
+  type Db,
+  failInterruptedJobs,
+  getSettings,
+  getUser,
+  migrateProfiles,
+  openDatabase,
+  SqliteProviderCache,
+  setSettings,
+} from "@namarr/db";
 import pino from "pino";
-import { setSessionsValidAfter } from "./auth.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
@@ -42,6 +51,17 @@ export function seedFolders(db: Db, roots: string[], log: { warn: (obj: object, 
   if (existing.length) setSettings(db, { folders: existing.map((p) => ({ path: p, name: path.basename(p) || p, kind: "folder" })) });
 }
 
+/**
+ * The account from NAMARR_USER/NAMARR_PASSWORD, made once while there is none (later changes of the
+ * variables do nothing: the password is changed under Settings).
+ */
+export function ensureInitialUser(db: Db, env: Pick<Env, "initialUser">, log: { info: (obj: object, msg: string) => void }): void {
+  if (!env.initialUser || getUser(db)) return;
+  const { name, password } = env.initialUser;
+  if (createUser(db, name, Bun.password.hashSync(password, { algorithm: "argon2id" })))
+    log.info({ user: name }, "Account created from NAMARR_USER/NAMARR_PASSWORD");
+}
+
 export function runtime(): Runtime {
   const holder = globalThis as Holder;
   if (holder[KEY]) return holder[KEY];
@@ -55,7 +75,7 @@ export function runtime(): Runtime {
 
   for (const warning of env.warnings) log.warn(warning);
   seedFolders(db, env.roots, log);
-  setSessionsValidAfter(getSettings(db).sessionsValidAfter ?? 0);
+  ensureInitialUser(db, env, log);
   const { skippedRules } = migrateProfiles(db);
   if (skippedRules.length) log.warn({ profiles: skippedRules }, "Profiles with rules: rules not taken over (set them up in the workbench)");
 

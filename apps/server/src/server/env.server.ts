@@ -8,8 +8,13 @@ export type Env = {
   configDir: string;
   host: string;
   port: number;
-  /** Required whenever the server listens on anything but loopback. */
+  /**
+   * API token (`Authorization: Bearer …`) for scripts, download clients and MCP; while no account
+   * exists, the setup asks for it too. The UI signs in with user and password.
+   */
   token?: string;
+  /** Account created on the first start instead of the setup page (`NAMARR_USER`/`NAMARR_PASSWORD`). */
+  initialUser?: { name: string; password: string };
   /** Trusted reverse-proxy header carrying the user (e.g. `Remote-User`). */
   authHeader?: string;
   /** Where that header may come from: IPs or IPv4 CIDR; loopback unless set. */
@@ -42,6 +47,11 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     if (from && to) pathMap.push([from, to]);
     else warnings.push(`NAMARR_PATH_MAP: "${entry}" ignored, expected /from:/to`);
   }
+  const userName = env.NAMARR_USER?.trim();
+  const password = env.NAMARR_PASSWORD;
+  if (Boolean(userName) !== Boolean(password)) warnings.push("NAMARR_USER and NAMARR_PASSWORD only count together; ignored");
+  else if (password && password.length < 8) warnings.push("NAMARR_PASSWORD is shorter than 8 characters; ignored");
+  const initialUser = userName && password && password.length >= 8 ? { name: userName, password } : undefined;
   const mcp = (env.NAMARR_MCP ?? "on").trim().toLowerCase();
   // A typo must not open more than was meant: an unknown value turns the endpoint off.
   if (!MCP_MODES.includes(mcp as McpMode))
@@ -51,6 +61,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     host: env.NAMARR_HOST ?? "127.0.0.1",
     port: Number(env.NAMARR_PORT ?? env.PORT ?? 8420),
     token: env.NAMARR_TOKEN || undefined,
+    initialUser,
     authHeader: env.NAMARR_AUTH_HEADER || undefined,
     trustedProxies: (env.NAMARR_TRUSTED_PROXIES ?? "127.0.0.1,::1")
       .split(",")
@@ -146,14 +157,11 @@ export function isTrustedProxy(address: string | undefined, trusted: string[]): 
   });
 }
 
-/** Outside loopback a token is mandatory: the server can move and delete files. */
+export const isLoopback = (host: string) => LOOPBACK.has(host);
+
+/** A port namarr can listen on. Outside loopback no token is needed: the UI asks for user and password. */
 export function assertSafeBinding(env: Env): void {
   if (!Number.isInteger(env.port) || env.port < 1 || env.port > 65535) {
     throw new Error(`NAMARR_PORT must be a port number from 1 to 65535 (got: ${env.port})`);
-  }
-  if (!LOOPBACK.has(env.host) && !env.token && !env.authHeader) {
-    throw new Error(
-      `NAMARR_TOKEN is required: without a token namarr only listens on 127.0.0.1 (requested: ${env.host}). / NAMARR_TOKEN fehlt: Ohne Token lauscht namarr nur auf 127.0.0.1.`,
-    );
   }
 }

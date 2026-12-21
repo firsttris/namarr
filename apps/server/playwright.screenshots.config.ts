@@ -27,6 +27,9 @@ export default defineConfig({
       NAMARR_CONFIG_DIR: shotsConfig,
       NAMARR_ROOTS: shotsData,
       NAMARR_LOG_LEVEL: "warn",
+      // The account the pictures sign in with (scripts/screenshots.spec.ts)
+      NAMARR_USER: "demo",
+      NAMARR_PASSWORD: "demo-password",
     },
   },
 });

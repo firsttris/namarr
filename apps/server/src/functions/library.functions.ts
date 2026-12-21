@@ -28,8 +28,10 @@ import {
   updateWatchFolder,
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { approveInboxInput, browseInput, HISTORY_PAGE, historyInput } from "~/lib/inputs";
+import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { libraryFormat } from "~/server/infer.server";
@@ -308,7 +310,8 @@ export const getShellInfo = createServerFn({ method: "GET" })
     inboxOpen: dashboardStats(rt.db).inboxOpen,
     host: `${rt.env.host}:${rt.env.port}`,
     demo: rt.env.demo,
-    authRequired: Boolean(rt.env.token || rt.env.authHeader),
-    // The desktop window signs in by itself: no logout
+    // Signed in with a browser session; the desktop window signs in by itself and a proxy login
+    // ends at the proxy: no logout there
+    canLogout: !desktop() && authMethod(rt, getRequest().headers) === "session",
     desktop: Boolean(desktop()),
   }));
