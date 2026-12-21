@@ -160,7 +160,7 @@ docker run -d --name namarr --restart unless-stopped \
 mkdir -p ~/.config/containers/systemd ~/namarr/config
 curl -o ~/.config/containers/systemd/namarr.container https://raw.githubusercontent.com/firsttris/namarr/main/docker/quadlet/namarr.container
 # adjust /mnt/data in namarr.container, then
-printf 'a-long-token' | podman secret create namarr-token -
+openssl rand -hex 32 | tr -d '\n' | podman secret create namarr-token -
 systemctl --user daemon-reload && systemctl --user start namarr
 ```
 

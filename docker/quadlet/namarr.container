@@ -3,7 +3,7 @@
 # Rootless (recommended): copy to ~/.config/containers/systemd/namarr.container.
 # Rootful: copy to /etc/containers/systemd/namarr.container and set PUID/PGID below.
 #
-#   printf 'my-long-token' | podman secret create namarr-token -
+#   openssl rand -hex 32 | tr -d '\n' | podman secret create namarr-token -
 #   mkdir -p ~/namarr/config
 #   systemctl --user daemon-reload
 #   systemctl --user start namarr
