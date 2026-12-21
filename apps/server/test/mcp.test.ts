@@ -194,6 +194,61 @@ describe("MCP: Protokoll", () => {
     expect(tools).toHaveLength(14);
   });
 
+  it("Anmeldung vor jedem Pfad: GET, DELETE, server/discover und Batches", async () => {
+    rt = runtimeWith({ NAMARR_TOKEN: "geheim-geheim-geheim" });
+    const at = (method: string, headers: Record<string, string> = {}, body?: unknown) =>
+      serveMcp(
+        rt,
+        new Request("http://namarr:8420/api/mcp", {
+          method,
+          headers: { "content-type": "application/json", accept: ACCEPT, ...headers },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      );
+    expect((await at("GET")).status).toBe(401);
+    expect((await at("DELETE")).status).toBe(401);
+    const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+    const discover = { jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: meta } };
+    expect((await at("POST", { "mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover" }, discover)).status).toBe(401);
+    expect((await at("POST", {}, [{ jsonrpc: "2.0", id: 1, method: "tools/list" }])).status).toBe(401);
+  });
+
+  it("readonly gilt auch in Batches und mit 2026-07-28", async () => {
+    rt = runtimeWith({ NAMARR_MCP: "readonly" });
+    const callOf = (id: number, name: string, args: object) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name, arguments: args },
+    });
+    const batch = await post([callOf(1, "undo", { jobId: 1 }), callOf(2, "execute_job", { jobId: 1, action: "move" })]);
+    const answers = (await batch.json()) as { error?: { code: number } }[];
+    expect(answers.map((a) => a.error?.code)).toEqual([-32602, -32602]);
+    const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+    const modern = await post(
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "approve_inbox", arguments: { minConfidence: 0 }, _meta: meta } },
+      { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "approve_inbox" },
+    );
+    expect(((await modern.json()) as { error?: { code: number } }).error).toMatchObject({ code: -32602 });
+  });
+
+  it("Körper über 4 MiB abgelehnt, JSON auch für 2026-07-28 Pflicht", async () => {
+    const big = { jsonrpc: "2.0", id: 1, method: "ping", params: { x: "a".repeat(5 * 1024 * 1024) } };
+    expect((await post(big)).status).toBe(413);
+    const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+    const simple = new Request("http://namarr:8420/api/mcp", {
+      method: "POST",
+      headers: { "content-type": "text/plain", accept: ACCEPT },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "get_job", arguments: { jobId: 1 }, _meta: meta },
+      }),
+    });
+    expect((await handleMcp(rt, simple)).status).toBe(415);
+  });
+
   it("NAMARR_MCP: on, readonly, off; Unbekanntes schaltet ab", () => {
     expect(readEnv({}).mcp).toBe("on");
     expect(readEnv({ NAMARR_MCP: "ReadOnly" }).mcp).toBe("readonly");
@@ -246,6 +301,15 @@ describe("MCP: Tools", () => {
     expect(outside.data).toBe("Path is outside the allowed root paths: /etc");
     expect(await call("get_job", { jobId: 999 })).toEqual({ isError: true, data: "Job not found" });
     expect((await call("approve_inbox", {})).data).toMatch(/itemIds or minConfidence/);
+  });
+
+  it("ein Ordner, den es nicht gibt, ist ein Fehler, den das Modell korrigieren kann", async () => {
+    // Before the SDK the model read the file system's message; "Internal error" leaves it no way to fix the path.
+    const missing = path.join(tmp, "downloads/tvv");
+    expect(await call("browse_folder", { path: missing })).toEqual({ isError: true, data: `Folder does not exist: ${missing}` });
+    const file = path.join(tv(), episode);
+    expect(await call("browse_folder", { path: file })).toEqual({ isError: true, data: `Folder does not exist: ${file}` });
+    expect(logged).toEqual([]);
   });
 
   it("interne Fehler erreichen das Modell nicht, nur das Log", async () => {
