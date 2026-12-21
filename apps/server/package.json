@@ -31,7 +31,7 @@
     "zod": "^4"
   },
   "devDependencies": {
-    "@firsttris/design": "https://github.com/firsttris/design/releases/download/v0.1.0/firsttris-design-0.1.0.tgz",
+    "@firsttris/design": "github:firsttris/design#v0.1.1",
     "@inlang/paraglide-js": "^3.1.0",
     "@inlang/plugin-message-format": "^4.4.4",
     "@playwright/test": "^1",
