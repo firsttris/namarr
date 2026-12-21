@@ -10,7 +10,7 @@ export class PathOutsideRootError extends Error {
 }
 
 /** realpath of the deepest existing ancestor plus the missing rest, so targets that don't exist yet resolve too. */
-async function realpathLoose(p: string): Promise<string> {
+export async function realpathLoose(p: string): Promise<string> {
   const rest: string[] = [];
   let cur = path.resolve(p);
   for (;;) {

@@ -202,18 +202,18 @@ describe("JobService: Regeln mit Daten aus der Datei", () => {
 });
 
 describe("JobService: Aufräumen nach dem Verschieben", () => {
-  it("bis wohin leere Ordner verschwinden", () => {
+  it("bis wohin leere Ordner verschwinden", async () => {
     const settings = { folders: [{ path: "/dl", name: "dl", kind: "folder" as const }] };
     // The folder chosen in the workbench stays.
-    expect(cleanupStop({ kind: "manual", sourcePaths: ["/dl/tv"] }, "/dl/tv/a/x.mkv", settings)).toBe("/dl/tv");
+    expect(await cleanupStop({ kind: "manual", sourcePaths: ["/dl/tv"] }, "/dl/tv/a/x.mkv", settings)).toBe("/dl/tv");
     // A release folder from a watch folder or a download client goes too.
-    expect(cleanupStop({ kind: "watch", sourcePaths: ["/dl/tv/Rel"] }, "/dl/tv/Rel/x.mkv", settings)).toBe("/dl/tv");
+    expect(await cleanupStop({ kind: "watch", sourcePaths: ["/dl/tv/Rel"] }, "/dl/tv/Rel/x.mkv", settings)).toBe("/dl/tv");
     // A single file: its folder stays.
-    expect(cleanupStop({ kind: "hook", sourcePaths: ["/dl/x.mkv"] }, "/dl/x.mkv", settings)).toBe("/dl");
+    expect(await cleanupStop({ kind: "hook", sourcePaths: ["/dl/x.mkv"] }, "/dl/x.mkv", settings)).toBe("/dl");
     // A folder from the settings never goes.
-    expect(cleanupStop({ kind: "hook", sourcePaths: ["/dl"] }, "/dl/Rel/x.mkv", settings)).toBe("/dl");
+    expect(await cleanupStop({ kind: "hook", sourcePaths: ["/dl"] }, "/dl/Rel/x.mkv", settings)).toBe("/dl");
     // Several sources: the one the file comes from.
-    expect(cleanupStop({ kind: "manual", sourcePaths: ["/a", "/b"] }, "/b/c/x.mkv", settings)).toBe("/b");
+    expect(await cleanupStop({ kind: "manual", sourcePaths: ["/a", "/b"] }, "/b/c/x.mkv", settings)).toBe("/b");
   });
 
   it("Watch-Job: der Release-Ordner verschwindet mit dem Verschieben", async () => {
@@ -226,6 +226,25 @@ describe("JobService: Aufräumen nach dem Verschieben", () => {
     expect(await exists(path.join(media(), "Severance (2022)/Season 02/Severance (2022) - S02E03 - Wer ist lebendig.mkv"))).toBe(true);
     expect(await exists(release)).toBe(false);
     expect(await exists(tv())).toBe(true);
+  });
+
+  it("a folder from the settings stays when it names the source through a symlink (Fedora Atomic: /home → /var/home)", async () => {
+    // tmp/home is an alias of tmp/var/home; the settings name the folder through the alias, the job
+    // keeps the real path (resolveInRoots follows symlinks).
+    await fs.mkdir(path.join(tmp, "var/home"), { recursive: true });
+    await fs.symlink(path.join(tmp, "var/home"), path.join(tmp, "home"));
+    const real = path.join(tmp, "var/home/inbox");
+    await touch("var/home/inbox/Severance.S02E03.German.DL.1080p.WEB.h264-GRP.mkv");
+    setSettings(db, {
+      folders: [
+        { path: path.join(tmp, "home/inbox"), name: "inbox", kind: "folder" },
+        { path: path.join(tmp, "media"), name: "media", kind: "folder" },
+      ],
+    });
+    await jobs.create({ paths: [path.join(tmp, "home/inbox")], config: config({ action: "move", autoThreshold: 0.5 }), kind: "hook" });
+    await jobs.idle();
+    expect(await exists(path.join(media(), "Severance (2022)/Season 02/Severance (2022) - S02E03 - Wer ist lebendig.mkv"))).toBe(true);
+    expect(await exists(real)).toBe(true);
   });
 });
 
