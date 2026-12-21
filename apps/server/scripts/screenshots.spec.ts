@@ -21,7 +21,7 @@ async function shot(page: Page, name: string) {
 }
 
 test("libraries and watch folders", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/settings?tab=folders");
   for (const [folder, kind] of [
     [at("media/tv"), "series"],
     [at("media/movies"), "movies"],
