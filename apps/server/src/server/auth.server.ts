@@ -113,6 +113,7 @@ const clientIps = new WeakMap<string[], ReturnType<typeof createClientIp>>();
 /**
  * The client's address behind trusted proxies (`X-Forwarded-For` only as far as they wrote it),
  * an IPv6 client by its /64: whoever has an IPv6 network can pick a fresh address per request.
+ * Only the last proxy's entry is read (one proxy in front of namarr).
  * Entries of NAMARR_TRUSTED_PROXIES that cannot be read trust nobody, as for the proxy header.
  */
 function clientAddress(headers: Headers, peer: string | undefined, trusted: string[]): string {
@@ -126,7 +127,9 @@ function clientAddress(headers: Headers, peer: string | undefined, trusted: stri
         return false;
       }
     });
-    clientIp = createClientIp({ trustedProxies: readable });
+    // One proxy in front: its entry is the client, even from a trusted network (a LAN client
+    // behind the proxy could otherwise prepend any address and count as another proxy)
+    clientIp = createClientIp({ trustedProxies: readable, maxProxies: 1 });
     clientIps.set(trusted, clientIp);
   }
   const ip = clientIp(headers, peer);
