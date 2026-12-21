@@ -186,6 +186,16 @@ describe("Regel-Engine", () => {
     expect(text(describeRule({ type: "transliterate" }), "en")).toBe("Transliterate ä → ae");
     expect(text(describeRule({ type: "replace", find: ":", replace: " -" }), "de")).toBe('Ersetzen : → " -"');
   });
+
+  it("Beschriftungen nennen Schreibweise, Trenner und Endung in Worten, nicht als Schlüssel", () => {
+    expect(text(describeRule({ type: "case", mode: "title" }), "de")).toBe("Schreibweise: Titel");
+    expect(text(describeRule({ type: "case", mode: "upper" }), "en")).toBe("Case: UPPER");
+    expect(text(describeRule({ type: "separators", separator: " " }), "de")).toBe("Trenner → Leerzeichen");
+    expect(text(describeRule({ type: "separators", separator: "." }), "en")).toBe('Separators → "."');
+    expect(text(describeRule({ type: "extension", case: "lower" }), "de")).toBe("Endung: klein");
+    expect(text(describeRule({ type: "extension", to: "jpeg" }), "en")).toBe("Extension: .jpeg");
+    expect(text(describeRule({ type: "extension" }), "de")).toBe("Endung: unverändert");
+  });
 });
 
 const ruleArb: fc.Arbitrary<Rule> = fc.oneof(

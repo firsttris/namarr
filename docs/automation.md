@@ -15,6 +15,9 @@ A watch folder renames new downloads on its own:
   library for movies and series (see [Folders and libraries](installation.md#folders-and-libraries)).
 - Each watch folder has its own **options**: the [format](workbench.md#formats) for movies and for
   series (else the default format), the series source, the action and the conflict policy.
+- A watch folder can apply a saved [rule set](workbench.md#rule-sets) to the matched names
+  (*Rules afterwards*), for example to change the case or the separators. The job then runs in
+  *Both* mode.
 - The action is **move** unless the folder says **copy**. Copy leaves the download where it is, for
   a torrent client that still seeds it.
 - After a move, the release folder goes too once it is empty (or holds only leftovers such as

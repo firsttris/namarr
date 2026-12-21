@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, or, type
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
+import type { RuleSet } from "./rule-sets.ts";
 import type * as schema from "./schema.ts";
 import {
   ITEM_STATES,
@@ -53,6 +54,8 @@ export type Settings = {
   formats: NameFormat[];
   /** The format per kind used unless a job or watch folder picks another (ids; unset: Jellyfin). */
   defaultFormats: { movie?: string; series?: string; album?: string };
+  /** Named rule stacks: loaded in the workbench, applied after the match by watch folders. */
+  ruleSets: RuleSet[];
   notifications: NotificationTarget[];
   /** Address namarr is reached at from outside (e.g. https://namarr.example); notifications link to it. */
   publicUrl?: string;
@@ -84,6 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
   folders: [],
   formats: [],
   defaultFormats: {},
+  ruleSets: [],
   notifications: [],
   libraryRefresh: [],
 };

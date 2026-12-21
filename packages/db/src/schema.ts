@@ -30,6 +30,8 @@ export type WatchOptions = {
   provider?: SeriesProvider;
   action?: WatchAction;
   conflictPolicy?: ConflictPolicy;
+  /** A rule set (id) that polishes the matched names, as in the workbench's "both" mode; unset: none. */
+  ruleSet?: string;
 };
 
 /**

@@ -7,12 +7,15 @@ preview, fix what is wrong, run it, and undo it if you change your mind.
 
 ## The preview
 
-1. **Pick a folder** on the server (one of the [folders in the settings](installation.md#folders-and-libraries)) and a **mode**:
+1. Say **what you want to rename** (*Movies & series*, *Music* or *Any files*) and **pick a folder**
+   on the server (one of the [folders in the settings](installation.md#folders-and-libraries)).
+   That sets the **mode**, which can still be switched in the job:
    - *Media*: match against a [metadata source](metadata.md) and name by template
-   - *Rules*: rename with a rule stack, no database involved
+   - *Rules*: rename with a rule stack, no database involved (*Any files*)
    - *Both*: match first, then polish the result with rules
 2. The **virtualized preview** shows old → new with diff highlighting, series groups, companion files
-   (`↳ .de.srt`), confidence badges and skipped samples.
+   (`↳ .de.srt`), confidence badges and skipped samples. In *Rules* mode the highlight is exact to the
+   character, so a changed case, a removed bracket or a double space is visible.
 
 Keyboard: ↑ ↓ select, space includes or excludes a file, Enter opens the **match picker** to choose
 another series or movie. A choice can be remembered, so the same release name always lands on the
@@ -217,6 +220,17 @@ The folder uses the album artist (*Various Artists* for compilations). Jellyfin 
 folders; Plex wants one folder per album and orders by the number in the file name; Navidrome reads
 only the tags and takes the disc number from them, so it only needs unique names. If your server
 does it differently, copy a format and change it.
+
+### Rule sets
+
+An empty rule stack offers **presets** to start from: *Tidy up*, *Photos by capture date*,
+*Music into folders by tags*, *Number in order* and *Web-safe*. Each is a normal rule stack and can be
+changed.
+
+A rule stack can be saved under a name (*Save as rule set …*) and loaded again in any job from the
+select above the rules; *Save* overwrites the loaded set after a change. The saved sets are listed on
+the **Formats** page, where they can be renamed or deleted. A [watch folder](automation.md#watch-folders)
+can apply one after matching (*Rules afterwards*); a set in use by a watch folder cannot be deleted.
 
 ### Sharing rule sets
 

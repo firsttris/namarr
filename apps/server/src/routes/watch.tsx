@@ -136,6 +136,20 @@ function Watch() {
                 </Select>
               </Field>
             ))}
+            <Field label={m.watch_ruleSet()} htmlFor="w-rules" hint={m.watch_ruleSetHint()}>
+              <Select
+                id="w-rules"
+                value={draft.options.ruleSet ?? ""}
+                onChange={(e) => setOptions(draft, { ruleSet: e.target.value || undefined })}
+              >
+                <option value="">{m.watch_ruleSetNone()}</option>
+                {(settings.data?.ruleSets ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Field label={m.common_seriesSource()} htmlFor="w-provider">
               <Select
                 id="w-provider"

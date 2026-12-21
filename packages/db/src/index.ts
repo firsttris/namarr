@@ -9,6 +9,7 @@ export * from "./auth.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
 export * from "./repo.ts";
+export * from "./rule-sets.ts";
 export * from "./schema.ts";
 export { schema };
 

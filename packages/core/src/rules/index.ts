@@ -283,6 +283,16 @@ export function applyRules(entries: RuleEntry[], rules: Rule[]): string[] {
   return previewRules(entries, rules).at(-1)!;
 }
 
+const CASE_LABEL = {
+  title: "rules_caseTitle",
+  sentence: "rules_caseSentence",
+  lower: "rules_caseLower",
+  upper: "rules_caseUpper",
+} as const;
+
+/** A separator as people read it: "space" for a blank, otherwise the character in quotes. */
+const separatorLabel = (separator: string) => (separator === " " ? msg("rules_describe_space") : `"${separator}"`);
+
 /** Short label for the rule stack UI, in both languages (see `localize`). */
 export function describeRule(rule: Rule): string {
   switch (rule.type) {
@@ -293,15 +303,17 @@ export function describeRule(rule: Rule): string {
     case "remove":
       return msg("rules_describe_delete", { from: rule.from });
     case "case":
-      return msg("rules_describe_case", { mode: rule.mode });
+      return msg("rules_describe_case", { mode: msg(CASE_LABEL[rule.mode]) });
     case "separators":
-      return msg("rules_describe_separator", { separator: rule.separator });
+      return msg("rules_describe_separator", { separator: separatorLabel(rule.separator) });
     case "numbering":
       return msg("rules_describe_numbering", { start: rule.start ?? 1 });
     case "date":
       return msg("rules_describe_date", { format: rule.format ?? "YYYY-MM-DD" });
     case "extension":
-      return msg("rules_describe_extension", { extension: rule.to ?? rule.case ?? "" });
+      return msg("rules_describe_extension", {
+        extension: rule.to ? `.${rule.to.replace(/^\./, "")}` : rule.case ? msg(CASE_LABEL[rule.case]) : msg("rules_unchanged"),
+      });
     case "transliterate":
       return msg("rules_describe_transliterate");
     case "cutAfter":

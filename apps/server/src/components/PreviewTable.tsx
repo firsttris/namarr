@@ -2,7 +2,7 @@ import type { MatchResult } from "@namarr/core/matcher";
 import type { JobItem } from "@namarr/db/types";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
-import { diffWords, num, pct, splitTarget } from "~/lib/format";
+import { diffChars, diffWords, num, pct, splitTarget } from "~/lib/format";
 import { useLocalize } from "~/lib/i18n";
 import * as m from "~/paraglide/messages";
 import { Arrow } from "./icons";
@@ -50,6 +50,10 @@ type Props = {
   onSearch?: (item: JobItem) => void;
   onApprove?: (item: JobItem) => void;
 };
+
+/** What a rule took out of the old name and put into the new one; a tint shows changed spaces too. */
+const CHANGED_OLD = "rounded-[2px] bg-danger/15 text-danger";
+const CHANGED_NEW = "rounded-[2px] bg-accent/20 text-accent-soft";
 
 /** Height of the sticky head row (h-10): the rows scroll beneath it. */
 const HEAD = 40;
@@ -234,6 +238,8 @@ function ItemRow({
   const failed = item.state === "failed";
   const target = item.targetPath ? splitTarget(item.targetPath, [...targetRoots, item.sourcePath.replace(/\/[^/]*$/, "")]) : null;
   const fileName = item.sourcePath.split("/").at(-1)!;
+  // Renamed by rules only (no match): every character counts, so the diff is exact and keeps spaces
+  const exact = target && !item.matchJson ? diffChars(fileName, target.file) : null;
   // Ticked: runs with the next click. Half: included, but waits for an approval or a match first.
   const waits = !skipped && !done && (review || !target);
   const box = useRef<HTMLInputElement>(null);
@@ -283,10 +289,21 @@ function ItemRow({
       </div>
       <div
         role="gridcell"
-        className={cx("truncate font-mono text-xs", skipped ? "text-faint line-through" : "text-muted")}
+        className={cx("truncate font-mono text-xs whitespace-pre", skipped ? "text-faint line-through" : "text-muted")}
         title={item.sourcePath}
       >
-        {original}
+        {exact && !skipped && original.endsWith(fileName) ? (
+          <>
+            {original.slice(0, original.length - fileName.length)}
+            {exact.old.map((seg, i) => (
+              <span key={i} className={seg.changed ? CHANGED_OLD : undefined}>
+                {seg.text}
+              </span>
+            ))}
+          </>
+        ) : (
+          original
+        )}
       </div>
       <div role="gridcell" className="flex justify-center max-md:hidden">
         {arrow}
@@ -318,11 +335,17 @@ function ItemRow({
           <>
             <div className="min-w-0 flex-grow basis-40 font-mono text-xs">
               <PathName path={item.targetPath!} dir={target.dir} file={target.file}>
-                {diffWords(fileName, target.file).map((seg, i) => (
-                  <span key={i} className={seg.added ? "text-accent-soft" : undefined}>
-                    {seg.text}
-                  </span>
-                ))}
+                {exact
+                  ? exact.new.map((seg, i) => (
+                      <span key={i} className={cx("whitespace-pre-wrap", seg.changed && CHANGED_NEW)}>
+                        {seg.text}
+                      </span>
+                    ))
+                  : diffWords(fileName, target.file).map((seg, i) => (
+                      <span key={i} className={seg.added ? "text-accent-soft" : undefined}>
+                        {seg.text}
+                      </span>
+                    ))}
               </PathName>
             </div>
             {(review || item.conflict || failed || done) && (
