@@ -10,6 +10,7 @@ import {
   entryParsed,
   executeOperation,
   type FileMeta,
+  isInside,
   loadIds,
   type MatchResult,
   type MetadataProvider,
@@ -30,6 +31,7 @@ import {
   qualityOf,
   type Rule,
   readMetadata,
+  realpathLoose,
   resolveEpisodes,
   resolveInRoots,
   type ScannedFile,
@@ -106,12 +108,24 @@ const FS_CONCURRENCY = 32;
  * release folder from a watch folder or a download client goes too, or it would stay in the
  * downloads forever. A folder from the settings never goes. Per file: a job can have several sources.
  */
-export function cleanupStop(job: Pick<Job, "kind" | "sourcePaths">, file: string, settings: Pick<Settings, "folders">): string {
+export async function cleanupStop(
+  job: Pick<Job, "kind" | "sourcePaths">,
+  file: string,
+  settings: Pick<Settings, "folders">,
+): Promise<string> {
   const source = job.sourcePaths.find((p) => file === p || file.startsWith(p + path.sep));
   if (!source || source === file) return path.dirname(file);
-  if (job.kind === "manual" || allowedRoots(settings).some((r) => path.resolve(r) === path.resolve(source))) return source;
-  return path.dirname(source);
+  // By real path, not by name: source paths have their symlinks resolved, the settings keep the name
+  // the user gave. On Fedora Atomic /home is a symlink to /var/home, so one folder has two names.
+  const roots = await Promise.all(allowedRoots(settings).map(realpathOrName));
+  const stop = job.kind === "manual" || roots.includes(await realpathOrName(source)) ? source : path.dirname(source);
+  // A folder from the settings between the file and the stop would be emptied and removed too.
+  const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
+  return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
 }
+
+/** A folder realpath can't resolve (a symlink loop, no permission) is compared by its name instead. */
+const realpathOrName = (p: string): Promise<string> => realpathLoose(p).catch(() => path.resolve(p));
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
 export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson" | "parsedJson">, reason: string): InboxEntry {
@@ -789,7 +803,9 @@ export class JobService {
           removeFromInbox(db, item.id);
           summary.done++;
           if (action === "move")
-            await cleanupEmptyDirs(path.dirname(item.sourcePath), cleanupStop(job, item.sourcePath, settings)).catch(() => []);
+            await cleanupStop(job, item.sourcePath, settings)
+              .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
+              .catch(() => []);
         } else if (result.status === "tested") {
           updateItem(db, item.id, {
             reasons: [...item.reasons, result.conflict ? msg("jobs_test_targetExists") : msg("jobs_test_ok")],
