@@ -57,7 +57,10 @@ export const RULE_PRESETS: { id: string; label: () => string; hint: () => string
 /** Copies of the rules with fresh ids: the rule stack keys and moves rules by them. */
 const withIds = (rules: Rule[]): Rule[] => rules.map((r) => ({ ...r, id: crypto.randomUUID() }));
 const withoutIds = (rules: Rule[]) => rules.map(({ id: _, ...r }) => r);
-const sameRules = (a: Rule[], b: Rule[]) => JSON.stringify(withoutIds(a)) === JSON.stringify(withoutIds(b));
+/** Key order aside: the server returns rules in the order of its schema, the stack keeps its own. */
+const canonical = (rules: Rule[]) =>
+  JSON.stringify(withoutIds(rules).map((r) => Object.fromEntries(Object.entries(r).sort(([a], [b]) => a.localeCompare(b)))));
+const sameRules = (a: Rule[], b: Rule[]) => canonical(a) === canonical(b);
 
 /** Shown in place of "no rules": the presets, each with what it does. */
 export function RulePresets({ onPick }: { onPick: (rules: Rule[]) => void }) {
