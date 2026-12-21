@@ -30,7 +30,7 @@ change can be undone.
 
 🖼️ **[Tour in pictures](https://firsttris.github.io/namarr/)**: workbench, matching and the inbox, without installing anything
 
-🤖 **Let an agent set it up**: give Claude Code or another coding agent this repository and SSH access to your server, see [Quick start](#quick-start)
+📥 **Sibling project: [Haul](https://github.com/firsttris/haul)**, the self-hosted download manager that fetches what namarr names, in the same look
 
 <sub>Deutsch: namarr benennt Filme, Serien, Anime und Musik auf deinem eigenen Server um, mit Abgleich gegen TMDB, TheTVDB, TVmaze, AniDB und MusicBrainz und Regeln wie in ReNamer; jede Änderung beginnt als Vorschau und lässt sich rückgängig machen. Die Oberfläche gibt es auf Deutsch und Englisch, die [Dokumentation](https://firsttris.github.io/namarr/) auf Englisch.</sub>
 
