@@ -7,6 +7,7 @@ import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
+import { authStatus, changePassword } from "~/functions/auth.functions";
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
 import { getSettingsFn, saveSettings, testLibraryRefresh } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
@@ -26,7 +27,7 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
-const TABS = ["metadata", "folders", "refresh", "notifications", "desktop"] as const;
+const TABS = ["metadata", "folders", "refresh", "notifications", "account", "desktop"] as const;
 type Tab = (typeof TABS)[number];
 const searchTab = searchEnum(TABS);
 
@@ -40,7 +41,11 @@ const tabPanel = (id: Tab, current: Tab) => ({
 
 export const Route = createFileRoute("/settings")({
   validateSearch: (s: Search): { tab?: Tab } => ({ tab: searchTab(s.tab) }),
-  loader: () => getSettingsFn(),
+  // The account's name too: its tab is there from the first render on
+  loader: async () => {
+    const [settings, auth] = await Promise.all([getSettingsFn(), authStatus()]);
+    return { ...settings, account: auth.user };
+  },
   component: SettingsPage,
 });
 
@@ -55,6 +60,8 @@ function SettingsPage() {
     { id: "folders", label: m.settings_folders() },
     { id: "refresh", label: m.settings_refresh() },
     { id: "notifications", label: m.settings_notifications() },
+    // The account of a server installation; the desktop app and a proxy-only login have none
+    ...(initial.account ? [{ id: "account" as const, label: m.settings_account() }] : []),
     ...(desktop.data?.desktop ? [{ id: "desktop" as const, label: m.settings_desktop() }] : []),
   ];
   const requested = Route.useSearch().tab ?? "metadata";
@@ -155,7 +162,7 @@ function SettingsPage() {
         onChange={(next) => navigate({ search: { tab: next === "metadata" ? undefined : next }, replace: true })}
       />
       <form
-        className={cx("flex flex-col gap-5", tab === "desktop" && "hidden")}
+        className={cx("flex flex-col gap-5", (tab === "desktop" || tab === "account") && "hidden")}
         // The browser cannot show its message on a field in a hidden tab and would refuse to save
         // without a word: open the tab of the first refused field, then let the browser say why.
         onInvalidCapture={(e) => {
@@ -469,9 +476,73 @@ function SettingsPage() {
           </div>
         </div>
       </form>
+      {initial.account && <AccountPanel user={initial.account} hidden={tab !== "account"} />}
       <DesktopPanel hidden={tab !== "desktop"} />
       {confirmDialog}
     </>
+  );
+}
+
+/** Server installations: the account's password; the API keeps its token. */
+function AccountPanel({ user, hidden }: { user: string; hidden: boolean }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const change = useMutation({
+    mutationFn: () => changePassword({ data: { current, next } }),
+    onSuccess: () => {
+      setCurrent("");
+      setNext("");
+    },
+  });
+  return (
+    <Panel className="flex flex-col gap-4 p-5" {...tabPanel("account", hidden ? "metadata" : "account")}>
+      <h2 className="m-0 text-base font-semibold">{m.settings_account()}</h2>
+      <p className="m-0 text-[13px] text-muted">{m.settings_accountHint({ user })}</p>
+      <form
+        className="flex max-w-md flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          change.mutate();
+        }}
+      >
+        {/* For the password manager: which account the new password belongs to */}
+        <input type="text" name="username" autoComplete="username" value={user} readOnly hidden />
+        <Field label={m.settings_passwordCurrent()} htmlFor="s-password-current">
+          <input
+            id="s-password-current"
+            type="password"
+            autoComplete="current-password"
+            className={inputClass}
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label={m.settings_passwordNew()} htmlFor="s-password-new" hint={m.login_minLength()}>
+          <input
+            id="s-password-new"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            className={inputClass}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            required
+          />
+        </Field>
+        <ErrorNote error={change.error} />
+        <div className="flex flex-wrap items-center gap-4">
+          <Button type="submit" variant="accent" disabled={change.isPending}>
+            {m.settings_passwordChange()}
+          </Button>
+          {change.isSuccess && (
+            <div role="status" className="text-sm text-ok">
+              {m.settings_passwordChanged()}
+            </div>
+          )}
+        </div>
+      </form>
+    </Panel>
   );
 }
 

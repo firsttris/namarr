@@ -7,7 +7,7 @@ import { runtime } from "~/server/runtime.server";
 async function mcp(request: Request): Promise<Response> {
   const rt = runtime();
   if (rt.env.mcp === "off") return Response.json({ error: "MCP is turned off (NAMARR_MCP=off)" }, { status: 404 });
-  if (!isAuthenticated(rt.env, request.headers))
+  if (!isAuthenticated(rt, request.headers))
     return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "www-authenticate": 'Bearer realm="namarr"' } });
   return handleMcp(rt, request);
 }

@@ -1,34 +1,24 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { msg } from "@namarr/core/i18n";
+import { createSession, createUser, type Db, deleteSession, deleteSessions, getUser, sessionValid, setPasswordHash } from "@namarr/db";
+import { createClientIp } from "@speicherstadt/auth-security/client-ip";
+import { parseNetwork, rateLimitKey } from "@speicherstadt/auth-security/ip";
+import { createOriginCheck } from "@speicherstadt/auth-security/origin";
 import { type Env, isTrustedProxy } from "./env.server.ts";
 
 export const SESSION_COOKIE = "namarr_session";
 
-/** How long a login holds, checked on the server too (the cookie's Max-Age is only a hint). */
+/** How long a login holds, checked on the server (the cookie's Max-Age is only a hint). */
 export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;
 
-const sign = (token: string, issuedAt: string) => createHmac("sha256", token).update(`namarr-session-v2.${issuedAt}`).digest("base64url");
+/** Shortest password for the account (as in haul). */
+export const PASSWORD_MIN = 8;
 
-/** `<issued at, ms>.<signature>`: every login gets its own value, and it can expire. */
-export function sessionValue(token: string, issuedAt = Date.now()): string {
-  const at = String(issuedAt);
-  return `${at}.${sign(token, at)}`;
-}
+/** What a check needs: the settings of the process and the database with user and sessions. */
+export type AuthContext = { env: Env; db: Db };
 
-// Sessions issued before this (ms) are void: logout ends every session, not only this browser's.
-// Kept in the settings across restarts (`sessionsValidAfter`), set at startup.
-let validAfter = 0;
-export function setSessionsValidAfter(ms: number) {
-  validAfter = ms;
-}
-
-function validSession(token: string, value: string, now: number): boolean {
-  const dot = value.indexOf(".");
-  if (dot <= 0) return false;
-  const at = value.slice(0, dot);
-  const issuedAt = Number(at);
-  if (!/^\d+$/.test(at) || issuedAt < validAfter || issuedAt > now + 60_000 || now - issuedAt > SESSION_MAX_AGE_S * 1000) return false;
-  return safeEqual(value.slice(dot + 1), sign(token, at));
-}
+/** How a request is signed in: proxy header, browser session, or the API token. */
+export type AuthMethod = "proxy" | "session" | "token";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -36,50 +26,118 @@ function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export function checkToken(env: Env, candidate: string): boolean {
+/** The API token (`NAMARR_TOKEN`): scripts, download clients, MCP, the setup guard and the desktop window. */
+export function checkToken(env: Pick<Env, "token">, candidate: string): boolean {
   return Boolean(env.token) && safeEqual(candidate, env.token!);
+}
+
+export const hashPassword = (password: string) => Bun.password.hash(password, { algorithm: "argon2id" });
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  try {
+    return await Bun.password.verify(password, hash);
+  } catch {
+    // A hash namarr cannot read signs nobody in
+    return false;
+  }
+}
+
+/** Only the hash of a session is stored: whoever reads the database cannot take one over. */
+export const hashSessionToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** A new session for this browser: the value for its cookie. */
+export function newSession(db: Db, now = Date.now()): string {
+  const token = randomBytes(32).toString("base64url");
+  createSession(db, hashSessionToken(token), new Date(now + SESSION_MAX_AGE_S * 1000), new Date(now));
+  return token;
 }
 
 function cookie(header: string | null, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
+    if (k === name) {
+      try {
+        return decodeURIComponent(v.join("="));
+      } catch {
+        return undefined;
+      }
+    }
   }
   return undefined;
 }
 
+/** The session value the browser sent, if any. */
+export const sessionToken = (headers: Headers) => cookie(headers.get("cookie"), SESSION_COOKIE);
+
 /**
- * One check for UI and API: session cookie (UI), `Authorization: Bearer <token>` or Basic Auth
- * with the token as password (API, scripts), or a trusted reverse-proxy header.
- * Without token and proxy header, the server only listens on loopback and needs no login.
+ * One check for UI and API: a trusted reverse-proxy header, the session cookie (UI), or
+ * `Authorization: Bearer <NAMARR_TOKEN>` / Basic Auth with the token as password (API, scripts).
+ * Without a session or token nothing is open: on a server the account is set up first, the
+ * desktop window signs in with the token of its run.
  */
-export function isAuthenticated(env: Env, headers: Headers, now = Date.now()): boolean {
-  if (!env.token && !env.authHeader) return true;
-  if (env.authHeader && headers.get(env.authHeader)) return true;
-  if (!env.token) return false;
-  const session = cookie(headers.get("cookie"), SESSION_COOKIE);
-  if (session && validSession(env.token, session, now)) return true;
+export function authMethod(ctx: AuthContext, headers: Headers, now = Date.now()): AuthMethod | undefined {
+  const { env, db } = ctx;
+  if (env.authHeader && headers.get(env.authHeader)) return "proxy";
+  const session = sessionToken(headers);
+  if (session && sessionValid(db, hashSessionToken(session), new Date(now))) return "session";
   const auth = headers.get("authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return checkToken(env, auth.slice(7).trim());
+  if (auth.startsWith("Bearer ")) return checkToken(env, auth.slice(7).trim()) ? "token" : undefined;
   if (auth.startsWith("Basic ")) {
     const decoded = Buffer.from(auth.slice(6), "base64").toString("utf8");
-    return checkToken(env, decoded.slice(decoded.indexOf(":") + 1));
+    return checkToken(env, decoded.slice(decoded.indexOf(":") + 1)) ? "token" : undefined;
   }
-  return false;
+  return undefined;
 }
 
-export function sessionCookie(token: string, secure: boolean, issuedAt = Date.now()): string {
-  return `${SESSION_COOKIE}=${sessionValue(token, issuedAt)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_S}${secure ? "; Secure" : ""}`;
+export const isAuthenticated = (ctx: AuthContext, headers: Headers, now = Date.now()) => authMethod(ctx, headers, now) !== undefined;
+
+const cookieFlags = (secure: boolean) => `Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+
+export function sessionCookie(token: string, secure: boolean): string {
+  return `${SESSION_COOKIE}=${token}; ${cookieFlags(secure)}; Max-Age=${SESSION_MAX_AGE_S}`;
 }
 
-/** Set by the production server to the peer address; a client's own value is replaced. */
+export const expiredSessionCookie = (secure: boolean) => `${SESSION_COOKIE}=; ${cookieFlags(secure)}; Max-Age=0`;
+
+/** Set by the production server to the client address (for the login throttle); a client's own value is replaced. */
 export const PEER_HEADER = "x-namarr-peer";
+/** Set by the production server when the browser reached namarr over HTTPS (also behind a trusted proxy). */
+export const HTTPS_HEADER = "x-namarr-https";
+
+/** Whether the session cookie gets `Secure`: HTTPS directly, or reported by a trusted proxy. */
+export const isHttps = (req: Request) => req.headers.get(HTTPS_HEADER) === "1" || new URL(req.url).protocol === "https:";
+
+const clientIps = new WeakMap<string[], ReturnType<typeof createClientIp>>();
 
 /**
- * Tags a request with the peer address (for the login throttle; never what the client claims) and
- * drops the proxy's user header unless it comes from a trusted proxy: whoever reaches the port
- * directly could set it themselves. `untrusted` says that a header was dropped.
+ * The client's address behind trusted proxies (`X-Forwarded-For` only as far as they wrote it),
+ * an IPv6 client by its /64: whoever has an IPv6 network can pick a fresh address per request.
+ * Entries of NAMARR_TRUSTED_PROXIES that cannot be read trust nobody, as for the proxy header.
+ */
+function clientAddress(headers: Headers, peer: string | undefined, trusted: string[]): string {
+  let clientIp = clientIps.get(trusted);
+  if (!clientIp) {
+    const readable = trusted.filter((entry) => {
+      try {
+        parseNetwork(entry);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    clientIp = createClientIp({ trustedProxies: readable });
+    clientIps.set(trusted, clientIp);
+  }
+  const ip = clientIp(headers, peer);
+  return (ip && rateLimitKey(ip)) ?? peer ?? "unknown";
+}
+
+/**
+ * Tags a request with the client address (for the login throttle; never what the client claims)
+ * and whether it came over HTTPS, and drops the proxy's user header unless it comes from a trusted
+ * proxy: whoever reaches the port directly could set it themselves. `untrusted` says that a header
+ * was dropped.
  *
  * The peer is passed in because Bun only knows it for the original request, not for a rebuilt one.
  */
@@ -89,8 +147,12 @@ export function tagPeer(
   env: Pick<Env, "authHeader" | "trustedProxies">,
 ): { req: Request; untrusted: boolean } {
   const headers = new Headers(req.headers);
-  headers.set(PEER_HEADER, peer ?? "unknown");
-  const untrusted = Boolean(env.authHeader && headers.has(env.authHeader) && !isTrustedProxy(peer, env.trustedProxies));
+  const fromProxy = isTrustedProxy(peer, env.trustedProxies);
+  headers.set(PEER_HEADER, clientAddress(req.headers, peer, env.trustedProxies));
+  const forwardedProto = (req.headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim().toLowerCase();
+  if (fromProxy && forwardedProto === "https") headers.set(HTTPS_HEADER, "1");
+  else headers.delete(HTTPS_HEADER);
+  const untrusted = Boolean(env.authHeader && headers.has(env.authHeader) && !fromProxy);
   if (untrusted) headers.delete(env.authHeader!);
   return { req: new Request(req, { headers }), untrusted };
 }
@@ -100,8 +162,9 @@ const LOGIN_MAX_FAILURES = 10;
 const failures = new Map<string, number[]>();
 
 /**
- * Failed logins per address: after 10 within a minute, the next attempts are refused at once.
- * The delay on a wrong token alone does not stop parallel guessing.
+ * Failed sign-ins per client address (login, setup, desktop window): after 10 within a minute,
+ * the next attempts are refused at once. The delay on a wrong password alone does not stop
+ * parallel guessing.
  */
 export const loginThrottle = {
   blocked(peer: string, now = Date.now()): boolean {
@@ -130,4 +193,121 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/src/") ||
     pathname === "/favicon.svg"
   );
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Cross-site requests to the API with the browser's session (CSRF): the cookie is SameSite=Lax,
+ * which a sibling subdomain still counts as the same site. For a session and a proxy login (its
+ * cookie lives at the proxy); not for the API token, which a browser never sends on its own. Server functions have TanStack's check (start.ts).
+ */
+export function crossSiteRefusal(
+  req: Request,
+  method: AuthMethod | undefined,
+  publicUrl: () => string | undefined = () => undefined,
+): string | undefined {
+  if (!method || method === "token" || SAFE_METHODS.has(req.method)) return undefined;
+  const allowed = [new URL(req.url).origin];
+  const own = publicUrl();
+  if (own) {
+    try {
+      allowed.push(new URL(own).origin);
+    } catch {
+      // an address that cannot be read allows nothing more
+    }
+  }
+  const result = createOriginCheck({ allowed })(req);
+  return result.ok ? undefined : result.reason;
+}
+
+// ---------- account: setup, sign-in, sign-out, password ----------
+
+/**
+ * How the setup is guarded while there is no account: with NAMARR_TOKEN it asks for the token (so
+ * on an installation from before the account nobody else can create it first); with only a proxy
+ * login, through the proxy; else it is open, as in haul.
+ */
+export type SetupGuard = "token" | "proxy" | "open";
+export const setupGuard = (env: Pick<Env, "token" | "authHeader">): SetupGuard => (env.token ? "token" : env.authHeader ? "proxy" : "open");
+
+/** Where an attempt comes from: its headers (client address, cookie, proxy header) and the mode. */
+export type AttemptFrom = {
+  headers: Headers;
+  /** Desktop mode: no account, the window signs in with the token of the run. */
+  desktop: boolean;
+  /** Wait after a failure (slows down guessing; the throttle stops it). */
+  delayMs?: number;
+};
+
+/** A sign-in attempt: refused at once after too many failures from this client; a failure waits and throws `error` (a `msg`). */
+async function attempt(from: AttemptFrom, check: () => boolean | Promise<boolean>, error: string): Promise<void> {
+  const peer = from.headers.get(PEER_HEADER) ?? "local";
+  if (loginThrottle.blocked(peer)) throw new Error(msg("auth_error_tooManyAttempts"));
+  // Counted before the check: while argon2 runs, parallel attempts would all pass `blocked`
+  loginThrottle.failed(peer);
+  if (!(await check())) {
+    await new Promise((r) => setTimeout(r, from.delayMs ?? 500));
+    throw new Error(error);
+  }
+  loginThrottle.succeeded(peer);
+}
+
+/** The first start: creates the one account. Returns the new session's value. */
+export async function setupAccount(
+  ctx: AuthContext,
+  data: { user: string; password: string; token?: string },
+  from: AttemptFrom,
+): Promise<string> {
+  if (from.desktop) throw new Error(msg("auth_error_desktopNoUser"));
+  if (getUser(ctx.db)) throw new Error(msg("auth_error_userExists"));
+  const guard = setupGuard(ctx.env);
+  if (guard === "proxy" && authMethod(ctx, from.headers) !== "proxy") throw new Error(msg("auth_error_setupViaProxy"));
+  if (guard === "token") await attempt(from, () => checkToken(ctx.env, data.token?.trim() ?? ""), msg("auth_error_wrongToken"));
+  const name = data.user.trim();
+  if (!name) throw new Error(msg("auth_error_wrongCredentials"));
+  if (data.password.length < PASSWORD_MIN) throw new Error(msg("auth_error_passwordTooShort", { min: PASSWORD_MIN }));
+  if (!createUser(ctx.db, name, await hashPassword(data.password))) throw new Error(msg("auth_error_userExists"));
+  return newSession(ctx.db);
+}
+
+/** User and password: returns the new session's value. */
+export async function signIn(ctx: AuthContext, data: { user: string; password: string }, from: AttemptFrom): Promise<string> {
+  if (from.desktop) throw new Error(msg("auth_error_desktopNoUser"));
+  await attempt(
+    from,
+    async () => {
+      const user = getUser(ctx.db);
+      // The password is checked whatever the name: the time taken does not tell a right name
+      const passwordOk = user ? await verifyPassword(data.password, user.passwordHash) : false;
+      return Boolean(user && user.name === data.user.trim() && passwordOk);
+    },
+    msg("auth_error_wrongCredentials"),
+  );
+  return newSession(ctx.db);
+}
+
+/** Desktop mode only: the window signs in with the token of this run. Returns the new session's value. */
+export async function signInDesktop(ctx: AuthContext, token: string, from: AttemptFrom): Promise<string> {
+  if (!from.desktop) throw new Error(msg("auth_error_notSignedIn"));
+  await attempt(from, () => checkToken(ctx.env, token), msg("auth_error_wrongToken"));
+  return newSession(ctx.db);
+}
+
+/** Ends this browser's session on the server: a copied cookie no longer works either. */
+export function signOut(ctx: AuthContext, headers: Headers): void {
+  const token = sessionToken(headers);
+  if (token) deleteSession(ctx.db, hashSessionToken(token));
+}
+
+/** A new password for the account; every other browser is signed out. */
+export async function changeAccountPassword(ctx: AuthContext, data: { current: string; next: string }, from: AttemptFrom): Promise<void> {
+  if (from.desktop) throw new Error(msg("auth_error_desktopNoUser"));
+  const user = getUser(ctx.db);
+  if (!user) throw new Error(msg("auth_error_noAccount"));
+  await attempt(from, () => verifyPassword(data.current, user.passwordHash), msg("auth_error_wrongPassword"));
+  if (data.next.length < PASSWORD_MIN) throw new Error(msg("auth_error_passwordTooShort", { min: PASSWORD_MIN }));
+  setPasswordHash(ctx.db, user.id, await hashPassword(data.next));
+  const token = sessionToken(from.headers);
+  deleteSessions(ctx.db, token ? hashSessionToken(token) : undefined);
 }

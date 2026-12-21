@@ -16,6 +16,15 @@ test.describe.configure({ mode: "serial" });
 const DOCS = path.resolve("../../docs");
 const at = (...segments: string[]) => path.join(shotsData, ...segments);
 
+// The account of playwright.screenshots.config.ts
+test.beforeEach(async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("User name").fill("demo");
+  await page.getByLabel("Password", { exact: true }).fill("demo-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+});
+
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(DOCS, `screenshot-${name}.png`), animations: "disabled", caret: "hide" });
 }
@@ -49,7 +58,9 @@ test("libraries and watch folders", async ({ page }) => {
   }
 });
 
-test("download-client hook: one renamed, two for the inbox", async ({ request }) => {
+test("download-client hook: one renamed, two for the inbox", async ({ page }) => {
+  // With the session of beforeEach (page.request shares the browser's cookies)
+  const request = page.request;
   const jobs = [
     { path: at("hook/Dark.S01.German.DL.1080p.WEB-GRP"), target: at("media/tv") },
     { path: at("hook/The.Office.US.S03.720p.WEB.x264-GRP"), target: at("media/tv"), review: true },

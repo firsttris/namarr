@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import { defineConfig } from "@playwright/test";
+import { E2E_TOKEN, STORAGE_STATE } from "./e2e/auth";
 
 const dataDir = path.resolve("e2e/.tmp");
 
@@ -16,6 +17,13 @@ export default defineConfig({
     locale: "de-DE",
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {},
   },
+  projects: [
+    // Creates the account (the server's first start) and keeps its session
+    { name: "setup", testMatch: "auth.setup.ts" },
+    { name: "app", dependencies: ["setup"], testIgnore: "login.spec.ts", use: { storageState: STORAGE_STATE } },
+    // Last: changing the password ends the session the other specs use
+    { name: "login", dependencies: ["app"], testMatch: "login.spec.ts" },
+  ],
   webServer: {
     // The fake files first: the server takes NAMARR_ROOTS over only if the folder exists.
     command: "bun run e2e/setup.ts && bun run server.ts",
@@ -28,6 +36,8 @@ export default defineConfig({
       NAMARR_CONFIG_DIR: path.join(dataDir, "config"),
       NAMARR_ROOTS: path.join(dataDir, "data"),
       NAMARR_LOG_LEVEL: "warn",
+      // An installation with the API token: the setup asks for it, the hook sends it
+      NAMARR_TOKEN: E2E_TOKEN,
     },
   },
 });

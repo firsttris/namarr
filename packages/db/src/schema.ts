@@ -226,3 +226,26 @@ export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   valueJson: text("value_json", { mode: "json" }).$type<unknown>().notNull(),
 });
+
+/**
+ * The account of a server installation: one user (setup on the first start, or NAMARR_USER and
+ * NAMARR_PASSWORD). The desktop app has none: its window signs in with the token of the run.
+ */
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  /** `Bun.password` (argon2id), never the password itself. */
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+});
+
+/** Browser sessions: only the SHA-256 of the cookie value is stored, so a copy of the database signs nobody in. */
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_expires_idx").on(t.expiresAt)],
+);

@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/events")({
     handlers: {
       GET: ({ request }) => {
         const rt = runtime();
-        if (!isAuthenticated(rt.env, request.headers)) return new Response("Unauthorized", { status: 401 });
+        if (!isAuthenticated(rt, request.headers)) return new Response("Unauthorized", { status: 401 });
         return sseResponse(rt.bus, request.signal);
       },
     },

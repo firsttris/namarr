@@ -58,13 +58,13 @@ test("Desktop: das Fenster meldet sich per Fragment an, ein fremder Browser nich
   expect(await page.evaluate(() => window.location.hash)).toBe("");
   await expect(page.getByRole("button", { name: "Abmelden" })).toHaveCount(0);
 
-  // Without the token: a note, no token field
+  // Without the token: a note, no setup, no user or password field
   const other = await browser.newContext({ locale: "en-US" });
   const stranger = await other.newPage();
   await stranger.goto(`${base}/`);
   await expect(stranger).toHaveURL(/\/login/);
   await expect(stranger.getByText("namarr runs as a desktop app on this computer")).toBeVisible();
-  await expect(stranger.locator("input#token")).toHaveCount(0);
+  await expect(stranger.locator("input")).toHaveCount(0);
   await other.close();
 });
 

@@ -1,0 +1,317 @@
+import { localize } from "@namarr/core/i18n";
+import { type Db, getUser, openDatabase } from "@namarr/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  type AttemptFrom,
+  type AuthContext,
+  authMethod,
+  changeAccountPassword,
+  crossSiteRefusal,
+  expiredSessionCookie,
+  HTTPS_HEADER,
+  isAuthenticated,
+  PEER_HEADER,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_S,
+  sessionCookie,
+  setupAccount,
+  signIn,
+  signInDesktop,
+  signOut,
+  tagPeer,
+} from "~/server/auth.server";
+import { readEnv } from "~/server/env.server";
+import { ensureInitialUser } from "~/server/runtime.server";
+
+/** The message key of a thrown server text (`msg(key)`), without rendering it. */
+const keyOf = (err: unknown) => localize((err as Error).message, "en", (key) => key);
+
+async function rejects(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (err) {
+    return keyOf(err);
+  }
+  throw new Error("expected a rejection");
+}
+
+let peers = 0;
+/** A fresh client address per call: the throttle is per address and kept for the process. */
+const client = (extra: Record<string, string> = {}, desktop = false): AttemptFrom => ({
+  headers: new Headers({ [PEER_HEADER]: `10.9.${Math.floor(peers / 250)}.${(peers++ % 250) + 1}`, ...extra }),
+  desktop,
+  delayMs: 0,
+});
+const withSession = (token: string, extra: Record<string, string> = {}) => new Headers({ cookie: `${SESSION_COOKIE}=${token}`, ...extra });
+
+function context(vars: Record<string, string> = {}): AuthContext & { db: Db } {
+  return { env: readEnv(vars), db: openDatabase(":memory:") };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("Einrichtung", () => {
+  it("ohne Token wie bei haul: erstes Konto anlegen, danach nie wieder", async () => {
+    const ctx = context();
+    const session = await setupAccount(ctx, { user: " tristan ", password: "geheim123" }, client());
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+    // Only the argon2id hash is stored
+    expect(getUser(ctx.db)?.passwordHash).toMatch(/^\$argon2id\$/);
+    expect(authMethod(ctx, withSession(session))).toBe("session");
+    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123" }, client()))).toBe("auth_error_userExists");
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+  });
+
+  it("mit NAMARR_TOKEN nur mit dem Token: ein Fremder legt das Konto nicht zuerst an", async () => {
+    const ctx = context({ NAMARR_TOKEN: "altes-token" });
+    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123" }, client()))).toBe("auth_error_wrongToken");
+    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123", token: "falsch" }, client()))).toBe(
+      "auth_error_wrongToken",
+    );
+    expect(getUser(ctx.db)).toBeUndefined();
+    const session = await setupAccount(ctx, { user: "tristan", password: "geheim123", token: " altes-token " }, client());
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+    expect(isAuthenticated(ctx, withSession(session))).toBe(true);
+  });
+
+  it("Passwort mit mindestens 8 Zeichen", async () => {
+    const ctx = context();
+    expect(await rejects(setupAccount(ctx, { user: "tristan", password: "1234567" }, client()))).toBe("auth_error_passwordTooShort");
+    expect(getUser(ctx.db)).toBeUndefined();
+  });
+
+  it("nur Proxy-Anmeldung ohne Token: Einrichtung nur über den Proxy", async () => {
+    const ctx = context({ NAMARR_AUTH_HEADER: "Remote-User" });
+    expect(await rejects(setupAccount(ctx, { user: "tristan", password: "geheim123" }, client()))).toBe("auth_error_setupViaProxy");
+    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client({ "remote-user": "tristan" }));
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+  });
+
+  it("Konto aus NAMARR_USER/NAMARR_PASSWORD einmal, ändert ein vorhandenes nicht", async () => {
+    const ctx = context({ NAMARR_USER: "tristan", NAMARR_PASSWORD: "geheim123" });
+    const log = { info: vi.fn() };
+    ensureInitialUser(ctx.db, ctx.env, log);
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+    expect(log.info).toHaveBeenCalledOnce();
+    await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    ensureInitialUser(ctx.db, readEnv({ NAMARR_USER: "anders", NAMARR_PASSWORD: "anders123" }), log);
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+    expect(log.info).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Anmelden", () => {
+  async function withAccount(vars: Record<string, string> = {}) {
+    const ctx = context(vars);
+    await setupAccount(ctx, { user: "tristan", password: "geheim123", token: vars.NAMARR_TOKEN }, client());
+    return ctx;
+  }
+
+  it("Benutzer und Passwort geben eine Session; falsches Passwort oder falscher Name nicht", async () => {
+    const ctx = await withAccount();
+    const session = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    expect(authMethod(ctx, withSession(session))).toBe("session");
+    expect(await rejects(signIn(ctx, { user: "tristan", password: "falsch123" }, client()))).toBe("auth_error_wrongCredentials");
+    expect(await rejects(signIn(ctx, { user: "Tristan", password: "geheim123" }, client()))).toBe("auth_error_wrongCredentials");
+    // A cookie value nobody issued
+    expect(authMethod(ctx, withSession("ausgedacht"))).toBeUndefined();
+  });
+
+  it("ohne Konto meldet sich niemand an", async () => {
+    const ctx = context();
+    expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, client()))).toBe("auth_error_wrongCredentials");
+  });
+
+  it("nach 10 Fehlversuchen in einer Minute ist die Adresse gesperrt, auch für das richtige Passwort", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+    const ctx = await withAccount();
+    const attacker = client();
+    for (let i = 0; i < 10; i++)
+      expect(await rejects(signIn(ctx, { user: "tristan", password: `falsch${i}xx` }, attacker))).toBe("auth_error_wrongCredentials");
+    expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, attacker))).toBe("auth_error_tooManyAttempts");
+    // Another address is not locked out
+    await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    // A minute later the address may try again
+    vi.setSystemTime(new Date("2026-12-20T12:01:01Z"));
+    await signIn(ctx, { user: "tristan", password: "geheim123" }, attacker);
+  });
+
+  it("der Setup-Token zählt auch zur Sperre", async () => {
+    const ctx = context({ NAMARR_TOKEN: "altes-token" });
+    const attacker = client();
+    for (let i = 0; i < 10; i++) await rejects(setupAccount(ctx, { user: "x", password: "geheim123", token: `t${i}` }, attacker));
+    expect(await rejects(setupAccount(ctx, { user: "x", password: "geheim123", token: "altes-token" }, attacker))).toBe(
+      "auth_error_tooManyAttempts",
+    );
+    expect(getUser(ctx.db)).toBeUndefined();
+  });
+
+  it("Session läuft nach 30 Tagen ab, auf dem Server", async () => {
+    const ctx = await withAccount();
+    const now = Date.now();
+    const session = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    expect(isAuthenticated(ctx, withSession(session), now + (SESSION_MAX_AGE_S - 60) * 1000)).toBe(true);
+    expect(isAuthenticated(ctx, withSession(session), now + (SESSION_MAX_AGE_S + 60) * 1000)).toBe(false);
+  });
+
+  it("Abmelden löscht die Session auf dem Server, andere Browser bleiben angemeldet", async () => {
+    const ctx = await withAccount();
+    const here = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    const there = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    signOut(ctx, withSession(here));
+    expect(isAuthenticated(ctx, withSession(here))).toBe(false);
+    expect(isAuthenticated(ctx, withSession(there))).toBe(true);
+  });
+
+  it("Cookie: HttpOnly, SameSite=Lax, 30 Tage, Secure hinter HTTPS", () => {
+    const c = sessionCookie("wert", true);
+    expect(c).toContain(`${SESSION_COOKIE}=wert`);
+    expect(c).toContain("HttpOnly");
+    expect(c).toContain("SameSite=Lax");
+    expect(c).toContain(`Max-Age=${30 * 24 * 3600}`);
+    expect(c).toContain("Secure");
+    expect(sessionCookie("wert", false)).not.toContain("Secure");
+    expect(expiredSessionCookie(false)).toContain("Max-Age=0");
+  });
+
+  it("Passwort ändern: altes Passwort nötig, andere Sessions enden, die eigene bleibt", async () => {
+    const ctx = await withAccount();
+    const here = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    const there = await signIn(ctx, { user: "tristan", password: "geheim123" }, client());
+    expect(
+      await rejects(
+        changeAccountPassword(ctx, { current: "falsch123", next: "neu-geheim" }, client({ cookie: `${SESSION_COOKIE}=${here}` })),
+      ),
+    ).toBe("auth_error_wrongPassword");
+    expect(
+      await rejects(changeAccountPassword(ctx, { current: "geheim123", next: "kurz" }, client({ cookie: `${SESSION_COOKIE}=${here}` }))),
+    ).toBe("auth_error_passwordTooShort");
+    await changeAccountPassword(ctx, { current: "geheim123", next: "neu-geheim" }, client({ cookie: `${SESSION_COOKIE}=${here}` }));
+    expect(isAuthenticated(ctx, withSession(here))).toBe(true);
+    expect(isAuthenticated(ctx, withSession(there))).toBe(false);
+    expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, client()))).toBe("auth_error_wrongCredentials");
+    await signIn(ctx, { user: "tristan", password: "neu-geheim" }, client());
+  });
+});
+
+describe("API mit Token", () => {
+  it("Bearer und Basic mit NAMARR_TOKEN, unabhängig vom Konto", () => {
+    const ctx = context({ NAMARR_TOKEN: "geheim" });
+    const h = (authorization: string) => new Headers({ authorization });
+    expect(authMethod(ctx, h("Bearer geheim"))).toBe("token");
+    expect(authMethod(ctx, h("Bearer nein"))).toBeUndefined();
+    expect(authMethod(ctx, h(`Basic ${btoa("user:geheim")}`))).toBe("token");
+    expect(authMethod(ctx, h(`Basic ${btoa("user:nein")}`))).toBeUndefined();
+    expect(authMethod(ctx, new Headers())).toBeUndefined();
+  });
+
+  it("ohne NAMARR_TOKEN geht die API nur mit Session", async () => {
+    const ctx = context();
+    expect(authMethod(ctx, new Headers({ authorization: "Bearer " }))).toBeUndefined();
+    expect(authMethod(ctx, new Headers({ authorization: "Bearer irgendwas" }))).toBeUndefined();
+    const session = await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    expect(authMethod(ctx, withSession(session))).toBe("session");
+  });
+
+  it("fremde Seiten kommen mit der Session nicht an die API, Skripte mit Token schon", async () => {
+    const post = (headers: Record<string, string>) => new Request("http://namarr.lan:8420/api/jobs", { method: "POST", headers });
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "same-site" }), "session")).toBeDefined();
+    expect(crossSiteRefusal(post({ origin: "https://evil.example" }), "session")).toBeDefined();
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "same-origin" }), "session")).toBeUndefined();
+    expect(crossSiteRefusal(post({ origin: "http://namarr.lan:8420" }), "session")).toBeUndefined();
+    // Behind a proxy the browser's origin is the public address
+    expect(crossSiteRefusal(post({ origin: "https://namarr.example" }), "session", () => "https://namarr.example/")).toBeUndefined();
+    // curl, download clients: no browser headers; the token is never sent by a browser on its own
+    expect(crossSiteRefusal(post({}), "session")).toBeUndefined();
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "cross-site" }), "token")).toBeUndefined();
+    expect(
+      crossSiteRefusal(new Request("http://namarr.lan:8420/api/jobs/1", { headers: { "sec-fetch-site": "cross-site" } }), "session"),
+    ).toBeUndefined();
+  });
+});
+
+describe("Desktop-Modus", () => {
+  it("kein Konto: keine Einrichtung, kein Passwort-Login, das Fenster meldet sich mit dem Token an", async () => {
+    const ctx = context({ NAMARR_TOKEN: "start-token" });
+    expect(await rejects(setupAccount(ctx, { user: "x", password: "geheim123", token: "start-token" }, client({}, true)))).toBe(
+      "auth_error_desktopNoUser",
+    );
+    expect(await rejects(signIn(ctx, { user: "x", password: "geheim123" }, client({}, true)))).toBe("auth_error_desktopNoUser");
+    expect(await rejects(signInDesktop(ctx, "falsch", client({}, true)))).toBe("auth_error_wrongToken");
+    const session = await signInDesktop(ctx, "start-token", client({}, true));
+    expect(authMethod(ctx, withSession(session))).toBe("session");
+    expect(getUser(ctx.db)).toBeUndefined();
+    // On a server the start token does not open a session
+    expect(await rejects(signInDesktop(ctx, "start-token", client()))).toBe("auth_error_notSignedIn");
+  });
+});
+
+describe("Client-Adresse und HTTPS hinter dem Proxy", () => {
+  const env = readEnv({ NAMARR_TRUSTED_PROXIES: "10.88.0.5, kaputt" });
+  const req = (headers: Record<string, string>) => new Request("http://namarr/", { headers });
+
+  it("X-Forwarded-For zählt nur vom vertrauenswürdigen Proxy", () => {
+    const forwarded = { "x-forwarded-for": "203.0.113.7", [PEER_HEADER]: "1.1.1.1" };
+    expect(tagPeer(req(forwarded), "10.88.0.5", env).req.headers.get(PEER_HEADER)).toBe("203.0.113.7");
+    // Reaching the port directly, the client's own header does not count
+    expect(tagPeer(req(forwarded), "192.168.1.10", env).req.headers.get(PEER_HEADER)).toBe("192.168.1.10");
+    // One IPv6 network is one client
+    expect(tagPeer(req({}), "2001:db8:1:2::5", env).req.headers.get(PEER_HEADER)).toBe("2001:db8:1:2::/64");
+    expect(tagPeer(req({}), "::ffff:10.0.0.3", env).req.headers.get(PEER_HEADER)).toBe("10.0.0.3");
+  });
+
+  it("HTTPS nur, wenn der vertrauenswürdige Proxy es sagt; ein eigener Wert des Clients fällt weg", () => {
+    expect(tagPeer(req({ "x-forwarded-proto": "https" }), "10.88.0.5", env).req.headers.get(HTTPS_HEADER)).toBe("1");
+    expect(tagPeer(req({ "x-forwarded-proto": "https" }), "192.168.1.10", env).req.headers.has(HTTPS_HEADER)).toBe(false);
+    expect(tagPeer(req({ [HTTPS_HEADER]: "1" }), "192.168.1.10", env).req.headers.has(HTTPS_HEADER)).toBe(false);
+  });
+});
+
+describe("Review: parallele Versuche und Proxy-CSRF", () => {
+  async function withAccount() {
+    const ctx = context();
+    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    return ctx;
+  }
+
+  it("parallele Fehlversuche umgehen die Sperre nicht: höchstens 10 Passwörter werden geprüft", async () => {
+    const ctx = await withAccount();
+    const attacker = client();
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => rejects(signIn(ctx, { user: "tristan", password: `falsch${i}xx` }, attacker))),
+    );
+    expect(results.filter((r) => r === "auth_error_wrongCredentials").length).toBeLessThanOrEqual(10);
+    expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, attacker))).toBe("auth_error_tooManyAttempts");
+  });
+
+  it("parallele Versuche beim Passwortändern umgehen die Sperre nicht", async () => {
+    const ctx = await withAccount();
+    const attacker = client();
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => rejects(changeAccountPassword(ctx, { current: `falsch${i}xx`, next: "neu-geheim" }, attacker))),
+    );
+    expect(results.filter((r) => r === "auth_error_wrongPassword").length).toBeLessThanOrEqual(10);
+  });
+
+  it("zwei gleichzeitige Einrichtungen legen genau ein Konto an", async () => {
+    const ctx = context();
+    const results = await Promise.allSettled([
+      setupAccount(ctx, { user: "tristan", password: "geheim123" }, client()),
+      setupAccount(ctx, { user: "mallory", password: "geheim456" }, client()),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const winner = results[0]!.status === "fulfilled" ? "tristan" : "mallory";
+    expect(getUser(ctx.db)?.name).toBe(winner);
+  });
+
+  it("fremde Seiten kommen auch mit der Proxy-Anmeldung nicht an die API, Skripte schon", () => {
+    const post = (headers: Record<string, string>) => new Request("http://namarr.lan:8420/api/jobs", { method: "POST", headers });
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "cross-site" }), "proxy")).toBeDefined();
+    expect(crossSiteRefusal(post({ origin: "https://evil.example" }), "proxy")).toBeDefined();
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "same-origin" }), "proxy")).toBeUndefined();
+    expect(crossSiteRefusal(post({}), "proxy")).toBeUndefined();
+  });
+});
