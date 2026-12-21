@@ -1,5 +1,6 @@
 import { type AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import { ACTIONS, FileOpError, PathOutsideRootError, RuleError, TemplateError } from "@namarr/core";
+import { msg } from "@namarr/core/i18n";
 import {
   countItemsByState,
   dashboardStats,
@@ -210,7 +211,17 @@ export const TOOLS: Tool[] = [
     description: "Lists a folder inside the allowed folders (folders first). Without path: the allowed folders themselves.",
     input: browseInput.pick({ path: true }),
     effect: "read",
-    run: (rt, args) => commands.browseFolder(rt, { path: args.path }),
+    run: async (rt, args) => {
+      try {
+        return await commands.browseFolder(rt, { path: args.path });
+      } catch (error) {
+        // A path the model got wrong (missing, or a file): it names it again, so it can correct it
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR")
+          throw toolError(localizeIn(msg("settings_error_rootMissing", { path: args.path ?? "" }), "en"));
+        throw error;
+      }
+    },
   }),
   tool({
     name: "create_job",
