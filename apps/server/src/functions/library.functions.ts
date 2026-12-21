@@ -308,7 +308,6 @@ export const getShellInfo = createServerFn({ method: "GET" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) => ({
     inboxOpen: dashboardStats(rt.db).inboxOpen,
-    host: `${rt.env.host}:${rt.env.port}`,
     demo: rt.env.demo,
     // Signed in with a browser session; the desktop window signs in by itself and a proxy login
     // ends at the proxy: no logout there

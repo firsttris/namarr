@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { logout } from "~/functions/auth.functions";
 import { getShellInfo } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
@@ -22,10 +22,22 @@ const NAV = [
   { to: "/settings", key: "settings", icon: GearIcon },
 ] as const;
 
+const noSubscribe = () => () => {};
+
+/** The address namarr is open at in this browser (as in haul), not the one the server listens on (0.0.0.0). */
+function useBrowserHost() {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => window.location.host,
+    () => "…",
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { connected } = useLive();
   const shell = useQuery({ queryKey: ["shell"], queryFn: () => getShellInfo(), refetchInterval: 60_000 });
   const inbox = shell.data?.inboxOpen ?? 0;
+  const host = useBrowserHost();
 
   return (
     // Like haul: a sidebar from lg on; below it the same parts as a bar above the page, the
@@ -84,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className={cx("h-2 w-2 rounded-full", connected ? "bg-ok" : "bg-danger")} />
               <span role="status">{connected ? m.nav_connected() : m.nav_disconnected()}</span>
             </div>
-            <div className="hidden font-mono text-xs text-dim lg:block">{shell.data?.host ?? "…"}</div>
+            <div className="hidden font-mono text-xs text-dim lg:block">{host}</div>
             {shell.data?.demo && <div className="text-xs text-accent-soft">{m.nav_demo()}</div>}
             <a
               href={releaseUrl()}
