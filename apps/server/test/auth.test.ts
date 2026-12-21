@@ -269,3 +269,49 @@ describe("Client-Adresse und HTTPS hinter dem Proxy", () => {
     expect(tagPeer(req({ [HTTPS_HEADER]: "1" }), "192.168.1.10", env).req.headers.has(HTTPS_HEADER)).toBe(false);
   });
 });
+
+describe("Review: parallele Versuche und Proxy-CSRF", () => {
+  async function withAccount() {
+    const ctx = context();
+    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    return ctx;
+  }
+
+  it("parallele Fehlversuche umgehen die Sperre nicht: höchstens 10 Passwörter werden geprüft", async () => {
+    const ctx = await withAccount();
+    const attacker = client();
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => rejects(signIn(ctx, { user: "tristan", password: `falsch${i}xx` }, attacker))),
+    );
+    expect(results.filter((r) => r === "auth_error_wrongCredentials").length).toBeLessThanOrEqual(10);
+    expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, attacker))).toBe("auth_error_tooManyAttempts");
+  });
+
+  it("parallele Versuche beim Passwortändern umgehen die Sperre nicht", async () => {
+    const ctx = await withAccount();
+    const attacker = client();
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => rejects(changeAccountPassword(ctx, { current: `falsch${i}xx`, next: "neu-geheim" }, attacker))),
+    );
+    expect(results.filter((r) => r === "auth_error_wrongPassword").length).toBeLessThanOrEqual(10);
+  });
+
+  it("zwei gleichzeitige Einrichtungen legen genau ein Konto an", async () => {
+    const ctx = context();
+    const results = await Promise.allSettled([
+      setupAccount(ctx, { user: "tristan", password: "geheim123" }, client()),
+      setupAccount(ctx, { user: "mallory", password: "geheim456" }, client()),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const winner = results[0]!.status === "fulfilled" ? "tristan" : "mallory";
+    expect(getUser(ctx.db)?.name).toBe(winner);
+  });
+
+  it("fremde Seiten kommen auch mit der Proxy-Anmeldung nicht an die API, Skripte schon", () => {
+    const post = (headers: Record<string, string>) => new Request("http://namarr.lan:8420/api/jobs", { method: "POST", headers });
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "cross-site" }), "proxy")).toBeDefined();
+    expect(crossSiteRefusal(post({ origin: "https://evil.example" }), "proxy")).toBeDefined();
+    expect(crossSiteRefusal(post({ "sec-fetch-site": "same-origin" }), "proxy")).toBeUndefined();
+    expect(crossSiteRefusal(post({}), "proxy")).toBeUndefined();
+  });
+});
