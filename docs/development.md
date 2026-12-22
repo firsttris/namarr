@@ -1,6 +1,6 @@
 # Development
 
-Requires [Bun](https://bun.sh/) 1.4.
+Requires [Bun](https://bun.sh/) 1.5.
 
 ```bash
 bun install
