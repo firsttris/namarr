@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build stage: install with Bun and bundle the server, client assets and all dependencies.
-FROM docker.io/oven/bun:1.4 AS build
+FROM docker.io/oven/bun:1.5 AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY packages/core/package.json packages/core/
@@ -15,7 +15,7 @@ RUN bun run --cwd apps/server build
 FROM docker.io/mwader/static-ffmpeg:9.1 AS ffmpeg
 
 # Runtime: the slim Bun image plus the bundle. No node_modules: everything is in dist/.
-FROM docker.io/oven/bun:1.4-slim AS runtime
+FROM docker.io/oven/bun:1.5-slim AS runtime
 WORKDIR /app
 COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
 COPY --from=build /app/apps/server/dist ./dist
