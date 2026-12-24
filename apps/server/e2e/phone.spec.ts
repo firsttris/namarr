@@ -31,3 +31,30 @@ test("Handy: Felder ab 16px (sonst zoomt iOS hinein), nichts läuft seitlich her
   }
   expect(fields).toBeGreaterThan(5);
 });
+
+test("Handy: Leiste am unteren Rand, der Inhalt beginnt oben, der Rest steckt hinter „Mehr“", async ({ page }) => {
+  await page.goto("/");
+  const bar = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await expect(bar).toBeVisible();
+  const height = page.viewportSize()!.height;
+  const box = (await bar.boundingBox())!;
+  expect(Math.round(box.y + box.height)).toBe(height);
+  expect((await page.getByRole("heading", { level: 1 }).boundingBox())!.y).toBeLessThan(height * 0.1);
+  await bar.getByRole("link", { name: "Verlauf" }).click();
+  await expect(page).toHaveURL(/\/history/);
+
+  await bar.getByRole("button", { name: "Mehr" }).click();
+  const sheet = page.getByRole("dialog", { name: "Mehr" });
+  await expect(sheet.getByRole("button", { name: "Abmelden" })).toBeVisible();
+  await sheet.getByRole("link", { name: "Einstellungen" }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(sheet).toBeHidden();
+  // Nothing of the page hides behind the bar
+  await expect(page.getByRole("heading", { level: 1, name: "Einstellungen" })).toBeVisible();
+  // Again until it holds: a page that has just opened still jumps to its top
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const save = (await page.getByRole("button", { name: "Speichern" }).boundingBox())!;
+    expect(save.y + save.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  }).toPass({ timeout: 10_000 });
+});

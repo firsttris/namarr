@@ -9,8 +9,8 @@ import { Arrow } from "./icons";
 import { Button, cx, PathName, Poster, tableHeadClass } from "./ui";
 
 type Row =
-  | { kind: "group"; key: string; match: MatchResult; count: number }
-  | { kind: "item"; key: string; item: JobItem; index: number }
+  | { kind: "group"; key: string; match: MatchResult; count: number /** Files that can be approved together. */; waiting: number[] }
+  | { kind: "item"; key: string; item: JobItem; index: number /** Its group has a button for all of them. */; shared?: boolean }
   | { kind: "companion"; key: string; item: JobItem; from: string; to: string };
 
 /** Groups consecutive files of the same match under a header, companions as ↳ rows. */
@@ -24,17 +24,25 @@ export function buildRows(items: JobItem[]): Row[] {
       const season = match?.episodes[0]?.season;
       const key = `${best.id}|${season ?? ""}`;
       if (key !== lastKey) {
-        rows.push({ kind: "group", key: `g-${key}-${index}`, match: match!, count: 0 });
+        rows.push({ kind: "group", key: `g-${key}-${index}`, match: match!, count: 0, waiting: [] });
         lastKey = key;
       }
       const group = rows.findLast((r) => r.kind === "group");
-      if (group?.kind === "group") group.count++;
+      if (group?.kind === "group") {
+        group.count++;
+        if (item.state === "needs_review" && item.targetPath) group.waiting.push(item.id);
+      }
     } else lastKey = undefined;
     rows.push({ kind: "item", key: `i-${item.id}`, item, index });
     for (const c of item.companions) {
       rows.push({ kind: "companion", key: `c-${item.id}-${c.from}`, item, from: c.from, to: c.to });
     }
   });
+  let shared: number[] = [];
+  for (const row of rows) {
+    if (row.kind === "group") shared = row.waiting.length > 1 ? row.waiting : [];
+    else if (row.kind === "item" && shared.includes(row.item.id)) row.shared = true;
+  }
   return rows;
 }
 
@@ -48,7 +56,8 @@ type Props = {
   /** Without these the table only shows (a finished job): no checkboxes, no search, no approve. */
   onToggle?: (item: JobItem) => void;
   onSearch?: (item: JobItem) => void;
-  onApprove?: (item: JobItem) => void;
+  onApprove?: (itemIds: number[]) => void;
+  approving?: boolean;
 };
 
 /** What a rule took out of the old name and put into the new one; a tint shows changed spaces too. */
@@ -62,7 +71,7 @@ const HEAD = 40;
 const GRID =
   "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[28px_minmax(0,1fr)_44px_minmax(0,1fr)] md:gap-y-0";
 
-export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSelect, onToggle, onSearch, onApprove }: Props) {
+export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSelect, onToggle, onSearch, onApprove, approving }: Props) {
   const rows = useMemo(() => buildRows(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -132,7 +141,16 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
               ref={virtualizer.measureElement}
               style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${v.start - HEAD}px)` }}
             >
-              {row.kind === "group" && <GroupRow match={row.match} count={row.count} rowIndex={rowIndex} />}
+              {row.kind === "group" && (
+                <GroupRow
+                  match={row.match}
+                  count={row.count}
+                  rowIndex={rowIndex}
+                  waiting={row.waiting.length}
+                  onApprove={onApprove && row.waiting.length > 1 ? () => onApprove(row.waiting) : undefined}
+                  approving={approving}
+                />
+              )}
               {row.kind === "item" && (
                 <ItemRow
                   item={row.item}
@@ -143,7 +161,8 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
                   onSelect={() => onSelect(row.item.id)}
                   onToggle={onToggle && (() => onToggle(row.item))}
                   onSearch={onSearch && (() => onSearch(row.item))}
-                  onApprove={onApprove && (() => onApprove(row.item))}
+                  // In a group with a button of its own only the selected row offers one
+                  onApprove={onApprove && (!row.shared || row.item.id === selectedId) ? () => onApprove([row.item.id]) : undefined}
                 />
               )}
               {row.kind === "companion" && (
@@ -185,7 +204,21 @@ function companionLabel(to: string, main: string | null) {
   return file;
 }
 
-function GroupRow({ match, count, rowIndex }: { match: MatchResult; count: number; rowIndex: number }) {
+function GroupRow({
+  match,
+  count,
+  rowIndex,
+  waiting,
+  onApprove,
+  approving,
+}: {
+  match: MatchResult;
+  count: number;
+  rowIndex: number;
+  waiting: number;
+  onApprove?: () => void;
+  approving?: boolean;
+}) {
   const best = match.best!;
   const season = match.episodes[0]?.season;
   return (
@@ -205,6 +238,17 @@ function GroupRow({ match, count, rowIndex }: { match: MatchResult; count: numbe
           {best.provider.toUpperCase()} {best.id}
           {season !== undefined ? m.preview_season({ n: season }) : ""}
         </div>
+        {onApprove && (
+          <Button
+            size="sm"
+            className="ml-auto"
+            disabled={approving}
+            aria-label={m.preview_approveGroup({ n: waiting, name: best.title })}
+            onClick={onApprove}
+          >
+            {m.inbox_approveN({ n: num(waiting) })}
+          </Button>
+        )}
       </div>
     </div>
   );

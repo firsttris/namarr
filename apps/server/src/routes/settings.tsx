@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { ApiTokens } from "~/components/ApiTokens";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
-import { XIcon } from "~/components/icons";
+import { ChevronIcon, XIcon } from "~/components/icons";
+import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { authStatus, changePassword } from "~/functions/auth.functions";
@@ -50,6 +51,9 @@ export const Route = createFileRoute("/settings")({
   component: SettingsPage,
 });
 
+/** Stored keys are never sent to the browser: their fields start empty and keep what is stored. */
+const NO_SECRETS = { tmdbApiKey: "", tvdbApiKey: "", tvdbPin: "" };
+
 function SettingsPage() {
   const { lang, setLang } = useLang();
   const initial = Route.useLoaderData();
@@ -69,13 +73,15 @@ function SettingsPage() {
   const requested = Route.useSearch().tab ?? "metadata";
   const tab = tabs.some((t) => t.id === requested) ? requested : "metadata";
   const qc = useQueryClient();
-  const [key, setKey] = useState("");
   const [seriesProvider, setSeriesProvider] = useState<SeriesProvider>(initial.seriesProvider ?? "tmdb");
   const [movieProvider, setMovieProvider] = useState<MovieProvider>(initial.movieProvider ?? "tmdb");
-  const [tvdbKey, setTvdbKey] = useState("");
-  const [tvdbPin, setTvdbPin] = useState("");
-  const [anidbClient, setAnidbClient] = useState(initial.anidbClient ?? "");
-  const [anidbVersion, setAnidbVersion] = useState(initial.anidbClientVersion ?? "1");
+  const [access, setAccess] = useState<Access>({
+    ...NO_SECRETS,
+    anidbClient: initial.anidbClient ?? "",
+    anidbClientVersion: initial.anidbClientVersion ?? "1",
+  });
+  const editAccess = (patch: Partial<Access>) => setAccess((a) => ({ ...a, ...patch }));
+  const [otherOpen, setOtherOpen] = useState(false);
   const [language, setLanguage] = useState(initial.language);
   const [folders, setFolders] = useState<LibraryFolder[]>(initial.folders);
   const [notifications, setNotifications] = useState<Settings["notifications"]>(initial.notifications);
@@ -87,13 +93,9 @@ function SettingsPage() {
   const notificationKeys = useListKeys(notifications.length);
   // What the form holds against what was saved last: leaving with changes asks first.
   const snapshot = JSON.stringify({
-    key,
-    tvdbKey,
-    tvdbPin,
+    access,
     seriesProvider,
     movieProvider,
-    anidbClient,
-    anidbVersion,
     language,
     folders,
     notifications,
@@ -118,22 +120,23 @@ function SettingsPage() {
 
   // A chosen source without credentials only fails at the next job: say so here already.
   const configured: Record<SeriesProvider, boolean> = {
-    tmdb: initial.hasTmdbKey || Boolean(key) || initial.demo,
-    tvdb: initial.hasTvdbKey || Boolean(tvdbKey),
+    tmdb: initial.hasTmdbKey || Boolean(access.tmdbApiKey) || initial.demo,
+    tvdb: initial.hasTvdbKey || Boolean(access.tvdbApiKey),
     tvmaze: true,
-    anidb: Boolean(anidbClient),
+    anidb: Boolean(access.anidbClient),
   };
-  const missing = [...new Set<SeriesProvider>([seriesProvider, movieProvider])].filter((p) => !configured[p]);
+  const chosen = [...new Set<SeriesProvider>([seriesProvider, movieProvider])];
+  const others = SERIES_SOURCES.filter((p) => !chosen.includes(p) && p !== "tvmaze");
+  const missing = chosen.filter((p) => !configured[p]);
 
   const save = useMutation({
     mutationFn: () =>
       saveSettings({
         data: {
-          tmdbApiKey: key || undefined,
-          tvdbApiKey: tvdbKey || undefined,
-          tvdbPin: tvdbPin || undefined,
-          anidbClient,
-          anidbClientVersion: anidbVersion,
+          ...access,
+          tmdbApiKey: access.tmdbApiKey || undefined,
+          tvdbApiKey: access.tvdbApiKey || undefined,
+          tvdbPin: access.tvdbPin || undefined,
           seriesProvider,
           movieProvider,
           language,
@@ -144,10 +147,8 @@ function SettingsPage() {
         },
       }),
     onSuccess: () => {
-      setKey("");
-      setTvdbKey("");
-      setTvdbPin("");
-      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), key: "", tvdbKey: "", tvdbPin: "" }));
+      setAccess({ ...access, ...NO_SECRETS });
+      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), access: { ...access, ...NO_SECRETS } }));
       qc.invalidateQueries();
       router.invalidate();
     },
@@ -188,26 +189,6 @@ function SettingsPage() {
       >
         <Panel className="flex flex-col gap-4 p-5" {...tabPanel("metadata", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_metadata()}</h2>
-          <Field
-            label={m.settings_tmdbKey()}
-            htmlFor="s-key"
-            hint={
-              initial.hasTmdbKey
-                ? m.settings_keyStored({ masked: initial.tmdbApiKey ?? "" })
-                : initial.demo
-                  ? m.settings_keyDemo()
-                  : m.settings_keyHelp()
-            }
-          >
-            <input
-              id="s-key"
-              type="password"
-              autoComplete="off"
-              className={inputClass}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-            />
-          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={m.settings_seriesProvider()} htmlFor="s-series" hint={pickMsg(msgGroup.settings_providerHint, seriesProvider)}>
               <Select id="s-series" value={seriesProvider} onChange={(e) => setSeriesProvider(e.target.value as SeriesProvider)}>
@@ -233,57 +214,24 @@ function SettingsPage() {
               {missing.map((p) => m.settings_missingAccess({ name: pickMsg(msgGroup.providers, p) })).join(" ")}
             </p>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={m.settings_tvdbKey()}
-              htmlFor="s-tvdb"
-              hint={initial.hasTvdbKey ? m.settings_keyStored({ masked: initial.tvdbApiKey ?? "" }) : m.settings_tvdbHelp()}
-            >
-              <input
-                id="s-tvdb"
-                type="password"
-                autoComplete="off"
-                className={inputClass}
-                value={tvdbKey}
-                onChange={(e) => setTvdbKey(e.target.value)}
-              />
-            </Field>
-            <Field
-              label={m.settings_tvdbPin()}
-              htmlFor="s-tvdb-pin"
-              hint={initial.tvdbPin ? m.settings_keyStored({ masked: initial.tvdbPin }) : undefined}
-            >
-              <input
-                id="s-tvdb-pin"
-                type="password"
-                autoComplete="off"
-                className={inputClass}
-                value={tvdbPin}
-                onChange={(e) => setTvdbPin(e.target.value)}
-              />
-            </Field>
-            <Field label={m.settings_anidbClient()} htmlFor="s-anidb" hint={m.settings_anidbHelp()}>
-              <input
-                id="s-anidb"
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                className={inputClass}
-                value={anidbClient}
-                onChange={(e) => setAnidbClient(e.target.value)}
-              />
-            </Field>
-            <Field label={m.settings_anidbClientVersion()} htmlFor="s-anidb-ver" hint={m.settings_anidbVersionHelp()}>
-              <input
-                id="s-anidb-ver"
-                inputMode="numeric"
-                autoComplete="off"
-                className={inputClass}
-                value={anidbVersion}
-                onChange={(e) => setAnidbVersion(e.target.value)}
-              />
-            </Field>
-          </div>
+          {chosen.map((p) => (
+            <SourceAccess key={p} source={p} access={access} stored={initial} onChange={editAccess} />
+          ))}
+          {/* A watch folder can ask another source than the default, so its access stays within reach */}
+          <details className="group" open={otherOpen} onToggle={(e) => setOtherOpen(e.currentTarget.open)}>
+            <summary className="flex min-h-9 w-fit cursor-pointer items-center gap-1.5 text-[13px] font-medium text-accent">
+              <span className="group-open:rotate-180">
+                <ChevronIcon />
+              </span>
+              {m.settings_otherSources()}
+            </summary>
+            <div className="flex flex-col gap-4 pt-2">
+              <p className="m-0 text-[13px] text-muted">{m.settings_otherSourcesHint()}</p>
+              {others.map((p) => (
+                <SourceAccess key={p} source={p} access={access} stored={initial} onChange={editAccess} />
+              ))}
+            </div>
+          </details>
           <Field label={m.settings_titleLanguage()} htmlFor="s-lang">
             <Select id="s-lang" value={language} onChange={(e) => setLanguage(e.target.value)}>
               {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (

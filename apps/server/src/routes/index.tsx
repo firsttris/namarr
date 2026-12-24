@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { DayBars, Shares, type Tone } from "~/components/charts";
+import { FirstSteps } from "~/components/FirstSteps";
 import { InboxRow } from "~/components/InboxRow";
 import { PlusIcon, SearchIcon } from "~/components/icons";
 import { TransferProgress } from "~/components/TransferProgress";
@@ -42,6 +43,14 @@ function Dashboard() {
   const { progress, transfers } = useLive();
   const { data = initial } = useQuery({ queryKey: ["dashboard"], queryFn: () => getDashboard(), initialData: initial });
   const [q, setQ] = useState("");
+  // Finished steps stay for this visit, with the way on; the next one starts without them
+  const [stepsSeen, setStepsSeen] = useState(false);
+  const steps = data.firstSteps;
+  const stepsOpen = Boolean(steps && !(steps.source && steps.library && steps.watch));
+  useEffect(() => {
+    if (stepsOpen) setStepsSeen(true);
+  }, [stepsOpen]);
+  const showSteps = Boolean(steps) && (stepsOpen || stepsSeen);
   const [ask, confirmDialog] = useConfirm();
   // The time of day only in the browser: the server's clock and time zone may differ (no hydration mismatch)
   const [hello, setHello] = useState<string>();
@@ -121,7 +130,8 @@ function Dashboard() {
           <PlusIcon /> {m.dashboard_newJob()}
         </Link>
       </PageHeader>
-      {data.noFolders && (
+      {showSteps && data.firstSteps ? <FirstSteps steps={data.firstSteps} /> : null}
+      {data.noFolders && !showSteps && (
         <Panel role="status" className="flex flex-wrap items-center gap-4 border-accent/40 p-5">
           <div className="flex min-w-0 flex-grow basis-60 flex-col gap-1">
             <div className="text-sm font-semibold">{m.dashboard_noFoldersTitle()}</div>

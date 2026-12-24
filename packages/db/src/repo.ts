@@ -62,6 +62,8 @@ export type Settings = {
   libraryRefresh: { kind: "jellyfin" | "plex" | "emby"; url: string; token: string }[];
   /** Set once profiles were taken over into formats and watch folders. */
   profilesMigrated?: boolean;
+  /** The first steps on the start page were hidden. */
+  firstStepsHidden?: boolean;
 };
 
 /** job: summary after a job ran; inbox: files that wait for approval. */

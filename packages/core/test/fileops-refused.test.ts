@@ -74,7 +74,9 @@ it("die behaltene letzte Kopie überlebt die nächste Kopie auf denselben Namen"
 
 it("ein Absturz beim Kopieren mit Suffix: der Rest wird beim nächsten Start entfernt", async () => {
   await fs.writeFile(to, "alt");
-  // Crash: what the library holds in the middle of the copy (the first bytes are written)
+  // Crash: what the library holds in the middle of the copy. Several blocks, because the file is opened while the
+  // first one is read; a later block is read only once an earlier one is written.
+  await fs.writeFile(from, Buffer.alloc(20 * 1024 * 1024, "neu"));
   let mid: string[] = [];
   const onBytes = () => {
     mid = fsSync.readdirSync(path.dirname(to)).filter((f) => f.endsWith(".part"));

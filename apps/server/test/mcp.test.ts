@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { type Db, openDatabase, setSettings } from "@namarr/db";
-import { DemoProvider } from "@namarr/providers";
+import { DemoProvider, MemoryCache } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readEnv } from "~/server/env.server";
 import { EventBus } from "~/server/events.server";
@@ -29,7 +29,17 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
   const bus = new EventBus();
   const provider = () => new DemoProvider();
   const jobs = new JobService({ db, bus, provider, log, notify: async () => {} });
-  return { env: readEnv(env), db, bus, jobs, watch: undefined as never, provider, log: log as never, startedAt: new Date() };
+  return {
+    env: readEnv(env),
+    db,
+    bus,
+    cache: new MemoryCache(),
+    jobs,
+    watch: undefined as never,
+    provider,
+    log: log as never,
+    startedAt: new Date(),
+  };
 }
 
 beforeEach(async () => {

@@ -20,7 +20,15 @@ export type HttpOptions = {
   maxConcurrent?: number;
   /** Statuses that wait for `retry-after` and try again (up to three times). Default: 429. */
   retryStatuses?: number[];
+  /** One limiter for every client of this source in the process: for a source that bans who asks too often. */
+  sharedLimit?: boolean;
 };
+
+/** On globalThis: server.ts and the Start bundle each carry a copy of this module. */
+const holder = globalThis as { [key: symbol]: Map<string, Bottleneck> | undefined };
+const LIMITERS = Symbol.for("namarr.limiters");
+holder[LIMITERS] ??= new Map();
+const sharedLimiters = holder[LIMITERS];
 
 const MISSING = { namarrMissing: true } as const;
 const MISSING_TTL_S = 3600;
@@ -37,7 +45,11 @@ export class ProviderHttp {
     private readonly provider: string,
     options: HttpOptions,
   ) {
-    this.limiter = new Bottleneck({ maxConcurrent: options.maxConcurrent ?? 4, minTime: options.minTime });
+    const key = `${provider}|${options.minTime}`;
+    this.limiter =
+      (options.sharedLimit && sharedLimiters.get(key)) ||
+      new Bottleneck({ maxConcurrent: options.maxConcurrent ?? 4, minTime: options.minTime });
+    if (options.sharedLimit) sharedLimiters.set(key, this.limiter);
     this.cache = options.cache ?? new MemoryCache();
     this.fetchImpl = options.fetch ?? fetch;
     this.retryStatuses = options.retryStatuses ?? [429];

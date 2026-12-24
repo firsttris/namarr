@@ -42,14 +42,17 @@ import {
   historyInput,
   INBOX_PAGE,
   ignoreInboxInput,
+  testSourceInput,
 } from "~/lib/inputs";
 import { rulesSchema } from "~/lib/schemas";
 import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
+import { firstSteps } from "~/server/first-steps.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
+import { testSource } from "~/server/source-test.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -73,6 +76,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       jobs,
       /** No folders yet: namarr can neither find files nor put them anywhere. */
       noFolders: !getSettings(rt.db).folders.length,
+      firstSteps: firstSteps(rt),
       server: { host: `${rt.env.host}:${rt.env.port}`, demo: rt.env.demo },
     };
   });
@@ -282,6 +286,19 @@ export const testLibraryRefresh = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: z.string().max(2000), token: z.string().max(500) }))
   .handler(async ({ data }) => checkLibrary(data));
+
+/** Asks a metadata source with the access as entered (not saved yet). */
+export const testSourceFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(testSourceInput)
+  .handler(async ({ data, context: { rt } }) => testSource(rt, data));
+
+export const hideFirstSteps = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => {
+    setSettings(rt.db, { firstStepsHidden: true });
+    return { ok: true };
+  });
 
 const mask = (key?: string) => (key ? `${key.slice(0, 4)}…${key.slice(-4)}` : undefined);
 

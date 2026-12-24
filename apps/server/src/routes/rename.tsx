@@ -18,7 +18,16 @@ import { RuleStack } from "~/components/RuleStack";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { TransferProgress } from "~/components/TransferProgress";
 import { Button, cx, ErrorNote, Panel, Poster, Progress, Select, StatusNote, segmentClass, segmentGroupClass } from "~/components/ui";
-import { cancelJob, createJob, executeJob, getJob, getJobItems, recomputePreview, updateJobItem } from "~/functions/jobs.functions";
+import {
+  approveJobItems,
+  cancelJob,
+  createJob,
+  executeJob,
+  getJob,
+  getJobItems,
+  recomputePreview,
+  updateJobItem,
+} from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { num, pct } from "~/lib/format";
@@ -261,6 +270,13 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
 
   const update = useMutation({
     mutationFn: (v: Parameters<typeof updateJobItem>[0]["data"]) => updateJobItem({ data: v }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["items", jobId] });
+      qc.invalidateQueries({ queryKey: ["job", jobId] });
+    },
+  });
+  const approve = useMutation({
+    mutationFn: (itemIds: number[]) => approveJobItems({ data: { itemIds } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["items", jobId] });
       qc.invalidateQueries({ queryKey: ["job", jobId] });
@@ -537,7 +553,13 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
 
       <ErrorNote
         error={
-          recompute.error ?? update.error ?? execute.error ?? rematch.error ?? retarget.error ?? (j?.error ? new Error(j.error) : null)
+          recompute.error ??
+          update.error ??
+          approve.error ??
+          execute.error ??
+          rematch.error ??
+          retarget.error ??
+          (j?.error ? new Error(j.error) : null)
         }
       />
 
@@ -589,7 +611,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                 onSelect={setSelectedId}
                 onToggle={(item) => update.mutate({ itemId: item.id, excluded: !(item.excluded || item.state === "skipped") })}
                 onSearch={rulesMode ? undefined : (item) => setPicking(item)}
-                onApprove={(item) => update.mutate({ itemId: item.id, approve: true })}
+                onApprove={(itemIds) => approve.mutate(itemIds)}
+                approving={approve.isPending}
               />
             )}
           </div>
