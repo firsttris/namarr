@@ -36,6 +36,19 @@ Recognised: `[tvdbid-…]`, `{tvdb-…}`, `[tmdbid-…]`, `{tmdb-…}`, `[imdbid
 IDs are translated too: TMDB finds series by TVDB and IMDb IDs, TheTVDB by IMDb and TMDB IDs, TVmaze
 by TVDB and IMDb IDs.
 
+## Titles from the release folder
+
+Scene releases often abbreviate the file name while the folder has the full one:
+
+```
+The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS/tvs-tmithc-1080p-301.mkv
+```
+
+When the file name finds nothing, namarr searches once more by the name of the folder the file is in, if
+that looks like a release (year, episode, resolution …). The match says *Title from the folder name*. If
+several files would become the same movie or episode this way (extras, an episode in two halves), they
+wait for review.
+
 ## AniDB
 
 AniDB has no search API. namarr downloads the daily title list (at most every three days) and

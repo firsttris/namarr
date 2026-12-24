@@ -720,6 +720,8 @@
   "matcher_reason_doubleEpisode": "Double episode",
   "matcher_reason_idFromFolder": "ID from the folder name",
   "matcher_reason_fromFolder": "Title from the folder – the file name does not confirm it",
+  "matcher_reason_titleFromFolder": "Title from the folder name",
+  "matcher_reason_folderShared": "Several files in this folder – check which one it is",
   "matcher_reason_sameTitle": "Several matches with the same title",
   "matcher_reason_closeScores": "Two candidates with a similar score",
   "matcher_reason_noYear": "No year found",

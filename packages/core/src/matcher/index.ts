@@ -17,6 +17,8 @@ export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
 const DETAILS_CONCURRENCY = 8;
 /** The highest confidence of a match that rests on an assumption: a suggestion, never automatic. */
 const ASSUMED = 0.85;
+export const TITLE_FROM_FOLDER = msg("matcher_reason_titleFromFolder");
+export const FOLDER_SHARED = msg("matcher_reason_folderShared");
 
 export const AUTO_THRESHOLD = 0.9;
 export const SUGGEST_THRESHOLD = 0.6;
@@ -347,11 +349,76 @@ const elsewhere = (parsed: Parsed, c: MediaCandidate) =>
 const namesSeason = (parsed: Parsed, c: MediaCandidate) =>
   !elsewhere(parsed, c) && Boolean(parsed.altTitles?.some((alt) => titlesOf(c).some((t) => titleSimilarity(alt, t) >= 0.98)));
 
+/** The file as its release folder names it; the file's own numbering stays when the folder has none. */
+function asFolder(parsed: Parsed): Parsed | undefined {
+  const { folder } = parsed;
+  if (!folder || parsed.sample || parsed.kind.value === "track") return undefined;
+  const { name: _, kind, ...named } = folder;
+  const base: Parsed = { ...parsed, title: folder.title, year: folder.year, folder: undefined };
+  if (kind.value !== "episode") {
+    // "Movie.2012.1080p-GRP/grp-movie-301.mkv": the folder decides, unless the file is surely an episode.
+    if (parsed.kind.value === "episode" && parsed.kind.confidence >= kind.confidence) return base;
+    return { ...base, ...named, kind };
+  }
+  const ownNumber = parsed.episodes.length > 0 || parsed.absolute !== undefined || parsed.date !== undefined;
+  const folderNumber = folder.episodes.length > 0 || folder.absolute !== undefined || folder.date !== undefined;
+  const agrees = parsed.season === folder.season && parsed.episodes.join() === folder.episodes.join();
+  if (folderNumber && (!ownNumber || agrees)) return { ...base, ...named, kind };
+  return { ...base, season: parsed.season ?? folder.season, kind: ownNumber ? parsed.kind : kind };
+}
+
+/** Files that found nothing (or nothing likely) by their own name, read by their folder's name. */
+function folderInputs(inputs: MatchInput[], results: Map<string, MatchResult>): (MatchInput & { shared: boolean })[] {
+  const named = inputs.flatMap(({ key, parsed }) => {
+    const asNamed = asFolder(parsed);
+    if (!asNamed) return [];
+    const sameName = overridePattern(asNamed)?.toLowerCase() === overridePattern(parsed)?.toLowerCase();
+    return [{ key, parsed: asNamed, folder: parsed.folder!.name, sameName }];
+  });
+  // One folder name for several files (a movie and its extras, both halves of an episode) fits only one.
+  const target = ({ folder, parsed: p }: (typeof named)[number]) =>
+    p.kind.value === "episode" ? `${folder}|${p.season}|${p.episodes.join()}|${p.absolute}|${p.date}` : folder;
+  const count = new Map<string, number>();
+  for (const n of named) count.set(target(n), (count.get(target(n)) ?? 0) + 1);
+  return named
+    .filter(({ key, sameName }) => {
+      const own = results.get(key);
+      return !sameName && !own?.overridden && (own?.confidence ?? 0) < SUGGEST_THRESHOLD;
+    })
+    .map((n) => ({ key: n.key, parsed: n.parsed, shared: count.get(target(n))! > 1 }));
+}
+
 /**
- * Matches parsed files against a provider. Series are looked up once per group and their
- * episode lists once per series.
+ * Matches parsed files against a provider. A file whose own name leads nowhere is tried once more
+ * by the name of its release folder.
  */
 export async function matchAll(
+  inputs: MatchInput[],
+  provider: MetadataProvider,
+  options: MatchOptions = {},
+): Promise<Map<string, MatchResult>> {
+  const results = await matchByName(inputs, provider, options);
+  const retry = folderInputs(inputs, results);
+  if (retry.length === 0) return results;
+  const byFolder = await matchByName(retry, provider, { ...options, onProgress: undefined });
+  for (const { key, shared } of retry) {
+    const match = byFolder.get(key)!;
+    if (!match.best || match.confidence <= results.get(key)!.confidence) continue;
+    match.reasons = [TITLE_FROM_FOLDER, ...match.reasons];
+    if (shared) {
+      match.confidence = Math.min(match.confidence, 0.7);
+      match.reasons.push(FOLDER_SHARED);
+    }
+    results.set(key, match);
+  }
+  return results;
+}
+
+/**
+ * One pass over the files by their parsed names. Series are looked up once per group and their
+ * episode lists once per series.
+ */
+async function matchByName(
   inputs: MatchInput[],
   provider: MetadataProvider,
   options: MatchOptions = {},

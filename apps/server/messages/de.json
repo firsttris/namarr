@@ -723,6 +723,8 @@
   "matcher_reason_doubleEpisode": "Doppelfolge",
   "matcher_reason_idFromFolder": "ID aus dem Ordnernamen",
   "matcher_reason_fromFolder": "Titel aus dem Ordner – der Dateiname bestätigt ihn nicht",
+  "matcher_reason_titleFromFolder": "Titel aus dem Ordnernamen",
+  "matcher_reason_folderShared": "Mehrere Dateien in diesem Ordner – prüfen, welche es ist",
   "matcher_reason_sameTitle": "Mehrere Treffer mit gleichem Titel",
   "matcher_reason_closeScores": "Zwei Kandidaten mit ähnlicher Wertung",
   "matcher_reason_noYear": "Kein Jahr erkannt",

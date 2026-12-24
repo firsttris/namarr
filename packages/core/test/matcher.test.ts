@@ -3,6 +3,7 @@ import { msg } from "../src/i18n.ts";
 import {
   classify,
   DOUBLE_EPISODE,
+  FOLDER_SHARED,
   groupInputs,
   jaroWinkler,
   loadDetails,
@@ -14,6 +15,7 @@ import {
   rank,
   resolveEpisodes,
   scoreCandidate,
+  TITLE_FROM_FOLDER,
 } from "../src/matcher/index.ts";
 import { titleSimilarity } from "../src/matcher/similarity.ts";
 import { parse } from "../src/parser/index.ts";
@@ -236,6 +238,97 @@ describe("Gruppierung und matchAll", () => {
     const progress: number[] = [];
     await matchAll(files, provider, { onProgress: (done) => progress.push(done) });
     expect(progress).toEqual([1, 2]);
+  });
+});
+
+describe("Titel aus dem Release-Ordner", () => {
+  const damnation: MediaCandidate = { provider: "tmdb", id: "133121", kind: "movie", title: "Resident Evil: Damnation", year: 2012 };
+  const vendetta: MediaCandidate = { provider: "tmdb", id: "400136", kind: "movie", title: "Resident Evil: Vendetta", year: 2017 };
+  const castle: MediaCandidate = { provider: "tmdb", id: "62017", kind: "series", title: "The Man in the High Castle", year: 2015 };
+  const castleEpisodes = [1, 2].map((episode) => ({ season: 3, episode, title: `Folge ${episode}` }));
+  // Like TMDB: a hit needs every word of the query in the title.
+  class StrictProvider extends FakeProvider {
+    queries: string[] = [];
+    private strict(list: MediaCandidate[], query: string) {
+      this.queries.push(query);
+      return list.filter((c) =>
+        normalizeTitle(query)
+          .split(" ")
+          .every((w) => normalizeTitle(c.title).split(" ").includes(w)),
+      );
+    }
+    override async searchMovie(query: string) {
+      return this.strict([damnation, vendetta], query);
+    }
+    override async searchSeries(query: string) {
+      return this.strict([castle], query);
+    }
+  }
+  const run = async (files: string[]) => {
+    const provider = new StrictProvider({ movies: [damnation, vendetta], series: [castle], episodes: { "62017": castleEpisodes } });
+    const results = await matchAll(
+      files.map((f) => ({ key: f, parsed: parse(f) })),
+      provider,
+    );
+    return { provider, results: files.map((f) => results.get(f)!) };
+  };
+
+  it.each([
+    ["Resident.Evil.Damnation.2012.German.DL.DTS.1080p.BluRay.x264-STARS/stars-resident.evil.damnation.1080p.mkv", "133121"],
+    ["Resident.Evil.Vendetta.2017.German.DL.2160p.UHD.BluRay.x265-ENDSTATiON/endstation-residentevilvedetta-2160p.mkv", "400136"],
+  ])("Film: %s", async (file, id) => {
+    const [match] = (await run([file])).results;
+    expect(match!.best?.id).toBe(id);
+    expect(classify(match!.confidence)).toBe("auto");
+    expect(match!.reasons).toContain(TITLE_FROM_FOLDER);
+  });
+
+  it("Folge: der Ordner bestätigt die Nummer der Datei", async () => {
+    const dir = "The.Man.in.the.High.Castle.S03E01.Schmerzhafte.Verluste.German.DD+51.DL.1080p.AmazonUHD.x264-TVS";
+    const [match] = (await run([`${dir}/tvs-tmithc-dd51-dl-18p-azuhd-x264-301.mkv`])).results;
+    expect(match!.best?.id).toBe("62017");
+    expect(match!.episodes).toEqual([castleEpisodes[0]]);
+    expect(classify(match!.confidence)).toBe("auto");
+  });
+
+  it("Staffelordner: die Nummer kommt aus der Datei, die unsichere bleibt zur Prüfung", async () => {
+    const dir = "The.Man.in.the.High.Castle.S03.German.1080p.WEB.x264-TVS";
+    const [sure, compact] = (await run([`${dir}/tvs-tmithc-s03e01.mkv`, `${dir}/tvs-tmithc-302.mkv`])).results;
+    expect(sure!.episodes).toEqual([castleEpisodes[0]]);
+    expect(classify(sure!.confidence)).toBe("auto");
+    expect(compact!.episodes).toEqual([castleEpisodes[1]]);
+    expect(classify(compact!.confidence)).toBe("suggest");
+  });
+
+  it("widerspricht der Ordner der Folge, gilt die Datei", async () => {
+    const [match] = (await run(["The.Man.in.the.High.Castle.S03E01.German.1080p-TVS/tvs-tmithc-s03e02.mkv"])).results;
+    expect(match!.episodes).toEqual([castleEpisodes[1]]);
+  });
+
+  it("mehrere Dateien für denselben Film oder dieselbe Folge laufen nie von selbst", async () => {
+    const movie = "Resident.Evil.Damnation.2012.German.1080p.BluRay.x264-STARS";
+    const episode = "The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS";
+    const files = [`${movie}/stars-red.mkv`, `${movie}/making-of.mkv`, `${episode}/tvs-tmithc-a.mkv`, `${episode}/tvs-tmithc-b.mkv`];
+    for (const match of (await run(files)).results) {
+      expect(classify(match.confidence)).not.toBe("auto");
+      expect(match.reasons).toContain(FOLDER_SHARED);
+    }
+  });
+
+  it("auch neben einer Datei, die sich selbst zuordnet", async () => {
+    const dir = "Resident.Evil.Damnation.2012.German.1080p.BluRay.x264-STARS";
+    const [main, extra] = (await run([`${dir}/Resident.Evil.Damnation.2012.1080p.mkv`, `${dir}/making-of.mkv`])).results;
+    expect(classify(main!.confidence)).toBe("auto");
+    expect(classify(extra!.confidence)).not.toBe("auto");
+  });
+
+  it("ein Dateiname mit Treffer und ein Ordner ohne Release-Namen lösen keine zweite Suche aus", async () => {
+    const own = await run(["Something.Else.2001.1080p-GRP/Resident.Evil.Damnation.2012.1080p.mkv"]);
+    expect(own.results[0]!.best?.id).toBe("133121");
+    expect(own.provider.queries).toHaveLength(1);
+    const plain = await run(["Resident Evil Damnation/stars-red.1080p.mkv"]);
+    expect(plain.results[0]!.best).toBeUndefined();
+    expect(plain.provider.queries).toHaveLength(1);
   });
 });
 

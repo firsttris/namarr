@@ -431,6 +431,12 @@ export function parse(path: string): Parsed {
       else if (parent.partHint !== undefined) out.partHint ??= parent.partHint;
     }
     adoptRelease(out, parent);
+    // Scene files are often abbreviated ("tvs-tmithc-301.mkv"), their folder is not. The matcher falls
+    // back to it. Only folders that look like a release: "Downloads" is no title.
+    if (parent.title && parent.kind.value !== "unknown") {
+      const { kind, year, season, episodes, absolute, date } = parent;
+      out.folder = { name: segments.join("/"), title: parent.title, kind, year, season, episodes, absolute, date };
+    }
   }
   if (disc !== undefined && out.kind.value === "movie") out.part ??= disc;
 

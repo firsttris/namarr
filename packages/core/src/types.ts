@@ -97,9 +97,14 @@ export type Parsed = {
   yearGuess?: number;
   extension?: string; // without dot, lower case
   ids?: ExternalIds;
+  /** What the release folder says, for files whose own name leads nowhere ("grp-abbrev-301.mkv"). */
+  folder?: FolderHint;
   /** Music files: what they say about their album. */
   music?: MusicHints;
 };
+
+/** The name of the folder a file is in, read like a release name. */
+export type FolderHint = Pick<Parsed, "kind" | "year" | "season" | "episodes" | "absolute" | "date"> & { name: string; title: string };
 
 export type MediaCandidate = {
   provider: string;
