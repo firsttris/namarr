@@ -207,7 +207,8 @@ export class JobService {
   private assertUnchanged(item: JobItem) {
     const now = getItem(this.deps.db, item.id);
     const running = getJob(this.deps.db, item.jobId)?.status === "executing";
-    if (running || now?.state === "done" || JSON.stringify(now?.matchJson) !== JSON.stringify(item.matchJson)) throw new JobError(JOB_BUSY);
+    const other = now?.state === "done" || now?.excluded !== item.excluded;
+    if (running || other || JSON.stringify(now?.matchJson) !== JSON.stringify(item.matchJson)) throw new JobError(JOB_BUSY);
   }
 
   /** Waits until everything queued so far has finished (tests, shutdown). */
@@ -772,7 +773,18 @@ export class JobService {
   async assign(itemIds: number[], chosen: { id: string; kind: "movie" | "series" | "album" }, remember?: boolean): Promise<void> {
     const { db } = this.deps;
     const settings = this.settings();
-    for (const [job, items] of this.byIdleJob(itemIds)) {
+    // Ignored meanwhile (another tab): that decision stays.
+    const waiting = new Set(inboxItems(db, itemIds).map((e) => e.item.id));
+    for (const [job, all] of this.byIdleJob(itemIds)) {
+      const items = all.filter((i) => waiting.has(i.id) && !i.excluded);
+      if (!items.length) continue;
+      // Right after its own change: while the next folder waits for the source, these may be approved and renamed.
+      const parkAgain = (changed: JobItem[]) => {
+        for (const { id } of changed) {
+          const now = getItem(db, id)!;
+          if (now.state !== "done" && !now.excluded) this.park(now, { ...job, config: { ...job.config, alwaysReview: false } });
+        }
+      };
       const provider = this.deps.provider(settings, {
         series: job.config.provider,
         media: chosen.kind === "album" ? "music" : undefined,
@@ -780,14 +792,16 @@ export class JobService {
       if (!provider) throw new JobError(NO_PROVIDER);
       if (chosen.kind === "album") {
         // One file stands for its album folder.
-        const folders = new Set<string>();
+        const folders = new Map<string, JobItem[]>();
         for (const item of items) {
           const music = (item.parsedJson as Parsed | null)?.music;
           if (!music) throw new JobError(msg("jobs_error_notMusic"));
           const folder = music.loose ? `#${item.id}` : (music.folder ?? `#${item.id}`);
-          if (folders.has(folder)) continue;
-          folders.add(folder);
-          await this.chooseAlbum(item, job, provider, chosen.id, { remember });
+          folders.set(folder, [...(folders.get(folder) ?? []), item]);
+        }
+        for (const files of folders.values()) {
+          await this.chooseAlbum(files[0]!, job, provider, chosen.id, { remember });
+          parkAgain(files);
         }
       } else {
         const matchFor = await this.chosenMatch(provider, { id: chosen.id, kind: chosen.kind }, settings.language, job.config.order);
@@ -799,8 +813,8 @@ export class JobService {
         const best = matchFor(items[0]!).best!;
         if (remember && pattern) saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
         await this.computePreview(job.id);
+        parkAgain(items);
       }
-      for (const { id } of items) this.park(getItem(db, id)!, { ...job, config: { ...job.config, alwaysReview: false } });
     }
     this.deps.bus.emit({ type: "inbox.added", itemIds });
   }
@@ -809,16 +823,18 @@ export class JobService {
   async ignore(itemIds: number[], ignored: boolean): Promise<number> {
     const { db } = this.deps;
     const waiting = new Set(inboxItems(db, itemIds).map((e) => e.item.id));
+    const chosen = [...this.byIdleJob(itemIds)]
+      .map(([job, all]) => ({ job, items: all.filter((i) => (ignored ? waiting.has(i.id) : i.excluded && !waiting.has(i.id))) }))
+      .filter(({ items }) => items.length);
+    // All jobs at once, before the first preview: until its turn came, a later job could start and move the files.
+    db.transaction(() => {
+      for (const item of chosen.flatMap((c) => c.items)) {
+        updateItem(db, item.id, ignored ? { excluded: true, state: "skipped" } : { excluded: false });
+        if (ignored) removeFromInbox(db, item.id);
+      }
+    });
     let changed = 0;
-    for (const [job, all] of this.byIdleJob(itemIds)) {
-      const items = all.filter((i) => (ignored ? waiting.has(i.id) : i.excluded && !waiting.has(i.id)));
-      if (!items.length) continue;
-      db.transaction(() => {
-        for (const item of items) {
-          updateItem(db, item.id, { excluded: ignored });
-          if (ignored) removeFromInbox(db, item.id);
-        }
-      });
+    for (const { job, items } of chosen) {
       await this.computePreview(job.id);
       if (!ignored) for (const { id } of items) this.park(getItem(db, id)!, job);
       changed += items.length;

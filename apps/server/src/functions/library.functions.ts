@@ -114,7 +114,7 @@ export const browseFolder = createServerFn({ method: "GET" })
 
 export const getInbox = createServerFn({ method: "GET" })
   .middleware([authed])
-  .validator(z.object({ groups: z.number().int().min(1).max(5000).optional() }).optional())
+  .validator(z.object({ groups: z.number().int().min(1).max(1_000_000).optional() }).optional())
   .handler(async ({ data, context: { rt } }) => {
     const { total, sure, groups } = inboxGroups(rt.db, AUTO_APPROVE);
     const shown = groups.slice(0, data?.groups ?? INBOX_PAGE);

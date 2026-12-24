@@ -64,7 +64,7 @@ export function InboxRow({
         <div className="text-[13px] font-semibold">{pct(item.confidence)}</div>
         <Progress value={item.confidence} tone={tone} label={m.common_confidence()} text={pct(item.confidence)} />
       </div>
-      <div className="ml-auto flex flex-shrink-0 flex-wrap justify-end gap-2">
+      <div className="ml-auto flex flex-wrap justify-end gap-2">
         {onIgnore && (
           <Button onClick={onIgnore} disabled={busy} aria-label={m.inbox_ignoreFile({ file: fileName })}>
             {m.inbox_ignore()}

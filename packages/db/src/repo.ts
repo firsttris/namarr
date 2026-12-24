@@ -416,6 +416,8 @@ export type InboxGroup = {
   poster: string | null;
   kind: "movie" | "series" | "album" | null;
   season: number | null;
+  /** Why they wait, when it is the same for all of them. */
+  reason: string | null;
   /** The lowest confidence in the group. */
   confidence: number;
   itemIds: number[];
@@ -447,6 +449,8 @@ export function inboxGroups(db: AnyDb, sureFrom: number): { total: number; sure:
       parsedYear: parsed<number>("year"),
       parsedSeason: parsed<number>("season"),
       folder: parsed<string>("music.folder"),
+      loose: parsed<number>("music.loose"),
+      reason: inbox.reason,
     })
     .from(inbox)
     .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
@@ -460,15 +464,30 @@ export function inboxGroups(db: AnyDb, sureFrom: number): { total: number; sure:
     const season = kind === "series" ? (r.season ?? r.parsedSeason) : null;
     const title = matched ? r.title : r.parsedTitle;
     const year = matched ? r.year : r.parsedYear;
-    // Without anything readable in the name there is nothing to group by: the file stands alone.
-    const name = matched ? [r.provider, r.externalId] : r.folder || title ? [r.folder ?? title?.toLowerCase(), year] : [r.id];
+    // Without anything readable in the name there is nothing to group by: the file stands alone. So does a music
+    // file given on its own; an album folder is one release, whatever year each track carries.
+    const album = r.loose ? [r.id] : r.folder ? [r.folder] : undefined;
+    const name = matched ? [r.provider, r.externalId] : (album ?? (title ? [title.toLowerCase(), year] : [r.id]));
     const key = JSON.stringify([matched, kind, ...name, season]);
     let group = groups.get(key);
     if (!group) {
-      group = { key, matched, title, year, poster: r.poster, kind, season, confidence: r.confidence, itemIds: [], ready: [] };
+      group = {
+        key,
+        matched,
+        title,
+        year,
+        poster: r.poster,
+        kind,
+        season,
+        reason: r.reason,
+        confidence: r.confidence,
+        itemIds: [],
+        ready: [],
+      };
       groups.set(key, group);
     }
     group.itemIds.push(r.id);
+    if (group.reason !== r.reason) group.reason = null;
     group.confidence = Math.min(group.confidence, r.confidence);
     if (r.ready) {
       group.ready.push(r.id);

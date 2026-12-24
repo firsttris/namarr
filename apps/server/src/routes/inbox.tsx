@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { InboxGroupRow } from "~/components/InboxGroup";
 import { InboxRow } from "~/components/InboxRow";
@@ -72,6 +72,11 @@ function Inbox() {
     if (ok) runApprove({ itemIds });
   };
   const ignored = ignore.variables;
+  // The row with the button is gone afterwards: the note takes the focus and stays in view while scrolling
+  const note = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (approve.data || ignore.data) note.current?.focus({ preventScroll: true });
+  }, [approve.data, ignore.data]);
   return (
     <>
       <PageHeader title={m.inbox_title()} subtitle={m.inbox_subtitle({ n: data.total })}>
@@ -82,15 +87,17 @@ function Inbox() {
         )}
       </PageHeader>
       <ErrorNote error={approve.error ?? ignore.error} />
-      {approve.data && <StatusNote>{m.inbox_result({ done: approve.data.done, approved: approve.data.approved })}</StatusNote>}
-      {ignore.data && ignored && !ignored.undo && (
-        <StatusNote>
-          {m.inbox_ignored({ n: ignore.data.changed })}
-          <Button size="sm" onClick={() => runIgnore({ itemIds: ignored.itemIds, undo: true })}>
-            {m.common_undo()}
-          </Button>
-        </StatusNote>
-      )}
+      <div ref={note} tabIndex={-1} className="sticky top-3 z-20 rounded-[10px] shadow-sm empty:hidden">
+        {approve.data && <StatusNote>{m.inbox_result({ done: approve.data.done, approved: approve.data.approved })}</StatusNote>}
+        {ignore.data && ignored && !ignored.undo && (
+          <StatusNote>
+            {m.inbox_ignored({ n: ignore.data.changed })}
+            <Button size="sm" onClick={() => runIgnore({ itemIds: ignored.itemIds, undo: true })}>
+              {m.common_undo()}
+            </Button>
+          </StatusNote>
+        )}
+      </div>
       <Panel>
         {data.total === 0 && <p className="m-0 px-5 py-8 text-sm text-muted">{m.inbox_empty()}</p>}
         {data.groups.map((g, i) =>

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { getInboxItems } from "~/functions/library.functions";
 import { num, pct } from "~/lib/format";
-import { localeOf } from "~/lib/i18n";
+import { localeOf, useLocalize } from "~/lib/i18n";
 import { INBOX_PAGE } from "~/lib/inputs";
 import * as m from "~/paraglide/messages";
 import { InboxRow } from "./InboxRow";
@@ -16,6 +16,7 @@ type Group = {
   year: number | null;
   poster: string | null;
   season: number | null;
+  reason: string | null;
   confidence: number;
   itemIds: number[];
   ready: number[];
@@ -33,6 +34,7 @@ type Props = {
 export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Props) {
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(INBOX_PAGE);
+  const localize = useLocalize();
   const listId = useId();
   const n = (x: number) => num(x, localeOf());
   const name = `${group.title ?? m.inbox_unknownTitle()}${group.year ? ` (${group.year})` : ""}`;
@@ -48,6 +50,7 @@ export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Pr
           <div className="text-xs text-muted">
             {group.matched ? m.inbox_groupFiles({ n: group.itemIds.length }) : m.inbox_groupUnmatched({ n: group.itemIds.length })}
           </div>
+          {group.reason && <div className="text-xs text-muted">{localize(group.reason)}</div>}
           <button
             type="button"
             aria-expanded={open}
@@ -60,7 +63,9 @@ export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Pr
           </button>
         </div>
         <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">
-          <div className="text-[13px] font-semibold">{m.inbox_fromPct({ pct: pct(group.confidence) })}</div>
+          <div className="text-[13px] font-semibold">
+            {group.matched ? m.inbox_fromPct({ pct: pct(group.confidence) }) : pct(group.confidence)}
+          </div>
           <Progress
             value={group.confidence}
             tone={group.confidence >= 0.8 ? "info" : "accent"}

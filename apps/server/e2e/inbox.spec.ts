@@ -35,6 +35,7 @@ test("Eingang: eine Gruppe pro Staffel, zuordnen, ignorieren mit Rückgängig, g
   await group.getByRole("button", { name: "Dateien anzeigen" }).click();
   await group.getByRole("button", { name: /^Sevrnc\.S02E03.* ignorieren$/ }).click();
   await expect(page.getByText("1 Datei ignoriert.")).toBeVisible();
+  await expect(page.locator(":focus").getByRole("button", { name: "Rückgängig" })).toBeInViewport();
   await expect(group.getByText("2 Dateien", { exact: true })).toBeVisible();
   await page.getByRole("status").getByRole("button", { name: "Rückgängig" }).click();
   await expect(group.getByText("3 Dateien", { exact: true })).toBeVisible();

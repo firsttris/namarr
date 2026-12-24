@@ -186,7 +186,7 @@
   ],
   "inbox_showFiles": "Show files",
   "inbox_hideFiles": "Hide files",
-  "inbox_fromPct": "from {pct}",
+  "inbox_fromPct": "at least {pct}",
   "inbox_ignore": "Ignore",
   "inbox_ignoreFile": "Ignore {file}",
   "inbox_ignoreGroup": "Ignore all files of {name}",
