@@ -24,7 +24,11 @@ export type HttpOptions = {
   sharedLimit?: boolean;
 };
 
-const sharedLimiters = new Map<string, Bottleneck>();
+/** On globalThis: server.ts and the Start bundle each carry a copy of this module. */
+const holder = globalThis as { [key: symbol]: Map<string, Bottleneck> | undefined };
+const LIMITERS = Symbol.for("namarr.limiters");
+holder[LIMITERS] ??= new Map();
+const sharedLimiters = holder[LIMITERS];
 
 const MISSING = { namarrMissing: true } as const;
 const MISSING_TTL_S = 3600;

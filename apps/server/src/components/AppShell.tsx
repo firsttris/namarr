@@ -203,15 +203,12 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
         >
           <MoreIcon size={20} />
           <span>{m.nav_more()}</span>
-          <span role="status">
-            {!connected && (
-              <span className="absolute top-2 left-[calc(50%+10px)] h-2 w-2 rounded-full bg-danger">
-                <span className="sr-only">{m.nav_disconnected()}</span>
-              </span>
-            )}
-          </span>
+          {!connected && <span className="absolute top-2 left-[calc(50%+10px)] h-2 w-2 rounded-full bg-danger" />}
         </button>
       </nav>
+      <span role="status" className="sr-only">
+        {!connected && m.nav_disconnected()}
+      </span>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog, and there is a button */}
       <dialog
         ref={sheet}
