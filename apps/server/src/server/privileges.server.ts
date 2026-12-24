@@ -26,3 +26,15 @@ export function dropPrivileges(configDir: string, ids = readIds()): Ids | undefi
   process.setuid?.(ids.uid);
   return ids;
 }
+
+/** UMASK like linuxserver.io images, octal: `002` lets the group change what namarr writes. */
+export function readUmask(env: Record<string, string | undefined> = process.env): number | undefined {
+  return /^0?[0-7]{1,3}$/.test(env.UMASK ?? "") ? Number.parseInt(env.UMASK!, 8) : undefined;
+}
+
+/** Applies UMASK to everything written from now on; false when it is set but cannot be read. */
+export function applyUmask(env: Record<string, string | undefined> = process.env): boolean {
+  const mask = readUmask(env);
+  if (mask !== undefined) process.umask(mask);
+  return mask !== undefined || !env.UMASK;
+}

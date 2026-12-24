@@ -53,7 +53,7 @@ packages/
 apps/
   server/     TanStack Start: routes, server functions (thin adapters with Zod), server routes, worker
 scripts/      corpus.ts, the parser benchmark
-docker/       Dockerfile, compose example, Quadlet, Unraid template
+docker/       Dockerfile, compose example, Quadlet, templates for Synology, TrueNAS and Unraid
 ```
 
 One Bun process: `apps/server/server.ts` runs the migrations at startup and starts the job queue and

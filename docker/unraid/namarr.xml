@@ -1,4 +1,5 @@
 <?xml version="1.0"?>
+<!-- namarr for Unraid, step by step: https://firsttris.github.io/namarr/nas.html#unraid -->
 <Container version="2">
   <Name>namarr</Name>
   <Repository>ghcr.io/firsttris/namarr:latest</Repository>
@@ -8,15 +9,17 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/firsttris/namarr/issues</Support>
   <Project>https://github.com/firsttris/namarr</Project>
-  <Overview>The self-hosted renamer for movies, series and anime: matching against TMDB, TheTVDB, TVmaze or AniDB with Plex, Jellyfin, Emby or Kodi naming, ReNamer-style rules for everything else, watch folders, a preview before every change and undo for all of it. After the first start, set up your folders under Settings.</Overview>
+  <Overview>The self-hosted renamer for movies, series and anime: matching against TMDB, TheTVDB, TVmaze or AniDB with Plex, Jellyfin, Emby or Kodi naming, ReNamer-style rules for everything else, watch folders, a preview before every change and undo for all of it. [br][br]First visit: the web UI asks for a setup code. It is in the log: click the namarr icon, then Logs. Then set up your folders under Settings.</Overview>
   <Category>MediaApp:Video Tools:</Category>
   <WebUI>http://[IP]:[PORT:8420]/</WebUI>
-  <Icon>https://raw.githubusercontent.com/firsttris/namarr/main/apps/server/public/favicon.svg</Icon>
-  <ExtraParams>--init</ExtraParams>
+  <TemplateURL>https://raw.githubusercontent.com/firsttris/namarr/main/docker/unraid/namarr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/firsttris/namarr/main/packaging/appimage/namarr.png</Icon>
+  <ExtraParams>--init --restart unless-stopped</ExtraParams>
   <Config Name="WebUI" Target="8420" Default="8420" Mode="tcp" Description="Web UI port" Type="Port" Display="always" Required="true" Configurable="true">8420</Config>
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/namarr" Mode="rw" Description="Database and settings" Type="Path" Display="always" Required="true" Configurable="true">/mnt/user/appdata/namarr</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="Downloads and library" Type="Path" Display="always" Required="true" Configurable="true">/mnt/user/data</Config>
-  <Config Name="Token" Target="NAMARR_TOKEN" Default="" Mode="" Description="Recommended: API token for scripts, download clients and MCP; the first-start setup of the account asks for it" Type="Variable" Display="always" Required="false" Configurable="true" Mask="true"></Config>
+  <Config Name="Token" Target="NAMARR_TOKEN" Default="" Mode="" Description="Optional: one API token for everything. Better: a token per program, made in the web UI under Settings, API access. If set, the setup asks for it instead of the code in the log" Type="Variable" Display="advanced" Required="false" Configurable="true" Mask="true"></Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for written files (Unraid: 99 = nobody)" Type="Variable" Display="advanced" Required="false" Configurable="true">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID (Unraid: 100 = users)" Type="Variable" Display="advanced" Required="false" Configurable="true">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="002" Mode="" Description="002: the group users may move and delete over the network what namarr wrote" Type="Variable" Display="advanced" Required="false" Configurable="true">002</Config>
 </Container>
