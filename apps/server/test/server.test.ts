@@ -388,18 +388,34 @@ describe("Server-Sent Events", () => {
   it("streamt Events und räumt beim Abbruch auf", async () => {
     const bus = new EventBus();
     const abort = new AbortController();
-    const res = sseResponse(bus, abort.signal, 60_000);
+    const res = sseResponse(bus, abort.signal, { keepAliveMs: 60_000 });
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     expect(res.headers.get("x-accel-buffering")).toBe("no");
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     const first = decoder.decode((await reader.read()).value);
     expect(first).toContain(": connected");
+    // At once and large enough for a proxy that collects the first bytes
+    expect(first.length).toBeGreaterThan(2048);
     expect(bus.size).toBe(1);
     bus.emit({ type: "job.progress", jobId: 3, status: "matching", done: 1, total: 4 });
     const second = decoder.decode((await reader.read()).value);
     expect(second).toBe(`event: job.progress\ndata: {"type":"job.progress","jobId":3,"status":"matching","done":1,"total":4}\n\n`);
     abort.abort();
+    expect(bus.size).toBe(0);
+  });
+});
+
+describe("Server-Sent Events: Zugriff entzogen", () => {
+  it("nach dem Entfernen des Tokens oder dem Abmelden kommt auch über die offene Verbindung nichts mehr", async () => {
+    const bus = new EventBus();
+    let allowed = true;
+    const res = sseResponse(bus, new AbortController().signal, { allowed: () => allowed });
+    const reader = res.body!.getReader();
+    await reader.read();
+    allowed = false;
+    bus.emit({ type: "watch.detected", watchFolderId: 1, path: "/data/geheim.mkv" });
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
     expect(bus.size).toBe(0);
   });
 });

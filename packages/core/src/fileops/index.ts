@@ -131,7 +131,8 @@ export async function freeName(target: string): Promise<string> {
  * no partial file behind.
  */
 async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOptions = {}): Promise<void> {
-  const total = (await fs.stat(from)).size;
+  const before = await fs.stat(from);
+  const total = before.size;
   let done = 0;
   const count = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
@@ -150,12 +151,27 @@ async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOp
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") await fs.rm(to, { force: true });
     throw e;
   }
-  const [a, b] = await Promise.all([fs.stat(from), fs.stat(to)]);
-  if (a.size !== b.size) {
+  // From here on the target is ours: whatever fails now must not leave it behind, or the next try
+  // would skip the file as "target exists".
+  try {
+    // A source that vanished meanwhile (a download client cleans up) was read to its end: the copy stays.
+    const gone = (e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return before;
+      throw e;
+    };
+    const [a, b] = await Promise.all([fs.stat(from).catch(gone), fs.stat(to)]);
+    if ((a === before ? done : a.size) !== b.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
+    await fs.utimes(to, a.atime, a.mtime).catch(ignoreRefusedTimes);
+  } catch (e) {
     await fs.rm(to, { force: true });
-    throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
+    throw e;
   }
-  await fs.utimes(to, a.atime, a.mtime);
+}
+
+/** A NAS (ZFS ACLs, NFS with squashed users, SMB) may refuse to set times; the copy itself is complete. */
+const TIMES_REFUSED = new Set(["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
+function ignoreRefusedTimes(e: NodeJS.ErrnoException): void {
+  if (!TIMES_REFUSED.has(e.code ?? "")) throw e;
 }
 
 /** rename() when possible; across file systems copy + verify + delete. */
@@ -166,7 +182,7 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
     await copyVerified(from, to, options);
-    await fs.unlink(from);
+    await fs.rm(from, { force: true });
     return;
   }
   try {
@@ -295,8 +311,8 @@ export async function undoOperation(record: OperationRecord): Promise<UndoResult
         await ensureDir(path.dirname(record.from));
         await moveFile(record.to, record.from);
       } else {
-        // copy and hardlink: the source is untouched, drop the target.
-        if (record.action === "hardlink" && !(await exists(record.from))) {
+        // copy and hardlink: drop the target, unless the source is gone and this is the last copy.
+        if (!(await exists(record.from))) {
           return {
             status: "failed",
             reason: msg("fileops_undo_lastCopy"),

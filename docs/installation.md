@@ -14,7 +14,6 @@ services:
     environment:
       PUID: 1000
       PGID: 1000
-      NAMARR_TOKEN: change-me # a long random one: openssl rand -hex 32
     volumes:
       - ./config:/config
       - /mnt/data:/data # downloads and library
@@ -22,8 +21,8 @@ services:
 ```
 
 The same file is in [`docker/compose.example.yml`](https://github.com/firsttris/namarr/blob/main/docker/compose.example.yml). Then open
-`http://<host>:8420` and create your account: user name, password and, once, the token from the
-file (see [Sign-in](#sign-in)). Then, under **Settings**:
+`http://<host>:8420` and create your account: user name, password and, once, the setup code from the log
+(`docker compose logs namarr`, see [Sign-in](#sign-in)). Then, under **Settings**:
 
 1. add your [folders](#folders-and-libraries): `/data` from the example, or your own mounts, each
    picked with *Browse …*; until then the dashboard asks for them;
@@ -35,8 +34,8 @@ file (see [Sign-in](#sign-in)). Then, under **Settings**:
 ```sh
 mkdir -p ~/.config/containers/systemd ~/namarr/config
 cp docker/quadlet/namarr.container ~/.config/containers/systemd/   # adjust /mnt/data in it
-openssl rand -hex 32 | tr -d '\n' | podman secret create namarr-token -
 systemctl --user daemon-reload && systemctl --user start namarr
+journalctl --user -u namarr    # the setup code for the first visit
 loginctl enable-linger $USER   # start after boot, even without a login
 ```
 
@@ -44,9 +43,9 @@ Rootless, leave `PUID` empty: root in the container already is your own user, an
 mapped to a foreign subuid. Rootful (`/etc/containers/systemd/`), set `PUID`/`PGID` as with Docker.
 Updates: `podman auto-update` (the unit sets `AutoUpdate=registry`).
 
-## Unraid
+## Synology, Unraid, TrueNAS
 
-A template is in [`docker/unraid/namarr.xml`](https://github.com/firsttris/namarr/blob/main/docker/unraid/namarr.xml).
+Templates and a guide for each system: [namarr on a NAS](nas.md).
 
 ## Desktop (AppImage)
 
@@ -100,11 +99,12 @@ To remove it: delete the AppImage, `~/.local/share/namarr` and, if you turned on
 
 A server installation has one account, as in haul:
 
-- **First start:** `/login` shows the setup: user name and password (at least 8 characters). With
-  `NAMARR_TOKEN` set, the setup also asks for that token, so that nobody who reaches the port before
-  you can create the account. Without a token the first visitor creates it, so set one, or create the
-  account through the environment instead: `NAMARR_USER` and `NAMARR_PASSWORD` make it on the first
-  start (later changes of the two do nothing).
+- **First start:** `/login` shows the setup: user name, password (at least 8 characters) and the **setup
+  code**. namarr writes the code into its log at every start until there is an account
+  (`docker logs namarr`; [on a NAS](nas.md#the-setup-code)), so that nobody who reaches the port before you can
+  create the account. With `NAMARR_TOKEN` set, the setup asks for that token instead. Or create the account
+  through the environment: `NAMARR_USER` and `NAMARR_PASSWORD` make it on the first start (later changes of the
+  two do nothing).
 - **Session:** a login holds 30 days in an `HttpOnly`, `SameSite=Lax` cookie, `Secure` over HTTPS
   (also behind a proxy in `NAMARR_TRUSTED_PROXIES` that sends `X-Forwarded-Proto: https`). Only a hash
   of it is stored in the database. **Sign out** in the navigation ends it on the server too.
@@ -112,14 +112,16 @@ A server installation has one account, as in haul:
   Forgotten: stop namarr, remove the account with the `sqlite3` tool on the host
   (`sqlite3 config/namarr.sqlite "DELETE FROM users; DELETE FROM sessions;"`) and start it again:
   the setup appears.
-- **Wrong attempts:** after 10 failed sign-ins (or setup tokens) within a minute, an address has to wait
+- **Wrong attempts:** after 10 failed sign-ins (or setup codes and tokens) within a minute, an address has to wait
   a minute. Behind a trusted proxy, the address is the client's (the `X-Forwarded-For` entry written
   by the proxy, or by the proxy before it if that one is trusted by its own address), not the proxy's. Trust only the proxy's own address in
   `NAMARR_TRUSTED_PROXIES`, not a whole network.
 - **API:** scripts, [download clients](automation.md#download-client-hook) and
-  [MCP clients](automation.md#ai-agents-mcp) keep sending `Authorization: Bearer <NAMARR_TOKEN>` (or
-  Basic auth with the token as password); they need no account. Without `NAMARR_TOKEN` the API only
-  works with a browser session.
+  [MCP clients](automation.md#ai-agents-mcp) send `Authorization: Bearer <token>` (or Basic auth with the token as
+  password). Make a token for each program under **Settings → API access**: it is shown once, only its hash is
+  stored, and you can remove it without touching the others. A token can do what you can do in the UI, except
+  manage tokens, and it outlives a change of the password. `NAMARR_TOKEN` works next to them, as one token from
+  the environment.
 - **Reverse proxy login** (`NAMARR_AUTH_HEADER`): unchanged, the proxy's header signs in without an
   account. Without `NAMARR_TOKEN`, the setup only opens through the proxy.
 
@@ -129,6 +131,9 @@ Up to 0.2 the login page asked for `NAMARR_TOKEN`. After the update, the first v
 instead: choose a user name and password and enter the token you used to sign in with, once. Keep
 `NAMARR_TOKEN` set: hooks, scripts and MCP clients go on using it unchanged. Earlier sessions end
 with the update, so every browser signs in once more.
+
+`NAMARR_TOKEN=change-me`, the value of the earlier compose example, is no longer accepted: everyone knows it.
+Hooks and scripts that send it get `401`; give them a token from **Settings → API access**.
 
 ## Images and tags
 
@@ -213,7 +218,7 @@ target becomes the default library for movies and series.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NAMARR_TOKEN` | – | API token for scripts, download clients and MCP (`Authorization: Bearer …` or Basic auth with the token as password). While no account exists, the [setup](#sign-in) asks for it too. Recommended; without it the API only works with a browser session and the first visitor creates the account. Use a long random one, e.g. from `openssl rand -hex 32`; under 24 characters namarr warns at the start. |
+| `NAMARR_TOKEN` | – | Optional: one API token for everything (`Authorization: Bearer …` or Basic auth with the token as password), next to the tokens per program under *Settings → API access*. While no account exists, the [setup](#sign-in) asks for it instead of the code in the log. The placeholder `change-me` is ignored. Use a long random one, e.g. from `openssl rand -hex 32`; under 24 characters namarr warns at the start. |
 | `NAMARR_USER` / `NAMARR_PASSWORD` | – | Optional: the account, created on the first start instead of the setup page (password at least 8 characters). Ignored once an account exists. |
 | `NAMARR_AUTH_HEADER` | – | Alternative: a header set by a trusted reverse proxy, e.g. `Remote-User`. It counts only from the addresses in `NAMARR_TRUSTED_PROXIES`; from anywhere else it is dropped, since whoever reaches the port could set it themselves. |
 | `NAMARR_TRUSTED_PROXIES` | `127.0.0.1,::1` | Where `NAMARR_AUTH_HEADER`, `X-Forwarded-For` (the client address for the login limit) and `X-Forwarded-Proto` may come from: IPs or ranges, IPv4 or IPv6, e.g. `10.88.0.5`, `10.88.0.0/16` or `fd00::/8`. Enter only the address of your proxy, not your whole LAN: a client inside a trusted range counts as a proxy itself and could set its own `X-Forwarded-For` (or a proxy header). A proxy in another container has that container's address; a proxy on the host reaches a container through the network's gateway, e.g. `10.88.0.1` (Podman) or `172.17.0.1` (Docker). From a proxy in a range, namarr reads only the entry that proxy wrote; proxies entered by their own address are followed further, e.g. a tunnel in front of Caddy (enter both addresses). |
@@ -221,6 +226,7 @@ target becomes the default library for movies and series.
 | `NAMARR_CONFIG_DIR` | `/config` (Docker), `~/.local/share/namarr` (AppImage), `./config` | SQLite database (WAL). |
 | `NAMARR_HOST` / `NAMARR_PORT` | `127.0.0.1` / `8420` | Outside Docker only reachable locally by default. |
 | `PUID` / `PGID` | `1000` | The server starts as root, hands `/config` over and then runs as this user. |
+| `UMASK` | – | Octal permissions to leave out of new files and folders (Docker), e.g. `002` so that the group may change and delete them. Moving within one mount keeps the permissions a file has. |
 | `NAMARR_PATH_MAP` | – | Maps paths of other containers to namarr's view, e.g. `/downloads:/data/downloads` (several separated by commas). Used by the [download client hook](automation.md#download-client-hook). |
 | `NAMARR_MCP` | `on` | [MCP endpoint](automation.md#ai-agents-mcp) for AI agents: `on`, `readonly` (no tools that change files) or `off`. An unknown value turns it off. |
 | `NAMARR_DEMO` | – | `1`: offline demo catalog instead of TMDB, to try the UI and for the E2E tests. |

@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { LanguageSwitch } from "~/components/AppShell";
 import { Logo } from "~/components/icons";
 import { ThemeSwitch } from "~/components/ThemeSwitch";
-import { Button, ErrorNote, Field, inputClass } from "~/components/ui";
+import { Button, cx, ErrorNote, Field, inputClass } from "~/components/ui";
 import { authStatus, desktopLogin, login, setup } from "~/functions/auth.functions";
 import { safeNext } from "~/lib/next";
 import { type Search, searchString } from "~/lib/search";
@@ -60,6 +60,7 @@ function Login() {
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   // The desktop window signs in with the token in its address, then drops it from the history
@@ -103,7 +104,8 @@ function Login() {
         setBusy(true);
         setError(null);
         try {
-          if (isSetup) await setup({ data: { user, password, token: status.setupGuard === "token" ? token : undefined } });
+          const proof = status.setupGuard === "token" ? { token } : { code };
+          if (isSetup) await setup({ data: { user, password, ...proof } });
           else await login({ data: { user, password } });
           await navigate({ href: safeNext(next), reloadDocument: true });
         } catch (err) {
@@ -117,6 +119,22 @@ function Login() {
         <h1 className="m-0 text-base font-semibold">{isSetup ? m.login_setup() : m.login_title()}</h1>
         {isSetup && <p className="m-0 text-[13px] text-muted">{m.login_setupHint()}</p>}
       </div>
+      {isSetup && status.setupGuard === "code" && (
+        <Field label={m.login_setupCode()} htmlFor="setup-code" hint={m.login_setupCodeHint()}>
+          <input
+            id="setup-code"
+            name="setup-code"
+            className={cx(inputClass, "font-mono")}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="XXXX-XXXX-XXXX"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            required
+          />
+        </Field>
+      )}
       <Field label={m.login_userName()} htmlFor="user">
         <input
           id="user"

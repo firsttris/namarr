@@ -32,14 +32,23 @@ export class EventBus {
   }
 }
 
-/** Server-Sent Events stream: one `event:` per message, keep-alive comments every 25 s. */
-export function sseResponse(bus: EventBus, signal: AbortSignal, keepAliveMs = 25_000): Response {
+/** More than the 1 KiB a proxy typically collects before it passes a response on. */
+const OPENING_BYTES = 2048;
+
+/** Server-Sent Events stream: one `event:` per message, keep-alive comments every 25 s. `allowed` is asked
+ * before each of them: a removed token or an ended session closes the stream. */
+export function sseResponse(
+  bus: EventBus,
+  signal: AbortSignal,
+  { keepAliveMs = 25_000, allowed = () => true }: { keepAliveMs?: number; allowed?: () => boolean } = {},
+): Response {
   const encoder = new TextEncoder();
   let unsubscribe = () => {};
   let timer: ReturnType<typeof setInterval> | undefined;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const send = (chunk: string) => {
+        if (!allowed()) return cleanup();
         try {
           controller.enqueue(encoder.encode(chunk));
         } catch {
@@ -55,7 +64,8 @@ export function sseResponse(bus: EventBus, signal: AbortSignal, keepAliveMs = 25
           // already closed
         }
       };
-      send("retry: 3000\n: connected\n\n");
+      // Padded: behind a proxy that waits for the first bytes, the UI would say "disconnected" until a keep-alive
+      send(`retry: 3000\n: connected${" ".repeat(OPENING_BYTES)}\n\n`);
       unsubscribe = bus.subscribe((e) => send(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`));
       timer = setInterval(() => send(": keep-alive\n\n"), keepAliveMs);
       signal.addEventListener("abort", cleanup, { once: true });

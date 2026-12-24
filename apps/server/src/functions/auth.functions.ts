@@ -42,7 +42,7 @@ const credentials = z.object({ user: z.string().trim().min(1).max(100), password
 
 /** The first start: creates the one account and signs this browser in. */
 export const setup = createServerFn({ method: "POST" })
-  .validator(credentials.extend({ token: z.string().max(500).optional() }))
+  .validator(credentials.extend({ token: z.string().max(500).optional(), code: z.string().max(100).optional() }))
   .handler(async ({ data }) => {
     const rt = runtime();
     setSession(await setupAccount(rt, data, from()));

@@ -21,12 +21,34 @@ SHOW="$HOME/Media/Severance"
 mkdir -p "$SHOW"
 for e in 01 02; do echo fake > "$SHOW/Severance.S02E$e.German.DL.1080p.WEB.h264-GRP.mkv"; done
 
+# The window and message boxes run on after namarr, as on a desktop; close the ones of this test (and
+# namarr itself after a failure), else the sandbox (firejail) waits for them until CI gives up. Wait
+# until they are gone: firejail passes on the exit code of the last process to end, which must be this
+# script, not a closed window.
+close_all() {
+  local closed=() proc pid left
+  for proc in /proc/[0-9]*; do
+    [ -r "$proc/environ" ] || continue
+    if grep -qxF "NAMARR_SMOKE=$T" < <(tr '\0' '\n' < "$proc/environ" 2>/dev/null); then
+      echo "closing ${proc#/proc/} $(tr '\0' ' ' < "$proc/cmdline" 2>/dev/null | head -c 80)"
+      kill "${proc#/proc/}" 2>/dev/null || true
+      closed+=("${proc#/proc/}")
+    fi
+  done
+  for _ in $(seq 1 20); do
+    left=0
+    for pid in "${closed[@]}"; do [ -e "/proc/$pid" ] && left=1; done
+    [ "$left" = 0 ] && break
+    sleep 0.5
+  done
+}
 fail() {
   echo "FAIL: $*" >&2
   echo "--- namarr log" >&2
   cat "$T/first.log" >&2 || true
   echo "--- windows" >&2
   xwininfo -root -tree 2>/dev/null | grep -v '(has no name)' | head -40 >&2 || true
+  close_all >&2
   exit 1
 }
 step() { echo "== $*"; }
@@ -76,7 +98,9 @@ fi
 
 step "preview of $SHOW (offline, demo catalog)"
 body="$(jq -nc --arg p "$SHOW" '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"create_job",arguments:{paths:[$p],mode:"media",waitSeconds:30}}}')"
-curl -fsS -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "$body" "$BASE/api/mcp" > "$T/preview.json" || fail "MCP create_job"
+# Streamable HTTP: the client accepts JSON and a stream, else 406
+curl -fsS -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d "$body" "$BASE/api/mcp" > "$T/preview.json" || fail "MCP create_job"
 jq -r '.result.content[0].text' "$T/preview.json" > "$T/job.json"
 jq -r '.items[] | "\(.source | split("/") | last) -> \(.target)"' "$T/job.json"
 [ "$(jq '[.items[] | select(.target != null and (.target | test("Severance \\(2022\\)/Season 02/Severance \\(2022\\) - S02E0[12]")))] | length' "$T/job.json")" = 2 ] ||
@@ -104,22 +128,5 @@ kill -TERM "$PID"
 for _ in $(seq 1 40); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
 kill -0 "$PID" 2>/dev/null && fail "still running 20 s after SIGTERM"
 [ ! -e "$DATA/instance.json" ] && [ ! -e "$DATA/namarr.lock" ] || fail "instance.json or lock left"
-# The window and message boxes run on after namarr, as on a desktop; close the ones of this test,
-# else the sandbox (firejail) waits for them. Wait until they are gone: firejail passes on the exit
-# code of the last process to end, which must be this script, not a closed window.
-closed=()
-for proc in /proc/[0-9]*; do
-  [ -r "$proc/environ" ] || continue
-  if grep -qxF "NAMARR_SMOKE=$T" < <(tr '\0' '\n' < "$proc/environ" 2>/dev/null); then
-    echo "closing ${proc#/proc/} $(tr '\0' ' ' < "$proc/cmdline" 2>/dev/null | head -c 80)"
-    kill "${proc#/proc/}" 2>/dev/null || true
-    closed+=("${proc#/proc/}")
-  fi
-done
-for _ in $(seq 1 20); do
-  left=0
-  for pid in "${closed[@]}"; do [ -e "/proc/$pid" ] && left=1; done
-  [ "$left" = 0 ] && break
-  sleep 0.5
-done
+close_all
 echo "OK"

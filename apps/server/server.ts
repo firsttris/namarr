@@ -26,8 +26,9 @@ import {
   waitForInstance,
   writeInstance,
 } from "./src/server/desktop.server.ts";
-import { assertSafeBinding, isLoopback, readEnv } from "./src/server/env.server.ts";
-import { dropPrivileges } from "./src/server/privileges.server.ts";
+import { assertSafeBinding, isPlaceholderToken, readEnv } from "./src/server/env.server.ts";
+import { secured } from "./src/server/headers.server.ts";
+import { applyUmask, dropPrivileges } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
 import { openWindow } from "./src/server/window.server.ts";
@@ -67,7 +68,7 @@ if (desktopDir) {
   process.env.NAMARR_CONFIG_DIR = desktopDir;
   process.env.NAMARR_HOST = "127.0.0.1";
   // The window logs in with this token; a proxy header has no place on the desktop
-  process.env.NAMARR_TOKEN ||= newToken();
+  if (!process.env.NAMARR_TOKEN || isPlaceholderToken(process.env.NAMARR_TOKEN)) process.env.NAMARR_TOKEN = newToken();
   delete process.env.NAMARR_AUTH_HEADER;
   // No account on the desktop: the window is the only way in
   delete process.env.NAMARR_USER;
@@ -76,21 +77,17 @@ if (desktopDir) {
 
 const env = readEnv();
 assertSafeBinding(env);
+const umaskOk = desktopDir ? true : applyUmask();
 const ids = desktopDir ? undefined : dropPrivileges(env.configDir);
 const rt = runtime();
+if (!umaskOk) rt.log.warn("UMASK ignored, expected an octal number such as 002");
 if (ids) rt.log.info(ids, "Running as PUID/PGID");
 // The runtime has them; programs namarr starts (browser, hooks) do not need them
 if (desktopDir) delete process.env.NAMARR_TOKEN;
 delete process.env.NAMARR_PASSWORD;
 // The window signs in anew on every start, like with the token of the run
 if (desktopDir) deleteSessions(rt.db);
-else if (!getUser(rt.db) && !env.authHeader) {
-  if (!env.token && !isLoopback(env.host))
-    rt.log.warn(
-      "No account yet and no NAMARR_TOKEN: whoever opens namarr first creates the account. Set NAMARR_TOKEN or NAMARR_USER/NAMARR_PASSWORD.",
-    );
-  else rt.log.info("No account yet: open namarr in the browser to create it");
-}
+else if (!getUser(rt.db) && !env.authHeader) rt.log.info("No account yet: open namarr in the browser to create it");
 
 // Next to the sources (bun run server.ts) or bundled into dist/ (Docker).
 const dist = existsSync(path.join(import.meta.dir, "server/server.js")) ? import.meta.dir : path.join(import.meta.dir, "dist");
@@ -109,7 +106,7 @@ const serve = (port: number) =>
     async fetch(req, srv) {
       if (desktopDir) {
         const refused = guardRequest(req, srv.port ?? env.port);
-        if (refused) return refused;
+        if (refused) return secured(refused);
       }
       // Read from the original request: Bun has no address for a rebuilt one.
       const peer = srv.requestIP(req)?.address;
@@ -125,13 +122,13 @@ const serve = (port: number) =>
       const url = new URL(req.url);
       if (req.method === "GET" || req.method === "HEAD") {
         const asset = serveStatic(req, decodeURIComponent(url.pathname));
-        if (asset) return asset;
+        if (asset) return secured(asset);
       }
-      return compressHtml(req, await handler.fetch(req));
+      return secured(compressHtml(req, await handler.fetch(req)));
     },
     error(err) {
       rt.log.error({ err }, "Unhandled error");
-      return new Response("Internal error", { status: 500 });
+      return secured(new Response("Internal error", { status: 500 }));
     },
   });
 

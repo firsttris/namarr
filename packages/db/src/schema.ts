@@ -251,3 +251,16 @@ export const sessions = sqliteTable(
   },
   (t) => [index("sessions_expires_idx").on(t.expiresAt)],
 );
+
+/**
+ * API tokens made in the settings, one per program, so that each can be removed on its own.
+ * NAMARR_TOKEN is not among them. Only the SHA-256 is stored; `display` is the start of the token.
+ */
+export const apiTokens = sqliteTable("api_tokens", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  display: text("display").notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+});

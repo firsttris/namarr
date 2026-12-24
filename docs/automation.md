@@ -37,11 +37,11 @@ can tell you when something new arrives.
 
 Instead of a watch folder, or next to one, a download client can call namarr after every finished
 download. The job runs like a watch job: sure matches are renamed right away, uncertain ones wait in
-the inbox.
+the inbox. Make a token for the client under **Settings → API access**.
 
 ```bash
 curl -X POST http://namarr:8420/api/jobs \
-  -H "Authorization: Bearer $NAMARR_TOKEN" \
+  -H "Authorization: Bearer $TOKEN" \
   -d path="/data/downloads/tv/Severance.S02.German.DL.1080p.WEB-GRP" -d watchFolder=Series
 ```
 
@@ -60,8 +60,8 @@ default formats and moves the files. The answer is
 `{"error"}` with 400 (invalid, or no target at all), 401 (token), 403 (outside the folders) or 404 (path or watch folder
 unknown).
 
-The API takes `NAMARR_TOKEN`, not the user and password of the [account](installation.md#sign-in):
-a download client, script or agent needs no account, and changing the password does not touch it.
+The API takes a [token](installation.md#sign-in), not the user and password of the account: a download client,
+script or agent needs no account, and changing the password does not touch it.
 
 > **Note:** Profiles are gone. A call that still sends `profile` gets a 400 that says to send `watchFolder`
 > instead; the watch folders that used a profile took over its settings.
@@ -78,10 +78,11 @@ a download client, script or agent needs no account, and changing the password d
 
 namarr is an [MCP](https://modelcontextprotocol.io) server, so an AI agent (Claude Code, Claude
 Desktop, Cursor, VS Code, …) can rename files the way you do in the workbench: preview first, then
-execute, and undo whenever needed. The endpoint is `/api/mcp` (Streamable HTTP) and takes the same token as the API.
+execute, and undo whenever needed. The endpoint is `/api/mcp` (Streamable HTTP) and takes a token like the API:
+make one for the agent under **Settings → API access**, so that you can remove it on its own.
 
 ```bash
-claude mcp add --transport http namarr http://namarr:8420/api/mcp --header "Authorization: Bearer $NAMARR_TOKEN"
+claude mcp add --transport http namarr http://namarr:8420/api/mcp --header "Authorization: Bearer <token>"
 ```
 
 For clients that configure servers in JSON:
@@ -92,7 +93,7 @@ For clients that configure servers in JSON:
     "namarr": {
       "type": "http",
       "url": "http://namarr:8420/api/mcp",
-      "headers": { "Authorization": "Bearer <NAMARR_TOKEN>" }
+      "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
@@ -123,7 +124,7 @@ The endpoint is built on the official MCP SDK (through `@speicherstadt/mcp`) and
   `initialize` gets `2025-11-25`, and the client decides whether it can go on.
 - **Requests**: `POST` with `Content-Type: application/json` and `Accept: application/json, text/event-stream`,
   as Streamable HTTP asks of every client. The answer is always JSON, never a stream.
-- **Sign-in** as for the API: `Authorization: Bearer <NAMARR_TOKEN>`, a browser session or the proxy header;
+- **Sign-in** as for the API: `Authorization: Bearer <token>` with a token from **Settings → API access** (or `NAMARR_TOKEN`), a browser session or the proxy header;
   without it the answer is `401`.
 - **Browsers**: a request with an `Origin` header must come from namarr's own address (scheme, host and port
   exactly, or *Public address of namarr* from *Settings*), otherwise `403`. Agents send no `Origin`.

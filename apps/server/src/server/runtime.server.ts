@@ -12,7 +12,9 @@ import {
   SqliteProviderCache,
   setSettings,
 } from "@namarr/db";
+import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
+import { setupGuard } from "./auth.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
@@ -22,6 +24,8 @@ import { WatchService } from "./watch.server.ts";
 export type Runtime = {
   env: Env;
   db: Db;
+  /** What the setup asks for while there is no account (`announceSetupCode`). */
+  setupCode?: string;
   bus: EventBus;
   jobs: JobService;
   watch: WatchService;
@@ -62,6 +66,37 @@ export function ensureInitialUser(db: Db, env: Pick<Env, "initialUser">, log: { 
     log.info({ user: name }, "Account created from NAMARR_USER/NAMARR_PASSWORD");
 }
 
+/** The code in a frame, to stand out in the log. In German too: in a NAS's web interface the log is all there is to see. */
+function setupCodeNotice(code: string): string {
+  const line = "=".repeat(60);
+  return `
+${line}
+
+   namarr setup code:  ${code}
+   Einrichtungscode:   ${code}
+
+   Type it into the setup page in your browser.
+   New at every start until there is an account.
+
+${line}
+`;
+}
+
+/**
+ * At the start, while there is no account and neither a token nor a proxy guards the setup: a new
+ * code, written to the log. Not through the logger: it has to show at every log level, as a block.
+ */
+export function announceSetupCode(
+  db: Db,
+  env: Pick<Env, "token" | "authHeader">,
+  write: (text: string) => void = (text) => process.stdout.write(text),
+): string | undefined {
+  if (getUser(db) || setupGuard(env) !== "code") return undefined;
+  const code = createSetupCode();
+  write(setupCodeNotice(code));
+  return code;
+}
+
 export function runtime(): Runtime {
   const holder = globalThis as Holder;
   if (holder[KEY]) return holder[KEY];
@@ -85,7 +120,18 @@ export function runtime(): Runtime {
   const provider = providerFactory(cache, env.demo);
   const jobs = new JobService({ db, bus, provider, log, probe: prober(env.ffprobe) });
   const watch = new WatchService({ db, bus, jobs, log });
-  const rt: Runtime = { env, db, bus, jobs, watch, provider: (choice) => provider(getSettings(db), choice), log, startedAt: new Date() };
+  const setupCode = announceSetupCode(db, env);
+  const rt: Runtime = {
+    env,
+    db,
+    setupCode,
+    bus,
+    jobs,
+    watch,
+    provider: (choice) => provider(getSettings(db), choice),
+    log,
+    startedAt: new Date(),
+  };
   holder[KEY] = rt;
 
   void watch.reload().catch((err) => log.error({ err }, "Watch folders could not start"));

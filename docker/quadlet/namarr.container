@@ -3,10 +3,10 @@
 # Rootless (recommended): copy to ~/.config/containers/systemd/namarr.container.
 # Rootful: copy to /etc/containers/systemd/namarr.container and set PUID/PGID below.
 #
-#   openssl rand -hex 32 | tr -d '\n' | podman secret create namarr-token -
 #   mkdir -p ~/namarr/config
 #   systemctl --user daemon-reload
 #   systemctl --user start namarr
+#   journalctl --user -u namarr    # the setup code for the first visit
 #   loginctl enable-linger $USER   # rootless: start after boot without a login
 
 [Unit]
@@ -21,7 +21,9 @@ Image=ghcr.io/firsttris/namarr:latest
 AutoUpdate=registry
 
 PublishPort=8420:8420
-Secret=namarr-token,type=env,target=NAMARR_TOKEN
+# Optional: one API token for everything instead of a token per program (Settings → API access).
+#   openssl rand -hex 32 | tr -d '\n' | podman secret create namarr-token -
+# Secret=namarr-token,type=env,target=NAMARR_TOKEN
 
 # Rootless: container root already is your host user. A PUID would map to a subuid, and the
 # files would belong to a foreign UID on the host. So leave it empty.

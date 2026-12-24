@@ -26,10 +26,12 @@ nav:
   - Start: index.md
   - Overview: overview.md
   - Installation: installation.md
+  - On a NAS: nas.md
   - Workbench: workbench.md
   - Automation: automation.md
   - Metadata sources: metadata.md
   - Development: development.md
+  - Contributing: contributing.md
 
 theme:
   name: material

@@ -5,6 +5,7 @@ import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import * as schema from "./schema.ts";
 
+export * from "./api-tokens.ts";
 export * from "./auth.ts";
 export * from "./dashboard.ts";
 export * from "./folders.ts";

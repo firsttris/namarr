@@ -1,0 +1,25 @@
+# namarr on a Synology: Container Manager › Project › Create, paste this file.
+# Step by step: https://firsttris.github.io/namarr/nas.html#synology
+#
+# Only the lines marked with "<-" need a look. The setup code for the first visit is in the log:
+# Container Manager › Container › namarr › Details › Log.
+
+services:
+  namarr:
+    image: ghcr.io/firsttris/namarr:latest
+    container_name: namarr
+    restart: unless-stopped
+    ports:
+      # Port taken? Change the left number.
+      - "8420:8420"
+    environment:
+      # <- Your DSM user (`id` over SSH); 1026 is usually the first one, 100 the group "users"
+      PUID: "1026"
+      PGID: "100"
+      # The group may change and delete what namarr wrote
+      UMASK: "002"
+    volumes:
+      # Database with settings and the undo history: the project's own folder
+      - .:/config
+      # <- The shared folder with your downloads and your library. It must exist; DSM does not create it.
+      - /volume1/data:/data
