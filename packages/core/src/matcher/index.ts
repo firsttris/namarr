@@ -326,17 +326,55 @@ const MAX_YEAR_LOOKUPS = 4;
 
 /** Below this no candidate is called like the file: worth another search under another name. */
 const GOOD_SCORE = 0.9;
+/** From this score on it is the same title: "Harry Potter und der Orden des Phönix" is near the English one, but not it. */
+const SURE_TITLE = 0.95;
 
-/** Searches by the title, and by its other readings as long as nothing fits well. */
+/** Release names are plain ASCII: "traegt" is "trägt". Only a guess ("Abenteuer" is none), so for a search without hits. */
+function withUmlauts(title: string): string | undefined {
+  const umlauts: Record<string, string> = { ae: "ä", oe: "ö", ue: "ü", Ae: "Ä", Oe: "Ö", Ue: "Ü" };
+  const changed = title.replace(/[ao]e|(?<![aeq])ue/gi, (m) => umlauts[m] ?? m);
+  return changed === title ? undefined : changed;
+}
+
+/**
+ * Searches by the title, and by its other readings as long as nothing fits well. The source answers in the
+ * language set for naming; a release in another one ("Der.Pate.1972.German") is compared with the titles in
+ * that language too. Those only count for matching: names stay in the language that is set.
+ */
 async function searchVideo(group: Group, parsed: Parsed, provider: MetadataProvider, language?: string) {
   const search = group.kind === "series" ? provider.searchSeries : provider.searchMovie;
-  const find = (title: string) => search.call(provider, title, { year: group.year, language, aliases: true });
-  const candidates = await find(group.title);
+  const own = language?.slice(0, 2).toLowerCase();
+  const languages = new Set(group.items.flatMap((i) => i.parsed.release.languages));
+  // The English titles are among those the source adds itself.
+  const foreign = [...languages].filter((l) => l !== own && l !== "en");
+  const find = (title: string, aliases = true) => search.call(provider, title, { year: group.year, language, aliases });
+  // The name itself was looked up: an answer less is no reason to have the file wait for the source.
+  const none = () => [] as MediaCandidate[];
+  let query = group.title;
+  let candidates = await find(query, !foreign.length);
+  const umlauts = !candidates.length && (own === "de" || languages.has("de")) ? withUmlauts(query) : undefined;
+  if (umlauts) {
+    query = umlauts;
+    candidates = await find(query, !foreign.length).catch(none);
+  }
+  const found = (score = GOOD_SCORE) => candidates.some((c) => nameScore(parsed, c) >= score && !elsewhere(parsed, c));
+  const addTitles = (others: MediaCandidate[]) => {
+    const byId = new Map(others.map((c) => [c.id, c]));
+    candidates = candidates.map((c) => {
+      const known = titlesOf(c);
+      const fresh = byId.has(c.id) ? titlesOf(byId.get(c.id)!).filter((t) => !known.includes(t)) : [];
+      return fresh.length ? { ...c, aliases: [...(c.aliases ?? []), ...fresh] } : c;
+    });
+  };
+  for (const lang of foreign) {
+    if (!candidates.length || found(SURE_TITLE)) break;
+    addTitles(await search.call(provider, query, { year: group.year, language: lang }).catch(none));
+  }
+  if (foreign.length && candidates.length && !found()) addTitles(await find(query).catch(none));
   const others = [...(parsed.altTitles ?? []), group.kind === "series" ? countryOfTitle(group.title)?.title : undefined];
   for (const title of others) {
-    if (!title || candidates.some((c) => nameScore(parsed, c) >= GOOD_SCORE && !elsewhere(parsed, c))) continue;
-    // The name itself was looked up: an answer less is no reason to have the file wait for the source.
-    for (const c of await find(title).catch(() => [])) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
+    if (!title || found()) continue;
+    for (const c of await find(title).catch(none)) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
   }
   return candidates;
 }

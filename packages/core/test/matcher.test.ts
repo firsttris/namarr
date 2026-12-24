@@ -340,6 +340,50 @@ describe("Titel aus dem Release-Ordner", () => {
   });
 });
 
+describe("Titel in der Sprache des Releases", () => {
+  const titles = [
+    { id: "675", year: 2007, en: "Harry Potter and the Order of the Phoenix", de: "Harry Potter und der Orden des Phönix" },
+    { id: "350", year: 2006, en: "The Devil Wears Prada", de: "Der Teufel trägt Prada" },
+    { id: "1022789", year: 2024, en: "Despicable Me 4", de: "Ich – Einfach unverbesserlich 4" },
+  ];
+  // Like TMDB: finds translated titles whatever the language, answers in the one asked for.
+  class Translated extends FakeProvider {
+    searches: [string, string | undefined][] = [];
+    override async searchMovie(query: string, opts?: { language?: string }): Promise<MediaCandidate[]> {
+      this.searches.push([query, opts?.language]);
+      const words = (s: string) => normalizeTitle(s.replace(/ö/g, "oe")).split(" ");
+      return titles
+        .filter((t) => [t.en, t.de].some((title) => words(query).every((w) => words(title).includes(w))))
+        .map((t) => ({ provider: "tmdb", id: t.id, kind: "movie", title: opts?.language?.startsWith("de") ? t.de : t.en, year: t.year }));
+    }
+  }
+  const run = async (file: string, language = "en-US") => {
+    const provider = new Translated({});
+    const match = (await matchAll([{ key: "f", parsed: parse(file) }], provider, { language })).get("f")!;
+    return { match, searches: provider.searches };
+  };
+
+  it.each([
+    ["Harry.Potter.und.der.Orden.des.Phoenix.2007.German.DL.1080p.BluRay.x264-WARNER.mkv", "Harry Potter and the Order of the Phoenix"],
+    ["Ich.Einfach.Unverbesserlich.4.2024.German.DL.2160p.WEB.H265-BALENCiAGA.mkv", "Despicable Me 4"],
+    ["Der.Teufel.traegt.Prada.2006.German.DL.1080p.BluRay.x264-GRP.mkv", "The Devil Wears Prada"],
+  ])("%s: erkannt, benannt in der eingestellten Sprache", async (file, title) => {
+    const { match } = await run(file);
+    expect(classify(match.confidence)).toBe("auto");
+    expect(match.best?.title).toBe(title);
+  });
+
+  it("fragt nur nach, wenn der Titel in der eingestellten Sprache nicht reicht", async () => {
+    expect((await run("The.Devil.Wears.Prada.2006.German.DL.1080p.mkv")).searches).toEqual([["The Devil Wears Prada", "en-US"]]);
+    expect((await run("Der.Orden.2007.1080p.mkv")).searches).toHaveLength(1);
+  });
+
+  it("das Jahr zählt weiter", async () => {
+    const { match } = await run("Harry.Potter.und.der.Orden.des.Phoenix.1999.German.1080p.mkv");
+    expect(classify(match.confidence)).not.toBe("auto");
+  });
+});
+
 describe("IDs aus dem Ordnernamen", () => {
   const ds9: MediaCandidate = { provider: "tvdb", id: "72073", kind: "series", title: "Star Trek: Deep Space Nine", year: 1993 };
   class ById extends FakeProvider {

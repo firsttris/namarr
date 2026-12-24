@@ -19,6 +19,12 @@ A **watch folder** can pick its own series source, for example AniDB for an anim
 **workbench** can switch it per job. The download client hook uses the source of the watch folder
 it names.
 
+## Releases in another language
+
+The language set for titles decides how files are named. A release in another language
+(`Der.Teufel.traegt.Prada.2006.German.1080p…`) is recognised by its title in that language as well, and
+still gets the name in yours: `The Devil Wears Prada (2006)`.
+
 ## IDs in folder names
 
 Sonarr, Radarr and Jellyfin write IDs into folder names. namarr reads them and skips the search: the
