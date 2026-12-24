@@ -27,6 +27,7 @@ import {
   writeInstance,
 } from "./src/server/desktop.server.ts";
 import { assertSafeBinding, isPlaceholderToken, readEnv } from "./src/server/env.server.ts";
+import { secured } from "./src/server/headers.server.ts";
 import { dropPrivileges } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
@@ -103,7 +104,7 @@ const serve = (port: number) =>
     async fetch(req, srv) {
       if (desktopDir) {
         const refused = guardRequest(req, srv.port ?? env.port);
-        if (refused) return refused;
+        if (refused) return secured(refused);
       }
       // Read from the original request: Bun has no address for a rebuilt one.
       const peer = srv.requestIP(req)?.address;
@@ -119,13 +120,13 @@ const serve = (port: number) =>
       const url = new URL(req.url);
       if (req.method === "GET" || req.method === "HEAD") {
         const asset = serveStatic(req, decodeURIComponent(url.pathname));
-        if (asset) return asset;
+        if (asset) return secured(asset);
       }
-      return compressHtml(req, await handler.fetch(req));
+      return secured(compressHtml(req, await handler.fetch(req)));
     },
     error(err) {
       rt.log.error({ err }, "Unhandled error");
-      return new Response("Internal error", { status: 500 });
+      return secured(new Response("Internal error", { status: 500 }));
     },
   });
 

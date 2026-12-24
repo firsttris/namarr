@@ -395,6 +395,8 @@ describe("Server-Sent Events", () => {
     const decoder = new TextDecoder();
     const first = decoder.decode((await reader.read()).value);
     expect(first).toContain(": connected");
+    // At once and large enough for a proxy that collects the first bytes
+    expect(first.length).toBeGreaterThan(2048);
     expect(bus.size).toBe(1);
     bus.emit({ type: "job.progress", jobId: 3, status: "matching", done: 1, total: 4 });
     const second = decoder.decode((await reader.read()).value);
