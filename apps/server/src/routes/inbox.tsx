@@ -75,8 +75,8 @@ function Inbox() {
   // The row with the button is gone afterwards: the note takes the focus and stays in view while scrolling
   const note = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (approve.data || ignore.data) note.current?.focus({ preventScroll: true });
-  }, [approve.data, ignore.data]);
+    if (approve.data || ignore.data || approve.error || ignore.error) note.current?.focus({ preventScroll: true });
+  }, [approve.data, ignore.data, approve.error, ignore.error]);
   return (
     <>
       <PageHeader title={m.inbox_title()} subtitle={m.inbox_subtitle({ n: data.total })}>
@@ -86,9 +86,10 @@ function Inbox() {
           </Button>
         )}
       </PageHeader>
-      <ErrorNote error={approve.error ?? ignore.error} />
-      <div ref={note} tabIndex={-1} className="sticky top-3 z-20 rounded-[10px] shadow-sm empty:hidden">
+      <div ref={note} tabIndex={-1} className="sticky top-3 z-20 rounded-[10px] bg-panel shadow-sm empty:hidden">
+        <ErrorNote error={approve.error ?? ignore.error} />
         {approve.data && <StatusNote>{m.inbox_result({ done: approve.data.done, approved: approve.data.approved })}</StatusNote>}
+        {ignore.data && ignored?.undo && <StatusNote>{m.inbox_restored({ n: ignore.data.changed })}</StatusNote>}
         {ignore.data && ignored && !ignored.undo && (
           <StatusNote>
             {m.inbox_ignored({ n: ignore.data.changed })}

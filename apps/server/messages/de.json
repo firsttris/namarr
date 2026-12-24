@@ -215,6 +215,13 @@
       }
     }
   ],
+  "inbox_restored": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Datei wieder im Eingang.", "nPlural=other": "{n} Dateien wieder im Eingang." }
+    }
+  ],
   "inbox_more": "Mehr anzeigen ({n})",
   "common_loading": "Lädt …",
   "inbox_empty": "Alles erledigt.",

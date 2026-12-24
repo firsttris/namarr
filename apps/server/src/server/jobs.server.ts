@@ -604,6 +604,8 @@ export class JobService {
       preview.forEach((p, i) => {
         const item = items[i]!;
         if (only && !only.has(item.id)) return;
+        // Renamed since the look at the disk began: that is final.
+        if (getItem(db, item.id)?.state === "done") return;
         const next = {
           targetPath: p.target ?? null,
           state: p.state === "parsed" ? ("needs_review" as const) : p.state,
@@ -780,7 +782,11 @@ export class JobService {
       if (!items.length) continue;
       // Right after its own change: while the next folder waits for the source, these may be approved and renamed.
       const parkAgain = (changed: JobItem[]) => {
-        for (const { id } of changed) {
+        const still = inboxItems(
+          db,
+          changed.map((c) => c.id),
+        );
+        for (const { id } of still.map((e) => e.item)) {
           const now = getItem(db, id)!;
           if (now.state !== "done" && !now.excluded) this.park(now, { ...job, config: { ...job.config, alwaysReview: false } });
         }

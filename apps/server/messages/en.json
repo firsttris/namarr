@@ -212,6 +212,13 @@
       "match": { "nPlural=one": "{n} file ignored. It stays where it is.", "nPlural=other": "{n} files ignored. They stay where they are." }
     }
   ],
+  "inbox_restored": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file is back in the inbox.", "nPlural=other": "{n} files are back in the inbox." }
+    }
+  ],
   "inbox_more": "Show more ({n})",
   "common_loading": "Loading …",
   "inbox_empty": "All done.",
