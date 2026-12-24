@@ -260,7 +260,7 @@ function Backups() {
   const { data, error } = useQuery({ queryKey: ["backups"], queryFn: () => getBackups() });
   const refresh = () => qc.invalidateQueries({ queryKey: ["backups"] });
   const remove = useMutation({
-    mutationFn: (which: { operationIds: number[] } | { olderThanDays: number }) => deleteBackupsFn({ data: which }),
+    mutationFn: (which: { operationIds: number[] } | { upTo: number }) => deleteBackupsFn({ data: which }),
     onSuccess: refresh,
   });
   const keep = useMutation({
@@ -269,6 +269,10 @@ function Backups() {
   });
   if (!data) return <ErrorNote error={error} />;
 
+  const olderNote = (days: number) => {
+    const n = data.older.find((o) => o.days === days)?.n;
+    return n ? `${m.backups_confirmOlder({ n })} ` : "";
+  };
   const confirmed = async (title: string, first = "") =>
     (await ask({ title, body: `${first}${m.backups_confirmBody()}`, confirm: m.common_delete() })) !== null;
   return (
@@ -291,14 +295,7 @@ function Backups() {
             disabled={keep.isPending}
             onChange={async (e) => {
               const days = BACKUP_DAYS.find((d) => String(d) === e.target.value) ?? null;
-              if (
-                days === null ||
-                (await confirmed(
-                  m.backups_confirmKeep({ days }),
-                  `${m.backups_confirmOlder({ n: data.older.find((o) => o.days === days)?.n ?? 0 })} `,
-                ))
-              )
-                keep.mutate(days);
+              if (days === null || (await confirmed(m.backups_confirmKeep({ days }), olderNote(days)))) keep.mutate(days);
             }}
           >
             <option value="">{m.backups_forever()}</option>
@@ -313,7 +310,7 @@ function Backups() {
           <Button
             disabled={remove.isPending}
             onClick={async () => {
-              if (await confirmed(m.backups_confirmAll({ n: data.deletable }))) remove.mutate({ olderThanDays: 0 });
+              if (await confirmed(m.backups_confirmAll({ n: data.deletable }))) remove.mutate({ upTo: data.latest });
             }}
           >
             {m.backups_deleteAll()}

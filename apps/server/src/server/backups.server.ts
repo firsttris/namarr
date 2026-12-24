@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { mapLimit, resolveInRoots } from "@namarr/core";
-import { allowedRoots, type Db, forgetBackup, getSettings, movedOn, type Operation, operationsWithBackup } from "@namarr/db";
+import { allowedRoots, type Db, forgetBackup, getItem, getSettings, movedOn, type Operation, operationsWithBackup } from "@namarr/db";
 
 export type Backup = {
   operationId: number;
@@ -28,6 +28,22 @@ const isFilled = (file: string) =>
     () => false,
   );
 
+/**
+ * Whether the replacement was only renamed. Corrected to another title (a wrong match), or named by hand or by
+ * rules, it is no copy of what it replaced: the backup is then the last one.
+ */
+function sameTitle(db: Db, replaced: Operation, later: Operation): boolean {
+  if (later.jobItemId === null) return true;
+  const title = (id: number | null) => {
+    const item = id === null ? undefined : getItem(db, id);
+    const match = item?.matchJson;
+    if (!match?.best || item?.overrideTarget) return undefined;
+    return JSON.stringify([match.best.provider, match.best.kind, match.best.id, match.episodes.map((e) => [e.season, e.episode])]);
+  };
+  const now = title(later.jobItemId);
+  return now !== undefined && now === title(replaced.jobItemId);
+}
+
 /** The replaced files that are still on disk, newest first. */
 export async function listBackups(db: Db): Promise<Backup[]> {
   const roots = allowedRoots(getSettings(db));
@@ -42,7 +58,8 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     await resolveInRoots(path.dirname(file), roots);
     const st = await fs.lstat(file);
     if (!st.isFile() && !st.isSymbolicLink()) return;
-    const replaced = await isFilled(movedOn(db, op.toPath, op.id));
+    const { path: now, last } = movedOn(db, op.toPath, op.id);
+    const replaced = (!last || sameTitle(db, op, last)) && (await isFilled(now));
     return { operationId: op.id, file: op.toPath, path: file, size: st.size, at: op.executedAt, replaced };
   } catch {
     return; // gone, or its folder is not namarr's any more
@@ -53,12 +70,13 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
  * Deletes replaced files for good; undo then only puts the new file back. Runs in the file queue, never next
  * to an undo. A backup whose replacement is gone stays: it may be the last copy.
  */
-export async function deleteBackups(db: Db, which: { operationIds?: number[]; olderThanDays?: number }, now = Date.now()) {
+export async function deleteBackups(db: Db, which: { operationIds?: number[]; olderThanDays?: number; upTo?: number }, now = Date.now()) {
   const ids = which.operationIds && new Set(which.operationIds);
   const before = which.olderThanDays === undefined ? undefined : now - which.olderThanDays * DAY;
   const result = { deleted: 0, bytes: 0, kept: 0 };
-  if (!ids && before === undefined) return result;
+  if (!ids && before === undefined && which.upTo === undefined) return result;
   for (const b of await listBackups(db)) {
+    if (which.upTo !== undefined && b.operationId > which.upTo) continue;
     if ((ids && !ids.has(b.operationId)) || (before !== undefined && b.at.getTime() > before)) continue;
     try {
       if (!b.replaced) throw new Error("last copy");

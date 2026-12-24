@@ -319,7 +319,7 @@
     }
   ],
   "backups_kept": "{n} were kept.",
-  "backups_lastCopy": "The new file is gone, this may be the last copy: {path}",
+  "backups_lastCopy": "The new file is gone or now has another title. This may be the last copy: {path}",
   "common_delete": "Delete",
   "backups_confirmOlder": [
     {

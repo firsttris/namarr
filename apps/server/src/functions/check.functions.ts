@@ -30,6 +30,8 @@ export const getBackups = createServerFn({ method: "GET" })
     return {
       count: all.length,
       bytes: all.reduce((sum, b) => sum + b.size, 0),
+      /** "Delete all" means the ones listed here, not what jobs replace meanwhile. */
+      latest: Math.max(0, ...all.map((b) => b.operationId)),
       deletable: all.filter((b) => b.replaced).length,
       /** How many each period would delete right away. */
       older: BACKUP_DAYS.map((days) => ({ days, n: olderThan(all, days).length })),
@@ -50,7 +52,7 @@ export const getLibraryReport = createServerFn({ method: "GET" })
 
 export const deleteBackupsFn = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ operationIds: z.array(id).min(1).max(1000) }).or(z.object({ olderThanDays: z.number().int().min(0) })))
+  .validator(z.object({ operationIds: z.array(id).min(1).max(1000) }).or(z.object({ upTo: id })))
   .handler(async ({ data, context: { rt } }) => rt.jobs.deleteBackups(data));
 
 /** Only stores the period; the next round of tidying up (every six hours and at the start) uses it. */

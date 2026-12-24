@@ -24,5 +24,5 @@ can bring it back. The page shows how many there are and how much space they tak
 
 - Delete a single one or all of them. After that, undo only moves the new file back.
 - **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.
-- When the new file is no longer there, the backup may be the last copy. namarr never deletes it, but shows
+- When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never deletes it, but shows
   where it is.

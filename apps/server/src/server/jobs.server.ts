@@ -1091,7 +1091,7 @@ export class JobService {
   // ---------- backups ----------
 
   /** In the file queue: an undo must not find a backup half gone. */
-  deleteBackups(which: { operationIds?: number[]; olderThanDays?: number }) {
+  deleteBackups(which: { operationIds?: number[]; olderThanDays?: number; upTo?: number }) {
     // The time of the click: what jobs before it in the queue still replace was not confirmed
     const now = Date.now();
     return this.serial("files", () => deleteBackups(this.deps.db, which, now));

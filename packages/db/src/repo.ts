@@ -333,6 +333,10 @@ export const unlistedSources = (db: AnyDb): Set<string> =>
 export const lastCheck = (db: AnyDb, dir: string): Job | undefined =>
   db.select().from(jobs).where(sql`json_extract(${jobs.config}, '$.check') = ${dir}`).orderBy(desc(jobs.id)).limit(1).get();
 
+/** Whether a job other than a library check ever ran. */
+export const hasJobs = (db: AnyDb): boolean =>
+  Boolean(db.select({ id: jobs.id }).from(jobs).where(sql`json_extract(${jobs.config}, '$.check') is null`).limit(1).get());
+
 /** Operations that still hold a replaced file, newest first. */
 export const operationsWithBackup = (db: AnyDb): Operation[] =>
   db
@@ -342,8 +346,9 @@ export const operationsWithBackup = (db: AnyDb): Operation[] =>
     .orderBy(desc(operations.id))
     .all();
 
-/** Where the file at `file` went since: later renames that are still in place. */
-export function movedOn(db: AnyDb, file: string, afterId: number): string {
+/** Where the file at `file` went since: later renames that are still in place, and the last of them. */
+export function movedOn(db: AnyDb, file: string, afterId: number): { path: string; last?: Operation } {
+  let last: Operation | undefined;
   for (let at = file, id = afterId; ; ) {
     const next = db
       .select()
@@ -359,7 +364,8 @@ export function movedOn(db: AnyDb, file: string, afterId: number): string {
       .orderBy(operations.id)
       .limit(1)
       .get();
-    if (!next) return at;
+    if (!next) return { path: at, last };
+    last = next;
     [at, id] = [next.toPath, next.id];
   }
 }

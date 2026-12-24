@@ -322,7 +322,7 @@
     }
   ],
   "backups_kept": "{n} blieben liegen.",
-  "backups_lastCopy": "Die neue Datei ist nicht mehr da, das hier ist vielleicht die letzte Kopie: {path}",
+  "backups_lastCopy": "Die neue Datei ist nicht mehr da oder gehört jetzt zu einem anderen Titel. Das hier ist vielleicht die letzte Kopie: {path}",
   "common_delete": "Löschen",
   "backups_confirmOlder": [
     {

@@ -66,9 +66,10 @@ export async function libraryReport(
   const copies = new Map<string, { title: string; year?: number; episode?: string; files: CheckFile[] }>();
   const bySeries = new Map<string, { match: MatchResult; items: JobItem[] }>();
   for (const item of sure) {
-    if (isExtra(item.sourcePath)) continue;
     const match = item.matchJson as MatchResult;
     const best = match.best!;
+    // Only for movies: an episode's title may end like that, and a series may be called "Extras"
+    if (best.kind === "movie" && isExtra(item.sourcePath)) continue;
     const parsed = item.parsedJson as Parsed | null;
     const file = { itemId: item.id, path: pathOf(item), size: item.size, quality: parsed?.release.resolution };
     const id = `${best.provider}:${best.kind}:${best.id}`;

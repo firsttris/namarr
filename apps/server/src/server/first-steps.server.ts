@@ -1,4 +1,4 @@
-import { getSettings, listJobs, listWatchFolders, type Settings } from "@namarr/db";
+import { getSettings, hasJobs, listWatchFolders, type Settings } from "@namarr/db";
 import type { Runtime } from "./runtime.server.ts";
 
 export type FirstSteps = { source: boolean; library: boolean; watch: boolean };
@@ -15,7 +15,7 @@ export function sourceReady(s: Settings, demo: boolean): boolean {
  */
 export function firstSteps(rt: Pick<Runtime, "db"> & { env: { demo: boolean } }): FirstSteps | null {
   const settings = getSettings(rt.db);
-  if (settings.firstStepsHidden || listJobs(rt.db, 50).some((j) => !j.config.check)) return null;
+  if (settings.firstStepsHidden || hasJobs(rt.db)) return null;
   return {
     source: sourceReady(settings, rt.env.demo),
     library: settings.folders.some((f) => f.kind === "movies" || f.kind === "series"),
