@@ -40,6 +40,14 @@ export function applyEvent(qc: QueryClient, e: LiveEvent) {
   }
 }
 
+/**
+ * What happened while no stream was open (between rendering the page and connecting, or during a
+ * lost connection) sent its events to nobody: refetch what events would have refreshed.
+ */
+export function catchUp(qc: QueryClient) {
+  for (const key of ["dashboard", "inbox", "shell", "job", "items"]) qc.invalidateQueries({ queryKey: [key] });
+}
+
 /** The live state after an event: progress per job and the bytes of a running copy. */
 export function liveUpdate(l: Live, e: LiveEvent, at: number): Live {
   if (e.type === "job.bytes") return { ...l, transfers: { ...l.transfers, [e.jobId]: nextTransfer(l.transfers[e.jobId], e, at) } };
@@ -69,7 +77,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
     for (const t of ["job.progress", "job.bytes", "item.updated", "inbox.added", "watch.detected"])
       source.addEventListener(t, onEvent as EventListener);
-    source.onopen = () => setLive((l) => ({ ...l, connected: true }));
+    source.onopen = () => {
+      setLive((l) => ({ ...l, connected: true }));
+      catchUp(qc);
+    };
     source.onerror = () => setLive((l) => ({ ...l, connected: false }));
     return () => source.close();
   }, [qc]);

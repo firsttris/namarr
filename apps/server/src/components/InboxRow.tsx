@@ -21,7 +21,22 @@ export type InboxEntry = {
 };
 
 /** One uncertain match: old name, proposed name, why it waits, confidence, approve. */
-export function InboxRow({ entry, onApprove, busy, last }: { entry: InboxEntry; onApprove: () => void; busy?: boolean; last?: boolean }) {
+export function InboxRow({
+  entry,
+  onApprove,
+  onIgnore,
+  busy,
+  last,
+  grouped,
+}: {
+  entry: InboxEntry;
+  onApprove: () => void;
+  onIgnore?: () => void;
+  busy?: boolean;
+  last?: boolean;
+  /** Below the row of its group, which already shows the poster. */
+  grouped?: boolean;
+}) {
   const localize = useLocalize();
   const { item } = entry;
   const match = item.matchJson as MatchResult | null;
@@ -31,7 +46,7 @@ export function InboxRow({ entry, onApprove, busy, last }: { entry: InboxEntry; 
   const tone = item.confidence >= 0.8 ? "info" : "accent";
   return (
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-5 ${last ? "" : "border-b border-row"}`}>
-      <Poster title={match?.best?.title ?? parsed?.title} src={match?.best?.poster} />
+      {!grouped && <Poster title={match?.best?.title ?? parsed?.title} src={match?.best?.poster} />}
       <div className="flex min-w-0 flex-grow basis-48 flex-col gap-1.5">
         <div className="truncate font-mono text-xs text-dim" title={item.sourcePath}>
           {fileName}
@@ -49,7 +64,12 @@ export function InboxRow({ entry, onApprove, busy, last }: { entry: InboxEntry; 
         <div className="text-[13px] font-semibold">{pct(item.confidence)}</div>
         <Progress value={item.confidence} tone={tone} label={m.common_confidence()} text={pct(item.confidence)} />
       </div>
-      <div className="ml-auto flex flex-shrink-0 gap-2">
+      <div className="ml-auto flex flex-shrink-0 flex-wrap justify-end gap-2">
+        {onIgnore && (
+          <Button onClick={onIgnore} disabled={busy} aria-label={m.inbox_ignoreFile({ file: fileName })}>
+            {m.inbox_ignore()}
+          </Button>
+        )}
         <Link to="/rename" search={{ job: item.jobId, item: item.id }} className={buttonClass()}>
           {m.common_change()}
         </Link>

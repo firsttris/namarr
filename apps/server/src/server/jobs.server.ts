@@ -52,6 +52,7 @@ import {
   getItem,
   getJob,
   getSettings,
+  inboxItems,
   insertItems,
   insertOperation,
   type Job,
@@ -711,24 +712,10 @@ export class JobService {
         if (!(item.parsedJson as Parsed | null)?.music) throw new JobError(msg("jobs_error_notMusic"));
         return this.chooseAlbum(item, job, provider, change.match.id, change);
       }
-      const best = await provider.details(change.match.kind, change.match.id, { language: settings.language });
+      const matchFor = await this.chosenMatch(provider, { ...change.match, kind: change.match.kind }, settings.language, job.config.order);
       const parsed = item.parsedJson as Parsed;
-      const episodes =
-        best.kind === "series"
-          ? resolveEpisodes(
-              entryParsed(best, parsed),
-              await provider.episodes(best.id, { language: settings.language, order: job.config.order }),
-            )
-          : [];
-      const previous = item.matchJson as StoredMatch | null;
-      const match: StoredMatch = {
-        best,
-        episodes,
-        alternatives: previous?.alternatives ?? [],
-        confidence: 1,
-        reasons: [msg("jobs_reason_chosenManually")],
-        overridden: true,
-      };
+      const match = matchFor(item);
+      const best = match.best!;
       values.matchJson = match;
       const pattern = overridePattern(parsed);
       if (change.remember && pattern) {
@@ -740,6 +727,105 @@ export class JobService {
     updateItem(db, itemId, values);
     await this.computePreview(item.jobId);
     return getItem(db, itemId)!;
+  }
+
+  /** The match the user chose, for any file of that title: details and episodes are loaded once. */
+  private async chosenMatch(
+    provider: MetadataProvider,
+    chosen: { id: string; kind: "movie" | "series" },
+    language: string,
+    order: JobConfig["order"],
+  ) {
+    const best = await provider.details(chosen.kind, chosen.id, { language });
+    const list = best.kind === "series" ? await provider.episodes(best.id, { language, order }) : [];
+    return (item: JobItem): StoredMatch => ({
+      best,
+      episodes: best.kind === "series" ? resolveEpisodes(entryParsed(best, item.parsedJson as Parsed), list) : [],
+      alternatives: (item.matchJson as StoredMatch | null)?.alternatives ?? [],
+      confidence: 1,
+      reasons: [msg("jobs_reason_chosenManually")],
+      overridden: true,
+    });
+  }
+
+  /** Inbox files by job, without the ones already renamed; throws when one of the jobs is busy. */
+  private byIdleJob(itemIds: number[]): Map<Job, JobItem[]> {
+    const { db } = this.deps;
+    const jobs = new Map<number, Job>();
+    const out = new Map<Job, JobItem[]>();
+    for (const id of itemIds) {
+      const item = getItem(db, id);
+      if (!item || item.state === "done") continue;
+      let job = jobs.get(item.jobId);
+      if (!job) {
+        job = getJob(db, item.jobId)!;
+        this.assertIdle(job);
+        jobs.set(job.id, job);
+        out.set(job, []);
+      }
+      out.get(job)!.push(item);
+    }
+    return out;
+  }
+
+  /** One chosen match for several inbox files; they stay there with their new names until approved. */
+  async assign(itemIds: number[], chosen: { id: string; kind: "movie" | "series" | "album" }, remember?: boolean): Promise<void> {
+    const { db } = this.deps;
+    const settings = this.settings();
+    for (const [job, items] of this.byIdleJob(itemIds)) {
+      const provider = this.deps.provider(settings, {
+        series: job.config.provider,
+        media: chosen.kind === "album" ? "music" : undefined,
+      });
+      if (!provider) throw new JobError(NO_PROVIDER);
+      if (chosen.kind === "album") {
+        // One file stands for its album folder.
+        const folders = new Set<string>();
+        for (const item of items) {
+          const music = (item.parsedJson as Parsed | null)?.music;
+          if (!music) throw new JobError(msg("jobs_error_notMusic"));
+          const folder = music.loose ? `#${item.id}` : (music.folder ?? `#${item.id}`);
+          if (folders.has(folder)) continue;
+          folders.add(folder);
+          await this.chooseAlbum(item, job, provider, chosen.id, { remember });
+        }
+      } else {
+        const matchFor = await this.chosenMatch(provider, { id: chosen.id, kind: chosen.kind }, settings.language, job.config.order);
+        // The source took its time: meanwhile the job may have been started.
+        this.assertIdle(getJob(db, job.id)!);
+        db.transaction(() => {
+          for (const item of items) updateItem(db, item.id, { matchJson: matchFor(item), overrideTarget: null });
+        });
+        const pattern = overridePattern(items[0]!.parsedJson as Parsed);
+        const best = matchFor(items[0]!).best!;
+        if (remember && pattern) saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
+        await this.computePreview(job.id);
+      }
+      for (const { id } of items) this.park(getItem(db, id)!, { ...job, config: { ...job.config, alwaysReview: false } });
+    }
+    this.deps.bus.emit({ type: "inbox.added", itemIds });
+  }
+
+  /** Takes files out of the inbox and leaves them where they are, or puts ignored ones back. */
+  async ignore(itemIds: number[], ignored: boolean): Promise<number> {
+    const { db } = this.deps;
+    const waiting = new Set(inboxItems(db, itemIds).map((e) => e.item.id));
+    let changed = 0;
+    for (const [job, all] of this.byIdleJob(itemIds)) {
+      const items = all.filter((i) => (ignored ? waiting.has(i.id) : i.excluded && !waiting.has(i.id)));
+      if (!items.length) continue;
+      db.transaction(() => {
+        for (const item of items) {
+          updateItem(db, item.id, { excluded: ignored });
+          if (ignored) removeFromInbox(db, item.id);
+        }
+      });
+      await this.computePreview(job.id);
+      if (!ignored) for (const { id } of items) this.park(getItem(db, id)!, job);
+      changed += items.length;
+    }
+    if (changed) this.deps.bus.emit({ type: "inbox.added", itemIds });
+    return changed;
   }
 
   /**
