@@ -124,6 +124,8 @@ export type MediaCandidate = {
   seasonsAsEntries?: boolean;
   /** Average user rating, 0–10. */
   rating?: number;
+  /** How many people rated it: tells a known title from an obscure namesake. */
+  votes?: number;
   /**
    * IDs in other databases, for `{imdb}`, `{tmdb}`, `{tvdb}`. Set by `details()`; search results
    * leave it out, so a missing object means "not looked up yet".

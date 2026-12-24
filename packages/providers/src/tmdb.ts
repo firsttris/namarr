@@ -36,6 +36,7 @@ type TmdbMovie = {
   release_date?: string;
   poster_path?: string | null;
   vote_average?: number;
+  vote_count?: number;
   imdb_id?: string | null;
   external_ids?: TmdbExternalIds;
   genres?: { name: string }[];
@@ -50,6 +51,7 @@ type TmdbTv = {
   first_air_date?: string;
   poster_path?: string | null;
   vote_average?: number;
+  vote_count?: number;
   external_ids?: TmdbExternalIds;
   number_of_episodes?: number;
   original_language?: string;
@@ -154,6 +156,7 @@ export class TmdbProvider implements MetadataProvider {
       year: yearOf(m.release_date),
       poster: m.poster_path ? IMAGE_BASE + m.poster_path : undefined,
       rating: m.vote_average || undefined,
+      votes: m.vote_count,
     };
   }
 
@@ -169,6 +172,7 @@ export class TmdbProvider implements MetadataProvider {
       countries: t.origin_country?.length ? t.origin_country : undefined,
       episodeCount: t.number_of_episodes,
       rating: t.vote_average || undefined,
+      votes: t.vote_count,
     };
   }
 

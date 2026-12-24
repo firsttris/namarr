@@ -25,6 +25,16 @@ The language set for titles decides how files are named. A release in another la
 (`Der.Teufel.traegt.Prada.2006.German.1080p…`) is recognised by its title in that language as well, and
 still gets the name in yours: `The Devil Wears Prada (2006)`.
 
+## Titles with the same name
+
+Several entries with the same title are a question for you, unless one of them is clearly the known
+one: TMDB counts the votes of a title, and an entry with at least 100 votes and 20 times those of
+every namesake is taken ("Silo" with 3000 votes, not the one with none). Two known titles ("The Office")
+stay a question, and so does a known show with a brand-new remake when the file name has no year. A known
+film one year off the name goes before an unknown one of that year, but waits for your approval.
+An entry with fewer than 5 votes always waits too.
+Sources without votes ask whenever titles are the same.
+
 ## IDs in folder names
 
 Sonarr, Radarr and Jellyfin write IDs into folder names. namarr reads them and skips the search: the

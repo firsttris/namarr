@@ -723,6 +723,7 @@
   "matcher_reason_titleFromFolder": "Title from the folder name",
   "matcher_reason_folderShared": "Several files in this folder – check which one it is",
   "matcher_reason_sameTitle": "Several matches with the same title",
+  "matcher_reason_obscure": "Hardly known title, another one may be meant",
   "matcher_reason_closeScores": "Two candidates with a similar score",
   "matcher_reason_noYear": "No year found",
   "matcher_reason_noTitle": "No title found",

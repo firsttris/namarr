@@ -127,15 +127,50 @@ export function scoreCandidate(parsed: Parsed, candidate: MediaCandidate): numbe
   return score;
 }
 
+/** Votes that make a title known, and how many times those of a namesake it needs to be the one meant. */
+const KNOWN_VOTES = 100;
+const KNOWN_FACTOR = 20;
+/** With fewer votes a title is so obscure that the file is more likely something else of that name. */
+const OBSCURE_VOTES = 5;
+
+/**
+ * Whether `known` is meant although `other` has the same (or nearly the same) title: "Silo" is the
+ * series with 3000 votes, not the one with none. Two known titles stay a question ("The Office").
+ */
+function outshines(parsed: Parsed, known: MediaCandidate, other: MediaCandidate): boolean {
+  if (known.votes === undefined || other.votes === undefined) return false;
+  if (known.votes < KNOWN_VOTES || known.votes < KNOWN_FACTOR * other.votes) return false;
+  if (parsed.year !== undefined || other.year === undefined) return true;
+  // Without a year in the name it can be the remake that just came out and has no votes yet.
+  const thisYear = new Date().getFullYear();
+  const isNew = other.year >= thisYear - 1 && other.year <= thisYear;
+  return !(isNew && other.year > (known.year ?? 0));
+}
+
+/** The known title among those named exactly like the file, with its year or one off, goes first. */
+function knownFirst(parsed: Parsed, ranked: ScoredCandidate[]): ScoredCandidate[] {
+  const title = normalizeTitle(parsed.title ?? "");
+  const [first] = ranked;
+  const isNamesake = ({ candidate: c }: ScoredCandidate) =>
+    titlesOf(c).some((t) => normalizeTitle(t) === title) &&
+    (parsed.year === undefined || (c.year !== undefined && Math.abs(c.year - parsed.year) <= 1));
+  if (!first || !isNamesake(first)) return ranked;
+  const known = ranked.find((r) => r !== first && isNamesake(r) && outshines(parsed, r.candidate, first.candidate));
+  return known ? [known, ...ranked.filter((r) => r !== known)] : ranked;
+}
+
 /** Ranks candidates and derives a confidence that drops when the top two are close. */
 export function rank(parsed: Parsed, candidates: MediaCandidate[]): { ranked: ScoredCandidate[]; confidence: number; reasons: string[] } {
-  const ranked = candidates.map((candidate) => ({ candidate, score: scoreCandidate(parsed, candidate) })).sort((a, b) => b.score - a.score);
+  const scored = candidates.map((candidate) => ({ candidate, score: scoreCandidate(parsed, candidate) })).sort((a, b) => b.score - a.score);
+  const ranked = knownFirst(parsed, scored);
   const reasons: string[] = [];
-  const [first, second] = ranked;
+  const [first, ...others] = ranked;
   if (!first || first.score < 0.5) return { ranked, confidence: 0, reasons: [NO_MATCH] };
   let confidence = first.score;
+  const exact = titlesOf(first.candidate).some((t) => normalizeTitle(t) === normalizeTitle(parsed.title ?? ""));
+  const second = others.find((o) => !exact || !outshines(parsed, first.candidate, o.candidate));
   if (second) {
-    const gap = first.score - second.score;
+    const gap = Math.max(0, first.score - second.score);
     if (gap < 0.05) {
       confidence *= 0.75 + 5 * gap;
       reasons.push(
@@ -144,6 +179,10 @@ export function rank(parsed: Parsed, candidates: MediaCandidate[]): { ranked: Sc
           : msg("matcher_reason_closeScores"),
       );
     }
+  }
+  if ((first.candidate.votes ?? OBSCURE_VOTES) < OBSCURE_VOTES) {
+    confidence = Math.min(confidence, 0.85);
+    reasons.push(msg("matcher_reason_obscure"));
   }
   if (parsed.year === undefined && parsed.kind.value === "movie") reasons.push(msg("matcher_reason_noYear"));
   return { ranked, confidence: Math.min(1, confidence), reasons };

@@ -726,6 +726,7 @@
   "matcher_reason_titleFromFolder": "Titel aus dem Ordnernamen",
   "matcher_reason_folderShared": "Mehrere Dateien in diesem Ordner – prüfen, welche es ist",
   "matcher_reason_sameTitle": "Mehrere Treffer mit gleichem Titel",
+  "matcher_reason_obscure": "Kaum bekannter Titel, vielleicht ist ein anderer gemeint",
   "matcher_reason_closeScores": "Zwei Kandidaten mit ähnlicher Wertung",
   "matcher_reason_noYear": "Kein Jahr erkannt",
   "matcher_reason_noTitle": "Kein Titel erkannt",

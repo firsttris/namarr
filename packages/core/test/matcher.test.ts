@@ -71,6 +71,79 @@ describe("Bewertung", () => {
     expect(reasons.map((r) => text(r, "en"))).toContain("Several matches with the same title");
   });
 
+  describe("gleichnamige Titel nach Bekanntheit", () => {
+    const thisYear = new Date().getFullYear();
+    const show = (id: string, title: string, year: number | undefined, votes?: number): MediaCandidate => ({
+      provider: "tmdb",
+      id,
+      kind: "series",
+      title,
+      year,
+      votes,
+    });
+    const film = (id: string, title: string, year: number, votes?: number): MediaCandidate => ({
+      ...show(id, title, year, votes),
+      kind: "movie",
+    });
+    const silo = show("125988", "Silo", 2023, 3018);
+
+    it("der bekannte Titel gewinnt gegen unbekannte Namensvettern", () => {
+      const parsed = parse("Silo.S03E05.German.DL.1080p.WEB.h264-GRP.mkv");
+      const { ranked, confidence, reasons } = rank(parsed, [show("1", "Silo", 2017, 0), silo, show("2", "Silos", 2019, 3)]);
+      expect(ranked[0]!.candidate.id).toBe("125988");
+      expect(classify(confidence)).toBe("auto");
+      expect(reasons).toEqual([]);
+    });
+
+    it("zwei bekannte Titel bleiben eine Frage", () => {
+      const parsed = parse("Avatar.The.Last.Airbender.S01E03.1080p.mkv");
+      const both = [show("1", "Avatar: The Last Airbender", 2005, 5313), show("2", "Avatar: The Last Airbender", 2024, 1430)];
+      expect(classify(rank(parsed, both).confidence)).toBe("suggest");
+    });
+
+    it("ohne Stimmen der Quelle oder mit wenigen Stimmen auch", () => {
+      const parsed = parse("Silo.S03E05.1080p.mkv");
+      expect(classify(rank(parsed, [show("1", "Silo", 2023), show("2", "Silo", 2017)]).confidence)).toBe("suggest");
+      expect(classify(rank(parsed, [show("1", "Silo", 2023, 60), show("2", "Silo", 2017, 0)]).confidence)).toBe("suggest");
+    });
+
+    it("eine Neuauflage ohne Stimmen bleibt eine Frage, solange der Name kein Jahr hat", () => {
+      const both = [silo, show("9", "Silo", thisYear, 2)];
+      expect(classify(rank(parse("Silo.S01E01.1080p.mkv"), both).confidence)).toBe("suggest");
+      const remake = rank(parse(`Silo.${thisYear}.S01E01.1080p.mkv`), [silo, show("9", "Silo", thisYear, 12)]);
+      expect(remake.ranked[0]!.candidate.id).toBe("9");
+      expect(classify(remake.confidence)).toBe("auto");
+      // Announced for later: cannot be the file.
+      expect(classify(rank(parse("Silo.S01E01.1080p.mkv"), [silo, show("9", "Silo", thisYear + 1, 0)]).confidence)).toBe("auto");
+    });
+
+    it("ein unbekannter Film genau aus dem Jahr schlägt den bekannten vom Jahr daneben nicht", async () => {
+      const movies = [film("1446823", "Fight or Flight", 2024, 3), film("1212855", "Fight or Flight", 2025, 458)];
+      const file = "Fight.or.Flight.2024.German.DL.1080p.WEB.H264-GRP.mkv";
+      const match = (await matchAll([{ key: file, parsed: parse(file) }], new FakeProvider({ movies }))).get(file)!;
+      expect(match.best?.id).toBe("1212855");
+      expect(classify(match.confidence)).toBe("suggest");
+    });
+
+    it("ein kaum bekannter Titel läuft nie von selbst, auch wenn er der einzige ist", async () => {
+      const file = "The.Piano.Tuner.2025.German.DL.1080p.WEB.H264-GRP.mkv";
+      const run = async (votes?: number) => {
+        const provider = new FakeProvider({ movies: [film("1571662", "The Piano Tuner", 2025, votes)] });
+        return (await matchAll([{ key: file, parsed: parse(file) }], provider)).get(file)!;
+      };
+      const match = await run(0);
+      expect(classify(match.confidence)).toBe("suggest");
+      expect(match.reasons.map((r) => text(r, "en"))).toContain("Hardly known title, another one may be meant");
+      expect(classify((await run(40)).confidence)).toBe("auto");
+      expect(classify((await run()).confidence)).toBe("auto");
+    });
+
+    it("ein nur ähnlicher Titel gewinnt nicht durch Bekanntheit", () => {
+      const { ranked } = rank(parse("Freelancer.2023.1080p.mkv"), [film("1", "Freelance", 2023, 1238), film("2", "Freelancer", 2023, 0)]);
+      expect(ranked[0]!.candidate.id).toBe("2");
+    });
+  });
+
   it("ohne passenden Kandidaten: Confidence 0", () => {
     const { confidence, reasons } = rank(parse("video_2024_final_v2.mp4"), [dune2021]);
     expect(confidence).toBe(0);

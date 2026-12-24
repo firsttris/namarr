@@ -64,6 +64,7 @@ describe("TMDB-Provider", () => {
       poster: "https://image.tmdb.org/t/p/w185/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
       episodeCount: undefined,
       rating: 8.4,
+      votes: 2551,
     });
   });
 
