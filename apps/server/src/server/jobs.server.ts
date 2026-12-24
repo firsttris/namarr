@@ -791,8 +791,7 @@ export class JobService {
         }
       } else {
         const matchFor = await this.chosenMatch(provider, { id: chosen.id, kind: chosen.kind }, settings.language, job.config.order);
-        // The source took its time: meanwhile the job may have been started.
-        this.assertIdle(getJob(db, job.id)!);
+        for (const item of items) this.assertUnchanged(item);
         db.transaction(() => {
           for (const item of items) updateItem(db, item.id, { matchJson: matchFor(item), overrideTarget: null });
         });
