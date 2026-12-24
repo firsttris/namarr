@@ -45,13 +45,14 @@ describe("Kopie unter vorläufigem Namen", () => {
     expect(await library()).toEqual(["A (2024).mkv"]);
   });
 
-  it("taucht das Ziel auf und ist die Quelle weg, bleibt die letzte Kopie als Teildatei", async () => {
+  it("taucht das Ziel auf und ist die Quelle weg, bleibt die letzte Kopie unter freiem Namen", async () => {
     const onBytes = () => {
       fsSync.writeFileSync(to, "fremd");
       fsSync.rmSync(from, { force: true });
     };
     expect((await executeOperation({ from, to, action: "copy" }, { onBytes })).status).toBe("failed");
-    expect(await fs.readFile(partialOf(to), "utf8")).toBe("film");
+    expect(await fs.readFile(to.replace(".mkv", " (1).mkv"), "utf8")).toBe("film");
+    expect(await library()).toHaveLength(2);
   });
 
   it("aufräumen entfernt den Rest nur, solange die Quelle da ist", async () => {

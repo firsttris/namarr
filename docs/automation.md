@@ -38,7 +38,8 @@ can tell you when something new arrives.
 
 When the metadata source does not answer (network, limit, missing key), only the files of that title wait
 here. namarr looks them up again on its own, after five minutes and then at growing intervals up to an
-hour, and right after the settings are saved. Sure matches then run as usual.
+hour, and right after the settings are saved. Sure matches then run as usual; of a watch folder that is
+paused or deleted by then, nothing runs without your approval.
 
 ## Download client hook
 

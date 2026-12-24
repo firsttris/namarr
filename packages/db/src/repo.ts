@@ -184,7 +184,16 @@ export const getWatchFolder = (db: AnyDb, id: number) => db.select().from(watchF
 export const createWatchFolder = (db: AnyDb, values: NewWatchFolder) => db.insert(watchFolders).values(values).returning().get();
 export const updateWatchFolder = (db: AnyDb, id: number, values: Partial<NewWatchFolder>) =>
   db.update(watchFolders).set(values).where(eq(watchFolders.id, id)).returning().get();
-export const deleteWatchFolder = (db: AnyDb, id: number) => db.delete(watchFolders).where(eq(watchFolders.id, id)).run();
+/** What its jobs still have waiting stays in the inbox, but runs only when approved. */
+export function deleteWatchFolder(db: AnyDb, id: number) {
+  return db.transaction((tx) => {
+    tx.update(jobs)
+      .set({ config: sql`json_set(${jobs.config}, '$.alwaysReview', json('true'))` })
+      .where(eq(jobs.watchFolderId, id))
+      .run();
+    return tx.delete(watchFolders).where(eq(watchFolders.id, id)).run();
+  });
+}
 
 // ---------- jobs ----------
 
@@ -294,7 +303,11 @@ export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
     .from(jobItems)
     .where(and(gte(jobItems.sourcePath, `${base}/`), lt(jobItems.sourcePath, `${base}0`)))
     .all();
-  return new Set(rows.map((r) => r.path));
+  const known = new Set(rows.map((r) => r.path));
+  // Jobs that have not listed their files yet: a loose file, or a whole release folder.
+  const waiting = db.select({ paths: jobs.sourcePaths }).from(jobs).where(eq(jobs.status, "pending")).all();
+  for (const p of waiting.flatMap((j) => j.paths)) if (p.startsWith(`${base}/`)) known.add(p);
+  return known;
 }
 
 /** Inbox entries for files below `dir` (a watch folder), counted in the database. */
@@ -458,3 +471,25 @@ export class SqliteProviderCache {
       .all().length;
   }
 }
+
+/** The clock of a NAS may be a little off, and undoing a large job takes a moment. */
+const UNDO_SLACK_MS = 60_000;
+
+/**
+ * Whether an undo put this file back: the last operation that took it from there was undone, the size is
+ * the same and the file has not changed since (`ctime` is the moment it came back). The same release
+ * downloaded again later is a new file.
+ */
+export function restoredByUndo(db: AnyDb, file: string, st: { size: number; ctimeMs: number }): boolean {
+  const last = db.select().from(operations).where(eq(operations.fromPath, file)).orderBy(desc(operations.id)).limit(1).get();
+  return Boolean(last?.undoneAt && last.size === st.size && st.ctimeMs <= last.undoneAt.getTime() + UNDO_SLACK_MS);
+}
+
+/** Whether another job already moved this item's file. */
+export const takenByOtherJob = (db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath">): boolean =>
+  db
+    .select({ id: operations.id, jobId: operations.jobId })
+    .from(operations)
+    .where(and(eq(operations.fromPath, item.sourcePath), isNull(operations.undoneAt)))
+    .all()
+    .some((o) => o.jobId !== item.jobId);

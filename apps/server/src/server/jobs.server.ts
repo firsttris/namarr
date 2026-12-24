@@ -9,6 +9,7 @@ import {
   cleanupEmptyDirs,
   entryParsed,
   executeOperation,
+  exists,
   type FileMeta,
   isInside,
   loadIds,
@@ -67,6 +68,7 @@ import {
   resolveTargets,
   type Settings,
   saveOverride,
+  takenByOtherJob,
   updateItem,
   updateJob,
 } from "@namarr/db";
@@ -355,17 +357,19 @@ export class JobService {
     for (const jobId of jobsWithFailedSource(db)) {
       const job = getJob(db, jobId);
       if (!job || BUSY.includes(job.status)) continue;
-      const count = await this.enqueue("analysis", jobId, () => this.rematch(jobId)).catch(() => undefined);
+      const count = await this.enqueue("analysis", jobId, (signal) => this.rematch(jobId, signal)).catch(() => undefined);
       waiting += count ?? 0;
     }
     return waiting;
   }
 
-  private async rematch(jobId: number): Promise<number> {
+  private async rematch(jobId: number, signal: AbortSignal): Promise<number> {
     const { db, bus } = this.deps;
     const job = getJob(db, jobId);
     // Meanwhile approved, changed or running: leave it alone.
     if (!job || BUSY.includes(job.status)) return 0;
+    // The user switched the watch folder off: its files wait for them.
+    if (job.watchFolderId && !listWatchFolders(db).find((w) => w.id === job.watchFolderId)?.enabled) return 0;
     const open = () => allItems(db, jobId).filter((i) => i.state === "needs_review" && (i.matchJson as StoredMatch | null)?.sourceFailed);
     const items = open();
     if (!items.length) return 0;
@@ -378,21 +382,27 @@ export class JobService {
         job,
         items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed })),
       );
-      for (const item of items) {
+      if (signal.aborted) return items.length;
+      // Only what still waits: meanwhile the user may have chosen a match by hand.
+      for (const item of open()) {
         const match = results.get(String(item.id));
         if (!match || match.sourceFailed) continue;
-        updateItem(db, item.id, { matchJson: match });
+        // An approval given without a match does not count for this one.
+        updateItem(db, item.id, { matchJson: match, approved: false });
         answered.push(item.id);
       }
-      if (answered.length) await this.computePreview(jobId);
+      if (answered.length) await this.computePreview(jobId, undefined, new Set(answered));
     } finally {
-      this.progress(job, status, progressDone, progressTotal);
+      // Unless an undo set another status meanwhile
+      if (getJob(db, jobId)?.status === "matching") this.progress(job, status, progressDone, progressTotal);
     }
     const run: number[] = [];
     for (const id of answered) {
       const item = getItem(db, id)!;
-      if (item.state === "ready" && !job.config.alwaysReview) run.push(id);
-      else this.park(item, job);
+      if (item.state === "ready" && !job.config.alwaysReview && !signal.aborted) {
+        run.push(id);
+        removeFromInbox(db, id);
+      } else this.park(item, job);
     }
     if (answered.length) bus.emit({ type: "inbox.added", itemIds: answered });
     if (run.length) this.runQueued(jobId, run);
@@ -546,7 +556,7 @@ export class JobService {
     return this.computePreview(jobId, patch);
   }
 
-  private async computePreview(jobId: number, patch?: TargetPatch) {
+  private async computePreview(jobId: number, patch?: TargetPatch, only?: Set<number>) {
     const { db } = this.deps;
     let job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
@@ -577,6 +587,7 @@ export class JobService {
     db.transaction(() => {
       preview.forEach((p, i) => {
         const item = items[i]!;
+        if (only && !only.has(item.id)) return;
         const next = {
           targetPath: p.target ?? null,
           state: p.state === "parsed" ? ("needs_review" as const) : p.state,
@@ -711,6 +722,9 @@ export class JobService {
       }
     }
     Object.assign(values, await this.itemChanges(item, job, change));
+    // The source took its time. A retry that started meanwhile leaves the user's choice alone; a file
+    // being renamed, or already renamed, is not to be changed any more.
+    if (getJob(db, item.jobId)?.status === "executing" || getItem(db, itemId)?.state === "done") throw new JobError(JOB_BUSY);
     updateItem(db, itemId, values);
     await this.computePreview(item.jobId);
     return getItem(db, itemId)!;
@@ -860,6 +874,12 @@ export class JobService {
       const name = path.basename(item.sourcePath);
       if (action !== "test") reportBytes(name, bytesBefore, true);
       try {
+        // Reported twice (hook and watch folder): another job has already moved it.
+        if (!(await exists(item.sourcePath)) && takenByOtherJob(db, item)) {
+          updateItem(db, item.id, { state: "skipped", reasons: [msg("jobs_reason_takenByOtherJob")] });
+          summary.skipped++;
+          continue;
+        }
         const target = await resolveInRoots(item.targetPath!, allowedRoots(settings));
         const quality =
           conflict === "keep-better"

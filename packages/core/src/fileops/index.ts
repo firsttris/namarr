@@ -66,7 +66,7 @@ export type ExecuteOptions = {
   abort?: AbortSignal;
 };
 
-type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort">;
+type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort"> & { part?: string };
 
 /** Large reads keep a copy between two disks as fast as `copyFile`, and the callbacks few. */
 const COPY_CHUNK = 4 * 1024 * 1024;
@@ -175,12 +175,13 @@ async function publish(part: string, to: string): Promise<void> {
  * neither a crash nor a scan of the media server meets half a file. Streams instead of `copyFile` so the
  * progress of a large file is known and a copy can be stopped; a stopped or failed copy leaves nothing
  * behind, unless the source is gone and the copy is the last one.
+ * `part`: the partial name; `executeOperation` derives it from the planned target, which is all a start
+ * after a crash knows (`suffix` picks another final name).
  */
-async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOptions = {}): Promise<void> {
+async function copyVerified(from: string, to: string, { onBytes, abort, part = partialOf(to) }: CopyOptions = {}): Promise<void> {
   const before = await fs.stat(from);
   if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
   const total = before.size;
-  const part = partialOf(to);
   await fs.rm(part, { force: true });
   let done = 0;
   const count = new Transform({
@@ -207,7 +208,13 @@ async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOp
     await flushed(part);
     await publish(part, to);
   } catch (e) {
-    if (!complete || (await exists(from))) await fs.rm(part, { force: true });
+    if (complete && !(await exists(from))) {
+      // The last copy, and its name is taken: a free name next to it, where the user can find it.
+      const kept = await freeName(to);
+      await publish(part, kept);
+      throw new FileOpError(msg("fileops_error_keptAs", { path: to, kept }));
+    }
+    await fs.rm(part, { force: true });
     throw e;
   }
 }
@@ -226,7 +233,13 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
     await copyVerified(from, to, options);
-    await fs.rm(from, { force: true });
+    try {
+      await fs.rm(from, { force: true });
+    } catch (e) {
+      // The source stays (read-only folder): the move failed, so its copy goes and a backup can come back.
+      if (await exists(from)) await fs.rm(to, { force: true });
+      throw e;
+    }
     return;
   }
   try {
@@ -295,7 +308,7 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
 
     const createdDirs = await ensureDir(path.dirname(to));
     try {
-      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort });
+      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, part: partialOf(path.resolve(op.to)) });
     } catch (e) {
       // Never over a file that appeared meanwhile: then the backup stays next to it.
       if (backup && !(await exists(to))) await fs.rename(backup, to).catch(() => {});

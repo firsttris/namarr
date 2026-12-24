@@ -481,6 +481,8 @@
   "fileops_error_noFreeName": "Kein freier Name für {path}",
   "fileops_error_incompleteCopy": "Kopie unvollständig: {path}",
   "fileops_error_targetExistsAt": "Ziel existiert bereits: {path}",
+  "fileops_error_keptAs": "Quelle verschwunden und Ziel belegt ({path}): die fertige Kopie liegt unter {kept}",
+  "jobs_reason_takenByOtherJob": "Ein anderer Job hat diese Datei schon verarbeitet",
   "fileops_error_notAFile": "Keine Datei: {path}",
   "fileops_skip_nameUnchanged": "Name unverändert",
   "fileops_skip_sameFile": "Ziel ist bereits dieselbe Datei",

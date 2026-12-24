@@ -8,6 +8,7 @@ import {
   listWatchFolders,
   type MediaType,
   resolveTargets,
+  restoredByUndo,
   updateWatchFolder,
   type WatchFolder,
 } from "@namarr/db";
@@ -52,9 +53,20 @@ export class WatchService {
     private readonly pollMs = 30_000,
   ) {}
 
-  async reload(): Promise<void> {
+  private reloading: Promise<void> = Promise.resolve();
+
+  /** One after another: two at once would both start the folders, and one set could never be stopped. */
+  reload(): Promise<void> {
+    const run = this.reloading.then(() => this.restart());
+    this.reloading = run.catch(() => {});
+    return run;
+  }
+
+  private async restart(): Promise<void> {
     await this.stop();
+    const generation = this.generation;
     for (const folder of listWatchFolders(this.deps.db)) {
+      if (generation !== this.generation) return;
       if (folder.enabled) await this.start(folder);
     }
   }
@@ -94,7 +106,7 @@ export class WatchService {
           if (!st) continue;
           const now = { size: st.size, mtime: st.mtimeMs, gone: false };
           const same = before?.size === now.size && before.mtime === now.mtime;
-          if (!before) seen.set(file, { ...now, since: known?.has(file) || st.ctimeMs < created ? null : Date.now() });
+          if (!before) seen.set(file, { ...now, since: (known && isKnown(known, file)) || st.ctimeMs < created ? null : Date.now() });
           else if (!same) seen.set(file, { ...now, since: Date.now() });
           else if (before.since === null) before.gone = false;
           else if (Date.now() - before.since >= folder.stableSeconds * 1000) {
@@ -140,7 +152,7 @@ export class WatchService {
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(folder.path)) {
-      if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
+      if (!isCandidate(file, folder.options.media) || isKnown(known, file)) continue;
       const st = await fs.stat(file).catch(() => undefined);
       if (st?.isFile() && st.ctimeMs >= since) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }
@@ -187,6 +199,11 @@ export class WatchService {
     const folder = listWatchFolders(this.deps.db).find((f) => f.id === folderId);
     if (!folder) return;
     const settings = getSettings(this.deps.db);
+    // Put back by an undo: not a new download.
+    for (const file of batch.files) {
+      const st = await fs.stat(file).catch(() => undefined);
+      if (st && restoredByUndo(this.deps.db, file, st)) batch.files.delete(file);
+    }
     // One job per release folder (or per loose file), so folder context stays intact.
     const roots = new Set([...batch.files].map((f) => (path.dirname(f) === folder.path ? f : topFolder(folder.path, f))));
     for (const root of roots) {
@@ -250,6 +267,12 @@ async function listFiles(dir: string): Promise<string[]> {
     else if (e.isFile()) out.push(full);
   }
   return out;
+}
+
+/** Itself, or below the release folder of a job that has not listed its files yet. */
+function isKnown(known: Set<string>, file: string): boolean {
+  for (let p = file; p !== path.dirname(p); p = path.dirname(p)) if (known.has(p)) return true;
+  return false;
 }
 
 function topFolder(root: string, file: string): string {
