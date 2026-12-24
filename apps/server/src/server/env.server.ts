@@ -10,7 +10,7 @@ export type Env = {
   port: number;
   /**
    * API token (`Authorization: Bearer …`) for scripts, download clients and MCP; while no account
-   * exists, the setup asks for it too. The UI signs in with user and password.
+   * exists, the setup asks for it instead of the code in the log. The UI signs in with user and password.
    */
   token?: string;
   /** Account created on the first start instead of the setup page (`NAMARR_USER`/`NAMARR_PASSWORD`). */
@@ -36,6 +36,9 @@ export type Env = {
 /** Shorter tokens get a warning at the start: guessing one only meets the login throttle. */
 const TOKEN_ADVISED = 24;
 
+/** The value of earlier compose examples: known to everyone, so it opens nothing. */
+export const isPlaceholderToken = (token: string | undefined) => /^\s*change-?me\s*$/i.test(token ?? "");
+
 export function readEnv(env: Record<string, string | undefined> = process.env): Env {
   const warnings: string[] = [];
   const pathMap: [string, string][] = [];
@@ -50,7 +53,12 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     if (from && to) pathMap.push([from, to]);
     else warnings.push(`NAMARR_PATH_MAP: "${entry}" ignored, expected /from:/to`);
   }
-  if (env.NAMARR_TOKEN && env.NAMARR_TOKEN.length < TOKEN_ADVISED)
+  const token = isPlaceholderToken(env.NAMARR_TOKEN) ? undefined : env.NAMARR_TOKEN || undefined;
+  if (env.NAMARR_TOKEN && !token)
+    warnings.push(
+      "NAMARR_TOKEN is the placeholder of the example and is ignored: use a long random one (openssl rand -hex 32), or remove it",
+    );
+  if (token && token.length < TOKEN_ADVISED)
     warnings.push(
       `NAMARR_TOKEN is shorter than ${TOKEN_ADVISED} characters; it guards the setup and the API, use a long random one (openssl rand -hex 32)`,
     );
@@ -67,7 +75,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     configDir: path.resolve(env.NAMARR_CONFIG_DIR ?? "./config"),
     host: env.NAMARR_HOST ?? "127.0.0.1",
     port: Number(env.NAMARR_PORT ?? env.PORT ?? 8420),
-    token: env.NAMARR_TOKEN || undefined,
+    token,
     initialUser,
     authHeader: env.NAMARR_AUTH_HEADER || undefined,
     trustedProxies: (env.NAMARR_TRUSTED_PROXIES ?? "127.0.0.1,::1")
@@ -86,8 +94,6 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     warnings,
   };
 }
-
-const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 
 const ipv4 = (ip: string): bigint | undefined => {
   const parts = ip.split(".");
@@ -164,9 +170,7 @@ export function isTrustedProxy(address: string | undefined, trusted: string[]): 
   });
 }
 
-export const isLoopback = (host: string) => LOOPBACK.has(host);
-
-/** A port namarr can listen on. Outside loopback no token is needed: the UI asks for user and password. */
+/** A port namarr can listen on. Outside loopback no token is needed: the setup asks for the code in the log, then the UI for user and password. */
 export function assertSafeBinding(env: Env): void {
   if (!Number.isInteger(env.port) || env.port < 1 || env.port > 65535) {
     throw new Error(`NAMARR_PORT must be a port number from 1 to 65535 (got: ${env.port})`);

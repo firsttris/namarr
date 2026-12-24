@@ -26,7 +26,7 @@ import {
   waitForInstance,
   writeInstance,
 } from "./src/server/desktop.server.ts";
-import { assertSafeBinding, isLoopback, readEnv } from "./src/server/env.server.ts";
+import { assertSafeBinding, isPlaceholderToken, readEnv } from "./src/server/env.server.ts";
 import { dropPrivileges } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
@@ -67,7 +67,7 @@ if (desktopDir) {
   process.env.NAMARR_CONFIG_DIR = desktopDir;
   process.env.NAMARR_HOST = "127.0.0.1";
   // The window logs in with this token; a proxy header has no place on the desktop
-  process.env.NAMARR_TOKEN ||= newToken();
+  if (!process.env.NAMARR_TOKEN || isPlaceholderToken(process.env.NAMARR_TOKEN)) process.env.NAMARR_TOKEN = newToken();
   delete process.env.NAMARR_AUTH_HEADER;
   // No account on the desktop: the window is the only way in
   delete process.env.NAMARR_USER;
@@ -84,13 +84,7 @@ if (desktopDir) delete process.env.NAMARR_TOKEN;
 delete process.env.NAMARR_PASSWORD;
 // The window signs in anew on every start, like with the token of the run
 if (desktopDir) deleteSessions(rt.db);
-else if (!getUser(rt.db) && !env.authHeader) {
-  if (!env.token && !isLoopback(env.host))
-    rt.log.warn(
-      "No account yet and no NAMARR_TOKEN: whoever opens namarr first creates the account. Set NAMARR_TOKEN or NAMARR_USER/NAMARR_PASSWORD.",
-    );
-  else rt.log.info("No account yet: open namarr in the browser to create it");
-}
+else if (!getUser(rt.db) && !env.authHeader) rt.log.info("No account yet: open namarr in the browser to create it");
 
 // Next to the sources (bun run server.ts) or bundled into dist/ (Docker).
 const dist = existsSync(path.join(import.meta.dir, "server/server.js")) ? import.meta.dir : path.join(import.meta.dir, "dist");

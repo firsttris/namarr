@@ -4,6 +4,7 @@ import { createSession, createUser, type Db, deleteSession, deleteSessions, getU
 import { createClientIp } from "@speicherstadt/auth-security/client-ip";
 import { parseNetwork, rateLimitKey } from "@speicherstadt/auth-security/ip";
 import { createOriginCheck } from "@speicherstadt/auth-security/origin";
+import { checkSetupCode } from "@speicherstadt/auth-security/setup-code";
 import { type Env, isTrustedProxy } from "./env.server.ts";
 
 export const SESSION_COOKIE = "namarr_session";
@@ -15,7 +16,12 @@ export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;
 export const PASSWORD_MIN = 8;
 
 /** What a check needs: the settings of the process and the database with user and sessions. */
-export type AuthContext = { env: Env; db: Db };
+export type AuthContext = {
+  env: Env;
+  db: Db;
+  /** The code in the log of this run, while a setup needs it (`announceSetupCode`). */
+  setupCode?: string;
+};
 
 /** How a request is signed in: proxy header, browser session, or the API token. */
 export type AuthMethod = "proxy" | "session" | "token";
@@ -285,12 +291,12 @@ export function crossSiteRefusal(
 // ---------- account: setup, sign-in, sign-out, password ----------
 
 /**
- * How the setup is guarded while there is no account: with NAMARR_TOKEN it asks for the token (so
- * on an installation from before the account nobody else can create it first); with only a proxy
- * login, through the proxy; else it is open, as in haul.
+ * How the setup is guarded while there is no account, so that whoever only reaches the port cannot
+ * create it first: with NAMARR_TOKEN it asks for the token; with only a proxy login it opens through
+ * the proxy; else it asks for the code from the log, as in haul.
  */
-export type SetupGuard = "token" | "proxy" | "open";
-export const setupGuard = (env: Pick<Env, "token" | "authHeader">): SetupGuard => (env.token ? "token" : env.authHeader ? "proxy" : "open");
+export type SetupGuard = "token" | "proxy" | "code";
+export const setupGuard = (env: Pick<Env, "token" | "authHeader">): SetupGuard => (env.token ? "token" : env.authHeader ? "proxy" : "code");
 
 /** Where an attempt comes from: its headers (client address, cookie, proxy header) and the mode. */
 export type AttemptFrom = {
@@ -317,7 +323,7 @@ async function attempt(from: AttemptFrom, check: () => boolean | Promise<boolean
 /** The first start: creates the one account. Returns the new session's value. */
 export async function setupAccount(
   ctx: AuthContext,
-  data: { user: string; password: string; token?: string },
+  data: { user: string; password: string; token?: string; code?: string },
   from: AttemptFrom,
 ): Promise<string> {
   if (from.desktop) throw new Error(msg("auth_error_desktopNoUser"));
@@ -325,6 +331,7 @@ export async function setupAccount(
   const guard = setupGuard(ctx.env);
   if (guard === "proxy" && authMethod(ctx, from.headers) !== "proxy") throw new Error(msg("auth_error_setupViaProxy"));
   if (guard === "token") await attempt(from, () => checkToken(ctx.env, data.token?.trim() ?? ""), msg("auth_error_wrongToken"));
+  if (guard === "code") await attempt(from, () => checkSetupCode(data.code, ctx.setupCode ?? ""), msg("auth_error_wrongCode"));
   const name = data.user.trim();
   if (!name) throw new Error(msg("auth_error_wrongCredentials"));
   if (data.password.length < PASSWORD_MIN) throw new Error(msg("auth_error_passwordTooShort", { min: PASSWORD_MIN }));

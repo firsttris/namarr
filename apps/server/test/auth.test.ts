@@ -24,7 +24,7 @@ import {
   tagPeer,
 } from "~/server/auth.server";
 import { readEnv } from "~/server/env.server";
-import { ensureInitialUser } from "~/server/runtime.server";
+import { announceSetupCode, ensureInitialUser } from "~/server/runtime.server";
 
 /** The message key of a thrown server text (`msg(key)`), without rendering it. */
 const keyOf = (err: unknown) => localize((err as Error).message, "en", (key) => key);
@@ -47,8 +47,11 @@ const client = (extra: Record<string, string> = {}, desktop = false): AttemptFro
 });
 const withSession = (token: string, extra: Record<string, string> = {}) => new Headers({ cookie: `${SESSION_COOKIE}=${token}`, ...extra });
 
+/** The code from the log that a setup without NAMARR_TOKEN asks for. */
+const CODE = "K7QM-2XRD-94TB";
+
 function context(vars: Record<string, string> = {}): AuthContext & { db: Db } {
-  return { env: readEnv(vars), db: openDatabase(":memory:") };
+  return { env: readEnv(vars), db: openDatabase(":memory:"), setupCode: CODE };
 }
 
 afterEach(() => {
@@ -56,20 +59,24 @@ afterEach(() => {
 });
 
 describe("Einrichtung", () => {
-  it("ohne Token wie bei haul: erstes Konto anlegen, danach nie wieder", async () => {
+  it("ohne Token mit dem Code aus dem Log wie bei haul: erstes Konto anlegen, danach nie wieder", async () => {
     const ctx = context();
-    const session = await setupAccount(ctx, { user: " tristan ", password: "geheim123" }, client());
+    const session = await setupAccount(ctx, { user: " tristan ", password: "geheim123", code: CODE }, client());
     expect(getUser(ctx.db)?.name).toBe("tristan");
     // Only the argon2id hash is stored
     expect(getUser(ctx.db)?.passwordHash).toMatch(/^\$argon2id\$/);
     expect(authMethod(ctx, withSession(session))).toBe("session");
-    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123" }, client()))).toBe("auth_error_userExists");
+    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123", code: CODE }, client()))).toBe(
+      "auth_error_userExists",
+    );
     expect(getUser(ctx.db)?.name).toBe("tristan");
   });
 
   it("mit NAMARR_TOKEN nur mit dem Token: ein Fremder legt das Konto nicht zuerst an", async () => {
     const ctx = context({ NAMARR_TOKEN: "altes-token" });
-    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123" }, client()))).toBe("auth_error_wrongToken");
+    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123", code: CODE }, client()))).toBe(
+      "auth_error_wrongToken",
+    );
     expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123", token: "falsch" }, client()))).toBe(
       "auth_error_wrongToken",
     );
@@ -79,16 +86,67 @@ describe("Einrichtung", () => {
     expect(isAuthenticated(ctx, withSession(session))).toBe(true);
   });
 
+  it("ohne Token und ohne den Code legt niemand das Konto an", async () => {
+    const ctx = context();
+    const mallory = { user: "mallory", password: "geheim123" };
+    expect(await rejects(setupAccount(ctx, mallory, client()))).toBe("auth_error_wrongCode");
+    expect(await rejects(setupAccount(ctx, { ...mallory, code: "AAAA-BBBB-CCCC" }, client()))).toBe("auth_error_wrongCode");
+    // A token given where none is set does not help either
+    expect(await rejects(setupAccount(ctx, { ...mallory, token: "irgendwas" }, client()))).toBe("auth_error_wrongCode");
+    // Without a code in the log (should not happen) the setup stays closed
+    expect(await rejects(setupAccount({ ...ctx, setupCode: undefined }, { ...mallory, code: "" }, client()))).toBe("auth_error_wrongCode");
+    expect(getUser(ctx.db)).toBeUndefined();
+    // Typed by hand: case, spaces and dashes do not matter
+    await setupAccount(ctx, { user: "tristan", password: "geheim123", code: " k7qm 2xrd94tb " }, client());
+    expect(getUser(ctx.db)?.name).toBe("tristan");
+  });
+
+  it("parallel geratene Codes zählen zur Sperre", async () => {
+    const ctx = context();
+    const attacker = client();
+    const guess = (i: number) => rejects(setupAccount(ctx, { user: "x", password: "geheim123", code: `AAAA-${i}` }, attacker));
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => guess(i)));
+    expect(results.filter((r) => r === "auth_error_wrongCode").length).toBeLessThanOrEqual(10);
+    expect(await rejects(setupAccount(ctx, { user: "x", password: "geheim123", code: CODE }, attacker))).toBe("auth_error_tooManyAttempts");
+  });
+
+  it("mit NAMARR_TOKEN zählt der Code nicht", async () => {
+    const ctx = context({ NAMARR_TOKEN: "altes-token" });
+    expect(await rejects(setupAccount(ctx, { user: "mallory", password: "geheim123", code: CODE }, client()))).toBe(
+      "auth_error_wrongToken",
+    );
+  });
+
+  it("der Code steht nur im Log, solange er gebraucht wird", () => {
+    const { db } = context();
+    const announced: string[] = [];
+    const code = announceSetupCode(db, readEnv({}), (text) => announced.push(text));
+    expect(code).toMatch(/^([A-Z2-9]{4}-){2}[A-Z2-9]{4}$/);
+    expect(announced).toEqual([expect.stringContaining(code!)]);
+    expect(announceSetupCode(db, readEnv({}), () => {})).not.toBe(code);
+    // The token or the proxy guards the setup already
+    expect(announceSetupCode(db, readEnv({ NAMARR_TOKEN: "altes-token" }), (text) => announced.push(text))).toBeUndefined();
+    expect(announceSetupCode(db, readEnv({ NAMARR_AUTH_HEADER: "Remote-User" }), (text) => announced.push(text))).toBeUndefined();
+    // The account is there
+    ensureInitialUser(db, readEnv({ NAMARR_USER: "tristan", NAMARR_PASSWORD: "geheim123" }), { info: () => {} });
+    expect(announceSetupCode(db, readEnv({}), (text) => announced.push(text))).toBeUndefined();
+    expect(announced).toHaveLength(1);
+  });
+
   it("Passwort mit mindestens 8 Zeichen", async () => {
     const ctx = context();
-    expect(await rejects(setupAccount(ctx, { user: "tristan", password: "1234567" }, client()))).toBe("auth_error_passwordTooShort");
+    expect(await rejects(setupAccount(ctx, { user: "tristan", password: "1234567", code: CODE }, client()))).toBe(
+      "auth_error_passwordTooShort",
+    );
     expect(getUser(ctx.db)).toBeUndefined();
   });
 
   it("nur Proxy-Anmeldung ohne Token: Einrichtung nur über den Proxy", async () => {
     const ctx = context({ NAMARR_AUTH_HEADER: "Remote-User" });
-    expect(await rejects(setupAccount(ctx, { user: "tristan", password: "geheim123" }, client()))).toBe("auth_error_setupViaProxy");
-    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client({ "remote-user": "tristan" }));
+    expect(await rejects(setupAccount(ctx, { user: "tristan", password: "geheim123", code: CODE }, client()))).toBe(
+      "auth_error_setupViaProxy",
+    );
+    await setupAccount(ctx, { user: "tristan", password: "geheim123", code: CODE }, client({ "remote-user": "tristan" }));
     expect(getUser(ctx.db)?.name).toBe("tristan");
   });
 
@@ -108,7 +166,7 @@ describe("Einrichtung", () => {
 describe("Anmelden", () => {
   async function withAccount(vars: Record<string, string> = {}) {
     const ctx = context(vars);
-    await setupAccount(ctx, { user: "tristan", password: "geheim123", token: vars.NAMARR_TOKEN }, client());
+    await setupAccount(ctx, { user: "tristan", password: "geheim123", token: vars.NAMARR_TOKEN, code: CODE }, client());
     return ctx;
   }
 
@@ -215,7 +273,7 @@ describe("API mit Token", () => {
     const ctx = context();
     expect(authMethod(ctx, new Headers({ authorization: "Bearer " }))).toBeUndefined();
     expect(authMethod(ctx, new Headers({ authorization: "Bearer irgendwas" }))).toBeUndefined();
-    const session = await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    const session = await setupAccount(ctx, { user: "tristan", password: "geheim123", code: CODE }, client());
     expect(authMethod(ctx, withSession(session))).toBe("session");
   });
 
@@ -287,7 +345,7 @@ describe("Client-Adresse und HTTPS hinter dem Proxy", () => {
 describe("Review: parallele Versuche und Proxy-CSRF", () => {
   async function withAccount() {
     const ctx = context();
-    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    await setupAccount(ctx, { user: "tristan", password: "geheim123", code: CODE }, client());
     return ctx;
   }
 
@@ -313,8 +371,8 @@ describe("Review: parallele Versuche und Proxy-CSRF", () => {
   it("zwei gleichzeitige Einrichtungen legen genau ein Konto an", async () => {
     const ctx = context();
     const results = await Promise.allSettled([
-      setupAccount(ctx, { user: "tristan", password: "geheim123" }, client()),
-      setupAccount(ctx, { user: "mallory", password: "geheim456" }, client()),
+      setupAccount(ctx, { user: "tristan", password: "geheim123", code: CODE }, client()),
+      setupAccount(ctx, { user: "mallory", password: "geheim456", code: CODE }, client()),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const winner = results[0]!.status === "fulfilled" ? "tristan" : "mallory";
@@ -418,12 +476,22 @@ describe("Fehlversuche: der Speicher bleibt begrenzt", () => {
 describe("Kurzes NAMARR_TOKEN", () => {
   it("beim Start eine Warnung, wenn das Token kürzer als 24 Zeichen ist", () => {
     const tokenWarnings = (vars: Record<string, string>) => readEnv(vars).warnings.filter((w) => w.includes("NAMARR_TOKEN"));
-    expect(tokenWarnings({ NAMARR_TOKEN: "change-me" })).toEqual([expect.stringContaining("openssl rand -hex 32")]);
+    expect(tokenWarnings({ NAMARR_TOKEN: "kurz" })).toEqual([expect.stringContaining("openssl rand -hex 32")]);
     expect(tokenWarnings({ NAMARR_TOKEN: "a".repeat(23) })).toHaveLength(1);
     expect(tokenWarnings({ NAMARR_TOKEN: "a".repeat(24) })).toEqual([]);
     expect(tokenWarnings({})).toEqual([]);
     // Still used: the warning only advises
-    expect(readEnv({ NAMARR_TOKEN: "change-me" }).token).toBe("change-me");
+    expect(readEnv({ NAMARR_TOKEN: "kurz" }).token).toBe("kurz");
+  });
+
+  it("der Platzhalter aus dem früheren Compose-Beispiel ist kein Token", () => {
+    for (const placeholder of ["change-me", "CHANGE-ME", "changeme", " change-me "]) {
+      const ctx = context({ NAMARR_TOKEN: placeholder });
+      expect(ctx.env.token, placeholder).toBeUndefined();
+      expect(ctx.env.warnings, placeholder).toEqual([expect.stringContaining("NAMARR_TOKEN is the placeholder")]);
+      expect(authMethod(ctx, new Headers({ authorization: `Bearer ${placeholder}` })), placeholder).toBeUndefined();
+      expect(authMethod(ctx, new Headers({ authorization: `Basic ${btoa(`x:${placeholder}`)}` })), placeholder).toBeUndefined();
+    }
   });
 });
 
@@ -448,7 +516,7 @@ describe("Review #79: Proxy-Kette, Überlauf, Weiterleitung", () => {
 
   async function withFullThrottle(run: (ctx: AuthContext) => Promise<void>) {
     const ctx = context();
-    await setupAccount(ctx, { user: "tristan", password: "geheim123" }, client());
+    await setupAccount(ctx, { user: "tristan", password: "geheim123", code: CODE }, client());
     const now = Date.now();
     // Exactly full: earlier tests left addresses of their own, the shared count stays empty
     for (let i = 0; loginThrottle.size() < 10_000; i++) loginThrottle.failed(`10.70.${i >> 8}.${i & 255}`, now);
