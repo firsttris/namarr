@@ -310,7 +310,7 @@ Checks, tests, the parser corpus and releases are described in [Development](htt
 | `packages/providers` | TMDB, TheTVDB, TVmaze, AniDB, MusicBrainz (cache, rate limit, episode orders), demo catalog |
 | `packages/db` | Drizzle schema, migrations, repositories (`bun:sqlite`) |
 | `apps/server` | TanStack Start: routes, server functions, MCP server, job queue and watch folders |
-| `docker` | Dockerfile, Compose example, Quadlet, Unraid template |
+| `docker` | Dockerfile, Compose example, Quadlet, templates for Synology, Unraid and TrueNAS |
 | `packaging/appimage` | AppImage for the Linux desktop: build script, desktop file, AppStream metadata, smoke test |
 | `docs` | The documentation, built with Zensical |
 
@@ -318,7 +318,9 @@ Checks, tests, the parser corpus and releases are described in [Development](htt
 
 Bugs and ideas are welcome as issues. A release name that namarr parses wrong is the most useful one: add it to
 `packages/core/test/corpus/releases.yaml` or paste it into an issue. Pull requests are welcome; please run
-`bun run lint`, `bun run typecheck` and `bun run test` before opening one.
+`bun run lint`, `bun run typecheck` and `bun run test` before opening one. What belongs in one, and which checks it gets:
+[Contributing](https://firsttris.github.io/namarr/contributing.html). Rules for coding agents are in [`AGENTS.md`](AGENTS.md),
+their skills in [`.agents/skills`](.agents/skills).
 
 ---
 

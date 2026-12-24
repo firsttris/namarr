@@ -31,6 +31,7 @@ nav:
   - Automation: automation.md
   - Metadata sources: metadata.md
   - Development: development.md
+  - Contributing: contributing.md
 
 theme:
   name: material
