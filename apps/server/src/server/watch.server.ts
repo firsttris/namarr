@@ -52,6 +52,7 @@ export class WatchService {
     private readonly deps: Deps,
     private readonly batchMs = 5_000,
     private readonly pollMs = 30_000,
+    private readonly isNetwork: (dir: string) => Promise<boolean> = isNetworkFolder,
   ) {}
 
   private reloading: Promise<void> = Promise.resolve();
@@ -74,12 +75,47 @@ export class WatchService {
 
   private async start(folder: WatchFolder) {
     const generation = this.generation;
-    const poll = folder.options.poll || (await isNetworkFolder(folder.path));
+    const poll = folder.options.poll || (await this.isNetwork(folder.path));
     if (generation !== this.generation) return;
     this.deps.log.info({ folder: folder.path, poll }, "Watch folder active");
     if (poll) return this.startPolling(folder, generation);
+    // Before the watcher starts: a drive mounted while it does is noticed in the next round
+    const mounted = await folderId(folder.path);
+    if (generation !== this.generation) return;
     this.startWatching(folder);
+    this.watchMount(folder, generation, mounted);
     void this.catchUp(folder, generation).catch((err) => this.deps.log.error({ err, folder: folder.path }, "Catch-up failed"));
+  }
+
+  /**
+   * A drive mounted after the start covers the folder being watched, and the watcher goes on looking at the
+   * empty one below. So check now and then whether another folder is at the path, and start anew if it is.
+   */
+  private watchMount(folder: WatchFolder, generation: number, mounted: string | undefined) {
+    let busy = false;
+    const look = async () => {
+      if (busy) return; // a dead mount: the last round still waits
+      busy = true;
+      try {
+        // In this order: a dead network mount answers the first question late, but it does
+        const network = await this.isNetwork(folder.path);
+        const now = network ? undefined : await folderId(folder.path);
+        if (generation !== this.generation) return;
+        if (!network && (now === undefined || now === mounted)) return;
+        clearInterval(timer);
+        const watcher = this.watchers.get(folder.id);
+        this.watchers.delete(folder.id);
+        await watcher?.close();
+        if (generation === this.generation) await this.start(folder);
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(
+      () => void look().catch((err) => this.deps.log.error({ err, folder: folder.path }, "Watch folder error")),
+      this.pollMs,
+    );
+    this.pollers.set(folder.id, timer);
   }
 
   /**
@@ -89,8 +125,11 @@ export class WatchService {
    * that was not mounted for a while must not turn everything on it into new downloads.
    */
   private startPolling(folder: WatchFolder, generation: number) {
-    /** `since`: unchanged since then; null: dealt with (taken, known or older than the watch folder). */
-    const seen = new Map<string, { size: number; mtime: number; since: number | null; gone: boolean }>();
+    /**
+     * `since`: unchanged since then; null: dealt with (taken, known or older than the watch folder).
+     * `again`: the name was dealt with before, and now there is another file.
+     */
+    const seen = new Map<string, { size: number; mtime: number; since: number | null; gone: boolean; again: boolean }>();
     const created = folder.createdAt.getTime() - 2_000;
     let busy = false;
     const look = async () => {
@@ -108,14 +147,16 @@ export class WatchService {
           const st = await fs.stat(file).catch(() => undefined);
           if (generation !== this.generation) return;
           if (!st) continue;
-          const now = { size: st.size, mtime: st.mtimeMs, gone: false };
+          const again = Boolean(before && (before.again || before.since === null));
+          const now = { size: st.size, mtime: st.mtimeMs, gone: false, again };
           const same = before?.size === now.size && before.mtime === now.mtime;
           if (!before) seen.set(file, { ...now, since: known?.has(file) || st.ctimeMs < created ? null : Date.now() });
           else if (!same) seen.set(file, { ...now, since: Date.now() });
           else if (before.since === null) before.gone = false;
           else if (Date.now() - before.since >= folder.stableSeconds * 1000) {
             before.since = null;
-            this.detected(folder, file);
+            // Renamed in the workbench while it waited here
+            if (before.again || !knownSourcePaths(this.deps.db, folder.path).has(file)) this.detected(folder, file);
           }
         }
         for (const [file, state] of seen) {
@@ -245,6 +286,13 @@ export class WatchService {
     this.pending.clear();
   }
 }
+
+/** Which folder is at the path right now; another one after a mount or when it was made anew. */
+const folderId = (dir: string): Promise<string | undefined> =>
+  fs.stat(dir).then(
+    (st) => `${st.dev}:${st.ino}`,
+    () => undefined,
+  );
 
 /** File systems of another machine (statfs `f_type`, linux/magic.h): NFS, SMB, CIFS, SMB2, 9p, Ceph. */
 const NETWORK_TYPES = new Set([0x6969, 0x517b, 0xff534d42, 0xfe534d42, 0x01021997, 0x00c36400]);

@@ -68,6 +68,9 @@ export type ExecuteOptions = {
 
 type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort"> & { part?: string };
 
+/** Between the name of a replaced file and the time it was moved aside. */
+const BACKUP_MARK = ".namarr-bak-";
+
 /** Large reads keep a copy between two disks as fast as `copyFile`, and the callbacks few. */
 const COPY_CHUNK = 4 * 1024 * 1024;
 
@@ -145,6 +148,26 @@ export async function removePartial(from: string, to: string): Promise<boolean> 
   if (!(await exists(part)) || !(await exists(from))) return false;
   await fs.rm(part, { force: true });
   return true;
+}
+
+/**
+ * A crash while a file was replaced: the old file lies moved aside, and no history knows it. Puts the newest
+ * such backup back, but only while its place is empty and the new file still at its source.
+ * `recorded`: whether a backup is in the history; that one belongs to a finished operation and stays.
+ */
+export async function restoreInterrupted(from: string, to: string, recorded: (backup: string) => boolean): Promise<string | undefined> {
+  if ((await exists(to)) || !(await exists(from))) return undefined;
+  const dir = path.dirname(to);
+  const prefix = `${path.basename(to)}${BACKUP_MARK}`;
+  const stamp = (name: string) => name.slice(prefix.length);
+  const backup = (await fs.readdir(dir).catch(() => [] as string[]))
+    .filter((n) => n.startsWith(prefix) && /^\d+$/.test(stamp(n)))
+    .sort((a, b) => Number(stamp(b)) - Number(stamp(a)))
+    .map((n) => path.join(dir, n))
+    .find((b) => !recorded(b));
+  if (!backup) return undefined;
+  await fs.rename(backup, to);
+  return backup;
 }
 
 /** The written bytes on the disk, before a move deletes the source. Not every file system can. */
@@ -304,7 +327,7 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
           }
           note = `${msg("fileops_conflict_replacedWorse")} (${reason})`;
         }
-        backup = `${to}.namarr-bak-${(options.now ?? Date.now)()}`;
+        backup = `${to}${BACKUP_MARK}${(options.now ?? Date.now)()}`;
         await fs.rename(to, backup);
       }
     }

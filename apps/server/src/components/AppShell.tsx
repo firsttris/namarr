@@ -50,7 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {m.nav_skip()}
       </a>
-      <aside className="flex flex-wrap max-sm:hidden items-center gap-3 border-b border-line-2 bg-nav px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:w-[232px] lg:flex-shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-7 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
+      <aside className="flex flex-wrap phone:hidden items-center gap-3 border-b border-line-2 bg-nav px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:w-[232px] lg:flex-shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-7 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
         <Link to="/" className="flex items-center gap-2.5 px-2 text-ink no-underline hover:text-ink">
           <div className="flex h-[30px] w-[30px] items-center justify-center rounded-lg bg-accent-fill">
             <Logo />
@@ -113,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main
         id="main"
         tabIndex={-1}
-        className="flex min-w-0 flex-grow flex-col gap-5 px-4 pt-5 pb-[calc(88px+env(safe-area-inset-bottom))] outline-none sm:gap-6 sm:px-6 sm:pb-5 lg:px-10 lg:py-7"
+        className="flex min-w-0 flex-grow flex-col gap-5 px-4 py-5 outline-none sm:gap-6 sm:px-6 lg:px-10 lg:py-7 phone:pb-[calc(88px+env(safe-area-inset-bottom))]"
       >
         {children}
       </main>
@@ -151,7 +151,7 @@ function LogoutButton() {
         await logout();
         window.location.href = "/login";
       }}
-      className="inline-flex min-h-6 cursor-pointer items-center self-start border-0 bg-transparent p-0 text-xs text-accent hover:text-accent-soft pointer-coarse:min-h-11 max-sm:text-sm"
+      className="inline-flex min-h-6 cursor-pointer items-center self-start border-0 bg-transparent p-0 text-xs text-accent hover:text-accent-soft pointer-coarse:min-h-11 phone:text-sm"
     >
       {m.nav_logout()}
     </button>
@@ -161,9 +161,9 @@ function LogoutButton() {
 const BAR = NAV.slice(0, 4);
 const MORE = NAV.slice(4);
 const barItem =
-  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 border-0 bg-transparent px-0.5 text-[11px] leading-tight font-medium text-muted no-underline";
+  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 sm:min-h-11 sm:flex-row sm:gap-2 border-0 bg-transparent px-0.5 text-[11px] leading-tight font-medium text-muted no-underline sm:text-[13px]";
 
-/** Phones: the four pages used most at the bottom, within reach of the thumb; the rest in a sheet. */
+/** Phones, upright or on their side (`phone:` in styles.css): the four pages used most at the bottom, within reach of the thumb; the rest in a sheet. */
 function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; canLogout?: boolean }) {
   const { connected } = useLive();
   const sheet = useRef<HTMLDialogElement>(null);
@@ -172,7 +172,7 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page closes the sheet
   useEffect(() => sheet.current?.close(), [pathname]);
   return (
-    <div className="sm:hidden">
+    <div className="hidden phone:block">
       <nav
         aria-label={m.nav_main()}
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line-2 bg-nav px-1 pb-[env(safe-area-inset-bottom)]"
@@ -216,10 +216,10 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
         aria-label={m.nav_more()}
         // A tap beside the sheet closes it
         onClick={(e) => e.target === sheet.current && sheet.current.close()}
-        className="fixed inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-t-2xl border-t border-btn-line bg-panel p-0 text-ink"
+        className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-dvh w-full max-w-none overflow-y-auto rounded-t-2xl border-t border-btn-line bg-panel p-0 text-ink"
       >
         <div className="flex flex-col gap-4 px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
-          <div className="flex flex-col">
+          <div className="flex flex-col sm:grid sm:grid-cols-2">
             {MORE.map((item) => (
               <Link
                 key={item.to}

@@ -1,6 +1,6 @@
 import { WATCH_ACTIONS, type WatchAction } from "@namarr/core/fileops";
 import { msg } from "@namarr/core/i18n";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
@@ -218,32 +218,53 @@ export function updateJob(db: AnyDb, id: number, values: Partial<typeof jobs.$in
   return db.update(jobs).set(values).where(eq(jobs.id, id)).returning().get();
 }
 
-/** Jobs a crash left mid-flight. On startup they are marked failed; their items stay untouched. */
+export type InterruptedJob = { id: number; status: Job["status"]; copies: { from: string; to: string }[] };
+
 /** Files a job was moving or copying when the server stopped: a copy may have been left half done. */
-export function interruptedCopies(db: AnyDb): { from: string; to: string }[] {
+function openCopies(db: AnyDb, jobId: number): { from: string; to: string }[] {
   return db
     .select({ from: jobItems.sourcePath, to: jobItems.targetPath, companions: jobItems.companions })
     .from(jobItems)
-    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
-    .where(and(eq(jobs.status, "executing"), eq(jobItems.state, "ready")))
+    .where(and(eq(jobItems.jobId, jobId), eq(jobItems.state, "ready")))
     .all()
     .flatMap(({ from, to, companions }) => [{ from, to: to ?? "" }, ...companions])
-    .filter((c) => c.to);
+    .filter((c) => c.to)
+    .map(({ from, to }) => ({ from, to }));
 }
 
-export function failInterruptedJobs(db: AnyDb): number {
-  const res = db
-    .update(jobs)
-    .set({
-      status: "failed",
-      error: msg("jobs_error_serverStopped"),
-      finishedAt: new Date(),
-    })
-    .where(inArray(jobs.status, ["pending", "scanning", "matching", "executing"]))
-    .returning({ id: jobs.id })
-    .all();
-  return res.length;
+/**
+ * Jobs a crash or restart left mid-flight are marked failed; their items stay untouched. Returns what each
+ * was doing, so that watch and hook jobs can go on (`JobService.resume`).
+ */
+export function failInterruptedJobs(db: AnyDb): InterruptedJob[] {
+  return db.transaction((tx) => {
+    const open = tx
+      .select({ id: jobs.id, status: jobs.status })
+      .from(jobs)
+      .where(inArray(jobs.status, ["pending", "scanning", "matching", "executing"]))
+      .orderBy(asc(jobs.id))
+      .all()
+      .map((j) => ({ ...j, copies: j.status === "executing" ? openCopies(tx, j.id) : [] }));
+    for (const { id } of open)
+      tx.update(jobs)
+        .set({ status: "failed", error: msg("jobs_error_serverStopped"), finishedAt: new Date() })
+        .where(eq(jobs.id, id))
+        .run();
+    return open;
+  });
 }
+
+/** A backup that is in the history; any other `.namarr-bak-…` comes from a crash. */
+export const isRecordedBackup = (db: AnyDb, file: string): boolean =>
+  Boolean(db.select({ id: operations.id }).from(operations).where(eq(operations.backupPath, file)).limit(1).get());
+
+/** What was done for an item and is still in place: its file and the companions. */
+export const operationsOfItem = (db: AnyDb, itemId: number): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.jobItemId, itemId), isNull(operations.undoneAt)))
+    .all();
 
 // ---------- job items ----------
 
@@ -264,6 +285,8 @@ export function insertItems(db: AnyDb, items: NewJobItem[]): JobItem[] {
     return out;
   });
 }
+
+export const deleteItems = (db: AnyDb, jobId: number) => db.delete(jobItems).where(eq(jobItems.jobId, jobId)).run();
 
 export const getItem = (db: AnyDb, id: number) => db.select().from(jobItems).where(eq(jobItems.id, id)).get();
 
@@ -298,7 +321,10 @@ export function allItems(db: AnyDb, jobId: number): JobItem[] {
   return db.select().from(jobItems).where(eq(jobItems.jobId, jobId)).orderBy(asc(jobItems.id)).all();
 }
 
-/** Source paths below `dir` that some job already took (renamed, skipped or still pending). */
+/**
+ * Source paths below `dir` that some job already took (renamed, skipped or still pending). A preview in the
+ * workbench takes nothing: there, only what was run, is running or was excluded counts.
+ */
 export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
   // A range instead of LIKE 'dir/%', so the index on source_path is used: "0" follows "/".
   const base = dir.replace(/\/+$/, "");
@@ -311,7 +337,20 @@ export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
       and(
         gte(jobItems.sourcePath, `${base}/`),
         lt(jobItems.sourcePath, `${base}0`),
-        or(sql`json_extract(${jobs.config}, '$.check') is null`, eq(jobItems.state, "done")),
+        or(
+          eq(jobItems.state, "done"),
+          and(
+            sql`json_extract(${jobs.config}, '$.check') is null`,
+            or(
+              ne(jobs.kind, "manual"),
+              eq(jobs.status, "executing"),
+              eq(jobItems.excluded, true),
+              inArray(jobItems.state, ["undone", "failed"]),
+              // The preview skips files by itself; a run has an end
+              and(eq(jobItems.state, "skipped"), isNotNull(jobs.finishedAt)),
+            ),
+          ),
+        ),
       ),
     )
     .all();

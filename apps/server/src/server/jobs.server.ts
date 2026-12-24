@@ -20,6 +20,7 @@ import {
   msg,
   needsMetadata,
   type OperationRecord,
+  type OperationResult,
   overridePattern,
   type Parsed,
   type PreviewConfig,
@@ -33,8 +34,10 @@ import {
   type Rule,
   readMetadata,
   realpathOrName,
+  removePartial,
   resolveEpisodes,
   resolveInRoots,
+  restoreInterrupted,
   type ScannedFile,
   scan,
   TARGET_EXISTS,
@@ -48,13 +51,16 @@ import {
   countItemsByState,
   createJob,
   type Db,
+  deleteItems,
   findDoneItemByTarget,
   getItem,
   getJob,
   getSettings,
+  type InterruptedJob,
   inboxItems,
   insertItems,
   insertOperation,
+  isRecordedBackup,
   type Job,
   type JobConfig,
   type JobItem,
@@ -65,6 +71,8 @@ import {
   listOverrides,
   listWatchFolders,
   markUndone,
+  type Operation,
+  operationsOfItem,
   removeFromInbox,
   resolveTargets,
   type Settings,
@@ -131,6 +139,29 @@ export async function cleanupStop(
   const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
   return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
 }
+
+/** How often a start goes on with the same job. */
+const MAX_RESUMES = 3;
+
+/** Whether one of the files is there. A dead network mount does not answer at all: that is a no. */
+async function anyReachable(files: string[]): Promise<boolean> {
+  const late = new Promise<false>((resolve) => setTimeout(resolve, 2_000, false).unref());
+  const look = async () => {
+    for (const file of files) if (await exists(file).catch(() => false)) return true;
+    return false;
+  };
+  return Promise.race([look(), late]);
+}
+
+const toRecord = (o: Operation): OperationRecord => ({
+  action: o.action as Action,
+  from: o.fromPath,
+  to: o.toPath,
+  size: o.size,
+  inode: o.inode,
+  backup: o.backupPath ?? undefined,
+  createdDirs: o.createdDirs,
+});
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
 export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson" | "parsedJson">, reason: string): InboxEntry {
@@ -231,6 +262,82 @@ export class JobService {
   private progress(job: Pick<Job, "id">, status: Job["status"], done: number, total: number) {
     updateJob(this.deps.db, job.id, { status, progressDone: done, progressTotal: total });
     this.deps.bus.emit({ type: "job.progress", jobId: job.id, status, done, total });
+  }
+
+  // ---------- after a restart ----------
+
+  /**
+   * Goes on with what a restart interrupted, before the watch folders start. Every job first gets its half
+   * done files tidied up; watch and hook jobs then continue, a job of the workbench waits for its user.
+   * Returns the jobs whose files cannot be reached yet (a drive that is mounted later), to try again.
+   */
+  async resume(interrupted: InterruptedJob[]): Promise<InterruptedJob[]> {
+    const { db, log } = this.deps;
+    const waiting: InterruptedJob[] = [];
+    for (const old of interrupted) {
+      const job = getJob(db, old.id);
+      // Meanwhile approved or run by hand
+      if (job?.status !== "failed") continue;
+      const sources = old.status === "executing" ? old.copies.map((c) => c.from) : job.sourcePaths;
+      if (sources.length && !(await anyReachable(sources))) {
+        waiting.push(old);
+        continue;
+      }
+      try {
+        for (const { from, to } of old.copies) {
+          if (await removePartial(from, to)) log.info({ to }, "Partial copy of the last run removed");
+          const restored = await restoreInterrupted(from, to, (b) => isRecordedBackup(db, b));
+          if (restored) log.info({ to }, "File that was being replaced put back");
+        }
+        if (job.kind !== "manual") this.resumeJob(old);
+      } catch (err) {
+        log.error({ err, jobId: old.id }, "Interrupted job could not continue");
+      }
+    }
+    return waiting;
+  }
+
+  private resumeJob({ id, status }: InterruptedJob) {
+    const { db, log } = this.deps;
+    const job = getJob(db, id);
+    if (job?.status !== "failed") return;
+    const resumed = (job.config.resumed ?? 0) + 1;
+    // It may be the very job the server stops at
+    if (resumed > MAX_RESUMES) return log.error({ jobId: id }, "Interrupted again and again, not continued");
+    const { running, ...rest } = job.config;
+    // The user switched the watch folder off: its files wait for them.
+    const off = Boolean(job.watchFolderId && !listWatchFolders(db).find((w) => w.id === job.watchFolderId)?.enabled);
+    const config: JobConfig = { ...rest, resumed, alwaysReview: rest.alwaysReview || off };
+    const items = allItems(db, id);
+    const inInbox = new Set(
+      inboxItems(
+        db,
+        items.map((i) => i.id),
+      ).map((e) => e.item.id),
+    );
+    const again = { config, error: null, finishedAt: null };
+    log.info({ jobId: id }, "Interrupted job continues");
+
+    if (status !== "executing" && !inInbox.size && !items.some((i) => i.state === "done")) {
+      deleteItems(db, id);
+      updateJob(db, id, { ...again, status: "pending", progressDone: 0, progressTotal: 0 });
+      void this.enqueue("analysis", id, (signal) => this.analyze(id, signal)).catch(() => {});
+      return;
+    }
+    const run: number[] = [];
+    const parked: number[] = [];
+    for (const item of items) {
+      if (item.state !== "ready" || item.excluded || !item.targetPath) continue;
+      const chosen = status === "executing" && (running ? running.includes(item.id) : !inInbox.has(item.id) || item.approved);
+      if (chosen && (item.approved || !config.alwaysReview)) run.push(item.id);
+      else if (chosen || inInbox.has(item.id)) {
+        this.park(item, { ...job, config });
+        parked.push(item.id);
+      }
+    }
+    updateJob(db, id, { ...again, status: items.some((i) => i.state === "done") ? "done" : "ready" });
+    if (parked.length) this.deps.bus.emit({ type: "inbox.added", itemIds: parked });
+    if (run.length) this.runQueued(id, run);
   }
 
   // ---------- create & analyze ----------
@@ -953,15 +1060,14 @@ export class JobService {
     const job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
-    if (options.action || options.conflictPolicy) {
-      updateJob(db, jobId, {
-        config: {
-          ...job.config,
-          action: options.action ?? job.config.action,
-          conflictPolicy: options.conflictPolicy ?? job.config.conflictPolicy,
-        },
-      });
-    }
+    updateJob(db, jobId, {
+      config: {
+        ...job.config,
+        action: options.action ?? job.config.action,
+        conflictPolicy: options.conflictPolicy ?? job.config.conflictPolicy,
+        running: options.itemIds,
+      },
+    });
     // Busy from the click on: while it waits behind another job, the preview must not change
     // under it (a late recompute or an edited target would run instead of what was shown).
     this.progress(job, "executing", 0, 0);
@@ -996,7 +1102,10 @@ export class JobService {
       if (action !== "test") reportBytes(name, bytesBefore, true);
       try {
         // Reported twice (hook and watch folder): another job has already moved it.
-        if (!(await exists(item.sourcePath)) && takenByOtherJob(db, item)) {
+        // A crash after the file and before its companions: only those are left to do.
+        const before = operationsOfItem(db, item.id);
+        const earlier = before.find((o) => o.fromPath === item.sourcePath);
+        if (!earlier && !(await exists(item.sourcePath)) && takenByOtherJob(db, item)) {
           updateItem(db, item.id, { state: "skipped", reasons: [msg("jobs_reason_takenByOtherJob")] });
           summary.skipped++;
           continue;
@@ -1006,21 +1115,23 @@ export class JobService {
           conflict === "keep-better"
             ? (file: string, role: string) => this.quality(file, role === "incoming" ? item : undefined)
             : undefined;
-        const result = await executeOperation(
-          { from: item.sourcePath, to: target, action },
-          { conflict, quality, abort: signal, onBytes: (done) => reportBytes(name, bytesBefore + done) },
-        );
+        const result: OperationResult = earlier
+          ? { status: "done", record: toRecord(earlier) }
+          : await executeOperation(
+              { from: item.sourcePath, to: target, action },
+              { conflict, quality, abort: signal, onBytes: (done) => reportBytes(name, bytesBefore + done) },
+            );
         // Cancelled inside the copy: the file is where it was, so the item stays ready.
         if (result.status === "failed" && signal.aborted) break;
         if (result.status === "done") {
-          this.record(jobId, item.id, result.record);
+          if (!earlier) this.record(jobId, item.id, result.record);
           // Companions follow their main file with the same action. Subtitles of a replaced
           // worse file belong to it, so they are replaced too instead of compared by size; when
           // the main file replaced nothing, an existing subtitle is not this release's to replace.
           const companionConflict = conflict === "keep-better" ? (result.record.backup ? "overwrite" : "skip") : conflict;
           const companionErrors: string[] = [];
           for (const c of item.companions) {
-            if (!c.to) continue;
+            if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
             const cr = await executeOperation(
               { from: c.from, to: await resolveInRoots(c.to, allowedRoots(settings)), action },
               { conflict: companionConflict },
@@ -1063,7 +1174,8 @@ export class JobService {
     }
 
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
-    updateJob(db, jobId, { status, finishedAt: new Date() });
+    const { running: _, ...rest } = getJob(db, jobId)!.config;
+    updateJob(db, jobId, { status, finishedAt: new Date(), config: rest });
     bus.emit({ type: "job.progress", jobId, status, done: items.length, total: items.length });
     if (action !== "test") {
       const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, (m, err) => this.deps.log.error({ err }, m)));
@@ -1112,15 +1224,7 @@ export class JobService {
     const undone: number[] = [];
     const failed: { id: number; reason: string }[] = [];
     for (const op of ops) {
-      const result = await undoOperation({
-        action: op.action as Action,
-        from: op.fromPath,
-        to: op.toPath,
-        size: op.size,
-        inode: op.inode,
-        backup: op.backupPath ?? undefined,
-        createdDirs: op.createdDirs,
-      });
+      const result = await undoOperation(toRecord(op));
       if (result.status === "undone") {
         undone.push(op.id);
         // At once: the next file may take minutes, and the watch folder already sees this one.

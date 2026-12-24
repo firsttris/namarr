@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { createJob, insertItems, interruptedCopies, openDatabase, updateJob } from "../src/index.ts";
+import { createJob, failInterruptedJobs, insertItems, openDatabase, updateJob } from "../src/index.ts";
 
-it("interruptedCopies: offene Dateien samt Untertitel eines laufenden Jobs, sonst nichts", () => {
+it("unterbrochene Jobs: offene Dateien samt Untertitel eines laufenden Jobs, sonst nichts", () => {
   const db = openDatabase(":memory:");
   const config = { mode: "media", action: "copy", conflictPolicy: "skip" } as never;
   const make = (status: "executing" | "ready", n: string) => {
@@ -21,8 +21,14 @@ it("interruptedCopies: offene Dateien samt Untertitel eines laufenden Jobs, sons
   };
   make("executing", "a");
   make("ready", "b");
-  expect(interruptedCopies(db)).toEqual([
-    { from: "/dl/a.mkv", to: "/lib/a.mkv" },
-    { from: "/dl/a.srt", to: "/lib/a.srt" },
+  expect(failInterruptedJobs(db)).toEqual([
+    {
+      id: 1,
+      status: "executing",
+      copies: [
+        { from: "/dl/a.mkv", to: "/lib/a.mkv" },
+        { from: "/dl/a.srt", to: "/lib/a.srt" },
+      ],
+    },
   ]);
 });

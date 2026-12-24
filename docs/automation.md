@@ -24,10 +24,13 @@ A watch folder renames new downloads on its own:
   `.sfv`, `.nzb` or `Thumbs.db`); the watch folder itself always stays.
 - **Network drives** (NFS, SMB, 9p) do not report files another computer writes. namarr recognises them and
   looks for new files every 30 seconds instead. If new files are left lying on another kind of mount (sshfs,
-  rclone, some mergerfs setups), set *Detect new files* to *Look every 30 seconds*.
+  rclone, some mergerfs setups), set *Detect new files* to *Look every 30 seconds*. A drive that is mounted
+  only after namarr has started is noticed within half a minute.
 - **At startup** it catches up on what arrived while namarr was down: video files that no job knows
   yet and that appeared after the watch folder was created. An old backlog is left alone; that is
-  what the workbench is for.
+  what the workbench is for. A preview in the workbench alone does not count: the watch folder still takes the file.
+- **Interrupted jobs** of watch folders and the hook go on after a restart, at most three times. If the
+  drive is not mounted yet, namarr waits a quarter of an hour for it. Jobs from the workbench do not go on by themselves.
 
 ## Inbox
 

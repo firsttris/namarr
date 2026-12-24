@@ -107,6 +107,10 @@ export type JobConfig = {
   recursive?: boolean;
   /** Started by the library check: the library folder as the settings name it (the source path is the real one). */
   check?: string;
+  /** The files of the current run, when it is not every ready one: a start after a crash goes on with these only. */
+  running?: number[];
+  /** How often a start continued this job. */
+  resumed?: number;
 };
 
 /** manual: workbench; watch: a watch folder; hook: a download client via POST /api/jobs. */

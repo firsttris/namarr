@@ -1,13 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type MetadataProvider, prober, removePartial } from "@namarr/core";
+import { type MetadataProvider, prober } from "@namarr/core";
 import {
   createUser,
   type Db,
   failInterruptedJobs,
   getSettings,
   getUser,
-  interruptedCopies,
+  type InterruptedJob,
   migrateProfiles,
   openDatabase,
   SqliteProviderCache,
@@ -116,6 +116,17 @@ function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, n
   }, delay).unref();
 }
 
+/** Interrupted jobs whose drive is not there yet: every half minute, for a quarter of an hour. */
+function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[], rounds = 30) {
+  if (!waiting.length || !rounds) return;
+  setTimeout(() => {
+    void jobs
+      .resume(waiting)
+      .then((still) => resumeLoop(jobs, log, still, rounds - 1))
+      .catch((err) => log.error({ err }, "Interrupted jobs could not continue"));
+  }, 30_000).unref();
+}
+
 export function runtime(): Runtime {
   const holder = globalThis as Holder;
   if (holder[KEY]) return holder[KEY];
@@ -124,9 +135,8 @@ export function runtime(): Runtime {
   const log = pino({ level: env.logLevel, base: undefined });
   fs.mkdirSync(env.configDir, { recursive: true });
   const db = openDatabase(path.join(env.configDir, "namarr.sqlite"));
-  const halfDone = interruptedCopies(db);
   const interrupted = failInterruptedJobs(db);
-  if (interrupted) log.warn({ interrupted }, "Interrupted jobs marked as failed");
+  if (interrupted.length) log.warn({ interrupted: interrupted.length }, "Jobs interrupted by the last stop");
 
   for (const warning of env.warnings) log.warn(warning);
   seedFolders(db, env.roots, log);
@@ -155,13 +165,14 @@ export function runtime(): Runtime {
   };
   holder[KEY] = rt;
 
-  void (async () => {
-    for (const { from, to } of halfDone) {
-      if (await removePartial(from, to)) log.warn({ to }, "Partial copy of the last run removed");
-    }
-  })().catch((err) => log.error({ err }, "Partial copies could not be removed"));
   retryLoop(jobs, log);
-  void watch.reload().catch((err) => log.error({ err }, "Watch folders could not start"));
+  // First the interrupted jobs, so that no watch folder takes the files of one that goes on
+  void jobs
+    .resume(interrupted)
+    .then((waiting) => resumeLoop(jobs, log, waiting))
+    .catch((err) => log.error({ err }, "Interrupted jobs could not continue"))
+    .then(() => watch.reload())
+    .catch((err) => log.error({ err }, "Watch folders could not start"));
   const tidy = () => {
     cache.prune();
     const days = getSettings(db).backupDays;
