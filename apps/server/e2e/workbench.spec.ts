@@ -348,5 +348,6 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
       ),
     )
     .toBe(true);
-  expect(fs.existsSync(path.join(music, "The Sample Band"))).toBe(false);
+  // The folder goes after the last file is back
+  await expect.poll(() => fs.existsSync(path.join(music, "The Sample Band"))).toBe(false);
 });
