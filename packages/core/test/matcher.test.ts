@@ -315,6 +315,14 @@ describe("Titel aus dem Release-Ordner", () => {
     }
   });
 
+  it("nummerierte Hälften einer Folge sind zwei Ziele", async () => {
+    const dir = "The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS";
+    for (const match of (await run([`${dir}/tvs-tmithc-cd1.mkv`, `${dir}/tvs-tmithc-cd2.mkv`])).results) {
+      expect(match.best?.id).toBe("62017");
+      expect(match.reasons).not.toContain(FOLDER_SHARED);
+    }
+  });
+
   it("auch neben einer Datei, die sich selbst zuordnet", async () => {
     const dir = "Resident.Evil.Damnation.2012.German.1080p.BluRay.x264-STARS";
     const [main, extra] = (await run([`${dir}/Resident.Evil.Damnation.2012.1080p.mkv`, `${dir}/making-of.mkv`])).results;

@@ -375,9 +375,9 @@ function folderInputs(inputs: MatchInput[], results: Map<string, MatchResult>): 
     const sameName = overridePattern(asNamed)?.toLowerCase() === overridePattern(parsed)?.toLowerCase();
     return [{ key, parsed: asNamed, folder: parsed.folder!.name, sameName }];
   });
-  // One folder name for several files (a movie and its extras, both halves of an episode) fits only one.
+  // One folder name for several files (a movie and its extras) fits only one; numbered halves of an episode are told apart.
   const target = ({ folder, parsed: p }: (typeof named)[number]) =>
-    p.kind.value === "episode" ? `${folder}|${p.season}|${p.episodes.join()}|${p.absolute}|${p.date}` : folder;
+    p.kind.value === "episode" ? `${folder}|${p.season}|${p.episodes.join()}|${p.absolute}|${p.date}|${p.part}` : folder;
   const count = new Map<string, number>();
   for (const n of named) count.set(target(n), (count.get(target(n)) ?? 0) + 1);
   return named
