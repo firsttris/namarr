@@ -50,13 +50,42 @@ function weak(ctx: ParseContext, rule: string, m: RegExpExecArray, commit: () =>
   ctx.pending.push({ rule, start: m.index, end: m.index + m[0].length, commit });
 }
 
+/** Tokens that are hardly ever the last word of a title. Not "English" or "French" ("Johnny English"). */
+const BEFORE_YEAR = /^(?:dl|dual[ ._-]?audio|german|deutsch|uncut|unrated|extended.*|theatrical.+|directors?'?s?.?cut)$/i;
+
+/**
+ * The tokens between title and year: "8.Mile.German.DL.2002.1080p", "The.Last.Stand.UNCUT.2013". A
+ * "German" before the year is the title when the language follows: "The.Good.German.2006.German.DL".
+ */
+function beforeYear(ctx: ParseContext, pending: Pending[]): Pending[] {
+  const year = ctx.hits.find((h) => h.rule === "year");
+  if (!year) return [];
+  const text = (p: Pending) => ctx.name.slice(p.start, p.end);
+  const isGerman = (p: Pending) => /^(?:german|deutsch)$/i.test(text(p));
+  const found: Pending[] = [];
+  let start = year.start;
+  for (const p of [...pending].reverse()) {
+    if (p.start >= start) continue;
+    if (!/^[ ._([-]*$/.test(ctx.name.slice(p.end, start))) break;
+    // "French.DL": in front of DL any language is one.
+    const ofDual = p.rule === "language" && found[0] !== undefined && /^d(?:l|ual)/i.test(text(found[0]));
+    if (!ofDual && !BEFORE_YEAR.test(text(p))) break;
+    if (isGerman(p) && pending.some((q) => q.start > year.start && isGerman(q))) break;
+    found.unshift(p);
+    start = p.start;
+  }
+  // Something has to be left as the title: "Uncut.2011", "The.German.2005".
+  return /^(?:the|a|an|der|die|das)?$/i.test(ctx.name.slice(0, start).replace(/[^\p{L}\p{N}]+/gu, "")) ? [] : found;
+}
+
 /**
  * Accepts a pending token when a strong release token precedes it, or when the next
  * token is itself a release token (not a year): "German.DL.1080p" but not "The.English.Patient.1996".
+ * In front of the year only what {@link beforeYear} is sure of.
  */
 export function resolvePending(ctx: ParseContext): void {
   const pending = [...ctx.pending].sort((a, b) => a.start - b.start);
-  const accepted = new Set<Pending>();
+  const accepted = new Set<Pending>(beforeYear(ctx, pending));
   const firstStrong = Math.min(...ctx.hits.filter((h) => h.boundsTitle).map((h) => h.start));
   for (const p of pending) if (firstStrong < p.start) accepted.add(p);
   for (const p of [...pending].reverse()) {

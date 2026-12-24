@@ -190,6 +190,41 @@ describe("Ordnerkontext", () => {
   });
 });
 
+describe("Release-Angaben vor dem Jahr", () => {
+  it.each([
+    ["8.Mile.German.DL.2002.1080p.BluRay.x264-DEFUSED.mkv", "8 Mile", 2002, ["de", "en"]],
+    ["Harry.Potter.4.und.der.Feuerkelch.German.DL.2005.1080p.BluRay.x264-WARNER", "Harry Potter 4 und der Feuerkelch", 2005, ["de", "en"]],
+    ["Der.Clou.German.1973.DVDRiP.x264.iNTERNAL-CiA", "Der Clou", 1973, ["de"]],
+    ["Das.Wunder.von.Manhattan.German.1994.DL.BDRiP.x264-GRP", "Das Wunder von Manhattan", 1994, ["de", "en"]],
+    ["Der Clou German (1973).mkv", "Der Clou", 1973, ["de"]],
+    ["Movie.French.DL.2010.1080p.mkv", "Movie", 2010, ["fr", "en"]],
+  ])("Sprache: %s", (file, title, year, languages) => {
+    const parsed = parseName(file);
+    expect(parsed).toMatchObject({ title, year });
+    expect([...parsed.release.languages].sort()).toEqual([...languages].sort());
+  });
+
+  it.each([
+    ["The.Last.Stand.UNCUT.2013.German.DL.1080p.BluRay.x264-GRP", "The Last Stand", "Uncut"],
+    ["Walk.the.Line.EXTENDED.2005.German.DL.1080p.BluRay.x264-GRP", "Walk the Line", "Extended"],
+  ])("Fassung: %s", (file, title, edition) => {
+    expect(parseName(file)).toMatchObject({ title, edition });
+  });
+
+  it.each([
+    ["Johnny.English.2003.German.DL.1080p.mkv", "Johnny English"],
+    ["The.Good.German.2006.German.DL.1080p.mkv", "The Good German"],
+    ["The.English.Patient.1996.1080p.mkv", "The English Patient"],
+    ["The.Final.Cut.2004.1080p.mkv", "The Final Cut"],
+    ["Dual.2022.1080p.mkv", "Dual"],
+    ["The.German.2005.1080p.mkv", "The German"],
+    ["Uncut.2011.1080p.mkv", "Uncut"],
+    ["A.Complete.Unknown.2024.1080p.mkv", "A Complete Unknown"],
+  ])("bleibt Titel: %s", (file, title) => {
+    expect(parseName(file).title).toBe(title);
+  });
+});
+
 describe("Snapshots", () => {
   const names = [
     "The.Office.US.S03E05.720p.WEB.x264-GRP.mkv",
