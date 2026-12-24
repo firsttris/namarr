@@ -40,12 +40,12 @@ Two modes:
 
 1. **Set the target:** a concrete project, route, component or pull request
    (`git diff --name-only origin/main...<branch>`).
-2. **Read the design rules:** `DESIGN.md` (and `PRODUCT.md` or a mockup, if there are any). Respect
+2. **Read the design rules:** namarr has no `DESIGN.md`. Its rules are in `apps/server/src/styles.css`, the README of
+   `@firsttris/design` and `docs/development.md` (Texts, theme); where this skill says `DESIGN.md`, it means these. Respect
    intended deviations and fixed requirements of the UI (for example the surface mode **Operate** /
    **Read** / **Persuade** / **Experience** – in work tools, precision, scannability and calm count
    for more than decoration).
-3. **Check the visual truth:** look at real screenshots of the project (for example
-   `docs/assets/screenshots/` in light and dark, desktop, phone, other viewport sizes) or the running
+3. **Check the visual truth:** look at real screenshots of the project (`docs/screenshot-*.png`, `bun run docs:screenshots`; light and dark, desktop and phone) or the running
    app in a browser. For a PR review, use the before/after screenshots from the pull request's
    description.
 4. **Take along the project's own checks:** if the project has axe or Playwright accessibility

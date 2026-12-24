@@ -161,11 +161,12 @@ AGPL-3.0; issues and pull requests welcome. [Development](development.md)
 
 ## Your library. <span class="showcase-akzent">Named right.</span>
 
-<p class="showcase-claim">Get the example compose file, set your token and your media mount, then start it:</p>
+<p class="showcase-claim">Get the example compose file, set your media mount, then start it:</p>
 
 ```bash
 curl -o compose.yml https://raw.githubusercontent.com/firsttris/namarr/main/docker/compose.example.yml
 docker compose up -d
+docker compose logs namarr    # the setup code for the first visit
 ```
 
 [Install](installation.md){ .md-button .md-button--primary } [Source on GitHub](https://github.com/firsttris/namarr){ .md-button }

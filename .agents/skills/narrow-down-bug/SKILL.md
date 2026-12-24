@@ -29,7 +29,7 @@ Ways there, roughly in this order:
 3. Two file systems, full disks and refused permissions: mock `node:fs/promises` as in
    `packages/core/test/fileops-nas.test.ts`.
 4. A Playwright script that clicks and checks the page, the console or the network.
-5. A recorded answer, file or log, redacted, played through the code. `NAMARR_LOG_LEVEL=debug` logs more.
+5. A recorded answer, file or log, redacted, played through the code.
 6. The same input through the old and the new version. If it worked before: `git bisect run <command>`.
 
 **It happens only sometimes?** Raise the rate instead of waiting for a clean case: run it a hundred times, in
