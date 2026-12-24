@@ -89,6 +89,17 @@ export const AUTO_APPROVE = 0.8;
 
 export const approveInboxInput = z.object({ itemIds: z.array(id).optional(), minConfidence: z.number().min(0).max(1).optional() });
 
+/** Groups, and files of an opened group, the inbox shows before "Mehr anzeigen". */
+export const INBOX_PAGE = 50;
+
+export const ignoreInboxInput = z.object({ itemIds: z.array(id).min(1), undo: z.boolean().optional() });
+
+export const assignInboxInput = z.object({
+  itemIds: z.array(id).min(1),
+  match: z.object({ id: z.string(), kind: z.enum(["movie", "series", "album"]) }),
+  remember: z.boolean().optional(),
+});
+
 /** Operations per page of the history. */
 export const HISTORY_PAGE = 200;
 

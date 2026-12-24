@@ -9,12 +9,14 @@ import { Button, cx, ErrorNote, inputClass, Poster, Select } from "./ui";
 
 type Props = {
   item: JobItem | null;
+  /** Shown instead of the file name when the choice holds for several files. */
+  note?: string;
   onClose: () => void;
   onPick: (candidate: MediaCandidate, remember: boolean) => Promise<unknown>;
 };
 
 /** Search dialog: posters, year, episode count, alternatives from the matcher first. */
-export function MatchPicker({ item, onClose, onPick }: Props) {
+export function MatchPicker({ item, note, onClose, onPick }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const parsed = item?.parsedJson as Parsed | undefined;
   const match = item?.matchJson as MatchResult | null | undefined;
@@ -68,7 +70,11 @@ export function MatchPicker({ item, onClose, onPick }: Props) {
             {m.common_close()}
           </Button>
         </div>
-        <div className="truncate font-mono text-xs text-muted">{item?.sourcePath.split("/").at(-1)}</div>
+        {note ? (
+          <div className="text-xs text-muted">{note}</div>
+        ) : (
+          <div className="truncate font-mono text-xs text-muted">{item?.sourcePath.split("/").at(-1)}</div>
+        )}
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(e) => {

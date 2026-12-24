@@ -169,6 +169,61 @@
       }
     }
   ],
+  "inbox_unknownTitle": "Ohne lesbaren Titel",
+  "inbox_groupFiles": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Datei", "nPlural=other": "{n} Dateien" }
+    }
+  ],
+  "inbox_groupUnmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Datei ohne Treffer", "nPlural=other": "{n} Dateien ohne Treffer" }
+    }
+  ],
+  "inbox_showFiles": "Dateien anzeigen",
+  "inbox_hideFiles": "Dateien ausblenden",
+  "inbox_fromPct": "mind. {pct}",
+  "inbox_ignore": "Ignorieren",
+  "inbox_ignoreFile": "{file} ignorieren",
+  "inbox_ignoreGroup": "Alle Dateien von {name} ignorieren",
+  "inbox_assign": "Zuordnen",
+  "inbox_assignGroup": "{name} zuordnen",
+  "inbox_assignNote": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Gilt für {n} Datei. Sie bleibt im Eingang, bis du sie freigibst.",
+        "nPlural=other": "Gilt für alle {n} Dateien der Gruppe. Sie bleiben im Eingang, bis du sie freigibst."
+      }
+    }
+  ],
+  "inbox_approveN": "{n} freigeben",
+  "inbox_approveGroup": "Alle Dateien von {name} freigeben",
+  "inbox_confirmGroup": "{name} freigeben?",
+  "inbox_ignored": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei ignoriert. Sie bleibt, wo sie ist.",
+        "nPlural=other": "{n} Dateien ignoriert. Sie bleiben, wo sie sind."
+      }
+    }
+  ],
+  "inbox_restored": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Datei wieder im Eingang.", "nPlural=other": "{n} Dateien wieder im Eingang." }
+    }
+  ],
+  "inbox_more": "Mehr anzeigen ({n})",
+  "common_loading": "Lädt …",
   "inbox_empty": "Alles erledigt.",
   "inbox_noTarget": "Kein Ziel",
   "inbox_approveFile": "{file} freigeben",

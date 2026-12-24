@@ -32,9 +32,17 @@ A watch folder renames new downloads on its own:
 ## Inbox
 
 Uncertain matches from watch folders and the hook wait here with the reason (two candidates with a
-similar score, a double episode, a season guessed from an absolute number …). Approve them one by
-one, change the match, or approve everything above 80 % at once. A [notification](#notifications)
-can tell you when something new arrives.
+similar score, a double episode, a season guessed from an absolute number …). A
+[notification](#notifications) can tell you when something new arrives.
+
+The files of one season or album are one entry, also when they came in one by one; files without a match
+are grouped by the title in their names. For the whole group, or for a single file after *Show files*:
+
+- **Approve** renames them. *Approve all above 80 %* does it for every sure match in the inbox.
+- **Assign** (*Change* for a single file) picks the right series, movie or album. A group stays in the
+  inbox with its new names until you approve it.
+- **Ignore** leaves the files where they are and takes them out of the inbox. *Undo* brings them back; later
+  you can still open them through their job.
 
 When the metadata source does not answer (network, limit, missing key), only the files of that title wait
 here. namarr looks them up again on its own, after five minutes and then at growing intervals up to an

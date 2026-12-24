@@ -3,9 +3,18 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { realpathOrName, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
-import { allowedRoots, getItem, getJob, getSettings, listInbox, resolveFormats, resolveTargets } from "@namarr/db";
+import { allowedRoots, getItem, getJob, getSettings, inboxIdsFrom, resolveFormats, resolveTargets } from "@namarr/db";
 import type { z } from "zod";
-import type { approveInboxInput, browseInput, createJobInput, executeJobInput, searchInput, undoInput } from "~/lib/inputs";
+import type {
+  approveInboxInput,
+  assignInboxInput,
+  browseInput,
+  createJobInput,
+  executeJobInput,
+  ignoreInboxInput,
+  searchInput,
+  undoInput,
+} from "~/lib/inputs";
 import { desktop } from "./desktop.server.ts";
 import { NO_PROVIDER } from "./jobs.server.ts";
 import { hiddenInBrowser } from "./paths.server.ts";
@@ -99,14 +108,21 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
 
 /** Approve: mark ready and execute with the job's action. */
 export async function approveInbox(rt: Runtime, data: z.infer<typeof approveInboxInput>) {
-  const inbox = listInbox(rt.db, 10_000);
-  const chosen = inbox.filter(
-    (e) =>
-      (data.itemIds ? data.itemIds.includes(e.item.id) : true) &&
-      (data.minConfidence === undefined || e.item.confidence >= data.minConfidence),
-  );
-  const byJob = await rt.jobs.approve(chosen.map((e) => e.item.id));
+  const asked = data.itemIds && new Set(data.itemIds);
+  const chosen = inboxIdsFrom(rt.db, data.minConfidence ?? 0).filter((id) => !asked || asked.has(id));
+  const byJob = await rt.jobs.approve(chosen);
   for (const [jobId, itemIds] of byJob) if (itemIds.length) await rt.jobs.executeNow(jobId, { itemIds });
   const approved = [...byJob.values()].flat();
   return { approved: approved.length, done: approved.filter((i) => getItem(rt.db, i)?.state === "done").length };
+}
+
+/** Leaves files where they are and takes them out of the inbox; `undo` puts them back. */
+export async function ignoreInbox(rt: Runtime, data: z.infer<typeof ignoreInboxInput>) {
+  return { changed: await rt.jobs.ignore(data.itemIds, !data.undo) };
+}
+
+/** One match for several inbox files. They stay in the inbox, with the new name, until they are approved. */
+export async function assignInbox(rt: Runtime, data: z.infer<typeof assignInboxInput>) {
+  await rt.jobs.assign(data.itemIds, data.match, data.remember);
+  return { ok: true };
 }

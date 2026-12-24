@@ -407,8 +407,126 @@ export function jobsWithFailedSource(db: AnyDb): number[] {
 
 export const removeFromInbox = (db: AnyDb, jobItemId: number) => db.delete(inbox).where(eq(inbox.jobItemId, jobItemId)).run();
 
-export function listInbox(db: AnyDb, limit = 100) {
+/** What waits together: the files of one season, movie or album; without a match, of one title as read from the names. */
+export type InboxGroup = {
+  key: string;
+  matched: boolean;
+  title: string | null;
+  year: number | null;
+  poster: string | null;
+  kind: "movie" | "series" | "album" | null;
+  season: number | null;
+  /** Why they wait, when it is the same for all of them. */
+  reason: string | null;
+  /** The lowest confidence in the group. */
+  confidence: number;
+  itemIds: number[];
+  /** The files that have a target, so they can be approved. */
+  ready: number[];
+};
+
+/**
+ * The whole inbox in groups, newest first, across jobs: a series that arrives one episode at a time is one
+ * group. Reads only the few fields a group needs; the files come from `inboxItems` when they are shown.
+ */
+export function inboxGroups(db: AnyDb, sureFrom: number): { total: number; sure: number; groups: InboxGroup[] } {
+  const match = <T>(field: string) => sql<T | null>`json_extract(${jobItems.matchJson}, ${`$.${field}`})`;
+  const parsed = <T>(field: string) => sql<T | null>`json_extract(${jobItems.parsedJson}, ${`$.${field}`})`;
+  const rows = db
+    .select({
+      id: jobItems.id,
+      confidence: jobItems.confidence,
+      ready: sql<number>`${jobItems.targetPath} is not null`,
+      provider: match<string>("best.provider"),
+      externalId: match<string | number>("best.id"),
+      title: match<string>("best.title"),
+      year: match<number>("best.year"),
+      poster: match<string>("best.poster"),
+      kind: match<"movie" | "series" | "album">("best.kind"),
+      season: match<number>("episodes[0].season"),
+      parsedKind: parsed<string>("kind.value"),
+      parsedTitle: parsed<string>("title"),
+      parsedYear: parsed<number>("year"),
+      parsedSeason: parsed<number>("season"),
+      folder: parsed<string>("music.folder"),
+      loose: parsed<number>("music.loose"),
+      reason: inbox.reason,
+    })
+    .from(inbox)
+    .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
+    .orderBy(desc(inbox.createdAt), desc(inbox.jobItemId))
+    .all();
+  const groups = new Map<string, InboxGroup>();
+  let sure = 0;
+  for (const r of rows) {
+    const matched = r.externalId !== null;
+    const kind = r.kind ?? ({ episode: "series", movie: "movie", track: "album" } as const)[r.parsedKind ?? ""] ?? null;
+    const season = kind === "series" ? (r.season ?? r.parsedSeason) : null;
+    const title = matched ? r.title : r.parsedTitle;
+    const year = matched ? r.year : r.parsedYear;
+    // Without anything readable in the name there is nothing to group by: the file stands alone. So does a music
+    // file given on its own; an album folder is one release, whatever year each track carries.
+    const album = r.loose ? [r.id] : r.folder ? [r.folder] : undefined;
+    const name = matched ? [r.provider, r.externalId] : (album ?? (title ? [title.toLowerCase(), year] : [r.id]));
+    const key = JSON.stringify([matched, kind, ...name, season]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        matched,
+        title,
+        year,
+        poster: r.poster,
+        kind,
+        season,
+        reason: r.reason,
+        confidence: r.confidence,
+        itemIds: [],
+        ready: [],
+      };
+      groups.set(key, group);
+    }
+    group.itemIds.push(r.id);
+    if (group.reason !== r.reason) group.reason = null;
+    group.confidence = Math.min(group.confidence, r.confidence);
+    if (r.ready) {
+      group.ready.push(r.id);
+      if (r.confidence >= sureFrom) sure++;
+    }
+  }
+  // Within a group in the order the files were found: E01, E02, …
+  for (const g of groups.values()) {
+    g.itemIds.sort((a, b) => a - b);
+    g.ready.sort((a, b) => a - b);
+  }
+  return { total: rows.length, sure, groups: [...groups.values()] };
+}
+
+/** Inbox entries by file, in the order asked for; files no longer in the inbox are left out. */
+export function inboxItems(db: AnyDb, itemIds: number[]) {
+  const found = new Map<number, InboxEntryRow>();
+  for (let i = 0; i < itemIds.length; i += 500) {
+    for (const e of inboxQuery(db)
+      .where(inArray(inbox.jobItemId, itemIds.slice(i, i + 500)))
+      .all())
+      found.set(e.item.id, withRoots(e));
+  }
+  return itemIds.flatMap((id) => found.get(id) ?? []);
+}
+
+/** The files at or above a confidence. */
+export function inboxIdsFrom(db: AnyDb, minConfidence: number): number[] {
   return db
+    .select({ id: inbox.jobItemId })
+    .from(inbox)
+    .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
+    .where(gte(jobItems.confidence, minConfidence))
+    .all()
+    .map((r) => r.id);
+}
+
+const inboxQuery = (db: AnyDb) =>
+  db
     .select({
       reason: inbox.reason,
       createdAt: inbox.createdAt,
@@ -418,10 +536,12 @@ export function listInbox(db: AnyDb, limit = 100) {
     .from(inbox)
     .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
     .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
-    .orderBy(desc(inbox.createdAt), desc(inbox.jobItemId))
-    .limit(limit)
-    .all()
-    .map(({ config, ...row }) => ({ ...row, targetRoots: jobTargetRoots(config) }));
+    .$dynamic();
+const withRoots = <T extends { config: JobConfig }>({ config, ...row }: T) => ({ ...row, targetRoots: jobTargetRoots(config) });
+type InboxEntryRow = ReturnType<typeof listInbox>[number];
+
+export function listInbox(db: AnyDb, limit = 100) {
+  return inboxQuery(db).orderBy(desc(inbox.createdAt), desc(inbox.jobItemId)).limit(limit).all().map(withRoots);
 }
 
 // ---------- overrides ----------

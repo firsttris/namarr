@@ -169,6 +169,58 @@
       }
     }
   ],
+  "inbox_unknownTitle": "No readable title",
+  "inbox_groupFiles": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file", "nPlural=other": "{n} files" }
+    }
+  ],
+  "inbox_groupUnmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file without a match", "nPlural=other": "{n} files without a match" }
+    }
+  ],
+  "inbox_showFiles": "Show files",
+  "inbox_hideFiles": "Hide files",
+  "inbox_fromPct": "at least {pct}",
+  "inbox_ignore": "Ignore",
+  "inbox_ignoreFile": "Ignore {file}",
+  "inbox_ignoreGroup": "Ignore all files of {name}",
+  "inbox_assign": "Assign",
+  "inbox_assignGroup": "Assign {name}",
+  "inbox_assignNote": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Applies to {n} file. It stays in the inbox until you approve it.",
+        "nPlural=other": "Applies to all {n} files of the group. They stay in the inbox until you approve them."
+      }
+    }
+  ],
+  "inbox_approveN": "Approve {n}",
+  "inbox_approveGroup": "Approve all files of {name}",
+  "inbox_confirmGroup": "Approve {name}?",
+  "inbox_ignored": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file ignored. It stays where it is.", "nPlural=other": "{n} files ignored. They stay where they are." }
+    }
+  ],
+  "inbox_restored": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file is back in the inbox.", "nPlural=other": "{n} files are back in the inbox." }
+    }
+  ],
+  "inbox_more": "Show more ({n})",
+  "common_loading": "Loading …",
   "inbox_empty": "All done.",
   "inbox_noTarget": "No target",
   "inbox_approveFile": "Approve {file}",

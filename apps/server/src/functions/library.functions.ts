@@ -13,6 +13,8 @@ import {
   findFormat,
   getSettings,
   inboxCountUnder,
+  inboxGroups,
+  inboxItems,
   inboxShares,
   type LibraryFolder,
   listInbox,
@@ -31,7 +33,16 @@ import {
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { AUTO_APPROVE, approveInboxInput, browseInput, HISTORY_PAGE, historyInput } from "~/lib/inputs";
+import {
+  AUTO_APPROVE,
+  approveInboxInput,
+  assignInboxInput,
+  browseInput,
+  HISTORY_PAGE,
+  historyInput,
+  INBOX_PAGE,
+  ignoreInboxInput,
+} from "~/lib/inputs";
 import { rulesSchema } from "~/lib/schemas";
 import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
@@ -103,7 +114,43 @@ export const browseFolder = createServerFn({ method: "GET" })
 
 export const getInbox = createServerFn({ method: "GET" })
   .middleware([authed])
-  .handler(async ({ context: { rt } }) => listInbox(rt.db, 500));
+  .validator(z.object({ groups: z.number().int().min(1).max(1_000_000).optional() }).optional())
+  .handler(async ({ data, context: { rt } }) => {
+    const { total, sure, groups } = inboxGroups(rt.db, AUTO_APPROVE);
+    const shown = groups.slice(0, data?.groups ?? INBOX_PAGE);
+    // One file of each group in full: a group of one is that file, and the match picker starts from it.
+    const first = new Map(
+      inboxItems(
+        rt.db,
+        shown.map((g) => g.itemIds[0]!),
+      ).map((e) => [e.item.id, e]),
+    );
+    return {
+      total,
+      sure,
+      more: groups.length - shown.length,
+      groups: shown.flatMap((g) => {
+        const entry = first.get(g.itemIds[0]!);
+        return entry ? [{ ...g, first: entry }] : [];
+      }),
+    };
+  });
+
+/** The files of an opened group. */
+export const getInboxItems = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ itemIds: z.array(id).max(INBOX_PAGE) }))
+  .handler(async ({ data, context: { rt } }) => inboxItems(rt.db, data.itemIds));
+
+export const ignoreInbox = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(ignoreInboxInput)
+  .handler(async ({ data, context: { rt } }) => commands.ignoreInbox(rt, data));
+
+export const assignInbox = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(assignInboxInput)
+  .handler(async ({ data, context: { rt } }) => commands.assignInbox(rt, data));
 
 /** Approve: mark ready and execute with the job's action. */
 export const approveInbox = createServerFn({ method: "POST" })
