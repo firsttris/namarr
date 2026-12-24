@@ -321,6 +321,17 @@
   "backups_kept": "{n} were kept.",
   "backups_lastCopy": "The new file is gone, this may be the last copy: {path}",
   "common_delete": "Delete",
+  "backups_confirmOlder": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file is already older and will be deleted within hours.",
+        "nPlural=other": "{n} files are already older and will be deleted within hours."
+      }
+    }
+  ],
+  "library_missingUnsure": "An episode may also be among the files that were not recognized for sure.",
   "inbox_empty": "All done.",
   "inbox_noTarget": "No target",
   "inbox_approveFile": "Approve {file}",

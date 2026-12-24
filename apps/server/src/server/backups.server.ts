@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { exists, mapLimit, resolveInRoots } from "@namarr/core";
+import { mapLimit, resolveInRoots } from "@namarr/core";
 import { allowedRoots, type Db, forgetBackup, getSettings, movedOn, type Operation, operationsWithBackup } from "@namarr/db";
 
 export type Backup = {
@@ -17,6 +17,17 @@ export type Backup = {
 const DAY = 24 * 3600 * 1000;
 const NAME = /\.namarr-bak-\d+$/;
 
+/** The ones a period of `days` would delete now. */
+export const olderThan = (all: Backup[], days: number, now = Date.now()) =>
+  all.filter((b) => b.replaced && b.at.getTime() <= now - days * DAY);
+
+/** A real file with content; a dead link, a folder or an empty file replaces nothing. */
+const isFilled = (file: string) =>
+  fs.stat(file).then(
+    (st) => st.isFile() && st.size > 0,
+    () => false,
+  );
+
 /** The replaced files that are still on disk, newest first. */
 export async function listBackups(db: Db): Promise<Backup[]> {
   const roots = allowedRoots(getSettings(db));
@@ -31,7 +42,7 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     await resolveInRoots(path.dirname(file), roots);
     const st = await fs.lstat(file);
     if (!st.isFile() && !st.isSymbolicLink()) return;
-    const replaced = await exists(movedOn(db, op.toPath, op.id));
+    const replaced = await isFilled(movedOn(db, op.toPath, op.id));
     return { operationId: op.id, file: op.toPath, path: file, size: st.size, at: op.executedAt, replaced };
   } catch {
     return; // gone, or its folder is not namarr's any more

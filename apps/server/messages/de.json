@@ -324,6 +324,17 @@
   "backups_kept": "{n} blieben liegen.",
   "backups_lastCopy": "Die neue Datei ist nicht mehr da, das hier ist vielleicht die letzte Kopie: {path}",
   "common_delete": "Löschen",
+  "backups_confirmOlder": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei ist schon älter und wird in den nächsten Stunden gelöscht.",
+        "nPlural=other": "{n} Dateien sind schon älter und werden in den nächsten Stunden gelöscht."
+      }
+    }
+  ],
+  "library_missingUnsure": "Eine Folge kann auch unter den nicht sicher erkannten Dateien sein.",
   "inbox_empty": "Alles erledigt.",
   "inbox_noTarget": "Kein Ziel",
   "inbox_approveFile": "{file} freigeben",

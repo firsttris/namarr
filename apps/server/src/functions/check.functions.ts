@@ -2,7 +2,7 @@ import { getSettings, lastCheck, setSettings } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { BACKUP_DAYS, id } from "~/lib/inputs";
-import { listBackups } from "~/server/backups.server";
+import { listBackups, olderThan } from "~/server/backups.server";
 import { libraryReport, startCheck } from "~/server/library-check.server";
 import { authed } from "./middleware";
 
@@ -31,6 +31,8 @@ export const getBackups = createServerFn({ method: "GET" })
       count: all.length,
       bytes: all.reduce((sum, b) => sum + b.size, 0),
       deletable: all.filter((b) => b.replaced).length,
+      /** How many each period would delete right away. */
+      older: BACKUP_DAYS.map((days) => ({ days, n: olderThan(all, days).length })),
       days: getSettings(rt.db).backupDays ?? null,
       shown: all.sort((a, b) => b.size - a.size).slice(0, SHOWN),
     };

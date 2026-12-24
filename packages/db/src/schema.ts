@@ -105,8 +105,8 @@ export type JobConfig = {
   /** Watch folders set to "Immer prüfen": nothing runs without approval. */
   alwaysReview?: boolean;
   recursive?: boolean;
-  /** Started by the library check: a preview of a whole library folder in its own place. */
-  check?: boolean;
+  /** Started by the library check: the library folder as the settings name it (the source path is the real one). */
+  check?: string;
 };
 
 /** manual: workbench; watch: a watch folder; hook: a download client via POST /api/jobs. */

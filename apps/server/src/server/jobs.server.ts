@@ -1083,6 +1083,8 @@ export class JobService {
       inode: r.inode,
       backupPath: r.backup ?? null,
       createdDirs: r.createdDirs,
+      // The default of the column knows only whole seconds
+      executedAt: new Date(),
     });
   }
 
@@ -1090,7 +1092,9 @@ export class JobService {
 
   /** In the file queue: an undo must not find a backup half gone. */
   deleteBackups(which: { operationIds?: number[]; olderThanDays?: number }) {
-    return this.serial("files", () => deleteBackups(this.deps.db, which));
+    // The time of the click: what jobs before it in the queue still replace was not confirmed
+    const now = Date.now();
+    return this.serial("files", () => deleteBackups(this.deps.db, which, now));
   }
 
   // ---------- undo ----------

@@ -26,6 +26,11 @@ describe("Erste Schritte", () => {
     expect(firstSteps({ db, env })!.source).toBe(false);
   });
 
+  it("eine Prüfung der Mediathek beendet sie nicht", () => {
+    createJob(db, { sourcePaths: ["/tv"], config: { mode: "media", action: "test", conflictPolicy: "skip", check: "/tv" } });
+    expect(firstSteps({ db, env })).not.toBeNull();
+  });
+
   it("bleiben weg, sobald ein Job lief oder sie ausgeblendet sind", () => {
     setSettings(db, { firstStepsHidden: true });
     expect(firstSteps({ db, env })).toBeNull();

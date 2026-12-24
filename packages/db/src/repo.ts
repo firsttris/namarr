@@ -305,7 +305,15 @@ export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
   const rows = db
     .select({ path: jobItems.sourcePath })
     .from(jobItems)
-    .where(and(gte(jobItems.sourcePath, `${base}/`), lt(jobItems.sourcePath, `${base}0`)))
+    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+    // A library check only looks: what it saw is still new to a watch folder
+    .where(
+      and(
+        gte(jobItems.sourcePath, `${base}/`),
+        lt(jobItems.sourcePath, `${base}0`),
+        or(sql`json_extract(${jobs.config}, '$.check') is null`, eq(jobItems.state, "done")),
+      ),
+    )
     .all();
   return new Set(rows.map((r) => r.path));
 }
@@ -323,13 +331,7 @@ export const unlistedSources = (db: AnyDb): Set<string> =>
 
 /** The latest check of a library folder. */
 export const lastCheck = (db: AnyDb, dir: string): Job | undefined =>
-  db
-    .select()
-    .from(jobs)
-    .where(and(sql`json_extract(${jobs.config}, '$.check') = 1`, sql`json_extract(${jobs.sourcePaths}, '$[0]') = ${dir}`))
-    .orderBy(desc(jobs.id))
-    .limit(1)
-    .get();
+  db.select().from(jobs).where(sql`json_extract(${jobs.config}, '$.check') = ${dir}`).orderBy(desc(jobs.id)).limit(1).get();
 
 /** Operations that still hold a replaced file, newest first. */
 export const operationsWithBackup = (db: AnyDb): Operation[] =>

@@ -1,5 +1,7 @@
+import * as path from "node:path";
 import { type EpisodeInfo, type MatchResult, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
-import { allItems, allowedRoots, getJob, getSettings, type JobItem, lastCheck, resolveFormats } from "@namarr/db";
+import { msg } from "@namarr/core/i18n";
+import { allItems, allowedRoots, getJob, getSettings, type JobItem, lastCheck, resolveFormats, type SeriesProvider } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/inputs";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -10,6 +12,8 @@ const BUSY = ["pending", "scanning", "matching"];
 export type CheckFile = { itemId: number; path: string; size: number; quality?: string };
 export type MissingSeason = { season: number; episodes: number[] /** Nothing of this season is there. */; whole: boolean };
 export type LibraryReport = {
+  /** The real path of the folder, which all paths below start with. */
+  root: string;
   files: number;
   wrong: { total: number; shown: { itemId: number; from: string; to: string }[] };
   /** Without a sure match: they count for nothing else here. */
@@ -24,7 +28,7 @@ export type LibraryReport = {
 export async function startCheck(rt: Pick<Runtime, "db" | "jobs">, folder: string) {
   const settings = getSettings(rt.db);
   const root = await resolveInRoots(folder, allowedRoots(settings));
-  const last = lastCheck(rt.db, root);
+  const last = lastCheck(rt.db, folder);
   if (last && BUSY.includes(last.status)) return last;
   const formats = resolveFormats(settings, {});
   return rt.jobs.create({
@@ -38,7 +42,7 @@ export async function startCheck(rt: Pick<Runtime, "db" | "jobs">, folder: strin
       action: "test",
       conflictPolicy: "skip",
       targets: { movie: root, series: root },
-      check: true,
+      check: folder,
     },
   });
 }
@@ -53,13 +57,16 @@ export async function libraryReport(
 ): Promise<LibraryReport | null> {
   const job = getJob(rt.db, jobId);
   if (!job?.config.check || BUSY.includes(job.status)) return null;
-  const items = allItems(rt.db, jobId).filter((i) => i.state !== "skipped");
+  const items = allItems(rt.db, jobId).filter(isThere);
+  // Stopped before anything was recognized: that says nothing about the folder
+  if (job.status === "cancelled" && !items.some((i) => i.matchJson)) return null;
   const sure = items.filter(isSure);
   const wrong = items.filter((i) => i.state !== "done" && i.targetPath && i.targetPath !== i.sourcePath && isSure(i));
 
   const copies = new Map<string, { title: string; year?: number; episode?: string; files: CheckFile[] }>();
   const bySeries = new Map<string, { match: MatchResult; items: JobItem[] }>();
   for (const item of sure) {
+    if (isExtra(item.sourcePath)) continue;
     const match = item.matchJson as MatchResult;
     const best = match.best!;
     const parsed = item.parsedJson as Parsed | null;
@@ -68,7 +75,9 @@ export async function libraryReport(
     const episodes = best.kind === "series" ? match.episodes : [undefined];
     for (const e of episodes) {
       // CD1 and CD2, or two cuts of a film, are no copies of each other
-      const key = [id, e && `${e.season}x${e.episode}`, parsed?.part, parsed?.edition].join("|");
+      // Files of every season can hang on one AniDB entry, where each counts from 1
+      const season = best.seasonsAsEntries ? (parsed?.season ?? 1) : undefined;
+      const key = [id, season, e && `${e.season}x${e.episode}`, parsed?.part, editionOf(item)].join("|");
       const entry = copies.get(key) ?? {
         title: best.title,
         year: best.year,
@@ -87,12 +96,13 @@ export async function libraryReport(
   const duplicates = [...copies.values()].filter((c) => c.files.length > 1);
 
   const settings = getSettings(rt.db);
-  const provider = rt.provider({ series: job.config.provider });
   const unanswered: string[] = [];
   type Gaps = LibraryReport["missing"]["shown"][number];
   const missing = await mapLimit([...bySeries.values()], 4, async ({ match, items: own }): Promise<Gaps | undefined> => {
     const best = match.best!;
     try {
+      // The source that gave the id: the settings may name another one by now
+      const provider = rt.provider({ series: best.provider as SeriesProvider });
       if (!provider) throw new Error("no source");
       const all = await provider.episodes(best.id, { language: job.config.language ?? settings.language, order: job.config.order });
       const have = own.flatMap((i) => (i.matchJson as MatchResult).episodes);
@@ -105,6 +115,7 @@ export async function libraryReport(
   const gaps = missing.filter((s): s is Gaps => Boolean(s?.seasons.length));
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
   return {
+    root: job.sourcePaths[0]!,
     files: items.length,
     wrong: { total: wrong.length, shown: wrong.slice(0, SHOWN).map((i) => ({ itemId: i.id, from: i.sourcePath, to: i.targetPath! })) },
     unsure: items.length - sure.length,
@@ -113,6 +124,20 @@ export async function libraryReport(
     unanswered,
   };
 }
+
+const TAKEN = msg("jobs_reason_takenByOtherJob");
+
+/** Skipped is also what has the right name already, was left out by hand or found its target taken: still there. */
+const isThere = (i: JobItem) => i.state !== "skipped" || !((i.parsedJson as Parsed | null)?.sample || i.reasons.includes(TAKEN));
+
+/** Trailers and other extras next to a movie, as Plex and Jellyfin name them. */
+const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)$/i;
+const EXTRA_DIR = /^(?:trailers|samples|scenes|clips|interviews|behind the scenes|deleted scenes|featurettes|shorts|extras)$/i;
+const isExtra = (file: string) => EXTRA.test(path.parse(file).name) || EXTRA_DIR.test(path.basename(path.dirname(file)));
+
+/** Plex allows any text as an edition: `{edition-Fan Edit}`. */
+const editionOf = (i: JobItem) =>
+  (/\{edition-([^}]+)\}/i.exec(i.sourcePath)?.[1] ?? (i.parsedJson as Parsed | null)?.edition)?.toLowerCase();
 
 const pathOf = (i: JobItem) => (i.state === "done" && i.targetPath ? i.targetPath : i.sourcePath);
 

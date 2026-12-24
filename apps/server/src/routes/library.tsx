@@ -105,12 +105,13 @@ function FolderCheck({ folder, startOpen }: { folder: Folder; startOpen: boolean
           {m.library_reading()}
         </p>
       )}
-      {open && !busy && report.data && check && <Result report={report.data} jobId={check.jobId} root={folder.path} />}
+      {open && !busy && report.data && check && <Result report={report.data} jobId={check.jobId} />}
     </Panel>
   );
 }
 
-function Result({ report, jobId, root }: { report: Report; jobId: number; root: string }) {
+function Result({ report, jobId }: { report: Report; jobId: number }) {
+  const { root } = report;
   const locale = localeOf();
   const below = (p: string) => (p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p);
   const fine = !report.wrong.total && !report.duplicates.total && !report.missing.total && !report.unsure && !report.unanswered.length;
@@ -141,7 +142,12 @@ function Result({ report, jobId, root }: { report: Report; jobId: number; root: 
           ))}
         </ul>
       </Finding>
-      <Finding title={m.library_missing()} hint={m.library_missingHint()} total={report.missing.total} shown={report.missing.shown.length}>
+      <Finding
+        title={m.library_missing()}
+        hint={`${m.library_missingHint()}${report.unsure ? ` ${m.library_missingUnsure()}` : ""}`}
+        total={report.missing.total}
+        shown={report.missing.shown.length}
+      >
         <ul className={LIST}>
           {report.missing.shown.map((s) => (
             <li key={`${s.title}-${s.year}`} className={cx(ROW, "flex-wrap text-[13px]")}>
@@ -263,7 +269,8 @@ function Backups() {
   });
   if (!data) return <ErrorNote error={error} />;
 
-  const confirmed = async (title: string) => (await ask({ title, body: m.backups_confirmBody(), confirm: m.common_delete() })) !== null;
+  const confirmed = async (title: string, first = "") =>
+    (await ask({ title, body: `${first}${m.backups_confirmBody()}`, confirm: m.common_delete() })) !== null;
   return (
     <Panel aria-labelledby={headingId} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5">
@@ -284,7 +291,14 @@ function Backups() {
             disabled={keep.isPending}
             onChange={async (e) => {
               const days = BACKUP_DAYS.find((d) => String(d) === e.target.value) ?? null;
-              if (days === null || (await confirmed(m.backups_confirmKeep({ days })))) keep.mutate(days);
+              if (
+                days === null ||
+                (await confirmed(
+                  m.backups_confirmKeep({ days }),
+                  `${m.backups_confirmOlder({ n: data.older.find((o) => o.days === days)?.n ?? 0 })} `,
+                ))
+              )
+                keep.mutate(days);
             }}
           >
             <option value="">{m.backups_forever()}</option>
