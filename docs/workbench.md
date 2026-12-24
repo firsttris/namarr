@@ -48,7 +48,10 @@ While a job moves or copies, the workbench and the dashboard show the bytes: how
 done, the speed and the time left; the workbench also names the file being written. A move within one file system is
 a rename and finishes at once; between two disks it is a copy and takes as long as the disks need.
 **Cancel** stops the job right away, also in the middle of a large file: that file stays where it
-was and its partial copy is removed, files already finished stay finished. When the job is done, a
+was and its partial copy is removed, files already finished stay finished. A copy is written under a
+hidden name (`.namarr-….part`) and gets its real name only when it is complete, so a media server never
+sees half a file; what a crash leaves behind is removed at the next start. A new preview does not wait
+for a running copy. When the job is done, a
 note above the preview says how many files were handled and links to the history.
 
 Every operation lands in the **history** and can be undone per file, per job or back to a point in

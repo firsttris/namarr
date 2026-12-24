@@ -7,6 +7,8 @@ import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 export * from "./similarity.ts";
 
 export const NO_MATCH = msg("matcher_reason_noMatch");
+/** The source did not answer; files of watch folders and the hook are looked up again later. */
+export const SOURCE_FAILED = msg("matcher_reason_sourceFailed");
 export const DOUBLE_EPISODE = msg("matcher_reason_doubleEpisode");
 export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
 
@@ -35,6 +37,8 @@ export type MatchResult = {
   track?: AlbumTrack;
   /** Albums: the file is on no track of the release (a hidden or bonus track); `track` holds its own numbering. */
   extraTrack?: boolean;
+  /** The source did not answer for this title (network, limit, key): not "no match", but "not known yet". */
+  sourceFailed?: boolean;
 };
 
 /** A learned manual decision: "this release group / title is always this series". */
@@ -53,6 +57,8 @@ export type MatchOptions = {
   overrides?: MatchOverride[];
   /** Called after each group, for progress reporting. */
   onProgress?: (done: number, total: number) => void;
+  /** A title whose lookup failed; its files get `sourceFailed`, the other titles go on. */
+  onError?: (error: unknown, title: string) => void;
 };
 
 /** "2nd Season", "Season 2", "Staffel 2", "II", a trailing "2": which season a title names. */
@@ -322,25 +328,17 @@ export async function matchAll(
     }
   };
 
-  let done = 0;
-  // A few titles at once: each source's own limiter keeps its rate (AniDB one at a time).
-  await mapLimit(groups, GROUP_CONCURRENCY, async (group) => {
-    if (group.kind === "album") {
-      await matchAlbumGroup(group);
-      options.onProgress?.(++done, groups.length);
-      return;
-    }
+  const matchVideoGroup = async (group: Group, kind: "movie" | "series") => {
     const first = group.items[0]!.parsed;
-    const override = findOverride(first, options.overrides, provider.nameFor?.(group.kind) ?? provider.name);
+    const override = findOverride(first, options.overrides, provider.nameFor?.(kind) ?? provider.name);
     const ids = group.items.find((i) => i.parsed.ids)?.parsed.ids;
-    const byId =
-      !override && ids && provider.findById ? await provider.findById(group.kind, ids, { language: options.language }) : undefined;
+    const byId = !override && ids && provider.findById ? await provider.findById(kind, ids, { language: options.language }) : undefined;
     let best: MediaCandidate | undefined;
     let alternatives: ScoredCandidate[] = [];
     let confidence = 0;
     let reasons: string[] = [];
     if (override) {
-      best = await provider.details(group.kind, override.externalId, { language: options.language });
+      best = await provider.details(kind, override.externalId, { language: options.language });
       confidence = 1;
       reasons = [msg("matcher_reason_savedDecision")];
     } else if (byId) {
@@ -348,7 +346,7 @@ export async function matchAll(
       confidence = 1;
       reasons = [ID_FROM_FOLDER];
     } else {
-      const search = group.kind === "series" ? provider.searchSeries : provider.searchMovie;
+      const search = kind === "series" ? provider.searchSeries : provider.searchMovie;
       const candidates = await search.call(provider, group.title, { year: group.year, language: options.language });
       const ranked = rank({ ...first, year: group.year ?? first.year }, candidates);
       best = ranked.confidence > 0 ? ranked.ranked[0]?.candidate : undefined;
@@ -365,10 +363,9 @@ export async function matchAll(
       group.items.some((i) => i.parsed.season === undefined || i.parsed.absolute !== undefined)
         ? undefined
         : new Set(group.items.map((i) => i.parsed.season!));
-    const episodes = best && group.kind === "series" ? await loadEpisodes(best.id, seasons) : [];
+    const episodes = best && kind === "series" ? await loadEpisodes(best.id, seasons) : [];
     for (const item of group.items) {
-      const movieConfirmed =
-        group.kind === "movie" && item.parsed.year !== undefined && best?.year === item.parsed.year && confidence >= 0.95;
+      const movieConfirmed = kind === "movie" && item.parsed.year !== undefined && best?.year === item.parsed.year && confidence >= 0.95;
       const result: MatchResult = {
         best,
         episodes: [],
@@ -377,7 +374,7 @@ export async function matchAll(
         reasons: [...reasons],
         overridden: Boolean(override),
       };
-      if (best && group.kind === "series") {
+      if (best && kind === "series") {
         const parsed = entryParsed(best, item.parsed);
         result.episodes = resolveEpisodes(parsed, episodes, override?.seasonOffset);
         if (parsed !== item.parsed) {
@@ -407,6 +404,18 @@ export async function matchAll(
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);
       }
       results.set(item.key, result);
+    }
+  };
+
+  let done = 0;
+  // A few titles at once: each source's own limiter keeps its rate (AniDB one at a time).
+  await mapLimit(groups, GROUP_CONCURRENCY, async (group) => {
+    try {
+      await (group.kind === "album" ? matchAlbumGroup(group) : matchVideoGroup(group, group.kind));
+    } catch (e) {
+      options.onError?.(e, group.title);
+      for (const item of group.items)
+        results.set(item.key, { episodes: [], alternatives: [], confidence: 0, reasons: [SOURCE_FAILED], sourceFailed: true });
     }
     options.onProgress?.(++done, groups.length);
   });

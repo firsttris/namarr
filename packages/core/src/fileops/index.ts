@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -126,13 +127,61 @@ export async function freeName(target: string): Promise<string> {
 }
 
 /**
- * Copies without ever replacing, then checks the size. Streams instead of `copyFile` so the
- * progress of a large file is known and a copy can be stopped; a stopped or failed copy leaves
- * no partial file behind.
+ * Name of a copy while it is being written: next to its target, so the final rename is instant, hidden from
+ * media servers and scans, and short, because the target's own name may use all 255 bytes. The same target
+ * always gets the same name, so what a crash left behind is found again.
+ */
+export function partialOf(to: string): string {
+  const id = createHash("sha256").update(path.basename(to)).digest("hex").slice(0, 16);
+  return path.join(path.dirname(to), `.namarr-${id}.part`);
+}
+
+/** Removes what an interrupted copy left behind, but only while the source is there: else it may be the last copy. */
+export async function removePartial(from: string, to: string): Promise<boolean> {
+  const part = partialOf(to);
+  if (!(await exists(part)) || !(await exists(from))) return false;
+  await fs.rm(part, { force: true });
+  return true;
+}
+
+/** The written bytes on the disk, before a move deletes the source. Not every file system can. */
+async function flushed(file: string): Promise<void> {
+  const handle = await fs.open(file, "r+").catch(() => undefined);
+  try {
+    await handle?.sync().catch(() => {});
+  } finally {
+    await handle?.close();
+  }
+}
+
+/** Gives a finished copy its name without ever replacing a file that appeared meanwhile. */
+async function publish(part: string, to: string): Promise<void> {
+  const taken = () => new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
+  try {
+    // link() refuses an existing name in one step; rename() would replace it.
+    await fs.link(part, to);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") throw taken();
+    // No hardlinks here (exFAT, some SMB and FUSE mounts)
+    if (await exists(to)) throw taken();
+    await fs.rename(part, to);
+    return;
+  }
+  await fs.rm(part, { force: true });
+}
+
+/**
+ * Copies without ever replacing, then checks the size. The copy gets its name only when it is complete:
+ * neither a crash nor a scan of the media server meets half a file. Streams instead of `copyFile` so the
+ * progress of a large file is known and a copy can be stopped; a stopped or failed copy leaves nothing
+ * behind, unless the source is gone and the copy is the last one.
  */
 async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOptions = {}): Promise<void> {
   const before = await fs.stat(from);
+  if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
   const total = before.size;
+  const part = partialOf(to);
+  await fs.rm(part, { force: true });
   let done = 0;
   const count = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
@@ -141,29 +190,24 @@ async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOp
       callback(null, chunk);
     },
   });
+  let complete = false;
   try {
-    // "wx": fails instead of replacing a file that appeared since the conflict check.
-    await pipeline(createReadStream(from, { highWaterMark: COPY_CHUNK }), count, createWriteStream(to, { flags: "wx" }), {
+    await pipeline(createReadStream(from, { highWaterMark: COPY_CHUNK }), count, createWriteStream(part, { flags: "wx" }), {
       signal: abort,
     });
-  } catch (e) {
-    // EEXIST: the file at the target is not ours to remove.
-    if ((e as NodeJS.ErrnoException).code !== "EEXIST") await fs.rm(to, { force: true });
-    throw e;
-  }
-  // From here on the target is ours: whatever fails now must not leave it behind, or the next try
-  // would skip the file as "target exists".
-  try {
     // A source that vanished meanwhile (a download client cleans up) was read to its end: the copy stays.
     const gone = (e: NodeJS.ErrnoException) => {
       if (e.code === "ENOENT") return before;
       throw e;
     };
-    const [a, b] = await Promise.all([fs.stat(from).catch(gone), fs.stat(to)]);
+    const [a, b] = await Promise.all([fs.stat(from).catch(gone), fs.stat(part)]);
     if ((a === before ? done : a.size) !== b.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
-    await fs.utimes(to, a.atime, a.mtime).catch(ignoreRefusedTimes);
+    complete = true;
+    await fs.utimes(part, a.atime, a.mtime).catch(ignoreRefusedTimes);
+    await flushed(part);
+    await publish(part, to);
   } catch (e) {
-    await fs.rm(to, { force: true });
+    if (!complete || (await exists(from))) await fs.rm(part, { force: true });
     throw e;
   }
 }
@@ -253,7 +297,8 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
     try {
       await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort });
     } catch (e) {
-      if (backup) await fs.rename(backup, to).catch(() => {});
+      // Never over a file that appeared meanwhile: then the backup stays next to it.
+      if (backup && !(await exists(to))) await fs.rename(backup, to).catch(() => {});
       await removeEmptyDirs(createdDirs);
       throw e;
     }

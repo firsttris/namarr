@@ -22,6 +22,9 @@ A watch folder renames new downloads on its own:
   a torrent client that still seeds it.
 - After a move, the release folder goes too once it is empty (or holds only leftovers such as
   `.sfv`, `.nzb` or `Thumbs.db`); the watch folder itself always stays.
+- **Network drives** (NFS, SMB, 9p) do not report files another computer writes. namarr recognises them and
+  looks for new files every 30 seconds instead. If new files are left lying on another kind of mount (sshfs,
+  rclone, some mergerfs setups), set *Detect new files* to *Look every 30 seconds*.
 - **At startup** it catches up on what arrived while namarr was down: video files that no job knows
   yet and that appeared after the watch folder was created. An old backlog is left alone; that is
   what the workbench is for.
@@ -32,6 +35,10 @@ Uncertain matches from watch folders and the hook wait here with the reason (two
 similar score, a double episode, a season guessed from an absolute number …). Approve them one by
 one, change the match, or approve everything above 80 % at once. A [notification](#notifications)
 can tell you when something new arrives.
+
+When the metadata source does not answer (network, limit, missing key), only the files of that title wait
+here. namarr looks them up again on its own, after five minutes and then at growing intervals up to an
+hour, and right after the settings are saved. Sure matches then run as usual.
 
 ## Download client hook
 

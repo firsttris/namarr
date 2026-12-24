@@ -57,6 +57,7 @@ import {
   type JobConfig,
   type JobItem,
   type JobKind,
+  jobsWithFailedSource,
   knownSourcePaths,
   listOperations,
   listOverrides,
@@ -98,6 +99,9 @@ export class JobError extends Error {
 }
 
 type StoredMatch = MatchResult;
+
+/** The job is being analysed or run: nothing about it may change. */
+const BUSY: Job["status"][] = ["pending", "scanning", "matching", "executing"];
 
 /** Changes to a job before its preview is computed again. */
 /** File system calls at once over all items: 50 000 at the same time would choke NFS and SMB. */
@@ -158,10 +162,11 @@ export type TargetPatch = Partial<Pick<JobConfig, "mode" | "preset" | "template"
 /**
  * Runs the job pipeline (scan → parse → match → preview → execute → undo) in the server process.
  * Long work never runs inside a server function: functions enqueue and return the job id.
- * One queue, one job at a time: file operations on the same disks gain nothing from parallelism.
+ * Two queues, one job at a time in each: file operations on the same disks gain nothing from
+ * parallelism, but a preview need not wait until a large film is copied.
  */
 export class JobService {
-  private queue: Promise<unknown> = Promise.resolve();
+  private queues: Record<"analysis" | "files", Promise<unknown>> = { analysis: Promise.resolve(), files: Promise.resolve() };
   private readonly aborts = new Map<number, AbortController>();
   private readonly metaCache = new Map<string, FileMeta>();
 
@@ -171,27 +176,35 @@ export class JobService {
     return getSettings(this.deps.db);
   }
 
-  /** Everything that touches files runs here, one after another. */
-  private serial<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(work);
-    this.queue = run.catch((e) => this.deps.log.error({ err: e }, "Job failed"));
+  /** `files`: everything that changes files, one after another. `analysis`: scan and match. */
+  private serial<T>(queue: "analysis" | "files", work: () => Promise<T>): Promise<T> {
+    const run = this.queues[queue].then(work);
+    this.queues[queue] = run.catch((e) => this.deps.log.error({ err: e }, "Job failed"));
     return run;
   }
 
-  private enqueue<T>(jobId: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  private enqueue<T>(queue: "analysis" | "files", jobId: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const controller = new AbortController();
     this.aborts.set(jobId, controller);
-    return this.serial(() => work(controller.signal)).finally(() => this.aborts.delete(jobId));
+    return this.serial(queue, () => work(controller.signal)).finally(() => {
+      // The analysis of a watch job hands over to the file queue: that run has a controller of its own.
+      if (this.aborts.get(jobId) === controller) this.aborts.delete(jobId);
+    });
   }
 
   /** Previews and items of a job that is scanning, matching or executing are not editable. */
   private assertIdle(job: Job) {
-    if (["pending", "scanning", "matching", "executing"].includes(job.status)) throw new JobError(JOB_BUSY);
+    if (BUSY.includes(job.status)) throw new JobError(JOB_BUSY);
   }
 
   /** Waits until everything queued so far has finished (tests, shutdown). */
-  idle(): Promise<unknown> {
-    return this.queue;
+  async idle(): Promise<void> {
+    let seen: typeof this.queues;
+    do {
+      seen = { ...this.queues };
+      await Promise.all([seen.analysis, seen.files]);
+      // An analysis may have queued its files meanwhile
+    } while (seen.analysis !== this.queues.analysis || seen.files !== this.queues.files);
   }
 
   cancel(jobId: number): boolean {
@@ -222,7 +235,7 @@ export class JobService {
       kind: input.kind ?? "manual",
       watchFolderId: input.watchFolderId ?? null,
     });
-    void this.enqueue(job.id, (signal) => this.analyze(job.id, signal)).catch(() => {});
+    void this.enqueue("analysis", job.id, (signal) => this.analyze(job.id, signal)).catch(() => {});
     return job;
   }
 
@@ -281,20 +294,15 @@ export class JobService {
 
       let matches = new Map<string, MatchResult>();
       if (mode !== "rules") {
-        const settings = this.settings();
-        const provider = this.deps.provider(settings, { series: job.config.provider, media: job.config.media });
-        if (!provider) throw new JobError(NO_PROVIDER);
         this.progress(job, "matching", 0, files.length);
-        matches = await matchAll(
+        const { results, error } = await this.match(
+          job,
           rows.map((r, i) => ({ key: String(r.id), parsed: parsed[i]! })),
-          provider,
-          {
-            language: job.config.language ?? settings.language,
-            order: job.config.order,
-            overrides: listOverrides(db).map((o) => ({ ...o, seasonOffset: o.seasonOffset })),
-            onProgress: (done, total) => this.progress(job, "matching", Math.round((done / total) * files.length), files.length),
-          },
+          (done, total) => this.progress(job, "matching", Math.round((done / total) * files.length), files.length),
         );
+        matches = results;
+        // In the workbench someone is looking: a source that answers nothing at all is shown as the error.
+        if (job.kind === "manual" && error !== undefined && [...results.values()].every((r) => r.sourceFailed)) throw error;
         if (signal.aborted) return this.finishCancelled(job);
         for (const r of rows) updateItem(db, r.id, { matchJson: matches.get(String(r.id)) ?? null, state: "matched" });
       }
@@ -305,12 +313,104 @@ export class JobService {
       this.deps.log.info({ jobId, files: files.length, counts }, "Job analysed");
 
       // Watch folders and download-client hooks run on their own: sure matches go through.
-      if (job.kind !== "manual") await this.autoProcess(jobId);
+      if (job.kind !== "manual") this.autoProcess(jobId);
     } catch (e) {
       updateJob(db, jobId, { status: "failed", error: (e as Error).message, finishedAt: new Date() });
       this.deps.bus.emit({ type: "job.progress", jobId, status: "failed", done: 0, total: 0 });
       throw e;
     }
+  }
+
+  /** Matches files with the job's source; `error` is the first one of a source that did not answer. */
+  private async match(job: Job, inputs: { key: string; parsed: Parsed }[], onProgress?: (done: number, total: number) => void) {
+    const settings = this.settings();
+    const provider = this.deps.provider(settings, { series: job.config.provider, media: job.config.media });
+    if (!provider) {
+      if (job.kind === "manual") throw new JobError(NO_PROVIDER);
+      // Nobody is looking at a watch job: its files wait in the inbox until a key is set.
+      const none: MatchResult = { episodes: [], alternatives: [], confidence: 0, reasons: [NO_PROVIDER], sourceFailed: true };
+      return { results: new Map(inputs.map((i) => [i.key, { ...none }])), error: undefined };
+    }
+    let error: unknown;
+    const results = await matchAll(inputs, provider, {
+      language: job.config.language ?? settings.language,
+      order: job.config.order,
+      overrides: listOverrides(this.deps.db),
+      onProgress,
+      onError: (e, title) => {
+        error ??= e;
+        this.deps.log.error({ err: e, jobId: job.id, title }, "Metadata source did not answer");
+      },
+    });
+    return { results, error };
+  }
+
+  /**
+   * Looks up the inbox files again whose source did not answer (`sourceFailed`); sure matches then run
+   * like after the first analysis. Returns how many still wait for the source.
+   */
+  async retryUnavailable(): Promise<number> {
+    const { db } = this.deps;
+    let waiting = 0;
+    for (const jobId of jobsWithFailedSource(db)) {
+      const job = getJob(db, jobId);
+      if (!job || BUSY.includes(job.status)) continue;
+      const count = await this.enqueue("analysis", jobId, () => this.rematch(jobId)).catch(() => undefined);
+      waiting += count ?? 0;
+    }
+    return waiting;
+  }
+
+  private async rematch(jobId: number): Promise<number> {
+    const { db, bus } = this.deps;
+    const job = getJob(db, jobId);
+    // Meanwhile approved, changed or running: leave it alone.
+    if (!job || BUSY.includes(job.status)) return 0;
+    const open = () => allItems(db, jobId).filter((i) => i.state === "needs_review" && (i.matchJson as StoredMatch | null)?.sourceFailed);
+    const items = open();
+    if (!items.length) return 0;
+    const { status, progressDone, progressTotal } = job;
+    // Busy meanwhile, so that nobody changes a file under the new match.
+    this.progress(job, "matching", 0, items.length);
+    const answered: number[] = [];
+    try {
+      const { results } = await this.match(
+        job,
+        items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed })),
+      );
+      for (const item of items) {
+        const match = results.get(String(item.id));
+        if (!match || match.sourceFailed) continue;
+        updateItem(db, item.id, { matchJson: match });
+        answered.push(item.id);
+      }
+      if (answered.length) await this.computePreview(jobId);
+    } finally {
+      this.progress(job, status, progressDone, progressTotal);
+    }
+    const run: number[] = [];
+    for (const id of answered) {
+      const item = getItem(db, id)!;
+      if (item.state === "ready" && !job.config.alwaysReview) run.push(id);
+      else this.park(item, job);
+    }
+    if (answered.length) bus.emit({ type: "inbox.added", itemIds: answered });
+    if (run.length) this.runQueued(jobId, run);
+    return items.length - answered.length;
+  }
+
+  /** Puts a file into the inbox and returns the reason shown there. */
+  private park(item: JobItem, job: Job): string {
+    const reason = item.reasons[0] ?? msg("jobs_reason_belowThreshold");
+    const shown = job.config.alwaysReview ? (item.reasons[0] ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
+    addToInbox(this.deps.db, item.id, shown);
+    updateItem(this.deps.db, item.id, { state: "needs_review" });
+    return shown;
+  }
+
+  /** Hands sure matches to the file queue without waiting for them; errors end up in the log and the job. */
+  private runQueued(jobId: number, itemIds?: number[]) {
+    void this.executeNow(jobId, { itemIds }).catch(() => {});
   }
 
   /**
@@ -363,7 +463,7 @@ export class JobService {
   }
 
   /** Watch jobs: sure matches go through, the rest waits in the inbox. */
-  private async autoProcess(jobId: number) {
+  private autoProcess(jobId: number) {
     const { db } = this.deps;
     const job = getJob(db, jobId)!;
     const always = job.config.alwaysReview === true;
@@ -376,10 +476,7 @@ export class JobService {
         continue;
       }
       if (item.state !== "needs_review" && item.state !== "ready") continue;
-      const reason = item.reasons[0] ?? msg("jobs_reason_belowThreshold");
-      const inboxReason = always ? (item.reasons[0] ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
-      addToInbox(db, item.id, inboxReason);
-      updateItem(db, item.id, { state: "needs_review" });
+      const inboxReason = this.park(item, job);
       review.push(item.id);
       entries.push(inboxEntry(item, inboxReason));
     }
@@ -388,7 +485,7 @@ export class JobService {
       const notify = this.deps.notifyInbox ?? ((s, sum) => afterInbox(s, sum, (m, err) => this.deps.log.error({ err }, m)));
       void notify(getSettings(db), { jobId, source: job.sourcePaths.join(", "), items: entries });
     }
-    if (ready) await this.execute(jobId, new AbortController().signal);
+    if (ready) this.runQueued(jobId);
   }
 
   // ---------- preview ----------
@@ -733,7 +830,7 @@ export class JobService {
     // Busy from the click on: while it waits behind another job, the preview must not change
     // under it (a late recompute or an edited target would run instead of what was shown).
     this.progress(job, "executing", 0, 0);
-    return this.enqueue(jobId, (signal) => this.execute(jobId, signal, options.itemIds)).catch((err) => {
+    return this.enqueue("files", jobId, (signal) => this.execute(jobId, signal, options.itemIds)).catch((err) => {
       if (getJob(db, jobId)?.status === "executing") this.progress(job, "ready", 0, 0);
       throw err;
     });
@@ -852,7 +949,7 @@ export class JobService {
 
   /** Undo a whole job, some of its files, or single operations. Newest first, in the file queue. */
   undo(target: { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date }) {
-    return this.serial(() => this.undoNow(target));
+    return this.serial("files", () => this.undoNow(target));
   }
 
   private async undoNow(target: { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date }) {

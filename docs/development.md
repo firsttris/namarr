@@ -58,7 +58,8 @@ docker/       Dockerfile, compose example, Quadlet, templates for Synology, True
 
 One Bun process: `apps/server/server.ts` runs the migrations at startup and starts the job queue and
 the watch folders exactly once (a singleton on `globalThis`, also in Vite dev mode). Server functions
-only create jobs; scanning, matching and execution run in the queue, progress arrives over SSE.
+only create jobs; scanning, matching and execution run in two queues
+(analysis and files, one job at a time each), progress arrives over SSE.
 The server functions (UI) and the MCP tools (`server/mcp.server.ts`, agents) are both thin adapters:
 they validate with the same inputs (`lib/inputs.ts`) and run the same code (`server/commands.server.ts`). The
 workbench renders on the client (`ssr: false`).

@@ -206,6 +206,18 @@ export function updateJob(db: AnyDb, id: number, values: Partial<typeof jobs.$in
 }
 
 /** Jobs a crash left mid-flight. On startup they are marked failed; their items stay untouched. */
+/** Files a job was moving or copying when the server stopped: a copy may have been left half done. */
+export function interruptedCopies(db: AnyDb): { from: string; to: string }[] {
+  return db
+    .select({ from: jobItems.sourcePath, to: jobItems.targetPath, companions: jobItems.companions })
+    .from(jobItems)
+    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+    .where(and(eq(jobs.status, "executing"), eq(jobItems.state, "ready")))
+    .all()
+    .flatMap(({ from, to, companions }) => [{ from, to: to ?? "" }, ...companions])
+    .filter((c) => c.to);
+}
+
 export function failInterruptedJobs(db: AnyDb): number {
   const res = db
     .update(jobs)
@@ -359,6 +371,18 @@ export function markUndone(db: AnyDb, ids: number[]): void {
 
 export function addToInbox(db: AnyDb, jobItemId: number, reason: string): void {
   db.insert(inbox).values({ jobItemId, reason }).onConflictDoUpdate({ target: inbox.jobItemId, set: { reason } }).run();
+}
+
+/** Jobs with inbox files whose metadata source did not answer; they are looked up again. */
+export function jobsWithFailedSource(db: AnyDb): number[] {
+  return db
+    .selectDistinct({ id: jobItems.jobId })
+    .from(inbox)
+    .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
+    .where(sql`json_extract(${jobItems.matchJson}, '$.sourceFailed') = 1`)
+    .orderBy(jobItems.jobId)
+    .all()
+    .map((r) => r.id);
 }
 
 export const removeFromInbox = (db: AnyDb, jobItemId: number) => db.delete(inbox).where(eq(inbox.jobItemId, jobItemId)).run();
