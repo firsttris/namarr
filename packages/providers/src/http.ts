@@ -20,7 +20,11 @@ export type HttpOptions = {
   maxConcurrent?: number;
   /** Statuses that wait for `retry-after` and try again (up to three times). Default: 429. */
   retryStatuses?: number[];
+  /** One limiter for every client of this source in the process: for a source that bans who asks too often. */
+  sharedLimit?: boolean;
 };
+
+const sharedLimiters = new Map<string, Bottleneck>();
 
 const MISSING = { namarrMissing: true } as const;
 const MISSING_TTL_S = 3600;
@@ -37,7 +41,11 @@ export class ProviderHttp {
     private readonly provider: string,
     options: HttpOptions,
   ) {
-    this.limiter = new Bottleneck({ maxConcurrent: options.maxConcurrent ?? 4, minTime: options.minTime });
+    const key = `${provider}|${options.minTime}`;
+    this.limiter =
+      (options.sharedLimit && sharedLimiters.get(key)) ||
+      new Bottleneck({ maxConcurrent: options.maxConcurrent ?? 4, minTime: options.minTime });
+    if (options.sharedLimit) sharedLimiters.set(key, this.limiter);
     this.cache = options.cache ?? new MemoryCache();
     this.fetchImpl = options.fetch ?? fetch;
     this.retryStatuses = options.retryStatuses ?? [429];

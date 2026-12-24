@@ -197,12 +197,19 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
         <button
           type="button"
           aria-haspopup="dialog"
+          aria-current={inMore ? "true" : undefined}
           onClick={() => sheet.current?.showModal()}
           className={cx(barItem, "cursor-pointer", inMore && "!text-accent")}
         >
           <MoreIcon size={20} />
           <span>{m.nav_more()}</span>
-          {!connected && <span className="absolute top-2 left-[calc(50%+10px)] h-2 w-2 rounded-full bg-danger" />}
+          <span role="status">
+            {!connected && (
+              <span className="absolute top-2 left-[calc(50%+10px)] h-2 w-2 rounded-full bg-danger">
+                <span className="sr-only">{m.nav_disconnected()}</span>
+              </span>
+            )}
+          </span>
         </button>
       </nav>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog, and there is a button */}

@@ -48,6 +48,7 @@ export class AnidbProvider implements MetadataProvider {
       fetch: options.fetch,
       minTime: options.minTime ?? 2500,
       maxConcurrent: 1,
+      sharedLimit: true,
     });
     this.apiUrl = options.apiUrl ?? "http://api.anidb.net:9001/httpapi";
     this.titlesUrl = options.titlesUrl ?? "https://anidb.net/api/anime-titles.xml.gz";

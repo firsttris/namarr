@@ -553,7 +553,13 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
 
       <ErrorNote
         error={
-          recompute.error ?? update.error ?? execute.error ?? rematch.error ?? retarget.error ?? (j?.error ? new Error(j.error) : null)
+          recompute.error ??
+          update.error ??
+          approve.error ??
+          execute.error ??
+          rematch.error ??
+          retarget.error ??
+          (j?.error ? new Error(j.error) : null)
         }
       />
 

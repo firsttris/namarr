@@ -22,7 +22,8 @@ async function addFolders(add: { path: string; kind: FolderKind }[]) {
   const next: LibraryFolder[] = [...folders];
   for (const { path: raw, kind } of add) {
     const path = raw.trim().replace(/(.)\/+$/, "$1");
-    const at = next.findIndex((f) => f.path === path);
+    // One folder may hold series and movies: then it is listed once for each
+    const at = next.findIndex((f) => f.path === path && (kind === "folder" || f.kind === "folder" || f.kind === kind));
     const isDefault = kind !== "folder" && !next.some((f) => f.kind === kind && f.default);
     if (at < 0) next.push({ path, name: nameOf(path), kind, default: isDefault || undefined });
     else if (kind !== "folder") next[at] = { ...next[at]!, kind, default: isDefault || undefined };
