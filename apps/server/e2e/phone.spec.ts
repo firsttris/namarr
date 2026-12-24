@@ -50,7 +50,11 @@ test("Handy: Leiste am unteren Rand, der Inhalt beginnt oben, der Rest steckt hi
   await expect(page).toHaveURL(/\/settings/);
   await expect(sheet).toBeHidden();
   // Nothing of the page hides behind the bar
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  const save = (await page.getByRole("button", { name: "Speichern" }).boundingBox())!;
-  expect(save.y + save.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  await expect(page.getByRole("heading", { level: 1, name: "Einstellungen" })).toBeVisible();
+  // Again until it holds: a page that has just opened still jumps to its top
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const save = (await page.getByRole("button", { name: "Speichern" }).boundingBox())!;
+    expect(save.y + save.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  }).toPass({ timeout: 10_000 });
 });
