@@ -252,6 +252,89 @@
   "first_watchFolder": "Download-Ordner",
   "first_watchHint": "Am Anfang wartet jede Datei im Eingang auf deine Freigabe. Unter „Überwachte Ordner“ kannst du sichere Treffer später automatisch umbenennen lassen.",
   "preview_approveGroup": "Alle {n} wartenden Dateien von {name} freigeben",
+  "nav_library": "Mediathek",
+  "library_title": "Mediathek",
+  "library_subtitle": "Prüft, was schon da ist: falsche Namen, fehlende Folgen, doppelte Dateien. Verschoben wird dabei nichts.",
+  "library_noFolders": "Noch kein Ordner für Filme oder Serien.",
+  "library_addFolder": "Ordner anlegen",
+  "library_checkedAt": "Zuletzt geprüft: {when}",
+  "library_neverChecked": "Noch nie geprüft",
+  "library_check": "Prüfen",
+  "library_checkAgain": "Neu prüfen",
+  "library_checkFolder": "{name} prüfen",
+  "library_showResult": "Ergebnis zeigen",
+  "library_checking": "Dateien werden erkannt …",
+  "library_reading": "Folgen werden verglichen …",
+  "library_empty": "In diesem Ordner sind keine Videos.",
+  "library_allFine": "Alles in Ordnung: {n} Dateien richtig benannt, nichts fehlt, nichts doppelt.",
+  "library_wrong": "Abweichende Namen",
+  "library_wrongHint": "Diese Dateien hießen mit deinem Format anders. In der Werkbank siehst du die Vorschau und benennst sie um.",
+  "library_openWorkbench": "In der Werkbank ansehen",
+  "library_missing": "Serien mit fehlenden Folgen",
+  "library_missingHint": "Verglichen mit der Folgenliste deiner Quelle, ohne Specials und noch nicht gesendete Folgen.",
+  "library_seasonWhole": "Staffel {season}: fehlt ganz ({n} Folgen)",
+  "library_seasonGaps": "Staffel {season}: Folge {episodes}",
+  "library_duplicates": "Mehrfach vorhanden",
+  "library_duplicatesHint": "Derselbe Film oder dieselbe Folge in mehreren Dateien. namarr löscht keine davon.",
+  "library_firstOnly": "Gezeigt werden die ersten {n}.",
+  "library_unsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei wurde nicht sicher erkannt und zählt hier nicht mit.",
+        "nPlural=other": "{n} Dateien wurden nicht sicher erkannt und zählen hier nicht mit."
+      }
+    }
+  ],
+  "library_showUnsure": "Ansehen",
+  "library_unanswered": "Keine Folgenliste von der Quelle für: {titles}",
+  "backups_title": "Sicherungen ersetzter Dateien",
+  "backups_text": "Ersetzt namarr eine Datei durch eine bessere, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
+  "backups_none": "Zurzeit keine.",
+  "backups_total": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Datei, {size}", "nPlural=other": "{n} Dateien, {size}" }
+    }
+  ],
+  "backups_keep": "Aufbewahren",
+  "backups_forever": "bis ich sie lösche",
+  "backups_days": "{days} Tage",
+  "backups_deleteAll": "Alle löschen",
+  "backups_deleteOf": "Sicherung von {file} löschen",
+  "backups_confirmAll": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Sicherung löschen?", "nPlural=other": "{n} Sicherungen löschen?" }
+    }
+  ],
+  "backups_confirmOne": "Sicherung von {file} löschen?",
+  "backups_confirmKeep": "Sicherungen nach {days} Tagen automatisch löschen?",
+  "backups_confirmBody": "Die alten Dateien sind danach endgültig weg. Rückgängig holt dann nur noch die neue Datei zurück, nicht die ersetzte.",
+  "backups_deleted": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Sicherung gelöscht, {size} frei.", "nPlural=other": "{n} Sicherungen gelöscht, {size} frei." }
+    }
+  ],
+  "backups_kept": "{n} blieben liegen.",
+  "backups_lastCopy": "Die neue Datei ist nicht mehr da oder gehört jetzt zu einem anderen Titel. Das hier ist vielleicht die letzte Kopie: {path}",
+  "common_delete": "Löschen",
+  "backups_confirmOlder": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei ist schon älter und wird in den nächsten Stunden gelöscht.",
+        "nPlural=other": "{n} Dateien sind schon älter und werden in den nächsten Stunden gelöscht."
+      }
+    }
+  ],
+  "library_missingUnsure": "Eine Folge kann auch unter den nicht sicher erkannten Dateien sein.",
   "inbox_empty": "Alles erledigt.",
   "inbox_noTarget": "Kein Ziel",
   "inbox_approveFile": "{file} freigeben",

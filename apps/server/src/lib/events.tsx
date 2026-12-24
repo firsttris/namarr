@@ -23,6 +23,7 @@ export function applyEvent(qc: QueryClient, e: LiveEvent) {
     case "job.progress":
       qc.invalidateQueries({ queryKey: ["job", e.jobId] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      if (!["scanning", "matching", "executing"].includes(e.status)) qc.invalidateQueries({ queryKey: ["library"] });
       if (["ready", "done", "failed", "cancelled", "undone"].includes(e.status)) qc.invalidateQueries({ queryKey: ["items", e.jobId] });
       break;
     case "item.updated":
@@ -45,7 +46,7 @@ export function applyEvent(qc: QueryClient, e: LiveEvent) {
  * lost connection) sent its events to nobody: refetch what events would have refreshed.
  */
 export function catchUp(qc: QueryClient) {
-  for (const key of ["dashboard", "inbox", "shell", "job", "items"]) qc.invalidateQueries({ queryKey: [key] });
+  for (const key of ["dashboard", "inbox", "shell", "job", "items", "library"]) qc.invalidateQueries({ queryKey: [key] });
 }
 
 /** The live state after an event: progress per job and the bytes of a running copy. */

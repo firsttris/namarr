@@ -1,4 +1,4 @@
-import { getSettings, listJobs, listWatchFolders, type Settings } from "@namarr/db";
+import { getSettings, hasJobs, listWatchFolders, type Settings } from "@namarr/db";
 import type { Runtime } from "./runtime.server.ts";
 
 export type FirstSteps = { source: boolean; library: boolean; watch: boolean };
@@ -10,12 +10,12 @@ export function sourceReady(s: Settings, demo: boolean): boolean {
 }
 
 /**
- * What a new installation still needs, for the start page. Null once it is in use (the first job ran)
+ * What a new installation still needs, for the start page. Null once it is in use (the first job ran; a library check only looks)
  * or the steps were hidden: whoever renames by hand needs no watch folder.
  */
 export function firstSteps(rt: Pick<Runtime, "db"> & { env: { demo: boolean } }): FirstSteps | null {
   const settings = getSettings(rt.db);
-  if (settings.firstStepsHidden || listJobs(rt.db, 1).length) return null;
+  if (settings.firstStepsHidden || hasJobs(rt.db)) return null;
   return {
     source: sourceReady(settings, rt.env.demo),
     library: settings.folders.some((f) => f.kind === "movies" || f.kind === "series"),

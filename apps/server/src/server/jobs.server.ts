@@ -73,6 +73,7 @@ import {
   updateItem,
   updateJob,
 } from "@namarr/db";
+import { deleteBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
 import { afterExecution, afterInbox, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
@@ -1082,7 +1083,18 @@ export class JobService {
       inode: r.inode,
       backupPath: r.backup ?? null,
       createdDirs: r.createdDirs,
+      // The default of the column knows only whole seconds
+      executedAt: new Date(),
     });
+  }
+
+  // ---------- backups ----------
+
+  /** In the file queue: an undo must not find a backup half gone. */
+  deleteBackups(which: { operationIds?: number[]; olderThanDays?: number; upTo?: number }) {
+    // The time of the click: what jobs before it in the queue still replace was not confirmed
+    const now = Date.now();
+    return this.serial("files", () => deleteBackups(this.deps.db, which, now));
   }
 
   // ---------- undo ----------

@@ -382,7 +382,8 @@ export async function undoOperation(record: OperationRecord): Promise<UndoResult
         await fs.unlink(record.to);
       }
     }
-    if (record.backup) await fs.rename(record.backup, record.to);
+    // A backup deleted by hand is gone either way; the file itself is back.
+    if (record.backup && (await exists(record.backup))) await fs.rename(record.backup, record.to);
     await removeEmptyDirs([...record.createdDirs].reverse());
     return { status: "undone" };
   } catch (e) {

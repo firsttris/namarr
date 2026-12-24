@@ -162,7 +162,17 @@ export function runtime(): Runtime {
   })().catch((err) => log.error({ err }, "Partial copies could not be removed"));
   retryLoop(jobs, log);
   void watch.reload().catch((err) => log.error({ err }, "Watch folders could not start"));
-  setInterval(() => cache.prune(), 6 * 3600 * 1000).unref();
+  const tidy = () => {
+    cache.prune();
+    const days = getSettings(db).backupDays;
+    if (!days) return;
+    void jobs
+      .deleteBackups({ olderThanDays: days })
+      .then((r) => r.deleted && log.info(r, "Old backups deleted"))
+      .catch((err) => log.error({ err }, "Backups could not be deleted"));
+  };
+  tidy();
+  setInterval(tidy, 6 * 3600 * 1000).unref();
   log.info({ configDir: env.configDir, demo: env.demo }, "namarr ready");
   return rt;
 }

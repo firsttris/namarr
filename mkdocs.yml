@@ -29,6 +29,7 @@ nav:
   - On a NAS: nas.md
   - Workbench: workbench.md
   - Automation: automation.md
+  - Library: library.md
   - Metadata sources: metadata.md
   - Development: development.md
   - Contributing: contributing.md

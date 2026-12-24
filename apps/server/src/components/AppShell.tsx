@@ -8,7 +8,7 @@ import { LANGS, pickMsg, useLang } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import { APP_VERSION, releaseUrl } from "~/lib/version";
 import * as m from "~/paraglide/messages";
-import { DashboardIcon, EyeIcon, GearIcon, HistoryIcon, InboxIcon, ListIcon, Logo, MoreIcon, PenIcon } from "./icons";
+import { DashboardIcon, EyeIcon, GearIcon, HistoryIcon, InboxIcon, LibraryIcon, ListIcon, Logo, MoreIcon, PenIcon } from "./icons";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { buttonClass, cx, segmentClass, segmentGroupClass } from "./ui";
 
@@ -17,6 +17,7 @@ const NAV = [
   { to: "/rename", key: "workbench", icon: PenIcon },
   { to: "/inbox", key: "inbox", icon: InboxIcon, badge: true },
   { to: "/history", key: "history", icon: HistoryIcon },
+  { to: "/library", key: "library", icon: LibraryIcon },
   { to: "/formats", key: "formats", icon: ListIcon },
   { to: "/watch", key: "watch", icon: EyeIcon },
   { to: "/settings", key: "settings", icon: GearIcon },
