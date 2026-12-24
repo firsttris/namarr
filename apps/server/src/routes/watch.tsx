@@ -214,6 +214,16 @@ function Watch() {
                 onChange={(e) => setDraft({ ...draft, stableSeconds: Number(e.target.value) })}
               />
             </Field>
+            <Field label={m.watch_poll()} htmlFor="w-poll" hint={m.watch_pollHint()}>
+              <Select
+                id="w-poll"
+                value={draft.options.poll ? "always" : ""}
+                onChange={(e) => setOptions(draft, { poll: e.target.value === "always" || undefined })}
+              >
+                <option value="">{m.watch_pollAuto()}</option>
+                <option value="always">{m.watch_pollAlways()}</option>
+              </Select>
+            </Field>
             <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
               <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
               {m.watch_enabled()}

@@ -8,6 +8,8 @@ import {
   listWatchFolders,
   type MediaType,
   resolveTargets,
+  restoredByUndo,
+  unlistedSources,
   updateWatchFolder,
   type WatchFolder,
 } from "@namarr/db";
@@ -41,6 +43,7 @@ type Deps = {
  */
 export class WatchService {
   private watchers = new Map<number, FSWatcher>();
+  private pollers = new Map<number, ReturnType<typeof setInterval>>();
   private pending = new Map<number, { files: Set<string>; timer: ReturnType<typeof setTimeout> }>();
   /** Bumped by stop(): a catch-up of an older generation gives up. */
   private generation = 0;
@@ -48,16 +51,88 @@ export class WatchService {
   constructor(
     private readonly deps: Deps,
     private readonly batchMs = 5_000,
+    private readonly pollMs = 30_000,
   ) {}
 
-  async reload(): Promise<void> {
+  private reloading: Promise<void> = Promise.resolve();
+
+  /** One after another: two at once would both start the folders, and one set could never be stopped. */
+  reload(): Promise<void> {
+    const run = this.reloading.then(() => this.restart());
+    this.reloading = run.catch(() => {});
+    return run;
+  }
+
+  private async restart(): Promise<void> {
     await this.stop();
+    const generation = this.generation;
     for (const folder of listWatchFolders(this.deps.db)) {
-      if (folder.enabled) this.start(folder);
+      if (generation !== this.generation) return;
+      if (folder.enabled) await this.start(folder);
     }
   }
 
-  private start(folder: WatchFolder) {
+  private async start(folder: WatchFolder) {
+    const generation = this.generation;
+    const poll = folder.options.poll || (await isNetworkFolder(folder.path));
+    if (generation !== this.generation) return;
+    this.deps.log.info({ folder: folder.path, poll }, "Watch folder active");
+    if (poll) return this.startPolling(folder, generation);
+    this.startWatching(folder);
+    void this.catchUp(folder, generation).catch((err) => this.deps.log.error({ err, folder: folder.path }, "Catch-up failed"));
+  }
+
+  /**
+   * Network drives (NFS, SMB) do not report what another computer writes, so namarr looks itself. New is
+   * what no job knows and what appeared after the watch folder was created, as in `catchUp`; it is taken
+   * once its size and mtime stayed put. A file that was gone counts as new only if it changed: a drive
+   * that was not mounted for a while must not turn everything on it into new downloads.
+   */
+  private startPolling(folder: WatchFolder, generation: number) {
+    /** `since`: unchanged since then; null: dealt with (taken, known or older than the watch folder). */
+    const seen = new Map<string, { size: number; mtime: number; since: number | null; gone: boolean }>();
+    const created = folder.createdAt.getTime() - 2_000;
+    let busy = false;
+    const look = async () => {
+      if (busy) return; // a slow drive: the last round is still running
+      busy = true;
+      try {
+        const files = new Set((await listFiles(folder.path)).filter((f) => isCandidate(f, folder.options.media)));
+        const known = [...files].some((f) => !seen.has(f)) ? knownSourcePaths(this.deps.db, folder.path) : undefined;
+        const unlisted = unlistedSources(this.deps.db);
+        for (const file of files) {
+          const before = seen.get(file);
+          // A job is about to look there: decide in a later round, when it is clear what it took.
+          if (!before && isBelow(unlisted, file, folder.path)) continue;
+          if (before && before.since === null && !before.gone) continue;
+          const st = await fs.stat(file).catch(() => undefined);
+          if (generation !== this.generation) return;
+          if (!st) continue;
+          const now = { size: st.size, mtime: st.mtimeMs, gone: false };
+          const same = before?.size === now.size && before.mtime === now.mtime;
+          if (!before) seen.set(file, { ...now, since: known?.has(file) || st.ctimeMs < created ? null : Date.now() });
+          else if (!same) seen.set(file, { ...now, since: Date.now() });
+          else if (before.since === null) before.gone = false;
+          else if (Date.now() - before.since >= folder.stableSeconds * 1000) {
+            before.since = null;
+            this.detected(folder, file);
+          }
+        }
+        for (const [file, state] of seen) {
+          if (files.has(file)) continue;
+          if (state.since === null) state.gone = true;
+          else seen.delete(file);
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    const round = () => void look().catch((err) => this.deps.log.error({ err, folder: folder.path }, "Watch folder error"));
+    round();
+    this.pollers.set(folder.id, setInterval(round, this.pollMs));
+  }
+
+  private startWatching(folder: WatchFolder) {
     const watcher = watch(folder.path, {
       ignoreInitial: true,
       ignored: (p, stats) => Boolean(stats?.isFile() && !isCandidate(p, folder.options.media)),
@@ -67,8 +142,6 @@ export class WatchService {
     watcher.on("add", (file) => this.detected(folder, file));
     watcher.on("error", (err) => this.deps.log.error({ err, folder: folder.path }, "Watch folder error"));
     this.watchers.set(folder.id, watcher);
-    this.deps.log.info({ folder: folder.path }, "Watch folder active");
-    void this.catchUp(folder, this.generation).catch((err) => this.deps.log.error({ err, folder: folder.path }, "Catch-up failed"));
   }
 
   /**
@@ -96,7 +169,14 @@ export class WatchService {
       await new Promise((r) => setTimeout(r, folder.stableSeconds * 1000));
       if (generation !== this.generation) break;
       const still: typeof waiting = [];
+      const unlisted = unlistedSources(this.deps.db);
+      const listed = knownSourcePaths(this.deps.db, folder.path);
       for (const c of waiting) {
+        if (listed.has(c.file)) continue;
+        if (isBelow(unlisted, c.file, folder.path)) {
+          still.push(c);
+          continue;
+        }
         const st = await fs.stat(c.file).catch(() => undefined);
         if (!st) continue; // moved away meanwhile
         if (st.size === c.size && st.mtimeMs === c.mtime) {
@@ -130,6 +210,11 @@ export class WatchService {
     const folder = listWatchFolders(this.deps.db).find((f) => f.id === folderId);
     if (!folder) return;
     const settings = getSettings(this.deps.db);
+    // Put back by an undo: not a new download.
+    for (const file of batch.files) {
+      const st = await fs.stat(file).catch(() => undefined);
+      if (st && restoredByUndo(this.deps.db, file, st)) batch.files.delete(file);
+    }
     // One job per release folder (or per loose file), so folder context stays intact.
     const roots = new Set([...batch.files].map((f) => (path.dirname(f) === folder.path ? f : topFolder(folder.path, f))));
     for (const root of roots) {
@@ -154,9 +239,27 @@ export class WatchService {
     this.generation++;
     await Promise.all([...this.watchers.values()].map((w) => w.close()));
     this.watchers.clear();
+    for (const poller of this.pollers.values()) clearInterval(poller);
+    this.pollers.clear();
     for (const b of this.pending.values()) clearTimeout(b.timer);
     this.pending.clear();
   }
+}
+
+/** File systems of another machine (statfs `f_type`, linux/magic.h): NFS, SMB, CIFS, SMB2, 9p, Ceph. */
+const NETWORK_TYPES = new Set([0x6969, 0x517b, 0xff534d42, 0xfe534d42, 0x01021997, 0x00c36400]);
+/** Some runtimes hand out the 32-bit type signed. */
+export const isNetworkType = (type: number): boolean => NETWORK_TYPES.has(type >>> 0);
+
+async function isNetworkFolder(dir: string): Promise<boolean> {
+  if (process.platform !== "linux") return false;
+  // A dead network mount does not answer at all: that is one, too.
+  const late = new Promise<true>((resolve) => setTimeout(resolve, 2_000, true).unref());
+  const type = fs.statfs(dir).then(
+    (st) => isNetworkType(Number(st.type)),
+    () => false,
+  );
+  return Promise.race([type, late]);
 }
 
 /** All files below `dir`, without hidden folders and Synology's @eaDir. */
@@ -175,6 +278,12 @@ async function listFiles(dir: string): Promise<string[]> {
     else if (e.isFile()) out.push(full);
   }
   return out;
+}
+
+/** Itself, or below the release folder of a job that has not listed its files yet. */
+function isBelow(sources: Set<string>, file: string, root: string): boolean {
+  for (let p = file; p !== root && p !== path.dirname(p); p = path.dirname(p)) if (sources.has(p)) return true;
+  return false;
 }
 
 function topFolder(root: string, file: string): string {

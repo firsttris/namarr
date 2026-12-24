@@ -32,6 +32,8 @@ export type WatchOptions = {
   conflictPolicy?: ConflictPolicy;
   /** A rule set (id) that polishes the matched names, as in the workbench's "both" mode; unset: none. */
   ruleSet?: string;
+  /** Look for new files every 30 seconds instead of waiting for the file system to report them; unset: only on network drives. */
+  poll?: boolean;
 };
 
 /**

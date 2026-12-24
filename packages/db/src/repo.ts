@@ -184,7 +184,16 @@ export const getWatchFolder = (db: AnyDb, id: number) => db.select().from(watchF
 export const createWatchFolder = (db: AnyDb, values: NewWatchFolder) => db.insert(watchFolders).values(values).returning().get();
 export const updateWatchFolder = (db: AnyDb, id: number, values: Partial<NewWatchFolder>) =>
   db.update(watchFolders).set(values).where(eq(watchFolders.id, id)).returning().get();
-export const deleteWatchFolder = (db: AnyDb, id: number) => db.delete(watchFolders).where(eq(watchFolders.id, id)).run();
+/** What its jobs still have waiting stays in the inbox, but runs only when approved. */
+export function deleteWatchFolder(db: AnyDb, id: number) {
+  return db.transaction((tx) => {
+    tx.update(jobs)
+      .set({ config: sql`json_set(${jobs.config}, '$.alwaysReview', json('true'))` })
+      .where(eq(jobs.watchFolderId, id))
+      .run();
+    return tx.delete(watchFolders).where(eq(watchFolders.id, id)).run();
+  });
+}
 
 // ---------- jobs ----------
 
@@ -206,6 +215,18 @@ export function updateJob(db: AnyDb, id: number, values: Partial<typeof jobs.$in
 }
 
 /** Jobs a crash left mid-flight. On startup they are marked failed; their items stay untouched. */
+/** Files a job was moving or copying when the server stopped: a copy may have been left half done. */
+export function interruptedCopies(db: AnyDb): { from: string; to: string }[] {
+  return db
+    .select({ from: jobItems.sourcePath, to: jobItems.targetPath, companions: jobItems.companions })
+    .from(jobItems)
+    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+    .where(and(eq(jobs.status, "executing"), eq(jobItems.state, "ready")))
+    .all()
+    .flatMap(({ from, to, companions }) => [{ from, to: to ?? "" }, ...companions])
+    .filter((c) => c.to);
+}
+
 export function failInterruptedJobs(db: AnyDb): number {
   const res = db
     .update(jobs)
@@ -285,6 +306,17 @@ export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
   return new Set(rows.map((r) => r.path));
 }
 
+/** Sources of jobs that have not listed their files yet: whether they take a file shows only afterwards. */
+export const unlistedSources = (db: AnyDb): Set<string> =>
+  new Set(
+    db
+      .select({ paths: jobs.sourcePaths })
+      .from(jobs)
+      .where(inArray(jobs.status, ["pending", "scanning"]))
+      .all()
+      .flatMap((j) => j.paths),
+  );
+
 /** Inbox entries for files below `dir` (a watch folder), counted in the database. */
 export function inboxCountUnder(db: AnyDb, dir: string): number {
   const base = dir.replace(/\/+$/, "");
@@ -361,6 +393,18 @@ export function addToInbox(db: AnyDb, jobItemId: number, reason: string): void {
   db.insert(inbox).values({ jobItemId, reason }).onConflictDoUpdate({ target: inbox.jobItemId, set: { reason } }).run();
 }
 
+/** Jobs with inbox files whose metadata source did not answer; they are looked up again. */
+export function jobsWithFailedSource(db: AnyDb): number[] {
+  return db
+    .selectDistinct({ id: jobItems.jobId })
+    .from(inbox)
+    .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
+    .where(sql`json_extract(${jobItems.matchJson}, '$.sourceFailed') = 1`)
+    .orderBy(jobItems.jobId)
+    .all()
+    .map((r) => r.id);
+}
+
 export const removeFromInbox = (db: AnyDb, jobItemId: number) => db.delete(inbox).where(eq(inbox.jobItemId, jobItemId)).run();
 
 export function listInbox(db: AnyDb, limit = 100) {
@@ -434,3 +478,25 @@ export class SqliteProviderCache {
       .all().length;
   }
 }
+
+/** The clock of a NAS may be a little off, and undoing a large job takes a moment. */
+const UNDO_SLACK_MS = 60_000;
+
+/**
+ * Whether an undo put this file back: the last operation that took it from there was undone, the size is
+ * the same and the file has not changed since (`ctime` is the moment it came back). The same release
+ * downloaded again later is a new file.
+ */
+export function restoredByUndo(db: AnyDb, file: string, st: { size: number; ctimeMs: number }): boolean {
+  const last = db.select().from(operations).where(eq(operations.fromPath, file)).orderBy(desc(operations.id)).limit(1).get();
+  return Boolean(last?.undoneAt && last.size === st.size && st.ctimeMs <= last.undoneAt.getTime() + UNDO_SLACK_MS);
+}
+
+/** Whether another job already moved this item's file. */
+export const takenByOtherJob = (db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath">): boolean =>
+  db
+    .select({ id: operations.id, jobId: operations.jobId })
+    .from(operations)
+    .where(and(eq(operations.fromPath, item.sourcePath), isNull(operations.undoneAt)))
+    .all()
+    .some((o) => o.jobId !== item.jobId);

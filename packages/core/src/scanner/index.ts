@@ -37,12 +37,13 @@ export type ScanResult = { files: ScannedFile[]; orphans: string[] };
 const ALWAYS_EXCLUDE = ["**/@eaDir/**", "**/.*", "**/.*/**", "**/*.part", "**/*.!qB", "**/*.tmp", "**/*.namarr-bak-*"];
 const ARTWORK_SUFFIX = /^-(poster|fanart|thumb|banner|landscape|clearlogo)\.(jpe?g|png)$/i;
 
-async function* walk(dir: string, recursive: boolean, signal?: AbortSignal): AsyncGenerator<string> {
+async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top = true): AsyncGenerator<string> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "EACCES") return;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "EACCES" || (code === "ENOENT" && !top)) return;
     throw e;
   }
   entries.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
@@ -50,7 +51,7 @@ async function* walk(dir: string, recursive: boolean, signal?: AbortSignal): Asy
     if (signal?.aborted) return;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (recursive) yield* walk(full, recursive, signal);
+      if (recursive) yield* walk(full, recursive, signal, false);
     } else if (entry.isFile()) yield full;
   }
 }
@@ -75,13 +76,18 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   }
 
   const relative = (p: string) => (rootStat.isFile() ? path.basename(p) : path.relative(base, p).split(path.sep).join("/"));
-  const toFile = async (p: string): Promise<ScannedFile> => {
-    const st = await fs.stat(p);
+  // Another job may move files away while this one looks: what is gone is not there.
+  const toFile = async (p: string): Promise<ScannedFile | undefined> => {
+    const st = await fs.stat(p).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT" && p !== base) return undefined;
+      throw e;
+    });
+    if (!st) return undefined;
     return { path: p, relative: relative(p), size: st.size, mtime: st.mtime, birthtime: st.birthtime, inode: st.ino, companions: [] };
   };
 
   if (mode === "all") {
-    const files = await Promise.all(all.filter((p) => isIncluded(relative(p))).map(toFile));
+    const files = (await Promise.all(all.filter((p) => isIncluded(relative(p))).map(toFile))).filter((f) => f !== undefined);
     return { files, orphans: [] };
   }
 
@@ -89,7 +95,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   const mainExtensions = options.media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
   const videos = all.filter((p) => mainExtensions.includes(ext(p)) && isIncluded(relative(p)));
   const sidecars = all.filter((p) => SIDECAR_EXTENSIONS.includes(ext(p)));
-  const files = await Promise.all(videos.map(toFile));
+  const files = (await Promise.all(videos.map(toFile))).filter((f) => f !== undefined);
 
   const byDir = new Map<string, ScannedFile[]>();
   for (const f of files) {

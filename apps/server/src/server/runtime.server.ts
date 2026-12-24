@@ -1,12 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type MetadataProvider, prober } from "@namarr/core";
+import { type MetadataProvider, prober, removePartial } from "@namarr/core";
 import {
   createUser,
   type Db,
   failInterruptedJobs,
   getSettings,
   getUser,
+  interruptedCopies,
   migrateProfiles,
   openDatabase,
   SqliteProviderCache,
@@ -97,6 +98,21 @@ export function announceSetupCode(
   return code;
 }
 
+const RETRY_FIRST_MS = 60_000;
+const RETRY_MIN_MS = 5 * 60_000;
+const RETRY_MAX_MS = 60 * 60_000;
+
+/** Files whose metadata source did not answer: again after 5 minutes, then at growing intervals up to an hour. */
+function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, next = RETRY_MIN_MS) {
+  setTimeout(async () => {
+    const waiting = await jobs.retryUnavailable().catch((err) => {
+      log.error({ err }, "Retry of the metadata source failed");
+      return 0;
+    });
+    retryLoop(jobs, log, next, waiting ? Math.min(next * 2, RETRY_MAX_MS) : RETRY_MIN_MS);
+  }, delay).unref();
+}
+
 export function runtime(): Runtime {
   const holder = globalThis as Holder;
   if (holder[KEY]) return holder[KEY];
@@ -105,6 +121,7 @@ export function runtime(): Runtime {
   const log = pino({ level: env.logLevel, base: undefined });
   fs.mkdirSync(env.configDir, { recursive: true });
   const db = openDatabase(path.join(env.configDir, "namarr.sqlite"));
+  const halfDone = interruptedCopies(db);
   const interrupted = failInterruptedJobs(db);
   if (interrupted) log.warn({ interrupted }, "Interrupted jobs marked as failed");
 
@@ -134,6 +151,12 @@ export function runtime(): Runtime {
   };
   holder[KEY] = rt;
 
+  void (async () => {
+    for (const { from, to } of halfDone) {
+      if (await removePartial(from, to)) log.warn({ to }, "Partial copy of the last run removed");
+    }
+  })().catch((err) => log.error({ err }, "Partial copies could not be removed"));
+  retryLoop(jobs, log);
   void watch.reload().catch((err) => log.error({ err }, "Watch folders could not start"));
   setInterval(() => cache.prune(), 6 * 3600 * 1000).unref();
   log.info({ configDir: env.configDir, demo: env.demo }, "namarr ready");
