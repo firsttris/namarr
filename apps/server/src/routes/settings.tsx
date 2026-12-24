@@ -2,6 +2,7 @@ import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, S
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { ApiTokens } from "~/components/ApiTokens";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { XIcon } from "~/components/icons";
@@ -27,7 +28,7 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
-const TABS = ["metadata", "folders", "refresh", "notifications", "account", "desktop"] as const;
+const TABS = ["metadata", "folders", "refresh", "notifications", "account", "api", "desktop"] as const;
 type Tab = (typeof TABS)[number];
 const searchTab = searchEnum(TABS);
 
@@ -62,6 +63,7 @@ function SettingsPage() {
     { id: "notifications", label: m.settings_notifications() },
     // The account of a server installation; the desktop app and a proxy-only login have none
     ...(initial.account ? [{ id: "account" as const, label: m.settings_account() }] : []),
+    { id: "api", label: m.settings_api() },
     ...(desktop.data?.desktop ? [{ id: "desktop" as const, label: m.settings_desktop() }] : []),
   ];
   const requested = Route.useSearch().tab ?? "metadata";
@@ -162,7 +164,7 @@ function SettingsPage() {
         onChange={(next) => navigate({ search: { tab: next === "metadata" ? undefined : next }, replace: true })}
       />
       <form
-        className={cx("flex flex-col gap-5", (tab === "desktop" || tab === "account") && "hidden")}
+        className={cx("flex flex-col gap-5", (tab === "desktop" || tab === "account" || tab === "api") && "hidden")}
         // The browser cannot show its message on a field in a hidden tab and would refuse to save
         // without a word: open the tab of the first refused field, then let the browser say why.
         onInvalidCapture={(e) => {
@@ -477,13 +479,16 @@ function SettingsPage() {
         </div>
       </form>
       {initial.account && <AccountPanel user={initial.account} hidden={tab !== "account"} />}
+      <Panel className="flex flex-col gap-4 p-5" {...tabPanel("api", tab)}>
+        <ApiTokens />
+      </Panel>
       <DesktopPanel hidden={tab !== "desktop"} />
       {confirmDialog}
     </>
   );
 }
 
-/** Server installations: the account's password; the API keeps its token. */
+/** Server installations: the account's password; API tokens stay as they are. */
 function AccountPanel({ user, hidden }: { user: string; hidden: boolean }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");

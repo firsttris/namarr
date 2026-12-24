@@ -1,5 +1,5 @@
 import { localize } from "@namarr/core/i18n";
-import { type Db, getUser, openDatabase } from "@namarr/db";
+import { type Db, deleteApiToken, getUser, listApiTokens, openDatabase } from "@namarr/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { safeNext } from "~/lib/next";
 import {
@@ -13,6 +13,8 @@ import {
   HTTPS_HEADER,
   isAuthenticated,
   loginThrottle,
+  mayManageTokens,
+  newApiToken,
   PEER_HEADER,
   SESSION_COOKIE,
   SESSION_MAX_AGE_S,
@@ -291,6 +293,60 @@ describe("API mit Token", () => {
     expect(
       crossSiteRefusal(new Request("http://namarr.lan:8420/api/jobs/1", { headers: { "sec-fetch-site": "cross-site" } }), "session"),
     ).toBeUndefined();
+  });
+});
+
+describe("Eigener API-Token pro Programm", () => {
+  const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
+
+  it("jeder Token gilt für sich: einer wird entfernt, die anderen und NAMARR_TOKEN bleiben", () => {
+    const ctx = context({ NAMARR_TOKEN: "geheim" });
+    const client1 = newApiToken(ctx.db, "qBittorrent");
+    const agent = newApiToken(ctx.db, "Agent");
+    expect(client1.token).toMatch(/^nm_[\w-]{43}$/);
+    expect(authMethod(ctx, bearer(client1.token))).toBe("token");
+    expect(authMethod(ctx, new Headers({ authorization: `Basic ${btoa(`x:${agent.token}`)}` }))).toBe("token");
+    expect(authMethod(ctx, bearer(`${client1.token}x`))).toBeUndefined();
+    expect(authMethod(ctx, bearer(client1.display))).toBeUndefined();
+
+    deleteApiToken(ctx.db, agent.id);
+    expect(authMethod(ctx, bearer(agent.token))).toBeUndefined();
+    expect(authMethod(ctx, bearer(client1.token))).toBe("token");
+    expect(authMethod(ctx, bearer("geheim"))).toBe("token");
+  });
+
+  it("der Token selbst steht weder in der Datenbank noch in der Liste", () => {
+    const ctx = context();
+    const { token, id } = newApiToken(ctx.db, "Skript");
+    const stored = JSON.stringify(ctx.db.$client.query("select * from api_tokens").all());
+    expect(stored).not.toContain(token);
+    expect(authMethod(ctx, bearer(JSON.parse(stored)[0].token_hash))).toBeUndefined();
+    const [listed] = listApiTokens(ctx.db);
+    expect(listed).toMatchObject({ id, name: "Skript", display: token.slice(0, 7), lastUsedAt: null });
+    expect(Object.keys(listed!)).not.toContain("tokenHash");
+  });
+
+  it("zuletzt benutzt, höchstens einmal je Minute geschrieben", () => {
+    const ctx = context();
+    const { token } = newApiToken(ctx.db, "Skript");
+    const at = (ms: number) => {
+      authMethod(ctx, bearer(token), ms);
+      return listApiTokens(ctx.db)[0]!.lastUsedAt?.getTime();
+    };
+    const start = Date.parse("2026-12-20T12:00:00Z");
+    expect(at(start)).toBe(start);
+    expect(at(start + 59_000)).toBe(start);
+    expect(at(start + 60_000)).toBe(start + 60_000);
+  });
+
+  it("Token verwaltet nur ein Mensch: ein Programm mit Token macht sich keinen weiteren", async () => {
+    const ctx = context({ NAMARR_TOKEN: "geheim", NAMARR_AUTH_HEADER: "Remote-User" });
+    const session = await setupAccount(ctx, { user: "tristan", password: "geheim123", token: "geheim" }, client());
+    expect(mayManageTokens(ctx, withSession(session))).toBe(true);
+    expect(mayManageTokens(ctx, new Headers({ "remote-user": "tristan" }))).toBe(true);
+    expect(mayManageTokens(ctx, bearer("geheim"))).toBe(false);
+    expect(mayManageTokens(ctx, bearer(newApiToken(ctx.db, "Skript").token))).toBe(false);
+    expect(mayManageTokens(ctx, new Headers())).toBe(false);
   });
 });
 

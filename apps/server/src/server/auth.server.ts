@@ -1,6 +1,18 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { msg } from "@namarr/core/i18n";
-import { createSession, createUser, type Db, deleteSession, deleteSessions, getUser, sessionValid, setPasswordHash } from "@namarr/db";
+import {
+  createSession,
+  createUser,
+  type Db,
+  deleteSession,
+  deleteSessions,
+  getUser,
+  insertApiToken,
+  sessionValid,
+  setPasswordHash,
+  touchApiToken,
+} from "@namarr/db";
+import { createApiToken, hashApiToken } from "@speicherstadt/auth-security/api-token";
 import { createClientIp } from "@speicherstadt/auth-security/client-ip";
 import { parseNetwork, rateLimitKey } from "@speicherstadt/auth-security/ip";
 import { createOriginCheck } from "@speicherstadt/auth-security/origin";
@@ -31,6 +43,19 @@ function safeEqual(a: string, b: string): boolean {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
+
+/** Shows whose token it is, and lets secret scanners find one. */
+const API_TOKEN_PREFIX = "nm_";
+
+/** A new API token for one program: the token itself is only known now. */
+export function newApiToken(db: Db, name: string) {
+  const { token, hash, display } = createApiToken(API_TOKEN_PREFIX);
+  return { ...insertApiToken(db, { name, tokenHash: hash, display }), token };
+}
+
+/** `NAMARR_TOKEN`, or a token made in the settings. */
+const isApiToken = ({ env, db }: AuthContext, candidate: string, now: number): boolean =>
+  checkToken(env, candidate) || (candidate.startsWith(API_TOKEN_PREFIX) && touchApiToken(db, hashApiToken(candidate), new Date(now)));
 
 /** The API token (`NAMARR_TOKEN`): scripts, download clients, MCP, the setup guard and the desktop window. */
 export function checkToken(env: Pick<Env, "token">, candidate: string): boolean {
@@ -78,7 +103,8 @@ export const sessionToken = (headers: Headers) => cookie(headers.get("cookie"), 
 
 /**
  * One check for UI and API: a trusted reverse-proxy header, the session cookie (UI), or
- * `Authorization: Bearer <NAMARR_TOKEN>` / Basic Auth with the token as password (API, scripts).
+ * `Authorization: Bearer <token>` / Basic Auth with the token as password (API, scripts): NAMARR_TOKEN
+ * or a token from the settings.
  * Without a session or token nothing is open: on a server the account is set up first, the
  * desktop window signs in with the token of its run.
  */
@@ -88,15 +114,21 @@ export function authMethod(ctx: AuthContext, headers: Headers, now = Date.now())
   const session = sessionToken(headers);
   if (session && sessionValid(db, hashSessionToken(session), new Date(now))) return "session";
   const auth = headers.get("authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return checkToken(env, auth.slice(7).trim()) ? "token" : undefined;
+  if (auth.startsWith("Bearer ")) return isApiToken(ctx, auth.slice(7).trim(), now) ? "token" : undefined;
   if (auth.startsWith("Basic ")) {
     const decoded = Buffer.from(auth.slice(6), "base64").toString("utf8");
-    return checkToken(env, decoded.slice(decoded.indexOf(":") + 1)) ? "token" : undefined;
+    return isApiToken(ctx, decoded.slice(decoded.indexOf(":") + 1), now) ? "token" : undefined;
   }
   return undefined;
 }
 
 export const isAuthenticated = (ctx: AuthContext, headers: Headers, now = Date.now()) => authMethod(ctx, headers, now) !== undefined;
+
+/** API tokens are made and removed by a person (browser session or proxy login), never by a token. */
+export const mayManageTokens = (ctx: AuthContext, headers: Headers): boolean => {
+  const method = authMethod(ctx, headers);
+  return method === "session" || method === "proxy";
+};
 
 const cookieFlags = (secure: boolean) => `Path=/; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 

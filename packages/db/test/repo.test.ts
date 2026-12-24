@@ -52,6 +52,7 @@ describe("Migrationen", () => {
       .all()
       .map((r) => (r as { name: string }).name);
     expect(tables).toEqual([
+      "api_tokens",
       "inbox",
       "job_items",
       "jobs",
