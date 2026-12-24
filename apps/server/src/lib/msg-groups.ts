@@ -63,6 +63,7 @@ export const msgGroup = {
     workbench: m.nav_workbench,
     inbox: m.nav_inbox,
     history: m.nav_history,
+    library: m.nav_library,
     formats: m.nav_formats,
     watch: m.nav_watch,
     settings: m.nav_settings,

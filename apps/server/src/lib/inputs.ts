@@ -4,7 +4,7 @@ import { z } from "zod";
 import { rulesSchema, templateSchema } from "~/lib/schemas";
 
 /** Inputs shared by the server functions (UI) and the MCP tools (agents): one validation for both. */
-const id = z.number().int().positive();
+export const id = z.number().int().positive();
 const kinds = z.object({ movie: z.string().optional(), series: z.string().optional(), album: z.string().optional() });
 const targetKinds = z.object({ movie: z.string().optional(), series: z.string().optional(), music: z.string().optional() });
 
@@ -91,6 +91,9 @@ export const approveInboxInput = z.object({ itemIds: z.array(id).optional(), min
 
 /** Groups, and files of an opened group, the inbox shows before "Mehr anzeigen". */
 export const INBOX_PAGE = 50;
+
+/** How long replaced files are kept, to choose from; none: until deleted by hand. */
+export const BACKUP_DAYS = [30, 90, 180, 365] as const;
 
 export const ignoreInboxInput = z.object({ itemIds: z.array(id).min(1), undo: z.boolean().optional() });
 

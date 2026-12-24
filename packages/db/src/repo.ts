@@ -1,6 +1,6 @@
 import { WATCH_ACTIONS, type WatchAction } from "@namarr/core/fileops";
 import { msg } from "@namarr/core/i18n";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, or, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
@@ -64,6 +64,8 @@ export type Settings = {
   profilesMigrated?: boolean;
   /** The first steps on the start page were hidden. */
   firstStepsHidden?: boolean;
+  /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
+  backupDays?: number;
 };
 
 /** job: summary after a job ran; inbox: files that wait for approval. */
@@ -318,6 +320,51 @@ export const unlistedSources = (db: AnyDb): Set<string> =>
       .all()
       .flatMap((j) => j.paths),
   );
+
+/** The latest check of a library folder. */
+export const lastCheck = (db: AnyDb, dir: string): Job | undefined =>
+  db
+    .select()
+    .from(jobs)
+    .where(and(sql`json_extract(${jobs.config}, '$.check') = 1`, sql`json_extract(${jobs.sourcePaths}, '$[0]') = ${dir}`))
+    .orderBy(desc(jobs.id))
+    .limit(1)
+    .get();
+
+/** Operations that still hold a replaced file, newest first. */
+export const operationsWithBackup = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(isNotNull(operations.backupPath), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .all();
+
+/** Where the file at `file` went since: later renames that are still in place. */
+export function movedOn(db: AnyDb, file: string, afterId: number): string {
+  for (let at = file, id = afterId; ; ) {
+    const next = db
+      .select()
+      .from(operations)
+      .where(
+        and(
+          eq(operations.fromPath, at),
+          gt(operations.id, id),
+          isNull(operations.undoneAt),
+          inArray(operations.action, ["move", "rename"]),
+        ),
+      )
+      .orderBy(operations.id)
+      .limit(1)
+      .get();
+    if (!next) return at;
+    [at, id] = [next.toPath, next.id];
+  }
+}
+
+export function forgetBackup(db: AnyDb, operationId: number) {
+  db.update(operations).set({ backupPath: null }).where(eq(operations.id, operationId)).run();
+}
 
 /** Inbox entries for files below `dir` (a watch folder), counted in the database. */
 export function inboxCountUnder(db: AnyDb, dir: string): number {

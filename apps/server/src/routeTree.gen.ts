@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as FormatsRouteImport } from './routes/formats'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as LibraryRouteImport } from './routes/library'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RenameRouteImport } from './routes/rename'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -42,6 +43,11 @@ const HistoryRoute = HistoryRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LibraryRoute = LibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
+  '/library': typeof LibraryRoute
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
+  '/library': typeof LibraryRoute
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
+  '/library': typeof LibraryRoute
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/formats'
     | '/history'
     | '/inbox'
+    | '/library'
     | '/login'
     | '/rename'
     | '/settings'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/formats'
     | '/history'
     | '/inbox'
+    | '/library'
     | '/login'
     | '/rename'
     | '/settings'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/formats'
     | '/history'
     | '/inbox'
+    | '/library'
     | '/login'
     | '/rename'
     | '/settings'
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   FormatsRoute: typeof FormatsRoute
   HistoryRoute: typeof HistoryRoute
   InboxRoute: typeof InboxRoute
+  LibraryRoute: typeof LibraryRoute
   LoginRoute: typeof LoginRoute
   RenameRoute: typeof RenameRoute
   SettingsRoute: typeof SettingsRoute
@@ -239,6 +252,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library': {
+      id: '/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof LibraryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -330,6 +350,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormatsRoute: FormatsRoute,
   HistoryRoute: HistoryRoute,
   InboxRoute: InboxRoute,
+  LibraryRoute: LibraryRoute,
   LoginRoute: LoginRoute,
   RenameRoute: RenameRoute,
   SettingsRoute: SettingsRoute,

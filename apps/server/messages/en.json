@@ -249,6 +249,78 @@
   "first_watchFolder": "Download folder",
   "first_watchHint": "At first every file waits in the inbox for your approval. Under “Watch folders” you can later let sure matches be renamed on their own.",
   "preview_approveGroup": "Approve all {n} waiting files of {name}",
+  "nav_library": "Library",
+  "library_title": "Library",
+  "library_subtitle": "Checks what is already there: wrong names, missing episodes, duplicate files. Nothing is moved.",
+  "library_noFolders": "No folder for movies or series yet.",
+  "library_addFolder": "Add a folder",
+  "library_checkedAt": "Last checked: {when}",
+  "library_neverChecked": "Never checked",
+  "library_check": "Check",
+  "library_checkAgain": "Check again",
+  "library_checkFolder": "Check {name}",
+  "library_showResult": "Show result",
+  "library_checking": "Recognizing files …",
+  "library_reading": "Comparing episodes …",
+  "library_empty": "There are no videos in this folder.",
+  "library_allFine": "All fine: {n} files named correctly, nothing missing, no duplicates.",
+  "library_wrong": "Different names",
+  "library_wrongHint": "With your format these files would have another name. The workbench shows the preview and renames them.",
+  "library_openWorkbench": "View in the workbench",
+  "library_missing": "Series with missing episodes",
+  "library_missingHint": "Compared with the episode list of your source, without specials and episodes that have not aired.",
+  "library_seasonWhole": "Season {season}: missing completely ({n} episodes)",
+  "library_seasonGaps": "Season {season}: episode {episodes}",
+  "library_duplicates": "Duplicates",
+  "library_duplicatesHint": "The same movie or episode in several files. namarr deletes none of them.",
+  "library_firstOnly": "The first {n} are shown.",
+  "library_unsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file was not recognized for sure and does not count here.",
+        "nPlural=other": "{n} files were not recognized for sure and do not count here."
+      }
+    }
+  ],
+  "library_showUnsure": "View",
+  "library_unanswered": "No episode list from the source for: {titles}",
+  "backups_title": "Backups of replaced files",
+  "backups_text": "When namarr replaces a file with a better one, the old one stays next to it so you can undo it.",
+  "backups_none": "None at the moment.",
+  "backups_total": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file, {size}", "nPlural=other": "{n} files, {size}" }
+    }
+  ],
+  "backups_keep": "Keep",
+  "backups_forever": "until I delete them",
+  "backups_days": "{days} days",
+  "backups_deleteAll": "Delete all",
+  "backups_deleteOf": "Delete the backup of {file}",
+  "backups_confirmAll": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Delete {n} backup?", "nPlural=other": "Delete {n} backups?" }
+    }
+  ],
+  "backups_confirmOne": "Delete the backup of {file}?",
+  "backups_confirmKeep": "Delete backups automatically after {days} days?",
+  "backups_confirmBody": "The old files are then gone for good. Undo only moves the new file back, not the replaced one.",
+  "backups_deleted": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} backup deleted, {size} free.", "nPlural=other": "{n} backups deleted, {size} free." }
+    }
+  ],
+  "backups_kept": "{n} were kept.",
+  "backups_lastCopy": "The new file is gone, this may be the last copy: {path}",
+  "common_delete": "Delete",
   "inbox_empty": "All done.",
   "inbox_noTarget": "No target",
   "inbox_approveFile": "Approve {file}",

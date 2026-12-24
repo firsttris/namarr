@@ -1,0 +1,141 @@
+import { type EpisodeInfo, type MatchResult, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
+import { allItems, allowedRoots, getJob, getSettings, type JobItem, lastCheck, resolveFormats } from "@namarr/db";
+import { AUTO_APPROVE } from "~/lib/inputs";
+import type { Runtime } from "./runtime.server.ts";
+
+/** Files or titles sent to the page per list; the counts are always complete. */
+const SHOWN = 200;
+const BUSY = ["pending", "scanning", "matching"];
+
+export type CheckFile = { itemId: number; path: string; size: number; quality?: string };
+export type MissingSeason = { season: number; episodes: number[] /** Nothing of this season is there. */; whole: boolean };
+export type LibraryReport = {
+  files: number;
+  wrong: { total: number; shown: { itemId: number; from: string; to: string }[] };
+  /** Without a sure match: they count for nothing else here. */
+  unsure: number;
+  duplicates: { total: number; shown: { title: string; year?: number; episode?: string; files: CheckFile[] }[] };
+  missing: { total: number; shown: { title: string; year?: number; seasons: MissingSeason[] }[] };
+  /** Series whose episodes the source did not tell. */
+  unanswered: string[];
+};
+
+/** Starts the check of a library folder: an ordinary preview, with the folder as source and as target. */
+export async function startCheck(rt: Pick<Runtime, "db" | "jobs">, folder: string) {
+  const settings = getSettings(rt.db);
+  const root = await resolveInRoots(folder, allowedRoots(settings));
+  const last = lastCheck(rt.db, root);
+  if (last && BUSY.includes(last.status)) return last;
+  const formats = resolveFormats(settings, {});
+  return rt.jobs.create({
+    paths: [root],
+    config: {
+      mode: "media",
+      media: "video",
+      template: { movie: formats.movie.template, episode: formats.series.template, album: formats.album.template },
+      formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },
+      rules: [],
+      action: "test",
+      conflictPolicy: "skip",
+      targets: { movie: root, series: root },
+      check: true,
+    },
+  });
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** What the check found: from its job's files, and the episode lists of the source. */
+export async function libraryReport(
+  rt: Pick<Runtime, "db" | "provider">,
+  jobId: number,
+  today = new Date(),
+): Promise<LibraryReport | null> {
+  const job = getJob(rt.db, jobId);
+  if (!job?.config.check || BUSY.includes(job.status)) return null;
+  const items = allItems(rt.db, jobId).filter((i) => i.state !== "skipped");
+  const sure = items.filter(isSure);
+  const wrong = items.filter((i) => i.state !== "done" && i.targetPath && i.targetPath !== i.sourcePath && isSure(i));
+
+  const copies = new Map<string, { title: string; year?: number; episode?: string; files: CheckFile[] }>();
+  const bySeries = new Map<string, { match: MatchResult; items: JobItem[] }>();
+  for (const item of sure) {
+    const match = item.matchJson as MatchResult;
+    const best = match.best!;
+    const parsed = item.parsedJson as Parsed | null;
+    const file = { itemId: item.id, path: pathOf(item), size: item.size, quality: parsed?.release.resolution };
+    const id = `${best.provider}:${best.kind}:${best.id}`;
+    const episodes = best.kind === "series" ? match.episodes : [undefined];
+    for (const e of episodes) {
+      // CD1 and CD2, or two cuts of a film, are no copies of each other
+      const key = [id, e && `${e.season}x${e.episode}`, parsed?.part, parsed?.edition].join("|");
+      const entry = copies.get(key) ?? {
+        title: best.title,
+        year: best.year,
+        episode: e && `S${two(e.season)}E${two(e.episode)}`,
+        files: [],
+      };
+      entry.files.push(file);
+      copies.set(key, entry);
+    }
+    if (best.kind === "series") {
+      const entry = bySeries.get(id) ?? { match, items: [] };
+      entry.items.push(item);
+      bySeries.set(id, entry);
+    }
+  }
+  const duplicates = [...copies.values()].filter((c) => c.files.length > 1);
+
+  const settings = getSettings(rt.db);
+  const provider = rt.provider({ series: job.config.provider });
+  const unanswered: string[] = [];
+  type Gaps = LibraryReport["missing"]["shown"][number];
+  const missing = await mapLimit([...bySeries.values()], 4, async ({ match, items: own }): Promise<Gaps | undefined> => {
+    const best = match.best!;
+    try {
+      if (!provider) throw new Error("no source");
+      const all = await provider.episodes(best.id, { language: job.config.language ?? settings.language, order: job.config.order });
+      const have = own.flatMap((i) => (i.matchJson as MatchResult).episodes);
+      return { title: best.title, year: best.year, seasons: missingEpisodes(all, have, today, best.seasonsAsEntries) };
+    } catch {
+      unanswered.push(best.title);
+      return undefined;
+    }
+  });
+  const gaps = missing.filter((s): s is Gaps => Boolean(s?.seasons.length));
+  const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
+  return {
+    files: items.length,
+    wrong: { total: wrong.length, shown: wrong.slice(0, SHOWN).map((i) => ({ itemId: i.id, from: i.sourcePath, to: i.targetPath! })) },
+    unsure: items.length - sure.length,
+    duplicates: { total: duplicates.length, shown: duplicates.sort(byTitle).slice(0, SHOWN) },
+    missing: { total: gaps.length, shown: gaps.sort(byTitle).slice(0, SHOWN) },
+    unanswered,
+  };
+}
+
+const pathOf = (i: JobItem) => (i.state === "done" && i.targetPath ? i.targetPath : i.sourcePath);
+
+function isSure(item: JobItem): boolean {
+  const match = item.matchJson as MatchResult | null;
+  return Boolean(match?.best) && (match!.overridden || item.approved || match!.confidence >= AUTO_APPROVE);
+}
+
+/** Aired episodes that are not there, by season. Specials do not count: hardly anyone has them all. */
+export function missingEpisodes(all: EpisodeInfo[], have: EpisodeInfo[], today: Date, oneSeason = false): MissingSeason[] {
+  const season = (e: EpisodeInfo) => (oneSeason && e.season > 0 ? 1 : e.season);
+  const owned = new Set(have.map((e) => `${season(e)}x${e.episode}`));
+  const ownedSeasons = new Set(have.map(season));
+  const day = today.toISOString().slice(0, 10);
+  // A source that knows dates leaves them out for what is only announced
+  const dated = all.some((e) => e.airDate);
+  const gaps = new Map<number, number[]>();
+  for (const e of all) {
+    const s = season(e);
+    if (s < 1 || owned.has(`${s}x${e.episode}`) || (dated && !(e.airDate && e.airDate <= day))) continue;
+    gaps.set(s, [...(gaps.get(s) ?? []), e.episode]);
+  }
+  return [...gaps]
+    .sort(([a], [b]) => a - b)
+    .map(([s, episodes]) => ({ season: s, episodes: episodes.sort((a, b) => a - b), whole: !ownedSeasons.has(s) }));
+}

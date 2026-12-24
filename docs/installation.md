@@ -170,7 +170,8 @@ pin a tag such as `0.1` instead of `latest`.
 Everything namarr keeps (settings, API keys, watch folders, rules and the history that undo works
 from) is the SQLite database in `/config`. A file replaced by *Overwrite* or *keep better* stays next
 to its target as `*.namarr-bak-*` until you undo, so it is part of your media backup, not of
-`/config`. Back up `/config` with the container stopped: the database runs in WAL mode, and a copy
+`/config`; how much space these take and how long they stay is under [Library](library.md#backups-of-replaced-files).
+Back up `/config` with the container stopped: the database runs in WAL mode, and a copy
 taken while it writes can miss the last changes.
 
 ```bash
