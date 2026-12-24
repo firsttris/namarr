@@ -303,12 +303,19 @@ export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
     .from(jobItems)
     .where(and(gte(jobItems.sourcePath, `${base}/`), lt(jobItems.sourcePath, `${base}0`)))
     .all();
-  const known = new Set(rows.map((r) => r.path));
-  // Jobs that have not listed their files yet: a loose file, or a whole release folder.
-  const waiting = db.select({ paths: jobs.sourcePaths }).from(jobs).where(eq(jobs.status, "pending")).all();
-  for (const p of waiting.flatMap((j) => j.paths)) if (p.startsWith(`${base}/`)) known.add(p);
-  return known;
+  return new Set(rows.map((r) => r.path));
 }
+
+/** Sources of jobs that have not listed their files yet: whether they take a file shows only afterwards. */
+export const unlistedSources = (db: AnyDb): Set<string> =>
+  new Set(
+    db
+      .select({ paths: jobs.sourcePaths })
+      .from(jobs)
+      .where(inArray(jobs.status, ["pending", "scanning"]))
+      .all()
+      .flatMap((j) => j.paths),
+  );
 
 /** Inbox entries for files below `dir` (a watch folder), counted in the database. */
 export function inboxCountUnder(db: AnyDb, dir: string): number {

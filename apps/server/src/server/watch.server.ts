@@ -9,6 +9,7 @@ import {
   type MediaType,
   resolveTargets,
   restoredByUndo,
+  unlistedSources,
   updateWatchFolder,
   type WatchFolder,
 } from "@namarr/db";
@@ -98,15 +99,18 @@ export class WatchService {
       try {
         const files = new Set((await listFiles(folder.path)).filter((f) => isCandidate(f, folder.options.media)));
         const known = [...files].some((f) => !seen.has(f)) ? knownSourcePaths(this.deps.db, folder.path) : undefined;
+        const unlisted = unlistedSources(this.deps.db);
         for (const file of files) {
           const before = seen.get(file);
+          // A job is about to look there: decide in a later round, when it is clear what it took.
+          if (!before && isBelow(unlisted, file, folder.path)) continue;
           if (before && before.since === null && !before.gone) continue;
           const st = await fs.stat(file).catch(() => undefined);
           if (generation !== this.generation) return;
           if (!st) continue;
           const now = { size: st.size, mtime: st.mtimeMs, gone: false };
           const same = before?.size === now.size && before.mtime === now.mtime;
-          if (!before) seen.set(file, { ...now, since: (known && isKnown(known, file)) || st.ctimeMs < created ? null : Date.now() });
+          if (!before) seen.set(file, { ...now, since: known?.has(file) || st.ctimeMs < created ? null : Date.now() });
           else if (!same) seen.set(file, { ...now, since: Date.now() });
           else if (before.since === null) before.gone = false;
           else if (Date.now() - before.since >= folder.stableSeconds * 1000) {
@@ -152,7 +156,7 @@ export class WatchService {
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(folder.path)) {
-      if (!isCandidate(file, folder.options.media) || isKnown(known, file)) continue;
+      if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
       const st = await fs.stat(file).catch(() => undefined);
       if (st?.isFile() && st.ctimeMs >= since) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }
@@ -165,7 +169,14 @@ export class WatchService {
       await new Promise((r) => setTimeout(r, folder.stableSeconds * 1000));
       if (generation !== this.generation) break;
       const still: typeof waiting = [];
+      const unlisted = unlistedSources(this.deps.db);
+      const listed = knownSourcePaths(this.deps.db, folder.path);
       for (const c of waiting) {
+        if (listed.has(c.file)) continue;
+        if (isBelow(unlisted, c.file, folder.path)) {
+          still.push(c);
+          continue;
+        }
         const st = await fs.stat(c.file).catch(() => undefined);
         if (!st) continue; // moved away meanwhile
         if (st.size === c.size && st.mtimeMs === c.mtime) {
@@ -270,8 +281,8 @@ async function listFiles(dir: string): Promise<string[]> {
 }
 
 /** Itself, or below the release folder of a job that has not listed its files yet. */
-function isKnown(known: Set<string>, file: string): boolean {
-  for (let p = file; p !== path.dirname(p); p = path.dirname(p)) if (known.has(p)) return true;
+function isBelow(sources: Set<string>, file: string, root: string): boolean {
+  for (let p = file; p !== root && p !== path.dirname(p); p = path.dirname(p)) if (sources.has(p)) return true;
   return false;
 }
 

@@ -120,7 +120,10 @@ export async function freeName(target: string): Promise<string> {
     if (dot > 0) [stem, ext] = [base.slice(0, dot), base.slice(dot)];
   }
   for (let i = 1; i < 10_000; i++) {
-    const candidate = path.join(dir, `${stem} (${i})${ext}`);
+    const end = ` (${i})${ext}`;
+    // A name holds 255 bytes at most
+    while (stem && Buffer.byteLength(stem + end) > 255) stem = [...stem].slice(0, -1).join("");
+    const candidate = path.join(dir, stem + end);
     if (!(await exists(candidate))) return candidate;
   }
   throw new FileOpError(msg("fileops_error_noFreeName", { path: target }));

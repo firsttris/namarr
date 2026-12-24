@@ -199,6 +199,16 @@ export class JobService {
     if (BUSY.includes(job.status)) throw new JobError(JOB_BUSY);
   }
 
+  /**
+   * After waiting for a metadata source: a retry that only started leaves the user's choice alone, but a file
+   * that got another match, is being renamed or already is, must not be changed any more.
+   */
+  private assertUnchanged(item: JobItem) {
+    const now = getItem(this.deps.db, item.id);
+    const running = getJob(this.deps.db, item.jobId)?.status === "executing";
+    if (running || now?.state === "done" || JSON.stringify(now?.matchJson) !== JSON.stringify(item.matchJson)) throw new JobError(JOB_BUSY);
+  }
+
   /** Waits until everything queued so far has finished (tests, shutdown). */
   async idle(): Promise<void> {
     let seen: typeof this.queues;
@@ -383,6 +393,10 @@ export class JobService {
         items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed })),
       );
       if (signal.aborted) return items.length;
+      // The source took its time: the folder may be paused or deleted by now.
+      const now = getJob(db, jobId)!;
+      if (now.watchFolderId && !listWatchFolders(db).find((w) => w.id === now.watchFolderId)?.enabled) return 0;
+      job.config = now.config;
       // Only what still waits: meanwhile the user may have chosen a match by hand.
       for (const item of open()) {
         const match = results.get(String(item.id));
@@ -722,9 +736,7 @@ export class JobService {
       }
     }
     Object.assign(values, await this.itemChanges(item, job, change));
-    // The source took its time. A retry that started meanwhile leaves the user's choice alone; a file
-    // being renamed, or already renamed, is not to be changed any more.
-    if (getJob(db, item.jobId)?.status === "executing" || getItem(db, itemId)?.state === "done") throw new JobError(JOB_BUSY);
+    this.assertUnchanged(item);
     updateItem(db, itemId, values);
     await this.computePreview(item.jobId);
     return getItem(db, itemId)!;
@@ -759,6 +771,7 @@ export class JobService {
     const byKey = new Map(assignments.map((a) => [a.file.key, a]));
     const previous = item.matchJson as StoredMatch | null;
     const own = await this.itemChanges(item, job, change);
+    this.assertUnchanged(item);
     db.transaction(() => {
       for (const sibling of siblings) {
         const a = byKey.get(String(sibling.id));
@@ -989,10 +1002,12 @@ export class JobService {
         backup: op.backupPath ?? undefined,
         createdDirs: op.createdDirs,
       });
-      if (result.status === "undone") undone.push(op.id);
-      else failed.push({ id: op.id, reason: result.reason });
+      if (result.status === "undone") {
+        undone.push(op.id);
+        // At once: the next file may take minutes, and the watch folder already sees this one.
+        markUndone(db, [op.id]);
+      } else failed.push({ id: op.id, reason: result.reason });
     }
-    markUndone(db, undone);
     const done = new Set(undone);
     const jobIds = [...new Set(ops.map((o) => o.jobId).filter((j): j is number => j !== null))];
     for (const jobId of jobIds) {
