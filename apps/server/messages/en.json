@@ -487,7 +487,7 @@
   "fileops_undo_symlinkChanged": "Symlink was changed",
   "fileops_undo_targetChanged": "Target file changed since it was renamed",
   "fileops_undo_sourceExists": "Source exists again: {path}",
-  "fileops_undo_lastCopy": "Hardlink source is missing, the target is the last copy",
+  "fileops_undo_lastCopy": "Source is missing, the target is the last copy",
   "quality_resolution": "Resolution",
   "quality_source": "Source",
   "quality_videoCodec": "Video codec",

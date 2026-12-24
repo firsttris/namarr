@@ -160,7 +160,7 @@ async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOp
       throw e;
     };
     const [a, b] = await Promise.all([fs.stat(from).catch(gone), fs.stat(to)]);
-    if (a.size !== b.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
+    if ((a === before ? done : a.size) !== b.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
     await fs.utimes(to, a.atime, a.mtime).catch(ignoreRefusedTimes);
   } catch (e) {
     await fs.rm(to, { force: true });
@@ -311,8 +311,8 @@ export async function undoOperation(record: OperationRecord): Promise<UndoResult
         await ensureDir(path.dirname(record.from));
         await moveFile(record.to, record.from);
       } else {
-        // copy and hardlink: the source is untouched, drop the target.
-        if (record.action === "hardlink" && !(await exists(record.from))) {
+        // copy and hardlink: drop the target, unless the source is gone and this is the last copy.
+        if (!(await exists(record.from))) {
           return {
             status: "failed",
             reason: msg("fileops_undo_lastCopy"),
