@@ -126,6 +126,16 @@ describe("formatPath mit Presets", () => {
     expect(values.sxe).toBe("2x01");
   });
 
+  it("geteilte Folge: jede Hälfte hat ihr eigenes Ziel", () => {
+    const target = (preset: string, original: string) =>
+      formatPath(PRESETS[preset]!.episode, { parsed: parse(original), match: severance, episodes: [severanceEpisodes[1]!], original });
+    expect(target("plex", "Severance.S02E01a.mkv")).toBe(
+      "Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel - pt1.mkv",
+    );
+    for (const preset of Object.keys(PRESETS))
+      expect(target(preset, "Severance.S02E01a.mkv")).not.toBe(target(preset, "Severance.S02E01b.mkv"));
+  });
+
   it("Snapshot aller Presets", () => {
     const original = "Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv";
     const input = { parsed: parse(original), match: severance, episodes: [severanceEpisodes[1]!], original };

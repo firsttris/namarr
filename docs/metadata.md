@@ -57,22 +57,12 @@ name goes without an episode title.
 A file may carry the title of another language: `Money.Heist.S01E01` finds "Haus des Geldes". With TMDB this takes
 up to two more requests, only when no result is called like the file.
 
-## Collections, genres and more
+## Split episodes
 
-For `{collection}`, `{genre}`, `{genres}`, `{director}`, `{certification}` and `{network}` in a
-[format](workbench.md#template-language):
-
-| | TMDB | TheTVDB | TVmaze, AniDB |
-|---|---|---|---|
-| collection | movies, in the title language | movies: the official list, in the title language if it is translated there | – |
-| genre, genres | in the title language | in English | – |
-| director | movies | movies | – |
-| certification | movies and series | movies and series | – |
-| network | series | series | – |
-
-A dash means the value stays empty, as for a movie without a collection. The names stay as the source writes them, with
-"Filmreihe" or "Collection" at the end. The age rating is the one of the country of the title language (`de-DE`: Germany); without one
-there it stays empty.
+An episode in several files gets one `part` per file, which the built-in formats append (`- pt1`,
+`- pt2` for Plex). A letter behind the number is always a part (`S08E20a`). `Teil 2`, `Part 2` or a
+bare number before the language (`S01E02.Title.2.GERMAN`) counts only when a job holds several files of
+the same episode with different numbers: on its own it is usually just the title of the episode.
 
 ## Episode order
 

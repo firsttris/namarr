@@ -3,6 +3,7 @@ import * as path from "node:path";
 import {
   type Action,
   type AlbumFile,
+  assignParts,
   assignTracks,
   buildPreviewPaced,
   type ConflictPolicy,
@@ -378,8 +379,11 @@ export class JobService {
         }
       }
       if (signal.aborted) return this.finishCancelled(job);
-      if (music) await probeMusic(this.deps, files, parsed, loose);
-      else if (mode !== "rules") await probeMissing(this.deps, files, parsed);
+      if (music) await this.probeMusic(files, parsed, loose);
+      else if (mode !== "rules") {
+        assignParts(parsed);
+        await this.probeMissing(files, parsed);
+      }
 
       const rows: JobItem[] = [];
       for (let from = 0; from < files.length; from += CHUNK) {

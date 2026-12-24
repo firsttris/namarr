@@ -78,7 +78,11 @@ export type Parsed = {
   date?: string; // Talkshows: 2026-09-28
   edition?: string; // Director's Cut, Extended
   release: ReleaseInfo;
-  part?: number; // CD1, Part 2
+  part?: number; // CD1, Part 2, S08E20a
+  /**
+   * "S01E02.Titel.Teil.2": half of an episode, or just its title. `assignParts` decides with the other files.
+   */
+  partHint?: number;
   sample?: boolean;
   /** A trailer, making-of or the like: belongs to a movie or show, but is not it. */
   extra?: boolean;

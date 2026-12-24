@@ -1,4 +1,4 @@
-import { titleSimilarity } from "../matcher/similarity.ts";
+import { normalizeTitle, titleSimilarity } from "../matcher/similarity.ts";
 import type { ExternalIds, Parsed } from "../types.ts";
 import { DOUBTFUL, episodeSpan, groupRule, numberingStart, type ParseContext, RULES, resolvePending } from "./rules.ts";
 
@@ -424,6 +424,12 @@ export function parse(path: string): Parsed {
   if (seasonDir) adoptRelease(out, seasonDir);
   if (parent) {
     mergeFolder(out, parent);
+    // "Show.S08E20a.German-GRP/grp-show-820.mkv": the folder names the part of this episode.
+    const sameEpisode = out.episodes.length === 0 || out.episodes.join() === parent.episodes.join();
+    if (parent.episodes.length > 0 && sameEpisode && out.part === undefined) {
+      if (parent.part !== undefined) out.part = parent.part;
+      else if (parent.partHint !== undefined) out.partHint ??= parent.partHint;
+    }
     adoptRelease(out, parent);
   }
   if (disc !== undefined && out.kind.value === "movie") out.part ??= disc;
@@ -436,4 +442,22 @@ export function parse(path: string): Parsed {
   }
   if (own) out.ids = { ...out.ids, ...own };
   return out;
+}
+
+/**
+ * Turns the hints of split episodes into parts: only when several files are the same episode and
+ * their numbers differ. A lone "Teil 2" is the title of its episode.
+ */
+export function assignParts(files: Parsed[]): void {
+  const groups = new Map<string, Parsed[]>();
+  for (const p of files) {
+    if (p.sample || p.kind.value !== "episode" || (p.episodes.length === 0 && !p.date)) continue;
+    const key = [normalizeTitle(p.title ?? ""), p.season, p.episodes.join(), p.date].join("|");
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  for (const group of groups.values()) {
+    if (group.some((p) => p.part !== undefined || p.partHint === undefined)) continue;
+    if (new Set(group.map((p) => p.partHint)).size < 2) continue;
+    for (const p of group) p.part = p.partHint;
+  }
 }

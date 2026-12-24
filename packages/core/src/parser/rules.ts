@@ -404,15 +404,16 @@ export const dateRule: ParserRule = {
 // "S01E05 - 10 Tage" is episode 5 with a title.
 const JOIN = "[ ._]?[-+&]?[ ._]?";
 
-/** S01E01, S01E01E02, S01E01-E03, S02E04-05, S01E01-S01E02, S01E01+02, S01EP05, S2019E05 */
+/** S01E01, S01E01E02, S01E01-E03, S02E04-05, S01E01-S01E02, S01E01+02, S01EP05, S2019E05, S08E20a (first part of a split episode) */
 export const seasonEpisodeRule: ParserRule = {
   name: "seasonEpisode",
   apply(ctx) {
     const SEASON = "(?:19|20)\\d{2}|\\d{1,2}";
     const more = `(?:${JOIN}(?:s(?:${SEASON})${SEP}?)?ep?|[-+&])\\d{1,4}(?![0-9])`;
-    scan(ctx, re(`s(${SEASON})${SEP}?ep?(\\d{1,4})((?:${more})*)`), (m) => {
+    scan(ctx, re(`s(${SEASON})${SEP}?ep?(\\d{1,4})((?:${more})+|[a-d])?`), (m) => {
       const season = Number(m[1]);
       const tail = m[3] ?? "";
+      if (/^[a-d]$/i.test(tail)) ctx.out.part = tail.toLowerCase().charCodeAt(0) - 96;
       // "S01E05-7 Zwerge": a bare number is written like the first one, or it is none.
       const numbers = [...tail.matchAll(/(?:s(\d+)[ ._-]?)?(ep?)?(\d+)/gi)].filter((n) => n[2] || n[3]!.length >= m[2]!.length);
       const span = episodeSpan(
@@ -592,6 +593,24 @@ export const yearRule: ParserRule = {
   },
 };
 
+/**
+ * The number of a split episode behind the episode: "S06E01.Blue.Harvest.Teil.2", "S01E02.Titel.1.GERMAN".
+ * It bounds nothing and is only a hint, as "Teil 2" is just as often the title of the episode.
+ */
+function partHint(ctx: ParseContext): number | undefined {
+  const episode = ctx.hits.find((h) => /episode$/i.test(h.rule) || h.rule === "date");
+  if (!episode) return undefined;
+  const rest = ctx.name.slice(episode.end);
+  const languages = LANGUAGES.map(([body]) => body).join("|");
+  const first = (body: string) => {
+    const pattern = re(body);
+    pattern.lastIndex = 0;
+    return pattern.exec(rest);
+  };
+  const m = first(`(?:part|pt|teil)${SEP}?(\\d{1,2})`) ?? first(`([1-4])(?=${SEP}(?:${languages})${R})`);
+  return m ? Number(m[1]) : undefined;
+}
+
 /** CD1, Disc 2, Part 2 (only after the year, so "Dune Part Two" stays a title) */
 export const partRule: ParserRule = {
   name: "part",
@@ -601,6 +620,11 @@ export const partRule: ParserRule = {
       hit(ctx, "part", m);
       return false;
     });
+    if (ctx.out.part === undefined && hasEpisode(ctx)) {
+      const hint = partHint(ctx);
+      if (hint) ctx.out.partHint = hint;
+      return;
+    }
     const year = ctx.hits.find((h) => h.rule === "year");
     if (ctx.out.part !== undefined || !year) return;
     scan(ctx, re(`(?:part|pt|teil)${SEP}?(\\d{1,2})`), (m) => {
