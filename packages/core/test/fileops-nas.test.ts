@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -63,5 +64,26 @@ describe("Ziel verweigert das Setzen der Zeitstempel (NAS)", () => {
     await fs.utimes(from(), time, time);
     await executeOperation({ from: from(), to: to(), action: "copy" });
     expect((await fs.stat(to())).mtime).toEqual(time);
+  });
+});
+
+/** A download client may remove its file while namarr still copies it: the copy is then the only one left. */
+describe("Quelle verschwindet am Ende des Kopierens", () => {
+  const onBytes = (done: number, total: number) => {
+    if (done === total) rmSync(from(), { force: true });
+  };
+
+  it.each(["copy", "move"] as const)("%s: die vollständige Kopie bleibt und steht im Verlauf", async (action) => {
+    const result = await executeOperation({ from: from(), to: to(), action }, { onBytes });
+    expect(result.status).toBe("done");
+    expect(await fs.readFile(to(), "utf8")).toBe("film");
+  });
+
+  it("beim Überschreiben ersetzt die Sicherung die neue Datei nicht", async () => {
+    await fs.mkdir(path.dirname(to()));
+    await fs.writeFile(to(), "alt");
+    const result = await executeOperation({ from: from(), to: to(), action: "move" }, { conflict: "overwrite", onBytes });
+    expect(result.status).toBe("done");
+    expect(await fs.readFile(to(), "utf8")).toBe("film");
   });
 });

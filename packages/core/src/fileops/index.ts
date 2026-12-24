@@ -131,7 +131,8 @@ export async function freeName(target: string): Promise<string> {
  * no partial file behind.
  */
 async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOptions = {}): Promise<void> {
-  const total = (await fs.stat(from)).size;
+  const before = await fs.stat(from);
+  const total = before.size;
   let done = 0;
   const count = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
@@ -153,7 +154,12 @@ async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOp
   // From here on the target is ours: whatever fails now must not leave it behind, or the next try
   // would skip the file as "target exists".
   try {
-    const [a, b] = await Promise.all([fs.stat(from), fs.stat(to)]);
+    // A source that vanished meanwhile (a download client cleans up) was read to its end: the copy stays.
+    const gone = (e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return before;
+      throw e;
+    };
+    const [a, b] = await Promise.all([fs.stat(from).catch(gone), fs.stat(to)]);
     if (a.size !== b.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
     await fs.utimes(to, a.atime, a.mtime).catch(ignoreRefusedTimes);
   } catch (e) {
@@ -176,7 +182,7 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
     await copyVerified(from, to, options);
-    await fs.unlink(from);
+    await fs.rm(from, { force: true });
     return;
   }
   try {
