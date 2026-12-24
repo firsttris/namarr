@@ -34,6 +34,15 @@ export const updateJobItem = createServerFn({ method: "POST" })
   .validator(updateItemInput)
   .handler(async ({ data: { itemId, ...change }, context: { rt } }) => rt.jobs.updateItem(itemId, change));
 
+/** Approve several files of a preview at once; nothing runs yet. */
+export const approveJobItems = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ itemIds: z.array(z.number().int().positive()).min(1) }))
+  .handler(async ({ data, context: { rt } }) => {
+    const ready = await rt.jobs.approve(data.itemIds);
+    return { ready: [...ready.values()].flat().length };
+  });
+
 export const recomputePreview = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(recomputeInput)

@@ -22,12 +22,17 @@ services:
 
 The same file is in [`docker/compose.example.yml`](https://github.com/firsttris/namarr/blob/main/docker/compose.example.yml). Then open
 `http://<host>:8420` and create your account: user name, password and, once, the setup code from the log
-(`docker compose logs namarr`, see [Sign-in](#sign-in)). Then, under **Settings**:
+(`docker compose logs namarr`, see [Sign-in](#sign-in)). The start page then leads through three steps:
 
-1. add your [folders](#folders-and-libraries): `/data` from the example, or your own mounts, each
-   picked with *Browse …*; until then the dashboard asks for them;
-2. add your own TMDB API key (themoviedb.org → Settings → API; a v3 key or a v4 token), or set up
-   one of the [other metadata sources](metadata.md).
+1. **Source:** your own TMDB API key (themoviedb.org → Settings → API; a v3 key or a v4 token) or one for
+   TheTVDB; **Test access** asks the source right away. [Other metadata sources](metadata.md) are under
+   **Settings → Metadata**.
+2. **Library:** the folders your media server reads, for series, movies or both, each picked with *Browse …*.
+3. **Downloads:** the folder namarr watches. At first every file waits in the inbox for your approval; under
+   **Watch folders** you can let sure matches be renamed on their own.
+
+**Hide** closes the steps; everything can be changed later under **Settings**
+([folders](#folders-and-libraries)) and **Watch folders**. They stay away once the first job ran.
 
 ## Podman Quadlet
 

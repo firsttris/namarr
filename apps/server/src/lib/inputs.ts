@@ -100,6 +100,16 @@ export const assignInboxInput = z.object({
   remember: z.boolean().optional(),
 });
 
+/** A metadata source with the access as entered in the settings, not saved yet. */
+export const testSourceInput = z.object({
+  source: z.enum(SERIES_PROVIDERS),
+  tmdbApiKey: z.string().max(500).optional(),
+  tvdbApiKey: z.string().max(500).optional(),
+  tvdbPin: z.string().max(100).optional(),
+  anidbClient: z.string().max(50).optional(),
+  anidbClientVersion: z.string().max(10).optional(),
+});
+
 /** Operations per page of the history. */
 export const HISTORY_PAGE = 200;
 

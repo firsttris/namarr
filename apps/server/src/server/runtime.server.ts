@@ -13,6 +13,7 @@ import {
   SqliteProviderCache,
   setSettings,
 } from "@namarr/db";
+import type { ProviderCache } from "@namarr/providers";
 import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
 import { setupGuard } from "./auth.server.ts";
@@ -28,6 +29,8 @@ export type Runtime = {
   /** What the setup asks for while there is no account (`announceSetupCode`). */
   setupCode?: string;
   bus: EventBus;
+  /** Answers of the metadata sources. */
+  cache: ProviderCache;
   jobs: JobService;
   watch: WatchService;
   /** The metadata provider for the current settings; `series` picks another series source. */
@@ -143,6 +146,7 @@ export function runtime(): Runtime {
     db,
     setupCode,
     bus,
+    cache,
     jobs,
     watch,
     provider: (choice) => provider(getSettings(db), choice),
