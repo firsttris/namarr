@@ -150,12 +150,22 @@ async function copyVerified(from: string, to: string, { onBytes, abort }: CopyOp
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") await fs.rm(to, { force: true });
     throw e;
   }
-  const [a, b] = await Promise.all([fs.stat(from), fs.stat(to)]);
-  if (a.size !== b.size) {
+  // From here on the target is ours: whatever fails now must not leave it behind, or the next try
+  // would skip the file as "target exists".
+  try {
+    const [a, b] = await Promise.all([fs.stat(from), fs.stat(to)]);
+    if (a.size !== b.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
+    await fs.utimes(to, a.atime, a.mtime).catch(ignoreRefusedTimes);
+  } catch (e) {
     await fs.rm(to, { force: true });
-    throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
+    throw e;
   }
-  await fs.utimes(to, a.atime, a.mtime);
+}
+
+/** A NAS (ZFS ACLs, NFS with squashed users, SMB) may refuse to set times; the copy itself is complete. */
+const TIMES_REFUSED = new Set(["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
+function ignoreRefusedTimes(e: NodeJS.ErrnoException): void {
+  if (!TIMES_REFUSED.has(e.code ?? "")) throw e;
 }
 
 /** rename() when possible; across file systems copy + verify + delete. */
