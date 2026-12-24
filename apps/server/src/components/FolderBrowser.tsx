@@ -46,7 +46,7 @@ export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed
         )}
         {data.roots.map((r) => (
           <button key={r} type="button" onClick={() => setPath(r)} className={rowClass}>
-            <FolderIcon /> <span className="font-mono">{r}</span>
+            <FolderIcon /> <span className="min-w-0 font-mono [overflow-wrap:anywhere]">{r}</span>
           </button>
         ))}
       </div>
