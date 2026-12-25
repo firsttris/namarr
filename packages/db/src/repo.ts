@@ -689,13 +689,15 @@ export function addToInbox(db: AnyDb, jobItemId: number, reason: string): void {
   db.insert(inbox).values({ jobItemId, reason }).onConflictDoUpdate({ target: inbox.jobItemId, set: { reason } }).run();
 }
 
-/** Jobs with inbox files whose metadata source did not answer; they are looked up again. */
+/** Jobs with inbox files whose metadata source did not answer, for the match or the details; they are looked up again. */
 export function jobsWithFailedSource(db: AnyDb): number[] {
   return db
     .selectDistinct({ id: jobItems.jobId })
     .from(inbox)
     .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
-    .where(sql`json_extract(${jobItems.matchJson}, '$.sourceFailed') = 1`)
+    .where(
+      sql`json_extract(${jobItems.matchJson}, '$.sourceFailed') = 1 or (${jobItems.targetPath} is null and json_extract(${jobItems.matchJson}, '$.detailsFailed') is not null)`,
+    )
     .orderBy(jobItems.jobId)
     .all()
     .map((r) => r.id);

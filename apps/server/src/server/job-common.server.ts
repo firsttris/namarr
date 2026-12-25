@@ -46,6 +46,7 @@ export const JOB_BUSY = msg("jobs_error_running");
 export const JOB_WAITS = msg("jobs_error_waitingForDrive");
 export const JOB_NOT_FOUND = msg("jobs_error_notFound");
 export const NO_PROVIDER = msg("jobs_error_noProvider");
+export const CHOSEN = msg("jobs_reason_chosenManually");
 export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
 
 /** Thrown for user errors; the message is shown in the UI. */

@@ -74,6 +74,7 @@ import { deleteBackups } from "./backups.server.ts";
 import {
   ALWAYS_REVIEW,
   BUSY,
+  CHOSEN,
   cleanupStop,
   FS_CONCURRENCY,
   inboxEntry,
@@ -92,7 +93,7 @@ import {
   toRecord,
 } from "./job-common.server.ts";
 import { probeMissing, probeMusic, qualityOfFile } from "./job-media.server.ts";
-import { loadIdsFor, loadMetadata, markExisting, previewConfig, resolveTargetFolders, toInput } from "./job-preview.server.ts";
+import { loadDetailsFor, loadMetadata, markExisting, previewConfig, resolveTargetFolders, toInput } from "./job-preview.server.ts";
 import {
   isReachable,
   isThere,
@@ -417,6 +418,8 @@ export class JobService {
       }
 
       await this.computePreview(jobId);
+      // The source may have taken its time for the details
+      if (signal.aborted) return this.finishCancelled(job);
       const counts = countItemsByState(db, jobId);
       this.progress(job, "ready", files.length, files.length);
       this.deps.log.info({ jobId, files: files.length, counts }, "Job analysed");
@@ -455,7 +458,7 @@ export class JobService {
   }
 
   /**
-   * Looks up the inbox files again whose source did not answer (`sourceFailed`); sure matches then run
+   * Looks up the inbox files again whose source did not answer (`sourceFailed`, `detailsFailed`); sure matches then run
    * like after the first analysis. Returns how many still wait for the source.
    */
   async retryUnavailable(): Promise<number> {
@@ -477,19 +480,22 @@ export class JobService {
     if (!job || BUSY.includes(job.status) || job.config.interrupted) return 0;
     // The user switched the watch folder off: its files wait for them.
     if (job.watchFolderId && !listWatchFolders(db).find((w) => w.id === job.watchFolderId)?.enabled) return 0;
-    const open = () => allItems(db, jobId).filter((i) => i.state === "needs_review" && (i.matchJson as StoredMatch | null)?.sourceFailed);
+    const waiting = () => allItems(db, jobId).filter((i) => i.state === "needs_review");
+    const open = () => waiting().filter((i) => (i.matchJson as StoredMatch | null)?.sourceFailed);
+    const noDetails = () => waiting().filter((i) => !i.targetPath && (i.matchJson as StoredMatch | null)?.detailsFailed);
     const items = open();
-    if (!items.length) return 0;
+    // Their match stands, perhaps chosen by hand: only the preview asks for the details again
+    const matched = noDetails().map((i) => i.id);
+    const total = items.length + matched.length;
+    if (!total) return 0;
     const { status, progressDone, progressTotal } = job;
     // Busy meanwhile, so that nobody changes a file under the new match.
-    this.progress(job, "matching", 0, items.length);
-    const answered: number[] = [];
+    this.progress(job, "matching", 0, total);
+    let answered: number[] = [];
     try {
-      const { results } = await this.match(
-        job,
-        items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed })),
-      );
-      if (signal.aborted) return items.length;
+      const inputs = items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed }));
+      const results = inputs.length ? (await this.match(job, inputs)).results : new Map<string, MatchResult>();
+      if (signal.aborted) return total;
       // The source took its time: the folder may be paused or deleted by now.
       const now = getJob(db, jobId)!;
       if (now.watchFolderId && !listWatchFolders(db).find((w) => w.id === now.watchFolderId)?.enabled) return 0;
@@ -502,7 +508,11 @@ export class JobService {
         updateItem(db, item.id, { matchJson: match, approved: false });
         answered.push(item.id);
       }
-      if (answered.length) await this.computePreview(jobId, undefined, new Set(answered));
+      const again = new Set([...answered, ...matched]);
+      if (again.size) await this.computePreview(jobId, undefined, again);
+      const still = new Set(noDetails().map((i) => i.id));
+      for (const id of answered) if (still.has(id)) this.park(getItem(db, id)!, job);
+      answered = [...again].filter((id) => !still.has(id));
     } finally {
       // Unless an undo set another status meanwhile
       if (getJob(db, jobId)?.status === "matching") this.progress(job, status, progressDone, progressTotal);
@@ -510,14 +520,15 @@ export class JobService {
     const run: number[] = [];
     for (const id of answered) {
       const item = getItem(db, id)!;
-      if (item.state === "ready" && !job.config.alwaysReview && !signal.aborted) {
+      const byHand = (item.matchJson as StoredMatch | null)?.reasons.includes(CHOSEN) && !item.approved;
+      if (item.state === "ready" && !job.config.alwaysReview && !signal.aborted && !byHand) {
         run.push(id);
         removeFromInbox(db, id);
       } else this.park(item, job);
     }
     if (answered.length) bus.emit({ type: "inbox.added", itemIds: answered });
     if (run.length) this.runQueued(jobId, run);
-    return items.length - answered.length;
+    return total - answered.length;
   }
 
   /** Puts a file into the inbox and returns the reason shown there. */
@@ -572,18 +583,31 @@ export class JobService {
     const job = getJob(this.deps.db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
-    return this.computePreview(jobId, patch);
+    return this.computePreview(jobId, patch && { ...patch, order: ++this.patches });
   }
+
+  /** Counts the changes of template, rules and target, in the order they were asked for. */
+  private patches = 0;
+  /** Per job, which change set a key last. */
+  private readonly patchedBy = new Map<number, Map<string, number>>();
 
   private async computePreview(
     jobId: number,
-    patch?: TargetPatch,
+    change?: TargetPatch & { order: number },
     only?: Set<number>,
     round = 1,
   ): Promise<ReturnType<typeof countItemsByState>> {
     const { db } = this.deps;
     let job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
+    const again = () => {
+      if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
+      return this.computePreview(jobId, change, only, round + 1);
+    };
+    const { order = 0, ...asked } = change ?? {};
+    // An older change that waited for the source does not undo a newer one
+    const patch: TargetPatch | undefined =
+      change && Object.fromEntries(Object.entries(asked).filter(([key]) => (this.patchedBy.get(jobId)?.get(key) ?? 0) < order));
     const stored = JSON.stringify(job.config);
     if (patch) {
       const { targetRoot, targets, ...rest } = patch;
@@ -603,10 +627,22 @@ export class JobService {
       job = { ...job, config };
     }
     // Undone files are back at their source and can be renamed again.
-    const items = allItems(db, jobId).filter((i) => i.state !== "done");
+    const open = () => allItems(db, jobId).filter((i) => i.state !== "done");
+    let items = open();
+    if (job.config.mode !== "rules") {
+      const loaded = await loadDetailsFor(this.deps, job, items);
+      // A match chosen meanwhile has details of its own
+      if (loaded?.changed) return again();
+      if (loaded) {
+        const before = new Map(items.map((i) => [i.id, i]));
+        items = open();
+        // Taken in again meanwhile: nobody asked for its details
+        if (items.some((i) => before.get(i.id)?.excluded !== i.excluded || before.get(i.id)?.overrideTarget !== i.overrideTarget))
+          return again();
+      }
+    }
     const written = writes(db);
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
-    if (job.config.mode !== "rules") await loadIdsFor(this.deps, job.config, items, inputs);
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await loadMetadata(this.deps, this.metaCache, inputs);
     const preview = await buildPreviewPaced(inputs, previewConfig(job.config));
     await markExisting(preview, job.config.action);
@@ -623,7 +659,12 @@ export class JobService {
         if (items.some((i) => fresh.has(i.id) && fresh.get(i.id)!.state !== "done" && choices(fresh.get(i.id)!) !== choices(i)))
           return false;
       }
-      if (patch) updateJob(db, jobId, { config: job.config });
+      if (patch) {
+        updateJob(db, jobId, { config: job.config });
+        const by = this.patchedBy.get(jobId) ?? new Map<string, number>();
+        for (const key of Object.keys(patch)) by.set(key, order);
+        this.patchedBy.set(jobId, by);
+      }
       // Renamed since the look at the disk began: that is final.
       const done = doneItems(db, jobId);
       const updates: Parameters<typeof updatePreviews>[1] = [];
@@ -654,10 +695,7 @@ export class JobService {
       updatePreviews(db, updates);
       return true;
     });
-    if (!current) {
-      if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
-      return this.computePreview(jobId, patch, only, round + 1);
-    }
+    if (!current) return again();
     if (changed.length) this.deps.bus.emit({ type: "item.updated", jobId, itemIds: changed });
     return countItemsByState(db, jobId);
   }
@@ -725,7 +763,7 @@ export class JobService {
       episodes: best.kind === "series" ? resolveEpisodes(entryParsed(best, item.parsedJson as Parsed), list) : [],
       alternatives: (item.matchJson as StoredMatch | null)?.alternatives ?? [],
       confidence: 1,
-      reasons: [msg("jobs_reason_chosenManually")],
+      reasons: [CHOSEN],
       overridden: true,
     });
   }
@@ -867,7 +905,7 @@ export class JobService {
           episodes: [],
           alternatives: previous?.alternatives ?? [],
           confidence: 1,
-          reasons: [msg("jobs_reason_chosenManually")],
+          reasons: [CHOSEN],
           overridden: true,
           track: a?.track,
           extraTrack: a?.extra || undefined,

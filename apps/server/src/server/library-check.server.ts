@@ -22,6 +22,8 @@ export type LibraryReport = {
   missing: { total: number; shown: { title: string; year?: number; seasons: MissingSeason[] }[] };
   /** Series whose episodes the source did not tell. */
   unanswered: string[];
+  /** Titles without a name: the format needs details the source did not give. */
+  noDetails: string[];
 };
 
 /** Starts the check of a library folder: an ordinary preview, with the folder as source and as target. */
@@ -123,6 +125,9 @@ export async function libraryReport(
     duplicates: { total: duplicates.length, shown: duplicates.sort(byTitle).slice(0, SHOWN) },
     missing: { total: gaps.length, shown: gaps.sort(byTitle).slice(0, SHOWN) },
     unanswered,
+    noDetails: [
+      ...new Set(items.flatMap((i) => (i.matchJson?.detailsFailed && !i.targetPath && i.matchJson.best ? [i.matchJson.best.title] : []))),
+    ],
   };
 }
 

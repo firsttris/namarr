@@ -60,10 +60,37 @@ const ORDER: Record<InferKind, string[]> = {
     "tvdb",
     "tmdb",
     "id",
+    "network",
+    "genre",
+    "genres",
+    "certification",
   ],
-  movie: ["n", "y", "rating", "edition", "part", "vf", "vc", "ac", "af", "hdr", "source", "group", "lang", "imdb", "tmdb", "tvdb", "id"],
+  movie: [
+    "n",
+    "y",
+    "rating",
+    "edition",
+    "part",
+    "vf",
+    "vc",
+    "ac",
+    "af",
+    "hdr",
+    "source",
+    "group",
+    "lang",
+    "imdb",
+    "tmdb",
+    "tvdb",
+    "id",
+    "collection",
+    "director",
+    "genre",
+    "genres",
+    "certification",
+  ],
 };
-const TEXT_TOKENS = new Set(["n", "t", "edition"]);
+const TEXT_TOKENS = new Set(["n", "t", "edition", "collection"]);
 /**
  * The parser names codecs one way (`DD+`, `H.264`), libraries write them in others (`EAC3`, `x264`).
  * Each family is one way of writing them, rendered back with `replace` filters. Sources that are
@@ -80,6 +107,8 @@ const SPELLINGS: Record<string, Record<string, string>[]> = {
 };
 /** Tokens a file may lack: their separator goes into a condition, so files without them still fit. */
 const OPTIONAL = /((?: - |[ ._-]?[[(]|[ ._-])?)\{(t|edition|rating)((?:\|[^}]*)?)\}([\])]?)/g;
+/** A film without a series of its own lies one folder higher. */
+const OPTIONAL_FOLDER = /(\{collection(?:\|[^}]*)?\})\//g;
 const OPTIONAL_PART = /((?: - |[ ._-])?(?:pt|part|cd|disc)?)\{part\}/gi;
 
 type Candidate = { expr: string; text: string; rank: number; numeric: boolean };
@@ -203,7 +232,8 @@ export function deriveTemplate(sample: InferSample, kind: InferKind): string | u
   }
   return template
     .replace(OPTIONAL, (_, pre: string, token: string, filters: string, post: string) => `{?${token}}${pre}{${token}${filters}}${post}{/}`)
-    .replace(OPTIONAL_PART, (_, pre: string) => `{?part}${pre}{part}{/}`);
+    .replace(OPTIONAL_PART, (_, pre: string) => `{?part}${pre}{part}{/}`)
+    .replace(OPTIONAL_FOLDER, "{?collection}$1/{/}");
 }
 
 // A template as parts: a conditional block, a token, an escaped brace, or one literal character.

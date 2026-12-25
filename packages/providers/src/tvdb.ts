@@ -1,7 +1,17 @@
-import type { EpisodeInfo, EpisodeOrder, ExternalIds, MediaCandidate, MetadataProvider, SearchOptions } from "@namarr/core";
+import type {
+  AnswerListener,
+  DetailsOptions,
+  EpisodeInfo,
+  EpisodeOrder,
+  ExternalIds,
+  MediaCandidate,
+  MetadataProvider,
+  SearchOptions,
+  TitleDetails,
+} from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
-import { lang3, ProviderError, ProviderHttp, yearOf } from "./http.ts";
+import { lang3, ProviderError, ProviderHttp, regionOf, yearOf } from "./http.ts";
 import { dropPlaceholderTitles, isPlaceholderTitle } from "./tmdb.ts";
 
 export type TvdbOptions = {
@@ -32,10 +42,47 @@ type TvdbSearchResult = {
   type?: string;
 };
 type TvdbRecord = { id: number; name: string; year?: string; firstAired?: string; image?: string; originalLanguage?: string };
+type TvdbExtended = {
+  genres?: { name: string }[] | null;
+  /** Lists of titles; the official ones are the collections, the others are made by users. */
+  lists?: { id: number; name: string; isOfficial?: boolean }[] | null;
+  characters?: { peopleType?: string; personName?: string }[] | null;
+  /** `country`: ISO 3166 alpha-3, lower case. */
+  contentRatings?: { name: string; country?: string }[] | null;
+  originalNetwork?: { name?: string } | null;
+  latestNetwork?: { name?: string } | null;
+};
 type TvdbEpisode = { seasonNumber: number; number: number; absoluteNumber?: number; name?: string | null; aired?: string | null };
 type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] }; links?: { next?: string | null } };
 
 const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };
+
+/** For the age ratings: the countries of the title languages. */
+const RATED_IN: Record<string, string> = {
+  US: "usa",
+  GB: "gbr",
+  DE: "deu",
+  AT: "aut",
+  CH: "che",
+  FR: "fra",
+  ES: "esp",
+  IT: "ita",
+  JP: "jpn",
+  NL: "nld",
+  PT: "prt",
+  BR: "bra",
+  PL: "pol",
+  SE: "swe",
+  DK: "dnk",
+  FI: "fin",
+  NO: "nor",
+  RU: "rus",
+  TR: "tur",
+  CZ: "cze",
+  HU: "hun",
+  KR: "kor",
+  CN: "chn",
+};
 
 /** TheTVDB season types: what namarr calls "aired" is TVDB's "default". */
 const SEASON_TYPE: Record<EpisodeOrder, string> = { aired: "default", dvd: "dvd", absolute: "absolute" };
@@ -61,6 +108,10 @@ export class TvdbProvider implements MetadataProvider {
     this.ttl = options.ttlSeconds ?? { search: 24 * 3600, details: 7 * 24 * 3600 };
   }
 
+  onAnswer(listener: AnswerListener) {
+    return this.http.onAnswer(listener);
+  }
+
   /** The bearer token lives a month; one login per process is enough. */
   private login(): Promise<string> {
     this.token ??= (async () => {
@@ -80,7 +131,12 @@ export class TvdbProvider implements MetadataProvider {
   }
 
   /** GET with cache; a 404 becomes undefined, an expired token one new login. */
-  private async get<T>(path: string, params: Record<string, string | number | undefined>, ttl: number): Promise<T | undefined> {
+  private async get<T>(
+    path: string,
+    params: Record<string, string | number | undefined>,
+    ttl: number,
+    slim = (answer: T) => answer,
+  ): Promise<T | undefined> {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params).sort(([a], [b]) => a.localeCompare(b))) {
       if (v !== undefined && v !== "") query.set(k, String(v));
@@ -99,7 +155,7 @@ export class TvdbProvider implements MetadataProvider {
         if (res.status === 404) return undefined as T;
         if (res.status === 401) throw new ProviderError(msg("providers_tvdb_invalidKey"), 401);
         if (!res.ok) throw new ProviderError(`TheTVDB: HTTP ${res.status}`, res.status);
-        return (await res.json()) as T;
+        return slim((await res.json()) as T);
       }
     });
   }
@@ -146,10 +202,51 @@ export class TvdbProvider implements MetadataProvider {
     return this.search("series", query, opts);
   }
 
-  async details(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<MediaCandidate> {
+  async details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate> {
     const found = await this.record(kind, id, this.language(opts));
     if (!found) throw new ProviderError(msg("providers_tvdb_idNotFound", { id }), 404);
+    if (opts?.full) found.details = await this.extended(kind, id, opts.language ?? this.options.language);
     return found;
+  }
+
+  /** Genres and collections are in English unless somebody translated them. */
+  private async extended(kind: "movie" | "series", id: string, language?: string): Promise<TitleDetails> {
+    const movie = kind === "movie";
+    const res = await this.get<{ data: TvdbExtended }>(
+      `/${movie ? "movies" : "series"}/${id}/extended`,
+      // Without the people, of whom only a film's director counts
+      { short: movie ? undefined : "true" },
+      this.ttl.details,
+      // Pictures, cast and trailers would fill the cache
+      ({ data: d }) => ({
+        data: {
+          genres: d.genres?.map(({ name }) => ({ name })),
+          lists: d.lists?.filter((l) => l.isOfficial).map(({ id, name }) => ({ id, name })),
+          characters: d.characters?.filter((c) => c.peopleType === "Director").map(({ personName }) => ({ personName })),
+          contentRatings: d.contentRatings?.map(({ name, country }) => ({ name, country })),
+          originalNetwork: d.originalNetwork && { name: d.originalNetwork.name },
+          latestNetwork: d.latestNetwork && { name: d.latestNetwork.name },
+        },
+      }),
+    );
+    const d = res?.data;
+    const country = RATED_IN[regionOf(language)];
+    const details: TitleDetails = {
+      genres: d?.genres?.map((g) => g.name).filter(Boolean),
+      certification: d?.contentRatings?.find((r) => country && r.country?.toLowerCase() === country)?.name || undefined,
+    };
+    if (!movie) return { ...details, network: d?.originalNetwork?.name || d?.latestNetwork?.name || undefined };
+    // A film can be on several: "The Avengers Collection" is meant, not "Marvel Cinematic Universe"
+    const list = d?.lists?.find((l) => /collection$/i.test(l.name)) ?? d?.lists?.[0];
+    const directors = d?.characters?.map((c) => c.personName).filter((n): n is string => Boolean(n));
+    return { ...details, directors, collection: list && (await this.listName(list, lang3(language))) };
+  }
+
+  private async listName(list: { id: number; name: string }, lang: string): Promise<string> {
+    if (lang === "eng") return list.name;
+    type Translation = { name?: string };
+    const res = await this.get<{ data?: Translation | Translation[] }>(`/lists/${list.id}/translations/${lang}`, {}, this.ttl.details);
+    return [res?.data].flat()[0]?.name || list.name;
   }
 
   private async record(kind: "movie" | "series", id: string, lang: string): Promise<MediaCandidate | undefined> {

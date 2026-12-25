@@ -4,9 +4,10 @@ import {
   type Action,
   exists,
   type FileMeta,
-  loadIds,
+  loadDetails,
   type MatchResult,
   mapLimit,
+  missingDetails,
   orderMoves,
   type Parsed,
   type PreviewConfig,
@@ -17,10 +18,10 @@ import {
   resolveInRoots,
   type ScannedFile,
   TARGET_EXISTS,
-  usesIds,
+  templateFor,
 } from "@namarr/core";
 
-import { getItem, getSettings, type JobConfig, type JobItem, updateItem } from "@namarr/db";
+import { getItem, getSettings, type JobConfig, type JobItem, type SeriesProvider, updateItem } from "@namarr/db";
 import { FS_CONCURRENCY, type JobServiceDeps, Leaving, movesOf, type StoredMatch } from "./job-common.server.ts";
 
 // The parts of a preview: what goes in, and what stands in its way.
@@ -73,24 +74,62 @@ export function previewConfig(config: JobConfig): PreviewConfig {
   };
 }
 
-/** `{imdb}` and `{tvdb}` in the template: the matches need the IDs from the details of their title. */
-export async function loadIdsFor(deps: JobServiceDeps, config: JobConfig, items: JobItem[], inputs: PreviewInput[]) {
-  if (![config.template?.movie, config.template?.episode].some((t) => t && usesIds(t))) return;
-  const matches = inputs.map((i) => i.match).filter((m): m is MatchResult => Boolean(m?.best && !m.best.ids));
-  if (!matches.length) return;
-  const settings = getSettings(deps.db);
-  const provider = deps.provider(settings, { series: config.provider, media: config.media });
-  if (!provider) return;
-  const before = new Map(items.map((i) => [i.id, JSON.stringify(i.matchJson)]));
-  const changed = new Set(await loadIds(matches, provider, { language: config.language ?? settings.language }));
-  deps.db.transaction(() => {
-    inputs.forEach((input, i) => {
-      const { id } = items[i]!;
-      // Another match chosen meanwhile stays
-      if (input.match && changed.has(input.match) && JSON.stringify(getItem(deps.db, id)?.matchJson) === before.get(id))
-        updateItem(deps.db, id, { matchJson: input.match });
-    });
+/**
+ * `{imdb}`, `{collection}` and the like in the template: the matches need the details of their title. Undefined when
+ * there was nothing to ask for; else that took a while, and `changed` says whether a file got another match meanwhile.
+ */
+export async function loadDetailsFor(
+  deps: JobServiceDeps,
+  job: { id: number; config: JobConfig },
+  items: JobItem[],
+): Promise<{ changed: boolean } | undefined> {
+  const config = previewConfig(job.config);
+  const need = (m: MatchResult) =>
+    m.best &&
+    missingDetails(templateFor(config, m.best.kind === "series" ? "episode" : m.best.kind === "album" ? "track" : "movie"), m.best);
+  const open = items.flatMap((item) => {
+    const match = item.matchJson as StoredMatch | null;
+    const what = match && !item.excluded && !item.overrideTarget && need(match);
+    return what ? [{ item, match, what }] : [];
   });
+  if (!open.length) return undefined;
+  const settings = getSettings(deps.db);
+  // The source that gave the match, whatever the settings name by now: its ID is another title elsewhere
+  const sources = new Set(open.map((o) => o.match.best!.provider));
+  await Promise.all(
+    [...sources].map(async (name) => {
+      const own = open.filter((o) => o.match.best!.provider === name);
+      const provider = deps.provider(settings, { series: name as SeriesProvider, movies: name as SeriesProvider });
+      if (!provider) {
+        for (const { match } of own) match.detailsFailed = "noSource";
+        return;
+      }
+      for (const what of ["full", "ids"] as const) {
+        const matches = own.filter((o) => o.what === what).map((o) => o.match);
+        await loadDetails(matches, provider, {
+          language: job.config.language ?? settings.language,
+          full: what === "full",
+          onError: (err, title) => deps.log.error({ err, jobId: job.id, title }, "Metadata source did not give the details of a title"),
+        });
+      }
+    }),
+  );
+  let changed = false;
+  deps.db.transaction(() => {
+    for (const { item, match } of open) {
+      const now = getItem(deps.db, item.id)?.matchJson as StoredMatch | null | undefined;
+      // Another match was chosen meanwhile: these details are not about it
+      if (now?.best?.id !== match.best!.id || now.best.kind !== match.best!.kind || now.best.provider !== match.best!.provider) {
+        changed = true;
+        continue;
+      }
+      const { ids, details, detailsLoaded } = match.best!;
+      updateItem(deps.db, item.id, {
+        matchJson: { ...now, best: { ...now.best, ids, details, detailsLoaded }, detailsFailed: match.detailsFailed },
+      });
+    }
+  });
+  return { changed };
 }
 
 /**

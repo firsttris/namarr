@@ -79,6 +79,12 @@ export const TOKEN_NAMES = [
   "tmdb",
   "tvdb",
   "rating",
+  "collection",
+  "genre",
+  "genres",
+  "director",
+  "certification",
+  "network",
   "provider",
   "orig",
   "kind",
@@ -222,12 +228,32 @@ export function renderNodes(nodes: Node[], values: Values, empty = ""): string {
 /** Templates read already: a job has one or two for thousands of files. */
 const parsed = new Map<string, Node[]>();
 
-export function render(template: string, values: Values, empty?: string): string {
+export const render = (template: string, values: Values, empty?: string): string => renderNodes(parseOnce(template), values, empty);
+
+/** The tokens and conditions a template names; none for a broken one. */
+export function tokensOf(template: string): Set<string> {
+  const names = new Set<string>();
+  const collect = (nodes: Node[]) => {
+    for (const node of nodes) {
+      if (node.type === "text") continue;
+      names.add(node.name);
+      if (node.type === "if") collect(node.children);
+    }
+  };
+  try {
+    collect(parseOnce(template));
+  } catch {
+    // Whoever renders it says what is wrong
+  }
+  return names;
+}
+
+function parseOnce(template: string): Node[] {
   let nodes = parsed.get(template);
   if (!nodes) {
     nodes = parseTemplate(template);
     if (parsed.size >= 20) parsed.clear();
     parsed.set(template, nodes);
   }
-  return renderNodes(nodes, values, empty);
+  return nodes;
 }

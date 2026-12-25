@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapLimit } from "../src/concurrency.ts";
 import { msg } from "../src/i18n.ts";
 import { buildPreview, buildPreviewPaced, type PreviewInput } from "../src/jobs/index.ts";
-import { matchAll, NO_MATCH } from "../src/matcher/index.ts";
+import { type MatchResult, matchAll, NO_MATCH } from "../src/matcher/index.ts";
 import { parse } from "../src/parser/index.ts";
 import { isInside, PathOutsideRootError, resolveInRoots } from "../src/paths.ts";
 import { hasFfprobe, parseFfprobe, prober, scan } from "../src/scanner/index.ts";
@@ -394,5 +394,37 @@ describe("mapLimit", () => {
     expect(out).toEqual([50, 10, 40, 20, 30]);
     expect(most).toBe(2);
     expect(await mapLimit([], 3, async () => 1)).toEqual([]);
+  });
+});
+
+describe("Angaben, die noch fehlen", () => {
+  const preview = (relative: string, template: string, match: Partial<MatchResult> = {}) =>
+    buildPreview(
+      [
+        {
+          file: { path: `/dl/${relative}`, relative, size: 1, mtime: new Date(0), birthtime: new Date(0), inode: 1, companions: [] },
+          parsed: parse(relative),
+          match: {
+            best: { provider: "tmdb", id: "603", kind: "movie", title: "The Matrix", year: 1999 },
+            episodes: [],
+            alternatives: [],
+            confidence: 1,
+            reasons: [],
+            ...match,
+          },
+          approved: true,
+        },
+      ],
+      { mode: "media", template: { movie: template }, targetRoot: "/m" },
+    )[0]!;
+
+  it("die ID aus dem Ordnernamen reicht, sonst gibt es keinen Namen", () => {
+    expect(preview("The Matrix (1999) [imdbid-tt0133093]/matrix.mkv", "{n} [{imdb}]")).toMatchObject({
+      state: "ready",
+      target: "/m/The Matrix [tt0133093].mkv",
+    });
+    const without = preview("The Matrix (1999)/matrix.mkv", "{n} [{imdb}]");
+    expect(without).toMatchObject({ state: "needs_review", reasons: [expect.stringContaining("jobs_reason_detailsFailed")] });
+    expect(without.target).toBeUndefined();
   });
 });

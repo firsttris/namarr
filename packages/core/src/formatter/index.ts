@@ -1,7 +1,7 @@
 import { splitExtension } from "../parser/index.ts";
 import type { AlbumTrack, EpisodeInfo, MediaCandidate, Parsed } from "../types.ts";
 import { type SanitizeOptions, sanitizePath } from "./sanitize.ts";
-import { render, type Values } from "./template.ts";
+import { render, tokensOf, type Values } from "./template.ts";
 
 export * from "./sanitize.ts";
 export * from "./template.ts";
@@ -119,6 +119,12 @@ export function buildValues({ parsed, match, episodes = [], track, original }: F
     tmdb: match?.provider === "tmdb" ? match.id : (match?.ids?.tmdb ?? parsed.ids?.tmdb),
     tvdb: match?.provider === "tvdb" ? match.id : (match?.ids?.tvdb ?? parsed.ids?.tvdb),
     rating: match?.rating ? match.rating.toFixed(1) : undefined,
+    collection: match?.details?.collection,
+    genre: match?.details?.genres?.[0],
+    genres: match?.details?.genres?.join(", ") || undefined,
+    director: match?.details?.directors?.[0],
+    certification: match?.details?.certification,
+    network: match?.details?.network,
     orig: stem,
     kind: parsed.kind.value,
   };
@@ -157,8 +163,25 @@ const MISSING = "\uE000";
 
 export type FormatOptions = SanitizeOptions;
 
-/** Whether a template names IDs of other databases, which only the details of a title carry. */
-export const usesIds = (template: string) => /\{[?!]?(imdb|tmdb|tvdb)\b/.test(template);
+const ID_TOKENS = ["imdb", "tmdb", "tvdb"] as const;
+const DETAIL_TOKENS = {
+  movie: ["collection", "genre", "genres", "director", "certification"],
+  series: ["genre", "genres", "certification", "network"],
+};
+
+/** Empty IDs alone are no answer: earlier versions stored them after an error too. */
+export const idsLoaded = (c: MediaCandidate) => Boolean(c.detailsLoaded || (c.ids && Object.keys(c.ids).length));
+
+/**
+ * What a template names that only the details of a title carry and that was not loaded for this one:
+ * `full` for a collection, genre and the like, `ids` for IDs in other databases. `known`: IDs from the file's folder.
+ */
+export function missingDetails(template: string, match: MediaCandidate, known: Parsed["ids"] = {}): "full" | "ids" | undefined {
+  if (match.kind === "album") return undefined;
+  const used = tokensOf(template);
+  if (!match.details && DETAIL_TOKENS[match.kind].some((t) => used.has(t))) return "full";
+  return !idsLoaded(match) && ID_TOKENS.some((t) => used.has(t) && match.provider !== t && !known[t]) ? "ids" : undefined;
+}
 
 /**
  * Renders the template for one file and appends its full extension suffix

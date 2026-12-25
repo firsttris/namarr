@@ -1171,5 +1171,15 @@
   "inbox_openInWorkbench": "In der Werkbank öffnen",
   "unsaved_replaceBody": "Was du hier geändert hast, ist noch nicht gespeichert.",
   "unsaved_discard": "Verwerfen",
-  "watch_never": "noch keine neue Datei"
+  "watch_never": "noch keine neue Datei",
+  "template_tokens_collection": "Filmreihe",
+  "template_tokens_genre": "Genre (das erste)",
+  "template_tokens_genres": "Alle Genres",
+  "template_tokens_director": "Regie",
+  "template_tokens_certification": "Altersfreigabe",
+  "template_tokens_network": "Sender",
+  "template_collectionFolder": "Filme einer Reihe in einem Ordner",
+  "jobs_reason_detailsFailed": "Filmreihe, Genre oder ID aus dem Namensschema fehlen noch: Die Metadatenquelle hat nicht geantwortet. namarr fragt bei der nächsten Vorschau wieder",
+  "library_noDetails": "Ohne Namen, weil die Quelle die Angaben für das Format nicht geliefert hat: {titles}",
+  "jobs_reason_detailsNoSource": "Dem Namensschema fehlen Angaben von {source}, und diese Quelle ist nicht mehr eingerichtet. „Neu zuordnen“ in der Werkbank fragt die jetzige, oder richte sie in den Einstellungen wieder ein"
 }

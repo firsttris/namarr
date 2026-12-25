@@ -10,7 +10,14 @@ export const SAMPLE_EPISODE = {
     release: { resolution: "1080p", videoCodec: "H.264", group: "GRP", languages: ["de", "en"] },
   },
   match: {
-    best: { provider: "tmdb", id: "95396", kind: "series" as const, title: "Severance", year: 2022 },
+    best: {
+      provider: "tmdb",
+      id: "95396",
+      kind: "series" as const,
+      title: "Severance",
+      year: 2022,
+      details: { genres: ["Drama", "Mystery"], network: "Apple TV+" },
+    },
     episodes: [{ season: 2, episode: 1, title: "Hallo, Frau Cobel" }],
     alternatives: [],
     confidence: 0.97,
@@ -19,17 +26,29 @@ export const SAMPLE_EPISODE = {
 };
 
 export const SAMPLE_MOVIE = {
-  original: "Das.Boot.1981.Directors.Cut.German.DL.1080p.BluRay.mkv",
+  original: "Blade.Runner.1982.Final.Cut.German.DL.1080p.BluRay.mkv",
   parsed: {
     kind: { value: "movie" as const, confidence: 0.85 },
-    title: "Das Boot",
-    year: 1981,
+    title: "Blade Runner",
+    year: 1982,
     episodes: [],
-    edition: "Director's Cut",
+    edition: "Final Cut",
     release: { resolution: "1080p", source: "BluRay", languages: ["de", "en"] },
   },
   match: {
-    best: { provider: "tmdb", id: "387", kind: "movie" as const, title: "Das Boot", year: 1981 },
+    best: {
+      provider: "tmdb",
+      id: "78",
+      kind: "movie" as const,
+      title: "Blade Runner",
+      year: 1982,
+      details: {
+        collection: "Blade Runner Filmreihe",
+        genres: ["Science Fiction", "Drama"],
+        directors: ["Ridley Scott"],
+        certification: "16",
+      },
+    },
     episodes: [],
     alternatives: [],
     confidence: 0.95,

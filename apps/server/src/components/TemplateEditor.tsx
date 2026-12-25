@@ -1,4 +1,4 @@
-import { formatPath, TemplateError, TOKEN_NAMES } from "@namarr/core/formatter";
+import { formatPath, TemplateError, TOKEN_NAMES, tokensOf } from "@namarr/core/formatter";
 import type { MatchResult } from "@namarr/core/matcher";
 import type { Parsed } from "@namarr/core/types";
 import type { NameFormat } from "@namarr/db/types";
@@ -21,6 +21,21 @@ type Props = {
   /** Built-in formats: shown with their example, not editable. */
   readOnly?: boolean;
 };
+
+/** The tokens with a button of their own; typing `{` offers all of them. */
+const CHIPS = {
+  movie: ["n", "y", "vf", "lang", "edition", "collection", "genre", "director"],
+  episode: ["n", "y", "t", "s00e00", "vf", "lang", "edition", "genre", "network"],
+  track: ["n", "y", "t", "s00e00", "vf", "lang", "edition"],
+};
+/** Tokens this kind never has a value for: not offered. */
+const NOT_FOR: Record<Props["kind"], string[]> = {
+  movie: ["network"],
+  episode: ["collection", "director"],
+  track: ["collection", "genre", "genres", "director", "certification", "network"],
+};
+/** In front of any movie format: the films of a series share a folder, the others stay as they are. */
+const COLLECTION_FOLDER = "{?collection}{collection}/{/}";
 
 /** The path the template gives the sample; throws a TemplateError when it is broken. */
 export const renderSample = (template: string, { parsed, match, original }: Sample) =>
@@ -45,7 +60,7 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
     }
   }, [value, sample, localize]);
 
-  const options = suggest ? TOKEN_NAMES.filter((t) => t.startsWith(suggest.query)).slice(0, 8) : [];
+  const options = suggest ? TOKEN_NAMES.filter((t) => t.startsWith(suggest.query) && !NOT_FOR[kind].includes(t)).slice(0, 8) : [];
 
   const insert = (token: string, replaceFrom?: number) => {
     const el = area.current;
@@ -137,7 +152,7 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
           <div
             id="tpl-suggest"
             role="listbox"
-            className="absolute top-full left-0 z-10 mt-1 w-56 rounded-lg border border-line-3 bg-panel-2 p-1 shadow-xl"
+            className="absolute top-full left-0 z-10 mt-1 w-72 max-w-full rounded-lg border border-line-3 bg-panel-2 p-1 shadow-xl"
           >
             {options.map((t, i) => (
               <div
@@ -163,7 +178,7 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
         )}
       </div>
       <div className={cx("flex flex-wrap gap-1.5", readOnly && "hidden")}>
-        {["n", "y", "t", "s00e00", "vf", "lang", "edition"].map((t) => (
+        {CHIPS[kind].map((t) => (
           <button
             key={t}
             type="button"
@@ -174,6 +189,14 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
           </button>
         ))}
       </div>
+      {kind === "movie" && !readOnly && !tokensOf(value).has("collection") && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <Button size="sm" onClick={() => setValue(COLLECTION_FOLDER + value)}>
+            {m.template_collectionFolder()}
+          </Button>
+          <code className="font-mono text-[11px]">{COLLECTION_FOLDER}</code>
+        </div>
+      )}
       {/* No live region: it would read the example out at every key press */}
       <div className="flex flex-col gap-1 rounded-lg bg-panel-2 px-3 py-2.5">
         <div className="text-[11px] text-muted">{m.template_example()}</div>

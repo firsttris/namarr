@@ -194,3 +194,50 @@ describe("Format aus einer Mediathek erkennen", () => {
     expect(inferFormat([], "movie")).toBeUndefined();
   });
 });
+
+describe("Mediathek nach Filmreihen", () => {
+  const MATRIX = { ...matrix, details: { collection: "Matrix Filmreihe", genres: ["Action"] } };
+  const boot: MediaCandidate = {
+    provider: "tmdb",
+    id: "387",
+    kind: "movie",
+    title: "Das Boot",
+    year: 1981,
+    details: { genres: ["Drama"] },
+  };
+
+  it("erkennt den Ordner der Reihe, Filme ohne Reihe passen auch", () => {
+    const result = inferFormat(
+      [movie("Das Boot (1981)/Das Boot (1981).mkv", boot), movie("Matrix Filmreihe/The Matrix (1999)/The Matrix (1999).mkv", MATRIX)],
+      "movie",
+    )!;
+    expect(result).toMatchObject({ template: "{?collection}{collection}/{/}{n} ({y})/{n} ({y})", matched: 2, presets: [] });
+  });
+
+  it("ein Ordner je Genre", () => {
+    const result = inferFormat([movie("Action/The Matrix (1999).mkv", MATRIX), movie("Drama/Das Boot (1981).mkv", boot)], "movie")!;
+    expect(result).toMatchObject({ template: "{genre}/{n} ({y})", matched: 2 });
+  });
+});
+
+describe("Feste Ordner, die zufällig wie eine Angabe heißen", () => {
+  const film = (path: string, title: string, year: number, details: MediaCandidate["details"]) =>
+    movie(path, { provider: "tmdb", id: title, kind: "movie", title, year, details });
+
+  it("ein Ordner „Action“ ist nicht das Genre", () => {
+    const samples = [
+      film("Action/The Matrix (1999).mkv", "The Matrix", 1999, { genres: ["Action"] }),
+      film("Action/Das Boot (1981).mkv", "Das Boot", 1981, { genres: ["Drama"] }),
+      film("Action/Dune (2021).mkv", "Dune", 2021, { genres: ["Science Fiction"] }),
+    ];
+    expect(inferFormat(samples, "movie")).toMatchObject({ template: "Action/{n} ({y})", matched: 3 });
+  });
+
+  it("„Regal 12“ ist nicht die Freigabe", () => {
+    const samples = [
+      film("Regal 12/Dune (2021).mkv", "Dune", 2021, { certification: "12" }),
+      film("Regal 12/Das Boot (1981).mkv", "Das Boot", 1981, { certification: "16" }),
+    ];
+    expect(inferFormat(samples, "movie")).toMatchObject({ template: "Regal 12/{n} ({y})", matched: 2 });
+  });
+});

@@ -29,6 +29,13 @@ describe("Anbieter je nach Einstellung", () => {
     expect([p!.nameFor!("series"), p!.nameFor!("movie")]).toEqual(["tvdb", "tmdb"]);
   });
 
+  it("eine Quelle beim Namen, auch für Filme: für einen Treffer, der von ihr stammt", () => {
+    const provider = providerFactory(new MemoryCache(), false);
+    const both = settings({ tmdbApiKey: "k", tvdbApiKey: "t", movieProvider: "tvdb", seriesProvider: "tvdb" });
+    expect(provider(both, { series: "tmdb", movies: "tmdb" })!.name).toBe("tmdb");
+    expect(provider({ ...both, tmdbApiKey: undefined }, { series: "tmdb", movies: "tmdb" })).toBeUndefined();
+  });
+
   it("TVmaze geht ohne Key; Filme sagen dann, was fehlt", async () => {
     const p = providerFactory(new MemoryCache(), false)(settings({ seriesProvider: "tvmaze" }))!;
     expect(p.nameFor!("series")).toBe("tvmaze");

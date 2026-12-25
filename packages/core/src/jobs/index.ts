@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { formatPath, presetTemplate, type SanitizeOptions, sanitizeSegment } from "../formatter/index.ts";
+import { formatPath, missingDetails, presetTemplate, type SanitizeOptions, sanitizeSegment } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
 import { classify, type MatchResult, NO_MATCH } from "../matcher/index.ts";
 import type { FileMeta } from "../metadata/index.ts";
@@ -12,6 +12,9 @@ import type { ItemState } from "./states.ts";
 export * from "./states.ts";
 
 export const APPROVED = msg("jobs_reason_approved");
+const DETAILS_FAILED = msg("jobs_reason_detailsFailed");
+const noDetails = ({ best, detailsFailed }: MatchResult) =>
+  detailsFailed === "noSource" ? msg("jobs_reason_detailsNoSource", { source: msg(`providers_${best!.provider}`) }) : DETAILS_FAILED;
 const DUPLICATE_TARGET = msg("jobs_reason_duplicateTarget");
 
 export type Mode = "media" | "rules" | "both";
@@ -53,7 +56,7 @@ export type PreviewItem = {
   conflict?: "duplicate" | "exists";
 };
 
-function templateFor(config: PreviewConfig, kind: Parsed["kind"]["value"]): string {
+export function templateFor(config: PreviewConfig, kind: Parsed["kind"]["value"]): string {
   const t = config.template;
   if (typeof t === "string" && t.trim()) return t;
   if (t && typeof t === "object") {
@@ -117,8 +120,12 @@ function previewItem({ file, parsed, match, targetOverride, excluded, approved }
     return { ...base, state: "needs_review", confidence: match?.confidence ?? 0, reasons: match?.reasons ?? [NO_MATCH] };
   }
   const kind = match.best.kind === "series" ? "episode" : match.best.kind === "album" ? "track" : "movie";
+  const template = templateFor(config, kind);
+  // A name with a hole would be wrong for good: no name at all until the source has answered
+  if (missingDetails(template, match.best, parsed.ids))
+    return { ...base, state: "needs_review", confidence: match.confidence, reasons: [noDetails(match), ...match.reasons] };
   relative = formatPath(
-    templateFor(config, kind),
+    template,
     { parsed, match: match.best, episodes: match.episodes, track: match.track, original: path.basename(file.path) },
     config.sanitize,
   );
