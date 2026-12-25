@@ -16,7 +16,7 @@ import type {
   undoInput,
 } from "~/lib/inputs";
 import { desktop } from "./desktop.server.ts";
-import { NO_PROVIDER } from "./jobs.server.ts";
+import { JOB_WAITS, NO_PROVIDER } from "./jobs.server.ts";
 import { hiddenInBrowser } from "./paths.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -111,7 +111,18 @@ export async function approveInbox(rt: Runtime, data: z.infer<typeof approveInbo
   const asked = data.itemIds && new Set(data.itemIds);
   const chosen = inboxIdsFrom(rt.db, data.minConfidence ?? 0).filter((id) => !asked || asked.has(id));
   const byJob = await rt.jobs.approve(chosen);
-  for (const [jobId, itemIds] of byJob) if (itemIds.length) await rt.jobs.executeNow(jobId, { itemIds });
+  let waits: unknown;
+  for (const [jobId, itemIds] of byJob) {
+    if (!itemIds.length) continue;
+    try {
+      await rt.jobs.executeNow(jobId, { itemIds });
+    } catch (err) {
+      // Its drive is missing: it goes on later by itself, and the other jobs do not wait for it
+      if ((err as Error).message !== JOB_WAITS) throw err;
+      waits = err;
+    }
+  }
+  if (waits) throw waits;
   const approved = [...byJob.values()].flat();
   return { approved: approved.length, done: approved.filter((i) => getItem(rt.db, i)?.state === "done").length };
 }

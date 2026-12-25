@@ -58,3 +58,36 @@ test("Handy: Leiste am unteren Rand, der Inhalt beginnt oben, der Rest steckt hi
     expect(save.y + save.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
   }).toPass({ timeout: 10_000 });
 });
+
+test("Handy im Querformat: dieselbe Leiste, der Inhalt beginnt oben, alles unter „Mehr“ ist erreichbar", async ({ page }) => {
+  // iPhone 14 on its side, with the browser's own bars
+  await page.setViewportSize({ width: 844, height: 340 });
+  await page.goto("/");
+  const bar = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await expect(bar).toHaveCount(1);
+  const box = (await bar.boundingBox())!;
+  expect(Math.round(box.y + box.height)).toBe(340);
+  expect(box.height).toBeLessThan(340 * 0.15);
+  expect((await page.getByRole("heading", { level: 1 }).boundingBox())!.y).toBeLessThan(340 * 0.15);
+  await bar.getByRole("button", { name: "Mehr" }).click();
+  const sheet = page.getByRole("dialog", { name: "Mehr" });
+  expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  await sheet.getByRole("button", { name: "Abmelden" }).scrollIntoViewIfNeeded();
+  await expect(sheet.getByRole("button", { name: "Abmelden" })).toBeInViewport();
+  await sheet.getByRole("link", { name: "Einstellungen" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Einstellungen" })).toBeVisible();
+  // Nothing of the page hides behind the bar
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const save = (await page.getByRole("button", { name: "Speichern" }).boundingBox())!;
+    expect(save.y + save.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  }).toPass({ timeout: 10_000 });
+});
+
+test("Tablet und kleines Fenster behalten die Navigation oben", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 700 });
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toHaveCount(1);
+  expect((await page.getByRole("navigation", { name: "Hauptnavigation" }).boundingBox())!.y).toBeLessThan(200);
+  await expect(page.getByRole("button", { name: "Mehr" })).toBeHidden();
+});

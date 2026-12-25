@@ -12,6 +12,13 @@
 @import "@firsttris/design/tokens.css";
 @import "@firsttris/design/base.css";
 
+/* A phone, upright or on its side: too little height there for a navigation above the page */
+@custom-variant phone {
+  @media (width < 40rem), ((height < 31rem) and (width < 64rem)) {
+    @slot;
+  }
+}
+
 /* The package's tokens under namarr's names (the table in the README of @firsttris/design names each) */
 @theme {
   --color-bg: var(--bg);

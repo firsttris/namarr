@@ -2,8 +2,11 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from "@namarr/core";
 import {
+  abandonedSources,
   type Db,
   getSettings,
+  handledSince,
+  isBeingHandled,
   knownSourcePaths,
   listWatchFolders,
   type MediaType,
@@ -44,7 +47,7 @@ type Deps = {
 export class WatchService {
   private watchers = new Map<number, FSWatcher>();
   private pollers = new Map<number, ReturnType<typeof setInterval>>();
-  private pending = new Map<number, { files: Set<string>; timer: ReturnType<typeof setTimeout> }>();
+  private pending = new Map<number, { files: Map<string, number>; timer: ReturnType<typeof setTimeout> }>();
   /** Bumped by stop(): a catch-up of an older generation gives up. */
   private generation = 0;
 
@@ -52,6 +55,7 @@ export class WatchService {
     private readonly deps: Deps,
     private readonly batchMs = 5_000,
     private readonly pollMs = 30_000,
+    private readonly isNetwork: (dir: string) => Promise<boolean> = isNetworkFolder,
   ) {}
 
   private reloading: Promise<void> = Promise.resolve();
@@ -74,12 +78,47 @@ export class WatchService {
 
   private async start(folder: WatchFolder) {
     const generation = this.generation;
-    const poll = folder.options.poll || (await isNetworkFolder(folder.path));
+    const poll = folder.options.poll || (await this.isNetwork(folder.path));
     if (generation !== this.generation) return;
     this.deps.log.info({ folder: folder.path, poll }, "Watch folder active");
     if (poll) return this.startPolling(folder, generation);
+    // Before the watcher starts: a drive mounted while it does is noticed in the next round
+    const mounted = await folderId(folder.path);
+    if (generation !== this.generation) return;
     this.startWatching(folder);
+    this.watchMount(folder, generation, mounted);
     void this.catchUp(folder, generation).catch((err) => this.deps.log.error({ err, folder: folder.path }, "Catch-up failed"));
+  }
+
+  /**
+   * A drive mounted after the start covers the folder being watched, and the watcher goes on looking at the
+   * empty one below. So check now and then whether another folder is at the path, and start anew if it is.
+   */
+  private watchMount(folder: WatchFolder, generation: number, mounted: string | undefined) {
+    let busy = false;
+    const look = async () => {
+      if (busy) return; // a dead mount: the last round still waits
+      busy = true;
+      try {
+        // In this order: a dead network mount answers the first question late, but it does
+        const network = await this.isNetwork(folder.path);
+        const now = network ? undefined : await folderId(folder.path);
+        if (generation !== this.generation) return;
+        if (!network && (now === undefined || now === mounted)) return;
+        clearInterval(timer);
+        const watcher = this.watchers.get(folder.id);
+        this.watchers.delete(folder.id);
+        await watcher?.close();
+        if (generation === this.generation) await this.start(folder);
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(
+      () => void look().catch((err) => this.deps.log.error({ err, folder: folder.path }, "Watch folder error")),
+      this.pollMs,
+    );
+    this.pollers.set(folder.id, timer);
   }
 
   /**
@@ -89,8 +128,11 @@ export class WatchService {
    * that was not mounted for a while must not turn everything on it into new downloads.
    */
   private startPolling(folder: WatchFolder, generation: number) {
-    /** `since`: unchanged since then; null: dealt with (taken, known or older than the watch folder). */
-    const seen = new Map<string, { size: number; mtime: number; since: number | null; gone: boolean }>();
+    /**
+     * `since`: unchanged since then; null: dealt with (taken, known or older than the watch folder).
+     * `again`: the name was dealt with before, and now there is another file.
+     */
+    const seen = new Map<string, { size: number; mtime: number; since: number | null; gone: boolean; again: boolean }>();
     const created = folder.createdAt.getTime() - 2_000;
     let busy = false;
     const look = async () => {
@@ -100,6 +142,7 @@ export class WatchService {
         const files = new Set((await listFiles(folder.path)).filter((f) => isCandidate(f, folder.options.media)));
         const known = [...files].some((f) => !seen.has(f)) ? knownSourcePaths(this.deps.db, folder.path) : undefined;
         const unlisted = unlistedSources(this.deps.db);
+        const abandoned = abandonedSources(this.deps.db);
         for (const file of files) {
           const before = seen.get(file);
           // A job is about to look there: decide in a later round, when it is clear what it took.
@@ -108,14 +151,20 @@ export class WatchService {
           const st = await fs.stat(file).catch(() => undefined);
           if (generation !== this.generation) return;
           if (!st) continue;
-          const now = { size: st.size, mtime: st.mtimeMs, gone: false };
+          const again = Boolean(before && (before.again || before.since === null));
+          const now = { size: st.size, mtime: st.mtimeMs, gone: false, again };
           const same = before?.size === now.size && before.mtime === now.mtime;
-          if (!before) seen.set(file, { ...now, since: known?.has(file) || st.ctimeMs < created ? null : Date.now() });
+          if (!before)
+            seen.set(file, {
+              ...now,
+              since: known?.has(file) || isAbandoned(abandoned, file, folder.path, st) || st.ctimeMs < created ? null : Date.now(),
+            });
           else if (!same) seen.set(file, { ...now, since: Date.now() });
           else if (before.since === null) before.gone = false;
           else if (Date.now() - before.since >= folder.stableSeconds * 1000) {
             before.since = null;
-            this.detected(folder, file);
+            // Renamed in the workbench while it waited here
+            if (before.again || !knownSourcePaths(this.deps.db, folder.path).has(file)) this.detected(folder, file);
           }
         }
         for (const [file, state] of seen) {
@@ -152,13 +201,15 @@ export class WatchService {
    */
   async catchUp(folder: WatchFolder, generation = this.generation): Promise<string[]> {
     const known = knownSourcePaths(this.deps.db, folder.path);
+    const abandoned = abandonedSources(this.deps.db);
     // Some slack: file systems stamp ctime from a coarser clock than Date.now().
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(folder.path)) {
       if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
       const st = await fs.stat(file).catch(() => undefined);
-      if (st?.isFile() && st.ctimeMs >= since) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
+      if (st?.isFile() && st.ctimeMs >= since && !isAbandoned(abandoned, file, folder.path, st))
+        candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }
     if (!candidates.length) return [];
     this.deps.log.info({ folder: folder.path, files: candidates.length }, "Watch folder: missed files found");
@@ -191,14 +242,18 @@ export class WatchService {
 
   private detected(folder: WatchFolder, file: string) {
     if (!isCandidate(file, folder.options.media)) return;
+    this.collect(folder.id, file, Date.now());
     this.deps.bus.emit({ type: "watch.detected", watchFolderId: folder.id, path: file });
     updateWatchFolder(this.deps.db, folder.id, { lastEventAt: new Date() });
-    let batch = this.pending.get(folder.id);
+  }
+
+  private collect(folderId: number, file: string, since: number) {
+    let batch = this.pending.get(folderId);
     if (!batch) {
-      batch = { files: new Set(), timer: setTimeout(() => this.flush(folder.id), this.batchMs) };
-      this.pending.set(folder.id, batch);
+      batch = { files: new Map(), timer: setTimeout(() => this.flush(folderId), this.batchMs) };
+      this.pending.set(folderId, batch);
     }
-    batch.files.add(file);
+    batch.files.set(file, since);
   }
 
   /** Creates the watch job for everything collected in this folder. */
@@ -210,13 +265,25 @@ export class WatchService {
     const folder = listWatchFolders(this.deps.db).find((f) => f.id === folderId);
     if (!folder) return;
     const settings = getSettings(this.deps.db);
-    // Put back by an undo: not a new download.
-    for (const file of batch.files) {
+    const generation = this.generation;
+    for (const [file, since] of batch.files) {
+      // Meanwhile a job that a restart interrupted has gone on with it: wait for what becomes of it.
+      if (isBeingHandled(this.deps.db, file)) {
+        batch.files.delete(file);
+        // After a stop, the catch-up of the next start finds it
+        if (generation === this.generation) this.collect(folderId, file, since);
+        continue;
+      }
+      if (handledSince(this.deps.db, file, since)) {
+        batch.files.delete(file);
+        continue;
+      }
+      // Put back by an undo: not a new download.
       const st = await fs.stat(file).catch(() => undefined);
       if (st && restoredByUndo(this.deps.db, file, st)) batch.files.delete(file);
     }
     // One job per release folder (or per loose file), so folder context stays intact.
-    const roots = new Set([...batch.files].map((f) => (path.dirname(f) === folder.path ? f : topFolder(folder.path, f))));
+    const roots = new Set([...batch.files.keys()].map((f) => (path.dirname(f) === folder.path ? f : topFolder(folder.path, f))));
     for (const root of roots) {
       try {
         await this.deps.jobs.create({
@@ -245,6 +312,13 @@ export class WatchService {
     this.pending.clear();
   }
 }
+
+/** Which folder is at the path right now; another one after a mount or when it was made anew. */
+const folderId = (dir: string): Promise<string | undefined> =>
+  fs.stat(dir).then(
+    (st) => `${st.dev}:${st.ino}`,
+    () => undefined,
+  );
 
 /** File systems of another machine (statfs `f_type`, linux/magic.h): NFS, SMB, CIFS, SMB2, 9p, Ceph. */
 const NETWORK_TYPES = new Set([0x6969, 0x517b, 0xff534d42, 0xfe534d42, 0x01021997, 0x00c36400]);
@@ -284,6 +358,11 @@ async function listFiles(dir: string): Promise<string[]> {
 function isBelow(sources: Set<string>, file: string, root: string): boolean {
   for (let p = file; p !== root && p !== path.dirname(p); p = path.dirname(p)) if (sources.has(p)) return true;
   return false;
+}
+
+/** Below a job that was given up, and there before that. */
+function isAbandoned(sources: Map<string, number>, file: string, root: string, st: { ctimeMs: number }): boolean {
+  return isBelow(new Set([...sources].filter(([, until]) => st.ctimeMs <= until).map(([source]) => source)), file, root);
 }
 
 function topFolder(root: string, file: string): string {

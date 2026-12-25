@@ -261,7 +261,7 @@ describe("Jobs und Items", () => {
     const a = createJob(db, { sourcePaths: ["/a"], config });
     const b = createJob(db, { sourcePaths: ["/b"], config });
     db.$client.exec(`update jobs set status='executing' where id=${a.id}; update jobs set status='done' where id=${b.id}`);
-    expect(failInterruptedJobs(db)).toBe(1);
+    expect(failInterruptedJobs(db)).toEqual([{ id: a.id, status: "executing" }]);
     expect(getJob(db, a.id)).toMatchObject({ status: "failed" });
     expect(getJob(db, b.id)).toMatchObject({ status: "done" });
   });
@@ -270,7 +270,7 @@ describe("Jobs und Items", () => {
 describe("Bekannte Quellpfade", () => {
   it("nur unterhalb des Ordners, % und _ sind keine Wildcards", () => {
     const db = fresh();
-    const job = createJob(db, { sourcePaths: ["/dl"], config });
+    const job = createJob(db, { kind: "watch", sourcePaths: ["/dl"], config });
     insertItems(db, [
       { jobId: job.id, sourcePath: "/dl/100%_done/a.mkv" },
       { jobId: job.id, sourcePath: "/dl/b.mkv" },

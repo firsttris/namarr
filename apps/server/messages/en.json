@@ -720,6 +720,7 @@
   "providers_tvdb_idNotFound": "TheTVDB: ID {id} not found",
   "jobs_error_serverStopped": "The server stopped during the job",
   "jobs_error_running": "Job is still running",
+  "jobs_error_waitingForDrive": "A drive of this job is not there yet. It goes on as soon as its files and the library folder can be reached",
   "jobs_error_notFound": "Job not found",
   "jobs_error_noProvider": "No metadata provider: add access for TMDB, TheTVDB or AniDB in the settings, or choose TVmaze",
   "jobs_reason_alwaysReview": "Always review",

@@ -81,7 +81,7 @@ describe("Watch-Folder: Abgleich beim Start", () => {
     // Already taken by a job (e.g. copied, the download stays):
     const known = await touch("dl/Severance.S02.German.DL.1080p.WEB-GRP/severance.s02e02.mkv");
     const job = insertJob(db, { sourcePaths: [dl], config: { mode: "media", action: "copy", conflictPolicy: "skip" } });
-    insertItems(db, [{ jobId: job.id, sourcePath: known }]);
+    insertItems(db, [{ jobId: job.id, sourcePath: known, state: "done" }]);
     // Not a video, temp file, hidden:
     await touch("dl/notes.txt");
     await touch("dl/x.mkv.part");

@@ -1,4 +1,4 @@
-import { ACTIONS, type Action, CONFLICT_POLICIES, type ConflictPolicy, type WatchAction } from "@namarr/core/fileops";
+import { ACTIONS, type Action, CONFLICT_POLICIES, type ConflictPolicy, type OperationStep, type WatchAction } from "@namarr/core/fileops";
 import type { MatchResult } from "@namarr/core/matcher";
 import type { Rule } from "@namarr/core/rules";
 import type { Parsed } from "@namarr/core/types";
@@ -107,7 +107,20 @@ export type JobConfig = {
   recursive?: boolean;
   /** Started by the library check: the library folder as the settings name it (the source path is the real one). */
   check?: string;
+  /** The files of the current run: a start after a crash goes on with these only. */
+  running?: number[];
+  /** What the job was doing when the server stopped, until that is tidied up. */
+  interrupted?: "pending" | "scanning" | "matching" | "executing";
+  /** The file it stopped at (`takeStep`). */
+  step?: JobStep;
+  /** How often a start continued this job. */
+  resumed?: number;
+  /** The server stopped at this job again and again: watch folders leave its files alone, too. */
+  abandoned?: boolean;
 };
+
+/** An operation that began and is not in the history yet. */
+export type JobStep = OperationStep & { jobId: number; itemId: number };
 
 /** manual: workbench; watch: a watch folder; hook: a download client via POST /api/jobs. */
 export const JOB_KINDS = ["manual", "watch", "hook"] as const;
