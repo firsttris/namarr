@@ -111,6 +111,8 @@ export type JobConfig = {
   running?: number[];
   /** How often a start continued this job. */
   resumed?: number;
+  /** The server stopped at this job again and again: watch folders leave its files alone, too. */
+  abandoned?: boolean;
 };
 
 /** manual: workbench; watch: a watch folder; hook: a download client via POST /api/jobs. */

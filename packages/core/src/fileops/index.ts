@@ -114,6 +114,11 @@ export async function ensureDir(dir: string): Promise<string[]> {
 
 /** `name.ext` → `name (1).ext`, `name (2).ext`, … until free. */
 export async function freeName(target: string): Promise<string> {
+  return (await suffixedNames(target)).free;
+}
+
+async function suffixedNames(target: string): Promise<{ taken: string[]; free: string }> {
+  const taken: string[] = [];
   const dir = path.dirname(target);
   const base = path.basename(target);
   // "Mr. Robot - S01E01.de.srt" → "Mr. Robot - S01E01 (1).de.srt"
@@ -127,7 +132,8 @@ export async function freeName(target: string): Promise<string> {
     // A name holds 255 bytes at most
     while (stem && Buffer.byteLength(stem + end) > 255) stem = [...stem].slice(0, -1).join("");
     const candidate = path.join(dir, stem + end);
-    if (!(await exists(candidate))) return candidate;
+    if (!(await exists(candidate))) return { taken, free: candidate };
+    taken.push(candidate);
   }
   throw new FileOpError(msg("fileops_error_noFreeName", { path: target }));
 }
@@ -157,17 +163,48 @@ export async function removePartial(from: string, to: string): Promise<boolean> 
  */
 export async function restoreInterrupted(from: string, to: string, recorded: (backup: string) => boolean): Promise<string | undefined> {
   if ((await exists(to)) || !(await exists(from))) return undefined;
-  const dir = path.dirname(to);
-  const prefix = `${path.basename(to)}${BACKUP_MARK}`;
-  const stamp = (name: string) => name.slice(prefix.length);
-  const backup = (await fs.readdir(dir).catch(() => [] as string[]))
-    .filter((n) => n.startsWith(prefix) && /^\d+$/.test(stamp(n)))
-    .sort((a, b) => Number(stamp(b)) - Number(stamp(a)))
-    .map((n) => path.join(dir, n))
-    .find((b) => !recorded(b));
+  const backup = await newestBackup(to, recorded);
   if (!backup) return undefined;
   await fs.rename(backup, to);
   return backup;
+}
+
+async function newestBackup(to: string, recorded: (backup: string) => boolean, since = 0): Promise<string | undefined> {
+  const dir = path.dirname(to);
+  const prefix = `${path.basename(to)}${BACKUP_MARK}`;
+  const stamp = (name: string) => name.slice(prefix.length);
+  return (await fs.readdir(dir).catch(() => [] as string[]))
+    .filter((n) => n.startsWith(prefix) && /^\d+$/.test(stamp(n)) && Number(stamp(n)) >= since)
+    .sort((a, b) => Number(stamp(b)) - Number(stamp(a)))
+    .map((n) => path.join(dir, n))
+    .find((b) => !recorded(b));
+}
+
+/** Clocks of a file system are coarser than Date.now(), and FAT counts in steps of two seconds. */
+const CLOCK_SLACK_MS = 2_000;
+
+/**
+ * A crash after a file got its place and before it was in the history: returns the record that is missing.
+ * Only a file that is surely the one of this operation: not in the history, put there since the job began
+ * (`since`), of the source's size and, while the source is still there, with its time.
+ */
+export async function finishedUnrecorded(
+  op: PlannedOperation,
+  known: { size: number; since: number; suffix: boolean; target: (file: string) => boolean; backup: (file: string) => boolean },
+): Promise<OperationRecord | undefined> {
+  if (op.action === "test") return undefined;
+  const [from, to] = [path.resolve(op.from), path.resolve(op.to)];
+  const source = await lstatOrUndefined(from);
+  if (!source && op.action === "copy") return undefined;
+  const since = known.since - CLOCK_SLACK_MS;
+  for (const file of [to, ...(known.suffix ? (await suffixedNames(to)).taken : [])]) {
+    const st = await lstatOrUndefined(file);
+    if (!st?.isFile() || st.ctimeMs < since || st.size !== (source?.size ?? known.size) || known.target(file)) continue;
+    if (source && (Math.abs(st.mtimeMs - source.mtimeMs) > CLOCK_SLACK_MS || (st.ino === source.ino && st.dev === source.dev))) continue;
+    const backup = await newestBackup(file, known.backup, since);
+    return { action: op.action, from, to: file, size: st.size, inode: st.ino, backup, createdDirs: [] };
+  }
+  return undefined;
 }
 
 /** The written bytes on the disk, before a move deletes the source. Not every file system can. */

@@ -121,7 +121,7 @@ function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[
   if (!waiting.length || !rounds) return;
   setTimeout(() => {
     void jobs
-      .resume(waiting)
+      .resume(waiting, rounds === 1)
       .then((still) => resumeLoop(jobs, log, still, rounds - 1))
       .catch((err) => log.error({ err }, "Interrupted jobs could not continue"));
   }, 30_000).unref();
@@ -166,11 +166,13 @@ export function runtime(): Runtime {
   holder[KEY] = rt;
 
   retryLoop(jobs, log);
-  // First the interrupted jobs, so that no watch folder takes the files of one that goes on
-  void jobs
+  // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
+  // though: a drive that hangs must not keep the other folders from being watched.
+  const resumed = jobs
     .resume(interrupted)
     .then((waiting) => resumeLoop(jobs, log, waiting))
-    .catch((err) => log.error({ err }, "Interrupted jobs could not continue"))
+    .catch((err) => log.error({ err }, "Interrupted jobs could not continue"));
+  void Promise.race([resumed, new Promise((resolve) => setTimeout(resolve, 30_000).unref())])
     .then(() => watch.reload())
     .catch((err) => log.error({ err }, "Watch folders could not start"));
   const tidy = () => {

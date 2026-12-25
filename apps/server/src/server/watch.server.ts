@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from "@namarr/core";
 import {
+  abandonedSources,
   type Db,
   getSettings,
   knownSourcePaths,
@@ -139,6 +140,7 @@ export class WatchService {
         const files = new Set((await listFiles(folder.path)).filter((f) => isCandidate(f, folder.options.media)));
         const known = [...files].some((f) => !seen.has(f)) ? knownSourcePaths(this.deps.db, folder.path) : undefined;
         const unlisted = unlistedSources(this.deps.db);
+        const abandoned = abandonedSources(this.deps.db);
         for (const file of files) {
           const before = seen.get(file);
           // A job is about to look there: decide in a later round, when it is clear what it took.
@@ -150,7 +152,11 @@ export class WatchService {
           const again = Boolean(before && (before.again || before.since === null));
           const now = { size: st.size, mtime: st.mtimeMs, gone: false, again };
           const same = before?.size === now.size && before.mtime === now.mtime;
-          if (!before) seen.set(file, { ...now, since: known?.has(file) || st.ctimeMs < created ? null : Date.now() });
+          if (!before)
+            seen.set(file, {
+              ...now,
+              since: known?.has(file) || isBelow(abandoned, file, folder.path) || st.ctimeMs < created ? null : Date.now(),
+            });
           else if (!same) seen.set(file, { ...now, since: Date.now() });
           else if (before.since === null) before.gone = false;
           else if (Date.now() - before.since >= folder.stableSeconds * 1000) {
@@ -193,11 +199,12 @@ export class WatchService {
    */
   async catchUp(folder: WatchFolder, generation = this.generation): Promise<string[]> {
     const known = knownSourcePaths(this.deps.db, folder.path);
+    const abandoned = abandonedSources(this.deps.db);
     // Some slack: file systems stamp ctime from a coarser clock than Date.now().
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(folder.path)) {
-      if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
+      if (!isCandidate(file, folder.options.media) || known.has(file) || isBelow(abandoned, file, folder.path)) continue;
       const st = await fs.stat(file).catch(() => undefined);
       if (st?.isFile() && st.ctimeMs >= since) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }

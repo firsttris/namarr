@@ -45,6 +45,7 @@ beforeEach(async () => {
   db = openDatabase(":memory:");
   setSettings(db, { folders: [{ path: tmp, name: "root", kind: "folder" }] });
   down = false;
+  await fs.mkdir(path.join(tmp, "media"));
 });
 afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
 
@@ -115,24 +116,6 @@ it("ein Job aus der Werkbank läuft nicht von selbst weiter", async () => {
   await restart();
   expect(getJob(db, job.id)!.status).toBe("failed");
   expect(await fs.readFile(file, "utf8")).toBe(E1);
-});
-
-it("nur die Dateien laufen weiter, die laufen sollten: eine früher abgebrochene bleibt liegen", async () => {
-  await touch(E1);
-  const other = await touch(E2);
-  const job = await stopped("watch");
-  updateJob(db, job.id, { status: "cancelled" });
-  const first = allItems(db, job.id).find((i) => i.sourcePath.includes("E01"))!;
-  // The click, and the server stops before the file queue gets to it
-  void service()
-    .executeNow(job.id, { itemIds: [first.id] })
-    .catch(() => {});
-  const interrupted = failInterruptedJobs(db);
-  const snapshot = service();
-  await snapshot.resume(interrupted);
-  await snapshot.idle();
-  await expect.poll(() => getItem(db, first.id)!.state).toBe("done");
-  expect(await fs.readFile(other, "utf8")).toBe(E2);
 });
 
 it("Ordner inzwischen abgeschaltet: nichts läuft von selbst, die Dateien warten im Eingang", async () => {

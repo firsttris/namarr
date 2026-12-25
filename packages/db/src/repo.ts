@@ -1,6 +1,6 @@
 import { WATCH_ACTIONS, type WatchAction } from "@namarr/core/fileops";
 import { msg } from "@namarr/core/i18n";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
@@ -323,7 +323,8 @@ export function allItems(db: AnyDb, jobId: number): JobItem[] {
 
 /**
  * Source paths below `dir` that some job already took (renamed, skipped or still pending). A preview in the
- * workbench takes nothing: there, only what was run, is running or was excluded counts.
+ * workbench takes nothing: there, only what was excluded counts, and all files of a job that was run, also
+ * those a crash, a cancel or the user's choice left where they are.
  */
 export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
   // A range instead of LIKE 'dir/%', so the index on source_path is used: "0" follows "/".
@@ -343,11 +344,13 @@ export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
             sql`json_extract(${jobs.config}, '$.check') is null`,
             or(
               ne(jobs.kind, "manual"),
-              eq(jobs.status, "executing"),
               eq(jobItems.excluded, true),
               inArray(jobItems.state, ["undone", "failed"]),
-              // The preview skips files by itself; a run has an end
-              and(eq(jobItems.state, "skipped"), isNotNull(jobs.finishedAt)),
+              and(
+                inArray(jobs.status, ["executing", "done", "failed", "cancelled", "undone"]),
+                // Stopped before there was a preview: not a run
+                notInArray(jobItems.state, ["parsed", "matched"]),
+              ),
             ),
           ),
         ),
@@ -366,6 +369,49 @@ export const unlistedSources = (db: AnyDb): Set<string> =>
       .where(inArray(jobs.status, ["pending", "scanning"]))
       .all()
       .flatMap((j) => j.paths),
+  );
+
+/** Sources of jobs the server stopped at again and again. */
+export const abandonedSources = (db: AnyDb): Set<string> =>
+  new Set(
+    db
+      .select({ paths: jobs.sourcePaths })
+      .from(jobs)
+      .where(sql`json_extract(${jobs.config}, '$.abandoned') = 1`)
+      .all()
+      .flatMap((j) => j.paths),
+  );
+
+/** Whether a later watch or hook job has the same source: that one takes its files. */
+export const hasNewerJob = (db: AnyDb, job: Pick<Job, "id" | "sourcePaths">): boolean =>
+  db
+    .select({ paths: jobs.sourcePaths })
+    .from(jobs)
+    .where(and(gt(jobs.id, job.id), ne(jobs.kind, "manual")))
+    .all()
+    .some((j) => j.paths.some((p) => job.sourcePaths.includes(p)));
+
+/** Whether a later watch or hook job has this file. */
+export const inNewerJob = (db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath">): boolean =>
+  Boolean(
+    db
+      .select({ id: jobItems.id })
+      .from(jobItems)
+      .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+      .where(and(eq(jobItems.sourcePath, item.sourcePath), gt(jobs.id, item.jobId), ne(jobs.kind, "manual")))
+      .limit(1)
+      .get(),
+  );
+
+/** Whether the history has a file put at `file` that is still in place. */
+export const isRecordedTarget = (db: AnyDb, file: string): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(and(eq(operations.toPath, file), isNull(operations.undoneAt)))
+      .limit(1)
+      .get(),
   );
 
 /** The latest check of a library folder. */

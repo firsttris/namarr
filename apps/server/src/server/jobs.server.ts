@@ -11,6 +11,7 @@ import {
   executeOperation,
   exists,
   type FileMeta,
+  finishedUnrecorded,
   isInside,
   loadIds,
   type MatchResult,
@@ -56,16 +57,20 @@ import {
   getItem,
   getJob,
   getSettings,
+  hasNewerJob,
   type InterruptedJob,
   inboxItems,
+  inNewerJob,
   insertItems,
   insertOperation,
   isRecordedBackup,
+  isRecordedTarget,
   type Job,
   type JobConfig,
   type JobItem,
   type JobKind,
   jobsWithFailedSource,
+  jobTargetRoots,
   knownSourcePaths,
   listOperations,
   listOverrides,
@@ -143,14 +148,20 @@ export async function cleanupStop(
 /** How often a start goes on with the same job. */
 const MAX_RESUMES = 3;
 
-/** Whether one of the files is there. A dead network mount does not answer at all: that is a no. */
-async function anyReachable(files: string[]): Promise<boolean> {
-  const late = new Promise<false>((resolve) => setTimeout(resolve, 2_000, false).unref());
-  const look = async () => {
-    for (const file of files) if (await exists(file).catch(() => false)) return true;
-    return false;
-  };
-  return Promise.race([look(), late]);
+const asked = new Map<string, Promise<boolean>>();
+/**
+ * Whether a file or folder is there; undefined: a dead network mount, which does not answer at all. Such a
+ * question keeps a thread busy, so it is not asked again before it is answered.
+ */
+async function isThere(file: string): Promise<boolean | undefined> {
+  let answer = asked.get(file);
+  if (!answer) {
+    answer = exists(file)
+      .catch(() => false)
+      .finally(() => asked.delete(file));
+    asked.set(file, answer);
+  }
+  return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(resolve, 2_000, undefined).unref())]);
 }
 
 const toRecord = (o: Operation): OperationRecord => ({
@@ -269,41 +280,114 @@ export class JobService {
   /**
    * Goes on with what a restart interrupted, before the watch folders start. Every job first gets its half
    * done files tidied up; watch and hook jobs then continue, a job of the workbench waits for its user.
-   * Returns the jobs whose files cannot be reached yet (a drive that is mounted later), to try again.
+   * Returns the jobs whose files or library cannot be reached yet (a drive that is mounted later), to try
+   * again; `last`: a library folder that is still missing was never there, so it may be created.
    */
-  async resume(interrupted: InterruptedJob[]): Promise<InterruptedJob[]> {
+  async resume(interrupted: InterruptedJob[], last = false): Promise<InterruptedJob[]> {
     const { db, log } = this.deps;
     const waiting: InterruptedJob[] = [];
+    const reachable: InterruptedJob[] = [];
     for (const old of interrupted) {
       const job = getJob(db, old.id);
       // Meanwhile approved or run by hand
       if (job?.status !== "failed") continue;
-      const sources = old.status === "executing" ? old.copies.map((c) => c.from) : job.sourcePaths;
-      if (sources.length && !(await anyReachable(sources))) {
-        waiting.push(old);
+      // It may be the very job the server stops at. Marked before any wait: the watch folders look for this
+      if (job.kind !== "manual" && !job.config.abandoned && (job.config.resumed ?? 0) >= MAX_RESUMES) {
+        updateJob(db, job.id, { config: { ...job.config, abandoned: true } });
+        log.error({ jobId: job.id }, "Interrupted again and again, not continued");
+      }
+      ((await this.reachable(job, old, last)) ? reachable : waiting).push(old);
+    }
+    // In the file queue, and all before the first one goes on: nothing may be tidied up under a running job
+    await this.serial("files", async () => {
+      for (const old of reachable) {
+        const job = getJob(db, old.id);
+        if (job?.status !== "failed") continue;
+        try {
+          await this.tidyUp(job, old);
+          if (job.kind !== "manual") this.resumeJob(old);
+        } catch (err) {
+          log.error({ err, jobId: old.id }, "Interrupted job could not continue");
+        }
+      }
+    });
+    return waiting;
+  }
+
+  private async reachable(job: Job, old: InterruptedJob, last: boolean): Promise<boolean> {
+    const running = old.status === "executing";
+    const roots = jobTargetRoots(job.config).filter((r) => !running || old.copies.some((c) => isInside(c.to, r)));
+    for (const root of roots) {
+      const there = await isThere(root);
+      if (there === undefined || (!there && !last)) return false;
+    }
+    for (const dir of new Set(old.copies.map((c) => path.dirname(c.to)))) if ((await isThere(dir)) === undefined) return false;
+    const sources = running ? old.copies.map((c) => c.from) : job.sourcePaths;
+    for (const file of sources) {
+      const there = await isThere(file);
+      if (there !== undefined) {
+        if (there) return true;
         continue;
       }
-      try {
-        for (const { from, to } of old.copies) {
-          if (await removePartial(from, to)) log.info({ to }, "Partial copy of the last run removed");
-          const restored = await restoreInterrupted(from, to, (b) => isRecordedBackup(db, b));
-          if (restored) log.info({ to }, "File that was being replaced put back");
-        }
-        if (job.kind !== "manual") this.resumeJob(old);
-      } catch (err) {
-        log.error({ err, jobId: old.id }, "Interrupted job could not continue");
-      }
+      return false;
     }
-    return waiting;
+    // Every source is gone: perhaps the last one was just moved
+    return !sources.length || Boolean(await this.unrecorded(job));
+  }
+
+  /** The file the server stopped at, if it is already in its place but not in the history. */
+  private async unrecorded(job: Job): Promise<{ item: JobItem; record: OperationRecord } | undefined> {
+    const { db } = this.deps;
+    const { running, action, conflictPolicy } = job.config;
+    // One after another: only the first open file can be half done
+    const item = allItems(db, job.id).find(
+      (i) => i.state === "ready" && !i.excluded && i.targetPath && (!running || running.includes(i.id)),
+    );
+    if (!item) return undefined;
+    const before = operationsOfItem(db, item.id);
+    const files = [{ from: item.sourcePath, to: item.targetPath! }, ...item.companions.filter((c) => c.to)];
+    const next = files.findIndex((f) => !before.some((o) => o.fromPath === f.from));
+    const file = files[next];
+    if (!file) return undefined;
+    const record = await finishedUnrecorded(
+      { from: file.from, to: file.to, action },
+      {
+        // The size of a companion is not stored; without its source there is nothing to compare
+        size: next === 0 ? item.size : -1,
+        since: job.createdAt.getTime(),
+        suffix: conflictPolicy === "suffix",
+        target: (f) => isRecordedTarget(db, f),
+        backup: (f) => isRecordedBackup(db, f),
+      },
+    );
+    return record && { item, record };
+  }
+
+  private async tidyUp(job: Job, { status, copies }: InterruptedJob) {
+    if (status !== "executing") return;
+    const { db, log } = this.deps;
+    const found = await this.unrecorded(job);
+    if (found) {
+      const { item, record } = found;
+      // A move between two drives had only this step left: the copy is complete and has its name
+      if (record.action !== "copy") await fs.rm(record.from, { force: true });
+      this.record(job.id, item.id, record);
+      log.info({ to: record.to }, "File of the last run added to the history");
+      if (job.kind === "manual" && !item.companions.some((c) => c.to)) updateItem(db, item.id, { state: "done", targetPath: record.to });
+    }
+    for (const { from, to } of copies) {
+      if (await removePartial(from, to)) log.info({ to }, "Partial copy of the last run removed");
+      const restored = await restoreInterrupted(from, to, (b) => isRecordedBackup(db, b));
+      if (restored) log.info({ to }, "File that was being replaced put back");
+    }
   }
 
   private resumeJob({ id, status }: InterruptedJob) {
     const { db, log } = this.deps;
     const job = getJob(db, id);
     if (job?.status !== "failed") return;
+    if (job.config.abandoned) return;
     const resumed = (job.config.resumed ?? 0) + 1;
-    // It may be the very job the server stops at
-    if (resumed > MAX_RESUMES) return log.error({ jobId: id }, "Interrupted again and again, not continued");
     const { running, ...rest } = job.config;
     // The user switched the watch folder off: its files wait for them.
     const off = Boolean(job.watchFolderId && !listWatchFolders(db).find((w) => w.id === job.watchFolderId)?.enabled);
@@ -316,19 +400,25 @@ export class JobService {
       ).map((e) => e.item.id),
     );
     const again = { config, error: null, finishedAt: null };
-    log.info({ jobId: id }, "Interrupted job continues");
 
     if (status !== "executing" && !inInbox.size && !items.some((i) => i.state === "done")) {
+      // While it waited for its drive, the watch folder found the files itself
+      if (hasNewerJob(db, job)) return;
+      log.info({ jobId: id }, "Interrupted job continues");
       deleteItems(db, id);
       updateJob(db, id, { ...again, status: "pending", progressDone: 0, progressTotal: 0 });
       void this.enqueue("analysis", id, (signal) => this.analyze(id, signal)).catch(() => {});
       return;
     }
+    log.info({ jobId: id }, "Interrupted job continues");
     const run: number[] = [];
     const parked: number[] = [];
+    // Interrupted under a version without `running`: approved files in the inbox were a run of their own
+    const approved = items.some((i) => i.state === "ready" && i.approved && inInbox.has(i.id));
+    const ran = (i: JobItem) => (running ? running.includes(i.id) : approved ? i.approved && inInbox.has(i.id) : !inInbox.has(i.id));
     for (const item of items) {
-      if (item.state !== "ready" || item.excluded || !item.targetPath) continue;
-      const chosen = status === "executing" && (running ? running.includes(item.id) : !inInbox.has(item.id) || item.approved);
+      if (item.state !== "ready" || item.excluded || !item.targetPath || inNewerJob(db, item)) continue;
+      const chosen = status === "executing" && ran(item);
       if (chosen && (item.approved || !config.alwaysReview)) run.push(item.id);
       else if (chosen || inInbox.has(item.id)) {
         this.park(item, { ...job, config });
