@@ -93,8 +93,8 @@ the initial bundle.
 | German | 28 | 28 | 100.0 % |
 | Match (parser and matcher) | 26 | 26 | 100.0 % |
 | Movies | 47 | 47 | 100.0 % |
-| Series | 44 | 44 | 100.0 % |
-| **Total** | **186** | **186** | **100.0 %** |
+| Series | 46 | 46 | 100.0 % |
+| **Total** | **188** | **188** | **100.0 %** |
 
 The corpus is a start (the goal is 500+ real names) and was written together with the parser, so the
 100 % says little. Every reported miss becomes a new entry in
