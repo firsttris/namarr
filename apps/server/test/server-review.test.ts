@@ -241,3 +241,45 @@ it("viele zufällige Vertauschungen: nie ein falscher Inhalt, und die Rücknahme
     expect(await snap(dir)).toEqual(start);
   }
 }, 60_000);
+
+const caseSensitive = async () => {
+  await touch("cs/a");
+  return !(await fs.stat(path.join(tmp, "cs/A")).catch(() => null));
+};
+it.each([
+  ["E01", "e01"],
+  ["e01", "E01"],
+])("ausgeschlossene Datei %s wird nicht durch %s ersetzt", async (keep, move) => {
+  expect(await caseSensitive()).toBe(true);
+  await touch(`dl/${keep}.mkv`, "bleibt");
+  await touch(`dl/${move}.mkv`, "zieht um");
+  const job = await make(rules([move, keep]), "overwrite");
+  const all = allItems(db, job.id);
+  await jobs.updateItem(all.find((i) => path.basename(i.sourcePath) === `${keep}.mkv`)!.id, { excluded: true });
+  await jobs.executeNow(job.id, { action: "rename" });
+  expect((await dl())[`${keep}.mkv`]).toBe("bleibt");
+});
+it("Vorschau zeigt den belegten Namen auch, wenn eine Datei anderer Schreibung wegzieht", async () => {
+  const a = await touch("dl/E01.mkv", "job");
+  const x = await touch("dl/X.mkv", "x");
+  await touch("dl/e01.mkv", "fremd");
+  const job = await jobs.create({
+    paths: [a, x],
+    config: { mode: "rules", rules: rules(["E01", "E02"], ["X", "e01"]) as never, action: "rename", conflictPolicy: "overwrite" },
+  });
+  await jobs.idle();
+  expect(item(job.id, "X").targetPath).toBe(path.join(tmp, "dl/e01.mkv"));
+  expect(item(job.id, "X").conflict).toBe("exists");
+});
+it.each(["overwrite", "skip"] as const)(
+  "zwei Videos mit gleichem Untertitel-Ziel (%s): Vorschau sagt es, kein Untertitel wird ersetzt",
+  async (p) => {
+    for (const n of ["A.mkv", "B.avi", "A.de.srt", "B.de.srt"]) await touch(`dl/${n}`, `Inhalt ${n}`);
+    const job = await make(rules(["A", "Film"], ["B", "Film"]), p);
+    const items = allItems(db, job.id);
+    const shown = items.some((i) => i.conflict || i.state !== "ready");
+    await jobs.executeNow(job.id, { action: "rename" });
+    const left = Object.entries(await dl());
+    expect([shown, left.some(([n, c]) => n.endsWith(".srt") && !n.includes("bak") && c === "Inhalt A.de.srt")]).toEqual([true, true]);
+  },
+);
