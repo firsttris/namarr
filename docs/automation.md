@@ -30,7 +30,7 @@ A watch folder renames new downloads on its own:
   yet and that appeared after the watch folder was created. An old backlog is left alone; that is
   what the workbench is for. A preview in the workbench alone does not count: the watch folder still takes the file.
 - **Interrupted jobs** of watch folders and the hook go on after a restart, at most three times. If the
-  drive or the library's is not mounted yet, namarr waits a quarter of an hour for it. Jobs from the workbench do not go on by themselves.
+  drive or the library's is not mounted yet, namarr waits for it. Jobs from the workbench do not go on by themselves.
 
 ## Inbox
 

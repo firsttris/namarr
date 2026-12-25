@@ -81,6 +81,6 @@ it("inzwischen von Hand ausgeführt: ein wartender Job räumt dort nicht mehr au
   const target = items[0]!.targetPath!;
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(`${target}.namarr-bak-1700000000000`, "old");
-  expect(await service().resume(interrupted)).toEqual([]);
+  expect(await service().resume(interrupted)).toEqual(interrupted);
   await expect(fs.stat(target)).rejects.toThrow();
 });

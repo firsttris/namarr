@@ -5,6 +5,8 @@ import {
   abandonedSources,
   type Db,
   getSettings,
+  handledSince,
+  isBeingHandled,
   knownSourcePaths,
   listWatchFolders,
   type MediaType,
@@ -45,7 +47,7 @@ type Deps = {
 export class WatchService {
   private watchers = new Map<number, FSWatcher>();
   private pollers = new Map<number, ReturnType<typeof setInterval>>();
-  private pending = new Map<number, { files: Set<string>; timer: ReturnType<typeof setTimeout> }>();
+  private pending = new Map<number, { files: Map<string, number>; timer: ReturnType<typeof setTimeout> }>();
   /** Bumped by stop(): a catch-up of an older generation gives up. */
   private generation = 0;
 
@@ -155,7 +157,7 @@ export class WatchService {
           if (!before)
             seen.set(file, {
               ...now,
-              since: known?.has(file) || isBelow(abandoned, file, folder.path) || st.ctimeMs < created ? null : Date.now(),
+              since: known?.has(file) || isAbandoned(abandoned, file, folder.path, st) || st.ctimeMs < created ? null : Date.now(),
             });
           else if (!same) seen.set(file, { ...now, since: Date.now() });
           else if (before.since === null) before.gone = false;
@@ -204,9 +206,10 @@ export class WatchService {
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(folder.path)) {
-      if (!isCandidate(file, folder.options.media) || known.has(file) || isBelow(abandoned, file, folder.path)) continue;
+      if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
       const st = await fs.stat(file).catch(() => undefined);
-      if (st?.isFile() && st.ctimeMs >= since) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
+      if (st?.isFile() && st.ctimeMs >= since && !isAbandoned(abandoned, file, folder.path, st))
+        candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }
     if (!candidates.length) return [];
     this.deps.log.info({ folder: folder.path, files: candidates.length }, "Watch folder: missed files found");
@@ -239,14 +242,18 @@ export class WatchService {
 
   private detected(folder: WatchFolder, file: string) {
     if (!isCandidate(file, folder.options.media)) return;
+    this.collect(folder.id, file, Date.now());
     this.deps.bus.emit({ type: "watch.detected", watchFolderId: folder.id, path: file });
     updateWatchFolder(this.deps.db, folder.id, { lastEventAt: new Date() });
-    let batch = this.pending.get(folder.id);
+  }
+
+  private collect(folderId: number, file: string, since: number) {
+    let batch = this.pending.get(folderId);
     if (!batch) {
-      batch = { files: new Set(), timer: setTimeout(() => this.flush(folder.id), this.batchMs) };
-      this.pending.set(folder.id, batch);
+      batch = { files: new Map(), timer: setTimeout(() => this.flush(folderId), this.batchMs) };
+      this.pending.set(folderId, batch);
     }
-    batch.files.add(file);
+    batch.files.set(file, since);
   }
 
   /** Creates the watch job for everything collected in this folder. */
@@ -258,13 +265,25 @@ export class WatchService {
     const folder = listWatchFolders(this.deps.db).find((f) => f.id === folderId);
     if (!folder) return;
     const settings = getSettings(this.deps.db);
-    // Put back by an undo: not a new download.
-    for (const file of batch.files) {
+    const generation = this.generation;
+    for (const [file, since] of batch.files) {
+      // Meanwhile a job that a restart interrupted has gone on with it: wait for what becomes of it.
+      if (isBeingHandled(this.deps.db, file)) {
+        batch.files.delete(file);
+        // After a stop, the catch-up of the next start finds it
+        if (generation === this.generation) this.collect(folderId, file, since);
+        continue;
+      }
+      if (handledSince(this.deps.db, file, since)) {
+        batch.files.delete(file);
+        continue;
+      }
+      // Put back by an undo: not a new download.
       const st = await fs.stat(file).catch(() => undefined);
       if (st && restoredByUndo(this.deps.db, file, st)) batch.files.delete(file);
     }
     // One job per release folder (or per loose file), so folder context stays intact.
-    const roots = new Set([...batch.files].map((f) => (path.dirname(f) === folder.path ? f : topFolder(folder.path, f))));
+    const roots = new Set([...batch.files.keys()].map((f) => (path.dirname(f) === folder.path ? f : topFolder(folder.path, f))));
     for (const root of roots) {
       try {
         await this.deps.jobs.create({
@@ -339,6 +358,11 @@ async function listFiles(dir: string): Promise<string[]> {
 function isBelow(sources: Set<string>, file: string, root: string): boolean {
   for (let p = file; p !== root && p !== path.dirname(p); p = path.dirname(p)) if (sources.has(p)) return true;
   return false;
+}
+
+/** Below a job that was given up, and there before that. */
+function isAbandoned(sources: Map<string, number>, file: string, root: string, st: { ctimeMs: number }): boolean {
+  return isBelow(new Set([...sources].filter(([, until]) => st.ctimeMs <= until).map(([source]) => source)), file, root);
 }
 
 function topFolder(root: string, file: string): string {

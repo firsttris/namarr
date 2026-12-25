@@ -261,7 +261,7 @@ describe("Jobs und Items", () => {
     const a = createJob(db, { sourcePaths: ["/a"], config });
     const b = createJob(db, { sourcePaths: ["/b"], config });
     db.$client.exec(`update jobs set status='executing' where id=${a.id}; update jobs set status='done' where id=${b.id}`);
-    expect(failInterruptedJobs(db)).toEqual([{ id: a.id, status: "executing", copies: [] }]);
+    expect(failInterruptedJobs(db)).toEqual([{ id: a.id, status: "executing" }]);
     expect(getJob(db, a.id)).toMatchObject({ status: "failed" });
     expect(getJob(db, b.id)).toMatchObject({ status: "done" });
   });

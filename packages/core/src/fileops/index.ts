@@ -64,6 +64,8 @@ export type ExecuteOptions = {
    * A rename is too short to stop. Not the batch's `signal`, which only stops between files.
    */
   abort?: AbortSignal;
+  /** Called right before the first change on the disk, for `recoverStep`. */
+  onStep?: (step: OperationStep) => void;
 };
 
 type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort"> & { part?: string };
@@ -114,11 +116,6 @@ export async function ensureDir(dir: string): Promise<string[]> {
 
 /** `name.ext` → `name (1).ext`, `name (2).ext`, … until free. */
 export async function freeName(target: string): Promise<string> {
-  return (await suffixedNames(target)).free;
-}
-
-async function suffixedNames(target: string): Promise<{ taken: string[]; free: string }> {
-  const taken: string[] = [];
   const dir = path.dirname(target);
   const base = path.basename(target);
   // "Mr. Robot - S01E01.de.srt" → "Mr. Robot - S01E01 (1).de.srt"
@@ -132,8 +129,7 @@ async function suffixedNames(target: string): Promise<{ taken: string[]; free: s
     // A name holds 255 bytes at most
     while (stem && Buffer.byteLength(stem + end) > 255) stem = [...stem].slice(0, -1).join("");
     const candidate = path.join(dir, stem + end);
-    if (!(await exists(candidate))) return { taken, free: candidate };
-    taken.push(candidate);
+    if (!(await exists(candidate))) return candidate;
   }
   throw new FileOpError(msg("fileops_error_noFreeName", { path: target }));
 }
@@ -163,48 +159,75 @@ export async function removePartial(from: string, to: string): Promise<boolean> 
  */
 export async function restoreInterrupted(from: string, to: string, recorded: (backup: string) => boolean): Promise<string | undefined> {
   if ((await exists(to)) || !(await exists(from))) return undefined;
-  const backup = await newestBackup(to, recorded);
+  const dir = path.dirname(to);
+  const prefix = `${path.basename(to)}${BACKUP_MARK}`;
+  const stamp = (name: string) => name.slice(prefix.length);
+  const backup = (await fs.readdir(dir).catch(() => [] as string[]))
+    .filter((n) => n.startsWith(prefix) && /^\d+$/.test(stamp(n)))
+    .sort((a, b) => Number(stamp(b)) - Number(stamp(a)))
+    .map((n) => path.join(dir, n))
+    .find((b) => !recorded(b));
   if (!backup) return undefined;
   await fs.rename(backup, to);
   return backup;
 }
 
-async function newestBackup(to: string, recorded: (backup: string) => boolean, since = 0): Promise<string | undefined> {
-  const dir = path.dirname(to);
-  const prefix = `${path.basename(to)}${BACKUP_MARK}`;
-  const stamp = (name: string) => name.slice(prefix.length);
-  return (await fs.readdir(dir).catch(() => [] as string[]))
-    .filter((n) => n.startsWith(prefix) && /^\d+$/.test(stamp(n)) && Number(stamp(n)) >= since)
-    .sort((a, b) => Number(stamp(b)) - Number(stamp(a)))
-    .map((n) => path.join(dir, n))
-    .find((b) => !recorded(b));
-}
-
-/** Clocks of a file system are coarser than Date.now(), and FAT counts in steps of two seconds. */
-const CLOCK_SLACK_MS = 2_000;
+/** What an operation is about to do, noted before it does it: a start after a crash knows exactly where it stood. */
+export type OperationStep = { action: Action; from: string; to: string; size: number; part: string; backup?: string };
 
 /**
- * A crash after a file got its place and before it was in the history: returns the record that is missing.
- * Only a file that is surely the one of this operation: not in the history, put there since the job began
- * (`since`), of the source's size and, while the source is still there, with its time.
+ * After a crash inside an operation: either it was complete, then this returns the record the history misses,
+ * or everything is put back as it was before. A move between two drives may have stopped before its source was
+ * deleted; that is made up for only when both files are the same, byte by byte.
  */
-export async function finishedUnrecorded(
-  op: PlannedOperation,
-  known: { size: number; since: number; suffix: boolean; target: (file: string) => boolean; backup: (file: string) => boolean },
-): Promise<OperationRecord | undefined> {
-  if (op.action === "test") return undefined;
-  const [from, to] = [path.resolve(op.from), path.resolve(op.to)];
+export async function recoverStep(step: OperationStep): Promise<OperationRecord | undefined> {
+  const { action, from, to, size, part, backup } = step;
   const source = await lstatOrUndefined(from);
-  if (!source && op.action === "copy") return undefined;
-  const since = known.since - CLOCK_SLACK_MS;
-  for (const file of [to, ...(known.suffix ? (await suffixedNames(to)).taken : [])]) {
-    const st = await lstatOrUndefined(file);
-    if (!st?.isFile() || st.ctimeMs < since || st.size !== (source?.size ?? known.size) || known.target(file)) continue;
-    if (source && (Math.abs(st.mtimeMs - source.mtimeMs) > CLOCK_SLACK_MS || (st.ino === source.ino && st.dev === source.dev))) continue;
-    const backup = await newestBackup(file, known.backup, since);
-    return { action: op.action, from, to: file, size: st.size, inode: st.ino, backup, createdDirs: [] };
+  // Without the source it may be the last copy
+  if (source) await fs.rm(part, { force: true });
+  const target = await lstatOrUndefined(to);
+  const aside = backup !== undefined && (await exists(backup));
+  if (!target) {
+    if (aside) await fs.rename(backup, to);
+    return undefined;
   }
-  return undefined;
+  // Still the old file: it was not moved aside yet
+  if (backup && !aside) return undefined;
+  if (!target.isFile() || target.size !== size) return undefined;
+  if (source) {
+    if (source.ino === target.ino && source.dev === target.dev) return undefined;
+    if (!(await sameContent(from, to))) return undefined;
+    if (action !== "copy") await fs.rm(from, { force: true });
+  }
+  return { action, from, to, size, inode: target.ino, backup, createdDirs: [] };
+}
+
+async function sameContent(a: string, b: string): Promise<boolean> {
+  const [one, two] = [await fs.open(a, "r"), await fs.open(b, "r").catch(() => undefined)];
+  try {
+    if (!two) return false;
+    const [x, y] = [Buffer.alloc(COPY_CHUNK), Buffer.alloc(COPY_CHUNK)];
+    for (let at = 0; ; ) {
+      const [{ bytesRead }, other] = await Promise.all([fill(one, x, at), fill(two, y, at)]);
+      if (bytesRead !== other.bytesRead || !x.subarray(0, bytesRead).equals(y.subarray(0, bytesRead))) return false;
+      if (!bytesRead) return true;
+      at += bytesRead;
+    }
+  } finally {
+    await one.close();
+    await two?.close();
+  }
+}
+
+/** A read may bring less than asked for, before the end too. */
+async function fill(file: fs.FileHandle, into: Buffer, at: number): Promise<{ bytesRead: number }> {
+  let bytesRead = 0;
+  while (bytesRead < into.length) {
+    const got = (await file.read(into, bytesRead, into.length - bytesRead, at + bytesRead)).bytesRead;
+    if (!got) break;
+    bytesRead += got;
+  }
+  return { bytesRead };
 }
 
 /** The written bytes on the disk, before a move deletes the source. Not every file system can. */
@@ -365,13 +388,15 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
           note = `${msg("fileops_conflict_replacedWorse")} (${reason})`;
         }
         backup = `${to}${BACKUP_MARK}${(options.now ?? Date.now)()}`;
-        await fs.rename(to, backup);
       }
     }
 
+    const part = partialOf(path.resolve(op.to));
+    options.onStep?.({ action: op.action, from, to, size: source.size, part, ...(backup ? { backup } : {}) });
+    if (backup) await fs.rename(to, backup);
     const createdDirs = await ensureDir(path.dirname(to));
     try {
-      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, part: partialOf(path.resolve(op.to)) });
+      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, part });
     } catch (e) {
       // Never over a file that appeared meanwhile: then the backup stays next to it.
       if (backup && !(await exists(to))) await fs.rename(backup, to).catch(() => {});

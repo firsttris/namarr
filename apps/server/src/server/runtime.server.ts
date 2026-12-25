@@ -116,13 +116,13 @@ function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, n
   }, delay).unref();
 }
 
-/** Interrupted jobs whose drive is not there yet: every half minute, for a quarter of an hour. */
-function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[], rounds = 30) {
-  if (!waiting.length || !rounds) return;
+/** Interrupted jobs whose drive is not there yet: again every half minute. */
+function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[]) {
+  if (!waiting.length) return;
   setTimeout(() => {
     void jobs
-      .resume(waiting, rounds === 1)
-      .then((still) => resumeLoop(jobs, log, still, rounds - 1))
+      .resume(waiting)
+      .then((still) => resumeLoop(jobs, log, still))
       .catch((err) => log.error({ err }, "Interrupted jobs could not continue"));
   }, 30_000).unref();
 }

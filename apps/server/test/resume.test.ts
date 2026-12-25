@@ -205,7 +205,7 @@ it("das Laufwerk ist beim Start noch nicht da: der Job wartet darauf und läuft 
 
 it("ein Job, mit dem der Server immer wieder stehen bleibt, wird nicht endlos wiederholt", async () => {
   await touch(E1);
-  const job = createJob(db, { sourcePaths: [path.join(tmp, "dl/pack")], config: config(), kind: "watch" });
+  const job = createJob(db, { sourcePaths: [path.join(tmp, "dl/pack")], config: config({ alwaysReview: true }), kind: "watch" });
   for (let i = 0; i < 3; i++) {
     const jobs = service();
     await jobs.resume(failInterruptedJobs(db));

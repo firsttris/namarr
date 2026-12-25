@@ -78,6 +78,20 @@ async function restart() {
   await jobs.idle();
   return { jobs, waiting };
 }
+/** Runs the job and stops the server between a file's place in the library and its entry in the history. */
+async function crash(jobId: number) {
+  const jobs = service();
+  let snapshot: Uint8Array | undefined;
+  (jobs as unknown as { record: () => void }).record = () => {
+    snapshot ??= db.$client.serialize();
+    throw new Error("crash");
+  };
+  updateJob(db, jobId, { status: "ready" });
+  await jobs.executeNow(jobId).catch(() => {});
+  const file = path.join(tmp, `after-${jobId}.sqlite`);
+  await fs.writeFile(file, snapshot!);
+  db = openDatabase(file);
+}
 const folder = (options: object = {}) =>
   createWatchFolder(db, {
     name: "L",
@@ -176,23 +190,22 @@ it("während des Aufräumens nach dem Start startet jemand den Job von Hand: der
 });
 
 it("Absturz nach dem Kopieren, vor dem Eintrag im Verlauf: das Fortsetzen legt keine zweite Kopie an", async () => {
-  const file = await touch(E1);
+  await touch(E1);
   const job = await stopped("watch", { action: "copy", conflictPolicy: "suffix" });
-  const target = allItems(db, job.id)[0]!.targetPath!;
-  // The copy has its final name; the server stops before record()
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.cp(file, target, { preserveTimestamps: true });
+  await crash(job.id);
   await restart();
   expect(await videos()).toHaveLength(1);
+  expect(listOperations(db, { jobId: job.id })).toHaveLength(1);
 });
 
 it("Absturz nach dem Ersetzen, vor dem Eintrag im Verlauf: Rückgängig bringt die alte Datei der Bibliothek zurück", async () => {
-  const file = await touch(E1, "neu");
+  await touch(E1, "neu");
   const job = await stopped("watch", { action: "copy", conflictPolicy: "overwrite" });
   const target = allItems(db, job.id)[0]!.targetPath!;
   await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(`${target}.namarr-bak-${Date.now()}`, "alt");
-  await fs.cp(file, target, { preserveTimestamps: true });
+  await fs.writeFile(target, "alt");
+  await crash(job.id);
+  expect(await read(target)).toBe("neu");
   const { jobs } = await restart();
   await jobs.undo({ jobId: job.id });
   expect(await read(target)).toBe("alt");
@@ -229,35 +242,20 @@ it("mit überwachtem Ordner: auch dort wird ein Job, mit dem der Server stehen b
 it("Absturz nach dem Verschieben, vor dem Eintrag im Verlauf: die Datei steht danach im Verlauf und lässt sich zurücknehmen", async () => {
   const file = await touch(E1);
   const job = await stopped("watch");
-  const target = allItems(db, job.id)[0]!.targetPath!;
-  // The rename is done; the server stops before record()
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.rename(file, target);
-  await restart();
-  expect(listOperations(db, { jobId: job.id })).toHaveLength(1);
+  await crash(job.id);
+  expect(await read(file)).toBeUndefined();
+  const { jobs } = await restart();
+  expect(getJob(db, job.id)!.status).toBe("done");
+  await jobs.undo({ jobId: job.id });
+  expect(await read(file)).toBe(E1);
 });
 
-it("der Bibliotheksordner war nie da: in der letzten Runde läuft der Job trotzdem, ohne seine Quelle nie", async () => {
-  await touch(E1);
-  await stopped("watch");
-  const { jobs, waiting } = await restart();
-  expect(waiting).toHaveLength(1);
-  await fs.rename(path.join(tmp, "dl"), path.join(tmp, "away"));
-  expect(await jobs.resume(waiting, true)).toHaveLength(1);
-  await fs.rename(path.join(tmp, "away"), path.join(tmp, "dl"));
-  expect(await jobs.resume(waiting, true)).toEqual([]);
-  await jobs.idle();
-  expect(await videos()).toHaveLength(1);
-});
-
-it("eine gleich große Datei, die schon vor dem Job am Ziel lag, gilt nicht als seine", async () => {
+it("eine gleich große Datei am Ziel gilt nie als die des Jobs, solange er sie nicht angefasst hat", async () => {
   const file = await touch(E1, "neu");
-  const target = path.join(tmp, "media/x.mkv");
-  await fs.mkdir(path.dirname(target));
-  await fs.cp(file, target, { preserveTimestamps: true });
-  await pause(3100); // createdAt has whole seconds, plus the slack for coarse clocks
   const job = await stopped("watch", { action: "copy" });
-  updateItem(db, allItems(db, job.id)[0]!.id, { targetPath: target });
+  const target = allItems(db, job.id)[0]!.targetPath!;
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.cp(file, target, { preserveTimestamps: true });
   await restart();
   expect(allItems(db, job.id)[0]!.state).toBe("skipped");
   expect(listOperations(db, { jobId: job.id })).toHaveLength(0);
@@ -267,11 +265,25 @@ it("Absturz zwischen Kopie und Löschen der Quelle (anderes Laufwerk): der Umzug
   const file = await touch(E1, "neu");
   const job = await stopped("watch");
   const target = allItems(db, job.id)[0]!.targetPath!;
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.cp(file, target, { preserveTimestamps: true });
+  await crash(job.id);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.cp(target, file);
   const { jobs } = await restart();
   expect(getJob(db, job.id)!.status).toBe("done");
   expect(await read(file)).toBeUndefined();
   await jobs.undo({ jobId: job.id });
   expect(await read(file)).toBe("neu");
+});
+
+it("der Bibliotheksordner fehlt: der Job legt ihn nie selbst an, sondern wartet, bis er da ist", async () => {
+  await touch(E1);
+  await stopped("watch");
+  await fs.rm(path.join(tmp, "media"), { recursive: true, force: true });
+  const { jobs, waiting } = await restart();
+  expect(await jobs.resume(waiting)).toHaveLength(1);
+  expect(await fs.readdir(tmp)).not.toContain("media");
+  await fs.mkdir(path.join(tmp, "media"));
+  expect(await jobs.resume(waiting)).toEqual([]);
+  await jobs.idle();
+  expect(await videos()).toHaveLength(1);
 });
