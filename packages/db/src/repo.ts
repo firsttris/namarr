@@ -846,7 +846,10 @@ export const listOverrides = (db: AnyDb) => db.select().from(matchOverrides).ord
 
 export const deleteOverride = (db: AnyDb, id: number) => db.delete(matchOverrides).where(eq(matchOverrides.id, id)).run();
 
-export function saveOverride(db: AnyDb, values: { pattern: string; provider: string; externalId: string; seasonOffset?: number }) {
+export function saveOverride(
+  db: AnyDb,
+  values: { pattern: string; provider: string; externalId: string; title?: string | null; seasonOffset?: number },
+) {
   const existing = db
     .select()
     .from(matchOverrides)

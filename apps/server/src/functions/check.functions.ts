@@ -1,7 +1,8 @@
 import { getSettings, lastCheck, setSettings } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { BACKUP_DAYS, id } from "~/lib/inputs";
+import { BACKUP_DAYS } from "~/lib/constants";
+import { id } from "~/lib/inputs";
 import { listBackups, olderThan } from "~/server/backups.server";
 import { libraryReport, startCheck } from "~/server/library-check.server";
 import { authed } from "./middleware";

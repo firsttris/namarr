@@ -1,5 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { getJobItemRows } from "~/functions/jobs.functions";
+import { Refresher, ROWS_MAX, refetch } from "./refresh";
 import { nextTransfer, type Transfer } from "./transfer";
 
 export type LiveEvent =
@@ -17,36 +19,12 @@ export type Live = {
 };
 const LiveContext = createContext<Live>({ connected: false, progress: {}, transfers: {} });
 
-/** SSE events invalidate exactly the query caches they concern. */
-export function applyEvent(qc: QueryClient, e: LiveEvent) {
-  switch (e.type) {
-    case "job.progress":
-      qc.invalidateQueries({ queryKey: ["job", e.jobId] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      if (!["scanning", "matching", "executing"].includes(e.status)) qc.invalidateQueries({ queryKey: ["library"] });
-      if (["ready", "done", "failed", "cancelled", "undone"].includes(e.status)) qc.invalidateQueries({ queryKey: ["items", e.jobId] });
-      break;
-    case "item.updated":
-      qc.invalidateQueries({ queryKey: ["items", e.jobId] });
-      qc.invalidateQueries({ queryKey: ["job", e.jobId] });
-      break;
-    case "inbox.added":
-      qc.invalidateQueries({ queryKey: ["inbox"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["shell"] });
-      break;
-    case "watch.detected":
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      break;
-  }
-}
-
 /**
  * What happened while no stream was open (between rendering the page and connecting, or during a
  * lost connection) sent its events to nobody: refetch what events would have refreshed.
  */
-export function catchUp(qc: QueryClient) {
-  for (const key of ["dashboard", "inbox", "shell", "job", "items", "library"]) qc.invalidateQueries({ queryKey: [key] });
+export async function catchUp(qc: QueryClient): Promise<void> {
+  await Promise.all(["dashboard", "inbox", "shell", "job", "items", "library"].map((key) => refetch(qc, { queryKey: [key] })));
 }
 
 /** The live state after an event: progress per job and the bytes of a running copy. */
@@ -59,8 +37,27 @@ export function liveUpdate(l: Live, e: LiveEvent, at: number): Live {
     const { [e.jobId]: _ended, ...transfers } = l.transfers;
     return { ...l, progress, transfers };
   }
+  if (e.type === "item.updated") {
+    // Files changed after the job had ended, as an undo does without a status of its own: the refetched one counts
+    const { [e.jobId]: last, ...progress } = l.progress;
+    if (last && !["scanning", "matching", "executing"].includes(last.status)) return { ...l, progress };
+  }
   return l;
 }
+
+const refreshers = new WeakMap<QueryClient, Refresher>();
+/** The one refresher of a page: live events and own changes share a round of requests. */
+export function refresherOf(qc: QueryClient): Refresher {
+  let r = refreshers.get(qc);
+  if (!r) {
+    r = new Refresher(qc, (itemIds) => getJobItemRows({ data: { itemIds: itemIds.slice(0, ROWS_MAX) } }));
+    refreshers.set(qc, r);
+  }
+  return r;
+}
+
+/** A big job sends thousands of events within seconds; drawing the page for each would freeze the tab. */
+const DRAW_EVERY = 100;
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -68,22 +65,42 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const source = new EventSource("/api/events");
+    const refresher = refresherOf(qc);
+    let now: Live = { connected: false, progress: {}, transfers: {} };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const draw = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      setLive(now);
+    };
     const onEvent = (msg: MessageEvent<string>) => {
       const e = JSON.parse(msg.data) as LiveEvent;
       // Several per second during a copy: only the live state, no query is refetched.
-      const at = Date.now();
-      if (e.type === "job.bytes" || e.type === "job.progress") setLive((l) => liveUpdate(l, e, at));
+      const next = liveUpdate(now, e, Date.now());
+      if (next !== now) {
+        now = next;
+        timer ??= setTimeout(draw, DRAW_EVERY);
+      }
       if (e.type === "job.bytes") return;
-      applyEvent(qc, e);
+      refresher.apply(e);
     };
     for (const t of ["job.progress", "job.bytes", "item.updated", "inbox.added", "watch.detected"])
       source.addEventListener(t, onEvent as EventListener);
     source.onopen = () => {
-      setLive((l) => ({ ...l, connected: true }));
-      catchUp(qc);
+      // From nothing: what ended a job may have been sent while the stream was closed; the refetched status counts
+      now = { connected: true, progress: {}, transfers: {} };
+      draw();
+      void catchUp(qc);
     };
-    source.onerror = () => setLive((l) => ({ ...l, connected: false }));
-    return () => source.close();
+    source.onerror = () => {
+      now = { ...now, connected: false };
+      draw();
+    };
+    return () => {
+      clearTimeout(timer);
+      source.close();
+      refresher.stop();
+    };
   }, [qc]);
 
   return <LiveContext.Provider value={live}>{children}</LiveContext.Provider>;

@@ -1,4 +1,4 @@
-import type { FolderKind, LibraryFolder, SeriesProvider } from "@namarr/db/types";
+import type { FolderKind, LibraryFolder, SeriesProvider, WatchFolder } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId, useState } from "react";
@@ -6,6 +6,7 @@ import { getSettingsFn, hideFirstSteps, saveSettings, saveWatchFolder } from "~/
 import { pickMsg } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import * as m from "~/paraglide/messages";
+import { ExistingFiles, useExisting } from "./ExistingFiles";
 import { PathInput } from "./PathInput";
 import { type Access, SourceAccess } from "./SourceAccess";
 import { Button, buttonClass, cx, ErrorNote, Field, Panel, Select } from "./ui";
@@ -42,6 +43,8 @@ export function FirstSteps({ steps }: { steps: Steps }) {
     qc.invalidateQueries({ queryKey: ["watch"] });
   };
   const hide = useMutation({ mutationFn: () => hideFirstSteps(), onSuccess: refresh });
+  const [watched, setWatched] = useState<WatchFolder>();
+  const existing = useExisting(watched?.id);
   const current = !steps.source ? "source" : !steps.library ? "library" : !steps.watch ? "watch" : null;
   const list = [
     { id: "source", title: m.first_source(), text: m.first_sourceText() },
@@ -58,7 +61,8 @@ export function FirstSteps({ steps }: { steps: Steps }) {
           </h2>
           <p className="m-0 text-[13px] text-muted">{current ? m.first_intro() : m.first_doneText()}</p>
         </div>
-        {!current && (
+        {/* With files in the new folder their preview is the way on, not an empty workbench */}
+        {!current && !existing.isLoading && !existing.data && (
           <Link to="/rename" className={buttonClass({ variant: "accent" })}>
             {m.first_toWorkbench()}
           </Link>
@@ -68,6 +72,11 @@ export function FirstSteps({ steps }: { steps: Steps }) {
         </Button>
       </div>
       <ErrorNote error={hide.error} />
+      {!current && watched && (
+        <div className="border-b border-line px-4 py-3 empty:hidden sm:px-5">
+          <ExistingFiles folder={watched} primary />
+        </div>
+      )}
       <ol className="m-0 flex list-none flex-col p-0">
         {list.map(({ id, title, text }, i) => (
           <li
@@ -96,7 +105,14 @@ export function FirstSteps({ steps }: { steps: Steps }) {
                 <>
                   {id === "source" && <SourceStep stored={settings.data} onDone={refresh} />}
                   {id === "library" && <LibraryStep onDone={refresh} />}
-                  {id === "watch" && <WatchStep onDone={refresh} />}
+                  {id === "watch" && (
+                    <WatchStep
+                      onDone={(folder) => {
+                        setWatched(folder);
+                        refresh();
+                      }}
+                    />
+                  )}
                 </>
               )}
             </div>
@@ -186,7 +202,7 @@ function LibraryStep({ onDone }: { onDone: () => void }) {
   );
 }
 
-function WatchStep({ onDone }: { onDone: () => void }) {
+function WatchStep({ onDone }: { onDone: (folder?: WatchFolder) => void }) {
   const [path, setPath] = useState("");
   return (
     <StepForm
@@ -195,10 +211,10 @@ function WatchStep({ onDone }: { onDone: () => void }) {
         const folder = path.trim().replace(/(.)\/+$/, "$1");
         await addFolders([{ path: folder, kind: "folder" }]);
         // Nothing moves unasked at the start: every file waits in the inbox until the user trusts the matches.
-        await saveWatchFolder({
+        const saved = await saveWatchFolder({
           data: { name: nameOf(folder), path: folder, targets: {}, options: {}, autoThreshold: null, stableSeconds: 30, enabled: true },
         });
-        onDone();
+        onDone(saved);
       }}
     >
       <Field label={m.first_watchFolder()} htmlFor="first-watch" hint={m.first_watchHint()}>

@@ -1,7 +1,8 @@
-import { countItemsByState, getJob as findJob, listItems } from "@namarr/db";
+import { countItemsByState, getJob as findJob, getItem, type JobItem, listItems } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createJobInput, executeJobInput, jobItemsInput, recomputeInput, searchInput, undoInput, updateItemInput } from "~/lib/inputs";
+import { ROWS_MAX } from "~/lib/refresh";
 import * as commands from "~/server/commands.server";
 import { JOB_NOT_FOUND } from "~/server/jobs.server";
 import { authed } from "./middleware";
@@ -29,10 +30,36 @@ export const getJobItems = createServerFn({ method: "GET" })
     listItems(rt.db, data.jobId, { filter: { states: data.states, search: data.search }, cursor: data.cursor, limit: data.limit ?? 2000 }),
   );
 
+/** Single files of a job, after an event that named them. POST: hundreds of ids do not fit into an address. */
+export const getJobItemRows = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ itemIds: z.array(id).max(ROWS_MAX) }))
+  .handler(async ({ data, context: { rt } }) =>
+    data.itemIds.flatMap((itemId) => {
+      const item = getItem(rt.db, itemId);
+      return item ? [item] : [];
+    }),
+  );
+
 export const updateJobItem = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(updateItemInput)
-  .handler(async ({ data: { itemId, ...change }, context: { rt } }) => rt.jobs.updateItem(itemId, change));
+  .handler(async ({ data: { itemId, ...change }, context: { rt } }) => {
+    // What it moves besides the file itself: the numbers after it, a name taken twice, the rest of its album
+    const changed = new Set([itemId]);
+    const stop = rt.bus.subscribe((e) => {
+      if (e.type === "item.updated") for (const id of e.itemIds) changed.add(id);
+    });
+    let item: JobItem;
+    try {
+      item = await rt.jobs.updateItem(itemId, change);
+    } finally {
+      stop();
+    }
+    // Too many: the whole list is the shorter answer
+    if (changed.size > ROWS_MAX) return { items: null };
+    return { items: [...changed].flatMap((id) => getItem(rt.db, id) ?? []).filter((i) => i.jobId === item.jobId) };
+  });
 
 /** Approve several files of a preview at once; nothing runs yet. */
 export const approveJobItems = createServerFn({ method: "POST" })

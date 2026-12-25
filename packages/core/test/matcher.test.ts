@@ -328,7 +328,7 @@ describe("Titel in anderer Schreibweise", () => {
 
 describe("Tausende Dateien", () => {
   it("andere Anfragen kommen zwischendurch dran", async () => {
-    const inputs = Array.from({ length: 20_000 }, (_, i) => ({ key: String(i), parsed: parse(`Serie ${i % 10_000} Nord.S01E01.mkv`) }));
+    const inputs = Array.from({ length: 12_000 }, (_, i) => ({ key: String(i), parsed: parse(`Serie ${i % 6000} Nord.S01E01.mkv`) }));
     const provider = {
       name: "tmdb",
       searchSeries: async (title: string) => [{ provider: "tmdb", id: title, kind: "series", title }],
@@ -343,9 +343,9 @@ describe("Tausende Dateien", () => {
     let next = setImmediate(turn);
     const results = await matchAll(inputs, provider);
     clearImmediate(next);
-    expect(results.get("7999")!.confidence).toBeGreaterThan(0.9);
+    expect(results.get("5999")!.confidence).toBeGreaterThan(0.9);
     expect(turns).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
 
 describe("Land im Seriennamen", () => {

@@ -6,6 +6,7 @@ import { getUiLang } from "~/functions/i18n.functions";
 import { LiveProvider } from "~/lib/events";
 import { LangProvider, useLang } from "~/lib/i18n";
 import { ThemeProvider, useTheme } from "~/lib/theme";
+import { useTitle } from "~/lib/title";
 import * as m from "~/paraglide/messages";
 import styles from "~/styles.css?url";
 
@@ -61,6 +62,7 @@ function RootComponent() {
 }
 
 function NotFound() {
+  useTitle(m.common_notFound());
   return <p className="text-muted">{m.common_notFound()}</p>;
 }
 

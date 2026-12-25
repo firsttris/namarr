@@ -25,6 +25,7 @@ export function InboxRow({
   entry,
   onApprove,
   onIgnore,
+  onAssign,
   busy,
   last,
   grouped,
@@ -32,6 +33,8 @@ export function InboxRow({
   entry: InboxEntry;
   onApprove: () => void;
   onIgnore?: () => void;
+  /** Assign a match right here; offered while the file has none. */
+  onAssign?: () => void;
   busy?: boolean;
   last?: boolean;
   /** Below the row of its group, which already shows the poster. */
@@ -60,10 +63,12 @@ export function InboxRow({
         </div>
         <div className="text-xs text-muted">{localize(entry.reason)}</div>
       </div>
-      <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">
-        <div className="text-[13px] font-semibold">{pct(item.confidence)}</div>
-        <Progress value={item.confidence} tone={tone} label={m.common_confidence()} text={pct(item.confidence)} />
-      </div>
+      {item.confidence > 0 && (
+        <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">
+          <div className="text-[13px] font-semibold">{pct(item.confidence)}</div>
+          <Progress value={item.confidence} tone={tone} label={m.common_confidence()} text={pct(item.confidence)} />
+        </div>
+      )}
       <div className="ml-auto flex flex-wrap justify-end gap-2">
         {onIgnore && (
           <Button onClick={onIgnore} disabled={busy} aria-label={m.inbox_ignoreFile({ file: fileName })}>
@@ -71,11 +76,19 @@ export function InboxRow({
           </Button>
         )}
         <Link to="/rename" search={{ job: item.jobId, item: item.id }} className={buttonClass()}>
-          {m.common_change()}
+          {item.targetPath ? m.common_change() : m.inbox_openInWorkbench()}
         </Link>
-        <Button onClick={onApprove} disabled={busy || !item.targetPath} aria-label={m.inbox_approveFile({ file: fileName })}>
-          {m.common_approve()}
-        </Button>
+        {item.targetPath ? (
+          <Button onClick={onApprove} disabled={busy} aria-label={m.inbox_approveFile({ file: fileName })}>
+            {m.common_approve()}
+          </Button>
+        ) : (
+          onAssign && (
+            <Button onClick={onAssign} disabled={busy} aria-label={m.inbox_assignGroup({ name: fileName })}>
+              {m.inbox_assign()}
+            </Button>
+          )
+        )}
       </div>
     </div>
   );

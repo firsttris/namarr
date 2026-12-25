@@ -35,17 +35,8 @@ import {
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import {
-  AUTO_APPROVE,
-  approveInboxInput,
-  assignInboxInput,
-  browseInput,
-  HISTORY_PAGE,
-  historyInput,
-  INBOX_PAGE,
-  ignoreInboxInput,
-  testSourceInput,
-} from "~/lib/inputs";
+import { AUTO_APPROVE, HISTORY_PAGE, INBOX_PAGE } from "~/lib/constants";
+import { approveInboxInput, assignInboxInput, browseInput, historyInput, ignoreInboxInput, testSourceInput } from "~/lib/inputs";
 import { rulesSchema } from "~/lib/schemas";
 import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
@@ -56,6 +47,7 @@ import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
 import { hideTokens, restoreToken } from "~/server/secrets.server";
 import { testSource } from "~/server/source-test.server";
+import { existingFiles } from "~/server/watch.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -273,6 +265,20 @@ export const saveWatchFolder = createServerFn({ method: "POST" })
     return saved;
   });
 
+/** How many files already lie in a watch folder: they are left alone, the page offers a preview of them. */
+export const countExisting = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ id }))
+  .handler(async ({ data, context: { rt } }) => {
+    const folder = listWatchFolders(rt.db).find((f) => f.id === data.id);
+    return folder ? (await existingFiles(rt.db, folder)).length : 0;
+  });
+
+export const previewExisting = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id }))
+  .handler(async ({ data, context: { rt } }) => ({ jobId: (await commands.previewWatchFolder(rt, data.id)).id }));
+
 export const removeWatchFolder = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ id }))
@@ -413,7 +419,7 @@ export const saveSettings = createServerFn({ method: "POST" })
 export const getRemembered = createServerFn({ method: "GET" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) =>
-    listOverrides(rt.db).map(({ id, pattern, provider, externalId, createdAt }) => ({ id, pattern, provider, externalId, createdAt })),
+    listOverrides(rt.db).map(({ id, pattern, provider, externalId, title }) => ({ id, pattern, provider, externalId, title })),
   );
 
 export const forgetMatch = createServerFn({ method: "POST" })

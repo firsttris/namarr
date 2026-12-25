@@ -108,16 +108,25 @@ function ConfirmDialog({ options, onDone }: { options: ConfirmOptions; onDone: (
   );
 }
 
+/** Whether the unsaved changes may go; `leaving`: the page too, not only what is open in it. */
+export const askDiscard = async (ask: (options: ConfirmOptions) => Promise<string | null>, leaving = false): Promise<boolean> =>
+  (await ask({
+    title: m.unsaved_title(),
+    body: leaving ? m.unsaved_body() : m.unsaved_replaceBody(),
+    confirm: leaving ? m.unsaved_leave() : m.unsaved_discard(),
+  })) !== null;
+
 /**
  * Asks before leaving a page with unsaved changes: in the app through the dialog, when the tab
- * closes or reloads through the browser's own question. Moving within the page (tabs) is free.
+ * closes or reloads through the browser's own question. Moving within the page (tabs) is free, unless
+ * `within`: there another address of the page shows something else in the same form.
  */
-export function useLeaveGuard(dirty: boolean, ask: (options: ConfirmOptions) => Promise<string | null>) {
+export function useLeaveGuard(dirty: boolean, ask: (options: ConfirmOptions) => Promise<string | null>, within = false) {
   useBlocker({
     shouldBlockFn: async ({ current, next }) => {
-      if (!dirty || current.pathname === next.pathname) return false;
-      const leave = await ask({ title: m.unsaved_title(), body: m.unsaved_body(), confirm: m.unsaved_leave() });
-      return leave === null;
+      const leaving = current.pathname !== next.pathname;
+      if (!dirty || (!leaving && !within)) return false;
+      return !(await askDiscard(ask, leaving));
     },
     enableBeforeUnload: () => dirty,
   });

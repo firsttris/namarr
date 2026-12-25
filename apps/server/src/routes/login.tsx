@@ -7,6 +7,7 @@ import { Button, cx, ErrorNote, Field, inputClass } from "~/components/ui";
 import { authStatus, desktopLogin, login, setup } from "~/functions/auth.functions";
 import { safeNext } from "~/lib/next";
 import { type Search, searchString } from "~/lib/search";
+import { useTitle } from "~/lib/title";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/login")({
@@ -65,6 +66,7 @@ function Login() {
   const [busy, setBusy] = useState(false);
   // The desktop window signs in with the token in its address, then drops it from the history
   const [auto, setAuto] = useState(status.desktop);
+  useTitle(status.setup && !status.desktop ? m.login_setup() : m.login_title());
   useEffect(() => {
     if (!status.desktop) return;
     const fromWindow = desktopToken();

@@ -65,9 +65,13 @@ they validate with the same inputs (`lib/inputs.ts`) and run the same code (`ser
 workbench renders on the client (`ssr: false`).
 
 The build writes `.br` and `.gz` next to the client assets (`apps/server/scripts/precompress.ts`);
-`server.ts` serves the variant the browser accepts, answers HEAD and 304 (ETag, Last-Modified) and
-gzips the SSR HTML. Route search params are read without zod (`lib/search.ts`), so zod stays out of
-the initial bundle.
+`server.ts` serves the variant the browser accepts, answers HEAD and 304 (ETag, Last-Modified) and gzips the
+SSR HTML and the JSON of the API and the server functions. The event stream passes unchanged, and so does an
+answer with a fresh secret in it: `set-cookie`, or `cache-control: no-store`, which a function that hands
+out a token has to set (BREACH). Live events are collected for half a second and then refetch only what they
+concern, in a job's list only the changed files (`lib/refresh.ts`). Route search params are read without zod
+(`lib/search.ts`) and numbers shared with the server are in `lib/constants.ts`, so zod stays out of the
+initial bundle.
 
 ## Tests
 

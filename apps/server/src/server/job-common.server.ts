@@ -1,0 +1,170 @@
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import {
+  type Action,
+  isInside,
+  type MatchResult,
+  type MetadataProvider,
+  msg,
+  type OperationRecord,
+  type ProbeInfo,
+  pathKey,
+  realpathOrName,
+} from "@namarr/core";
+
+import {
+  allowedRoots,
+  type Db,
+  insertOperation,
+  type Job,
+  type JobConfig,
+  type JobItem,
+  type Operation,
+  type Settings,
+  setStep,
+} from "@namarr/db";
+import type { EventBus } from "./events.server.ts";
+import type { InboxEntry, InboxSummary, JobSummary } from "./notify.server.ts";
+import type { ProviderChoice } from "./providers.server.ts";
+
+// What the parts of the job service share.
+
+export type JobServiceDeps = {
+  db: Db;
+  bus: EventBus;
+  /** `series` is the job's series source (unset uses the setting); `media: "music"` the music source. */
+  provider: (settings: Settings, choice?: ProviderChoice) => MetadataProvider | undefined;
+  log: { info: (o: object | string, msg?: string) => void; error: (o: object | string, msg?: string) => void };
+  notify?: (settings: Settings, summary: JobSummary) => Promise<void>;
+  /** Files of a watch or hook job went into the inbox. */
+  notifyInbox?: (settings: Settings, summary: InboxSummary) => Promise<void>;
+  /** Container metadata (ffprobe); undefined when unavailable. */
+  probe?: (file: string) => Promise<ProbeInfo | undefined>;
+};
+
+export const JOB_BUSY = msg("jobs_error_running");
+export const JOB_WAITS = msg("jobs_error_waitingForDrive");
+export const JOB_NOT_FOUND = msg("jobs_error_notFound");
+export const NO_PROVIDER = msg("jobs_error_noProvider");
+export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
+
+/** Thrown for user errors; the message is shown in the UI. */
+export class JobError extends Error {
+  override name = "JobError";
+}
+
+export type StoredMatch = MatchResult;
+
+/** "The Matrix (1999)" */
+export const titleOf = ({ title, year }: { title: string; year?: number }) => (year ? `${title} (${year})` : title);
+
+/** The job is being analysed or run: nothing about it may change. */
+export const BUSY: Job["status"][] = ["pending", "scanning", "matching", "executing"];
+
+/** File system calls at once over all items: 50 000 at the same time would choke NFS and SMB. */
+export const FS_CONCURRENCY = 32;
+
+/**
+ * Up to where emptied folders go after a move (exclusive). A folder chosen in the workbench stays; a
+ * release folder from a watch folder or a download client goes too, or it would stay in the
+ * downloads forever. A folder from the settings never goes. Per file: a job can have several sources.
+ */
+export async function cleanupStop(
+  job: Pick<Job, "kind" | "sourcePaths">,
+  file: string,
+  settings: Pick<Settings, "folders">,
+): Promise<string> {
+  const source = job.sourcePaths.find((p) => file === p || file.startsWith(p + path.sep));
+  if (!source || source === file) return path.dirname(file);
+  // By real path, not by name: source paths have their symlinks resolved, the settings keep the name
+  // the user gave. On Fedora Atomic /home is a symlink to /var/home, so one folder has two names.
+  const roots = await Promise.all(allowedRoots(settings).map(realpathOrName));
+  const stop = job.kind === "manual" || roots.includes(await realpathOrName(source)) ? source : path.dirname(source);
+  // A folder from the settings between the file and the stop would be emptied and removed too.
+  const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
+  return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
+}
+
+export const movesOf = (i: { source: string; target?: string; companions: { from: string; to: string }[] }) => [
+  ...(i.target ? [{ from: i.source, to: i.target }] : []),
+  ...i.companions.filter((c) => c.to),
+];
+
+/** Names that files of a job give up. On most drives of a NAS or a Mac, `e01.mkv` and `E01.mkv` are the same one. */
+export class Leaving {
+  private readonly names = new Map<string, string[]>();
+
+  add(file: string) {
+    this.names.set(pathKey(file), [...(this.names.get(pathKey(file)) ?? []), file]);
+  }
+
+  async has(target: string): Promise<boolean> {
+    for (const file of this.names.get(pathKey(target)) ?? []) {
+      if (file === target) return true;
+      const [a, b] = await Promise.all([fs.lstat(file).catch(() => undefined), fs.lstat(target).catch(() => undefined)]);
+      if (a && b && a.ino === b.ino && a.dev === b.dev) return true;
+    }
+    return false;
+  }
+}
+
+export const toRecord = (o: Operation): OperationRecord => ({
+  action: o.action as Action,
+  from: o.fromPath,
+  to: o.toPath,
+  size: o.size,
+  inode: o.inode,
+  backup: o.backupPath ?? undefined,
+  createdDirs: o.createdDirs,
+});
+
+/** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
+export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson" | "parsedJson">, reason: string): InboxEntry {
+  const best = item.matchJson?.best;
+  const episodes = item.matchJson?.episodes ?? [];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  // Episode unknown at the provider: the numbers the name gives, like the formatter does.
+  const season = episodes[0]?.season ?? item.parsedJson?.season;
+  const numbers = episodes.length ? episodes.map((e) => e.episode) : (item.parsedJson?.episodes ?? []);
+  const track = item.matchJson?.track;
+  const episode =
+    best?.kind === "series" && season !== undefined && numbers.length
+      ? `S${pad(season)}${numbers.map((n) => `E${pad(n)}`).join("")}`
+      : best?.kind === "album" && track
+        ? `${(best.discCount ?? 1) > 1 ? `${track.disc}-` : ""}${pad(track.position)}`
+        : undefined;
+  return {
+    itemId: item.id,
+    file: path.basename(item.sourcePath),
+    ...(best ? { title: best.title, ...(best.year ? { year: best.year } : {}) } : {}),
+    ...(episode ? { episode } : {}),
+    reason,
+  };
+}
+
+export function recordOperation(deps: JobServiceDeps, jobId: number, jobItemId: number, r: OperationRecord) {
+  const { db } = deps;
+  db.transaction(() => {
+    setStep(db, undefined);
+    insertOperation(db, {
+      jobId,
+      jobItemId,
+      action: r.action,
+      fromPath: r.from,
+      toPath: r.to,
+      size: r.size,
+      inode: r.inode,
+      backupPath: r.backup ?? null,
+      createdDirs: r.createdDirs,
+      // The default of the column knows only whole seconds
+      executedAt: new Date(),
+    });
+  });
+}
+
+export type TargetPatch = Partial<Pick<JobConfig, "mode" | "preset" | "template" | "formats" | "rules">> & {
+  /** One folder for every file; null: none. */
+  targetRoot?: string | null;
+  /** "library": the library folders by kind; null: none (renamed in place). */
+  targets?: "library" | null;
+};

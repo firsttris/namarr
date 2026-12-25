@@ -24,7 +24,7 @@ import {
 } from "~/server/notify.server";
 import { forbiddenFolder, hiddenInBrowser, pathsOutsideRoots } from "~/server/paths.server";
 import { type Runtime, seedFolders } from "~/server/runtime.server";
-import { accepts, compressHtml, precompress, staticFiles } from "~/server/static.server";
+import { accepts, compressAnswer, precompress, staticFiles } from "~/server/static.server";
 import { isCandidate, WatchService } from "~/server/watch.server";
 
 describe("Umgebung und Bindung", () => {
@@ -473,18 +473,83 @@ describe("Statische Dateien", () => {
     expect(accepts(new Headers(), "gzip")).toBe(false);
   });
 
-  it("komprimiert SSR-HTML, aber nicht SSE", async () => {
+  it("komprimiert die Antworten der Server-Funktionen", async () => {
+    const items = Array.from({ length: 500 }, (_, id) => ({ id, sourcePath: `/data/downloads/${id}.mkv` }));
+    const res = compressAnswer(get("/_serverFn/x", { "accept-encoding": "gzip" }), Response.json(items));
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+    const body = Buffer.from(await res.arrayBuffer());
+    expect(body.length).toBeLessThan(JSON.stringify(items).length / 5);
+    expect(JSON.parse(zlib.gunzipSync(body).toString())).toEqual(items);
+  });
+
+  it("komprimiert SSR-HTML, aber weder SSE noch Antworten mit einem Geheimnis", async () => {
     const html = "<!doctype html><p>namarr</p>".repeat(50);
     const req = get("/", { "accept-encoding": "gzip" });
-    const res = compressHtml(req, new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }));
+    const res = compressAnswer(req, new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }));
     expect(res.headers.get("content-encoding")).toBe("gzip");
     expect(res.headers.get("vary")).toBe("accept-encoding");
     expect(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())).toString()).toBe(html);
 
     const sse = new Response("data: x\n\n", { headers: { "content-type": "text/event-stream; charset=utf-8" } });
-    expect(compressHtml(req, sse)).toBe(sse);
+    expect(compressAnswer(req, sse)).toBe(sse);
+    for (const secret of [{ "set-cookie": "namarr=x" }, { "cache-control": "private, no-store" }] as Record<string, string>[]) {
+      const res = Response.json({ token: "x" }, { headers: secret });
+      expect(compressAnswer(req, res)).toBe(res);
+    }
     const noGzip = new Response(html, { headers: { "content-type": "text/html" } });
-    expect(compressHtml(get("/"), noGzip)).toBe(noGzip);
+    expect(compressAnswer(get("/"), noGzip)).toBe(noGzip);
+  });
+});
+
+describe("Komprimierte Antworten", () => {
+  const req = new Request("http://x/", { headers: { "accept-encoding": "gzip" } });
+  it("bricht der Browser ab, endet auch die Quelle", async () => {
+    let cancelled = false;
+    let made = 0;
+    const src = new ReadableStream({
+      async pull(c) {
+        await new Promise((r) => setTimeout(r, 5));
+        made++;
+        if (made > 60) return c.close();
+        c.enqueue(new TextEncoder().encode(`${made}\n`));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const reader = compressAnswer(req, new Response(src, { headers: { "content-type": "application/x-ndjson" } })).body!.getReader();
+    await reader.read();
+    await reader.cancel().catch(() => {});
+    await new Promise((r) => setTimeout(r, 100));
+    expect(cancelled).toBe(true);
+  });
+  it("ein Fehler der Quelle kommt als Fehler an", async () => {
+    const src = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("{"));
+        setTimeout(() => c.error(new Error("kaputt")), 20);
+      },
+    });
+    const res = compressAnswer(req, new Response(src, { headers: { "content-type": "application/json" } }));
+    await expect(res.text()).rejects.toThrow();
+  });
+  it("liest der Browser langsam, wartet auch die Quelle", async () => {
+    let made = 0;
+    const src = new ReadableStream({
+      pull(c) {
+        made++;
+        if (made > 200) return c.close();
+        // Random: gzip makes nothing smaller of it
+        c.enqueue(crypto.getRandomValues(new Uint8Array(65_536)));
+      },
+    });
+    const reader = compressAnswer(req, new Response(src, { headers: { "content-type": "application/json" } })).body!.getReader();
+    await reader.read();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(made).toBeLessThan(20);
+    let bytes = 0;
+    for (let next = await reader.read(); !next.done; next = await reader.read()) bytes += next.value.length;
+    expect(bytes).toBeGreaterThan(190 * 65_536);
   });
 });
 

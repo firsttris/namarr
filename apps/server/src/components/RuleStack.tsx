@@ -1,9 +1,7 @@
 import { describeRule, previewRules, type Rule, RuleError } from "@namarr/core/rules";
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
-import { parse as parseYaml, stringify as toYaml } from "yaml";
 import { pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
-import { rulesSchema } from "~/lib/schemas";
 import * as m from "~/paraglide/messages";
 import { ChevronIcon, GripIcon, PlusIcon, XIcon } from "./icons";
 import { cx, inputClass, Select } from "./ui";
@@ -43,12 +41,15 @@ const SAMPLE_META = {
 };
 
 /** File format for sharing rule stacks: YAML, without the UI's ids. */
-function exportRules(rules: Rule[]): string {
+async function exportRules(rules: Rule[]): Promise<string> {
+  // Loaded on use: YAML and zod are bigger than the rest of the page
+  const { stringify: toYaml } = await import("yaml");
   return toYaml({ namarr: "rules/1", rules: rules.map(({ id: _, ...rule }) => rule) });
 }
 
 /** Accepts the export format or a bare list; YAML is a superset of JSON, so JSON works too. */
-function importRules(text: string): Rule[] {
+async function importRules(text: string): Promise<Rule[]> {
+  const [{ parse: parseYaml }, { rulesSchema }] = await Promise.all([import("yaml"), import("~/lib/schemas")]);
   const data = parseYaml(text) as unknown;
   const list = Array.isArray(data) ? data : (data as { rules?: unknown })?.rules;
   const parsed = rulesSchema.safeParse(list);
@@ -80,8 +81,8 @@ export function RuleStack({ rules, onChange, sample, title, note, children, empt
   const [removed, setRemoved] = useState<{ rule: Rule; index: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([exportRules(rules)], { type: "application/yaml" }));
+  const download = async () => {
+    const url = URL.createObjectURL(new Blob([await exportRules(rules)], { type: "application/yaml" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: "namarr-rules.yaml" });
     a.click();
     URL.revokeObjectURL(url);
@@ -89,7 +90,7 @@ export function RuleStack({ rules, onChange, sample, title, note, children, empt
   const upload = async (f: File | undefined) => {
     if (!f) return;
     try {
-      onChange(importRules(await f.text()));
+      onChange(await importRules(await f.text()));
       setImportError(null);
     } catch (e) {
       setImportError(m.rules_importError({ error: (e as Error).message }));

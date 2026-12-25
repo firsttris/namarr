@@ -61,8 +61,15 @@ test("Erster Start: Quelle, Mediathek und Download-Ordner in drei Schritten", as
   await next.click();
 
   await steps.getByRole("textbox", { name: "Download-Ordner" }).fill(path.join(root, "downloads"));
+  fs.writeFileSync(path.join(root, "downloads/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv"), "x");
   await next.click();
   await expect(page.getByRole("heading", { name: "Fertig eingerichtet" })).toBeVisible();
+  // The file that is there already is the next step; without one it is the workbench
+  await expect(page.getByText("1 Datei liegt schon in")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vorschau erstellen" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zur Werkbank" })).toHaveCount(0);
+  await page.getByRole("status").getByRole("button", { name: "Schließen" }).click();
+  await expect(page.getByRole("link", { name: "Zur Werkbank" })).toBeVisible();
 
   await page.goto(`${base}/settings?tab=folders`);
   await expect(page.getByText(`Serien landen in ${path.join(root, "media/tv")}`)).toBeVisible();

@@ -22,6 +22,10 @@ type Props = {
   readOnly?: boolean;
 };
 
+/** The path the template gives the sample; throws a TemplateError when it is broken. */
+export const renderSample = (template: string, { parsed, match, original }: Sample) =>
+  formatPath(template, { parsed, match: match?.best, episodes: match?.episodes, track: match?.track, original });
+
 /** Template field with token chips, `{` autocompletion and a live example at the selected file. */
 export function TemplateEditor({ kind, value, onChange: setValue, sample, formats, title, readOnly }: Props) {
   const localize = useLocalize();
@@ -35,16 +39,7 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
   const example = useMemo(() => {
     if (!sample) return { text: m.template_pickFile(), error: false };
     try {
-      return {
-        text: formatPath(value, {
-          parsed: sample.parsed,
-          match: sample.match?.best,
-          episodes: sample.match?.episodes,
-          track: sample.match?.track,
-          original: sample.original,
-        }),
-        error: false,
-      };
+      return { text: renderSample(value, sample), error: false };
     } catch (e) {
       return { text: localize(e instanceof TemplateError ? e.message : String(e)), error: true };
     }
@@ -173,7 +168,7 @@ export function TemplateEditor({ kind, value, onChange: setValue, sample, format
             key={t}
             type="button"
             onClick={() => insert(t)}
-            className="min-h-6 cursor-pointer rounded-md border-0 bg-chip px-[7px] py-[3px] font-mono text-[11px] text-chip-ink hover:bg-hover hover:text-strong"
+            className="min-h-6 cursor-pointer rounded-md border-0 bg-chip px-[7px] py-[3px] font-mono text-[11px] text-chip-ink hover:bg-hover hover:text-strong pointer-coarse:min-h-11 pointer-coarse:px-3"
           >
             {`{${t}}`} {pickMsg(msgGroup.template_tokens, t)}
           </button>

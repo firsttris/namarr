@@ -136,18 +136,18 @@ describe("Eingang: gesammelt zuordnen", () => {
     expect(groups[0]).toMatchObject({ title: "Severance", season: 2, matched: true });
     expect(groups[0]!.ready).toHaveLength(3);
     expect(listInbox(db)[0]!.reason).toContain("jobs_reason_chosenManually");
-    expect(listOverrides(db)).toHaveLength(1);
+    expect(listOverrides(db)).toMatchObject([{ externalId: found!.id, title: "Severance (2022)" }]);
     // Nothing runs before the approval
     expect((await fs.readdir(tmp)).includes("media")).toBe(false);
   });
 });
 
 describe("Eingang: Anzeige", () => {
-  it("holt beim Verbinden nach, was vorher ohne Verbindung passiert ist", () => {
+  it("holt beim Verbinden nach, was vorher ohne Verbindung passiert ist", async () => {
     const qc = new QueryClient();
     qc.setQueryData(["inbox", 50], { total: 0 });
     qc.setQueryData(["settings"], {});
-    catchUp(qc);
+    await catchUp(qc);
     expect(qc.getQueryState(["inbox", 50])!.isInvalidated).toBe(true);
     // An open form is left alone
     expect(qc.getQueryState(["settings"])!.isInvalidated).toBe(false);

@@ -13,6 +13,7 @@ export function ApiTokens() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"all" | "jobs">("jobs");
+  const [copied, setCopied] = useState<number>();
   const [confirm, confirmDialog] = useConfirm();
   const tokens = useQuery({ queryKey: KEY, queryFn: () => getApiTokens() });
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
@@ -69,7 +70,23 @@ export function ApiTokens() {
       {add.data && (
         <div role="status" className="flex flex-col gap-2 rounded-lg border border-line-2 bg-panel-2 p-3">
           <div className="text-[13px]">{m.settings_apiCreated({ name: add.data.name })}</div>
-          <code className="select-all font-mono text-[13px] text-strong [overflow-wrap:anywhere]">{add.data.token}</code>
+          <div className="flex flex-wrap items-center gap-3">
+            <code className="min-w-0 select-all font-mono text-[13px] text-strong [overflow-wrap:anywhere]">{add.data.token}</code>
+            {/* Browsers have it only over https and on localhost; without it the token is selected by a click */}
+            {navigator.clipboard && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  navigator.clipboard.writeText(add.data.token).then(
+                    () => setCopied(add.data.id),
+                    () => {},
+                  )
+                }
+              >
+                {copied === add.data.id ? m.common_copied() : m.common_copy()}
+              </Button>
+            )}
+          </div>
         </div>
       )}
       <form

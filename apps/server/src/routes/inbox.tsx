@@ -7,9 +7,9 @@ import { InboxRow } from "~/components/InboxRow";
 import { MatchPicker } from "~/components/MatchPicker";
 import { Button, ErrorNote, PageHeader, Panel, StatusNote } from "~/components/ui";
 import { approveInbox, assignInbox, getInbox, ignoreInbox } from "~/functions/library.functions";
+import { AUTO_APPROVE, INBOX_PAGE } from "~/lib/constants";
 import { num, pct } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
-import { AUTO_APPROVE, INBOX_PAGE } from "~/lib/inputs";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/inbox")({
@@ -110,6 +110,7 @@ function Inbox() {
               busy={busy}
               onApprove={() => runApprove({ itemIds: g.itemIds })}
               onIgnore={() => runIgnore({ itemIds: g.itemIds })}
+              onAssign={() => setAssigning(g)}
             />
           ) : (
             <InboxGroupRow
@@ -130,7 +131,7 @@ function Inbox() {
       )}
       <MatchPicker
         item={assigning?.first.item ?? null}
-        note={assigning ? m.inbox_assignNote({ n: assigning.itemIds.length }) : undefined}
+        note={assigning && assigning.itemIds.length > 1 ? m.inbox_assignNote({ n: assigning.itemIds.length }) : undefined}
         onClose={() => setAssigning(null)}
         onPick={async (c, remember) => {
           await assignInbox({ data: { itemIds: assigning!.itemIds, match: { id: c.id, kind: c.kind }, remember } });

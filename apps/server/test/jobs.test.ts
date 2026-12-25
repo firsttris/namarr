@@ -372,6 +372,16 @@ describe("JobService: Vorschau neu berechnen ohne neues Matching", () => {
     expect(updates().length).toBe(before + 1);
   });
 
+  it("eine kaputte Vorlage wird nicht gespeichert: Einstellungen und Namen gehören zusammen", async () => {
+    const { job } = await analyzed();
+    const before = [getJob(db, job.id)!.config, allItems(db, job.id).map((i) => i.targetPath)];
+    await expect(jobs.recompute(job.id, { template: { episode: "{n}/{foo" } })).rejects.toThrow();
+    await expect(
+      jobs.recompute(job.id, { mode: "both", rules: [{ type: "replace", find: "(", replace: "", regex: true }] }),
+    ).rejects.toThrow();
+    expect([getJob(db, job.id)!.config, allItems(db, job.id).map((i) => i.targetPath)]).toEqual(before);
+  });
+
   it("Template, Regeln und Ziel ändern", async () => {
     const { job, by } = await analyzed();
     await jobs.recompute(job.id, {

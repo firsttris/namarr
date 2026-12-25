@@ -288,6 +288,7 @@ function SettingsPage() {
                 <input
                   aria-label={m.settings_url()}
                   type="url"
+                  required
                   spellCheck={false}
                   autoCapitalize="off"
                   autoComplete="off"
@@ -360,6 +361,7 @@ function SettingsPage() {
                 <input
                   aria-label={m.settings_url()}
                   type="url"
+                  required
                   spellCheck={false}
                   autoCapitalize="off"
                   autoComplete="off"

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import {
   Button,
@@ -17,8 +17,8 @@ import {
 } from "~/components/ui";
 import { undoJob } from "~/functions/jobs.functions";
 import { listHistory } from "~/functions/library.functions";
+import { HISTORY_PAGE } from "~/lib/constants";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
-import { HISTORY_PAGE } from "~/lib/inputs";
 import { msgGroup } from "~/lib/msg-groups";
 import { type Search, searchBoolean, searchString } from "~/lib/search";
 import * as m from "~/paraglide/messages";
@@ -38,6 +38,8 @@ function History() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [q, setQ] = useState(search.q ?? "");
+  // Back and forward change the search too
+  useEffect(() => setQ(search.q ?? ""), [search.q]);
   const [until, setUntil] = useState("");
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [ask, confirmDialog] = useConfirm();

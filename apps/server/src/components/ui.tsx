@@ -1,5 +1,7 @@
-import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes } from "react";
 import { useLocalize } from "~/lib/i18n";
+import { useTitle } from "~/lib/title";
+import * as m from "~/paraglide/messages";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -41,7 +43,8 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
   return (
     <select
       className={cx(
-        "h-9 max-w-full min-w-0 rounded-lg border border-line-3 bg-field pr-8 pl-3 text-[13px] text-ink focus:border-accent pointer-coarse:h-11",
+        // One line: a long path ends before the arrow instead of wrapping out of the field
+        "h-9 max-w-full min-w-0 overflow-clip rounded-lg text-ellipsis whitespace-nowrap [overflow-clip-margin:content-box] border border-line-3 bg-field pr-8 pl-3 text-[13px] text-ink focus:border-accent pointer-coarse:h-11",
         className,
       )}
       {...rest}
@@ -171,7 +174,16 @@ export function Poster({ title, src, size = "md" }: { title?: string; src?: stri
   );
 }
 
-export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
+type PageHeaderProps = {
+  title: string;
+  /** The name in the browser tab, if the title is not one (the greeting). */
+  tab?: string;
+  subtitle?: ReactNode;
+  children?: ReactNode;
+};
+
+export function PageHeader({ title, tab, subtitle, children }: PageHeaderProps) {
+  useTitle(tab ?? title);
   return (
     <header className="flex flex-wrap items-center gap-3 sm:gap-4">
       <div className="flex min-w-0 flex-grow basis-64 flex-col gap-1">
@@ -183,14 +195,50 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
   );
 }
 
+type ErrorProps = { error: unknown /** The way out, where trying the same again can help. */; onRetry?: () => void };
+
 /** An error from the server, in the viewer's language. */
-export function ErrorNote({ error }: { error: unknown }) {
-  const localize = useLocalize();
+export function ErrorNote({ error, onRetry }: ErrorProps) {
   if (!error) return null;
   return (
     <div role="alert" className="rounded-[10px] border border-danger/40 bg-danger/10 px-4 py-3 text-[13px] text-danger">
-      {errorTexts(error).map(localize).join(" ")}
+      <ErrorText error={error} onRetry={onRetry} />
     </div>
+  );
+}
+
+/** What went wrong and the way out of it, as a line of text. */
+export function ErrorText({ error, onRetry }: ErrorProps) {
+  const localize = useLocalize();
+  // The session ended while the page was open: the way back in, to this same page
+  if (String(error).includes("auth_error_notSignedIn") && typeof window !== "undefined")
+    return (
+      <>
+        {m.auth_sessionExpired()}{" "}
+        <a
+          href={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+          className="inline-flex items-center font-semibold pointer-coarse:min-h-11"
+        >
+          {m.auth_signInAgain()}
+        </a>
+      </>
+    );
+  return (
+    <>
+      {errorTexts(error).map(localize).join(" ")}
+      {onRetry && (
+        <>
+          {" "}
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex min-h-6 cursor-pointer items-center border-0 bg-transparent p-0 text-[length:inherit] font-semibold text-accent underline underline-offset-2 hover:text-accent-soft pointer-coarse:min-h-11"
+          >
+            {m.common_tryAgain()}
+          </button>
+        </>
+      )}
+    </>
   );
 }
 
@@ -206,9 +254,22 @@ function errorTexts(error: unknown): string[] {
 }
 
 /** The outcome of an action, read out by screen readers when it appears (haul's .notice.info). */
-export function StatusNote({ children, tone, className }: { children: ReactNode; tone?: "ok" | "muted"; className?: string }) {
+export function StatusNote({
+  children,
+  tone,
+  className,
+  ref,
+}: {
+  children: ReactNode;
+  tone?: "ok" | "muted";
+  className?: string;
+  /** For a note that takes over the focus from a button that is gone. */
+  ref?: Ref<HTMLDivElement>;
+}) {
   return (
     <div
+      ref={ref}
+      tabIndex={ref ? -1 : undefined}
       role="status"
       className={cx(
         "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[10px] border border-btn-line bg-panel px-4 py-3 text-[13px]",
