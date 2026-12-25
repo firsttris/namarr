@@ -328,18 +328,23 @@ describe("Titel in anderer Schreibweise", () => {
 
 describe("Tausende Dateien", () => {
   it("andere Anfragen kommen zwischendurch dran", async () => {
-    const inputs = Array.from({ length: 8000 }, (_, i) => ({ key: String(i), parsed: parse(`Serie ${i % 4000} Nord.S01E01.mkv`) }));
+    const inputs = Array.from({ length: 20_000 }, (_, i) => ({ key: String(i), parsed: parse(`Serie ${i % 10_000} Nord.S01E01.mkv`) }));
     const provider = {
       name: "tmdb",
       searchSeries: async (title: string) => [{ provider: "tmdb", id: title, kind: "series", title }],
       episodes: async () => [{ season: 1, episode: 1 }],
     } as unknown as MetadataProvider;
+    // Counts turns of the event loop, not milliseconds: a fast machine needs few of them, but never none
     let turns = 0;
-    const timer = setInterval(() => turns++, 1);
+    const turn = () => {
+      turns++;
+      next = setImmediate(turn);
+    };
+    let next = setImmediate(turn);
     const results = await matchAll(inputs, provider);
-    clearInterval(timer);
+    clearImmediate(next);
     expect(results.get("7999")!.confidence).toBeGreaterThan(0.9);
-    expect(turns).toBeGreaterThan(1);
+    expect(turns).toBeGreaterThan(0);
   });
 });
 
