@@ -56,7 +56,12 @@ const service = (retryAfterMs?: number) =>
         : undefined;
     },
     retryAfterMs,
-    unpacker,
+    // Looked up at each call: a test puts a slow one in its place
+    unpacker: {
+      list: (set) => unpacker.list(set),
+      source: (file, size) => unpacker.source(file, size),
+      compare: (file, copy, abort) => unpacker.compare(file, copy, abort),
+    },
     notify: async () => {},
     notifyInbox: async () => {},
   });
@@ -197,6 +202,83 @@ describe("Nichts wird vergessen", () => {
       }).toEqual({ files: tracks.map((_, i) => expect.stringContaining(`First Light (2019)/0${i + 1}`)), why: [] });
     },
   );
+
+  it("dieselbe Folge noch einmal geladen: die Kette läuft wieder", { timeout: 30_000 }, async () => {
+    await fs.mkdir(p("b"));
+    folder({}, { targets: { series: p("b") } });
+    createWatchFolder(db, { name: "B", path: p("b"), options: {}, stableSeconds: 1, targets: { series: p("lib") } });
+    await start();
+    await write(`dl/${E1}`);
+    await expect.poll(() => names("lib"), { timeout: 9000 }).toHaveLength(1);
+    await jobs.idle();
+    await pause(300);
+    await fs.rm(p("lib"), { recursive: true });
+    await fs.mkdir(p("lib"));
+    await write(`dl/${E1}`);
+    await pause(6000);
+    await jobs.idle();
+    await expect.poll(() => names("lib"), { timeout: 9000 }).toHaveLength(1);
+  });
+  it("was erst nach dem Klick auf Rückgängig umbenannt wird, bleibt umbenannt", { timeout: 20_000 }, async () => {
+    await write("data/Rel/Dark.S01E01.German.1080p.WEB.h264-GRP.zip", zipOf([[E1, "film"]]));
+    await write(`data/Rel/${E2}`);
+    const j = await jobs.create({
+      paths: [p("data/Rel")],
+      config: { mode: "media", action: "move", conflictPolicy: "skip", targetRoot: p("lib"), unpack: true },
+    });
+    await jobs.idle();
+    const [a, b] = ["zip", "mkv"].map((e) => allItems(db, j.id).find((i) => (e === "zip") === i.sourcePath.includes(".zip"))!);
+    await jobs.executeNow(j.id, { action: "move", itemIds: [a!.id] });
+    expect(await names("lib")).toHaveLength(1);
+    let go = () => {};
+    const wait = new Promise<void>((r) => (go = r));
+    const real = unpacker;
+    unpacker = {
+      list: real.list.bind(real),
+      source: real.source.bind(real),
+      compare: async (x: string, y: string, s?: AbortSignal) => {
+        await wait;
+        return real.compare(x, y, s);
+      },
+    } as never;
+    const undo = jobs.undo({ jobId: j.id });
+    await pause(100);
+    await jobs.executeNow(j.id, { action: "move", itemIds: [b!.id] });
+    expect(await names("lib")).toHaveLength(2);
+    go();
+    await undo;
+    expect((await names("lib")).map((n) => /S01E0\d/.exec(n)![0])).toEqual(["S01E02"]);
+  });
+  // A folder that is made anew in the moment its empty predecessor is tidied away can escape the watcher
+  it("geht eine Meldung verloren, findet namarr die Datei auch ohne Neustart, und nur einmal", { timeout: 20_000 }, async () => {
+    folder({ action: "copy" });
+    await start();
+    const { watchers } = watch as unknown as { watchers: Map<number, { close(): Promise<void> }> };
+    await [...watchers.values()][0]!.close();
+    await write(`dl/Rel/${E1}`);
+    await expect.poll(() => taken(), { timeout: 8000 }).toEqual([E1]);
+    await write(`dl/Rel/${E2}`);
+    await expect.poll(() => taken(), { timeout: 8000 }).toEqual([E1, E2]);
+    await pause(4500);
+    await jobs.idle();
+    expect(watched()).toHaveLength(2);
+    expect(await names("lib")).toHaveLength(2);
+  });
+  it("scheitert ein Auftrag, wird er durch das Nachsehen nicht immer wieder neu angelegt", { timeout: 20_000 }, async () => {
+    folder();
+    const create = jobs.create.bind(jobs);
+    let asked = 0;
+    jobs.create = async (...args) => {
+      asked++;
+      if (asked < 9) throw new Error("no access");
+      return create(...args);
+    };
+    await start();
+    await write(`dl/Rel/${E1}`);
+    await expect.poll(() => asked, { timeout: 8000 }).toBe(1);
+    await pause(5000);
+    expect(asked).toBe(1);
+  });
 
   it("liegt der überwachte Ordner hinter einer Verknüpfung, ist nach einem Neustart nichts davon wieder neu", {
     timeout: 20_000,

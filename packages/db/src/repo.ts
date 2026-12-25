@@ -401,12 +401,12 @@ const takenItem = () =>
     ),
   );
 
-/** The same with the sizes the files had. */
-export function knownFiles(db: AnyDb, dir: string): { path: string; size: number }[] {
+/** The same with the sizes the files had, and when their jobs began. */
+export function knownFiles(db: AnyDb, dir: string): { path: string; size: number; since: Date }[] {
   // A range instead of LIKE 'dir/%', so the index on source_path is used: "0" follows "/".
   const base = dir.replace(/\/+$/, "");
   return db
-    .select({ path: jobItems.sourcePath, size: jobItems.size })
+    .select({ path: jobItems.sourcePath, size: jobItems.size, since: jobs.createdAt })
     .from(jobItems)
     .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
     .where(and(gte(jobItems.sourcePath, `${base}/`), lt(jobItems.sourcePath, `${base}0`), takenItem()))

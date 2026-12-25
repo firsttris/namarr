@@ -59,7 +59,7 @@ import {
   type JobItem,
   type JobKind,
   jobsWithFailedSource,
-  knownSourcePaths,
+  knownFiles,
   listOperations,
   listOverrides,
   listWatchFolders,
@@ -431,11 +431,17 @@ export class JobService {
         const rootIsFile = (await fs.stat(root)).isFile();
         // A watch folder can flush a release folder twice while its files finish one by one: the
         // second job takes only what no job has yet (with copy the first files are still there).
-        const known = job.kind === "watch" && !rootIsFile ? knownSourcePaths(db, root) : undefined;
+        const known = new Map<string, number>();
+        if (job.kind === "watch" && !rootIsFile)
+          for (const f of knownFiles(db, root)) known.set(f.path, Math.max(known.get(f.path) ?? 0, f.since.getTime()));
+        // Named by the watch folder and another file since then: the same release loaded once more. Jobs have whole seconds.
+        const isNewer = async (file: string, since: number) =>
+          only !== undefined && ((await fs.stat(file).catch(() => undefined))?.ctimeMs ?? 0) > since + 1000;
         for (const f of result.files) {
           // Still being written, for all the watch folder knows; it reports the file when it is complete
           if (only && !only.has(f.path)) continue;
-          if (known?.has(f.path)) continue;
+          const since = known.get(f.path);
+          if (since !== undefined && !(await isNewer(f.path, since))) continue;
           // What an earlier run put into this folder; a file that was named itself is meant
           if (
             job.kind !== "manual" &&
@@ -1332,8 +1338,12 @@ export class JobService {
    */
   async undo(target: UndoTarget) {
     const compared: Compared = new Map();
-    const unpacked = this.operationsOf(target).filter((o) => o.action === "unpack");
-    if (unpacked.length)
+    const now = this.operationsOf(target);
+    const unpacked = now.filter((o) => o.action === "unpack");
+    if (unpacked.length) {
+      // Files the same job renames while this one compares were not meant; the subtitles of the others are
+      const itemIds = [...new Set(now.map((o) => o.jobItemId).filter((i): i is number => i !== null))];
+      if (!target.operationIds) target = { ...target, itemIds };
       await this.serial("archives", async () => {
         for (const op of unpacked) {
           const before = await stateOf(op.toPath);
@@ -1343,6 +1353,7 @@ export class JobService {
           compared.set(op.id, { before, unchanged });
         }
       });
+    }
     return this.serial("files", () => this.undoNow(target, compared));
   }
 

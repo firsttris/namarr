@@ -41,6 +41,7 @@ A watch folder renames new downloads on its own:
 - **Interrupted jobs** of watch folders and the hook go on after a restart, at most three times. If the
   drive or the library's is not mounted yet, namarr waits for it; a missing library folder is not created by
   such a job. Jobs from the workbench do not go on by themselves.
+- **A message that got lost:** every five minutes namarr looks for files the system did not report.
 - **A drive that is gone for a moment:** when a watch folder's job cannot read its files, namarr tries again after
   30 seconds, then at growing intervals for about half an hour.
 

@@ -40,6 +40,9 @@ const isLeftAlone = (file: string) =>
   /(^|[\\/])(sample|@eadir)([\\/]|$)/i.test(file) ||
   path.basename(file).startsWith(".");
 
+/** Rounds of `pollMs` between two looks for files the watcher missed: every five minutes. */
+const LOOK_AGAIN = 10;
+
 /** The volumes of archives in a watch folder that unpacks; ones in `Sample/` are left alone like videos there. */
 const listVolumes = async (dir: string) => (await listFiles(dir)).filter((f) => isVolume(f) && !isLeftAlone(f));
 
@@ -63,6 +66,8 @@ export class WatchService {
   private archives = new Map<number, { watch: ArchiveWatch; timer?: ReturnType<typeof setTimeout>; busy: boolean; again: boolean }>();
   /** `dir`: the real path of the watch folder the files were found below. */
   private pending = new Map<number, { dir: string; files: Map<string, number>; timer: ReturnType<typeof setTimeout> }>();
+  /** Decided since the start: looking again offers no file twice, also when its job failed, and none that was left alone. */
+  private decided = new Set<string>();
   /** Bumped by stop(): a catch-up of an older generation gives up. */
   private generation = 0;
 
@@ -116,6 +121,11 @@ export class WatchService {
     this.startWatching(folder, dir);
     this.watchMount(folder, generation, mounted);
     this.lookAtArchives(folder, generation);
+    this.lookForMissed(folder, generation);
+  }
+
+  /** At the start, and now and then: a folder made anew while its empty predecessor goes can escape the watcher. */
+  private lookForMissed(folder: WatchFolder, generation: number) {
     void this.catchUp(folder, generation).catch((err) => this.deps.log.error({ err, folder: folder.path }, "Catch-up failed"));
   }
 
@@ -150,6 +160,7 @@ export class WatchService {
    */
   private watchMount(folder: WatchFolder, generation: number, mounted: string | undefined) {
     let busy = false;
+    let round = 0;
     const look = async () => {
       if (busy) return; // a dead mount: the last round still waits
       busy = true;
@@ -158,7 +169,10 @@ export class WatchService {
         const network = await this.isNetwork(folder.path);
         const now = network ? undefined : await folderId(folder.path);
         if (generation !== this.generation) return;
-        if (!network && (now === undefined || now === mounted)) return;
+        if (!network && (now === undefined || now === mounted)) {
+          if (now !== undefined && ++round % LOOK_AGAIN === 0) this.lookForMissed(folder, generation);
+          return;
+        }
         clearInterval(timer);
         const watcher = this.watchers.get(folder.id);
         this.watchers.delete(folder.id);
@@ -272,10 +286,13 @@ export class WatchService {
     const since = folder.createdAt.getTime() - 2_000;
     const candidates: { file: string; size: number; mtime: number }[] = [];
     for (const file of await listFiles(dir)) {
-      if (!isCandidate(file, folder.options.media) || known.has(file)) continue;
+      if (!isCandidate(file, folder.options.media) || known.has(file) || this.decided.has(file)) continue;
       const st = await fs.stat(file).catch(() => undefined);
-      if (st?.isFile() && st.ctimeMs >= since && !isAbandoned(abandoned, file, dir, st))
-        candidates.push({ file, size: st.size, mtime: st.mtimeMs });
+      if (!st?.isFile()) continue;
+      this.decided.add(file);
+      // Not new, as in flush()
+      if (!isBeingPlaced(this.deps.db, file) && isOwnWork(this.deps.db, file, st, folder.id)) continue;
+      if (st.ctimeMs >= since && !isAbandoned(abandoned, file, dir, st)) candidates.push({ file, size: st.size, mtime: st.mtimeMs });
     }
     if (!candidates.length) return [];
     this.deps.log.info({ folder: folder.path, files: candidates.length }, "Watch folder: missed files found");
@@ -308,6 +325,7 @@ export class WatchService {
 
   private detected(folder: WatchFolder, file: string, dir: string) {
     if (!isCandidate(file, folder.options.media) && !isVolume(file)) return;
+    this.decided.add(file);
     this.collect(folder.id, file, Date.now(), dir);
     this.deps.bus.emit({ type: "watch.detected", watchFolderId: folder.id, path: file });
     updateWatchFolder(this.deps.db, folder.id, { lastEventAt: new Date() });
@@ -347,7 +365,7 @@ export class WatchService {
       }
       // Put there by namarr (but not by another watch folder), or put back by an undo: not a new download.
       const st = await fs.stat(file).catch(() => undefined);
-      if (st && (placedByNamarr(this.deps.db, file, st, folder.id) || restoredByUndo(this.deps.db, file, st))) batch.files.delete(file);
+      if (st && isOwnWork(this.deps.db, file, st, folder.id)) batch.files.delete(file);
     }
     // One job per release folder (or per loose file), so folder context stays intact.
     const roots = new Set([...batch.files.keys()].map((f) => (path.dirname(f) === batch.dir ? f : topFolder(batch.dir, f))));
@@ -383,10 +401,14 @@ export class WatchService {
     this.pollers.clear();
     for (const { timer } of this.archives.values()) clearTimeout(timer);
     this.archives.clear();
+    this.decided.clear();
     for (const b of this.pending.values()) clearTimeout(b.timer);
     this.pending.clear();
   }
 }
+
+const isOwnWork = (db: Db, file: string, st: { size: number; mtimeMs: number; ctimeMs: number }, folderId: number) =>
+  placedByNamarr(db, file, st, folderId) || restoredByUndo(db, file, st);
 
 /** The history has real paths: a watch folder may be a link, or lie below one. */
 const realFolder = (dir: string): Promise<string> => fs.realpath(dir).catch(() => dir);

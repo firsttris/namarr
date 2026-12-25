@@ -214,13 +214,14 @@ export class Unpacker {
   async source(file: string, size?: number): Promise<UnpackSource> {
     const { set, entry } = await this.entryOf(file);
     if (size !== undefined && entry.size !== size) throw new UnpackError("changed", msg("unpack_error_changed"));
-    const before = await sizes(set);
+    // Not the inode: some network drives give another one each time
+    const state = async () => JSON.stringify((await sizes(set)).map(({ size, mtime }) => [size, mtime]));
+    const before = await state();
     return {
       size: entry.size,
       write: async (part, options) => {
         await this.write(set, entry, part, options);
-        const now = await sizes(set).catch(() => []);
-        if (JSON.stringify(now) !== JSON.stringify(before)) throw new UnpackError("changed", msg("unpack_error_changed"));
+        if ((await state().catch(() => "")) !== before) throw new UnpackError("changed", msg("unpack_error_changed"));
       },
     };
   }
