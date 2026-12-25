@@ -52,8 +52,6 @@ export type PreviewItem = {
   conflict?: "duplicate" | "exists";
 };
 
-export type PreviewSummary = { total: number; ready: number; review: number; skipped: number; conflicts: number };
-
 function templateFor(config: PreviewConfig, kind: Parsed["kind"]["value"]): string {
   const t = config.template;
   if (typeof t === "string" && t.trim()) return t;
@@ -170,14 +168,4 @@ export function markDuplicates(items: PreviewItem[]): void {
       if (!item.reasons.includes(DUPLICATE_TARGET)) item.reasons.push(DUPLICATE_TARGET);
     } else seen.set(key, item);
   }
-}
-
-export function summarize(items: PreviewItem[]): PreviewSummary {
-  return {
-    total: items.length,
-    ready: items.filter((i) => i.state === "ready").length,
-    review: items.filter((i) => i.state === "needs_review").length,
-    skipped: items.filter((i) => i.state === "skipped").length,
-    conflicts: items.filter((i) => i.conflict).length,
-  };
 }

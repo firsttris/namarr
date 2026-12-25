@@ -155,6 +155,19 @@ const movesOf = (i: { source: string; target?: string; companions: { from: strin
   ...i.companions.filter((c) => c.to),
 ];
 
+/** Files written to the database in one go. */
+const CHUNK = 500;
+
+/** Lets waiting requests in between when a long loop has held the server for 25 ms. */
+function pacer() {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < 25) return;
+    await new Promise((resolve) => setImmediate(resolve));
+    since = performance.now();
+  };
+}
+
 /** How often a start goes on with the same job. */
 const MAX_RESUMES = 3;
 
@@ -526,6 +539,7 @@ export class JobService {
       const files: ScannedFile[] = [];
       const parsed: Parsed[] = [];
       const loose = new Set<string>();
+      const breathe = pacer();
       for (const root of job.sourcePaths) {
         const result = await scan(root, {
           mode: mode === "rules" ? "all" : "media",
@@ -539,6 +553,7 @@ export class JobService {
         const known = job.kind === "watch" && !rootIsFile ? knownSourcePaths(db, root) : undefined;
         for (const f of result.files) {
           if (known?.has(f.path)) continue;
+          await breathe();
           // While this job waited for its drive, a watch folder took the file
           if (job.config.resumed && inNewerJob(db, { jobId, sourcePath: f.path })) continue;
           files.push(f);
@@ -558,17 +573,19 @@ export class JobService {
       if (music) await this.probeMusic(files, parsed, loose);
       else if (mode !== "rules") await this.probeMissing(files, parsed);
 
-      const rows = insertItems(
-        db,
-        files.map((f, i) => ({
+      const rows: JobItem[] = [];
+      for (let from = 0; from < files.length; from += CHUNK) {
+        const chunk = files.slice(from, from + CHUNK).map((f, i) => ({
           jobId,
           sourcePath: f.path,
           size: f.size,
-          parsedJson: parsed[i],
+          parsedJson: parsed[from + i],
           companions: f.companions.map((c) => ({ from: c.path, to: "", suffix: c.suffix })),
           state: "parsed" as const,
-        })),
-      );
+        }));
+        rows.push(...insertItems(db, chunk));
+        await breathe();
+      }
 
       let matches = new Map<string, MatchResult>();
       if (mode !== "rules") {
@@ -582,7 +599,14 @@ export class JobService {
         // In the workbench someone is looking: a source that answers nothing at all is shown as the error.
         if (job.kind === "manual" && error !== undefined && [...results.values()].every((r) => r.sourceFailed)) throw error;
         if (signal.aborted) return this.finishCancelled(job);
-        for (const r of rows) updateItem(db, r.id, { matchJson: matches.get(String(r.id)) ?? null, state: "matched" });
+        for (let from = 0; from < rows.length; from += CHUNK) {
+          db.transaction(() => {
+            for (const r of rows.slice(from, from + CHUNK))
+              updateItem(db, r.id, { matchJson: matches.get(String(r.id)) ?? null, state: "matched" });
+          });
+          await breathe();
+        }
+        if (signal.aborted) return this.finishCancelled(job);
       }
 
       await this.computePreview(jobId);

@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapLimit } from "../src/concurrency.ts";
 import { msg } from "../src/i18n.ts";
-import { buildPreview, canTransition, type PreviewInput, summarize } from "../src/jobs/index.ts";
+import { buildPreview, type PreviewInput } from "../src/jobs/index.ts";
 import { matchAll, NO_MATCH } from "../src/matcher/index.ts";
 import { parse } from "../src/parser/index.ts";
 import { isInside, PathOutsideRootError, resolveInRoots } from "../src/paths.ts";
@@ -198,7 +198,6 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
     expect(bySource(names[3]!)).toMatchObject({ state: "skipped", reasons: [msg("jobs_reason_sample")] });
     expect(bySource(names[4]!)).toMatchObject({ state: "needs_review", reasons: [NO_MATCH] });
     expect(bySource(names[4]!).target).toBeUndefined();
-    expect(summarize(items)).toEqual({ total: 5, ready: 2, review: 2, skipped: 1, conflicts: 0 });
   });
 
   it("Media plus Regeln: Regeln wirken nach dem Template auf den Dateinamen", async () => {
@@ -234,7 +233,6 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
     const dup = { ...base[0]!, file: { ...base[0]!.file, path: `${base[0]!.file.path}.copy.mkv`, companions: [] } };
     const items = buildPreview([base[0]!, dup], { mode: "media", targetRoot: "/media/tv" });
     expect(items.every((i) => i.conflict === "duplicate")).toBe(true);
-    expect(summarize(items).conflicts).toBe(2);
   });
 
   it("manuelles Ziel und Ausschluss", async () => {
@@ -257,20 +255,6 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
       targetRoot: "/m",
     });
     expect(items.find((i) => i.source.endsWith(names[0]!))!.target).toBe("/m/Severance/S02E01.mkv");
-  });
-});
-
-describe("Zustände eines Job-Items", () => {
-  it("parsed → matched → ready → done → undone", () => {
-    expect(canTransition("parsed", "matched")).toBe(true);
-    expect(canTransition("matched", "ready")).toBe(true);
-    expect(canTransition("ready", "done")).toBe(true);
-    expect(canTransition("done", "undone")).toBe(true);
-  });
-  it("verbotene Wechsel", () => {
-    expect(canTransition("done", "ready")).toBe(false);
-    expect(canTransition("parsed", "done")).toBe(false);
-    expect(canTransition("undone", "done")).toBe(false);
   });
 });
 

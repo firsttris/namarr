@@ -646,7 +646,6 @@
   "jobs_reason_excluded": "Manuell ausgeschlossen",
   "jobs_reason_sample": "Übersprungen: Sample-Datei",
   "jobs_reason_setManually": "Manuell festgelegt",
-  "jobs_error_invalidTransition": "Ungültiger Zustandswechsel {path} → {path}",
   "fileops_error_targetExists": "Ziel existiert bereits",
   "fileops_error_noFreeName": "Kein freier Name für {path}",
   "fileops_error_incompleteCopy": "Kopie unvollständig: {path}",

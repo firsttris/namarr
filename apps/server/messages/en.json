@@ -643,7 +643,6 @@
   "jobs_reason_excluded": "Excluded manually",
   "jobs_reason_sample": "Skipped: sample file",
   "jobs_reason_setManually": "Set manually",
-  "jobs_error_invalidTransition": "Invalid state change {path} → {path}",
   "fileops_error_targetExists": "Target already exists",
   "fileops_error_noFreeName": "No free name for {path}",
   "fileops_error_incompleteCopy": "Incomplete copy: {path}",
