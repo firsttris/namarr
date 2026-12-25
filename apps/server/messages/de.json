@@ -723,6 +723,7 @@
   "providers_tvdb_idNotFound": "TheTVDB: ID {id} nicht gefunden",
   "jobs_error_serverStopped": "Server wurde während des Jobs beendet",
   "jobs_error_running": "Job läuft noch",
+  "jobs_error_nameInUse": "Dieser Name gehört noch einer anderen Datei des Jobs, die nicht umbenannt werden konnte oder im Kreis tauscht. In zwei Schritten umbenennen, zuerst mit einem Zwischennamen",
   "jobs_error_waitingForDrive": "Ein Laufwerk dieses Jobs ist noch nicht da. Er läuft weiter, sobald seine Dateien und der Bibliotheksordner erreichbar sind",
   "jobs_error_notFound": "Job nicht gefunden",
   "jobs_error_noProvider": "Kein Metadaten-Anbieter: in den Einstellungen einen Zugang für TMDB, TheTVDB oder AniDB hinterlegen oder TVmaze wählen",

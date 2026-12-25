@@ -545,6 +545,39 @@ export function updateItem(db: AnyDb, id: number, values: Partial<NewJobItem>): 
   return db.update(jobItems).set(values).where(eq(jobItems.id, id)).returning().get();
 }
 
+/** What a preview computes for an item. */
+export type ItemPreview = Pick<JobItem, "targetPath" | "state" | "confidence" | "reasons" | "conflict" | "companions">;
+
+/** Writes many previews at once; `updateItem` one by one takes seconds for thousands of files. */
+export function updatePreviews(db: AnyDb, previews: { id: number; values: ItemPreview }[]): void {
+  const value = sql.placeholder;
+  const update = db
+    .update(jobItems)
+    .set({
+      targetPath: sql`${value("targetPath")}`,
+      state: sql`${value("state")}`,
+      confidence: sql`${value("confidence")}`,
+      reasons: sql`${value("reasons")}`,
+      conflict: sql`${value("conflict")}`,
+      companions: sql`${value("companions")}`,
+    })
+    .where(eq(jobItems.id, value("id")))
+    .prepare();
+  for (const { id, values } of previews)
+    update.run({ ...values, id, reasons: JSON.stringify(values.reasons), companions: JSON.stringify(values.companions) });
+}
+
+/** Renamed files of a job: their state is final. */
+export const doneItems = (db: AnyDb, jobId: number): Set<number> =>
+  new Set(
+    db
+      .select({ id: jobItems.id })
+      .from(jobItems)
+      .where(and(eq(jobItems.jobId, jobId), eq(jobItems.state, "done")))
+      .all()
+      .map((i) => i.id),
+  );
+
 export function countItemsByState(db: AnyDb, jobId: number): Record<ItemStateName, number> {
   const rows = db
     .select({ state: jobItems.state, n: count() })

@@ -38,6 +38,10 @@ export function openDatabase(file: string, options: { migrationsFolder?: string 
   sqlite.exec("PRAGMA temp_store = MEMORY;");
   sqlite.exec("PRAGMA foreign_keys = ON;");
   sqlite.exec("PRAGMA busy_timeout = 5000;");
+  // Drizzle compiles every statement anew; `query` keeps the compiled ones
+  const { prepare } = sqlite;
+  sqlite.prepare = ((text: string, params?: never) =>
+    params === undefined ? sqlite.query(text) : prepare.call(sqlite, text, params)) as typeof prepare;
   const db = drizzle({ client: sqlite, schema }) as Db;
   migrate(db, { migrationsFolder: options.migrationsFolder ?? defaultMigrations() });
   return db;
