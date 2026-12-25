@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type MetadataProvider, prober } from "@namarr/core";
+import { type MetadataProvider, prober, Unpacker } from "@namarr/core";
 import {
   createUser,
   type Db,
@@ -35,6 +35,7 @@ export type Runtime = {
   cache: ProviderCache;
   jobs: JobService;
   watch: WatchService;
+  unpacker: Unpacker;
   /** The metadata provider for the current settings; `series` picks another series source. */
   provider: (choice?: ProviderChoice) => MetadataProvider | undefined;
   log: pino.Logger;
@@ -155,8 +156,9 @@ export function runtime(): Runtime {
   const cache = new SqliteProviderCache(db);
   // One client per source and key, so rate limits hold across jobs and manual searches.
   const provider = providerFactory(cache, env.demo);
-  const jobs = new JobService({ db, bus, provider, log, probe: prober(env.ffprobe) });
-  const watch = new WatchService({ db, bus, jobs, log });
+  const unpacker = new Unpacker(env.sevenZip ? [env.sevenZip] : undefined);
+  const jobs = new JobService({ db, bus, provider, log, probe: prober(env.ffprobe), unpacker });
+  const watch = new WatchService({ db, bus, jobs, log, unpacker });
   const setupCode = announceSetupCode(db, env);
   const rt: Runtime = {
     env,
@@ -166,6 +168,7 @@ export function runtime(): Runtime {
     cache,
     jobs,
     watch,
+    unpacker,
     provider: (choice) => provider(getSettings(db), choice),
     log,
     startedAt: new Date(),

@@ -7,6 +7,7 @@ import { pacer } from "../pace.ts";
 import { applyRules, type Rule } from "../rules/index.ts";
 import type { Companion, ScannedFile } from "../scanner/index.ts";
 import type { Parsed } from "../types.ts";
+import { folderOf } from "../unpack/names.ts";
 import type { ItemState } from "./states.ts";
 
 export * from "./states.ts";
@@ -143,9 +144,10 @@ function previewItem({ file, parsed, match, targetOverride, excluded, approved }
         ]
       : [];
   const reasons = approved && decision !== "auto" ? [...match.reasons, APPROVED] : match.reasons;
+  const targetRoot = config.targetRoot ?? library;
   return {
     ...base,
-    target: resolveTarget(relative, file, { ...config, targetRoot: config.targetRoot ?? library }),
+    target: resolveTarget(targetRoot ? relative : withoutOwnFolders(relative, file), file, { ...config, targetRoot }),
     state: decision === "auto" || approved ? "ready" : "needs_review",
     confidence: match.confidence,
     reasons: [...reasons, ...noLibrary],
@@ -179,9 +181,22 @@ function finishPreview(items: PreviewItem[], inputs: PreviewInput[], config: Pre
   return items;
 }
 
+/**
+ * Renamed where it is, a file that lies in the folders of its new name already stays in them, instead of getting the
+ * same ones again below: "Dark (2017)/Season 01/x.mkv" is not to become "Dark (2017)/Season 01/Dark (2017)/Season 01/…".
+ */
+function withoutOwnFolders(relative: string, file: ScannedFile): string {
+  if (path.isAbsolute(relative)) return relative;
+  const folders = path.normalize(relative).split(path.sep);
+  const own = folderOf(file.path).normalize("NFC").split(path.sep);
+  for (let n = Math.min(folders.length - 1, own.length); n > 0; n--)
+    if (folders.slice(0, n).join("/").normalize("NFC") === own.slice(-n).join("/")) return path.join(...folders.slice(n));
+  return relative;
+}
+
 function resolveTarget(relative: string, file: ScannedFile, config: PreviewConfig): string {
   if (path.isAbsolute(relative)) return path.normalize(relative);
-  const root = config.targetRoot ?? path.dirname(file.path);
+  const root = config.targetRoot ?? folderOf(file.path);
   return path.join(root, relative);
 }
 

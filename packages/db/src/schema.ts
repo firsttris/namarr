@@ -34,6 +34,8 @@ export type WatchOptions = {
   ruleSet?: string;
   /** Look for new files every 30 seconds instead of waiting for the file system to report them; unset: only on network drives. */
   poll?: boolean;
+  /** Take videos out of archives, which stay as they are; unset: archives are left alone. */
+  unpack?: boolean;
 };
 
 /**
@@ -105,6 +107,12 @@ export type JobConfig = {
   /** Watch folders set to "Immer prüfen": nothing runs without approval. */
   alwaysReview?: boolean;
   recursive?: boolean;
+  /** Look into archives too: their videos become files of the job (`…/x.rar!//video.mkv`), unpacked when it runs. */
+  unpack?: boolean;
+  /** Only these files and archives: those a watch folder has seen complete. Others may still be written. Unset: all. */
+  files?: string[];
+  /** The archives the job looked into, and how they looked then: with another content the same path is new. */
+  archives?: Record<string, string>;
   /** Started by the library check: the library folder as the settings name it (the source path is the real one). */
   check?: string;
   /** The files of the current run: a start after a crash goes on with these only. */
@@ -115,6 +123,8 @@ export type JobConfig = {
   step?: JobStep;
   /** How often a start continued this job. */
   resumed?: number;
+  /** A watch job whose files could not be read: how often it was tried again. */
+  retried?: number;
   /** The server stopped at this job again and again: watch folders leave its files alone, too. */
   abandoned?: boolean;
 };
@@ -193,6 +203,8 @@ export const operations = sqliteTable(
     toPath: text("to_path").notNull(),
     size: integer("size").notNull(),
     inode: integer("inode").notNull(),
+    /** Modification time of the file at `toPath` in ms; null: by a version that did not note it. */
+    mtime: integer("mtime"),
     backupPath: text("backup_path"),
     createdDirs: text("created_dirs_json", { mode: "json" }).$type<string[]>().notNull().default([]),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),
@@ -203,6 +215,10 @@ export const operations = sqliteTable(
     index("operations_job_idx").on(t.jobId),
     // Nearly every history query asks for "not undone".
     index("operations_undone_idx").on(t.undoneAt),
+    // Watch folders ask for each file whether namarr put it there (placedByNamarr)
+    index("operations_to_idx").on(t.toPath),
+    // ... and whether it was taken from there (restoredByUndo, handledSince)
+    index("operations_from_idx").on(t.fromPath),
   ],
 );
 

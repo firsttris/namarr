@@ -19,3 +19,11 @@ Commercial license
 To use namarr without the obligations of the AGPL, for example in a
 closed-source product or service, ask for a commercial license:
 https://teufel-it.de
+
+Programs in the Docker image
+----------------------------
+
+namarr calls 7-Zip (https://www.7-zip.org, Copyright (C) Igor Pavlov, GNU LGPL) as a separate program to
+read archives. The image installs it from Debian (packages 7zip and 7zip-rar). The code for RAR archives
+is under the unRAR licence restriction: it may not be used to develop a RAR compatible archiver. The full
+texts are in the image under /usr/share/doc/7zip and /usr/share/doc/7zip-rar.

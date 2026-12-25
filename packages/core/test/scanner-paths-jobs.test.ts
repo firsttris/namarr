@@ -258,6 +258,25 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
     expect(target(moviesOnly, "Inception").reasons).not.toContain(msg("jobs_reason_noMovieLibrary"));
   });
 
+  it.each([
+    ["dl", "Severance (2022)/Season 01/N"],
+    ["dl/Severance (2022)", "Season 01/N"],
+    ["dl/Severance (2022)/Season 01", "N"],
+    // Another folder in between, or only a similar name
+    ["dl/Severance (2022)/neu", "Severance (2022)/Season 01/N"],
+    ["dl/Alt Severance (2022)", "Severance (2022)/Season 01/N"],
+  ])("am Ort umbenannt, bleibt eine Datei in Ordnern, die schon richtig heißen: %s", async (dir, expected) => {
+    await touch(`${dir}/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv`);
+    const [file] = (await scan(path.join(tmp, "dl"))).files;
+    const match = { best: severance, episodes: [severanceEpisodes[0]!], alternatives: [], confidence: 0.98, reasons: [] };
+    const input = [{ file: file!, parsed: parse(file!.relative), match }];
+    const [item] = buildPreview(input, { mode: "media", preset: "jellyfin", targets: {} });
+    expect(path.relative(path.join(tmp, dir), path.dirname(item!.target!)) || ".").toBe(path.dirname(expected));
+    // A library is taken as it is
+    const [other] = buildPreview(input, { mode: "media", preset: "jellyfin", targets: { series: path.join(tmp, dir) } });
+    expect(path.relative(path.join(tmp, dir), path.dirname(other!.target!))).toBe("Severance (2022)/Season 01");
+  });
+
   it("berechnet Ziele, Zustände und Zusammenfassung", async () => {
     const items = buildPreview(await inputs(), { mode: "media", preset: "jellyfin", targetRoot: "/media/tv" });
     const bySource = (n: string) => items.find((i) => i.source.endsWith(`/${n}`))!;

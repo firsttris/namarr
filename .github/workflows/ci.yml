@@ -46,6 +46,9 @@ jobs:
         run: bun run lint
       - name: Typecheck
         run: bun run typecheck
+      # As in the image; without it the tests with real archives are skipped
+      - name: 7-Zip
+        run: sudo apt-get update && sudo apt-get install -y 7zip 7zip-rar
       - name: Tests (core, providers, db, server)
         run: bun run test
       - name: Parser-Benchmark

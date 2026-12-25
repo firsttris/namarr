@@ -29,6 +29,8 @@ export type Env = {
   logLevel: string;
   /** ffprobe for container metadata: `NAMARR_FFPROBE`, else from `PATH` (the AppImage brings its own). */
   ffprobe: string;
+  /** 7-Zip for archives: `NAMARR_7ZIP`, else `7zz` or `7z` from `PATH`. */
+  sevenZip?: string;
   /** Settings that were ignored, logged at startup. */
   warnings: string[];
 };
@@ -91,6 +93,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     mcp: MCP_MODES.includes(mcp as McpMode) ? (mcp as McpMode) : "off",
     logLevel: env.NAMARR_LOG_LEVEL ?? "info",
     ffprobe: env.NAMARR_FFPROBE || "ffprobe",
+    sevenZip: env.NAMARR_7ZIP || undefined,
     warnings,
   };
 }

@@ -6,6 +6,8 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { msg } from "../i18n.ts";
 import { splitExtension } from "../parser/index.ts";
+import type { UnpackSource } from "../unpack/index.ts";
+import { onDisk } from "../unpack/names.ts";
 import { compareQuality, type Quality } from "./quality.ts";
 
 export const ACTIONS = ["move", "copy", "rename", "test"] as const;
@@ -17,8 +19,11 @@ export type Action = (typeof ACTIONS)[number];
 export const WATCH_ACTIONS = ["move", "copy"] as const satisfies readonly Action[];
 export type WatchAction = (typeof WATCH_ACTIONS)[number];
 
-/** Earlier versions also linked files; those operations can still be undone. */
-export type RecordedAction = Action | "hardlink" | "symlink";
+/**
+ * `unpack`: the file came out of an archive, which stays where it is, whatever the job's action was.
+ * Earlier versions also linked files; those operations can still be undone.
+ */
+export type RecordedAction = Action | "unpack" | "hardlink" | "symlink";
 export type ConflictPolicy = (typeof CONFLICT_POLICIES)[number];
 
 /** Skip reason when the target exists. */
@@ -32,6 +37,8 @@ export type OperationRecord = {
   to: string;
   size: number;
   inode: number;
+  /** Of the file at `to`: tells later whether it still is the one put there. */
+  mtime?: number;
   /** An existing target moved aside by `overwrite` / `keep-better`, restored on undo. */
   backup?: string;
   /** Folders this operation created, removed again on undo when empty. */
@@ -66,9 +73,11 @@ export type ExecuteOptions = {
   abort?: AbortSignal;
   /** Called right before the first change on the disk, for `recoverStep`. */
   onStep?: (step: OperationStep) => void;
+  /** `from` lies in an archive: written from there instead of moved or copied. */
+  unpack?: UnpackSource;
 };
 
-type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort"> & { part?: string };
+type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort" | "unpack"> & { part?: string };
 
 /** Between the name of a replaced file and the time it was moved aside. */
 const BACKUP_MARK = ".namarr-bak-";
@@ -87,7 +96,8 @@ async function lstatOrUndefined(p: string): Promise<Stats | undefined> {
   try {
     return await fs.lstat(p);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    // ENOTDIR: below a file, as for the path of a file in an archive
+    if (["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "")) return undefined;
     throw e;
   }
 }
@@ -173,7 +183,7 @@ export async function restoreInterrupted(from: string, to: string, recorded: (ba
 }
 
 /** What an operation is about to do, noted before it does it: a start after a crash knows exactly where it stood. */
-export type OperationStep = { action: Action; from: string; to: string; size: number; part: string; backup?: string };
+export type OperationStep = { action: RecordedAction; from: string; to: string; size: number; part: string; backup?: string };
 
 /** Only the old file of the library, when the source cannot be reached: nothing else is decided yet. */
 export async function putBack({ to, backup }: OperationStep): Promise<boolean> {
@@ -189,6 +199,7 @@ export async function putBack({ to, backup }: OperationStep): Promise<boolean> {
  */
 export async function recoverStep(step: OperationStep): Promise<OperationRecord | undefined> {
   const { action, from, to, size, part, backup } = step;
+  if (action === "unpack") return recoverUnpack(step);
   const source = await lstatOrUndefined(from);
   // Without the source it may be the last copy
   if (source) await fs.rm(part, { force: true });
@@ -205,11 +216,36 @@ export async function recoverStep(step: OperationStep): Promise<OperationRecord 
     if (source.ino === target.ino && source.dev === target.dev) return undefined;
     if (!(await sameContent(from, to))) {
       // The source is a new file by now: it stays. The old file must not be left aside without an owner
-      return aside ? { action: "copy", from, to, size, inode: target.ino, backup, createdDirs: [] } : undefined;
+      return aside ? { action: "copy", from, to, size, inode: target.ino, mtime: target.mtimeMs, backup, createdDirs: [] } : undefined;
     }
     if (action !== "copy") await fs.rm(from, { force: true });
   }
-  return { action, from, to, size, inode: target.ino, backup, createdDirs: [] };
+  return { action, from, to, size, inode: target.ino, mtime: target.mtimeMs, backup, createdDirs: [] };
+}
+
+/**
+ * The archive is still there, so half a file is worth nothing: it goes. The name is only ever given to a complete one.
+ * With the archive gone, a partial file of full length is the last copy: it gets its name.
+ */
+async function recoverUnpack({ from, to, size, part, backup }: OperationStep): Promise<OperationRecord | undefined> {
+  const [half, target] = [await lstatOrUndefined(part), await lstatOrUndefined(to)];
+  const linked = half !== undefined && half.ino === target?.ino && half.dev === target.dev;
+  if (half?.isFile() && half.size === size && !linked && !(await exists(onDisk(from)))) {
+    const free = target ? await freeName(to) : to;
+    await fs.rename(part, free);
+    const moved = !target && backup !== undefined && (await exists(backup));
+    return { action: "unpack", from, to: free, size, inode: half.ino, mtime: half.mtimeMs, ...(moved ? { backup } : {}), createdDirs: [] };
+  }
+  await fs.rm(part, { force: true });
+  const aside = backup !== undefined && (await exists(backup));
+  if (!target) {
+    if (aside) await fs.rename(backup, to);
+    return undefined;
+  }
+  if (backup && !aside) return undefined;
+  // Stopped between the two names of the finished file, or right after; else somebody else's file took the name
+  const ours = half ? linked : target.isFile() && target.size === size;
+  return ours ? { action: "unpack", from, to, size, inode: target.ino, mtime: target.mtimeMs, backup, createdDirs: [] } : undefined;
 }
 
 async function sameContent(a: string, b: string): Promise<boolean> {
@@ -315,6 +351,21 @@ async function copyVerified(from: string, to: string, { onBytes, abort, part = p
   }
 }
 
+/** Unpacks under the partial name; the final one is only given to a complete file. */
+async function unpackVerified(source: UnpackSource, to: string, { onBytes, abort, part = partialOf(to) }: CopyOptions): Promise<void> {
+  if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
+  await fs.rm(part, { force: true });
+  try {
+    await source.write(part, { onBytes, abort });
+    if ((await fs.stat(part)).size !== source.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
+    await flushed(part);
+    await publish(part, to);
+  } catch (e) {
+    await fs.rm(part, { force: true });
+    throw e;
+  }
+}
+
 /** A NAS (ZFS ACLs, NFS with squashed users, SMB) may refuse to set times; the copy itself is complete. */
 const TIMES_REFUSED = new Set(["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
 function ignoreRefusedTimes(e: NodeJS.ErrnoException): void {
@@ -347,6 +398,7 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
 }
 
 async function perform(action: Action, from: string, to: string, options: CopyOptions): Promise<void> {
+  if (options.unpack && action !== "test") return unpackVerified(options.unpack, to, options);
   switch (action) {
     case "move":
     case "rename":
@@ -361,10 +413,13 @@ async function perform(action: Action, from: string, to: string, options: CopyOp
 /** Executes one planned operation with the conflict policy. Never deletes an existing file. */
 export async function executeOperation(op: PlannedOperation, options: ExecuteOptions = {}): Promise<OperationResult> {
   const policy = options.conflict ?? "skip";
-  const from = path.resolve(op.from);
+  // The path in an archive is none on the disk
+  const from = options.unpack ? op.from : path.resolve(op.from);
   let to = path.resolve(op.to);
   try {
-    const source = await fs.stat(from);
+    const { unpack } = options;
+    const source = unpack ? { size: unpack.size, ino: undefined, dev: undefined, isFile: () => true } : await fs.stat(from);
+    const action = unpack ? "unpack" : op.action;
     if (!source.isFile()) return { status: "failed", error: msg("fileops_error_notAFile", { path: from }) };
     if (from === to) return { status: "skipped", reason: msg("fileops_skip_nameUnchanged"), to };
 
@@ -402,11 +457,11 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
     }
 
     const part = partialOf(path.resolve(op.to));
-    options.onStep?.({ action: op.action, from, to, size: source.size, part, ...(backup ? { backup } : {}) });
+    options.onStep?.({ action, from, to, size: source.size, part, ...(backup ? { backup } : {}) });
     if (backup) await fs.rename(to, backup);
     const createdDirs = await ensureDir(path.dirname(to));
     try {
-      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, part });
+      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, unpack, part });
     } catch (e) {
       // Never over a file that appeared meanwhile: then the backup stays next to it.
       if (backup && !(await exists(to))) await fs.rename(backup, to).catch(() => {});
@@ -416,7 +471,7 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
     const after = await fs.lstat(to);
     return {
       status: "done",
-      record: { action: op.action, from, to, size: source.size, inode: after.ino, backup, createdDirs },
+      record: { action, from, to, size: source.size, inode: after.ino, mtime: after.mtimeMs, backup, createdDirs },
       ...(note ? { note } : {}),
     };
   } catch (e) {
@@ -426,8 +481,15 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
 
 export type UndoResult = { status: "undone" } | { status: "failed"; reason: string };
 
-/** Reverts one operation, but only if the target is still the file we created. */
-export async function undoOperation(record: OperationRecord): Promise<UndoResult> {
+/**
+ * Reverts one operation, but only if the target is still the file we created. An unpacked file is deleted if the
+ * archive still gives the very same file (`compare` throws if not, and so does the check it returns once the archive
+ * is not the one it read); without that it is the last copy and stays.
+ */
+export async function undoOperation(
+  record: OperationRecord,
+  compare?: (packed: string, copy: string) => Promise<() => Promise<void>>,
+): Promise<UndoResult> {
   try {
     if (record.action === "test") return { status: "undone" };
     const current = await lstatOrUndefined(record.to);
@@ -449,6 +511,28 @@ export async function undoOperation(record: OperationRecord): Promise<UndoResult
         if (await exists(record.from)) return { status: "failed", reason: msg("fileops_undo_sourceExists", { path: record.from }) };
         await ensureDir(path.dirname(record.from));
         await moveFile(record.to, record.from);
+      } else if (record.action === "unpack") {
+        const gone = (e: unknown) => ({
+          status: "failed" as const,
+          reason: msg("fileops_undo_archiveGone", { why: (e as Error).message }),
+        });
+        let unchanged: () => Promise<void>;
+        try {
+          if (!compare) throw new Error(record.from);
+          unchanged = await compare(record.from, record.to);
+        } catch (e) {
+          return gone(e);
+        }
+        // That can take minutes
+        const now = await lstatOrUndefined(record.to);
+        if (now?.ino !== current.ino || now.size !== current.size || now.mtimeMs !== current.mtimeMs)
+          return { status: "failed", reason: msg("fileops_undo_targetChanged") };
+        try {
+          await unchanged();
+        } catch (e) {
+          return gone(e);
+        }
+        await fs.unlink(record.to);
       } else {
         // copy and hardlink: drop the target, unless the source is gone and this is the last copy.
         if (!(await exists(record.from))) {

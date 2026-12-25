@@ -74,6 +74,7 @@ picks the browser. There is nothing to set up:
 | Login | none: the window signs in by itself | user and password, set up on the first start ([Sign-in](#sign-in)) |
 | Folder browser | starts in your home folder | starts at `/` of the container |
 | ffprobe | inside the AppImage | inside the image |
+| [7-Zip](#7-zip), only to unpack archives | from your system | inside the image |
 
 - **Closing the window** leaves namarr running, so watch folders keep working. Starting the AppImage
   again opens the window of the running namarr instead of a second one. To quit, use
@@ -243,7 +244,15 @@ target becomes the default library for movies and series.
 | `NAMARR_DEMO` | – | `1`: offline demo catalog instead of TMDB, to try the UI and for the E2E tests. |
 | `NAMARR_LOG_LEVEL` | `info` | pino log level. |
 | `NAMARR_FFPROBE` | `ffprobe` | The ffprobe to run; the AppImage sets its own. |
+| `NAMARR_7ZIP` | `7zz`, then `7z` | The [7-Zip](#7-zip) to run for packed downloads. |
 | `NAMARR_BROWSER` | – | AppImage only: the browser for the window, e.g. `/usr/bin/chromium`. |
+
+## 7-Zip
+
+[Packed downloads](automation.md#packed-downloads) need 7-Zip (`7zz` or `7z`). The Docker image has it. For the
+AppImage or your own build install it from your distribution; on Debian and Ubuntu that is `7zip` and, for RAR,
+`7zip-rar` (Debian: `non-free`, Ubuntu: `multiverse`). Without it everything else works, and the switch *Unpack
+archives* says what is missing. namarr notices a new installation within a minute.
 
 ## Health and live events
 

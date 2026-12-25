@@ -74,6 +74,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style rules (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rule sets as YAML |
 | 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
 | 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
+| 📦 [Packed downloads](https://firsttris.github.io/namarr/automation.html#packed-downloads) | Takes videos and subtitles out of RAR, ZIP and 7z archives, also in volumes, and leaves the archives for seeding |
 | 📚 [Libraries](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
 | 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
 | 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do in the workbench |

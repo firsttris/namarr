@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { exists, isInside, realpathOrName, recoverStep, removePartial, restoreInterrupted } from "@namarr/core";
+import { exists, isInside, onDisk, realpathOrName, recoverStep, removePartial, restoreInterrupted } from "@namarr/core";
 
 import {
   allItems,
@@ -53,7 +53,7 @@ export async function isReachable(deps: JobServiceDeps, job: Job): Promise<boole
   const files = running ? openFiles(deps, job) : [];
   if (await missingLibrary(job, files)) return false;
   for (const dir of new Set(files.map((f) => path.dirname(f.to)))) if ((await isThere(dir)) === undefined) return false;
-  const sources = running ? files.map((f) => f.from) : job.sourcePaths;
+  const sources = running ? files.map((f) => onDisk(f.from)) : job.sourcePaths;
   for (const file of sources) {
     const there = await isThere(file);
     if (there !== false) return there === true;

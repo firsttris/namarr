@@ -159,6 +159,7 @@ async function shutdown(signal: string) {
   rt.log.info({ signal }, "Stopping namarr");
   await rt.watch.stop();
   // Let a running file operation finish; the queue stops between files.
+  rt.jobs.stop();
   await Promise.race([rt.jobs.idle(), new Promise((r) => setTimeout(r, 10_000))]);
   server.stop(true);
   rt.db.$client.close();

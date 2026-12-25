@@ -1,8 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fake7z, RAR_MAGIC } from "../../../packages/core/test/unpack-helpers.ts";
 
 /** Fresh config and fake media files before every run (run by the webServer command). */
-export default function setup() {
+export default async function setup() {
   const root = path.resolve("e2e/.tmp");
   fs.rmSync(root, { recursive: true, force: true });
   const tv = path.join(root, "data/downloads/tv");
@@ -39,7 +40,14 @@ export default function setup() {
   const hook = path.join(root, "data/hook/Dark.S01.German.DL.1080p.WEB-GRP");
   fs.mkdirSync(hook, { recursive: true });
   fs.writeFileSync(path.join(hook, "Dark.S01E01.German.DL.1080p.WEB.h264-GRP.mkv"), "dark");
+  // Two packed releases, and what stands in for 7-Zip
+  for (const f of ["packed/Dark.S01E02.German.1080p.WEB.h264-GRP", "packed-watch/Dark.S01E02.German.1080p.WEB.h264-GRP"]) {
+    fs.mkdirSync(path.join(root, "data", f), { recursive: true });
+    fs.writeFileSync(path.join(root, "data", f, "grp-dark102.rar"), RAR_MAGIC);
+  }
+  fs.mkdirSync(path.join(root, "bin"), { recursive: true });
+  await fake7z(path.join(root, "bin"), { list: [{ name: "Dark.S01E02.German.1080p.WEB.h264-GRP.mkv", size: 5 }] });
   fs.mkdirSync(path.join(root, "config"), { recursive: true });
 }
 
-if (import.meta.main) setup();
+if (import.meta.main) await setup();

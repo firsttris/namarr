@@ -17,6 +17,9 @@ preview, fix what is wrong, run it, and undo it if you change your mind.
    (`↳ .de.srt`), confidence badges and skipped samples. In *Rules* mode the highlight is exact to the
    character, so a changed case, a removed bracket or a double space is visible.
 
+**Unpack archives** below the choice also lists the videos in RAR, ZIP and 7z archives; they are unpacked when the job
+runs, and the archives stay ([Packed downloads](automation.md#packed-downloads)).
+
 From about 20 files on, a **filter** above the preview narrows it down by name and by state (ready,
 to review, without a match, …). It only changes what you see: the button below still runs every file that is ready, and says so.
 

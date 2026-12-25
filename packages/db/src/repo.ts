@@ -380,38 +380,69 @@ export function allItems(db: AnyDb, jobId: number): JobItem[] {
  * workbench takes nothing: there, only what was excluded counts, and all files of a job that was run, also
  * those a crash, a cancel or the user's choice left where they are.
  */
-export function knownSourcePaths(db: AnyDb, dir: string): Set<string> {
-  // A range instead of LIKE 'dir/%', so the index on source_path is used: "0" follows "/".
-  const base = dir.replace(/\/+$/, "");
-  const rows = db
-    .select({ path: jobItems.sourcePath })
-    .from(jobItems)
-    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
-    // A library check only looks: what it saw is still new to a watch folder
-    .where(
-      and(
-        gte(jobItems.sourcePath, `${base}/`),
-        lt(jobItems.sourcePath, `${base}0`),
-        or(
-          eq(jobItems.state, "done"),
-          and(
-            sql`json_extract(${jobs.config}, '$.check') is null`,
-            or(
-              ne(jobs.kind, "manual"),
-              eq(jobItems.excluded, true),
-              inArray(jobItems.state, ["undone", "failed"]),
-              and(
-                inArray(jobs.status, ["executing", "done", "failed", "cancelled", "undone"]),
-                // Stopped before there was a preview: not a run
-                notInArray(jobItems.state, ["parsed", "matched"]),
-              ),
-            ),
-          ),
+export const knownSourcePaths = (db: AnyDb, dir: string): Set<string> => new Set(knownFiles(db, dir).map((f) => f.path));
+
+/** Which files of a job count as taken by it. A library check only looks: what it saw is still new to a watch folder. */
+const takenItem = () =>
+  or(
+    eq(jobItems.state, "done"),
+    and(
+      sql`json_extract(${jobs.config}, '$.check') is null`,
+      or(
+        ne(jobs.kind, "manual"),
+        eq(jobItems.excluded, true),
+        inArray(jobItems.state, ["undone", "failed"]),
+        and(
+          inArray(jobs.status, ["executing", "done", "failed", "cancelled", "undone"]),
+          // Stopped before there was a preview: not a run
+          notInArray(jobItems.state, ["parsed", "matched"]),
         ),
       ),
-    )
+    ),
+  );
+
+/** The same with the sizes the files had, and when their jobs began. */
+export function knownFiles(db: AnyDb, dir: string): { path: string; size: number; since: Date }[] {
+  // A range instead of LIKE 'dir/%', so the index on source_path is used: "0" follows "/".
+  const base = dir.replace(/\/+$/, "");
+  return db
+    .select({ path: jobItems.sourcePath, size: jobItems.size, since: jobs.createdAt })
+    .from(jobItems)
+    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+    .where(and(gte(jobItems.sourcePath, `${base}/`), lt(jobItems.sourcePath, `${base}0`), takenItem()))
     .all();
-  return new Set(rows.map((r) => r.path));
+}
+
+/**
+ * Whether a job has dealt with this archive, or failed at it, as it is now (`signature`). Repaired, completed or
+ * replaced, it is new.
+ */
+export function archiveSeen(db: AnyDb, archive: string, signature: string): boolean {
+  const inside = and(gte(jobItems.sourcePath, `${archive}!//`), lt(jobItems.sourcePath, `${archive}!/0`), takenItem());
+  const failedAt = and(eq(jobItems.sourcePath, archive), isNull(jobItems.parsedJson), ne(jobs.kind, "manual"));
+  return db
+    .selectDistinct({ config: jobs.config })
+    .from(jobItems)
+    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+    .where(or(inside, failedAt))
+    .all()
+    .some((j) => j.config.archives?.[archive] === signature);
+}
+
+/** An archive is looked at anew: what earlier jobs of watch folders and the hook said about it is over. */
+export function dropArchiveNotes(db: AnyDb, archive: string): number[] {
+  const old = db
+    .select({ id: jobItems.id })
+    .from(jobItems)
+    .innerJoin(inbox, eq(inbox.jobItemId, jobItems.id))
+    .where(and(eq(jobItems.sourcePath, archive), isNull(jobItems.parsedJson)))
+    .all()
+    .map((i) => i.id);
+  for (const id of old) {
+    updateItem(db, id, { state: "skipped" });
+    removeFromInbox(db, id);
+  }
+  return old;
 }
 
 /** Sources of jobs that have not listed their files yet: whether they take a file shows only afterwards. */
@@ -425,16 +456,16 @@ export const unlistedSources = (db: AnyDb): Set<string> =>
       .flatMap((j) => j.paths),
   );
 
-/** Sources of jobs the server stopped at again and again, and since when: what comes later is new. */
+/** What jobs the server stopped at again and again were to take, and since when: what comes later is new. */
 export const abandonedSources = (db: AnyDb): Map<string, number> =>
   new Map(
     db
-      .select({ paths: jobs.sourcePaths, finishedAt: jobs.finishedAt })
+      .select({ paths: jobs.sourcePaths, config: jobs.config, finishedAt: jobs.finishedAt })
       .from(jobs)
       .where(sql`json_extract(${jobs.config}, '$.abandoned') = 1`)
       .orderBy(asc(jobs.id))
       .all()
-      .flatMap((j) => j.paths.map((p): [string, number] => [p, j.finishedAt?.getTime() ?? 0])),
+      .flatMap((j) => (j.config.files ?? j.paths).map((p): [string, number] => [p, j.finishedAt?.getTime() ?? 0])),
   );
 
 /** Files that a job is working on without a click, or that the user runs in the workbench right now. */
@@ -602,7 +633,7 @@ export function findDoneItemByTarget(db: AnyDb, targetPath: string): JobItem | u
     .orderBy(desc(jobItems.id))
     .all();
   if (items.length < 2) return items[0];
-  // The last one put there need not be from the newest job. Asked only now: operations have no index for it.
+  // The last one put there need not be from the newest job.
   const last = findItemByOperation(db, targetPath);
   return items.find((i) => i.id === last?.id) ?? items[0];
 }
@@ -927,14 +958,79 @@ const UNDO_SLACK_MS = 60_000;
  */
 export function restoredByUndo(db: AnyDb, file: string, st: { size: number; ctimeMs: number }): boolean {
   const last = db.select().from(operations).where(eq(operations.fromPath, file)).orderBy(desc(operations.id)).limit(1).get();
-  return Boolean(last?.undoneAt && last.size === st.size && st.ctimeMs <= last.undoneAt.getTime() + UNDO_SLACK_MS);
+  if (last?.undoneAt && last.size === st.size && st.ctimeMs <= last.undoneAt.getTime() + UNDO_SLACK_MS) return true;
+  // The file an operation had replaced has its name back
+  const over = db.select().from(operations).where(eq(operations.toPath, file)).orderBy(desc(operations.id)).limit(1).get();
+  return Boolean(over?.undoneAt && over.backupPath && st.ctimeMs <= over.undoneAt.getTime() + UNDO_SLACK_MS);
 }
 
-/** Whether another job already moved this item's file. */
-export const takenByOtherJob = (db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath">): boolean =>
-  db
-    .select({ id: operations.id, jobId: operations.jobId })
+/** Network drives round the times they give back. */
+const MTIME_SLACK_MS = 2_000;
+
+const currentStep = (db: AnyDb) => db.select().from(settings).where(eq(settings.key, STEP)).get()?.valueJson as JobStep | undefined;
+
+/** Right now: the file has its name, the history not yet. */
+export const isBeingPlaced = (db: AnyDb, file: string): boolean => currentStep(db)?.to === file;
+
+/**
+ * Whether a file lies where namarr itself put it, so it is no new download. A file the user has edited or replaced
+ * since is one again. Told apart by size and modification time: inodes change when some drives are mounted anew.
+ * A history without the time (older versions) goes by the size alone.
+ *
+ * For a watch folder (`watchFolderId`), what another one put there is new, once: folders can be chained.
+ */
+export function placedByNamarr(
+  db: AnyDb,
+  file: string,
+  st: { size: number; mtimeMs: number },
+  watchFolderId: number | null = null,
+): boolean {
+  if (isBeingPlaced(db, file)) return true;
+  const last = broughtBy(db, file);
+  if (!last || last.size !== st.size || (last.mtime !== null && Math.abs(last.mtime - st.mtimeMs) > MTIME_SLACK_MS)) return false;
+  const by = watchFolderOf(db, last.jobId);
+  if (watchFolderId === null || by === null || by === watchFolderId) return true;
+  return handledBefore(db, last, watchFolderId);
+}
+
+/** The operation that put the file there, looking back from `before`; none if it was moved away since: another one now. */
+function broughtBy(db: AnyDb, file: string, before = Number.MAX_SAFE_INTEGER): Operation | undefined {
+  // An undone operation that had replaced a file gave it back
+  const done = and(lt(operations.id, before), isNull(operations.undoneAt));
+  const last = (where: SQL | undefined) => db.select().from(operations).where(and(done, where)).orderBy(desc(operations.id)).limit(1).get();
+  const brought = last(eq(operations.toPath, file));
+  if (!brought) return undefined;
+  const away = last(and(eq(operations.fromPath, file), inArray(operations.action, ["move", "rename"])));
+  return away && away.id > brought.id ? undefined : brought;
+}
+
+const watchFolderOf = (db: AnyDb, jobId: number | null): number | null =>
+  jobId === null ? null : (db.select({ id: jobs.watchFolderId }).from(jobs).where(eq(jobs.id, jobId)).get()?.id ?? null);
+
+/** Whether the watch folder had the file `op` brought: where it lies now, or on its way there (two that feed each other). */
+function handledBefore(db: AnyDb, op: Operation, watchFolderId: number): boolean {
+  const here = db
+    .select({ id: jobItems.id })
+    .from(jobItems)
+    .innerJoin(jobs, eq(jobItems.jobId, jobs.id))
+    .where(and(eq(jobItems.sourcePath, op.toPath), eq(jobs.watchFolderId, watchFolderId), gt(jobs.id, op.jobId ?? 0), takenItem()))
+    .limit(1)
+    .get();
+  if (here) return true;
+  for (let at = broughtBy(db, op.fromPath, op.id); at; at = broughtBy(db, at.fromPath, at.id))
+    if (watchFolderOf(db, at.jobId) === watchFolderId) return true;
+  return false;
+}
+
+/** Whether another job already moved this item's file. `archive`: it lies in this one, which may be another by now. */
+export function takenByOtherJob(db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath">, archive?: string): boolean {
+  const others = db
+    .select({ jobId: operations.jobId })
     .from(operations)
     .where(and(eq(operations.fromPath, item.sourcePath), isNull(operations.undoneAt)))
     .all()
-    .some((o) => o.jobId !== item.jobId);
+    .filter((o) => o.jobId !== item.jobId);
+  if (!archive) return others.length > 0;
+  const signature = (id: number | null) => (id === null ? undefined : getJob(db, id)?.config.archives?.[archive]);
+  return others.some((o) => signature(o.jobId) === signature(item.jobId));
+}

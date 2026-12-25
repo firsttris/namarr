@@ -12,6 +12,7 @@ import {
   splitExtension,
   VIDEO_EXTENSIONS,
 } from "../parser/index.ts";
+import { packedIn } from "../unpack/names.ts";
 
 export type Companion = {
   path: string;
@@ -222,10 +223,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     return { files, orphans: [] };
   }
 
-  const ext = (p: string) => path.extname(p).slice(1).toLowerCase();
-  const mainExtensions = options.media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
-  const isMain = (p: string) => mainExtensions.includes(ext(p));
-  const isSidecar = (p: string) => SIDECAR_EXTENSIONS.includes(ext(p));
+  const isMain = (p: string) => isMainFile(p, options.media);
   const files = (
     await mapLimit(
       all.filter((p) => isMain(p) && isIncluded(relative(p))),
@@ -237,7 +235,23 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   // A single file: its sidecars lie next to it. The other videos there are not part of the job, nor are those the
   // filter leaves out, but they keep what is theirs.
   const around = rootStat.isFile() && isMain(base) ? await neighbours(base, isExcluded) : [];
-  const nearby = rootStat.isFile() ? around : all;
+  const orphans = await attachSidecars(files, rootStat.isFile() ? around : all, options.media);
+  return { files, orphans: rootStat.isFile() ? all.filter(isSidecar) : orphans };
+}
+
+const ext = (p: string) => path.extname(p).slice(1).toLowerCase();
+const isSidecar = (p: string) => SIDECAR_EXTENSIONS.includes(ext(p));
+/** Whether a file is what a job of this kind renames: a video, or a music file. */
+export const isMainFile = (p: string, media?: "video" | "music") =>
+  (media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS).includes(ext(p));
+
+/**
+ * Gives every sidecar in `nearby` to its video (`companions` of `files`) and returns those that belong to none.
+ * Goes by the names alone, so the files need not be on the disk.
+ */
+export async function attachSidecars(files: ScannedFile[], nearby: string[], media?: "video" | "music"): Promise<string[]> {
+  const breathe = pacer();
+  const isMain = (p: string) => isMainFile(p, media);
   const byDir = new Map<string, string[]>();
   for (const p of nearby.filter(isMain)) {
     const list = byDir.get(path.dirname(p));
@@ -296,7 +310,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     for (const [i, p] of paths.entries()) owned.get(owner)!.push({ path: p, suffix: number + suffixes[i] });
   }
   for (const f of files) f.companions = owned.get(f.path)!;
-  return { files, orphans: rootStat.isFile() ? all.filter(isSidecar) : orphans };
+  return orphans;
 }
 
 /** The video a file in `Subs/` belongs to: `Subs/<video>/2_English.srt`, `Subs/<video>.srt`, or the only one there. */
@@ -421,6 +435,8 @@ export async function hasFfprobe(ffprobe = "ffprobe"): Promise<boolean> {
 export function prober(ffprobe = "ffprobe", available: () => Promise<boolean> = () => hasFfprobe(ffprobe)) {
   let installed: Promise<boolean> | undefined;
   return async (file: string): Promise<ProbeInfo | undefined> => {
+    // Nothing to read yet: it is still in its archive
+    if (packedIn(file)) return undefined;
     installed ??= available();
     return (await installed) ? probe(file, ffprobe) : undefined;
   };

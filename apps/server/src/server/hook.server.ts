@@ -14,9 +14,15 @@ import type { Runtime } from "./runtime.server.ts";
  *   watchFolder  watch folder id or name: take its formats, source, action, targets and threshold
  *   target       one folder for every file (else the watch folder's or the default libraries)
  *   media        video (default) or music: what the folder holds (else the watch folder's setting)
+ *   unpack       true: also take videos out of archives (else the watch folder's setting)
  *   review       true: nothing runs without approval
  *   threshold    auto threshold 0..1 (default 0.9)
  */
+const flag = z
+  .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
+  .transform((v) => v === true || v === "true" || v === "1")
+  .optional();
+
 const hookSchema = z.object({
   path: z.string().min(1).max(4096),
   /** Replaced by watchFolder; still read, to answer with a clear error. */
@@ -24,10 +30,8 @@ const hookSchema = z.object({
   watchFolder: z.union([z.coerce.number().int().positive(), z.string().min(1)]).optional(),
   target: z.string().min(1).optional(),
   media: z.enum(["video", "music"]).optional(),
-  review: z
-    .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
-    .transform((v) => v === true || v === "true" || v === "1")
-    .optional(),
+  unpack: flag,
+  review: flag,
   threshold: z.coerce.number().min(0).max(1).optional(),
 });
 
@@ -102,7 +106,7 @@ export async function createHookJob(rt: Runtime, input: HookInput): Promise<Job>
       paths: [source],
       kind: "hook",
       watchFolderId: watchFolder?.id ?? null,
-      config: automaticConfig(settings, watchFolder, { targets, targetRoot, autoThreshold, media: input.media }),
+      config: automaticConfig(settings, watchFolder, { targets, targetRoot, autoThreshold, media: input.media, unpack: input.unpack }),
     });
   } catch (e) {
     // By name, not instanceof: the server entry and the Start bundle each carry a copy of core.

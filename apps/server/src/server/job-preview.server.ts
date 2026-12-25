@@ -9,6 +9,7 @@ import {
   type MatchResult,
   mapLimit,
   missingDetails,
+  onDisk,
   orderMoves,
   type Parsed,
   type PreviewConfig,
@@ -43,7 +44,7 @@ export async function toInput(item: JobItem): Promise<PreviewInput> {
   let mtime = new Date(0);
   let birthtime = new Date(0);
   try {
-    const st = await fs.stat(item.sourcePath);
+    const st = await fs.stat(onDisk(item.sourcePath));
     mtime = st.mtime;
     birthtime = st.birthtime;
   } catch {

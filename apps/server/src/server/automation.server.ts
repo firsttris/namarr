@@ -11,7 +11,7 @@ import { findRuleSet, type JobConfig, type MediaType, resolveFormats, type Setti
 export function automaticConfig(
   settings: Settings,
   folder: Pick<WatchFolder, "options"> | undefined,
-  opts: { targets: Targets; targetRoot?: string; autoThreshold: number | null; media?: MediaType },
+  opts: { targets: Targets; targetRoot?: string; autoThreshold: number | null; media?: MediaType; unpack?: boolean },
 ): JobConfig {
   const options = folder?.options ?? {};
   const formats = resolveFormats(settings, options.formats);
@@ -30,6 +30,7 @@ export function automaticConfig(
     targetRoot: opts.targetRoot,
     targets: { movie: opts.targets.movie, series: opts.targets.series, music: opts.targets.music },
     autoThreshold: opts.autoThreshold ?? undefined,
+    unpack: (opts.unpack ?? options.unpack) || undefined,
     alwaysReview: opts.autoThreshold === null,
   };
 }

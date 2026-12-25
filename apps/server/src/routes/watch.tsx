@@ -7,6 +7,7 @@ import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { ExistingFiles } from "~/components/ExistingFiles";
 import { PathInput } from "~/components/PathInput";
 import { TargetFields } from "~/components/TargetFields";
+import { UnpackSwitch } from "~/components/UnpackSwitch";
 import { Button, Chip, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { getSettingsFn, getWatchFolders, removeWatchFolder, saveWatchFolder } from "~/functions/library.functions";
 import { ago, pct } from "~/lib/format";
@@ -235,6 +236,11 @@ function Watch() {
                 <option value="always">{m.watch_pollAlways()}</option>
               </Select>
             </Field>
+            <UnpackSwitch
+              id="w-unpack"
+              checked={draft.options.unpack === true}
+              onChange={(on) => setOptions(draft, { unpack: on || undefined })}
+            />
             <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
               <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
               {m.watch_enabled()}
@@ -281,6 +287,7 @@ function Watch() {
                 <Chip>{f.autoThreshold === null ? m.watch_alwaysReview() : m.dashboard_autoFrom({ pct: pct(f.autoThreshold) })}</Chip>
                 <Chip>{m.dashboard_stableSeconds({ n: f.stableSeconds })}</Chip>
                 <Chip>{pickMsg(msgGroup.actions, f.options.action ?? "move")}</Chip>
+                {f.options.unpack && <Chip>{m.watch_unpack()}</Chip>}
                 <Chip>
                   {(() => {
                     const fm = resolveFormats(stored, f.options.formats);
