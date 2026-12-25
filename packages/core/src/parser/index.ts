@@ -209,11 +209,19 @@ function folderContext(dirs: string[], file: Parsed): FolderContext {
     rest.pop();
   }
   const name = rest.at(-1);
-  if (name) ctx.parent = readName(name, ctx.seasonDir !== undefined).out;
+  if (name) ctx.parent = readName(name.replace(SITE_BEHIND_GROUP, "$1"), ctx.seasonDir !== undefined).out;
   const known = ctx.season !== undefined || (ctx.parent && (ctx.parent.year ?? ctx.parent.season ?? ctx.parent.date) !== undefined);
   if (vague && known) ctx.extras = true;
   return ctx;
 }
+
+/** Some folders have the site they came from behind the group: "…x264-GRP - example org". */
+const SITE_BEHIND_GROUP =
+  /((?:[xh]\.?26[456]|hevc|avc|av1|xvid|divx|web|web-?rip|blu-?ray|remux)-(?!(?:dl|8bit|10bit) )\w+) - [a-z][\w. ]*$/i;
+
+/** A folder of several seasons: "S01-S03", "Staffel 1-3", "Seasons 1 to 3". */
+const SEVERAL_SEASONS =
+  /(?<![a-z0-9])(?:s\d{1,2}[ ._]*(?:-|\+|&|to|bis|und)?[ ._]*s\d{1,2}|s\d{1,2}-\d{1,2}|(?:seasons?|staffeln?)[ ._]*\d{1,2}[ ._]*(?:-|\+|&|to|bis|und)[ ._]*\d{1,2})(?![a-z0-9])/i;
 
 const sameTitle = (a: string, b: string) => titleSimilarity(a, b) === 1;
 
@@ -247,8 +255,10 @@ function behindGroup(name: string, group: string | undefined): string | undefine
   const spaced = name.toLowerCase().startsWith(`${whole} `) ? name.slice(group.length + 1) : undefined;
   if (!short) return spaced;
   // The letters of the short form are in the group's name in the same order, the first one in front.
-  const isShort = new RegExp(`^${[...short[1]!.toLowerCase()].join(".*")}`).test(whole);
-  return isShort ? name.slice(short[0].length) : spaced;
+  const letters = short[1]!.toLowerCase();
+  let found = 0;
+  for (const c of whole) if (c === letters[found]) found++;
+  return letters[0] === whole[0] && found === letters.length ? name.slice(short[0].length) : spaced;
 }
 
 /** One or more whole words of the title, written together or not: `totoro`, `bigshort`. */
@@ -476,6 +486,9 @@ export function parse(path: string): Parsed {
   if (parent) {
     const ownTitle = out.title;
     mergeFolder(out, parent);
+    // "Fear.the.Walking.Dead.S03…/grp-walkingdead.s02e01": the short form can just as well be another show.
+    const otherSeason = Boolean(out.season && parent.season) && out.season !== parent.season && !SEVERAL_SEASONS.test(segments.join("/"));
+    if (otherSeason && out.fromFolder) out.folderGuess = true;
     // "Show.S08E20a.German-GRP/grp-show-820.mkv": the folder names the part of this episode.
     const sameEpisode = out.episodes.length === 0 || out.episodes.join() === parent.episodes.join();
     if (parent.episodes.length > 0 && sameEpisode && out.part === undefined) {

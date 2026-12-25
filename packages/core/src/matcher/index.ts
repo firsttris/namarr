@@ -364,8 +364,16 @@ function byAbsolute(numbers: number[], all: EpisodeInfo[], count: boolean): Epis
 /** This many times the length of its season, and an episode number counts through the whole show. */
 const FAR_BEYOND = 1.5;
 
-/** Maps the parsed numbering onto the source's episode list; `assumed`: the season is a guess. */
-function locateEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): { episodes: EpisodeInfo[]; assumed: boolean } {
+/**
+ * Maps the parsed numbering onto the source's episode list; `assumed`: the season is a guess. `together`: the numbers
+ * all files of the job have in this season.
+ */
+function locateEpisodes(
+  parsed: Parsed,
+  all: EpisodeInfo[],
+  seasonOffset = 0,
+  together = parsed.episodes,
+): { episodes: EpisodeInfo[]; assumed: boolean } {
   if (parsed.date) return { episodes: all.filter((e) => e.airDate === parsed.date), assumed: false };
   if (parsed.absolute !== undefined && parsed.season === undefined)
     return { episodes: byAbsolute(parsed.episodes.length ? parsed.episodes : [parsed.absolute], all, true), assumed: true };
@@ -376,9 +384,13 @@ function locateEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): {
   if (season < 1 || seasonOffset || !parsed.episodes.length) return { episodes: inSeason, assumed: false };
   // Long-running shows count through: "One.Piece.E1071", "S21E1071", "Season 21/One Piece - 1071". With
   // a season in the name the counted episode has to be in it.
-  // "S02E30" of a season with 29 is more likely an episode the source lacks than the 30th of the show (S02E04).
+  // "S02E30" of a season with 29 is more likely an episode the source lacks than the 30th of the show (S02E04). When
+  // all numbers of the job are beyond the season and some far, they count on: S02E25 to S02E47.
   const inFull = all.filter((e) => e.season === season).length;
-  const countsOn = parsed.season === undefined || parsed.absolute !== undefined || parsed.episodes.every((n) => n > FAR_BEYOND * inFull);
+  const countsOn =
+    parsed.season === undefined ||
+    parsed.absolute !== undefined ||
+    (together.every((n) => n > inFull) && together.some((n) => n > FAR_BEYOND * inFull));
   const counted = byAbsolute(countsOn ? parsed.episodes : [], all, parsed.season === undefined).filter(
     (e) => parsed.season === undefined || e.season === season,
   );
@@ -733,6 +745,12 @@ async function matchByName(
         ? undefined
         : new Set(group.items.map((i) => i.parsed.season!));
     const episodes = best && kind === "series" ? await loadEpisodes(best.id, seasons) : [];
+    const together = new Map<number | undefined, number[]>();
+    for (const { parsed } of group.items) {
+      const numbers = together.get(parsed.season);
+      if (numbers) numbers.push(...parsed.episodes);
+      else together.set(parsed.season, [...parsed.episodes]);
+    }
     for (const item of group.items) {
       await breathe();
       const movieConfirmed = kind === "movie" && item.parsed.year !== undefined && best?.year === item.parsed.year && confidence >= 0.95;
@@ -746,7 +764,7 @@ async function matchByName(
       };
       if (best && kind === "series") {
         const parsed = entryParsed(best, item.parsed);
-        const located = locateEpisodes(parsed, episodes, override?.seasonOffset);
+        const located = locateEpisodes(parsed, episodes, override?.seasonOffset, together.get(item.parsed.season));
         result.episodes = located.episodes;
         const ownEntry = parsed !== item.parsed && namesSeason(item.parsed, best);
         if (parsed !== item.parsed && !ownEntry) {

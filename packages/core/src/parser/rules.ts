@@ -675,9 +675,7 @@ export const groupRule: ParserRule = {
   name: "group",
   apply(ctx) {
     if (ctx.out.release.group) return;
-    // Some folders have the site they came from behind it: "…x264-GRP - example org".
-    const site = /-([a-z0-9][a-z0-9_]*) - [a-z][\w. ]*$/i.exec(ctx.name);
-    const m = /-([a-z0-9][a-z0-9_]*)(?:\[[^\]]*\])?$/i.exec(ctx.name) ?? (ctx.hits.some((h) => h.end === site?.index) ? site : null);
+    const m = /-([a-z0-9][a-z0-9_]*)(?:\[[^\]]*\])?$/i.exec(ctx.name);
     if (!m || overlaps(ctx, m.index, m.index + m[0].length)) return;
     // Only after other release tokens, otherwise "Spider-Man" would yield group "Man".
     if (!ctx.hits.some((h) => h.boundsTitle && h.end <= m.index)) return;
