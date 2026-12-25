@@ -78,6 +78,9 @@ export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): Pre
     const base: PreviewItem = { source: file.path, state: "parsed", confidence: 1, reasons: [], companions: [] };
     if (excluded) return { ...base, state: "skipped", reasons: [msg("jobs_reason_excluded")] };
     if (parsed.sample) return { ...base, state: "skipped", reasons: [msg("jobs_reason_sample")] };
+    // Renamed like the movie, a trailer would take its place. A target typed by hand still counts.
+    if (parsed.extra && config.mode !== "rules" && !targetOverride && !approved)
+      return { ...base, state: "skipped", reasons: [msg("jobs_reason_extra")] };
 
     let relative: string | undefined;
     if (targetOverride) {
@@ -146,7 +149,7 @@ export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): Pre
     const file = inputs[i]!.file;
     if (item.target) item.companions = file.companions.map((c) => ({ from: c.path, to: companionTarget(item.target!, c) }));
   }
-  markDuplicates(items);
+  markDuplicates(items, new Set(items.filter((_, i) => inputs[i]!.approved || inputs[i]!.targetOverride)));
   return items;
 }
 
@@ -156,19 +159,28 @@ function resolveTarget(relative: string, file: ScannedFile, config: PreviewConfi
   return path.join(root, relative);
 }
 
-/** Two files must never land on the same target. */
-export function markDuplicates(items: PreviewItem[]): void {
-  const seen = new Map<string, PreviewItem>();
+/**
+ * Two files must never land on the same target. Which one is meant is for the user to say: all of them
+ * wait, unless exactly one is `chosen` (approved or named by hand).
+ */
+export function markDuplicates(items: PreviewItem[], chosen: ReadonlySet<PreviewItem> = new Set()): void {
+  const byTarget = new Map<string, PreviewItem[]>();
   for (const item of items) {
     if (!item.target || item.state === "skipped") continue;
     const key = item.target.normalize("NFC").toLowerCase();
-    const other = seen.get(key);
-    if (other) {
+    const same = byTarget.get(key);
+    if (same) same.push(item);
+    else byTarget.set(key, [item]);
+  }
+  for (const same of byTarget.values()) {
+    if (same.length < 2) continue;
+    const picked = same.filter((i) => chosen.has(i));
+    for (const item of same) {
       item.conflict = "duplicate";
-      other.conflict = "duplicate";
+      if (picked.length === 1 && item === picked[0]) continue;
       item.state = "needs_review";
-      if (!item.reasons.includes(DUPLICATE_TARGET)) item.reasons.push(DUPLICATE_TARGET);
-    } else seen.set(key, item);
+      if (!item.reasons.includes(DUPLICATE_TARGET)) item.reasons = [...item.reasons, DUPLICATE_TARGET];
+    }
   }
 }
 

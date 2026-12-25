@@ -132,6 +132,15 @@ describe("formatPath mit Presets", () => {
   });
 });
 
+describe("Fehlende Werte", () => {
+  it("ohne Jahr bleiben keine leeren Klammern stehen", () => {
+    const match = { provider: "anidb", id: "1", kind: "series" as const, title: "Frieren" };
+    const input = { parsed: parse("Frieren.S01E02.mkv"), match, episodes: [{ season: 1, episode: 2, title: "Magie" }], original: "x.mkv" };
+    const target = formatPath("{n} ({y})/{n} [{y}] - {s00e00} - {t}", input);
+    expect(target).toBe("Frieren/Frieren - S01E02 - Magie.mkv");
+  });
+});
+
 describe("Sanitizing", () => {
   it("Windows-verbotene Zeichen und reservierte Namen", () => {
     expect(sanitizeSegment('What? "Now" <1|2>*')).toBe("What 'Now' 12");

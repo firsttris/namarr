@@ -1,0 +1,49 @@
+# Name → Treffer: Parser und Matcher zusammen, gegen eine kleine Quelle, die wie TMDB antwortet (sie
+# findet Titel, die ein Wort mit der Suche teilen). `episodes`: Folgen je Staffel, ab Staffel 1.
+# expect: `<ID>` für Filme, `<ID> S02E03` für Serien, dahinter auto, suggest oder manual.
+catalogue:
+  - { id: inception, kind: movie, title: Inception, year: 2010 }
+  - { id: alien, kind: movie, title: Alien, year: 1979 }
+  - { id: aliens, kind: movie, title: Aliens, year: 1986 }
+  - { id: br1982, kind: movie, title: Blade Runner, year: 1982 }
+  - { id: br2049, kind: movie, title: Blade Runner 2049, year: 2017 }
+  - { id: goodgerman, kind: movie, title: The Good German, year: 2006 }
+  - { id: goodone, kind: movie, title: The Good Shepherd, year: 2006 }
+  - { id: clou, kind: movie, title: Der Clou, originalTitle: The Sting, year: 1973 }
+  - { id: sw1, kind: movie, title: "Star Wars: Episode I - Die dunkle Bedrohung", year: 1999 }
+  - { id: mononoke, kind: movie, title: "もののけ姫", year: 2001 }
+  - { id: chihiro, kind: movie, title: Chihiros Reise ins Zauberland, originalTitle: "千と千尋の神隠し", year: 2001 }
+  - { id: muetter, kind: movie, title: Mütter, year: 2020 }
+  - { id: dark, kind: series, title: Dark, year: 2017, episodes: [10, 8, 8] }
+  - { id: buero, kind: series, title: Büro, year: 2020, episodes: [10] }
+  - { id: office-uk, kind: series, title: The Office, year: 2001, countries: [GB], episodes: [6, 6] }
+  - { id: office-us, kind: series, title: The Office, year: 2005, countries: [US], episodes: [6, 22, 25] }
+  - { id: thisisus, kind: series, title: This Is Us, year: 2016, countries: [US], episodes: [18] }
+  - { id: onepiece, kind: series, title: One Piece, year: 1999, episodes: [500, 550, 100] }
+  - { id: oshi, kind: series, title: Oshi no Ko, year: 2023, episodes: [11, 13] }
+  - { id: long, kind: series, title: Dorfleben, year: 2010, episodes: [12, 24] }
+cases:
+  - { name: Inception (2010)/Inception.mkv, expect: inception auto }
+  - { name: Inception.2010.German.DL.1080p.BluRay.x264-GRP/grp-inception.1080p.mkv, expect: inception auto }
+  - { name: Inception.2010.German.DL.1080p.BluRay.x264-GRP/Der.lange.Weg.mkv, expect: inception suggest }
+  - { name: Alien (1979)/Aliens.1986.1080p.mkv, expect: aliens auto }
+  - { name: Blade.Runner.2049.German.1080p.mkv, expect: br2049 suggest }
+  - { name: The.Good.German.2006.1080p.mkv, expect: goodgerman auto }
+  - { name: Der.Clou.German.1973.DVDRiP.x264-GRP.mkv, expect: clou auto }
+  - { name: Star.Wars.Episode.1.Die.dunkle.Bedrohung.1999.German.1080p.mkv, expect: sw1 auto }
+  - { name: 千と千尋の神隠し.2001.1080p.mkv, expect: chihiro auto }
+  - { name: Muetter.2020.German.mkv, expect: muetter auto }
+  - { name: Dark - S01E05 - 10 Tage.mkv, expect: dark S01E05 auto }
+  - { name: Dark.S01E05-10.Tage.mkv, expect: dark S01E05-E10 suggest }
+  - { name: Dark.S01E01-S01E02.German.mkv, expect: dark S01E01-E02 auto }
+  - { name: Dark/Staffel 2/Dark - 03.mkv, expect: dark S02E03 auto }
+  - { name: Dorfleben/Staffel 2/Dorfleben - 15.mkv, expect: long S02E15 suggest }
+  - { name: Buero.S01E01.mkv, expect: buero S01E01 auto }
+  - { name: The.Office.US.S02E10.mkv, expect: office-us S02E10 auto }
+  - { name: The.Office.UK.S02E01.mkv, expect: office-uk S02E01 auto }
+  - { name: The.Office.S02E01.mkv, expect: office-uk S02E01 suggest }
+  - { name: This.Is.Us.S01E01.mkv, expect: thisisus S01E01 auto }
+  - { name: One.Piece.E1071.German.1080p.mkv, expect: onepiece S03E21 suggest }
+  - { name: One.Piece.S03E1071.1080p.mkv, expect: onepiece S03E21 suggest }
+  - { name: "[Group] One Piece - 1071 [1080p].mkv", expect: onepiece S03E21 suggest }
+  - { name: "[SubsPlease] Oshi no Ko 2nd Season - 03 (1080p).mkv", expect: oshi S02E03 auto }

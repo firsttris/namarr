@@ -11,6 +11,8 @@ export const NO_MATCH = msg("matcher_reason_noMatch");
 export const SOURCE_FAILED = msg("matcher_reason_sourceFailed");
 export const DOUBLE_EPISODE = msg("matcher_reason_doubleEpisode");
 export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
+/** The highest confidence of a match that rests on an assumption: a suggestion, never automatic. */
+const ASSUMED = 0.85;
 
 export const AUTO_THRESHOLD = 0.9;
 export const SUGGEST_THRESHOLD = 0.6;
@@ -70,11 +72,32 @@ export function seasonOfTitle(title: string): number | undefined {
   return roman ? { ii: 2, iii: 3, iv: 4, v: 5 }[roman[1] as "ii"] : undefined;
 }
 
+const COUNTRIES: Record<string, string> = { us: "US", uk: "GB", gb: "GB", au: "AU", nz: "NZ", ca: "CA" };
+
+/** "The Office US", "Ghosts (UK)": the title without the country, and which one it names. */
+export function countryOfTitle(title: string): { title: string; country: string } | undefined {
+  const m = /^(.*\S)\s+\(?(us|uk|gb|au|nz|ca)\)?$/i.exec(title);
+  return m ? { title: m[1]!, country: COUNTRIES[m[2]!.toLowerCase()]! } : undefined;
+}
+
+const titlesOf = (c: MediaCandidate) => [c.title, c.originalTitle, ...(c.aliases ?? [])].filter((t): t is string => Boolean(t));
+
+/** How well the name fits one of the candidate's titles, 0 to 1. */
+function nameScore(parsed: Parsed, candidate: MediaCandidate): number {
+  const titles = titlesOf(candidate);
+  const best = (name: string) => Math.max(...titles.map((t) => titleSimilarity(name, t)));
+  const scores = [parsed.title!, ...(parsed.altTitles ?? [])].map(best);
+  // The country counts only when the source confirms it; "This Is Us" is its own title above.
+  const named = candidate.kind === "series" ? countryOfTitle(parsed.title!) : undefined;
+  if (named) scores.push(best(named.title) * (candidate.countries?.includes(named.country) ? 1 : 0.85));
+  return Math.max(...scores);
+}
+
 /** Score from title similarity and year. Year off by one is common (festival vs. release). */
 export function scoreCandidate(parsed: Parsed, candidate: MediaCandidate): number {
   if (!parsed.title) return 0;
-  const titles = [candidate.title, candidate.originalTitle, ...(candidate.aliases ?? [])].filter((t): t is string => Boolean(t));
-  const sim = Math.max(...titles.map((t) => titleSimilarity(parsed.title!, t)));
+  const titles = titlesOf(candidate);
+  const sim = nameScore(parsed, candidate);
   let score: number;
   if (parsed.year !== undefined && candidate.year !== undefined) {
     const diff = Math.abs(parsed.year - candidate.year);
@@ -159,7 +182,8 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
     if (!parsed.title || parsed.kind.value === "unknown") continue;
     const kind = parsed.kind.value === "episode" ? "series" : "movie";
     // Series with different years are different shows ("The.Office.2005" and "The.Office.2001").
-    const key = `${kind}|${normalizeTitle(parsed.title)}|${parsed.year ?? ""}`;
+    // A title with its season ("Oshi no Ko 2nd Season") is a title of its own: one entry per season at AniDB.
+    const key = `${kind}|${normalizeTitle(parsed.altTitles?.[0] ?? parsed.title)}|${parsed.year ?? ""}`;
     let group = groups.get(key);
     if (!group) {
       group = { kind, title: parsed.title, year: parsed.year, items: [] };
@@ -233,22 +257,61 @@ export function entryParsed(candidate: MediaCandidate, parsed: Parsed): Parsed {
   return candidate.seasonsAsEntries && season !== undefined && season > 1 ? { ...parsed, season: 1 } : parsed;
 }
 
-/** Maps the parsed numbering onto the provider's episode list. */
-export function resolveEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): EpisodeInfo[] {
-  if (parsed.date) return all.filter((e) => e.airDate === parsed.date);
-  if (parsed.absolute !== undefined && parsed.season === undefined) {
-    const byAbsolute = all.find((e) => e.absolute === parsed.absolute);
-    if (byAbsolute) return [byAbsolute];
-    // Without absolute numbers from the provider: count through the regular seasons.
-    const regular = all.filter((e) => e.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
-    const nth = regular[parsed.absolute - 1];
-    return nth ? [nth] : [];
-  }
+/** Episodes by absolute number; without absolute numbers from the source, counted through all regular seasons. */
+function byAbsolute(numbers: number[], all: EpisodeInfo[], count: boolean): EpisodeInfo[] {
+  const regular = count ? all.filter((e) => e.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode) : [];
+  return numbers.map((n) => all.find((e) => e.absolute === n) ?? regular[n - 1]).filter((e): e is EpisodeInfo => e !== undefined);
+}
+
+/** Maps the parsed numbering onto the source's episode list; `assumed`: the season is a guess. */
+function locateEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): { episodes: EpisodeInfo[]; assumed: boolean } {
+  if (parsed.date) return { episodes: all.filter((e) => e.airDate === parsed.date), assumed: false };
+  if (parsed.absolute !== undefined && parsed.season === undefined)
+    return { episodes: byAbsolute(parsed.episodes.length ? parsed.episodes : [parsed.absolute], all, true), assumed: true };
   const season = (parsed.season ?? 1) + seasonOffset;
-  return parsed.episodes
+  const inSeason = parsed.episodes
     .map((n) => all.find((e) => e.season === season && e.episode === n))
     .filter((e): e is EpisodeInfo => e !== undefined);
+  if (season < 1 || seasonOffset || !parsed.episodes.length) return { episodes: inSeason, assumed: false };
+  // Long-running shows count through: "One.Piece.E1071", "S21E1071", "Season 21/One Piece - 1071". With
+  // a season in the name the counted episode has to be in it.
+  const counted = byAbsolute(parsed.episodes, all, parsed.season === undefined).filter(
+    (e) => parsed.season === undefined || e.season === season,
+  );
+  if (!inSeason.length && counted.length === parsed.episodes.length) return { episodes: counted, assumed: true };
+  // "Season 2/Show - 15" can be both the 15th of the season and the 15th of the show.
+  const other = parsed.absolute !== undefined && counted[0] !== undefined && counted[0].episode !== inSeason[0]?.episode;
+  return { episodes: inSeason, assumed: other };
 }
+
+/** Maps the parsed numbering onto the provider's episode list. */
+export function resolveEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): EpisodeInfo[] {
+  return locateEpisodes(parsed, all, seasonOffset).episodes;
+}
+
+/** Below this no candidate is called like the file: worth another search under another name. */
+const GOOD_SCORE = 0.9;
+
+/** Searches by the title, and by its other readings as long as nothing fits well. */
+async function searchVideo(group: Group, parsed: Parsed, provider: MetadataProvider, language?: string) {
+  const search = group.kind === "series" ? provider.searchSeries : provider.searchMovie;
+  const find = (title: string) => search.call(provider, title, { year: group.year, language, aliases: true });
+  const candidates = await find(group.title);
+  const others = [...(parsed.altTitles ?? []), group.kind === "series" ? countryOfTitle(group.title)?.title : undefined];
+  for (const title of others) {
+    if (!title || candidates.some((c) => nameScore(parsed, c) >= GOOD_SCORE && !elsewhere(parsed, c))) continue;
+    for (const c of await find(title)) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
+  }
+  return candidates;
+}
+
+/** One entry per season (AniDB), and this one is another season than the file's. */
+const elsewhere = (parsed: Parsed, c: MediaCandidate) =>
+  Boolean(c.seasonsAsEntries && (parsed.season ?? 0) > 1 && !titlesOf(c).some((t) => seasonOfTitle(t) === parsed.season));
+
+/** The entry is called like the file, season included: "Oshi no Ko 2nd Season". Nothing is guessed then. */
+const namesSeason = (parsed: Parsed, c: MediaCandidate) =>
+  !elsewhere(parsed, c) && Boolean(parsed.altTitles?.some((alt) => titlesOf(c).some((t) => titleSimilarity(alt, t) >= 0.98)));
 
 /**
  * Matches parsed files against a provider. Series are looked up once per group and their
@@ -346,9 +409,22 @@ export async function matchAll(
       confidence = 1;
       reasons = [ID_FROM_FOLDER];
     } else {
-      const search = kind === "series" ? provider.searchSeries : provider.searchMovie;
-      const candidates = await search.call(provider, group.title, { year: group.year, language: options.language });
-      const ranked = rank({ ...first, year: group.year ?? first.year }, candidates);
+      const parsed = { ...first, year: group.year ?? first.year };
+      let candidates = await searchVideo(group, parsed, provider, options.language);
+      let ranked = rank(parsed, candidates);
+      const top = ranked.confidence > 0 ? ranked.ranked[0]!.candidate : undefined;
+      if (top?.seasonsAsEntries && top.year === undefined) {
+        // AniDB's title list has no years; its entry, needed for the episodes anyway, has.
+        const known = await provider.details(kind, top.id, { language: options.language }).catch((e: { status?: number }) => {
+          if (e.status === 404) return undefined;
+          throw e;
+        });
+        if (known) {
+          const full = { ...top, year: known.year, episodeCount: known.episodeCount, poster: top.poster ?? known.poster };
+          candidates = candidates.map((c) => (c === top ? full : c));
+          ranked = rank(parsed, candidates);
+        }
+      }
       best = ranked.confidence > 0 ? ranked.ranked[0]?.candidate : undefined;
       alternatives = ranked.ranked.slice(best ? 1 : 0, 6);
       confidence = ranked.confidence;
@@ -376,8 +452,10 @@ export async function matchAll(
       };
       if (best && kind === "series") {
         const parsed = entryParsed(best, item.parsed);
-        result.episodes = resolveEpisodes(parsed, episodes, override?.seasonOffset);
-        if (parsed !== item.parsed) {
+        const located = locateEpisodes(parsed, episodes, override?.seasonOffset);
+        result.episodes = located.episodes;
+        const ownEntry = parsed !== item.parsed && namesSeason(item.parsed, best);
+        if (parsed !== item.parsed && !ownEntry) {
           result.reasons.push(msg("matcher_reason_seasonAsEntry", { season: item.parsed.season ?? "" }));
           if (!override && !byId) result.confidence = Math.min(result.confidence, 0.7);
         }
@@ -386,7 +464,7 @@ export async function matchAll(
         if (
           !override &&
           !byId &&
-          parsed === item.parsed &&
+          (parsed === item.parsed || ownEntry) &&
           item.parsed.kind.confidence >= SURE_STRUCTURE &&
           result.episodes.length >= wanted
         ) {
@@ -397,11 +475,15 @@ export async function matchAll(
           result.reasons.push(item.parsed.episodes.length === 0 ? msg("matcher_reason_noEpisode") : msg("matcher_reason_episodeNotFound"));
         }
         // With one entry per season (AniDB) the absolute number is exact, nothing is estimated.
-        if (item.parsed.absolute !== undefined && item.parsed.season === undefined && !best.seasonsAsEntries) {
+        if (located.assumed && !best.seasonsAsEntries) {
           result.reasons.push(msg("matcher_reason_absoluteNumber"));
-          result.confidence = Math.min(result.confidence, 0.85);
+          result.confidence = Math.min(result.confidence, ASSUMED);
         }
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);
+      }
+      if (item.parsed.folderGuess && !override && !byId) {
+        result.reasons.push(msg("matcher_reason_fromFolder"));
+        result.confidence = Math.min(result.confidence, ASSUMED);
       }
       results.set(item.key, result);
     }

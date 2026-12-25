@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { msg } from "../src/i18n.ts";
 import {
   classify,
   DOUBLE_EPISODE,
@@ -12,8 +13,9 @@ import {
   resolveEpisodes,
   scoreCandidate,
 } from "../src/matcher/index.ts";
+import { titleSimilarity } from "../src/matcher/similarity.ts";
 import { parse } from "../src/parser/index.ts";
-import type { MediaCandidate } from "../src/types.ts";
+import type { EpisodeInfo, MediaCandidate } from "../src/types.ts";
 import { FakeProvider, severance, severanceEpisodes } from "./helpers.ts";
 import { text } from "./text.ts";
 
@@ -304,5 +306,104 @@ describe("resolveEpisodes", () => {
   it("Datum für Talkshows", () => {
     const parsed = parse("Show.2026.09.28.mkv");
     expect(resolveEpisodes(parsed, [{ season: 5, episode: 3, airDate: "2026-09-28" }])).toHaveLength(1);
+  });
+});
+
+describe("Titel in anderer Schreibweise", () => {
+  it("Umlaute zählen auch ausgeschrieben, ohne dass andere Titel gleich werden", () => {
+    expect(titleSimilarity("Fuer immer", "Für immer")).toBe(1);
+    expect(titleSimilarity("Fur immer", "Für immer")).toBe(1);
+    expect(titleSimilarity("Smorrebrod", "Smørrebrød")).toBe(1);
+    expect(titleSimilarity("Duell", "Dull")).toBeLessThan(1);
+  });
+
+  it("Schriften ohne lateinische Buchstaben bleiben unterscheidbar", () => {
+    expect(normalizeTitle("進撃の巨人")).toBe("進撃の巨人");
+    expect(titleSimilarity("進撃の巨人", "鬼滅の刃")).toBeLessThan(0.7);
+    expect(normalizeTitle("!!!")).not.toBe(normalizeTitle("÷"));
+    const groups = groupInputs(["進撃の巨人.S01E01.mkv", "鬼滅の刃.S01E01.mkv"].map((key) => ({ key, parsed: parse(key) })));
+    expect(groups).toHaveLength(2);
+  });
+});
+
+describe("Land im Seriennamen", () => {
+  const office = (id: string, year: number, countries?: string[]): MediaCandidate => ({
+    provider: "tmdb",
+    id,
+    kind: "series",
+    title: "The Office",
+    year,
+    countries,
+  });
+
+  it("entscheidet, wenn die Quelle das Land nennt", () => {
+    const { ranked, confidence } = rank(parse("The.Office.US.S01E01.mkv"), [office("uk", 2001, ["GB"]), office("us", 2005, ["US"])]);
+    expect(ranked[0]!.candidate.id).toBe("us");
+    expect(classify(confidence)).toBe("auto");
+  });
+
+  it("nennt die Quelle kein Land, bleibt es ein Vorschlag", () => {
+    const { confidence } = rank(parse("The.Office.US.S01E01.mkv"), [office("uk", 2001), office("us", 2005)]);
+    expect(classify(confidence)).not.toBe("auto");
+    expect(classify(rank(parse("The.Office.US.S01E01.mkv"), [office("uk", 2001)]).confidence)).not.toBe("auto");
+  });
+});
+
+describe("Folgen mit doppeldeutiger Nummer", () => {
+  const long: EpisodeInfo[] = [1, 2].flatMap((season) =>
+    Array.from({ length: 12 }, (_, i) => ({ season, episode: i + 1, absolute: (season - 1) * 12 + i + 1 })),
+  );
+  const at = (name: string) => resolveEpisodes(parse(name), long).map((e) => `${e.season}x${e.episode}`);
+
+  it("E20 ohne Staffel zählt durch, S02E20 nur innerhalb der genannten Staffel", () => {
+    expect(at("Show.E20.German.mkv")).toEqual(["2x8"]);
+    expect(at("Show.S02E20.mkv")).toEqual(["2x8"]);
+    expect(at("Show.S01E20.mkv")).toEqual([]);
+    expect(at("Show.S02E05.mkv")).toEqual(["2x5"]);
+  });
+
+  it("eine durchgezählte Folge ist nie automatisch", async () => {
+    const show: MediaCandidate = { provider: "tmdb", id: "1", kind: "series", title: "Langläufer", year: 2010 };
+    const provider = new FakeProvider({ series: [show], episodes: { "1": long } });
+    for (const key of ["Langläufer.S02E20.mkv", "Langläufer.E20.mkv"]) {
+      const result = (await matchAll([{ key, parsed: parse(key) }], provider)).get(key)!;
+      expect(result.episodes[0]).toMatchObject({ season: 2, episode: 8 });
+      expect(classify(result.confidence)).toBe("suggest");
+      expect(result.reasons).toContain(msg("matcher_reason_absoluteNumber"));
+    }
+  });
+});
+
+describe("Eintrag pro Staffel, Staffel im Namen", () => {
+  it("heißt der Eintrag wie die Datei, ist nichts geraten", async () => {
+    const entry = (id: string, title: string, year: number): MediaCandidate => ({
+      provider: "anidb",
+      id,
+      kind: "series",
+      title,
+      year,
+      seasonsAsEntries: true,
+    });
+    const provider = new FakeProvider({
+      series: [entry("1", "Oshi no Ko", 2023), entry("2", "Oshi no Ko 2nd Season", 2024)],
+      episodes: { "2": [{ season: 1, episode: 3, absolute: 3 }] },
+    });
+    const key = "[SubsPlease] Oshi no Ko 2nd Season - 03 (1080p).mkv";
+    const result = (await matchAll([{ key, parsed: parse(key) }], provider)).get(key)!;
+    expect(result.best?.id).toBe("2");
+    expect(result.episodes[0]).toMatchObject({ episode: 3 });
+    expect(classify(result.confidence)).toBe("auto");
+  });
+});
+
+describe("Titel aus dem Ordner", () => {
+  it("bestätigt der Dateiname ihn nicht, bleibt es ein Vorschlag mit Grund", async () => {
+    const movie: MediaCandidate = { provider: "tmdb", id: "1", kind: "movie", title: "Inception", year: 2010 };
+    const provider = new FakeProvider({ movies: [movie] });
+    const match = async (key: string) => (await matchAll([{ key, parsed: parse(key) }], provider)).get(key)!;
+    const guessed = await match("Inception (2010)/title_t00.mkv");
+    expect(classify(guessed.confidence)).toBe("suggest");
+    expect(text(guessed.reasons.at(-1)!, "de")).toContain("aus dem Ordner");
+    expect(classify((await match("Inception (2010)/Inception.mkv")).confidence)).toBe("auto");
   });
 });

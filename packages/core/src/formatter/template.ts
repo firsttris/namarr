@@ -41,6 +41,8 @@ export const FILTERS: Record<string, FilterFn> = {
   truncate: (v, [max = "0"]) => (Number(max) > 0 ? [...v].slice(0, Number(max)).join("").trimEnd() : v),
   ascii: (v) =>
     v
+      // macOS writes "ü" as u and a dot sign of its own.
+      .normalize("NFC")
       .replace(/[äöüÄÖÜß]/g, (c) => TRANSLIT[c]!)
       .normalize("NFKD")
       .replace(/[̀-ͯ]/g, ""),
