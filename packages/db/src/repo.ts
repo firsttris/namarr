@@ -595,12 +595,27 @@ export function inboxCountUnder(db: AnyDb, dir: string): number {
 
 /** The item whose file now lives at `targetPath`: its parsed name still knows source and quality. */
 export function findDoneItemByTarget(db: AnyDb, targetPath: string): JobItem | undefined {
-  return db
+  const items = db
     .select()
     .from(jobItems)
     .where(and(eq(jobItems.targetPath, targetPath), eq(jobItems.state, "done")))
     .orderBy(desc(jobItems.id))
-    .get();
+    .all();
+  if (items.length < 2) return items[0];
+  // The last one put there need not be from the newest job. Asked only now: operations have no index for it.
+  const last = findItemByOperation(db, targetPath);
+  return items.find((i) => i.id === last?.id) ?? items[0];
+}
+
+/** The file whose run put this one there, also as its companion (a subtitle). */
+export function findItemByOperation(db: AnyDb, toPath: string): JobItem | undefined {
+  return db
+    .select({ item: jobItems })
+    .from(operations)
+    .innerJoin(jobItems, eq(operations.jobItemId, jobItems.id))
+    .where(and(eq(operations.toPath, toPath), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .get()?.item;
 }
 
 export function updateItem(db: AnyDb, id: number, values: Partial<NewJobItem>): JobItem | undefined {

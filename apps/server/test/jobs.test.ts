@@ -115,6 +115,22 @@ describe("JobService: Analyse", () => {
     expect(statuses).toEqual(expect.arrayContaining(["scanning", "matching", "ready"]));
   });
 
+  it("geteilte Folge: beide Hälften landen nebeneinander", async () => {
+    const dir = path.join(tmp, "downloads/split");
+    for (const n of [1, 2]) await touch(`downloads/split/Severance.S02E01.Titel.Teil.${n}.German.DL.1080p.WEB.h264-GRP.mkv`);
+    const job = await jobs.create({ paths: [dir], config: config() });
+    await jobs.idle();
+    const items = allItems(db, job.id);
+    expect(items.map((i) => i.state)).toEqual(["ready", "ready"]);
+    expect(items.map((i) => path.basename(i.targetPath!)).sort()).toEqual(
+      [1, 2].map((n) => `Severance (2022) - S02E01 - Hallo, Frau Cobel - part${n}.mkv`),
+    );
+    await jobs.executeNow(job.id);
+    for (const i of items) expect(await exists(i.targetPath!)).toBe(true);
+    expect(await jobs.undo({ jobId: job.id })).toEqual({ undone: 2, failed: [] });
+    for (const i of items) expect([await exists(i.sourcePath), await exists(i.targetPath!)]).toEqual([true, false]);
+  });
+
   it("lehnt Pfade außerhalb der Wurzelpfade ab", async () => {
     await expect(jobs.create({ paths: ["/etc"], config: config() })).rejects.toThrow(/paths_outsideRoots/);
     await expect(jobs.create({ paths: [tv()], config: config({ targetRoot: "/etc" }) })).rejects.toThrow(/paths_outsideRoots/);

@@ -3,8 +3,10 @@ import { msg } from "../src/i18n.ts";
 import {
   classify,
   DOUBLE_EPISODE,
+  FOLDER_SHARED,
   groupInputs,
   jaroWinkler,
+  KNOWN_TITLE,
   loadDetails,
   type MatchResult,
   matchAll,
@@ -14,6 +16,7 @@ import {
   rank,
   resolveEpisodes,
   scoreCandidate,
+  TITLE_FROM_FOLDER,
 } from "../src/matcher/index.ts";
 import { titleSimilarity } from "../src/matcher/similarity.ts";
 import { parse } from "../src/parser/index.ts";
@@ -67,6 +70,80 @@ describe("Bewertung", () => {
     expect(confidence).toBeLessThan(0.9);
     expect(reasons.map((r) => text(r, "de"))).toContain("Mehrere Treffer mit gleichem Titel");
     expect(reasons.map((r) => text(r, "en"))).toContain("Several matches with the same title");
+  });
+
+  describe("gleichnamige Titel nach Bekanntheit", () => {
+    const thisYear = new Date().getFullYear();
+    const show = (id: string, title: string, year: number | undefined, votes?: number): MediaCandidate => ({
+      provider: "tmdb",
+      id,
+      kind: "series",
+      title,
+      year,
+      votes,
+    });
+    const film = (id: string, title: string, year: number, votes?: number): MediaCandidate => ({
+      ...show(id, title, year, votes),
+      kind: "movie",
+    });
+    const silo = show("125988", "Silo", 2023, 3018);
+
+    it("der bekannte Titel gewinnt gegen unbekannte Namensvettern", () => {
+      const parsed = parse("Silo.S03E05.German.DL.1080p.WEB.h264-GRP.mkv");
+      const { ranked, confidence, reasons } = rank(parsed, [show("1", "Silo", 2017, 0), silo, show("2", "Silos", 2019, 3)]);
+      expect(ranked[0]!.candidate.id).toBe("125988");
+      expect(classify(confidence)).toBe("auto");
+      // Also when it runs on its own: the preview shows what decided.
+      expect(reasons).toEqual([KNOWN_TITLE]);
+    });
+
+    it("zwei bekannte Titel bleiben eine Frage", () => {
+      const parsed = parse("Avatar.The.Last.Airbender.S01E03.1080p.mkv");
+      const both = [show("1", "Avatar: The Last Airbender", 2005, 5313), show("2", "Avatar: The Last Airbender", 2024, 1430)];
+      expect(classify(rank(parsed, both).confidence)).toBe("suggest");
+    });
+
+    it("ohne Stimmen der Quelle oder mit wenigen Stimmen auch", () => {
+      const parsed = parse("Silo.S03E05.1080p.mkv");
+      expect(classify(rank(parsed, [show("1", "Silo", 2023), show("2", "Silo", 2017)]).confidence)).toBe("suggest");
+      expect(classify(rank(parsed, [show("1", "Silo", 2023, 60), show("2", "Silo", 2017, 0)]).confidence)).toBe("suggest");
+    });
+
+    it("eine Neuauflage ohne Stimmen bleibt eine Frage, solange der Name kein Jahr hat", () => {
+      const both = [silo, show("9", "Silo", thisYear, 2)];
+      expect(classify(rank(parse("Silo.S01E01.1080p.mkv"), both).confidence)).toBe("suggest");
+      const remake = rank(parse(`Silo.${thisYear}.S01E01.1080p.mkv`), [silo, show("9", "Silo", thisYear, 12)]);
+      expect(remake.ranked[0]!.candidate.id).toBe("9");
+      expect(classify(remake.confidence)).toBe("auto");
+      // Announced for later: cannot be the file.
+      expect(classify(rank(parse("Silo.S01E01.1080p.mkv"), [silo, show("9", "Silo", thisYear + 1, 0)]).confidence)).toBe("auto");
+    });
+
+    it("ein unbekannter Film genau aus dem Jahr schlägt den bekannten vom Jahr daneben nicht", async () => {
+      const movies = [film("1446823", "Fight or Flight", 2024, 3), film("1212855", "Fight or Flight", 2025, 458)];
+      const file = "Fight.or.Flight.2024.German.DL.1080p.WEB.H264-GRP.mkv";
+      const match = (await matchAll([{ key: file, parsed: parse(file) }], new FakeProvider({ movies }))).get(file)!;
+      expect(match.best?.id).toBe("1212855");
+      expect(classify(match.confidence)).toBe("suggest");
+    });
+
+    it("ein kaum bekannter Titel läuft nie von selbst, auch wenn er der einzige ist", async () => {
+      const file = "The.Piano.Tuner.2025.German.DL.1080p.WEB.H264-GRP.mkv";
+      const run = async (votes?: number) => {
+        const provider = new FakeProvider({ movies: [film("1571662", "The Piano Tuner", 2025, votes)] });
+        return (await matchAll([{ key: file, parsed: parse(file) }], provider)).get(file)!;
+      };
+      const match = await run(0);
+      expect(classify(match.confidence)).toBe("suggest");
+      expect(match.reasons.map((r) => text(r, "en"))).toContain("Hardly known title, another one may be meant");
+      expect(classify((await run(40)).confidence)).toBe("auto");
+      expect(classify((await run()).confidence)).toBe("auto");
+    });
+
+    it("ein nur ähnlicher Titel gewinnt nicht durch Bekanntheit", () => {
+      const { ranked } = rank(parse("Freelancer.2023.1080p.mkv"), [film("1", "Freelance", 2023, 1238), film("2", "Freelancer", 2023, 0)]);
+      expect(ranked[0]!.candidate.id).toBe("2");
+    });
   });
 
   it("ohne passenden Kandidaten: Confidence 0", () => {
@@ -236,6 +313,153 @@ describe("Gruppierung und matchAll", () => {
     const progress: number[] = [];
     await matchAll(files, provider, { onProgress: (done) => progress.push(done) });
     expect(progress).toEqual([1, 2]);
+  });
+});
+
+describe("Titel aus dem Release-Ordner", () => {
+  const damnation: MediaCandidate = { provider: "tmdb", id: "133121", kind: "movie", title: "Resident Evil: Damnation", year: 2012 };
+  const vendetta: MediaCandidate = { provider: "tmdb", id: "400136", kind: "movie", title: "Resident Evil: Vendetta", year: 2017 };
+  const castle: MediaCandidate = { provider: "tmdb", id: "62017", kind: "series", title: "The Man in the High Castle", year: 2015 };
+  const castleEpisodes = [1, 2].map((episode) => ({ season: 3, episode, title: `Folge ${episode}` }));
+  // Like TMDB: a hit needs every word of the query in the title.
+  class StrictProvider extends FakeProvider {
+    queries: string[] = [];
+    private strict(list: MediaCandidate[], query: string) {
+      this.queries.push(query);
+      return list.filter((c) =>
+        normalizeTitle(query)
+          .split(" ")
+          .every((w) => normalizeTitle(c.title).split(" ").includes(w)),
+      );
+    }
+    override async searchMovie(query: string) {
+      return this.strict([damnation, vendetta], query);
+    }
+    override async searchSeries(query: string) {
+      return this.strict([castle], query);
+    }
+  }
+  const run = async (files: string[]) => {
+    const provider = new StrictProvider({ movies: [damnation, vendetta], series: [castle], episodes: { "62017": castleEpisodes } });
+    const results = await matchAll(
+      files.map((f) => ({ key: f, parsed: parse(f) })),
+      provider,
+    );
+    return { provider, results: files.map((f) => results.get(f)!) };
+  };
+
+  it.each([
+    ["Resident.Evil.Damnation.2012.German.DL.DTS.1080p.BluRay.x264-STARS/stars-resident.evil.damnation.1080p.mkv", "133121"],
+    ["Resident.Evil.Vendetta.2017.German.DL.2160p.UHD.BluRay.x265-ENDSTATiON/endstation-residentevilvedetta-2160p.mkv", "400136"],
+  ])("Film: %s", async (file, id) => {
+    const [match] = (await run([file])).results;
+    expect(match!.best?.id).toBe(id);
+    expect(classify(match!.confidence)).toBe("auto");
+    expect(match!.reasons).toContain(TITLE_FROM_FOLDER);
+  });
+
+  it("Folge: der Ordner bestätigt die Nummer der Datei", async () => {
+    const dir = "The.Man.in.the.High.Castle.S03E01.Schmerzhafte.Verluste.German.DD+51.DL.1080p.AmazonUHD.x264-TVS";
+    const [match] = (await run([`${dir}/tvs-tmithc-dd51-dl-18p-azuhd-x264-301.mkv`])).results;
+    expect(match!.best?.id).toBe("62017");
+    expect(match!.episodes).toEqual([castleEpisodes[0]]);
+    expect(classify(match!.confidence)).toBe("auto");
+  });
+
+  it("Staffelordner: die Nummer kommt aus der Datei, der Ordner bestätigt die Staffel", async () => {
+    const dir = "The.Man.in.the.High.Castle.S03.German.1080p.WEB.x264-TVS";
+    const [sure, compact] = (await run([`${dir}/tvs-tmithc-s03e01.mkv`, `${dir}/tvs-tmithc-302.mkv`])).results;
+    expect(sure!.episodes).toEqual([castleEpisodes[0]]);
+    expect(classify(sure!.confidence)).toBe("auto");
+    expect(compact!.episodes).toEqual([castleEpisodes[1]]);
+    // "302" in a folder of season 3 is no guess.
+    expect(classify(compact!.confidence)).toBe("auto");
+  });
+
+  it("widerspricht der Ordner der Folge, gilt die Datei", async () => {
+    const [match] = (await run(["The.Man.in.the.High.Castle.S03E01.German.1080p-TVS/tvs-tmithc-s03e02.mkv"])).results;
+    expect(match!.episodes).toEqual([castleEpisodes[1]]);
+  });
+
+  it("mehrere Dateien für denselben Film oder dieselbe Folge laufen nie von selbst, außer dem einen, der genau so abgekürzt ist", async () => {
+    const movie = "Resident.Evil.Damnation.2012.German.1080p.BluRay.x264-STARS";
+    const episode = "The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS";
+    const files = [`${movie}/stars-red.mkv`, `${movie}/stars-bonusfilm.mkv`, `${episode}/tvs-tmithc-a.mkv`, `${episode}/tvs-tmithc-b.mkv`];
+    const [main, ...others] = (await run(files)).results;
+    // "red": Resident Evil Damnation, and no other file is called like that.
+    expect(classify(main!.confidence)).toBe("auto");
+    for (const match of others) {
+      expect(classify(match.confidence)).not.toBe("auto");
+      expect(match.reasons).toContain(FOLDER_SHARED);
+    }
+  });
+
+  it("nummerierte Hälften einer Folge sind zwei Ziele", async () => {
+    const dir = "The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS";
+    for (const match of (await run([`${dir}/tvs-tmithc-cd1.mkv`, `${dir}/tvs-tmithc-cd2.mkv`])).results) {
+      expect(match.best?.id).toBe("62017");
+      expect(match.reasons).not.toContain(FOLDER_SHARED);
+    }
+  });
+
+  it("auch neben einer Datei, die sich selbst zuordnet", async () => {
+    const dir = "Resident.Evil.Damnation.2012.German.1080p.BluRay.x264-STARS";
+    const [main, extra] = (await run([`${dir}/Resident.Evil.Damnation.2012.1080p.mkv`, `${dir}/making-of.mkv`])).results;
+    expect(classify(main!.confidence)).toBe("auto");
+    expect(classify(extra!.confidence)).not.toBe("auto");
+  });
+
+  it("ein Dateiname mit Treffer und ein Ordner ohne Release-Namen lösen keine zweite Suche aus", async () => {
+    const own = await run(["Something.Else.2001.1080p-GRP/Resident.Evil.Damnation.2012.1080p.mkv"]);
+    expect(own.results[0]!.best?.id).toBe("133121");
+    expect(own.provider.queries).toHaveLength(1);
+    const plain = await run(["Resident Evil Damnation/stars-red.1080p.mkv"]);
+    expect(plain.results[0]!.best).toBeUndefined();
+    expect(plain.provider.queries).toHaveLength(1);
+  });
+});
+
+describe("Titel in der Sprache des Releases", () => {
+  const titles = [
+    { id: "675", year: 2007, en: "Harry Potter and the Order of the Phoenix", de: "Harry Potter und der Orden des Phönix" },
+    { id: "350", year: 2006, en: "The Devil Wears Prada", de: "Der Teufel trägt Prada" },
+    { id: "1022789", year: 2024, en: "Despicable Me 4", de: "Ich – Einfach unverbesserlich 4" },
+  ];
+  // Like TMDB: finds translated titles whatever the language, answers in the one asked for.
+  class Translated extends FakeProvider {
+    searches: [string, string | undefined][] = [];
+    override async searchMovie(query: string, opts?: { language?: string }): Promise<MediaCandidate[]> {
+      this.searches.push([query, opts?.language]);
+      const words = (s: string) => normalizeTitle(s.replace(/ö/g, "oe")).split(" ");
+      return titles
+        .filter((t) => [t.en, t.de].some((title) => words(query).every((w) => words(title).includes(w))))
+        .map((t) => ({ provider: "tmdb", id: t.id, kind: "movie", title: opts?.language?.startsWith("de") ? t.de : t.en, year: t.year }));
+    }
+  }
+  const run = async (file: string, language = "en-US") => {
+    const provider = new Translated({});
+    const match = (await matchAll([{ key: "f", parsed: parse(file) }], provider, { language })).get("f")!;
+    return { match, searches: provider.searches };
+  };
+
+  it.each([
+    ["Harry.Potter.und.der.Orden.des.Phoenix.2007.German.DL.1080p.BluRay.x264-WARNER.mkv", "Harry Potter and the Order of the Phoenix"],
+    ["Ich.Einfach.Unverbesserlich.4.2024.German.DL.2160p.WEB.H265-BALENCiAGA.mkv", "Despicable Me 4"],
+    ["Der.Teufel.traegt.Prada.2006.German.DL.1080p.BluRay.x264-GRP.mkv", "The Devil Wears Prada"],
+  ])("%s: erkannt, benannt in der eingestellten Sprache", async (file, title) => {
+    const { match } = await run(file);
+    expect(classify(match.confidence)).toBe("auto");
+    expect(match.best?.title).toBe(title);
+  });
+
+  it("fragt nur nach, wenn der Titel in der eingestellten Sprache nicht reicht", async () => {
+    expect((await run("The.Devil.Wears.Prada.2006.German.DL.1080p.mkv")).searches).toEqual([["The Devil Wears Prada", "en-US"]]);
+    expect((await run("Der.Orden.2007.1080p.mkv")).searches).toHaveLength(1);
+  });
+
+  it("das Jahr zählt weiter", async () => {
+    const { match } = await run("Harry.Potter.und.der.Orden.des.Phoenix.1999.German.1080p.mkv");
+    expect(classify(match.confidence)).not.toBe("auto");
   });
 });
 

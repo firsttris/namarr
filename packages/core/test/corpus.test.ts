@@ -30,7 +30,7 @@ describe("Parser-Korpus", () => {
 });
 
 describe("Name → Treffer (Parser und Matcher)", () => {
-  it.each(matchCases.map((c) => [c.name, c.expect]))("%s → %s", async (name, expected) => {
-    expect(await matchOf(name)).toBe(expected);
+  it.each(matchCases.map((c) => [c.name, c.expect, c.language] as const))("%s → %s", async (name, expected, language) => {
+    expect(await matchOf(name, language)).toBe(expected);
   });
 });

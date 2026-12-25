@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   absoluteEpisodeRule,
+  assignParts,
   audioRule,
   compactEpisodeRule,
   crossEpisodeRule,
@@ -222,6 +223,63 @@ describe("Release-Angaben vor dem Jahr", () => {
     ["A.Complete.Unknown.2024.1080p.mkv", "A Complete Unknown"],
   ])("bleibt Titel: %s", (file, title) => {
     expect(parseName(file).title).toBe(title);
+  });
+});
+
+describe("Geteilte Folgen", () => {
+  const parts = (...files: string[]) => {
+    const parsed = files.map((f) => parse(f));
+    assignParts(parsed);
+    return parsed.map((p) => p.part);
+  };
+
+  it.each([
+    ["Family.Guy.S08E20a.GERMAN.DL.1080p.WEB.h264-GRP.mkv", 1],
+    ["Family.Guy.S08E20b.GERMAN.DL.1080p.WEB.h264-GRP.mkv", 2],
+    ["Show - s01e02B.mkv", 2],
+  ])("Buchstabe an der Folge: %s", (file, part) => {
+    expect(parse(file)).toMatchObject({ part, kind: { value: "episode" } });
+  });
+
+  it("der Ordner nennt den Teil, der Dateiname nicht", () => {
+    expect(parse("Family.Guy.S13E01a.German.1080p.WEB.h264-GRP/grp-fg-1301.mkv").part).toBe(1);
+    expect(parse("Family.Guy.S13E01a.German.1080p.WEB.h264-GRP/Family.Guy.S13E02.mkv").part).toBeUndefined();
+  });
+
+  it("der Buchstabe ändert Staffel, Folge und Titel nicht", () => {
+    expect(parse("Family.Guy.S08E20a.GERMAN.DL.1080p.WEB.h264-GRP.mkv")).toMatchObject({ title: "Family Guy", season: 8, episodes: [20] });
+    expect(parse("Show.S01E01E02.mkv").part).toBeUndefined();
+    expect(parse("Show.S01E01.Episode.mkv").part).toBeUndefined();
+    expect(parse("Show.S01E01.Christmas.Special.mkv").part).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "Teil im Namen",
+      "Family.Guy.S06E01.Blue.Harvest.Teil.1.GERMAN.DL.1080p.mkv",
+      "Family.Guy.S06E01.Blue.Harvest.Teil.2.GERMAN.DL.1080p.mkv",
+    ],
+    ["Zahl vor der Sprache", "Show.S01E02.Titel.1.GERMAN.1080p.WEB.x264-X.mkv", "Show.S01E02.Titel.2.GERMAN.1080p.WEB.x264-X.mkv"],
+    [
+      "Teil nur im Ordner",
+      "Show.S04E22.Welt.Teil1.German.1080p-GRP/show-s04e22-1080p.mkv",
+      "Show.S04E22.Welt.Teil2.German.1080p-GRP/show-s04e22-1080p.mkv",
+    ],
+  ])("%s: zwei Dateien derselben Folge", (_, first, second) => {
+    expect(parts(first, second)).toEqual([1, 2]);
+  });
+
+  it("Teil 2 allein ist nur der Titel der Folge", () => {
+    expect(parts("Magnum.S08E12.Die.Loesung.Teil.1.German.mkv", "Magnum.S08E13.Die.Loesung.Teil.2.German.mkv")).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(parts("Show.2013.S01E02.Titel.Teil.2.German.1080p.mkv")).toEqual([undefined]);
+  });
+
+  it("dieselbe Folge zweimal mit derselben Nummer ist kein Teil", () => {
+    expect(parts("Show.S01E02.Titel.Teil.2.German.720p.mkv", "Show.S01E02.Titel.Teil.2.German.1080p.mkv")).toEqual([undefined, undefined]);
+    expect(parts("Show.S01E02.Titel.Teil.2.German.mkv", "Show.S01E02.German.mkv")).toEqual([undefined, undefined]);
   });
 });
 

@@ -3,7 +3,8 @@ import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
 import { type AlbumFile, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
-import type { AlbumTrack, EpisodeInfo, EpisodeOrder, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
+import { isExactlyShort, isShortFor } from "../parser/index.ts";
+import type { AlbumTrack, EpisodeInfo, EpisodeOrder, FolderHint, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
 import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 
 export * from "./similarity.ts";
@@ -17,6 +18,10 @@ export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
 const DETAILS_CONCURRENCY = 8;
 /** The highest confidence of a match that rests on an assumption: a suggestion, never automatic. */
 const ASSUMED = 0.85;
+export const TITLE_FROM_FOLDER = msg("matcher_reason_titleFromFolder");
+/** Several entries are called like that, and the one people know was taken. */
+export const KNOWN_TITLE = msg("matcher_reason_knownTitle");
+export const FOLDER_SHARED = msg("matcher_reason_folderShared");
 
 export const AUTO_THRESHOLD = 0.9;
 export const SUGGEST_THRESHOLD = 0.6;
@@ -125,16 +130,67 @@ export function scoreCandidate(parsed: Parsed, candidate: MediaCandidate): numbe
   return score;
 }
 
+/** Votes that make a title known, and how many times those of a namesake it needs to be the one meant. */
+const KNOWN_VOTES = 100;
+const KNOWN_FACTOR = 20;
+/** With fewer votes a title is so obscure that the file is more likely something else of that name. */
+const OBSCURE_VOTES = 5;
+/** A show this many years old can still be gathering votes. */
+const NEW_YEARS = 3;
+
+const isNamed = (title: string | undefined, c: MediaCandidate) => titlesOf(c).some((t) => titleSimilarity(title ?? "", t) === 1);
+
+/**
+ * Whether `known` is meant although `other` has the same (or nearly the same) title: "Silo" is the
+ * series with 3000 votes, not the one with none. Two known titles stay a question ("The Office"), and so
+ * does a film without a year: nothing else in its name could tell that the guess is wrong.
+ */
+function outshines(parsed: Parsed, known: MediaCandidate, other: MediaCandidate): boolean {
+  if (known.votes === undefined || other.votes === undefined || other.votes >= KNOWN_VOTES) return false;
+  if (known.votes < KNOWN_VOTES || known.votes < KNOWN_FACTOR * other.votes) return false;
+  // "The.Good.German": the other one is called like the title with the word that was taken for a language.
+  if (parsed.altTitles?.some((t) => isNamed(t, other))) return false;
+  if (parsed.year !== undefined) return true;
+  if (known.kind === "movie") return false;
+  if (other.year === undefined) return true;
+  // Without a year in the name it can be the remake that just came out and has no votes yet.
+  const thisYear = new Date().getFullYear();
+  const isNew = other.year >= thisYear - NEW_YEARS && other.year <= thisYear;
+  return !(isNew && other.year > (known.year ?? 0));
+}
+
+/** The known title among those named exactly like the file, with its year or one off, goes first. */
+function knownFirst(parsed: Parsed, ranked: ScoredCandidate[]): ScoredCandidate[] {
+  const [first] = ranked;
+  const isNamesake = ({ candidate: c }: ScoredCandidate) =>
+    isNamed(parsed.title, c) && (parsed.year === undefined || (c.year !== undefined && Math.abs(c.year - parsed.year) <= 1));
+  if (!first || !isNamesake(first)) return ranked;
+  const known = ranked.find((r) => r !== first && isNamesake(r) && outshines(parsed, r.candidate, first.candidate));
+  return known ? [known, ...ranked.filter((r) => r !== known)] : ranked;
+}
+
+/** Two candidates whose scores are nearer than this could both be meant. */
+const CLOSE = 0.05;
+
 /** Ranks candidates and derives a confidence that drops when the top two are close. */
 export function rank(parsed: Parsed, candidates: MediaCandidate[]): { ranked: ScoredCandidate[]; confidence: number; reasons: string[] } {
-  const ranked = candidates.map((candidate) => ({ candidate, score: scoreCandidate(parsed, candidate) })).sort((a, b) => b.score - a.score);
+  const scored = candidates.map((candidate) => ({ candidate, score: scoreCandidate(parsed, candidate) })).sort((a, b) => b.score - a.score);
+  const ranked = knownFirst(parsed, scored);
   const reasons: string[] = [];
-  const [first, second] = ranked;
+  const [first, ...others] = ranked;
   if (!first || first.score < 0.5) return { ranked, confidence: 0, reasons: [NO_MATCH] };
   let confidence = first.score;
+  const exact = isNamed(parsed.title, first.candidate);
+  const outshone = others.filter((o) => exact && outshines(parsed, first.candidate, o.candidate));
+  const second = others.find((o) => !outshone.includes(o));
+  if (outshone.some((o) => first.score - o.score < CLOSE)) reasons.push(KNOWN_TITLE);
+  // The year in the name is the other one's too, or only the other one's: the known one is likelier, but
+  // votes alone never decide against what the name says.
+  if (outshone.some((o) => o.score > first.score || (parsed.year !== undefined && o.score === first.score)))
+    confidence = Math.min(confidence, ASSUMED);
   if (second) {
-    const gap = first.score - second.score;
-    if (gap < 0.05) {
+    const gap = Math.max(0, first.score - second.score);
+    if (gap < CLOSE) {
       confidence *= 0.75 + 5 * gap;
       reasons.push(
         normalizeTitle(first.candidate.title) === normalizeTitle(second.candidate.title)
@@ -142,6 +198,11 @@ export function rank(parsed: Parsed, candidates: MediaCandidate[]): { ranked: Sc
           : msg("matcher_reason_closeScores"),
       );
     }
+  }
+  // A show is confirmed by its episode, or waits without one: a brand-new one has no votes either.
+  if (first.candidate.kind === "movie" && (first.candidate.votes ?? OBSCURE_VOTES) < OBSCURE_VOTES) {
+    confidence = Math.min(confidence, ASSUMED);
+    reasons.push(msg("matcher_reason_obscure"));
   }
   if (parsed.year === undefined && parsed.kind.value === "movie") reasons.push(msg("matcher_reason_noYear"));
   return { ranked, confidence: Math.min(1, confidence), reasons };
@@ -324,19 +385,61 @@ const MAX_YEAR_LOOKUPS = 4;
 
 /** Below this no candidate is called like the file: worth another search under another name. */
 const GOOD_SCORE = 0.9;
+/** Called exactly like the file: "Der Verdachte" or "Harry Potter und der Orden des Phönix" are near a title, but not it. */
+const EXACT_TITLE = 1;
 
-/** Searches by the title, and by its other readings as long as nothing fits well. */
+/** Release names are plain ASCII: "traegt" is "trägt". Only a guess ("Abenteuer" is none), so for a search without hits. */
+function withUmlauts(title: string): string | undefined {
+  const umlauts: Record<string, string> = { ae: "ä", oe: "ö", ue: "ü", Ae: "Ä", Oe: "Ö", Ue: "Ü" };
+  const changed = title.replace(/[ao]e|(?<![aeq])ue/gi, (m) => umlauts[m] ?? m);
+  return changed === title ? undefined : changed;
+}
+
+/**
+ * Searches by the title, and by its other readings as long as nothing fits well. The source answers in the
+ * language set for naming; a release in another one ("Der.Pate.1972.German") is compared with the titles in
+ * that language too. Those only count for matching: names stay in the language that is set.
+ * `unsure`: that comparison failed, so another one may be called exactly like the file.
+ */
 async function searchVideo(group: Group, parsed: Parsed, provider: MetadataProvider, language?: string) {
   const search = group.kind === "series" ? provider.searchSeries : provider.searchMovie;
-  const find = (title: string) => search.call(provider, title, { year: group.year, language, aliases: true });
-  const candidates = await find(group.title);
+  const own = language?.slice(0, 2).toLowerCase();
+  const languages = new Set(group.items.flatMap((i) => i.parsed.release.languages));
+  // The English titles are among those the source adds itself.
+  const foreign = [...languages].filter((l) => l !== own && l !== "en");
+  const find = (title: string, aliases = true) => search.call(provider, title, { year: group.year, language, aliases });
+  // For the searches that only add to an answer: one less is no reason to have the file wait for the source.
+  const none = () => [] as MediaCandidate[];
+  let query = group.title;
+  let candidates = await find(query, !foreign.length);
+  const umlauts = !candidates.length && (own === "de" || languages.has("de")) ? withUmlauts(query) : undefined;
+  if (umlauts) {
+    query = umlauts;
+    candidates = await find(query, !foreign.length);
+  }
+  const found = (score = GOOD_SCORE) => candidates.some((c) => nameScore(parsed, c) >= score && !elsewhere(parsed, c));
+  const addTitles = (others: MediaCandidate[]) => {
+    const byId = new Map(others.map((c) => [c.id, c]));
+    candidates = candidates.map((c) => {
+      const known = titlesOf(c);
+      const fresh = byId.has(c.id) ? titlesOf(byId.get(c.id)!).filter((t) => !known.includes(t)) : [];
+      return fresh.length ? { ...c, aliases: [...(c.aliases ?? []), ...fresh] } : c;
+    });
+  };
+  let unsure = false;
+  for (const lang of foreign) {
+    if (!candidates.length || found(EXACT_TITLE)) break;
+    const others = await search.call(provider, query, { year: group.year, language: lang }).catch(() => undefined);
+    if (others) addTitles(others);
+    else unsure = true;
+  }
+  if (foreign.length && candidates.length && !found()) addTitles(await find(query).catch(none));
   const others = [...(parsed.altTitles ?? []), group.kind === "series" ? countryOfTitle(group.title)?.title : undefined];
   for (const title of others) {
-    if (!title || candidates.some((c) => nameScore(parsed, c) >= GOOD_SCORE && !elsewhere(parsed, c))) continue;
-    // The name itself was looked up: an answer less is no reason to have the file wait for the source.
-    for (const c of await find(title).catch(() => [])) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
+    if (!title || found()) continue;
+    for (const c of await find(title).catch(none)) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
   }
-  return candidates;
+  return { candidates, unsure: unsure && !found(EXACT_TITLE) };
 }
 
 /** One entry per season (AniDB), and this one is another season than the file's. */
@@ -347,11 +450,131 @@ const elsewhere = (parsed: Parsed, c: MediaCandidate) =>
 const namesSeason = (parsed: Parsed, c: MediaCandidate) =>
   !elsewhere(parsed, c) && Boolean(parsed.altTitles?.some((alt) => titlesOf(c).some((t) => titleSimilarity(alt, t) >= 0.98)));
 
+/** The file as its release folder names it; the file's own numbering stays when the folder has none. */
+function asFolder(parsed: Parsed): Parsed | undefined {
+  const { folder } = parsed;
+  if (!folder || parsed.sample || parsed.extra || parsed.kind.value === "track") return undefined;
+  const { name: _, group: __, kind, ...named } = folder;
+  const base: Parsed = { ...parsed, title: folder.title, altTitles: undefined, year: folder.year, folder: undefined };
+  if (kind.value !== "episode") {
+    // "Movie.2012.1080p-GRP/grp-movie-301.mkv": the folder decides, unless the file is surely an episode.
+    if (parsed.kind.value === "episode" && parsed.kind.confidence >= kind.confidence) return base;
+    return { ...base, ...named, kind };
+  }
+  const ownNumber = parsed.episodes.length > 0 || parsed.absolute !== undefined || parsed.date !== undefined;
+  const folderNumber = folder.episodes.length > 0 || folder.absolute !== undefined || folder.date !== undefined;
+  if (folderNumber && (!ownNumber || numberAgrees(parsed))) return { ...base, ...named, kind };
+  return { ...base, season: parsed.season ?? folder.season, kind: ownNumber ? parsed.kind : kind };
+}
+
+const numberAgrees = ({ folder, season, episodes }: Parsed) =>
+  episodes.length > 0 && season === folder?.season && episodes.join() === folder?.episodes.join();
+
 /**
- * Matches parsed files against a provider. Series are looked up once per group and their
- * episode lists once per series.
+ * The file confirms its folder: the same episode, or the season in a file that starts with the release
+ * group. Not when it names another title: every show has an S01E01.
+ */
+function confirmsFolder(parsed: Parsed): boolean {
+  const { name, group, season, ownTitle } = parsed.folder!;
+  const prefix = /^([a-z0-9]+)-/i.exec(ownTitle ?? "")?.[1]?.toLowerCase();
+  // "-iNTERNAL" at the end of the folder is read as a flag, but files start with it like with a group.
+  const ofGroup = prefix !== undefined && (prefix === group?.toLowerCase() || name.toLowerCase().endsWith(`-${prefix}`));
+  if (ofGroup && parsed.season !== undefined && parsed.season === season) return true;
+  return numberAgrees(parsed) && (ofGroup || !ownTitle || isShortFor(ownTitle, parsed.folder!));
+}
+
+/**
+ * The only one of the files that is called exactly like their folder, in full or by its initials: "grp-tdwp"
+ * next to "grp-tdwp.bonusfilm". None when another one counts on from it: "grp-dune" and "grp-dune2" can be two halves.
+ */
+function namedLikeFolder(folders: FolderHint[]): number | undefined {
+  const exact = folders.flatMap(({ ownTitle, title }, i) => (ownTitle && isExactlyShort(ownTitle, title) ? [i] : []));
+  const name = exact.length === 1 && folders[exact[0]!]!.ownTitle?.toLowerCase();
+  if (!name) return undefined;
+  const countsOn = ({ ownTitle = "" }: FolderHint) =>
+    ownTitle.toLowerCase().startsWith(name) && /^[ ._-]?[a-d2-9]$/i.test(ownTitle.slice(name.length));
+  return folders.some(countsOn) ? undefined : exact[0];
+}
+
+/** Files whose folder's name fits several of them, without the one that surely is it; numbered halves are told apart. */
+async function sharedInputs(inputs: MatchInput[], breathe: () => Promise<void>): Promise<Set<string>> {
+  const byTarget = new Map<string, MatchInput[]>();
+  for (const input of inputs) {
+    await breathe();
+    const { parsed } = input;
+    const p = asFolder(parsed);
+    if (!p) continue;
+    const numbers = p.kind.value === "episode" ? [p.season, p.episodes.join(), p.absolute, p.date] : [];
+    const target = [parsed.folder!.name, ...numbers, p.part].join("|");
+    const files = byTarget.get(target);
+    if (files) files.push(input);
+    else byTarget.set(target, [input]);
+  }
+  const shared = new Set<string>();
+  for (const files of byTarget.values()) {
+    if (files.length < 2) continue;
+    await breathe();
+    const own = namedLikeFolder(files.map((f) => f.parsed.folder!));
+    files.forEach((file, i) => {
+      if (i !== own) shared.add(file.key);
+    });
+  }
+  return shared;
+}
+
+/** Files that found nothing (or nothing likely) by their own name, read by their folder's name. */
+function folderInputs(inputs: MatchInput[], results: Map<string, MatchResult>): MatchInput[] {
+  return inputs.flatMap(({ key, parsed }) => {
+    const own = results.get(key)!;
+    // A source that did not answer is asked again later, by the file's own name.
+    if (own.overridden || own.sourceFailed || own.confidence >= SUGGEST_THRESHOLD) return [];
+    const named = asFolder(parsed);
+    if (!named || overridePattern(named)?.toLowerCase() === overridePattern(parsed)?.toLowerCase()) return [];
+    return [{ key, parsed: named }];
+  });
+}
+
+/**
+ * Matches parsed files against a provider. A file whose own name leads nowhere is tried once more
+ * by the name of its release folder.
  */
 export async function matchAll(
+  inputs: MatchInput[],
+  provider: MetadataProvider,
+  options: MatchOptions = {},
+): Promise<Map<string, MatchResult>> {
+  const results = await matchByName(inputs, provider, options);
+  const retry = new Set<string>();
+  const byFolder = folderInputs(inputs, results);
+  if (byFolder.length) {
+    for (const [key, match] of await matchByName(byFolder, provider, { ...options, onProgress: undefined })) {
+      if (!match.sourceFailed && (!match.best || match.confidence <= results.get(key)!.confidence)) continue;
+      results.set(key, match);
+      if (match.best) retry.add(key);
+    }
+  }
+  const breathe = pacer();
+  const shared = await sharedInputs(inputs, breathe);
+  for (const { key, parsed } of inputs) {
+    await breathe();
+    const match = results.get(key)!;
+    if (!match.best || match.overridden || parsed.ids || !(retry.has(key) || (parsed.fromFolder && parsed.folder))) continue;
+    if (retry.has(key) || !parsed.folderGuess) match.reasons.push(TITLE_FROM_FOLDER);
+    if (retry.has(key) && !confirmsFolder(parsed)) match.confidence = Math.min(match.confidence, ASSUMED);
+    // One of them is the movie or the episode, but which?
+    if (shared.has(key)) {
+      match.confidence = Math.min(match.confidence, 0.7);
+      match.reasons.unshift(FOLDER_SHARED);
+    }
+  }
+  return results;
+}
+
+/**
+ * One pass over the files by their parsed names. Series are looked up once per group and their
+ * episode lists once per series.
+ */
+async function matchByName(
   inputs: MatchInput[],
   provider: MetadataProvider,
   options: MatchOptions = {},
@@ -451,7 +674,8 @@ export async function matchAll(
       reasons = [ID_FROM_FOLDER];
     } else {
       const parsed = { ...first, year: group.year ?? first.year };
-      let candidates = await searchVideo(group, parsed, provider, options.language);
+      const search = await searchVideo(group, parsed, provider, options.language);
+      let { candidates } = search;
       // "Dark.Matter.S01E01.2024": the year decides when there are several shows called like that.
       const named = parsed.year === undefined && parsed.yearGuess ? candidates.filter((c) => nameScore(parsed, c) >= GOOD_SCORE) : [];
       if (named.length > 1 && named.some((c) => c.year === parsed.yearGuess)) parsed.year = parsed.yearGuess;
@@ -478,6 +702,8 @@ export async function matchAll(
       // The name has a year, and nobody could say whether it is this one's.
       if (parsed.year !== undefined && ranked.ranked[0]?.candidate.seasonsAsEntries && ranked.ranked[0].candidate.year === undefined)
         ranked = { ...ranked, confidence: Math.min(ranked.confidence, ASSUMED) };
+      if (search.unsure && ranked.confidence > ASSUMED)
+        ranked = { ...ranked, confidence: ASSUMED, reasons: [...ranked.reasons, SOURCE_FAILED] };
       best = ranked.confidence > 0 ? ranked.ranked[0]?.candidate : undefined;
       alternatives = ranked.ranked.slice(best ? 1 : 0, 6);
       confidence = ranked.confidence;

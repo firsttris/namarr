@@ -78,7 +78,13 @@ export type Parsed = {
   date?: string; // Talkshows: 2026-09-28
   edition?: string; // Director's Cut, Extended
   release: ReleaseInfo;
-  part?: number; // CD1, Part 2
+  part?: number; // CD1, Part 2, S08E20a
+  /**
+   * "S01E02.Titel.Teil.2": half of an episode, or just its title. `assignParts` decides with the other files.
+   */
+  partHint?: number;
+  /** The hint stands behind a word (Teil, Part, CD), not alone before the language: "Apollo.2.German". */
+  partNamed?: boolean;
   sample?: boolean;
   /** A trailer, making-of or the like: belongs to a movie or show, but is not it. */
   extra?: boolean;
@@ -93,8 +99,21 @@ export type Parsed = {
   yearGuess?: number;
   extension?: string; // without dot, lower case
   ids?: ExternalIds;
+  /** The file is called after its folder: its own name says nothing, or only a short form. */
+  fromFolder?: boolean;
+  /** What the release folder says, for files whose own name leads nowhere ("grp-abbrev-301.mkv"). */
+  folder?: FolderHint;
   /** Music files: what they say about their album. */
   music?: MusicHints;
+};
+
+/** The folder a file is in (`name`: with the folders above it), read like a release name. */
+export type FolderHint = Pick<Parsed, "kind" | "year" | "season" | "episodes" | "absolute" | "date"> & {
+  name: string;
+  title: string;
+  /** What the file itself is called, before the folder was asked ("grp-tdwp"). */
+  ownTitle?: string;
+  group?: string;
 };
 
 export type MediaCandidate = {
@@ -115,6 +134,8 @@ export type MediaCandidate = {
   seasonsAsEntries?: boolean;
   /** Average user rating, 0–10. */
   rating?: number;
+  /** How many people rated it: tells a known title from an obscure namesake. */
+  votes?: number;
   /**
    * IDs in other databases, for `{imdb}`, `{tmdb}`, `{tvdb}`. Set by `details()`; search results
    * leave it out, so a missing object means "not looked up yet".
