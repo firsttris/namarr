@@ -8,7 +8,8 @@ A watch folder renames new downloads on its own:
 
 - It waits until size and mtime of a file have been **stable** for a while (per folder, default
   30 s) and ignores `.part`, `.!qB`, `.tmp` and similar files of running downloads.
-- It bundles a release folder into **one job**, so a season pack is one job, not ten.
+- It bundles a release folder into **one job**, so a season pack is one job, not ten. The job takes only the files that
+  are complete; one that is still being written follows in a job of its own.
 - Only matches above the **auto threshold** (default 90 %) run. Everything else waits in the
   [inbox](#inbox). *Always review* runs nothing without your approval.
 - Matched files go to the **libraries**: the watch folder's own choice per kind, else the default
@@ -20,8 +21,15 @@ A watch folder renames new downloads on its own:
   *Both* mode.
 - The action is **move** unless the folder says **copy**. Copy leaves the download where it is, for
   a torrent client that still seeds it.
+- **Unpack archives** also takes the videos out of packed releases, see [Packed downloads](#packed-downloads). Off
+  by default.
 - After a move, the release folder goes too once it is empty (or holds only leftovers such as
   `.sfv`, `.nzb` or `Thumbs.db`); the watch folder itself always stays.
+- **What namarr puts there itself** is not a new download: without a library the renamed file stays in the watch folder,
+  and it is left alone from then on, also after a restart. The same goes for what a job from the workbench or the hook
+  puts there. What **another watch folder** puts there is new, once: you can chain watch folders, and two that feed
+  each other stop after one round. A file you put in its place later is new again; one you edit there is looked at
+  again at the next start.
 - **Network drives** (NFS, SMB, 9p) do not report files another computer writes. namarr recognises them and
   looks for new files every 30 seconds instead. If new files are left lying on another kind of mount (sshfs,
   rclone, some mergerfs setups), set *Detect new files* to *Look every 30 seconds*. A drive that is mounted
@@ -33,6 +41,39 @@ A watch folder renames new downloads on its own:
 - **Interrupted jobs** of watch folders and the hook go on after a restart, at most three times. If the
   drive or the library's is not mounted yet, namarr waits for it; a missing library folder is not created by
   such a job. Jobs from the workbench do not go on by themselves.
+- **A drive that is gone for a moment:** when a watch folder's job cannot read its files, namarr tries again after
+  30 seconds, then at growing intervals for about half an hour.
+
+## Packed downloads
+
+SABnzbd and NZBGet unpack on their own, qBittorrent does not. With *Unpack archives* (a watch folder, the hook or the
+workbench) namarr takes the videos out of RAR (4 and 5), ZIP and 7z archives, also split into volumes (`.rar` + `.r00`,
+`.part1.rar`, `.7z.001`, `.zip` + `.z01`). It needs 7-Zip, which is in the Docker image; see
+[installation](installation.md#7-zip) for the AppImage.
+
+- **The archives stay as they are**, so the client can go on seeding. That is also true when the action is *move*.
+- **The preview only lists them.** A video appears with its path in the archive (`…/x.rar!//video.mkv`), with match,
+  confidence, inbox and history like any other. It is unpacked when the job runs, straight into its folder in the
+  library, under a hidden name until it is complete. So nothing is copied twice, and nothing takes up space while a
+  file waits for approval.
+- **What comes out:** video with its subtitles and NFO, audio in a music folder. Archives inside the archive are not opened.
+- **Names:** the file in the archive and the release folder count, as always. When they say nothing, the name of the
+  archive does.
+- **Waiting:** a watch folder starts when no volume has changed for a while and none is missing; an
+  empty volume counts as missing. One that is still missing after half an hour without a change is reported in the inbox; when it arrives, namarr goes on.
+- **Never twice:** an archive that was handled is left alone, also after an undo or a restart, until one of its volumes
+  gets another size or modification time: repaired, completed or replaced, it is new. So is a release whose video
+  lies unpacked next to the archive (same name, or same size), or lay there with the same size until namarr moved it.
+- **Undo** deletes the unpacked file only when the archive still gives the very same one: namarr unpacks it once more and
+  compares every byte, which takes as long as unpacking did. If the archive is gone, incomplete, damaged or another
+  one by then, the file is the last copy: it stays, and the undo says so.
+- **Problems** go to the inbox with the reason, once: encrypted (namarr knows no passwords), damaged, file names that
+  lead out of the folder or that 7-Zip cannot read (old ZIP files with names in another encoding). namarr looks again when
+  the archive changes. Volumes that are links are not followed: the archive counts as incomplete.
+- **Limits:** 1000 files and 1 TB per archive, no more than 20 times its packed size (plus 100 MB), and enough free space
+  at the target. Unpacking stops when more comes out than the archive lists, and when 7-Zip shows no sign of life for ten minutes.
+
+Resolution and codec come from the names: ffprobe cannot look into an archive.
 
 ## Inbox
 
@@ -73,6 +114,7 @@ curl -X POST http://namarr:8420/api/jobs \
 | `watchFolder` | ID or name of a watch folder: its formats, series source, action, targets and auto threshold |
 | `target` | one folder for every file; otherwise movies, series and albums go to the libraries of the watch folder or the defaults |
 | `media` | `video` (default) or `music`: what the path holds; otherwise the setting of the watch folder |
+| `unpack` | `true`: also take videos out of [archives](#packed-downloads); otherwise the setting of the watch folder |
 | `review` | `true`: nothing runs without approval, everything goes to the inbox |
 | `threshold` | auto threshold 0–1, default 0.9 |
 

@@ -17,6 +17,7 @@ import { RulePresets, RuleSetBar } from "~/components/RuleSets";
 import { RuleStack } from "~/components/RuleStack";
 import { renderSample, TemplateEditor } from "~/components/TemplateEditor";
 import { TransferProgress } from "~/components/TransferProgress";
+import { UnpackSwitch } from "~/components/UnpackSwitch";
 import {
   Button,
   cx,
@@ -151,10 +152,14 @@ function NewJob() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [kind, setKind] = useState<Kind>(search.mode === "rules" ? "files" : "video");
+  const [unpack, setUnpack] = useState(false);
   // "Beides" (match, then rules) is chosen in the job itself; a link can still ask for it.
   const mode: Mode = kind === "files" ? "rules" : search.mode === "both" ? "both" : "media";
   const create = useMutation({
-    mutationFn: (path: string) => createJob({ data: { paths: [path], mode, media: kind === "music" ? "music" : "video" } }),
+    mutationFn: (path: string) =>
+      createJob({
+        data: { paths: [path], mode, media: kind === "music" ? "music" : "video", unpack: (kind !== "files" && unpack) || undefined },
+      }),
     onSuccess: ({ jobId }) => navigate({ to: "/rename", search: { job: jobId } }),
   });
 
@@ -167,6 +172,7 @@ function NewJob() {
       <ErrorNote error={create.error} />
       <Panel className="flex flex-col gap-5 p-4 sm:p-5">
         <KindChoice value={kind} onChange={setKind} />
+        {kind !== "files" && <UnpackSwitch id="unpack" checked={unpack} onChange={setUnpack} />}
         <FolderBrowser
           initial={search.path}
           onChoose={(p) => create.mutate(p)}
@@ -405,6 +411,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
           order: extra.order ?? j.config.order,
           provider: extra.provider ?? j.config.provider,
           language: extra.language ?? j.config.language,
+          unpack: j.config.unpack,
         },
       });
     },

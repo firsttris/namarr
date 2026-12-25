@@ -30,8 +30,9 @@ export const msgGroup = {
     series: m.libraryKinds_series,
     music: m.libraryKinds_music,
   },
-  /** Actions of earlier versions, still in the history. */
+  /** Only in the history: files from archives, and actions of earlier versions. */
   pastActions: {
+    unpack: m.actions_unpack,
     hardlink: m.actions_hardlink,
     symlink: m.actions_symlink,
   },

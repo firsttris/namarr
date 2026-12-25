@@ -1,6 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Unpacker } from "@namarr/core";
 import { type Db, openDatabase, setSettings } from "@namarr/db";
 import { DemoProvider, MemoryCache } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -35,6 +36,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     bus,
     cache: new MemoryCache(),
     jobs,
+    unpacker: new Unpacker(),
     watch: undefined as never,
     provider,
     log: log as never,

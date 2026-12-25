@@ -27,6 +27,8 @@ export const createJobInput = z.object({
   provider: z.enum(SERIES_PROVIDERS).optional(),
   language: z.string().optional(),
   recursive: z.boolean().optional(),
+  /** Also list the videos in archives (rar, zip, 7z); they are unpacked when the job runs. */
+  unpack: z.boolean().optional(),
 });
 
 export const jobItemsInput = z.object({

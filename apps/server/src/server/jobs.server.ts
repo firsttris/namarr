@@ -12,6 +12,7 @@ import {
   executeOperation,
   exists,
   type FileMeta,
+  folderOf,
   type MatchResult,
   type MetadataProvider,
   mapLimit,
@@ -25,6 +26,7 @@ import {
   overridePattern,
   type Parsed,
   pacer,
+  packedIn,
   parse,
   parseTrack,
   pathKey,
@@ -33,6 +35,7 @@ import {
   resolveInRoots,
   type ScannedFile,
   scan,
+  type UnpackSource,
   undoOperation,
 } from "@namarr/core";
 import {
@@ -61,7 +64,9 @@ import {
   listOverrides,
   listWatchFolders,
   markUndone,
+  type Operation,
   operationsOfItem,
+  placedByNamarr,
   removeFromInbox,
   resolveTargets,
   saveOverride,
@@ -79,6 +84,7 @@ import {
   cleanupStop,
   FS_CONCURRENCY,
   inboxEntry,
+  isNote,
   isOtherPartReason,
   JOB_BUSY,
   JOB_NOT_FOUND,
@@ -119,6 +125,7 @@ import {
   tidyUp,
   watchOff,
 } from "./job-recovery.server.ts";
+import { EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 
@@ -133,6 +140,10 @@ export {
   type TargetPatch,
 } from "./job-common.server.ts";
 
+/** How often a watch job whose files could not be read is tried again: for about half an hour. */
+const MAX_RETRIES = 6;
+const RETRY_AFTER_MS = 30_000;
+
 /** How often a preview starts again because something changed under it. */
 const MAX_ROUNDS = 20;
 
@@ -142,8 +153,20 @@ const writes = (db: Db) => (db.$client.query("SELECT total_changes() AS n").get(
 /** What the name of a file rests on besides the settings of its job. */
 const choices = (i: JobItem) => JSON.stringify([i.matchJson, i.overrideTarget, i.excluded, i.approved]);
 
+type Queue = "analysis" | "files" | "archives";
+
 /** Files written to the database in one go. */
 const CHUNK = 500;
+
+type UndoTarget = { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date };
+/** By operation: how the unpacked file looked, and the result (`Unpacker.compare`). */
+type Compared = Map<number, { before: string; unchanged: Error | (() => Promise<void>) }>;
+
+const stateOf = (file: string): Promise<string | undefined> =>
+  fs.lstat(file).then(
+    (st) => [st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs].join(),
+    () => undefined,
+  );
 
 /**
  * Runs the job pipeline (scan → parse → match → preview → execute → undo) in the server process.
@@ -152,7 +175,12 @@ const CHUNK = 500;
  * parallelism, but a preview need not wait until a large film is copied.
  */
 export class JobService {
-  private queues: Record<"analysis" | "files", Promise<unknown>> = { analysis: Promise.resolve(), files: Promise.resolve() };
+  private queues: Record<Queue, Promise<unknown>> = {
+    analysis: Promise.resolve(),
+    files: Promise.resolve(),
+    archives: Promise.resolve(),
+  };
+  private readonly stopping = new AbortController();
   private readonly aborts = new Map<number, AbortController>();
   private readonly metaCache = new Map<string, FileMeta>();
 
@@ -162,8 +190,8 @@ export class JobService {
     return getSettings(this.deps.db);
   }
 
-  /** `files`: everything that changes files, one after another. `analysis`: scan and match. */
-  private serial<T>(queue: "analysis" | "files", work: () => Promise<T>): Promise<T> {
+  /** `files`: everything that changes files, one after another. `analysis`: scan and match. `archives`: see `undo`. */
+  private serial<T>(queue: Queue, work: () => Promise<T>): Promise<T> {
     const run = this.queues[queue].then(work);
     this.queues[queue] = run.catch((e) => this.deps.log.error({ err: e }, "Job failed"));
     return run;
@@ -199,9 +227,14 @@ export class JobService {
     let seen: typeof this.queues;
     do {
       seen = { ...this.queues };
-      await Promise.all([seen.analysis, seen.files]);
+      await Promise.all(Object.values(seen));
       // An analysis may have queued its files meanwhile
-    } while (seen.analysis !== this.queues.analysis || seen.files !== this.queues.files);
+    } while ((Object.keys(seen) as Queue[]).some((q) => seen[q] !== this.queues[q]));
+  }
+
+  /** The server stops: nothing is tried again, and no undo goes on comparing a large file. */
+  stop() {
+    this.stopping.abort();
   }
 
   cancel(jobId: number): boolean {
@@ -334,9 +367,14 @@ export class JobService {
   async create(input: { paths: string[]; config: JobConfig; kind?: JobKind; watchFolderId?: number | null }): Promise<Job> {
     const settings = this.settings();
     const resolved: string[] = [];
-    for (const p of input.paths) resolved.push(await resolveInRoots(p, allowedRoots(settings)));
     // A copy: the caller's config object stays as it was.
     const config: JobConfig = { ...input.config };
+    for (const p of input.paths) {
+      const real = await resolveInRoots(p, allowedRoots(settings));
+      resolved.push(real);
+      // The scan finds them below the real folder, a watch folder may have seen them through a link
+      config.files = config.files?.map((f) => (f === p || f.startsWith(p + path.sep) ? real + f.slice(p.length) : f));
+    }
     if (config.targetRoot) config.targetRoot = await resolveInRoots(config.targetRoot, allowedRoots(settings));
     config.targets = await resolveTargetFolders(config.targets, allowedRoots(settings));
     const job = createJob(this.deps.db, {
@@ -347,6 +385,26 @@ export class JobService {
     });
     void this.enqueue("analysis", job.id, (signal) => this.analyze(job.id, signal)).catch(() => {});
     return job;
+  }
+
+  /** Nobody reports the files of a watch job a second time, and a drive can be gone for a moment. */
+  private tryAgain(jobId: number) {
+    const { db, log, retryAfterMs = RETRY_AFTER_MS } = this.deps;
+    const retried = getJob(db, jobId)?.config.retried ?? 0;
+    if (retried >= MAX_RETRIES || this.stopping.signal.aborted) return;
+    // Now: they would count as taken after a restart
+    deleteItems(db, jobId);
+    setTimeout(
+      () => {
+        const job = getJob(db, jobId);
+        if (this.stopping.signal.aborted || job?.status !== "failed" || watchOff(this.deps, job)) return;
+        log.info({ jobId }, "Watch job is tried again");
+        const config: JobConfig = { ...job.config, retried: retried + 1 };
+        updateJob(db, jobId, { config, status: "pending", error: null, finishedAt: null, progressDone: 0, progressTotal: 0 });
+        void this.enqueue("analysis", jobId, (signal) => this.analyze(jobId, signal)).catch(() => {});
+      },
+      retryAfterMs * 2 ** retried,
+    ).unref();
   }
 
   private async analyze(jobId: number, signal: AbortSignal): Promise<void> {
@@ -360,6 +418,8 @@ export class JobService {
       const files: ScannedFile[] = [];
       const parsed: Parsed[] = [];
       const loose = new Set<string>();
+      const notes: { sourcePath: string; size: number; state: "needs_review" | "skipped"; reasons: string[] }[] = [];
+      const only = job.config.files && new Set(job.config.files);
       const breathe = pacer();
       for (const root of job.sourcePaths) {
         const result = await scan(root, {
@@ -373,10 +433,19 @@ export class JobService {
         // second job takes only what no job has yet (with copy the first files are still there).
         const known = job.kind === "watch" && !rootIsFile ? knownSourcePaths(db, root) : undefined;
         for (const f of result.files) {
+          // Still being written, for all the watch folder knows; it reports the file when it is complete
+          if (only && !only.has(f.path)) continue;
           if (known?.has(f.path)) continue;
+          // What an earlier run put into this folder; a file that was named itself is meant
+          if (
+            job.kind !== "manual" &&
+            !rootIsFile &&
+            placedByNamarr(db, f.path, { size: f.size, mtimeMs: f.mtime.getTime() }, job.watchFolderId)
+          )
+            continue;
           await breathe();
           // While this job waited for its drive, a watch folder took the file
-          if (job.config.resumed && inNewerJob(db, { jobId, sourcePath: f.path })) continue;
+          if ((job.config.resumed || job.config.retried) && inNewerJob(db, { jobId, sourcePath: f.path })) continue;
           files.push(f);
           if (music) {
             // A file given on its own is a release of one track; the tags are read below, with ffprobe.
@@ -389,7 +458,17 @@ export class JobService {
             parse(rootIsFile ? path.join(path.basename(path.dirname(f.path)), f.relative) : path.join(path.basename(root), f.relative)),
           );
         }
+        if (!job.config.unpack || mode === "rules" || signal.aborted) continue;
+        const packed = await packedFiles(this.deps, job, root, signal);
+        for (const { file, parsed: name } of packed.files) {
+          files.push(file);
+          parsed.push(name);
+        }
+        notes.push(...packed.notes);
       }
+      // Said only when there is nothing else to show
+      const empty = files.length || job.kind === "watch";
+      const shown = notes.filter((n) => !empty || n.reasons[0] !== EMPTY_ARCHIVE);
       if (signal.aborted) return this.finishCancelled(job);
       if (music) await probeMusic(this.deps, files, parsed, loose);
       else if (mode !== "rules") {
@@ -410,6 +489,10 @@ export class JobService {
         rows.push(...insertItems(db, chunk));
         await breathe();
       }
+      insertItems(
+        db,
+        shown.map((n) => ({ jobId, ...n })),
+      );
 
       let matches = new Map<string, MatchResult>();
       if (mode !== "rules") {
@@ -445,6 +528,7 @@ export class JobService {
     } catch (e) {
       updateJob(db, jobId, { status: "failed", error: (e as Error).message, finishedAt: new Date() });
       this.deps.bus.emit({ type: "job.progress", jobId, status: "failed", done: 0, total: 0 });
+      if (job.kind === "watch" && !signal.aborted) this.tryAgain(jobId);
       throw e;
     }
   }
@@ -643,7 +727,7 @@ export class JobService {
       job = { ...job, config };
     }
     // Undone files are back at their source and can be renamed again.
-    const open = () => allItems(db, jobId).filter((i) => i.state !== "done");
+    const open = () => allItems(db, jobId).filter((i) => i.state !== "done" && !isNote(i));
     let items = open();
     if (job.config.mode !== "rules") {
       const loaded = await loadDetailsFor(this.deps, job, items);
@@ -738,6 +822,10 @@ export class JobService {
     const job = getJob(db, item.jobId)!;
     this.assertIdle(job);
     const values: Parameters<typeof updateItem>[2] = {};
+    if (isNote(item)) {
+      if (change.excluded === undefined) throw new JobError(item.reasons[0] ?? msg("unpack_error_damaged"));
+      return updateItem(db, itemId, { excluded: change.excluded, state: change.excluded ? "skipped" : "needs_review" })!;
+    }
 
     if (change.match) {
       const settings = this.settings();
@@ -813,7 +901,7 @@ export class JobService {
     // Ignored meanwhile (another tab): that decision stays.
     const waiting = new Set(inboxItems(db, itemIds).map((e) => e.item.id));
     for (const [job, all] of this.byIdleJob(itemIds)) {
-      const items = all.filter((i) => waiting.has(i.id) && !i.excluded);
+      const items = all.filter((i) => waiting.has(i.id) && !i.excluded && !isNote(i));
       if (!items.length) continue;
       // Right after its own change: while the next folder waits for the source, these may be approved and renamed.
       const parkAgain = (changed: JobItem[]) => {
@@ -944,7 +1032,7 @@ export class JobService {
     const values: Parameters<typeof updateItem>[2] = {};
     if (change.targetPath !== undefined) {
       if (change.targetPath) {
-        const root = job.config.targetRoot ?? path.dirname(item.sourcePath);
+        const root = job.config.targetRoot ?? folderOf(item.sourcePath);
         const absolute = path.isAbsolute(change.targetPath) ? change.targetPath : path.join(root, change.targetPath);
         values.overrideTarget = await resolveInRoots(absolute, allowedRoots(this.settings()));
       } else values.overrideTarget = null;
@@ -1076,7 +1164,10 @@ export class JobService {
         // A crash after the file and before its companions: only those are left to do.
         const before = operationsOfItem(db, item.id);
         const earlier = before.find((o) => o.fromPath === item.sourcePath);
-        if (!earlier && !(await exists(item.sourcePath)) && takenByOtherJob(db, item)) {
+        const packed = packedIn(item.sourcePath);
+        // An archive stays, so it is still there: only somebody in the workbench may want it twice.
+        const gone = packed ? job.kind !== "manual" : !(await exists(item.sourcePath));
+        if (!earlier && gone && takenByOtherJob(db, item, packed?.archive)) {
           updateItem(db, item.id, { state: "skipped", reasons: [msg("jobs_reason_takenByOtherJob")] });
           summary.skipped++;
           continue;
@@ -1113,18 +1204,26 @@ export class JobService {
           ? { status: "done", record: toRecord(earlier) }
           : await executeOperation(
               { from: item.sourcePath, to: target, action },
-              { conflict, quality, abort: signal, onStep: note, onBytes: (done) => reportBytes(name, bytesBefore + done) },
+              {
+                unpack: packed ? await this.unpackSource(item.sourcePath, item.size, action) : undefined,
+                conflict,
+                quality,
+                abort: signal,
+                onStep: note,
+                onBytes: (done) => reportBytes(name, bytesBefore + done),
+              },
             );
         // Cancelled inside the copy: the file is where it was, so the item stays ready.
         if (result.status === "failed" && signal.aborted) break;
         if (result.status === "done") {
           if (!earlier) this.record(jobId, item.id, result.record);
-          if (action !== "copy") moved(item.sourcePath);
+          if (action !== "copy" && !packed) moved(item.sourcePath);
           // Companions follow their main file with the same action. Subtitles of a replaced
           // worse file belong to it, so they are replaced too instead of compared by size; when
           // the main file replaced nothing, an existing subtitle is not this release's to replace.
           const companionConflict = conflict === "keep-better" ? (result.record.backup ? "overwrite" : "skip") : conflict;
           const companionErrors: string[] = [];
+          let stopped = false;
           for (const c of item.companions) {
             if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
             const to = await resolveInRoots(c.to, allowedRoots(settings));
@@ -1134,13 +1233,26 @@ export class JobService {
               companionErrors.push(`${path.basename(c.from)}: ${ofOther}`);
               continue;
             }
-            const cr = await executeOperation({ from: c.from, to, action }, { conflict: companionConflict, onStep: note });
+            const unpack = packed ? await this.unpackSource(c.from, undefined, action).catch((e: Error) => e) : undefined;
+            const cr: OperationResult =
+              unpack instanceof Error
+                ? { status: "failed", error: unpack.message }
+                : await executeOperation(
+                    { from: c.from, to, action },
+                    { unpack, conflict: companionConflict, onStep: note, abort: packed ? signal : undefined },
+                  );
+            // As after a crash there: the item stays ready, and the next run fetches only what is left
+            if (packed && cr.status === "failed" && signal.aborted) {
+              stopped = true;
+              break;
+            }
             if (cr.status === "done") {
               this.record(jobId, item.id, cr.record);
-              if (action !== "copy") moved(c.from);
+              if (action !== "copy" && !packed) moved(c.from);
             } else if (cr.status === "failed") companionErrors.push(`${path.basename(c.from)}: ${cr.error}`);
             else if (cr.status === "skipped") companionErrors.push(`${path.basename(c.from)}: ${cr.reason}`);
           }
+          if (stopped) break;
           updateItem(db, item.id, {
             state: "done",
             targetPath: result.record.to,
@@ -1149,7 +1261,7 @@ export class JobService {
           });
           removeFromInbox(db, item.id);
           summary.done++;
-          if (action === "move")
+          if (action === "move" && !packed)
             await cleanupStop(job, item.sourcePath, settings)
               .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
               .catch(() => []);
@@ -1192,6 +1304,13 @@ export class JobService {
     return summary;
   }
 
+  /** A test writes nothing, so it needs no 7-Zip either. */
+  private async unpackSource(file: string, size: number | undefined, action: Action): Promise<UnpackSource> {
+    if (action === "test") return { size: size ?? 0, write: async () => {} };
+    if (!this.deps.unpacker) throw new JobError(msg("unpack_error_noTool"));
+    return this.deps.unpacker.source(file, size);
+  }
+
   private record(jobId: number, jobItemId: number, r: OperationRecord) {
     recordOperation(this.deps, jobId, jobItemId, r);
   }
@@ -1207,20 +1326,51 @@ export class JobService {
 
   // ---------- undo ----------
 
-  /** Undo a whole job, some of its files, or single operations. Newest first, in the file queue. */
-  undo(target: { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date }) {
-    return this.serial("files", () => this.undoNow(target));
+  /**
+   * Undo a whole job, some of its files, or single operations. Newest first, in the file queue. Comparing unpacked
+   * files with their archives can take minutes and changes nothing, so that is done before: no other job has to wait.
+   */
+  async undo(target: UndoTarget) {
+    const compared: Compared = new Map();
+    const unpacked = this.operationsOf(target).filter((o) => o.action === "unpack");
+    if (unpacked.length)
+      await this.serial("archives", async () => {
+        for (const op of unpacked) {
+          const before = await stateOf(op.toPath);
+          // Not there yet, or no longer: that shows when it is its turn
+          if (!before) continue;
+          const unchanged = await this.compare(op.fromPath, op.toPath).catch((e: Error) => e);
+          compared.set(op.id, { before, unchanged });
+        }
+      });
+    return this.serial("files", () => this.undoNow(target, compared));
   }
 
-  private async undoNow(target: { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date }) {
-    const { db, bus } = this.deps;
-    let ops = listOperations(db, { jobId: target.jobId, limit: 100_000, until: target.since });
+  private async compare(packed: string, copy: string) {
+    if (!this.deps.unpacker) throw new JobError(msg("unpack_error_noTool"));
+    return this.deps.unpacker.compare(packed, copy, this.stopping.signal);
+  }
+
+  private operationsOf(target: UndoTarget): Operation[] {
+    let ops = listOperations(this.deps.db, { jobId: target.jobId, limit: 100_000, until: target.since });
     if (target.itemIds) ops = ops.filter((o) => o.jobItemId !== null && target.itemIds!.includes(o.jobItemId));
     if (target.operationIds) ops = ops.filter((o) => target.operationIds!.includes(o.id));
+    return ops;
+  }
+
+  private async undoNow(target: UndoTarget, compared: Compared) {
+    const { db, bus } = this.deps;
+    const ops = this.operationsOf(target);
     const undone: number[] = [];
     const failed: { id: number; reason: string }[] = [];
     for (const op of ops) {
-      const result = await undoOperation(toRecord(op));
+      const result = await undoOperation(toRecord(op), async (packed, copy) => {
+        const done = compared.get(op.id);
+        // Another file by now, or none before: compared here
+        if (!done || done.before !== (await stateOf(copy))) return this.compare(packed, copy);
+        if (done.unchanged instanceof Error) throw done.unchanged;
+        return done.unchanged;
+      });
       if (result.status === "undone") {
         undone.push(op.id);
         // At once: the next file may take minutes, and the watch folder already sees this one.

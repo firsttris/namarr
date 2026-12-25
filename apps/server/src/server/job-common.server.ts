@@ -11,6 +11,7 @@ import {
   type ProbeInfo,
   pathKey,
   realpathOrName,
+  type Unpacker,
 } from "@namarr/core";
 
 import {
@@ -41,6 +42,10 @@ export type JobServiceDeps = {
   notifyInbox?: (settings: Settings, summary: InboxSummary) => Promise<void>;
   /** Container metadata (ffprobe); undefined when unavailable. */
   probe?: (file: string) => Promise<ProbeInfo | undefined>;
+  /** 7-Zip, for jobs that look into archives. */
+  unpacker?: Pick<Unpacker, "list" | "source" | "compare">;
+  /** After this time a watch job whose files could not be read is tried again, then after twice as long and so on. */
+  retryAfterMs?: number;
 };
 
 export const JOB_BUSY = msg("jobs_error_running");
@@ -65,6 +70,12 @@ export type StoredMatch = MatchResult;
 
 /** "The Matrix (1999)" */
 export const titleOf = ({ title, year }: { title: string; year?: number }) => (year ? `${title} (${year})` : title);
+
+/**
+ * An archive that could not be read, or whose video lies unpacked next to it: noted in the job so that the user
+ * sees it and nobody looks at it again and again, but there is nothing to rename. It has no parsed name.
+ */
+export const isNote = (item: Pick<JobItem, "parsedJson">): boolean => !item.parsedJson;
 
 /** The job is being analysed or run: nothing about it may change. */
 export const BUSY: Job["status"][] = ["pending", "scanning", "matching", "executing"];
@@ -162,6 +173,7 @@ export function recordOperation(deps: JobServiceDeps, jobId: number, jobItemId: 
       toPath: r.to,
       size: r.size,
       inode: r.inode,
+      mtime: r.mtime === undefined ? null : Math.floor(r.mtime),
       backupPath: r.backup ?? null,
       createdDirs: r.createdDirs,
       // The default of the column knows only whole seconds

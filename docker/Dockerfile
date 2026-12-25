@@ -17,6 +17,13 @@ FROM docker.io/mwader/static-ffmpeg:9.1 AS ffmpeg
 # Runtime: the slim Bun image plus the bundle. No node_modules: everything is in dist/.
 FROM docker.io/oven/bun:1.5-slim AS runtime
 WORKDIR /app
+# 7-Zip for packed downloads. Reading RAR is a package of its own in Debian's non-free: its licence forbids building
+# a RAR packer from it, not passing it on. The last line fails the build when that part is missing.
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends 7zip 7zip-rar \
+  && rm -rf /var/lib/apt/lists/* \
+  && { 7zz i || 7z i; } | grep -q Rar5
 COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
 COPY --from=build /app/apps/server/dist ./dist
 

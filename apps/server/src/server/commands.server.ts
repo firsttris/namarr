@@ -55,6 +55,7 @@ export async function createManualJob(rt: Runtime, data: z.infer<typeof createJo
       provider: data.provider,
       language: data.language,
       recursive: data.recursive,
+      unpack: data.unpack || undefined,
     },
   });
 }

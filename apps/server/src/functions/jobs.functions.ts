@@ -70,6 +70,11 @@ export const approveJobItems = createServerFn({ method: "POST" })
     return { ready: [...ready.values()].flat().length };
   });
 
+/** Whether 7-Zip is there, for the switches that unpack archives. */
+export const getUnpacker = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(({ context: { rt } }) => rt.unpacker.available());
+
 export const recomputePreview = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(recomputeInput)

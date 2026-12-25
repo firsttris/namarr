@@ -25,6 +25,7 @@ import {
   markUndone,
   migrateProfiles,
   openDatabase,
+  placedByNamarr,
   removeFromInbox,
   resolveFormats,
   resolveTargets,
@@ -32,6 +33,7 @@ import {
   saveOverride,
   schema,
   setSettings,
+  setStep,
   updateItem,
 } from "../src/index.ts";
 
@@ -316,6 +318,109 @@ describe("History", () => {
     expect(listOperations(db, { includeUndone: true })).toHaveLength(3);
     expect(listOperations(db, { search: "2.mkv" })).toHaveLength(1);
     expect(listOperations(db, { before: 3 }).map((o) => o.id)).toEqual([2]);
+  });
+});
+
+describe("Von namarr abgelegt", () => {
+  const T = 1_700_000_000_000;
+  const op = (db: ReturnType<typeof fresh>, more = {}) =>
+    insertOperation(db, { action: "move", fromPath: "/dl/a.mkv", toPath: "/dl/b.mkv", size: 5, inode: 1, mtime: T, ...more });
+
+  it("gilt, solange Größe und Änderungszeit stimmen", () => {
+    const db = fresh();
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(false);
+    op(db);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T + 0.7 })).toBe(true);
+    // SMB and FAT round
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T - 1000 })).toBe(true);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T + 5000 })).toBe(false);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 6, mtimeMs: T })).toBe(false);
+    expect(placedByNamarr(db, "/dl/a.mkv", { size: 5, mtimeMs: T })).toBe(false);
+  });
+
+  it("ohne gespeicherte Zeit zählt die Größe", () => {
+    const db = fresh();
+    op(db, { mtime: null });
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(true);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 6, mtimeMs: T })).toBe(false);
+  });
+
+  it("rückgängig gemacht gilt nicht mehr, aber was davor dort lag", () => {
+    const db = fresh();
+    op(db, { size: 4 });
+    markUndone(db, [op(db).id]);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(false);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 4, mtimeMs: T })).toBe(true);
+  });
+
+  it("wieder weggenommen gilt nicht mehr, kopiert schon", () => {
+    const db = fresh();
+    op(db);
+    op(db, { action: "copy", fromPath: "/dl/b.mkv", toPath: "/lib/b.mkv" });
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(true);
+    const away = op(db, { fromPath: "/dl/b.mkv", toPath: "/lib/c.mkv" });
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(false);
+    markUndone(db, [away.id]);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(true);
+  });
+
+  describe("für einen Überwachungsordner", () => {
+    const st = { size: 5, mtimeMs: T };
+    const setup = () => {
+      const db = fresh();
+      const [a, b] = ["/a", "/b"].map((path) => createWatchFolder(db, { name: path, path }).id) as [number, number];
+      const put = (watchFolderId: number | undefined, fromPath: string, toPath: string) => {
+        const job = createJob(db, { sourcePaths: [fromPath], config, kind: watchFolderId ? "watch" : "hook", watchFolderId });
+        op(db, { jobId: job.id, fromPath, toPath });
+      };
+      return { db, a, b, put };
+    };
+
+    it("was er selbst, die Werkbank oder der Hook ablegt, ja; was ein anderer ablegt, nein", () => {
+      const { db, a, b, put } = setup();
+      put(a, "/a/x.mkv", "/b/n.mkv");
+      put(undefined, "/dl/y.mkv", "/b/m.mkv");
+      expect(placedByNamarr(db, "/b/n.mkv", st, a)).toBe(true);
+      expect(placedByNamarr(db, "/b/n.mkv", st, b)).toBe(false);
+      expect(placedByNamarr(db, "/b/n.mkv", st)).toBe(true);
+      expect(placedByNamarr(db, "/b/m.mkv", st, b)).toBe(true);
+    });
+
+    it("was er dort schon hatte, ist nicht noch einmal neu", () => {
+      const { db, a, b, put } = setup();
+      put(a, "/a/x.mkv", "/b/n.mkv");
+      const job = createJob(db, { sourcePaths: ["/b/n.mkv"], config, kind: "watch", watchFolderId: b });
+      insertItems(db, [{ jobId: job.id, sourcePath: "/b/n.mkv", size: 5, state: "skipped" }]);
+      expect(placedByNamarr(db, "/b/n.mkv", st, b)).toBe(true);
+      // Brought anew
+      put(a, "/a/x2.mkv", "/b/n.mkv");
+      expect(placedByNamarr(db, "/b/n.mkv", st, b)).toBe(false);
+    });
+
+    it("was er auf den Weg gebracht hat und zurückkommt, ist nicht neu, auch über Umwege", () => {
+      const { db, a, b, put } = setup();
+      const c = createWatchFolder(db, { name: "c", path: "/c" }).id;
+      put(a, "/a/x.mkv", "/b/n.mkv");
+      put(b, "/b/n.mkv", "/c/n.mkv");
+      put(c, "/c/n.mkv", "/a/n.mkv");
+      expect(placedByNamarr(db, "/a/n.mkv", st, a)).toBe(true);
+    });
+
+    it("eine andere Datei, die inzwischen unter dem Namen kam, ist neu", () => {
+      const { db, a, b, put } = setup();
+      put(a, "/a/x.mkv", "/b/n.mkv");
+      put(b, "/b/n.mkv", "/media/n.mkv");
+      // The user's own /b/n.mkv
+      put(b, "/b/n.mkv", "/a/n.mkv");
+      expect(placedByNamarr(db, "/a/n.mkv", st, a)).toBe(false);
+    });
+  });
+
+  it("gilt schon, bevor es im Verlauf steht", () => {
+    const db = fresh();
+    const step = { action: "move" as const, from: "/dl/a.mkv", to: "/dl/b.mkv", size: 5, part: "/dl/.p", jobId: 1, itemId: 1 };
+    setStep(db, step);
+    expect(placedByNamarr(db, "/dl/b.mkv", { size: 5, mtimeMs: T })).toBe(true);
   });
 });
 
