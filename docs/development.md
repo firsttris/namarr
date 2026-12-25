@@ -175,6 +175,9 @@ This runs `npm version`, which writes the new number into `package.json`, commit
 tag `vX.Y.Z` from the same number; the `postversion` script then pushes commit and tag
 (`git push --follow-tags`).
 
+A pull request that changes `docker/Dockerfile` builds and starts the image in the *Docker image* workflow; other changes
+build it only on release.
+
 The tag push starts the *Release* workflow (CI here, the rest from the shared
 [`docker-release.yml`](https://github.com/firsttris/workflows) in `firsttris/workflows`):
 
