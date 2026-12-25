@@ -416,6 +416,20 @@ export class JobService {
       .map((i) => i.id);
   }
 
+  /** Interrupted files that do not run along go into the inbox. Returns those that are moved already: they are only finished. */
+  private leftOver(job: Job, chosen: number[]): number[] {
+    const { interrupted, running = [] } = job.config;
+    if (interrupted !== "executing") return [];
+    const open = allItems(this.deps.db, job.id).filter(
+      (i) => i.state === "ready" && !i.excluded && i.targetPath && running.includes(i.id) && !chosen.includes(i.id),
+    );
+    const moved = open.filter((i) => operationsOfItem(this.deps.db, i.id).length);
+    const parked = open.filter((i) => !moved.includes(i) && !this.takenWhileWaiting(i));
+    for (const item of parked) this.park(item, job);
+    if (parked.length) this.deps.bus.emit({ type: "inbox.added", itemIds: parked.map((i) => i.id) });
+    return moved.map((i) => i.id);
+  }
+
   /** The user switched the watch folder off: its files wait for them. */
   private watchOff(job: Job): boolean {
     return Boolean(job.watchFolderId && !listWatchFolders(this.deps.db).find((w) => w.id === job.watchFolderId)?.enabled);
@@ -1190,13 +1204,15 @@ export class JobService {
     if (this.startsOver(job)) throw new JobError(JOB_WAITS);
     // What a restart interrupted runs along: after this run nobody would think of it any more
     const itemIds = options.itemIds && [...new Set([...options.itemIds, ...this.openRun(job)])];
+    const openBefore = job.config.interrupted === "executing" ? (job.config.running ?? []) : [];
     const ready = () => allItems(db, jobId).filter((i) => i.state === "ready" && !i.excluded && i.targetPath);
     updateJob(db, jobId, {
       config: {
         ...job.config,
         action: options.action ?? job.config.action,
         conflictPolicy: options.conflictPolicy ?? job.config.conflictPolicy,
-        running: itemIds ?? ready().map((i) => i.id),
+        // With the interrupted ones that do not run along: `execute` puts them into the inbox
+        running: itemIds ? [...new Set([...itemIds, ...openBefore])] : ready().map((i) => i.id),
       },
     });
     // Busy from the click on: while it waits behind another job, the preview must not change
@@ -1214,8 +1230,10 @@ export class JobService {
     const before = getJob(db, jobId)!;
     // Started by the user before `resume` got to it
     if (before.config.interrupted) {
-      if (!(await this.reachable(before))) throw new JobError(JOB_WAITS);
+      // Without a step a job of the workbench has nothing to finish, and its library folder may be a new one
+      if ((before.kind !== "manual" || before.config.step) && !(await this.reachable(before))) throw new JobError(JOB_WAITS);
       await this.tidyUp(before);
+      if (before.kind !== "manual" && onlyItems) onlyItems = [...onlyItems, ...this.leftOver(before, onlyItems)];
     } else if (auto && before.config.resumed && (await this.missingLibrary(before, this.openFiles(before)))) {
       // It went on by itself, and only its analysis told where the files go: wait like the others
       const config: JobConfig = { ...before.config, interrupted: "executing", resumed: before.config.resumed - 1 };
