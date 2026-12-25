@@ -678,7 +678,7 @@
   "fileops_error_incompleteCopy": "Kopie unvollständig: {path}",
   "fileops_error_targetExistsAt": "Ziel existiert bereits: {path}",
   "fileops_error_keptAs": "Quelle verschwunden und Ziel belegt ({path}): die fertige Kopie liegt unter {kept}",
-  "jobs_reason_otherPart": "Am Ziel liegt ein anderer Teil dieser Folge – er wird nicht ungefragt ersetzt",
+  "jobs_reason_otherPart": "Am Ziel liegt ein anderer Teil dieser Folge ({file}) – er wird nicht ungefragt ersetzt",
   "jobs_reason_takenByOtherJob": "Ein anderer Job hat diese Datei schon verarbeitet",
   "fileops_error_notAFile": "Keine Datei: {path}",
   "fileops_skip_nameUnchanged": "Name unverändert",

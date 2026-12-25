@@ -35,7 +35,7 @@ import {
   type SeriesProvider,
   updateItem,
 } from "@namarr/db";
-import { FS_CONCURRENCY, type JobServiceDeps, Leaving, movesOf, OTHER_PART, type StoredMatch } from "./job-common.server.ts";
+import { FS_CONCURRENCY, type JobServiceDeps, Leaving, movesOf, otherPart, type StoredMatch } from "./job-common.server.ts";
 
 // The parts of a preview: what goes in, and what stands in its way.
 
@@ -196,20 +196,27 @@ function differs(parsed: Parsed | null, there: Parsed | null | undefined, target
   return (one !== undefined && two !== undefined) || namesPart(parsed) || namesPart(there);
 }
 
+/** With its folder: scene releases have the part only there, "….Teil.1-GRP/grp-show-s01e01.mkv". */
+const inFolder = (file: string) => path.join(path.basename(path.dirname(file)), path.basename(file));
+
 /**
  * The file at the target is another part of the episode ("Teil 1", and now "Teil 2" from a job of its
- * own): not a worse version of this one, so it must not be replaced by it.
+ * own): not a worse version of this one, so it must not be replaced by it. Returns the reason for the user.
  */
-export const isOtherPart = (db: Db, target: string, parsed: Parsed | null): boolean =>
-  differs(parsed, findDoneItemByTarget(db, target)?.parsedJson, target);
+export function isOtherPart(db: Db, target: string, parsed: Parsed | null): string | undefined {
+  const there = findDoneItemByTarget(db, target);
+  return differs(parsed, there?.parsedJson, target) ? otherPart(inFolder(there?.sourcePath ?? target)) : undefined;
+}
 
 /** The same for a subtitle at the target: it belongs to the file it came with. */
-export const isOfOtherPart = (db: Db, companion: string, parsed: Parsed | null): boolean =>
-  differs(parsed, findItemByOperation(db, companion)?.parsedJson, companion);
+export function isOfOtherPart(db: Db, companion: string, parsed: Parsed | null): string | undefined {
+  const there = findItemByOperation(db, companion);
+  return differs(parsed, there?.parsedJson, companion) ? otherPart(inFolder(there?.sourcePath ?? companion)) : undefined;
+}
 
-/** An approval counts for replacing another part only when that was on screen, for this target. */
-const approvedReplacing = (item: JobItem, target: string) =>
-  item.approved && item.reasons.includes(OTHER_PART) && item.targetPath === target;
+/** An approval counts for replacing another part only when exactly that was on screen, for this target. */
+const approvedReplacing = (item: JobItem, target: string, reason: string) =>
+  item.approved && item.reasons.includes(reason) && item.targetPath === target;
 
 /**
  * Another part at the target waits for the user when the job would replace it; `items` belong to the
@@ -219,11 +226,15 @@ export async function markOtherParts(db: Db, previews: PreviewItem[], items: Job
   const outdated = new Set<number>();
   for (const [i, p] of previews.entries()) {
     const item = items[i]!;
+    if (p.state === "skipped") continue;
+    // Two versions in one job are a "duplicate", and the other part may be at their target as well.
+    if (p.conflict !== "exists" && !(p.conflict === "duplicate" && (await exists(p.target!)))) continue;
     // The history has the real path, also behind a link.
-    if (p.conflict !== "exists" || p.state === "skipped" || !isOtherPart(db, await realpathOrName(p.target!), item.parsedJson)) continue;
+    const reason = isOtherPart(db, await realpathOrName(p.target!), item.parsedJson);
+    if (!reason) continue;
     // First: the inbox shows this reason.
-    p.reasons = [OTHER_PART, ...p.reasons];
-    if (approvedReplacing(item, p.target!)) continue;
+    p.reasons = [reason, ...p.reasons];
+    if (approvedReplacing(item, p.target!, reason)) continue;
     p.state = "needs_review";
     p.reasons = p.reasons.filter((r) => r !== APPROVED);
     if (item.approved) outdated.add(item.id);

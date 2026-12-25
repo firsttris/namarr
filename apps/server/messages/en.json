@@ -675,7 +675,7 @@
   "fileops_error_incompleteCopy": "Incomplete copy: {path}",
   "fileops_error_targetExistsAt": "Target already exists: {path}",
   "fileops_error_keptAs": "Source gone and target taken ({path}): the finished copy is at {kept}",
-  "jobs_reason_otherPart": "Another part of this episode is at the target – it is not replaced without asking",
+  "jobs_reason_otherPart": "Another part of this episode is at the target ({file}) – it is not replaced without asking",
   "jobs_reason_takenByOtherJob": "Another job has already processed this file",
   "fileops_error_notAFile": "Not a file: {path}",
   "fileops_skip_nameUnchanged": "Name unchanged",

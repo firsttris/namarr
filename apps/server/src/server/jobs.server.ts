@@ -79,6 +79,7 @@ import {
   cleanupStop,
   FS_CONCURRENCY,
   inboxEntry,
+  isOtherPartReason,
   JOB_BUSY,
   JOB_NOT_FOUND,
   JOB_WAITS,
@@ -87,7 +88,6 @@ import {
   Leaving,
   movesOf,
   NO_PROVIDER,
-  OTHER_PART,
   recordOperation,
   replacesFiles,
   type StoredMatch,
@@ -1086,12 +1086,15 @@ export class JobService {
           for (const t of [target, ...item.companions.map((c) => c.to)])
             if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
         // Not in the preview yet: the policy was chosen with the click, or the other part came just now
-        const seen = item.approved && item.reasons.includes(OTHER_PART);
-        if (replaces && action !== "test" && !earlier && !seen && isOtherPart(db, target, item.parsedJson) && (await exists(target))) {
+        const other = replaces && action !== "test" && !earlier ? isOtherPart(db, target, item.parsedJson) : undefined;
+        // After a crash the new file is at the target already, and what was approved is only in the reasons
+        const seen =
+          item.approved && (earlier ? item.reasons.some(isOtherPartReason) : other !== undefined && item.reasons.includes(other));
+        if (other && !seen && (await exists(target))) {
           const waits = {
             state: "needs_review" as const,
             approved: false,
-            reasons: [OTHER_PART, ...item.reasons.filter((r) => r !== OTHER_PART)],
+            reasons: [other, ...item.reasons.filter((r) => !isOtherPartReason(r))],
           };
           updateItem(db, item.id, waits);
           bus.emit({ type: "item.updated", jobId, itemIds: [item.id] });
@@ -1126,8 +1129,9 @@ export class JobService {
             if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
             const to = await resolveInRoots(c.to, allowedRoots(settings));
             // "Teil 2.mkv" next to "Teil 1.avi": the names of the videos are free, those of the subtitles are not
-            if (companionConflict === "overwrite" && !seen && isOfOtherPart(db, to, item.parsedJson) && (await exists(to))) {
-              companionErrors.push(`${path.basename(c.from)}: ${OTHER_PART}`);
+            const ofOther = companionConflict === "overwrite" && !seen ? isOfOtherPart(db, to, item.parsedJson) : undefined;
+            if (ofOther && (await exists(to))) {
+              companionErrors.push(`${path.basename(c.from)}: ${ofOther}`);
               continue;
             }
             const cr = await executeOperation({ from: c.from, to, action }, { conflict: companionConflict, onStep: note });

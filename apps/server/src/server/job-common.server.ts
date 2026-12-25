@@ -49,7 +49,9 @@ export const JOB_NOT_FOUND = msg("jobs_error_notFound");
 export const NO_PROVIDER = msg("jobs_error_noProvider");
 export const CHOSEN = msg("jobs_reason_chosenManually");
 export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
-export const OTHER_PART = msg("jobs_reason_otherPart");
+/** Names the file at the target: an approval counts for that one only. */
+export const otherPart = (file: string) => msg("jobs_reason_otherPart", { file });
+export const isOtherPartReason = (reason: string) => reason.includes('"jobs_reason_otherPart"');
 
 /** Whether the policy puts a file in the place of an existing one. */
 export const replacesFiles = (policy: ConflictPolicy) => policy === "overwrite" || policy === "keep-better";
