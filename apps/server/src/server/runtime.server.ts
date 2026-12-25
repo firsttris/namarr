@@ -116,9 +116,8 @@ function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, n
   }, delay).unref();
 }
 
-/** Interrupted jobs whose drive is not there yet: again every half minute. */
+/** Interrupted jobs whose drive is not there yet: again every half minute. Some find that out only later. */
 function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[]) {
-  if (!waiting.length) return;
   setTimeout(() => {
     void jobs
       .resume(waiting)

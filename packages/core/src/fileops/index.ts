@@ -175,6 +175,13 @@ export async function restoreInterrupted(from: string, to: string, recorded: (ba
 /** What an operation is about to do, noted before it does it: a start after a crash knows exactly where it stood. */
 export type OperationStep = { action: Action; from: string; to: string; size: number; part: string; backup?: string };
 
+/** Only the old file of the library, when the source cannot be reached: nothing else is decided yet. */
+export async function putBack({ to, backup }: OperationStep): Promise<boolean> {
+  if (!backup || (await exists(to)) || !(await exists(backup))) return false;
+  await fs.rename(backup, to);
+  return true;
+}
+
 /**
  * After a crash inside an operation: either it was complete, then this returns the record the history misses,
  * or everything is put back as it was before. A move between two drives may have stopped before its source was
@@ -196,7 +203,10 @@ export async function recoverStep(step: OperationStep): Promise<OperationRecord 
   if (!target.isFile() || target.size !== size) return undefined;
   if (source) {
     if (source.ino === target.ino && source.dev === target.dev) return undefined;
-    if (!(await sameContent(from, to))) return undefined;
+    if (!(await sameContent(from, to))) {
+      // The source is a new file by now: it stays. The old file must not be left aside without an owner
+      return aside ? { action: "copy", from, to, size, inode: target.ino, backup, createdDirs: [] } : undefined;
+    }
     if (action !== "copy") await fs.rm(from, { force: true });
   }
   return { action, from, to, size, inode: target.ino, backup, createdDirs: [] };

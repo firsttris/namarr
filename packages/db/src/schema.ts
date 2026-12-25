@@ -107,7 +107,7 @@ export type JobConfig = {
   recursive?: boolean;
   /** Started by the library check: the library folder as the settings name it (the source path is the real one). */
   check?: string;
-  /** The files of the current run, when it is not every ready one: a start after a crash goes on with these only. */
+  /** The files of the current run: a start after a crash goes on with these only. */
   running?: number[];
   /** What the job was doing when the server stopped, until that is tidied up. */
   interrupted?: "pending" | "scanning" | "matching" | "executing";

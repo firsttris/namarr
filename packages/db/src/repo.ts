@@ -224,12 +224,20 @@ export function updateJob(db: AnyDb, id: number, values: Partial<typeof jobs.$in
  * whose config can be large.
  */
 export function setStep(db: AnyDb, step: JobStep | undefined): void {
-  if (!step) db.delete(settings).where(eq(settings.key, STEP)).run();
-  else
+  if (!step) {
+    db.delete(settings).where(eq(settings.key, STEP)).run();
+    return;
+  }
+  // On the disk before the file changes, or a power cut could lose just this note
+  db.run(sql`PRAGMA synchronous = FULL`);
+  try {
     db.insert(settings)
       .values({ key: STEP, valueJson: step })
       .onConflictDoUpdate({ target: settings.key, set: { valueJson: step } })
       .run();
+  } finally {
+    db.run(sql`PRAGMA synchronous = NORMAL`);
+  }
 }
 const STEP = "step";
 
@@ -252,6 +260,7 @@ export function failInterruptedJobs(db: AnyDb): InterruptedJob[] {
       // A preview in the workbench has nothing to tidy up and does not go on
       if (kind !== "manual" || status === "executing") next.interrupted ??= status as InterruptedJob["status"];
       if (step?.jobId === id) next.step = step;
+      if (status === "executing") next.running ??= runBefore(tx, id);
       tx.update(jobs)
         .set({ status: "failed", error: msg("jobs_error_serverStopped"), finishedAt: new Date(), config: next })
         .where(eq(jobs.id, id))
@@ -265,6 +274,19 @@ export function failInterruptedJobs(db: AnyDb): InterruptedJob[] {
       .orderBy(asc(jobs.id))
       .all();
   });
+}
+
+/** Which files a run had, interrupted under a version that did not store them. Decided before anyone approves more. */
+function runBefore(db: AnyDb, jobId: number): number[] {
+  const ready = db
+    .select({ id: jobItems.id, approved: jobItems.approved, waits: inbox.jobItemId })
+    .from(jobItems)
+    .leftJoin(inbox, eq(inbox.jobItemId, jobItems.id))
+    .where(and(eq(jobItems.jobId, jobId), eq(jobItems.state, "ready")))
+    .all();
+  // Approved files in the inbox were a run of their own
+  const approved = ready.filter((i) => i.approved && i.waits !== null);
+  return (approved.length ? approved : ready.filter((i) => i.waits === null)).map((i) => i.id);
 }
 
 /** A backup that is in the history; any other `.namarr-bak-…` comes from a crash. */

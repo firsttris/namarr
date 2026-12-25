@@ -30,6 +30,7 @@ import {
   type ProbeInfo,
   parse,
   parseTrack,
+  putBack,
   type Quality,
   qualityOf,
   type Rule,
@@ -106,6 +107,7 @@ export type JobServiceDeps = {
 };
 
 export const JOB_BUSY = msg("jobs_error_running");
+export const JOB_WAITS = msg("jobs_error_waitingForDrive");
 export const JOB_NOT_FOUND = msg("jobs_error_notFound");
 export const NO_PROVIDER = msg("jobs_error_noProvider");
 export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
@@ -277,6 +279,9 @@ export class JobService {
 
   // ---------- after a restart ----------
 
+  /** Jobs that found out only while they went on that their library is not there. */
+  private late: InterruptedJob[] = [];
+
   /**
    * Goes on with what a restart interrupted, before the watch folders start. Every job first gets its half
    * done file tidied up; watch and hook jobs then continue, a job of the workbench waits for its user.
@@ -286,7 +291,7 @@ export class JobService {
     const { db, log } = this.deps;
     const waiting: InterruptedJob[] = [];
     const reachable: InterruptedJob[] = [];
-    for (const old of interrupted) {
+    for (const old of [...interrupted, ...this.late.splice(0)]) {
       const job = getJob(db, old.id);
       // Dealt with when the user started it
       if (!job?.config.interrupted) continue;
@@ -313,6 +318,14 @@ export class JobService {
           log.error({ err, jobId: old.id }, "Interrupted job could not continue");
         }
       }
+      for (const { id } of waiting) {
+        const job = getJob(db, id);
+        const step = job?.config.step;
+        // The old file of the library does not have to wait for the drive of the downloads
+        if (!step || BUSY.includes(job.status) || !(await isThere(path.dirname(step.to)))) continue;
+        const back = await putBack(step).catch((err) => log.error({ err, jobId: id }, "Replaced file could not be put back"));
+        if (back) log.info({ to: step.to }, "File that was being replaced put back");
+      }
     });
     return waiting;
   }
@@ -325,12 +338,10 @@ export class JobService {
   }
 
   private async reachable(job: Job): Promise<boolean> {
-    const { interrupted, step, media, targetRoot, targets } = job.config;
+    const { interrupted, step } = job.config;
     const running = interrupted === "executing";
     const files = running ? this.openFiles(job) : [];
-    const ofKind = media === "music" ? { music: targets?.music } : { movie: targets?.movie, series: targets?.series };
-    const roots = jobTargetRoots(targetRoot ? { targetRoot } : { targets: ofKind });
-    for (const root of roots) if ((!running || files.some((f) => isInside(f.to, root))) && !(await isThere(root))) return false;
+    if (await this.missingLibrary(job, files)) return false;
     for (const dir of new Set(files.map((f) => path.dirname(f.to)))) if ((await isThere(dir)) === undefined) return false;
     const sources = running ? files.map((f) => f.from) : job.sourcePaths;
     for (const file of sources) {
@@ -338,7 +349,26 @@ export class JobService {
       if (there !== false) return there === true;
     }
     // Every source is gone: perhaps the last one was just moved
-    return !sources.length || Boolean(step && (await isThere(step.to)));
+    if (!sources.length || (step && (await isThere(step.to)))) return true;
+    // Deleted, or is their drive missing? An empty folder may be where it belongs
+    for (const dir of new Set([...job.sourcePaths, ...sources.map((f) => path.dirname(f))]))
+      if ((await isThere(dir)) && (await fs.readdir(dir).catch(() => [])).length) return true;
+    return false;
+  }
+
+  /** Whether a library folder these files go to is not there. Which one a job needs is known once it is analysed. */
+  private async missingLibrary(job: Job, files: { to: string }[]): Promise<boolean> {
+    for (const root of jobTargetRoots(job.config)) if (files.some((f) => isInside(f.to, root)) && !(await isThere(root))) return true;
+    return false;
+  }
+
+  /** Whether `resume` starts this job over: it had no result yet that a user could have worked with. */
+  private startsOver(job: Job): boolean {
+    const { interrupted, abandoned } = job.config;
+    if (!interrupted || interrupted === "executing" || abandoned || job.kind === "manual") return false;
+    const items = allItems(this.deps.db, job.id);
+    const ids = items.map((i) => i.id);
+    return !items.some((i) => i.state === "done") && !inboxItems(this.deps.db, ids).length;
   }
 
   /** Completes or takes back the file the server stopped at. */
@@ -348,12 +378,19 @@ export class JobService {
     if (step) {
       const record = await recoverStep(step);
       const item = getItem(db, step.itemId);
-      if (record && item) {
-        this.record(job.id, item.id, record);
-        log.info({ to: record.to }, "File of the last run added to the history");
-        if (job.kind === "manual" && !item.companions.some((c) => c.to)) updateItem(db, item.id, { state: "done", targetPath: record.to });
-      }
-    } else if (interrupted === "executing") {
+      // All at once: a crash in between would add the file a second time
+      db.transaction(() => {
+        if (record && item) {
+          this.record(job.id, item.id, record);
+          if (job.kind === "manual" && !item.companions.some((c) => c.to))
+            updateItem(db, item.id, { state: "done", targetPath: record.to });
+        }
+        this.tidied(job.id);
+      });
+      if (record && item) log.info({ to: record.to }, "File of the last run added to the history");
+      return;
+    }
+    if (interrupted === "executing") {
       // Interrupted under a version that did not note its steps
       for (const { from, to } of this.openFiles(job)) {
         const target = path.join(await realpathOrName(path.dirname(to)), path.basename(to));
@@ -362,17 +399,38 @@ export class JobService {
         if (restored) log.info({ to }, "File that was being replaced put back");
       }
     }
-    const { interrupted: _, step: __, ...config } = getJob(db, job.id)!.config;
-    updateJob(db, job.id, { config });
+    this.tidied(job.id);
+  }
+
+  private tidied(jobId: number) {
+    const { interrupted: _, step: __, ...config } = getJob(this.deps.db, jobId)!.config;
+    updateJob(this.deps.db, jobId, { config });
+  }
+
+  /** The files of an interrupted run that go on by themselves; undefined: there was none. */
+  private openRun(job: Job): number[] {
+    const { interrupted, running = [], alwaysReview, abandoned } = job.config;
+    if (interrupted !== "executing" || job.kind === "manual" || abandoned || this.watchOff(job)) return [];
+    return allItems(this.deps.db, job.id)
+      .filter((i) => running.includes(i.id) && (i.approved || !alwaysReview) && !this.takenWhileWaiting(i))
+      .map((i) => i.id);
+  }
+
+  /** The user switched the watch folder off: its files wait for them. */
+  private watchOff(job: Job): boolean {
+    return Boolean(job.watchFolderId && !listWatchFolders(this.deps.db).find((w) => w.id === job.watchFolderId)?.enabled);
+  }
+
+  /** While its job waited for a drive, a watch folder took the file. One that is moved already is only finished here. */
+  private takenWhileWaiting(item: JobItem): boolean {
+    return inNewerJob(this.deps.db, item) && !operationsOfItem(this.deps.db, item.id).length;
   }
 
   private resumeJob(id: number, was: InterruptedJob["status"]) {
     const { db, log } = this.deps;
     const job = getJob(db, id)!;
-    const { running, ...rest } = job.config;
-    // The user switched the watch folder off: its files wait for them.
-    const off = Boolean(job.watchFolderId && !listWatchFolders(db).find((w) => w.id === job.watchFolderId)?.enabled);
-    const config: JobConfig = { ...rest, resumed: (rest.resumed ?? 0) + 1, alwaysReview: rest.alwaysReview || off };
+    const { running = [], ...rest } = job.config;
+    const config: JobConfig = { ...rest, resumed: (rest.resumed ?? 0) + 1, alwaysReview: rest.alwaysReview || this.watchOff(job) };
     const items = allItems(db, id);
     const inInbox = new Set(
       inboxItems(
@@ -391,15 +449,12 @@ export class JobService {
     }
     const run: number[] = [];
     const parked: number[] = [];
-    // Interrupted under a version without `running`: approved files in the inbox were a run of their own
-    const approved = items.some((i) => i.state === "ready" && i.approved && inInbox.has(i.id));
-    const ran = (i: JobItem) => (running ? running.includes(i.id) : approved ? i.approved && inInbox.has(i.id) : !inInbox.has(i.id));
     for (const item of items) {
       if (item.state !== "ready" || item.excluded || !item.targetPath) continue;
-      // While it waited for its drive, a watch folder took the file. One that is moved already is only finished here.
-      if (inNewerJob(db, item) && !operationsOfItem(db, item.id).length) continue;
-      const chosen = was === "executing" && ran(item);
-      if (chosen && (item.approved || !config.alwaysReview)) run.push(item.id);
+      if (this.takenWhileWaiting(item)) continue;
+      const chosen = was === "executing" && running.includes(item.id);
+      const moved = operationsOfItem(db, item.id).length > 0;
+      if (moved || (chosen && (item.approved || !config.alwaysReview))) run.push(item.id);
       else if (chosen || inInbox.has(item.id)) {
         this.park(item, { ...job, config });
         parked.push(item.id);
@@ -616,7 +671,7 @@ export class JobService {
 
   /** Hands sure matches to the file queue without waiting for them; errors end up in the log and the job. */
   private runQueued(jobId: number, itemIds?: number[]) {
-    void this.executeNow(jobId, { itemIds }).catch(() => {});
+    void this.executeNow(jobId, { itemIds, auto: true }).catch(() => {});
   }
 
   /**
@@ -1127,32 +1182,47 @@ export class JobService {
    * Queues the execution. Validation errors throw synchronously, so a caller that does not
    * wait for the result still learns that the job is busy or missing.
    */
-  executeNow(jobId: number, options: { action?: Action; conflictPolicy?: ConflictPolicy; itemIds?: number[] } = {}) {
+  executeNow(jobId: number, options: { action?: Action; conflictPolicy?: ConflictPolicy; itemIds?: number[]; auto?: boolean } = {}) {
     const { db } = this.deps;
     const job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
+    if (this.startsOver(job)) throw new JobError(JOB_WAITS);
+    // What a restart interrupted runs along: after this run nobody would think of it any more
+    const itemIds = options.itemIds && [...new Set([...options.itemIds, ...this.openRun(job)])];
+    const ready = () => allItems(db, jobId).filter((i) => i.state === "ready" && !i.excluded && i.targetPath);
     updateJob(db, jobId, {
       config: {
         ...job.config,
         action: options.action ?? job.config.action,
         conflictPolicy: options.conflictPolicy ?? job.config.conflictPolicy,
-        running: options.itemIds,
+        running: itemIds ?? ready().map((i) => i.id),
       },
     });
     // Busy from the click on: while it waits behind another job, the preview must not change
     // under it (a late recompute or an edited target would run instead of what was shown).
     this.progress(job, "executing", 0, 0);
-    return this.enqueue("files", jobId, (signal) => this.execute(jobId, signal, options.itemIds)).catch((err) => {
-      if (getJob(db, jobId)?.status === "executing") this.progress(job, "ready", 0, 0);
+    return this.enqueue("files", jobId, (signal) => this.execute(jobId, signal, itemIds, options.auto)).catch((err) => {
+      const now = getJob(db, jobId);
+      if (now?.status === "executing") this.progress(job, now.config.interrupted ? "failed" : "ready", 0, 0);
       throw err;
     });
   }
 
-  private async execute(jobId: number, signal: AbortSignal, onlyItems?: number[]) {
+  private async execute(jobId: number, signal: AbortSignal, onlyItems?: number[], auto = false) {
     const { db, bus } = this.deps;
+    const before = getJob(db, jobId)!;
     // Started by the user before `resume` got to it
-    if (getJob(db, jobId)?.config.interrupted) await this.tidyUp(getJob(db, jobId)!);
+    if (before.config.interrupted) {
+      if (!(await this.reachable(before))) throw new JobError(JOB_WAITS);
+      await this.tidyUp(before);
+    } else if (auto && before.config.resumed && (await this.missingLibrary(before, this.openFiles(before)))) {
+      // It went on by itself, and only its analysis told where the files go: wait like the others
+      const config: JobConfig = { ...before.config, interrupted: "executing", resumed: before.config.resumed - 1 };
+      updateJob(db, jobId, { status: "failed", error: JOB_WAITS, finishedAt: new Date(), config });
+      this.late.push({ id: jobId, status: "executing" });
+      throw new JobError(JOB_WAITS);
+    }
     const job = getJob(db, jobId)!;
     const settings = this.settings();
     const action = job.config.action;
