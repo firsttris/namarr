@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Response, test } from "@playwright/test";
 import { E2E_TOKEN } from "./auth";
 
 /** A server of its own: many jobs and an inbox that no other spec has to count around. */
@@ -208,11 +208,10 @@ test("Link auf eine Datei: sie ist in einem großen Job gewählt und zu sehen", 
   await grid(page).focus();
   await page.keyboard.press("End");
   const last = await grid(page).getAttribute("aria-activedescendant");
-  const link = `/rename?job=${jobOf(page)}&item=${last!.replace("row-", "")}`;
-  // Away first: an answer to this page can no longer be read once the next one loads
-  await page.goto("about:blank");
-  const list = page.waitForResponse(async (r) => r.url().includes("/_serverFn/") && (await r.text()).includes("scan_0300"));
-  await page.goto(link);
+  // An answer to the page being left has no body any more
+  const body = (r: Response) => r.text().catch(() => "");
+  const list = page.waitForResponse(async (r) => r.url().includes("/_serverFn/") && (await body(r)).includes("scan_0300"));
+  await page.goto(`/rename?job=${jobOf(page)}&item=${last!.replace("row-", "")}`);
   expect((await (await list).allHeaders())["content-encoding"]).toBe("gzip");
   await expect(page.locator(`#${last}`)).toBeInViewport();
 });
