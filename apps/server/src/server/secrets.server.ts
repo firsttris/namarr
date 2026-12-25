@@ -1,5 +1,5 @@
 import { msg } from "@namarr/core/i18n";
-import type { Settings } from "@namarr/db";
+import type { Settings, SubtitleSettings } from "@namarr/db";
 
 /** Stands in the settings page for a token that is stored: the token itself never goes back to the browser. */
 export const STORED = "••••••••";
@@ -7,6 +7,20 @@ export const STORED = "••••••••";
 type Target = { kind: string; url: string; token?: string };
 
 export const hideTokens = <T extends Target>(targets: T[]): T[] => targets.map((t) => (t.token ? { ...t, token: STORED } : t));
+
+/** The same for the account at OpenSubtitles. */
+export const hideAccess = (s: SubtitleSettings): SubtitleSettings => ({
+  ...s,
+  apiKey: s.apiKey && STORED,
+  password: s.password && STORED,
+});
+
+/** They only ever go to OpenSubtitles, so what is stored stays with a changed user name too. */
+export const restoreAccess = (s: SubtitleSettings, stored: SubtitleSettings): SubtitleSettings => ({
+  ...s,
+  apiKey: s.apiKey === STORED ? stored.apiKey : s.apiKey,
+  password: s.password === STORED ? stored.password : s.password,
+});
 
 const origin = (url: string) => {
   try {

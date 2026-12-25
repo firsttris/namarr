@@ -42,11 +42,11 @@ import {
   addToInbox,
   allItems,
   allowedRoots,
+  broughtBy,
   countItemsByState,
   createJob,
   type Db,
   deleteItems,
-  doneItems,
   getItem,
   getJob,
   getSettings,
@@ -54,16 +54,21 @@ import {
   inboxItems,
   inNewerJob,
   insertItems,
+  insertOperation,
+  isSetAside,
+  itemsIn,
   type Job,
   type JobConfig,
   type JobItem,
   type JobKind,
   jobsWithFailedSource,
   knownFiles,
+  listDownloads,
   listOperations,
   listOverrides,
   listWatchFolders,
   markUndone,
+  movedOn,
   type Operation,
   operationsOfItem,
   placedByNamarr,
@@ -83,9 +88,13 @@ import {
   CHOSEN,
   cleanupStop,
   FS_CONCURRENCY,
+  fetchedFor,
+  hasTwin,
   inboxEntry,
   isNote,
   isOtherPartReason,
+  isSubtitleOf,
+  isVideo,
   JOB_BUSY,
   JOB_NOT_FOUND,
   JOB_WAITS,
@@ -195,6 +204,11 @@ export class JobService {
     const run = this.queues[queue].then(work);
     this.queues[queue] = run.catch((e) => this.deps.log.error({ err: e }, "Job failed"));
     return run;
+  }
+
+  /** For what changes files outside of a job. */
+  inFileQueue<T>(work: () => Promise<T>): Promise<T> {
+    return this.serial("files", work);
   }
 
   private enqueue<T>(queue: "analysis" | "files", jobId: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -773,7 +787,7 @@ export class JobService {
         this.patchedBy.set(jobId, by);
       }
       // Renamed since the look at the disk began: that is final.
-      const done = doneItems(db, jobId);
+      const done = itemsIn(db, jobId, "done");
       const updates: Parameters<typeof updatePreviews>[1] = [];
       preview.forEach((p, i) => {
         const item = items[i]!;
@@ -1159,6 +1173,7 @@ export class JobService {
     );
     let bytesBefore = 0;
     let reported = 0;
+    const renamed: number[] = [];
 
     for (const [index, item] of items.entries()) {
       if (signal.aborted) break;
@@ -1214,6 +1229,8 @@ export class JobService {
                 unpack: packed ? await this.unpackSource(item.sourcePath, item.size, action) : undefined,
                 conflict,
                 quality,
+                // Made for the old file
+                along: (old) => fetchedFor(db, old),
                 abort: signal,
                 onStep: note,
                 onBytes: (done) => reportBytes(name, bytesBefore + done),
@@ -1267,6 +1284,7 @@ export class JobService {
           });
           removeFromInbox(db, item.id);
           summary.done++;
+          renamed.push(item.id);
           if (action === "move" && !packed)
             await cleanupStop(job, item.sourcePath, settings)
               .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
@@ -1306,8 +1324,17 @@ export class JobService {
     if (action !== "test") {
       const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, this.notifyLog));
       this.inBackground(notify(settings, summary));
+      this.wantSubtitles(renamed);
     }
     return summary;
+  }
+
+  private wantSubtitles(itemIds: number[]) {
+    try {
+      if (itemIds.length) this.deps.renamed?.(itemIds);
+    } catch (err) {
+      this.deps.log.error({ err }, "Subtitles could not be looked for");
+    }
   }
 
   /** A test writes nothing, so it needs no 7-Zip either. */
@@ -1372,37 +1399,124 @@ export class JobService {
   private async undoNow(target: UndoTarget, compared: Compared) {
     const { db, bus } = this.deps;
     const ops = this.operationsOf(target);
+    const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
+    const settled = new Set<number>();
+    const subtitlesOf = (op: Operation) =>
+      (isVideo(op.toPath) ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
+        (d) => d.id > op.id && !settled.has(d.id) && isSubtitleOf(op.toPath, d.toPath),
+      );
+    // A subtitle goes with its video, whichever job it belongs to, and only once that is back
+    const withVideo = new Set(ops.flatMap(subtitlesOf).map((d) => d.id));
+    const touched = [...ops];
     const undone: number[] = [];
     const failed: { id: number; reason: string }[] = [];
-    for (const op of ops) {
-      const result = await undoOperation(toRecord(op), async (packed, copy) => {
+    const undoOne = async (op: Operation) => {
+      const compare = async (packed: string, copy: string) => {
         const done = compared.get(op.id);
         // Another file by now, or none before: compared here
         if (!done || done.before !== (await stateOf(copy))) return this.compare(packed, copy);
         if (done.unchanged instanceof Error) throw done.unchanged;
         return done.unchanged;
-      });
+      };
+      const whenBack = async () => {
+        const near = subtitlesOf(op);
+        // The other one may have been what they were fetched for
+        if (near.length && (await hasTwin(op.toPath))) return;
+        for (const d of near) {
+          settled.add(d.id);
+          const moved = await this.moveBack(d, op);
+          if (moved) downloads.set(path.dirname(moved.toPath), [...(downloads.get(path.dirname(moved.toPath)) ?? []), moved]);
+          else {
+            touched.push(d);
+            await undoOne(d);
+          }
+        }
+      };
+      // A download that is gone counts as undone, but this one is only somewhere else
+      const result =
+        op.action === "download" && (await this.isElsewhere(op))
+          ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
+          : await undoOperation(toRecord(op), compare, whenBack);
       if (result.status === "undone") {
         undone.push(op.id);
         // At once: the next file may take minutes, and the watch folder already sees this one.
         markUndone(db, [op.id]);
       } else failed.push({ id: op.id, reason: result.reason });
-    }
+    };
+    for (const op of ops) if (!withVideo.has(op.id)) await undoOne(op);
     const done = new Set(undone);
-    const jobIds = [...new Set(ops.map((o) => o.jobId).filter((j): j is number => j !== null))];
+    const jobIds = [...new Set(touched.map((o) => o.jobId).filter((j): j is number => j !== null))];
     for (const jobId of jobIds) {
-      const remaining = listOperations(db, { jobId, limit: 100_000 });
-      const stillApplied = new Set(remaining.map((o) => o.jobItemId));
-      const itemIds = [...new Set(ops.filter((o) => o.jobId === jobId && done.has(o.id) && o.jobItemId).map((o) => o.jobItemId!))];
+      const itemIds = [...new Set(touched.filter((o) => o.jobId === jobId && done.has(o.id) && o.jobItemId).map((o) => o.jobItemId!))];
+      const { applied, gone } = await this.stillApplied(jobId, itemIds);
       db.transaction(() => {
-        const applied = doneItems(db, jobId);
-        // Only when the main file and all its companions went back is the item undone.
-        for (const id of itemIds) if (!stillApplied.has(id) && applied.has(id)) updateItem(db, id, { state: "undone", approved: false });
+        markUndone(db, gone);
+        const renamed = itemsIn(db, jobId, "done");
+        for (const id of itemIds) if (!applied.has(id) && renamed.has(id)) updateItem(db, id, { state: "undone", approved: false });
       });
-      if (!remaining.length) updateJob(db, jobId, { status: "undone" });
+      const back = itemsIn(db, jobId, "undone");
+      const left = listOperations(db, { jobId, limit: 100_000 });
+      if (left.every((o) => o.jobItemId !== null && back.has(o.jobItemId))) updateJob(db, jobId, { status: "undone" });
       bus.emit({ type: "item.updated", jobId, itemIds });
     }
     if (undone.length) this.inBackground(afterUndo(this.settings(), this.notifyLog));
     return { undone: undone.length, failed };
   }
+
+  /**
+   * A video that goes back to an earlier place in the library takes its downloaded subtitle along, which from then on
+   * belongs to the run that brought the video there. Undefined: the subtitle has to be undone instead.
+   */
+  private async moveBack(download: Operation, video: Operation): Promise<Operation | undefined> {
+    const { db } = this.deps;
+    const owner = video.action === "move" || video.action === "rename" ? broughtBy(db, video.fromPath, video.id) : undefined;
+    if (!owner) return undefined;
+    const from = download.toPath;
+    const suffix = from.slice(video.toPath.length - path.extname(video.toPath).length);
+    const to = video.fromPath.slice(0, video.fromPath.length - path.extname(video.fromPath).length) + suffix;
+    const result = await executeOperation({ from, to, action: "move" });
+    if (result.status !== "done") return undefined;
+    const { id: _, ...rest } = download;
+    const { inode, mtime } = result.record;
+    return db.transaction(() => {
+      markUndone(db, [download.id]);
+      const { jobId, jobItemId } = owner;
+      return insertOperation(db, { ...rest, jobId, jobItemId, toPath: to, inode, mtime: mtime === undefined ? null : Math.floor(mtime) });
+    });
+  }
+
+  /** Not deleted: a later run moved it on, or put it aside with the video it was made for. */
+  private async isElsewhere(op: Operation): Promise<boolean> {
+    const { path: now, last } = movedOn(this.deps.db, op.toPath, op.id);
+    return (last !== undefined && (await exists(now))) || isSetAside(this.deps.db, now, (last ?? op).id);
+  }
+
+  /**
+   * Which of these files are not back yet: the file itself, or a companion that could not go. A subtitle that was
+   * downloaded and edited since stays, but is no part of the renaming. `gone`: companions the user deleted.
+   */
+  private async stillApplied(jobId: number, itemIds: number[]): Promise<{ applied: Set<number>; gone: number[] }> {
+    const { db } = this.deps;
+    const left = grouped(listOperations(db, { jobId, limit: 100_000 }), (o) => o.jobItemId);
+    const applied = new Set<number>();
+    const gone: number[] = [];
+    for (const id of itemIds) {
+      const ops = left.get(id) ?? [];
+      const source = ops.length ? getItem(db, id)?.sourcePath : undefined;
+      if (ops.some((o) => o.fromPath === source)) applied.add(id);
+      else
+        for (const o of ops) {
+          if ((await exists(o.toPath)) || (await this.isElsewhere(o))) {
+            if (o.action !== "download") applied.add(id);
+          } else if (!o.backupPath) gone.push(o.id);
+        }
+    }
+    return { applied, gone };
+  }
+}
+
+function grouped<T, K>(all: T[], keyOf: (one: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const one of all) if (!groups.get(keyOf(one))?.push(one)) groups.set(keyOf(one), [one]);
+  return groups;
 }

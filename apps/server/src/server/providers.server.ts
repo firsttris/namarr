@@ -1,12 +1,14 @@
 import type { MetadataProvider } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
-import type { MediaType, SeriesProvider, Settings } from "@namarr/db";
+import type { MediaType, SeriesProvider, Settings, SubtitleSettings } from "@namarr/db";
 import {
   AnidbProvider,
   DemoMusicProvider,
   DemoProvider,
+  demoOpenSubtitles,
   MusicBrainzProvider,
   MusicOnlyProvider,
+  OpenSubtitles,
   type ProviderCache,
   ProviderError,
   RoutedProvider,
@@ -35,6 +37,21 @@ class Unavailable implements MetadataProvider {
   searchSeries = async () => this.fail();
   episodes = async () => this.fail();
   details = async () => this.fail();
+}
+
+export type SubtitleSource = (access: Pick<SubtitleSettings, "apiKey" | "user" | "password">) => OpenSubtitles;
+
+/** One client while the access stays the same: it keeps the login. */
+export function subtitleSource(demo: boolean): SubtitleSource {
+  let last: { key: string; client: OpenSubtitles } | undefined;
+  return ({ apiKey, user, password }) => {
+    const key = JSON.stringify([apiKey, user, password]);
+    if (last?.key !== key) {
+      const options = { apiKey, user, password, version: APP_VERSION, ...(demo ? { fetch: demoOpenSubtitles } : {}) };
+      last = { key, client: new OpenSubtitles(options) };
+    }
+    return last.client;
+  };
 }
 
 /** `series`: the job's series source; `media: "music"`: the music source alone, no TMDB or TheTVDB key needed. */

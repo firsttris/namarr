@@ -180,3 +180,32 @@ export class DemoMusicProvider implements MusicProvider {
     return ALBUMS.find((a) => a.id === ids.musicbrainz);
   }
 }
+
+/**
+ * OpenSubtitles offline, answering as documented: German subtitles for everything, no other language. The password
+ * "wrong" is refused, and the daily limit is reached after two downloads.
+ */
+export const demoOpenSubtitles = (async (input: string, init?: RequestInit) => {
+  const url = new URL(String(input));
+  const answer = (body: unknown, status = 200) => Response.json(body, { status });
+  switch (url.pathname) {
+    case "/api/v1/login":
+      return JSON.parse(String(init?.body)).password === "wrong"
+        ? answer({ message: "Error, invalid username/password" }, 401)
+        : answer({ token: "demo", base_url: "api.opensubtitles.com", user: { allowed_downloads: 2 } });
+    case "/api/v1/subtitles": {
+      const languages = url.searchParams.get("languages")?.split(",") ?? [];
+      const attributes = { language: "de", files: [{ file_id: 1 }], moviehash_match: false };
+      return answer({ data: languages.includes("de") ? [{ attributes }] : [] });
+    }
+    case "/api/v1/download": {
+      demoDownloads++;
+      const reset_time_utc = new Date(Date.now() + 6 * 3_600_000).toISOString();
+      if (demoDownloads > 2) return answer({ remaining: -1, reset_time_utc }, 406);
+      return answer({ link: "https://www.opensubtitles.com/download/demo", remaining: 2 - demoDownloads, reset_time_utc });
+    }
+    default:
+      return new Response("1\n00:00:01,000 --> 00:00:04,000\nUntertitel aus der Demo\n");
+  }
+}) as typeof fetch;
+let demoDownloads = 0;

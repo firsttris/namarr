@@ -4,6 +4,7 @@ export * from "./demo.ts";
 export { ProviderError } from "./http.ts";
 export * from "./music-only.ts";
 export * from "./musicbrainz.ts";
+export * from "./opensubtitles.ts";
 export * from "./router.ts";
 export * from "./tmdb.ts";
 export * from "./tvdb.ts";

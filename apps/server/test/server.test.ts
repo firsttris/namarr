@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 import { msg, parse } from "@namarr/core";
-import { createWatchFolder, type Db, getSettings, listJobs, openDatabase, type Settings, setSettings } from "@namarr/db";
+import { createWatchFolder, type Db, DEFAULT_SETTINGS, getSettings, listJobs, openDatabase, type Settings, setSettings } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localizeIn } from "~/lib/i18n";
@@ -259,6 +259,7 @@ describe("Benachrichtigungen und Library-Refresh", () => {
       defaultFormats: {},
       ruleSets: [],
       notifications: [{ kind: "webhook", url: "https://hook.example/x" }],
+      subtitles: DEFAULT_SETTINGS.subtitles,
       libraryRefresh: [{ kind: "jellyfin", url: "http://jf:8096", token: "t" }],
     };
     const fetchImpl = vi.fn(async (url: string) => {
@@ -320,6 +321,7 @@ describe("Benachrichtigungen und Library-Refresh", () => {
         { kind: "webhook", url: "https://hook.example/inbox", events: ["inbox"] },
         { kind: "discord", url: "https://d/jobs", events: ["job"] },
       ],
+      subtitles: DEFAULT_SETTINGS.subtitles,
       libraryRefresh: [{ kind: "plex", url: "http://p", token: "t" }],
     };
     const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => new Response(""));
@@ -374,6 +376,7 @@ describe("Benachrichtigungen und Library-Refresh", () => {
         defaultFormats: {},
         ruleSets: [],
         notifications: [],
+        subtitles: DEFAULT_SETTINGS.subtitles,
         libraryRefresh: [{ kind: "plex", url: "http://p", token: "t" }],
       },
       { jobId: 1, done: 0, failed: 1, skipped: 0, source: "/x" },

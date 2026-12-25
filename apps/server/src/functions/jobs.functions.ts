@@ -94,6 +94,20 @@ export const undoJob = createServerFn({ method: "POST" })
   .validator(undoInput)
   .handler(async ({ data, context: { rt } }) => commands.undo(rt, data));
 
+/** Subtitles the job's files still lack. */
+export const getSubtitles = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id }))
+  .handler(async ({ data, context: { rt } }) => rt.subtitles.open(data.jobId));
+
+export const lookForSubtitles = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id }))
+  .handler(async ({ data, context: { rt } }) => {
+    rt.subtitles.lookAgain(data.jobId);
+    return { ok: true };
+  });
+
 export const cancelJob = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ jobId: id }))

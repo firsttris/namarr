@@ -64,6 +64,7 @@ describe("Migrationen", () => {
       "provider_cache",
       "sessions",
       "settings",
+      "subtitle_wishes",
       "users",
       "watch_folders",
     ]);

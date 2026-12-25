@@ -8,6 +8,8 @@ export type Backup = {
   /** The file that took its place. */
   file: string;
   path: string;
+  /** Subtitles namarr had fetched for the replaced file. */
+  along: string[];
   size: number;
   at: Date;
   /** False: the replacement is gone, so this may be the last copy. namarr does not delete it. */
@@ -16,6 +18,9 @@ export type Backup = {
 
 const DAY = 24 * 3600 * 1000;
 const NAME = /\.namarr-bak-\d+$/;
+
+/** Only next to the backup itself. */
+const alongOf = (op: Operation) => (op.along ?? []).filter((f) => NAME.test(f) && path.dirname(f) === path.dirname(op.backupPath!));
 
 /** The ones a period of `days` would delete now. */
 export const olderThan = (all: Backup[], days: number, now = Date.now()) =>
@@ -60,7 +65,9 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     if (!st.isFile() && !st.isSymbolicLink()) return;
     const { path: now, last } = movedOn(db, op.toPath, op.id);
     const replaced = (!last || sameTitle(db, op, last)) && (await isFilled(now));
-    return { operationId: op.id, file: op.toPath, path: file, size: st.size, at: op.executedAt, replaced };
+    const along = await Promise.all(alongOf(op).map((f) => fs.lstat(f).then((s) => s.size, () => 0))); // biome-ignore format: short
+    const size = along.reduce((sum, n) => sum + n, st.size);
+    return { operationId: op.id, file: op.toPath, path: file, along: alongOf(op), size, at: op.executedAt, replaced };
   } catch {
     return; // gone, or its folder is not namarr's any more
   }
@@ -80,6 +87,7 @@ export async function deleteBackups(db: Db, which: { operationIds?: number[]; ol
     if ((ids && !ids.has(b.operationId)) || (before !== undefined && b.at.getTime() > before)) continue;
     try {
       if (!b.replaced) throw new Error("last copy");
+      for (const f of b.along) await fs.rm(f, { force: true });
       await fs.unlink(b.path);
       forgetBackup(db, b.operationId);
       result.deleted++;

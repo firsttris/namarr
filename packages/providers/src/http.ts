@@ -132,6 +132,8 @@ export class ProviderHttp {
       const body = await answer.arrayBuffer();
       res = new Response(body.byteLength ? body : null, { status: answer.status, headers: answer.headers });
     } catch (e) {
+      // The `fetch` of a source refused the answer: that is its own message
+      if (e instanceof ProviderError) throw e;
       // Asking a silent server again only doubles the wait.
       if ((e as Error).name === "TimeoutError") {
         throw new ProviderError(

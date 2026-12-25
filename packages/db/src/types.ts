@@ -15,4 +15,5 @@ export type {
   WatchFolder,
 } from "./repo.ts";
 export * from "./rule-sets.ts";
-export type { JobConfig, MovieProvider, SeriesProvider, Targets } from "./schema.ts";
+export type { JobConfig, MovieProvider, SeriesProvider, SubtitleState, Targets } from "./schema.ts";
+export type { SubtitleWish } from "./subtitles.ts";

@@ -30,8 +30,9 @@ export const msgGroup = {
     series: m.libraryKinds_series,
     music: m.libraryKinds_music,
   },
-  /** Only in the history: files from archives, and actions of earlier versions. */
+  /** Only in the history: files from archives, downloads, and actions of earlier versions. */
   pastActions: {
+    download: m.actions_download,
     unpack: m.actions_unpack,
     hardlink: m.actions_hardlink,
     symlink: m.actions_symlink,
@@ -111,6 +112,13 @@ export const msgGroup = {
     tvdb: m.settings_providerHint_tvdb,
     tvmaze: m.settings_providerHint_tvmaze,
     anidb: m.settings_providerHint_anidb,
+  },
+  subtitleStates: {
+    open: m.subtitles_state_open,
+    missing: m.subtitles_state_missing,
+    limit: m.subtitles_state_limit,
+    waiting: m.subtitles_state_waiting,
+    failed: m.subtitles_state_failed,
   },
   states: {
     parsed: m.states_parsed,
