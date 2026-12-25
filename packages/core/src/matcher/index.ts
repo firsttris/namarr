@@ -133,6 +133,9 @@ export function scoreCandidate(parsed: Parsed, candidate: MediaCandidate): numbe
 /** Votes that make a title known, and how many times those of a namesake it needs to be the one meant. */
 const KNOWN_VOTES = 100;
 const KNOWN_FACTOR = 20;
+/** So much better known that it is meant even when the namesake is of the very year in the name ("Mulan" 1998). */
+const FAMOUS_VOTES = 1000;
+const FAMOUS_FACTOR = 100;
 /** With fewer votes a title is so obscure that the file is more likely something else of that name. */
 const OBSCURE_VOTES = 5;
 /** A show this many years old can still be gathering votes. */
@@ -155,7 +158,9 @@ function outshines(parsed: Parsed, known: MediaCandidate, other: MediaCandidate)
   if (other.year === undefined) return true;
   // Without a year in the name it can be the remake that just came out and has no votes yet.
   const thisYear = new Date().getFullYear();
-  const isNew = other.year >= thisYear - NEW_YEARS && other.year <= thisYear;
+  // After a year or more with next to no votes it never will ("SHErlock" 2023).
+  const since = other.votes < OBSCURE_VOTES ? thisYear - 1 : thisYear - NEW_YEARS;
+  const isNew = other.year >= since && other.year <= thisYear;
   return !(isNew && other.year > (known.year ?? 0));
 }
 
@@ -184,9 +189,11 @@ export function rank(parsed: Parsed, candidates: MediaCandidate[]): { ranked: Sc
   const outshone = others.filter((o) => exact && outshines(parsed, first.candidate, o.candidate));
   const second = others.find((o) => !outshone.includes(o));
   if (outshone.some((o) => first.score - o.score < CLOSE)) reasons.push(KNOWN_TITLE);
-  // The year in the name is the other one's too, or only the other one's: the known one is likelier, but
-  // votes alone never decide against what the name says.
-  if (outshone.some((o) => o.score > first.score || (parsed.year !== undefined && o.score === first.score)))
+  // The year in the name is only the other one's: votes alone never decide against what the name says. Is it that of
+  // both, the known one has to be famous.
+  const isFamous = (o: MediaCandidate) =>
+    first.candidate.year === parsed.year && first.candidate.votes! >= Math.max(FAMOUS_VOTES, FAMOUS_FACTOR * o.votes!);
+  if (outshone.some((o) => o.score > first.score || (parsed.year !== undefined && o.score === first.score && !isFamous(o.candidate))))
     confidence = Math.min(confidence, ASSUMED);
   if (second) {
     const gap = Math.max(0, first.score - second.score);
@@ -354,8 +361,19 @@ function byAbsolute(numbers: number[], all: EpisodeInfo[], count: boolean): Epis
   return numbers.map((n) => all.find((e) => e.absolute === n) ?? regular[n - 1]).filter((e): e is EpisodeInfo => e !== undefined);
 }
 
-/** Maps the parsed numbering onto the source's episode list; `assumed`: the season is a guess. */
-function locateEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): { episodes: EpisodeInfo[]; assumed: boolean } {
+/** This many times the length of its season, and an episode number counts through the whole show. */
+const FAR_BEYOND = 1.5;
+
+/**
+ * Maps the parsed numbering onto the source's episode list; `assumed`: the season is a guess. `together`: the numbers
+ * all files of the job have in this season.
+ */
+function locateEpisodes(
+  parsed: Parsed,
+  all: EpisodeInfo[],
+  seasonOffset = 0,
+  together = parsed.episodes,
+): { episodes: EpisodeInfo[]; assumed: boolean } {
   if (parsed.date) return { episodes: all.filter((e) => e.airDate === parsed.date), assumed: false };
   if (parsed.absolute !== undefined && parsed.season === undefined)
     return { episodes: byAbsolute(parsed.episodes.length ? parsed.episodes : [parsed.absolute], all, true), assumed: true };
@@ -366,7 +384,14 @@ function locateEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset = 0): {
   if (season < 1 || seasonOffset || !parsed.episodes.length) return { episodes: inSeason, assumed: false };
   // Long-running shows count through: "One.Piece.E1071", "S21E1071", "Season 21/One Piece - 1071". With
   // a season in the name the counted episode has to be in it.
-  const counted = byAbsolute(parsed.episodes, all, parsed.season === undefined).filter(
+  // "S02E30" of a season with 29 is more likely an episode the source lacks than the 30th of the show (S02E04). When
+  // all numbers of the job are beyond the season and some far, they count on: S02E25 to S02E47.
+  const inFull = all.filter((e) => e.season === season).length;
+  const countsOn =
+    parsed.season === undefined ||
+    parsed.absolute !== undefined ||
+    (together.every((n) => n > inFull) && together.some((n) => n > FAR_BEYOND * inFull));
+  const counted = byAbsolute(countsOn ? parsed.episodes : [], all, parsed.season === undefined).filter(
     (e) => parsed.season === undefined || e.season === season,
   );
   if (!inSeason.length && counted.length === parsed.episodes.length) return { episodes: counted, assumed: true };
@@ -479,8 +504,9 @@ function confirmsFolder(parsed: Parsed): boolean {
   const prefix = /^([a-z0-9]+)-/i.exec(ownTitle ?? "")?.[1]?.toLowerCase();
   // "-iNTERNAL" at the end of the folder is read as a flag, but files start with it like with a group.
   const ofGroup = prefix !== undefined && (prefix === group?.toLowerCase() || name.toLowerCase().endsWith(`-${prefix}`));
-  if (ofGroup && parsed.season !== undefined && parsed.season === season) return true;
-  return numberAgrees(parsed) && (ofGroup || !ownTitle || isShortFor(ownTitle, parsed.folder!));
+  const isShort = ownTitle !== undefined && isShortFor(ownTitle, parsed.folder!);
+  if ((ofGroup || isShort) && parsed.season !== undefined && parsed.season === season) return true;
+  return numberAgrees(parsed) && (ofGroup || !ownTitle || isShort);
 }
 
 /**
@@ -719,6 +745,12 @@ async function matchByName(
         ? undefined
         : new Set(group.items.map((i) => i.parsed.season!));
     const episodes = best && kind === "series" ? await loadEpisodes(best.id, seasons) : [];
+    const together = new Map<number | undefined, number[]>();
+    for (const { parsed } of group.items) {
+      const numbers = together.get(parsed.season);
+      if (numbers) numbers.push(...parsed.episodes);
+      else together.set(parsed.season, [...parsed.episodes]);
+    }
     for (const item of group.items) {
       await breathe();
       const movieConfirmed = kind === "movie" && item.parsed.year !== undefined && best?.year === item.parsed.year && confidence >= 0.95;
@@ -732,7 +764,7 @@ async function matchByName(
       };
       if (best && kind === "series") {
         const parsed = entryParsed(best, item.parsed);
-        const located = locateEpisodes(parsed, episodes, override?.seasonOffset);
+        const located = locateEpisodes(parsed, episodes, override?.seasonOffset, together.get(item.parsed.season));
         result.episodes = located.episodes;
         const ownEntry = parsed !== item.parsed && namesSeason(item.parsed, best);
         if (parsed !== item.parsed && !ownEntry) {
