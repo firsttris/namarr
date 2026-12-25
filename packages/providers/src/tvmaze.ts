@@ -1,4 +1,4 @@
-import type { EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
+import type { AnswerListener, EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { ProviderError, ProviderHttp, yearOf } from "./http.ts";
@@ -37,6 +37,10 @@ export class TvmazeProvider implements MetadataProvider {
     this.http = new ProviderHttp(this.name, { cache: options.cache, fetch: options.fetch, minTime: 500, maxConcurrent: 2 });
     this.baseUrl = options.baseUrl ?? "https://api.tvmaze.com";
     this.ttl = options.ttlSeconds ?? { search: 24 * 3600, details: 7 * 24 * 3600 };
+  }
+
+  onAnswer(listener: AnswerListener) {
+    return this.http.onAnswer(listener);
   }
 
   private async get<T>(path: string, ttl: number): Promise<T | undefined> {

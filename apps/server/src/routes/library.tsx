@@ -114,7 +114,13 @@ function Result({ report, jobId }: { report: Report; jobId: number }) {
   const { root } = report;
   const locale = localeOf();
   const below = (p: string) => (p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p);
-  const fine = !report.wrong.total && !report.duplicates.total && !report.missing.total && !report.unsure && !report.unanswered.length;
+  const fine =
+    !report.wrong.total &&
+    !report.duplicates.total &&
+    !report.missing.total &&
+    !report.unsure &&
+    !report.unanswered.length &&
+    !report.noDetails.length;
   if (!report.files) return <p className="m-0 border-t border-row px-5 py-4 text-[13px] text-muted">{m.library_empty()}</p>;
   return (
     <div className="flex flex-col border-t border-row">
@@ -196,9 +202,15 @@ function Result({ report, jobId }: { report: Report; jobId: number }) {
       {report.unanswered.length > 0 && (
         <p className="m-0 px-4 py-3 text-[13px] text-muted sm:px-5">{m.library_unanswered({ titles: report.unanswered.join(", ") })}</p>
       )}
+      {report.noDetails.length > 0 && (
+        <p className="m-0 px-4 py-3 text-[13px] text-muted sm:px-5">{m.library_noDetails({ titles: titlesOf(report.noDetails) })}</p>
+      )}
     </div>
   );
 }
+
+/** A silent source concerns every title of the library. */
+const titlesOf = (titles: string[]) => titles.slice(0, 20).join(", ") + (titles.length > 20 ? " …" : "");
 
 const LIST = "m-0 flex max-h-[420px] list-none flex-col overflow-y-auto border-t border-row p-0";
 const ROW = "flex min-w-0 gap-3 border-b border-row px-4 py-2.5 last:border-b-0 sm:px-5";

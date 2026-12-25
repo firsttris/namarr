@@ -57,6 +57,23 @@ name goes without an episode title.
 A file may carry the title of another language: `Money.Heist.S01E01` finds "Haus des Geldes". With TMDB this takes
 up to two more requests, only when no result is called like the file.
 
+## Collections, genres and more
+
+For `{collection}`, `{genre}`, `{genres}`, `{director}`, `{certification}` and `{network}` in a
+[format](workbench.md#template-language):
+
+| | TMDB | TheTVDB | TVmaze, AniDB |
+|---|---|---|---|
+| collection | movies, in the title language | movies: the official list, in the title language if it is translated there | – |
+| genre, genres | in the title language | in English | – |
+| director | movies | movies | – |
+| certification | movies and series | movies and series | – |
+| network | series | series | – |
+
+A dash means the value stays empty, as for a movie without a collection. The names stay as the source writes them, with
+"Filmreihe" or "Collection" at the end. The age rating is the one of the country of the title language (`de-DE`: Germany); without one
+there it stays empty.
+
 ## Episode order
 
 The workbench offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order

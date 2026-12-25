@@ -1,4 +1,5 @@
 import { mapLimit } from "../concurrency.ts";
+import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
 import { type AlbumFile, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
@@ -12,6 +13,8 @@ export const NO_MATCH = msg("matcher_reason_noMatch");
 export const SOURCE_FAILED = msg("matcher_reason_sourceFailed");
 export const DOUBLE_EPISODE = msg("matcher_reason_doubleEpisode");
 export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
+/** Requests for details at once; the source's own limiter keeps its rate. */
+const DETAILS_CONCURRENCY = 8;
 /** The highest confidence of a match that rests on an assumption: a suggestion, never automatic. */
 const ASSUMED = 0.85;
 
@@ -42,6 +45,8 @@ export type MatchResult = {
   extraTrack?: boolean;
   /** The source did not answer for this title (network, limit, key): not "no match", but "not known yet". */
   sourceFailed?: boolean;
+  /** The template needs details of the title that the source did not give yet, or that nobody is there to ask for. */
+  detailsFailed?: "noAnswer" | "noSource";
 };
 
 /** A learned manual decision: "this release group / title is always this series". */
@@ -554,32 +559,74 @@ export async function matchAll(
   return results;
 }
 
+/** This long without any answer of the source, and the titles still open are given up for now: a preview is waiting. */
+const STALLED_MS = 5000;
+
 /**
- * IDs in other databases (`{imdb}`, `{tvdb}`) come only with the details of a title, not with search
- * results: looked up once per title for the matches that lack them. Sets `best.ids` in place (an
- * empty object when the source has none, so it is not asked again) and returns the changed matches.
+ * What comes only with the details of a title, not with search results: IDs in other databases (`{imdb}`), with
+ * `full` also its collection, genres and the like. Looked up once per title for the matches that lack it and set on
+ * `best` in place (empty when the source has none, so it is not asked again). A title that was not answered gets
+ * `detailsFailed` instead and is asked for again the next time. Returns the matches that changed.
  */
-export async function loadIds(
+export async function loadDetails(
   matches: MatchResult[],
   provider: MetadataProvider,
-  options: { language?: string } = {},
+  options: { language?: string; full?: boolean; stalledMs?: number; onError?: (error: unknown, title: string) => void } = {},
 ): Promise<MatchResult[]> {
-  const todo = matches.filter((m) => m.best && m.best.kind !== "album" && !m.best.ids);
-  const lookups = new Map<string, Promise<MediaCandidate["ids"]>>();
-  for (const m of todo) {
-    // Albums are filtered out above: MusicBrainz answers with the release's ID right away.
-    const best = m.best as MediaCandidate & { kind: "movie" | "series" };
-    const key = `${best.kind}:${best.id}`;
-    if (!lookups.has(key)) {
-      lookups.set(
-        key,
-        provider.details(best.kind, best.id, options).then(
-          (d) => d.ids ?? {},
-          () => ({}),
-        ),
-      );
-    }
+  const { language, full, stalledMs = STALLED_MS, onError } = options;
+  const byTitle = new Map<string, MatchResult[]>();
+  for (const m of matches) {
+    // Albums: MusicBrainz answers with everything right away
+    if (!m.best || m.best.kind === "album" || (full ? m.best.details : idsLoaded(m.best))) continue;
+    const key = `${m.best.kind}:${m.best.id}`;
+    byTitle.set(key, [...(byTitle.get(key) ?? []), m]);
   }
-  for (const m of todo) m.best!.ids = await lookups.get(`${m.best!.kind}:${m.best!.id}`)!;
-  return todo;
+  if (!byTitle.size) return [];
+  const open = new Set(byTitle.values());
+  let giveUp = () => {};
+  const stalled = new Promise<void>((resolve) => (giveUp = resolve));
+  let timer = setTimeout(giveUp, stalledMs);
+  let until = 0;
+  const alive = (waitMs = 0) => {
+    // An answer to one request does not shorten the pause another one was asked for
+    until = Math.max(until, Date.now() + stalledMs + waitMs);
+    clearTimeout(timer);
+    timer = setTimeout(giveUp, until - Date.now());
+  };
+  const stopListening = provider.onAnswer?.(alive);
+  let failures = 0;
+  const load = async (same: MatchResult[]) => {
+    // Nobody answers: the others would only wait for the same
+    if (failures >= 3 || !open.size) return;
+    const best = same[0]!.best as MediaCandidate & { kind: "movie" | "series" };
+    // Its ID is another title at another source
+    if (best.provider !== (provider.nameFor?.(best.kind) ?? provider.name)) return;
+    let found: MediaCandidate | undefined;
+    try {
+      found = await provider.details(best.kind, best.id, { language, full });
+      failures = 0;
+    } catch (e) {
+      // 404: the source has no such entry any more, and that is an answer
+      if ((e as { status?: number }).status !== 404) {
+        failures++;
+        onError?.(e, best.title);
+        return;
+      }
+    }
+    if (!open.delete(same)) return;
+    alive();
+    for (const m of same) {
+      if (!idsLoaded(m.best!)) m.best!.ids = found?.ids ?? {};
+      m.best!.detailsLoaded = true;
+      if (full) m.best!.details = found?.details ?? {};
+      delete m.detailsFailed;
+    }
+  };
+  await Promise.race([mapLimit([...open], DETAILS_CONCURRENCY, load), stalled]);
+  stopListening?.();
+  clearTimeout(timer);
+  for (const same of open) for (const m of same) m.detailsFailed = "noAnswer";
+  // Answers that still come are for the next preview, from the cache
+  open.clear();
+  return [...byTitle.values()].flat();
 }

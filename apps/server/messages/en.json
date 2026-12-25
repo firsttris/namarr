@@ -1168,5 +1168,15 @@
   "inbox_openInWorkbench": "Open in the workbench",
   "unsaved_replaceBody": "What you changed here is not saved yet.",
   "unsaved_discard": "Discard",
-  "watch_never": "no new file yet"
+  "watch_never": "no new file yet",
+  "template_tokens_collection": "Film series",
+  "template_tokens_genre": "Genre (the first)",
+  "template_tokens_genres": "All genres",
+  "template_tokens_director": "Director",
+  "template_tokens_certification": "Age rating",
+  "template_tokens_network": "Network",
+  "template_collectionFolder": "Films of a series in one folder",
+  "jobs_reason_detailsFailed": "Film series, genre or ID in the naming format are still missing: the metadata source did not answer. namarr asks again with the next preview",
+  "library_noDetails": "Without a name, because the source did not give what the format needs: {titles}",
+  "jobs_reason_detailsNoSource": "The naming format needs details from {source}, and that source is not set up any more. “Match again” in the workbench asks the current one, or set it up again in the settings"
 }

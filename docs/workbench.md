@@ -126,7 +126,26 @@ with it.
 `sxe`, `t` episode title, `absolute` (`abs`: two digits, `07`), `d` date, `vf` resolution, `vc` video codec, `ac`/`af` audio,
 `hdr`, `source`, `group`, `lang`, `edition`, `part`, `id`, `provider`, `orig`, `ext`, `imdb`, `tmdb`,
 `tvdb` (IDs in those databases, from the folder name or the source: `[imdbid-{imdb}]`), `rating`
-(average rating with one decimal, `7.5`).
+(average rating with one decimal, `7.5`), `collection` (the series of films a movie belongs to, `Matrix Filmreihe`), `genre`
+(the first one), `genres` (all, `Action, Science Fiction`), `director` (movies, the first one), `certification` (age rating
+in the country of the title language) and `network` (series: station or streaming service).
+
+`collection` to `network` and the IDs come from the details of a title, which cost one more request per title
+(TheTVDB: up to four). namarr
+asks only when the template names them. When the source does not answer, the file gets no name instead of one with a hole: it
+waits with the reason, the other files go on, and the next preview asks again (for watch folders namarr does that by
+itself). It always asks the source the match came from. When that one is not set up any more, the file says so: *Match
+again* takes the current source. [Which source has what](metadata.md#collections-genres-and-more).
+
+**The films of a series in one folder**: *Films of a series in one folder* in the template editor puts
+`{?collection}{collection}/{/}` in front of a movie format. A movie without a series stays where it was:
+
+```
+{?collection}{collection}/{/}{n} ({y})/{n} ({y})
+
+Matrix Filmreihe/The Matrix (1999)/The Matrix (1999).mkv
+Das Boot (1981)/Das Boot (1981).mkv
+```
 
 **Filters**: `lower upper title trim replace default pad truncate ascii space first`.
 
@@ -149,7 +168,7 @@ A format is a named template for movies, for series or for albums. Under **Forma
 `/tvshows/Dark/Staffel 01/Dark - S01E01 - Geheimnisse.mkv`. namarr matches it like any other file,
 puts the tokens back where the values are (`{n}/Staffel {s00}/{n} - {s00e00}{?t} - {t}{/}`) and
 merges what the files show (a rating only some have becomes a condition, `EAC3` a
-`replace` filter for the audio codec) and checks the result against up to a dozen more files of the same library, spread over its series or
+`replace` filter for the audio codec; a folder per series of films becomes `{?collection}{collection}/{/}`) and checks the result against up to a dozen more files of the same library, spread over its series or
 movies. It says which built-in formats fit, or offers the detected one as a new format, and lists
 every file it does not fit with the name namarr would write instead. A file that differs only in its rating counts as fitting: ratings change over time, and a file
 named before its title had one has none. Episode titles are compared in

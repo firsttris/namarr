@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import type { AnswerListener } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import Bottleneck from "bottleneck";
 import { MemoryCache, type ProviderCache } from "./cache.ts";
@@ -41,6 +42,8 @@ const sharedLimiters = holder[LIMITERS];
 
 const MISSING = { namarrMissing: true } as const;
 const MISSING_TTL_S = 3600;
+/** The longest pause between two tries, whatever `retry-after` says. */
+const MAX_PAUSE_MS = 10_000;
 const isMissing = (v: unknown) => typeof v === "object" && v !== null && (v as { namarrMissing?: boolean }).namarrMissing === true;
 
 /** Rate limit, response cache and 429 retries, shared by the providers. */
@@ -54,6 +57,7 @@ export class ProviderHttp {
   private readonly retryDelayMs: number;
   private readonly timeoutMs: number;
   private readonly guard?: () => Promise<void>;
+  private readonly listeners = new Set<AnswerListener>();
   /** Requests on their way, by cache key: who asks for the same meanwhile gets the same answer. */
   private readonly loading = new Map<string, Promise<unknown>>();
 
@@ -74,6 +78,16 @@ export class ProviderHttp {
     this.retryDelayMs = options.retryDelayMs ?? 500;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.guard = options.guard;
+  }
+
+  /** See `MetadataProvider.onAnswer`. */
+  readonly onAnswer = (listener: AnswerListener) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  private answered(waitMs = 0) {
+    for (const listener of this.listeners) listener(waitMs);
   }
 
   /**
@@ -133,13 +147,18 @@ export class ProviderHttp {
     }
     if (this.retryStatuses.includes(res.status) && attempt < 3) {
       // The queue counts this as one request, so the source's own pause is kept here.
-      await sleep(Math.max(this.minTime, Math.min(retryAfterMs(res.headers.get("retry-after")), 10_000)));
+      const asked = retryAfterMs(res.headers.get("retry-after"));
+      const pause = Math.max(this.minTime, Math.min(asked, MAX_PAUSE_MS));
+      // Asked to come back in an hour: that is no answer anybody can wait for
+      if (asked <= MAX_PAUSE_MS) this.answered(pause);
+      await sleep(pause);
       return this.send(url, init, timeoutMs, attempt + 1);
     }
     if (res.status >= 500 && !this.retryStatuses.includes(res.status) && attempt < this.retries) {
       await this.backoff(attempt);
       return this.send(url, init, timeoutMs, attempt + 1);
     }
+    if (res.status < 500 && !this.retryStatuses.includes(res.status)) this.answered();
     return res;
   }
 
@@ -197,5 +216,12 @@ const ISO_639_2: Record<string, string> = {
 };
 
 export const lang2 = (language?: string) => (language ?? "en").slice(0, 2).toLowerCase();
+/** The country whose age ratings go with a title language: de-DE → DE, en → US. */
+export function regionOf(language?: string): string {
+  const [lang = "en", region] = (language ?? "en-US").split("-");
+  return (region ?? COUNTRY_OF[lang.toLowerCase()] ?? lang).toUpperCase();
+}
+const COUNTRY_OF: Record<string, string> = { en: "us", ja: "jp", sv: "se", da: "dk", cs: "cz", ko: "kr", zh: "cn" };
+
 export const lang3 = (language?: string) => ISO_639_2[lang2(language)] ?? "eng";
 export const yearOf = (date?: string | null) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);

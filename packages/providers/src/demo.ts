@@ -1,4 +1,13 @@
-import type { AlbumQuery, EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider, MusicProvider } from "@namarr/core";
+import type {
+  AlbumQuery,
+  DetailsOptions,
+  EpisodeInfo,
+  ExternalIds,
+  MediaCandidate,
+  MetadataProvider,
+  MusicProvider,
+  TitleDetails,
+} from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 
 type Entry = MediaCandidate & { episodes?: EpisodeInfo[] };
@@ -64,6 +73,26 @@ const IMDB: Record<string, string> = {
   "603": "tt0133093",
 };
 
+const DUNE = {
+  collection: "Dune Filmreihe",
+  genres: ["Science Fiction", "Abenteuer"],
+  directors: ["Denis Villeneuve"],
+  certification: "12",
+};
+const DETAILS: Record<string, TitleDetails> = {
+  "95396": { genres: ["Drama", "Mystery", "Sci-Fi & Fantasy"], network: "Apple TV+" },
+  "70523": { genres: ["Krimi", "Drama", "Mystery"], network: "Netflix" },
+  "387": { genres: ["Drama", "Geschichte", "Kriegsfilm"], directors: ["Wolfgang Petersen"] },
+  "693134": DUNE,
+  "438631": DUNE,
+  "603": {
+    collection: "Matrix Filmreihe",
+    genres: ["Action", "Science Fiction"],
+    directors: ["Lana Wachowski", "Lilly Wachowski"],
+    certification: "16",
+  },
+};
+
 const words = (s: string) =>
   s
     .toLowerCase()
@@ -99,11 +128,12 @@ export class DemoProvider implements MetadataProvider {
   }
 
   /** With the IMDb ID, like TMDB's details (search results come without). */
-  async details(_kind: "movie" | "series", id: string) {
+  async details(_kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate> {
     const found = CATALOG.find((e) => e.id === id);
     if (!found) throw new Error(msg("providers_demo_unknownId", { id }));
     const { episodes: _, ...c } = found;
-    return { ...c, ids: { tmdb: c.id, ...(IMDB[c.id] ? { imdb: IMDB[c.id] } : {}) } };
+    const ids = { tmdb: c.id, ...(IMDB[c.id] ? { imdb: IMDB[c.id] } : {}) };
+    return { ...c, ids, ...(opts?.full ? { details: DETAILS[c.id] ?? {} } : {}) };
   }
 }
 

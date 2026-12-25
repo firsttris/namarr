@@ -1,4 +1,4 @@
-import type { EpisodeOrder, ExternalIds, MetadataProvider, SearchOptions } from "@namarr/core";
+import type { AnswerListener, DetailsOptions, EpisodeOrder, ExternalIds, MetadataProvider, SearchOptions } from "@namarr/core";
 
 /** Movies from one source, series from another: TMDB for films, TheTVDB or AniDB for shows. */
 export class RoutedProvider implements MetadataProvider {
@@ -19,6 +19,13 @@ export class RoutedProvider implements MetadataProvider {
     return this.for(kind).nameFor?.(kind) ?? this.for(kind).name;
   }
 
+  onAnswer(listener: AnswerListener) {
+    const stops = [this.movies, this.series].map((p) => p.onAnswer?.(listener));
+    return () => {
+      for (const stop of stops) stop?.();
+    };
+  }
+
   searchMovie(query: string, opts?: SearchOptions) {
     return this.movies.searchMovie(query, opts);
   }
@@ -31,7 +38,7 @@ export class RoutedProvider implements MetadataProvider {
     return this.series.episodes(seriesId, opts);
   }
 
-  details(kind: "movie" | "series", id: string, opts?: { language?: string }) {
+  details(kind: "movie" | "series", id: string, opts?: DetailsOptions) {
     return this.for(kind).details(kind, id, opts);
   }
 

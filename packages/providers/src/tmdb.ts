@@ -1,4 +1,6 @@
 import {
+  type AnswerListener,
+  type DetailsOptions,
   type EpisodeInfo,
   type EpisodeOrder,
   type ExternalIds,
@@ -9,7 +11,7 @@ import {
 } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
-import { ProviderError, ProviderHttp } from "./http.ts";
+import { ProviderError, ProviderHttp, regionOf } from "./http.ts";
 
 export type TmdbOptions = {
   /** v3 API key or v4 read access token. Every user brings their own. */
@@ -36,6 +38,10 @@ type TmdbMovie = {
   vote_average?: number;
   imdb_id?: string | null;
   external_ids?: TmdbExternalIds;
+  genres?: { name: string }[];
+  belongs_to_collection?: { name?: string } | null;
+  credits?: { crew?: { job?: string; name: string }[] };
+  release_dates?: { results?: { iso_3166_1: string; release_dates: { certification?: string }[] }[] };
 };
 type TmdbTv = {
   id: number;
@@ -49,6 +55,9 @@ type TmdbTv = {
   original_language?: string;
   origin_country?: string[];
   seasons?: { season_number: number; episode_count: number }[];
+  genres?: { name: string }[];
+  networks?: { name: string }[];
+  content_ratings?: { results?: { iso_3166_1: string; rating?: string }[] };
 };
 
 /**
@@ -76,6 +85,10 @@ export function dropPlaceholderTitles(episodes: EpisodeInfo[]): EpisodeInfo[] {
 type TmdbEpisode = { season_number: number; episode_number: number; name?: string; air_date?: string | null; order?: number };
 type TmdbEpisodeGroup = { id: string; type: number; name: string; episode_count: number };
 
+/** The credits of a film name hundreds of people. */
+const directorsOnly = (m: TmdbMovie): TmdbMovie =>
+  m.credits ? { ...m, credits: { crew: m.credits.crew?.filter((c) => c.job === "Director").map(({ job, name }) => ({ job, name })) } } : m;
+
 const titlesOf = (c: MediaCandidate) => [c.title, c.originalTitle, ...(c.aliases ?? [])].filter((t): t is string => Boolean(t));
 
 /** TMDB episode group types: 2 = absolute, 3 = DVD. */
@@ -99,7 +112,17 @@ export class TmdbProvider implements MetadataProvider {
     this.ttl = options.ttlSeconds ?? { search: 24 * 3600, details: 7 * 24 * 3600 };
   }
 
-  private async get<T>(path: string, params: Record<string, string | number | undefined>, ttl: number): Promise<T> {
+  onAnswer(listener: AnswerListener) {
+    return this.http.onAnswer(listener);
+  }
+
+  /** `slim` takes out of a large answer what goes into the cache. */
+  private async get<T>(
+    path: string,
+    params: Record<string, string | number | undefined>,
+    ttl: number,
+    slim = (answer: T) => answer,
+  ): Promise<T> {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params).sort(([a], [b]) => a.localeCompare(b))) {
       if (v !== undefined && v !== "") query.set(k, String(v));
@@ -113,7 +136,7 @@ export class TmdbProvider implements MetadataProvider {
       const res = await this.http.request(`${this.baseUrl}${path}?${query}`, { headers });
       if (res.status === 401) throw new ProviderError(msg("providers_tmdb_invalidKey"), 401);
       if (!res.ok) throw new ProviderError(`TMDB: HTTP ${res.status}`, res.status);
-      return (await res.json()) as T;
+      return slim((await res.json()) as T);
     });
   }
 
@@ -218,9 +241,12 @@ export class TmdbProvider implements MetadataProvider {
     return res.results.slice(0, 10).map((t) => this.tv(t));
   }
 
-  /** With the IDs in other databases (`external_ids`), for `{imdb}` and `{tvdb}`. */
-  async details(kind: "movie" | "series", id: string, opts?: { language?: string }) {
-    const params = { language: this.language(opts), append_to_response: "external_ids" };
+  /** With the IDs in other databases (`external_ids`), for `{imdb}` and `{tvdb}`; `full` also with collection, genres … */
+  async details(kind: "movie" | "series", id: string, opts?: DetailsOptions) {
+    const extra = opts?.full ? (kind === "movie" ? ",credits,release_dates" : ",content_ratings") : "";
+    const params = { language: this.language(opts), append_to_response: `external_ids${extra}` };
+    const region = regionOf(this.language(opts));
+    const names = (list?: { name: string }[]) => list?.map((x) => x.name).filter(Boolean);
     const withIds = (c: MediaCandidate, external?: TmdbExternalIds, imdb?: string | null): MediaCandidate => ({
       ...c,
       ids: {
@@ -230,11 +256,27 @@ export class TmdbProvider implements MetadataProvider {
       },
     });
     if (kind === "movie") {
-      const m = await this.get<TmdbMovie>(`/movie/${id}`, params, this.ttl.details);
-      return withIds(this.movie(m), m.external_ids, m.imdb_id);
+      const m = await this.get<TmdbMovie>(`/movie/${id}`, params, this.ttl.details, directorsOnly);
+      const movie = withIds(this.movie(m), m.external_ids, m.imdb_id);
+      if (!opts?.full) return movie;
+      const releases = m.release_dates?.results?.find((r) => r.iso_3166_1 === region)?.release_dates;
+      movie.details = {
+        collection: m.belongs_to_collection?.name || undefined,
+        genres: names(m.genres),
+        directors: names(m.credits?.crew),
+        certification: releases?.find((r) => r.certification)?.certification,
+      };
+      return movie;
     }
     const t = await this.get<TmdbTv>(`/tv/${id}`, params, this.ttl.details);
-    return withIds(this.tv(t), t.external_ids);
+    const series = withIds(this.tv(t), t.external_ids);
+    if (!opts?.full) return series;
+    series.details = {
+      genres: names(t.genres),
+      network: t.networks?.[0]?.name || undefined,
+      certification: t.content_ratings?.results?.find((r) => r.iso_3166_1 === region)?.rating || undefined,
+    };
+    return series;
   }
 
   /** TMDB's own ID, else TVDB or IMDb IDs through `/find`. */

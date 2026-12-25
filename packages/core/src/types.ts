@@ -120,6 +120,10 @@ export type MediaCandidate = {
    * leave it out, so a missing object means "not looked up yet".
    */
   ids?: ExternalIds;
+  /** For `{collection}`, `{genre}` and the like; set by `details()` with `full`, missing means "not looked up yet" too. */
+  details?: TitleDetails;
+  /** The source was asked for the details and answered: what `ids` lacks, it does not have. */
+  detailsLoaded?: boolean;
   /** Albums: the album artist as credited (`Various Artists` for compilations). */
   artist?: string;
   compilation?: boolean;
@@ -130,6 +134,22 @@ export type MediaCandidate = {
   /** Albums: the tracklist with lengths. Search results leave it out until `album()` loaded it. */
   tracks?: AlbumTrack[];
 };
+
+/** What only the details of a title tell, as the source writes it. Empty where it has nothing. */
+export type TitleDetails = {
+  /** Movies: the series of films it belongs to ("Matrix Filmreihe"). */
+  collection?: string;
+  genres?: string[];
+  /** Movies. */
+  directors?: string[];
+  /** The age rating in the country of the title language: `16`, `PG-13`, `TV-MA`. */
+  certification?: string;
+  /** Series: the station or streaming service. */
+  network?: string;
+};
+
+/** `full`: with {@link TitleDetails}, where the source has them. */
+export type DetailsOptions = { language?: string; full?: boolean };
 
 export type EpisodeInfo = {
   season: number;
@@ -164,14 +184,21 @@ export type SearchOptions = {
   aliases?: boolean;
 };
 
+export type AnswerListener = (waitMs: number) => void;
+
 export interface MetadataProvider {
   readonly name: string;
   /** Albums; absent when the provider has no music source. */
   readonly music?: MusicProvider;
+  /**
+   * Tells of every answer the source gives, to whoever wonders whether it is still there; `waitMs` when it asked for a
+   * pause. Returns how to stop that.
+   */
+  onAnswer?(listener: AnswerListener): () => void;
   searchMovie(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
   searchSeries(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
   episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }): Promise<EpisodeInfo[]>;
-  details(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<MediaCandidate>;
+  details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;
   /** The source per kind, for providers that route movies and series to different ones. */

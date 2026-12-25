@@ -5,6 +5,8 @@ import {
   DOUBLE_EPISODE,
   groupInputs,
   jaroWinkler,
+  loadDetails,
+  type MatchResult,
   matchAll,
   NO_MATCH,
   normalizeTitle,
@@ -427,5 +429,87 @@ describe("Titel aus dem Ordner", () => {
     expect(classify(guessed.confidence)).toBe("suggest");
     expect(text(guessed.reasons.at(-1)!, "de")).toContain("aus dem Ordner");
     expect(classify((await match("Inception (2010)/Inception.mkv")).confidence)).toBe("auto");
+  });
+});
+
+describe("Details nachladen", () => {
+  const match = (id: string): MatchResult => ({
+    best: { provider: "tmdb", id, kind: "movie", title: `Film ${id}` },
+    episodes: [],
+    alternatives: [],
+    confidence: 1,
+    reasons: [],
+  });
+  const source = (details: MetadataProvider["details"]) => ({ name: "tmdb", details }) as MetadataProvider;
+
+  it("fragt einmal pro Titel; wer keine Antwort bekam, wird vermerkt und beim nächsten Mal wieder gefragt", async () => {
+    const asked: string[] = [];
+    let down = true;
+    const provider = source(async (_kind, id, opts) => {
+      asked.push(`${id}${opts?.full ? " full" : ""}`);
+      if (down && id === "2") throw new Error("fetch failed");
+      return { ...match(id).best!, details: { collection: `Reihe ${id}` } };
+    });
+    const files = [match("1"), match("1"), match("2")];
+    const errors: string[] = [];
+    await loadDetails(files, provider, { full: true, onError: (_e, title) => errors.push(title) });
+    expect(asked.sort()).toEqual(["1 full", "2 full"]);
+    expect(files.map((f) => f.best!.details?.collection)).toEqual(["Reihe 1", "Reihe 1", undefined]);
+    expect(files.map((f) => Boolean(f.detailsFailed))).toEqual([false, false, true]);
+    expect(errors).toEqual(["Film 2"]);
+    down = false;
+    await loadDetails(files, provider, { full: true });
+    expect(files[2]).toMatchObject({ best: { details: { collection: "Reihe 2" } } });
+    expect(files[2]!.detailsFailed).toBeUndefined();
+    expect(asked).toHaveLength(3);
+  });
+
+  it("einen Titel, den es bei der Quelle nicht mehr gibt, fragt es nicht noch einmal", async () => {
+    const files = [match("1")];
+    await loadDetails(
+      files,
+      source(() => Promise.reject(Object.assign(new Error("gone"), { status: 404 }))),
+      { full: true },
+    );
+    expect(files[0]).toMatchObject({ best: { details: {}, ids: {} } });
+    expect(files[0]!.detailsFailed).toBeUndefined();
+  });
+
+  it("eine stumme Quelle hält nicht auf, und eine tote wird nicht für jeden Titel gefragt", async () => {
+    const silent = [match("1")];
+    await loadDetails(
+      silent,
+      source(() => new Promise(() => {})),
+      { full: true, stalledMs: 20 },
+    );
+    expect(silent[0]!.detailsFailed).toBe("noAnswer");
+    let asked = 0;
+    const many = Array.from({ length: 200 }, (_, i) => match(String(i)));
+    await loadDetails(
+      many,
+      source(async () => Promise.reject(new Error(String(++asked)))),
+      { full: true },
+    );
+    expect(asked).toBeLessThan(20);
+    expect(many.every((m) => m.detailsFailed)).toBe(true);
+  });
+
+  it("einzelne Fehler zwischen Antworten halten den Rest nicht auf", async () => {
+    let asked = 0;
+    const many = Array.from({ length: 60 }, (_, i) => match(String(i)));
+    const provider = source(async (_kind, id) => {
+      asked++;
+      if (Number(id) % 3 !== 2) throw new Error("fetch failed");
+      return match(id).best!;
+    });
+    await loadDetails(many, provider, { full: true });
+    expect(asked).toBe(60);
+    expect(many.filter((m) => m.best!.details)).toHaveLength(20);
+  });
+
+  it("fragt keine andere Quelle nach der ID", async () => {
+    const files = [match("1")];
+    await loadDetails(files, { ...source(async () => match("1").best!), name: "tvdb" } as MetadataProvider, { full: true });
+    expect(files[0]!.detailsFailed).toBe("noAnswer");
   });
 });

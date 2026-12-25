@@ -187,3 +187,60 @@ describe("Titel, Länder und Platzhalter (TheTVDB)", () => {
     expect(first).toMatchObject({ title: "Haus des Geldes", aliases: ["Money Heist"], countries: ["US"] });
   });
 });
+
+describe("TheTVDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
+  const extended = {
+    genres: [{ id: 1, name: "Action" }],
+    lists: [
+      { id: 5, name: "Best of the 90s", isOfficial: false },
+      { id: 6, name: "Sci-Fi Universe", isOfficial: true },
+      { id: 7, name: "The Matrix Collection", isOfficial: true },
+    ],
+    characters: [
+      { peopleType: "Actor", personName: "Keanu Reeves" },
+      { peopleType: "Director", personName: "Lana Wachowski" },
+    ],
+    contentRatings: [
+      { name: "R", country: "usa" },
+      { name: "16", country: "deu" },
+    ],
+  };
+  const source = (extra: Record<string, unknown> = {}) => {
+    const { fetchImpl, calls } = fakeFetch({
+      "POST /v4/login": { data: { token: "T" } },
+      "GET /v4/movies/603": { data: { id: 603, name: "The Matrix", year: "1999" } },
+      "GET /v4/movies/603/extended": { data: extended },
+      "GET /v4/series/72073": { data: ds9 },
+      "GET /v4/series/72073/extended?short=true": {
+        data: { genres: [{ name: "Drama" }], originalNetwork: { name: "Syndication" }, lists: null },
+      },
+      ...extra,
+    });
+    return { tvdb: new TvdbProvider({ apiKey: "k", language: "de-DE", fetch: fetchImpl, rateLimit: 1000 }), calls };
+  };
+
+  it("die offizielle Reihe, übersetzt, wenn es das gibt", async () => {
+    const want = { genres: ["Action"], directors: ["Lana Wachowski"], certification: "16" };
+    expect((await source().tvdb.details("movie", "603", { full: true })).details).toEqual({ ...want, collection: "The Matrix Collection" });
+    const german = source({ "GET /v4/lists/7/translations/deu": { data: [{ name: "Matrix Filmreihe", language: "deu" }] } });
+    expect((await german.tvdb.details("movie", "603", { full: true })).details).toEqual({ ...want, collection: "Matrix Filmreihe" });
+  });
+
+  it("ein Film nur auf Listen von Nutzern hat keine Reihe", async () => {
+    const lists = [{ id: 5, name: "My Favourite Collection", isOfficial: false }];
+    const { tvdb } = source({ "GET /v4/movies/603/extended": { data: { ...extended, lists } } });
+    expect((await tvdb.details("movie", "603", { full: true })).details!.collection).toBeUndefined();
+  });
+
+  it("Serien mit Sender; ungefragt keine weitere Anfrage", async () => {
+    const { tvdb, calls } = source();
+    expect((await tvdb.details("series", "72073", { full: true })).details).toEqual({
+      genres: ["Drama"],
+      network: "Syndication",
+      certification: undefined,
+    });
+    const before = calls.length;
+    expect((await tvdb.details("movie", "603")).details).toBeUndefined();
+    expect(calls.slice(before).some((c) => c.url.includes("extended"))).toBe(false);
+  });
+});

@@ -276,3 +276,91 @@ describe("Titel in anderen Sprachen (TMDB)", () => {
     expect((await provider.episodes("1")).map((e) => e.title)).toEqual([undefined, undefined, "1969"]);
   });
 });
+
+describe("TMDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
+  const routes = {
+    "GET /3/movie/603?*": {
+      id: 603,
+      title: "Matrix",
+      genres: [
+        { id: 28, name: "Action" },
+        { id: 878, name: "Science Fiction" },
+      ],
+      belongs_to_collection: { id: 2344, name: "Matrix Filmreihe" },
+      credits: {
+        cast: [{ name: "Keanu Reeves" }],
+        crew: [
+          { job: "Producer", name: "Joel Silver" },
+          { job: "Director", name: "Lana Wachowski" },
+          { job: "Director", name: "Lilly Wachowski" },
+        ],
+      },
+      release_dates: {
+        results: [
+          { iso_3166_1: "US", release_dates: [{ certification: "R" }] },
+          { iso_3166_1: "DE", release_dates: [{ certification: "" }, { certification: "16" }] },
+        ],
+      },
+    },
+    "GET /3/movie/387?*": { id: 387, title: "Das Boot", belongs_to_collection: null, genres: [] },
+    "GET /3/tv/70523?*": {
+      id: 70523,
+      name: "Dark",
+      genres: [{ name: "Krimi" }],
+      networks: [{ name: "Netflix" }],
+      content_ratings: { results: [{ iso_3166_1: "DE", rating: "16" }] },
+    },
+  };
+  const source = (language = "de-DE") => {
+    const { fetchImpl, calls } = fakeFetch(routes);
+    const cache = new MemoryCache();
+    return {
+      tmdb: new TmdbProvider({ apiKey: "k", language, fetch: fetchImpl, baseUrl: "https://api.test/3", rateLimit: 1000, cache }),
+      calls,
+      cache,
+    };
+  };
+
+  it("Film und Serie, in einer Anfrage und in der eingestellten Sprache", async () => {
+    const { tmdb, calls } = source();
+    expect((await tmdb.details("movie", "603", { full: true })).details).toEqual({
+      collection: "Matrix Filmreihe",
+      genres: ["Action", "Science Fiction"],
+      directors: ["Lana Wachowski", "Lilly Wachowski"],
+      certification: "16",
+    });
+    expect((await tmdb.details("series", "70523", { full: true })).details).toEqual({
+      genres: ["Krimi"],
+      network: "Netflix",
+      certification: "16",
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toContain("language=de-DE");
+    await tmdb.details("movie", "603", { full: true });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("ohne Reihe und Freigabe bleibt es leer; ungefragt kommt nichts mit", async () => {
+    const { tmdb } = source("en-US");
+    const { details } = await tmdb.details("movie", "387", { full: true });
+    expect(details).toMatchObject({ collection: undefined, genres: [], certification: undefined });
+    expect((await tmdb.details("movie", "603")).details).toBeUndefined();
+  });
+
+  it("„en“ ohne Land meint die Freigabe der USA", async () => {
+    expect((await source("en").tmdb.details("movie", "603", { full: true })).details!.certification).toBe("R");
+  });
+
+  it("legt die Besetzung nicht im Zwischenspeicher ab", async () => {
+    const { tmdb, cache } = source();
+    let stored = "";
+    const set = cache.set.bind(cache);
+    cache.set = async (...args) => {
+      stored += JSON.stringify(args);
+      return set(...args);
+    };
+    await tmdb.details("movie", "603", { full: true });
+    expect(stored).toContain("Lana Wachowski");
+    expect(stored).not.toMatch(/Keanu Reeves|Joel Silver/);
+  });
+});

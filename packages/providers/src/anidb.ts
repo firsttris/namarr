@@ -1,4 +1,12 @@
-import { type EpisodeInfo, type ExternalIds, jaroWinkler, type MediaCandidate, type MetadataProvider, titleForms } from "@namarr/core";
+import {
+  type AnswerListener,
+  type EpisodeInfo,
+  type ExternalIds,
+  jaroWinkler,
+  type MediaCandidate,
+  type MetadataProvider,
+  titleForms,
+} from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { textOf as bodyText, lang2, ProviderError, ProviderHttp, yearOf } from "./http.ts";
@@ -55,6 +63,10 @@ export class AnidbProvider implements MetadataProvider {
     });
     this.apiUrl = options.apiUrl ?? "http://api.anidb.net:9001/httpapi";
     this.titlesUrl = options.titlesUrl ?? "https://anidb.net/api/anime-titles.xml.gz";
+  }
+
+  onAnswer(listener: AnswerListener) {
+    return this.http.onAnswer(listener);
   }
 
   private language(opts?: { language?: string }) {

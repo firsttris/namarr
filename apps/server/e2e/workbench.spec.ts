@@ -279,6 +279,34 @@ test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Fold
   await expect(page.getByLabel("Aktion").locator("option")).toHaveText(["Verschieben", "Kopieren"]);
 });
 
+test("Formate: Filme einer Reihe in einem Ordner, mit einem Klick", async ({ page }) => {
+  await page.goto("/formats?kind=movie&id=jellyfin");
+  await page.getByRole("button", { name: "Kopieren" }).click();
+  await page.getByRole("button", { name: "Filme einer Reihe in einem Ordner" }).click();
+  await expect(page.getByLabel("Namensschema")).toHaveValue(/^\{\?collection\}\{collection\}\/\{\/\}\{n\} \(\{y\}\)/);
+  await expect(page.getByText("Blade Runner Filmreihe/", { exact: false }).first()).toBeVisible();
+  // Taken already: nothing to offer
+  await expect(page.getByRole("button", { name: "Filme einer Reihe in einem Ordner" })).toHaveCount(0);
+  // Typing offers it as well
+  await page.getByLabel("Namensschema").fill("");
+  await page.getByLabel("Namensschema").pressSequentially("{col");
+  await expect(page.getByRole("option", { name: "{collection} Filmreihe" })).toBeVisible();
+  // A movie has no station
+  await page.getByLabel("Namensschema").fill("");
+  await page.getByLabel("Namensschema").pressSequentially("{net");
+  await expect(page.getByRole("option")).toHaveCount(0);
+});
+
+test("Werkbank: {collection} im Namensschema holt die Filmreihe und legt den Ordner an", async ({ page }) => {
+  fs.mkdirSync(path.join(data, "reihe"), { recursive: true });
+  fs.writeFileSync(path.join(data, "reihe/Dune.2021.German.1080p.BluRay.mkv"), "x");
+  await page.goto(`/rename?path=${encodeURIComponent(path.join(data, "reihe"))}`);
+  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("button", { name: "Filme einer Reihe in einem Ordner" }).click();
+  await expect(page.getByRole("grid").getByText("Dune Filmreihe/", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "1 Datei testen" })).toBeEnabled();
+});
+
 test("Formate: Format einer bestehenden Mediathek erkennen und übernehmen", async ({ page }) => {
   await page.goto("/formats");
   await page.getByRole("button", { name: "Aus Mediathek erkennen" }).click();

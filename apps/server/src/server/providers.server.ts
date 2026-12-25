@@ -38,7 +38,8 @@ class Unavailable implements MetadataProvider {
 }
 
 /** `series`: the job's series source; `media: "music"`: the music source alone, no TMDB or TheTVDB key needed. */
-export type ProviderChoice = { series?: SeriesProvider; media?: MediaType };
+/** `movies`: the source for films instead of the one from the settings. */
+export type ProviderChoice = { series?: SeriesProvider; movies?: SeriesProvider; media?: MediaType };
 export type ProviderFactory = (settings: Settings, choice?: ProviderChoice) => MetadataProvider | undefined;
 
 /**
@@ -86,7 +87,7 @@ export function providerFactory(cache: ProviderCache, demo: boolean): ProviderFa
   return (s, choice) => {
     if (choice?.media === "music") return musicProvider;
     const series = build(choice?.series ?? s.seriesProvider ?? "tmdb", s);
-    const movies = build(s.movieProvider ?? "tmdb", s);
+    const movies = build(choice?.movies ?? s.movieProvider ?? "tmdb", s);
     if (series instanceof Unavailable && movies instanceof Unavailable) return undefined;
     return series === movies ? series : new RoutedProvider(movies, series);
   };

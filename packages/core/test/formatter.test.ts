@@ -2,7 +2,9 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   buildValues,
+  type FormatInput,
   formatPath,
+  missingDetails,
   PRESETS,
   parseTemplate,
   render,
@@ -11,7 +13,7 @@ import {
   TemplateError,
 } from "../src/formatter/index.ts";
 import { parse } from "../src/parser/index.ts";
-import type { MediaCandidate } from "../src/types.ts";
+import type { MediaCandidate, TitleDetails } from "../src/types.ts";
 import { severance, severanceEpisodes } from "./helpers.ts";
 import { text } from "./text.ts";
 
@@ -206,4 +208,72 @@ describe("Sanitizing", () => {
       }),
     );
   });
+});
+
+describe("Angaben aus den Details eines Titels", () => {
+  const FOLDER = "{?collection}{collection}/{/}{n} ({y})/{n} ({y})";
+  const film = (details?: TitleDetails): FormatInput => ({
+    parsed: parse("The.Matrix.1999.1080p.mkv"),
+    match: { provider: "tmdb", id: "603", kind: "movie", title: "The Matrix", year: 1999, details },
+    original: "The.Matrix.1999.1080p.mkv",
+  });
+
+  it("Filmreihe als Ordner, ohne Reihe eine Ebene höher", () => {
+    expect(formatPath(FOLDER, film({ collection: "Matrix Filmreihe" }))).toBe("Matrix Filmreihe/The Matrix (1999)/The Matrix (1999).mkv");
+    expect(formatPath(FOLDER, film({}))).toBe("The Matrix (1999)/The Matrix (1999).mkv");
+  });
+
+  it("jeder Wert ist ein Teil des Pfads, auch mit Schrägstrich oder als „..“", () => {
+    expect(formatPath("{collection}/{genre}/{n}", film({ collection: "Face/Off: Reihe", genres: ["Action/Krimi"] }))).toBe(
+      "Face-Off - Reihe/Action-Krimi/The Matrix.mkv",
+    );
+    expect(formatPath("{collection}/{n}", film({ collection: ".." }))).toBe("_/The Matrix.mkv");
+  });
+
+  it("Genre, alle Genres, Regie, Freigabe und Sender", () => {
+    const details = {
+      genres: ["Action", "Science Fiction"],
+      directors: ["Lana Wachowski", "Lilly Wachowski"],
+      certification: "16",
+      network: "HBO",
+    };
+    expect(formatPath("{genre}/{genres} - {director} - {certification} - {network}", film(details))).toBe(
+      "Action/Action, Science Fiction - Lana Wachowski - 16 - HBO.mkv",
+    );
+  });
+
+  it("weiß, was für ein Schema noch nachzuladen ist", () => {
+    const best = film().match!;
+    expect(missingDetails(FOLDER, best)).toBe("full");
+    expect(missingDetails("{ genre | upper }/{n}", best)).toBe("full");
+    expect(missingDetails(FOLDER, { ...best, details: {} })).toBeUndefined();
+    expect(missingDetails("{n} [{imdb}]", best)).toBe("ids");
+    expect(missingDetails("{n} [{imdb}]", best, { imdb: "tt0133093" })).toBeUndefined();
+    // The ID of its own source is known from the search
+    expect(missingDetails("{n} \\{tmdb-{tmdb}\\}", best)).toBeUndefined();
+    expect(missingDetails("{n} \\{genre\\}", best)).toBeUndefined();
+    // Empty IDs count only once the source has answered
+    expect(missingDetails("{n} [{imdb}]", { ...best, ids: {} })).toBe("ids");
+    expect(missingDetails("{n} [{imdb}]", { ...best, ids: {}, detailsLoaded: true })).toBeUndefined();
+  });
+
+  it("lädt nichts nach, was es für diese Art nie gibt", () => {
+    const best = film().match!;
+    expect(missingDetails("{n} {network}", best)).toBeUndefined();
+    expect(missingDetails("{n} {director} {collection}", { ...best, kind: "series" })).toBeUndefined();
+    expect(missingDetails("{n} {network}", { ...best, kind: "series" })).toBe("full");
+  });
+
+  it.each(["..", "...", ".", " ", "/", "?", "a/../../b", "Reihe.", "Über Größe: Teil?", "x".repeat(600), "CON", "{n}"])(
+    "die Reihe %j bleibt ein Ordner im Ziel",
+    (collection) => {
+      const out = formatPath(FOLDER, film({ collection })).split("/");
+      expect(out.slice(-2)).toEqual(["The Matrix (1999)", "The Matrix (1999).mkv"]);
+      expect(out.length).toBeLessThanOrEqual(3);
+      for (const part of out) {
+        expect(part).not.toMatch(/^\.*$|[. ]$/);
+        expect(new TextEncoder().encode(part).length).toBeLessThanOrEqual(255);
+      }
+    },
+  );
 });
