@@ -325,7 +325,7 @@ export function crossSiteRefusal(
   method: AuthMethod | undefined,
   publicUrl: () => string | undefined = () => undefined,
 ): string | undefined {
-  if (!method || method === "token" || SAFE_METHODS.has(req.method)) return undefined;
+  if (!method || method === "token" || method === "jobs-token" || SAFE_METHODS.has(req.method)) return undefined;
   const allowed = [new URL(req.url).origin];
   const own = publicUrl();
   if (own) {

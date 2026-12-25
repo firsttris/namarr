@@ -28,8 +28,9 @@ export function backupDatabase(sqlite: Database, file: string, kind: keyof typeo
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const target = path.join(dir, `namarr-${kind}-${stamp(now)}.db`);
   const part = `${target}.part`;
+  // Left by a crash in the middle of a copy
+  for (const n of fs.readdirSync(dir)) if (/^namarr-.*\.db\.part$/.test(n)) fs.rmSync(path.join(dir, n), { force: true });
   // SQLite only writes into an empty file: made here, so that nobody else can read it for a moment either
-  fs.rmSync(part, { force: true });
   fs.closeSync(fs.openSync(part, "wx", 0o600));
   try {
     sqlite.query("VACUUM INTO ?").run(part);
@@ -44,7 +45,6 @@ export function backupDatabase(sqlite: Database, file: string, kind: keyof typeo
 
 /** One copy a day. */
 export function dailyBackup(sqlite: Database, file: string, now = new Date()): string | undefined {
-  const last = list(backupDir(file), "daily")[0];
-  if (last && NAME.exec(last)![2]!.slice(0, 8) === stamp(now).slice(0, 8)) return undefined;
+  if (list(backupDir(file), "daily").some((n) => NAME.exec(n)![2]!.slice(0, 8) === stamp(now).slice(0, 8))) return undefined;
   return backupDatabase(sqlite, file, "daily", now);
 }

@@ -31,6 +31,7 @@ import {
   type ProbeInfo,
   parse,
   parseTrack,
+  pathKey,
   putBack,
   type Quality,
   qualityOf,
@@ -959,25 +960,20 @@ export class JobService {
 
   /** An existing target is a conflict unless the policy resolves it. */
   private async markExisting(items: PreviewItem[], action: Action) {
-    // A name that another file of the job gives up is free by then
-    const free = new Set<string>();
-    if (action !== "copy") {
-      const moves = items.filter((i) => i.target && i.state !== "skipped");
-      const { ordered, stuck } = orderMoves(moves, movesOf);
-      for (const item of ordered) if (!stuck.has(item) && item.target !== item.source) free.add(item.source);
-    }
+    const there = new Set<PreviewItem>();
     await mapLimit(items, FS_CONCURRENCY, async (item) => {
-      if (!item.target || item.conflict) return;
-      try {
-        await fs.lstat(item.target);
-        if (item.target !== item.source && !free.has(item.target)) {
-          item.conflict = "exists";
-          item.reasons = [...item.reasons, TARGET_EXISTS];
-        }
-      } catch {
-        // free
-      }
+      if (item.target && item.target !== item.source && (await exists(item.target))) there.add(item);
     });
+    // In the order of the run: a name that another file of the job really gives up is free by then
+    const free = new Set<string>();
+    for (const item of orderMoves(items, movesOf)) {
+      if (!item.conflict && there.has(item) && !free.has(pathKey(item.target!))) {
+        item.conflict = "exists";
+        item.reasons = [...item.reasons, TARGET_EXISTS];
+      }
+      if (action !== "copy" && item.state === "ready" && !item.conflict)
+        for (const { from, to } of movesOf(item)) if (from !== to) free.add(pathKey(from));
+    }
   }
 
   // ---------- manual corrections ----------
@@ -1299,12 +1295,20 @@ export class JobService {
     const action = job.config.action;
     const conflict = job.config.conflictPolicy;
     const chosen = onlyItems && new Set(onlyItems);
-    const { ordered: items } = orderMoves(
-      allItems(db, jobId).filter((i) => i.state === "ready" && !i.excluded && i.targetPath && (!chosen || chosen.has(i.id))),
+    const all = allItems(db, jobId);
+    const items = orderMoves(
+      all.filter((i) => i.state === "ready" && !i.excluded && i.targetPath && (!chosen || chosen.has(i.id))),
       (i) => movesOf({ source: i.sourcePath, target: i.targetPath ?? undefined, companions: i.companions }),
     );
-    // Files of this run that still are where they were: nothing may take their place
-    const waiting = new Map(items.flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)].map((f) => [f, i.id] as const)));
+    // Files of this job that still are where they were, whether they run now or not: nothing may take their place
+    const waiting = new Map(
+      all
+        .filter((i) => i.state !== "done")
+        .flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)].map((f) => [pathKey(f), i.id] as const)),
+    );
+    const isWaiting = async (file: string, item: JobItem) => (waiting.get(pathKey(file)) ?? item.id) !== item.id && (await exists(file));
+    // In a test run: the names that would be free by then
+    const leaving = new Set<string>();
     const replaces = conflict === "overwrite" || conflict === "keep-better";
     const summary: JobSummary = { jobId, done: 0, failed: 0, skipped: 0, source: job.sourcePaths.join(", ") };
     this.progress(job, "executing", 0, items.length);
@@ -1333,9 +1337,9 @@ export class JobService {
           continue;
         }
         const target = await resolveInRoots(item.targetPath!, allowedRoots(settings));
-        const companionTargets = item.companions.map((c) => c.to);
-        if (replaces && [target, ...companionTargets].some((t) => t && (waiting.get(t) ?? item.id) !== item.id))
-          throw new JobError(msg("jobs_error_nameInUse"));
+        if (replaces && action !== "test")
+          for (const t of [target, ...item.companions.map((c) => c.to)])
+            if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
         const quality =
           conflict === "keep-better"
             ? (file: string, role: string) => this.quality(file, role === "incoming" ? item : undefined)
@@ -1350,6 +1354,7 @@ export class JobService {
         if (result.status === "failed" && signal.aborted) break;
         if (result.status === "done") {
           if (!earlier) this.record(jobId, item.id, result.record);
+          if (action !== "copy") waiting.delete(pathKey(item.sourcePath));
           // Companions follow their main file with the same action. Subtitles of a replaced
           // worse file belong to it, so they are replaced too instead of compared by size; when
           // the main file replaced nothing, an existing subtitle is not this release's to replace.
@@ -1361,8 +1366,10 @@ export class JobService {
               { from: c.from, to: await resolveInRoots(c.to, allowedRoots(settings)), action },
               { conflict: companionConflict, onStep: note },
             );
-            if (cr.status === "done") this.record(jobId, item.id, cr.record);
-            else if (cr.status === "failed") companionErrors.push(`${path.basename(c.from)}: ${cr.error}`);
+            if (cr.status === "done") {
+              this.record(jobId, item.id, cr.record);
+              if (action !== "copy") waiting.delete(pathKey(c.from));
+            } else if (cr.status === "failed") companionErrors.push(`${path.basename(c.from)}: ${cr.error}`);
             else if (cr.status === "skipped") companionErrors.push(`${path.basename(c.from)}: ${cr.reason}`);
           }
           updateItem(db, item.id, {
@@ -1372,15 +1379,16 @@ export class JobService {
             ...(result.note ? { reasons: [...item.reasons, result.note] } : {}),
           });
           removeFromInbox(db, item.id);
-          for (const f of [item.sourcePath, ...item.companions.map((c) => c.from)]) waiting.delete(f);
           summary.done++;
           if (action === "move")
             await cleanupStop(job, item.sourcePath, settings)
               .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
               .catch(() => []);
         } else if (result.status === "tested") {
+          const taken = result.conflict && !leaving.has(pathKey(target));
+          if (!taken) leaving.add(pathKey(item.sourcePath));
           updateItem(db, item.id, {
-            reasons: [...item.reasons, result.conflict ? msg("jobs_test_targetExists") : msg("jobs_test_ok")],
+            reasons: [...item.reasons, taken ? msg("jobs_test_targetExists") : msg("jobs_test_ok")],
           });
         } else if (result.status === "skipped") {
           updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, result.reason] });

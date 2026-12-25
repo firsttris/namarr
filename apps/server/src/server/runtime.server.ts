@@ -139,7 +139,9 @@ export function runtime(): Runtime {
   const log = pino({ level: env.logLevel, base: undefined });
   fs.mkdirSync(env.configDir, { recursive: true });
   const dbFile = path.join(env.configDir, "namarr.sqlite");
-  const db = openDatabase(dbFile);
+  const db = openDatabase(dbFile, {
+    onBackupError: (err) => log.error({ err }, "The database could not be copied before the update"),
+  });
   const interrupted = failInterruptedJobs(db);
   if (interrupted.length) log.warn({ interrupted: interrupted.length }, "Jobs interrupted by the last stop");
 

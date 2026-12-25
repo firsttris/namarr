@@ -70,7 +70,8 @@ When the target already exists:
 | Keep better | replaces the existing file only when the new one is better |
 
 Files of one job may take over each other's names (`E01` → `E02` → `E03`): namarr renames them in the right order.
-Names that go round in a circle are refused; rename those in two steps.
+Names that go round in a circle are refused, and so is a name whose file stays where it is (not chosen for the run, or
+copied): *overwrite* never replaces a file of the same job. Rename those in two steps.
 
 **Keep better** compares one criterion after another, and the first one where the two files differ
 decides:

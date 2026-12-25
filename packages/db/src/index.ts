@@ -39,7 +39,7 @@ function isOutdated(sqlite: Database, folder: string): boolean {
  * Opens (or creates) the SQLite file in WAL mode and runs pending migrations.
  * `:memory:` works for tests.
  */
-export function openDatabase(file: string, options: { migrationsFolder?: string } = {}): Db {
+export function openDatabase(file: string, options: { migrationsFolder?: string; onBackupError?: (err: unknown) => void } = {}): Db {
   const sqlite = new Database(file, { create: true });
   sqlite.exec("PRAGMA journal_mode = WAL;");
   // With WAL, NORMAL stays consistent after a crash and saves an fsync per write (a preview
@@ -56,7 +56,14 @@ export function openDatabase(file: string, options: { migrationsFolder?: string 
   const db = drizzle({ client: sqlite, schema }) as Db;
   const migrationsFolder = options.migrationsFolder ?? defaultMigrations();
   // An update that changes the database: the state before it stays, in case one has to go back
-  if (file !== ":memory:" && isOutdated(sqlite, migrationsFolder)) backupDatabase(sqlite, file, "update");
+  if (file !== ":memory:" && isOutdated(sqlite, migrationsFolder)) {
+    try {
+      backupDatabase(sqlite, file, "update");
+    } catch (err) {
+      // A missing copy is no reason not to start
+      options.onBackupError?.(err);
+    }
+  }
   migrate(db, { migrationsFolder });
   return db;
 }

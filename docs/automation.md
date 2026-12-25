@@ -172,7 +172,7 @@ Each notification target picks what it is sent:
 
 *Send test* sends a message right away, before anything is saved. An ntfy, Gotify or media server below a path
 (`https://example.org/ntfy`) works too, and for a topic of a Telegram group add `&message_thread_id=…` to the address.
-A stored token is never shown again; after a change of the server's address, enter it once more.
+A token stored in its own field is not shown again (an address that contains one, as for Telegram and Discord, is); after a change of the server's address, enter it once more.
 
 Both are on for a new target. Set the *public address of namarr* (for example
 `https://namarr.example`) and the approval message links to the inbox: ntfy and Gotify open it on a

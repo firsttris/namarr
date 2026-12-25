@@ -23,7 +23,9 @@ export type InboxSummary = { jobId: number; source: string; items: InboxEntry[] 
 
 /** A job can have hundreds of sources; Discord refuses more than 2000 characters, Telegram more than 4096. */
 const SOURCE_LENGTH = 200;
-const cut = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
+/** Never in the middle of an emoji, which is two characters long. */
+const cut = (text: string, length: number) =>
+  text.length > length ? `${text.slice(0, length - 1).replace(/[\uD800-\uDBFF]$/, "")}…` : text;
 
 /**
  * An address of a server's API below the address the user gave, which may have a path of its own
