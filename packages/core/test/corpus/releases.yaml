@@ -250,3 +250,16 @@
 - name: Pokemon.S01E01.Pokemon.I.Choose.You.DVDRip.mkv
   category: anime
   expect: { kind: episode, title: Pokemon, season: 1, episodes: [1], source: DVD }
+# Sprache oder Fassung vor dem Jahr
+- name: 8.Mile.German.DL.2002.1080p.BluRay.x264-DEFUSED.mkv
+  category: german
+  expect: { kind: movie, title: 8 Mile, year: 2002, languages: [de, en], group: DEFUSED }
+- name: Harry.Potter.4.und.der.Feuerkelch.German.DL.2005.1080p.BluRay.x264-WARNER.mkv
+  category: german
+  expect: { kind: movie, title: Harry Potter 4 und der Feuerkelch, year: 2005, languages: [de, en], group: WARNER }
+- name: Der.Clou.German.1973.DVDRiP.x264.iNTERNAL-CiA.mkv
+  category: german
+  expect: { kind: movie, title: Der Clou, year: 1973, languages: [de] }
+- name: The.Last.Stand.UNCUT.2013.German.DL.1080p.BluRay.x264-GRP.mkv
+  category: german
+  expect: { kind: movie, title: The Last Stand, year: 2013, edition: Uncut, languages: [de, en] }
