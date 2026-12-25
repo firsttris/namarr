@@ -73,7 +73,8 @@ again when they are empty.
 
 Subtitles, NFOs and artwork named like the video move with it, whatever the case of their letters. So do subtitles
 in a `Subs`, `Subtitles` or `Untertitel` folder next to it: `Subs/2_German.srt` becomes `….de.srt`. If the folder
-holds several videos, the subtitle has to name its video.
+holds several videos, the subtitle has to name its video. Subtitles that are missing can be
+[fetched from OpenSubtitles](automation.md#missing-subtitles).
 
 Samples, trailers and other extras (`…-trailer`, `Making of`, a `Featurettes` folder) are skipped, so none takes
 the place of the movie. A name that only might be an extra ("The Big Short", `06 - Das Blind-Interview`) is treated

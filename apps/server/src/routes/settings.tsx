@@ -8,6 +8,7 @@ import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
 import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
+import { SubtitleSettings } from "~/components/SubtitleSettings";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { authStatus, changePassword } from "~/functions/auth.functions";
@@ -30,7 +31,7 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
-const TABS = ["metadata", "folders", "refresh", "notifications", "account", "api", "desktop"] as const;
+const TABS = ["metadata", "folders", "subtitles", "refresh", "notifications", "account", "api", "desktop"] as const;
 type Tab = (typeof TABS)[number];
 const searchTab = searchEnum(TABS);
 
@@ -64,6 +65,7 @@ function SettingsPage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "metadata", label: m.settings_metadata() },
     { id: "folders", label: m.settings_folders() },
+    { id: "subtitles", label: m.subtitles_title() },
     { id: "refresh", label: m.settings_refresh() },
     { id: "notifications", label: m.settings_notifications() },
     // The account of a server installation; the desktop app and a proxy-only login have none
@@ -88,6 +90,7 @@ function SettingsPage() {
   const [notifications, setNotifications] = useState<Settings["notifications"]>(initial.notifications);
   const [publicUrl, setPublicUrl] = useState(initial.publicUrl ?? "");
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
+  const [subtitles, setSubtitles] = useState<Settings["subtitles"]>(initial.subtitles);
   const localize = useLocalize();
   const [ask, confirmDialog] = useConfirm();
   const refreshKeys = useListKeys(refresh.length);
@@ -102,6 +105,7 @@ function SettingsPage() {
     notifications,
     publicUrl,
     refresh,
+    subtitles,
   });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const invalidSeen = useRef(false);
@@ -157,6 +161,7 @@ function SettingsPage() {
           notifications,
           publicUrl: publicUrl.trim(),
           libraryRefresh: refresh,
+          subtitles,
         },
       }),
     onSuccess: () => {
@@ -269,6 +274,11 @@ function SettingsPage() {
           <h2 className="m-0 text-base font-semibold">{m.settings_folders()}</h2>
           <p className="m-0 text-[13px] text-muted">{m.settings_foldersIntro()}</p>
           <FolderList folders={folders} onChange={setFolders} />
+        </Panel>
+
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("subtitles", tab)}>
+          <h2 className="m-0 text-base font-semibold">{m.subtitles_title()}</h2>
+          <SubtitleSettings value={subtitles} titleLanguage={language} onChange={setSubtitles} />
         </Panel>
 
         <Panel className="flex flex-col gap-3 p-5" {...tabPanel("refresh", tab)}>

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
+import { JobSubtitles } from "~/components/JobSubtitles";
 import { PreviewTable } from "~/components/PreviewTable";
 import { Button, buttonClass, cx, ErrorNote, PageHeader, Progress, StatusNote } from "~/components/ui";
 import { getJob, getJobItems, undoJob } from "~/functions/jobs.functions";
@@ -90,6 +91,7 @@ function JobDetail({ jobId }: { jobId: number }) {
           {undo.data.failed.length ? m.job_undoFailed({ n: undo.data.failed.length, reason: localize(undo.data.failed[0]!.reason) }) : ""}
         </StatusNote>
       )}
+      {j && j.config.action !== "test" && j.config.media !== "music" && <JobSubtitles jobId={jobId} done={counts?.done ?? 0} />}
       <nav aria-label={m.job_filter()} className="flex flex-wrap gap-2">
         <Link
           to="/jobs/$jobId"

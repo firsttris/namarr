@@ -1,22 +1,26 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
-  type Action,
   type ConflictPolicy,
   isInside,
+  isUnchanged,
   type MatchResult,
   type MetadataProvider,
   msg,
   type OperationRecord,
   type ProbeInfo,
   pathKey,
+  type RecordedAction,
   realpathOrName,
+  subtitleLanguage,
   type Unpacker,
+  VIDEO_EXTENSIONS,
 } from "@namarr/core";
 
 import {
   allowedRoots,
   type Db,
+  downloadOf,
   insertOperation,
   type Job,
   type JobConfig,
@@ -40,6 +44,8 @@ export type JobServiceDeps = {
   notify?: (settings: Settings, summary: JobSummary) => Promise<void>;
   /** Files of a watch or hook job went into the inbox. */
   notifyInbox?: (settings: Settings, summary: InboxSummary) => Promise<void>;
+  /** Files of a job are renamed. */
+  renamed?: (itemIds: number[]) => void;
   /** Container metadata (ffprobe); undefined when unavailable. */
   probe?: (file: string) => Promise<ProbeInfo | undefined>;
   /** 7-Zip, for jobs that look into archives. */
@@ -128,13 +134,15 @@ export class Leaving {
 }
 
 export const toRecord = (o: Operation): OperationRecord => ({
-  action: o.action as Action,
+  action: o.action as RecordedAction,
   from: o.fromPath,
   to: o.toPath,
   size: o.size,
   inode: o.inode,
   backup: o.backupPath ?? undefined,
   createdDirs: o.createdDirs,
+  digest: o.digest ?? undefined,
+  along: o.along ?? undefined,
 });
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
@@ -161,6 +169,33 @@ export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson"
   };
 }
 
+/** Subtitles namarr downloaded for a video and nobody changed since; the user's own are not among them. */
+export async function fetchedFor(db: Db, video: string): Promise<string[]> {
+  const dir = path.dirname(video);
+  const found: string[] = [];
+  for (const name of await fs.readdir(dir)) {
+    const file = path.join(dir, name);
+    const digest = isSubtitleOf(video, file) ? downloadOf(db, file)?.digest : undefined;
+    if (digest && (await isUnchanged(file, digest))) found.push(file);
+  }
+  return found;
+}
+
+export const isVideo = (file: string) => VIDEO_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase());
+
+/** Whether another video of the same name lies next to this one (`Film.mp4` and `Film.mkv`). */
+export async function hasTwin(video: string): Promise<boolean> {
+  const stem = path.parse(video).name;
+  const names = await fs.readdir(path.dirname(video)).catch(() => []);
+  return names.some((n) => path.parse(n).name === stem && n !== path.basename(video) && isVideo(n));
+}
+
+/** By its name, with a language: `Film.de.srt` next to `Film.mkv`. */
+export function isSubtitleOf(video: string, file: string): boolean {
+  const stem = video.slice(0, video.length - path.extname(video).length);
+  return path.dirname(file) === path.dirname(video) && file.startsWith(`${stem}.`) && Boolean(subtitleLanguage(file.slice(stem.length)));
+}
+
 export function recordOperation(deps: JobServiceDeps, jobId: number, jobItemId: number, r: OperationRecord) {
   const { db } = deps;
   db.transaction(() => {
@@ -176,6 +211,8 @@ export function recordOperation(deps: JobServiceDeps, jobId: number, jobItemId: 
       mtime: r.mtime === undefined ? null : Math.floor(r.mtime),
       backupPath: r.backup ?? null,
       createdDirs: r.createdDirs,
+      digest: r.digest ?? null,
+      along: r.along ?? null,
       // The default of the column knows only whole seconds
       executedAt: new Date(),
     });

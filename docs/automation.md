@@ -206,6 +206,36 @@ The endpoint is built on the official MCP SDK (through `@speicherstadt/mcp`) and
 
 Both are set up under *Settings*.
 
+## Missing subtitles
+
+namarr can fetch what a video lacks from [OpenSubtitles](https://www.opensubtitles.com). It is off until you turn it
+on under *Settings → Subtitles*, with your own API key, user name and password and the languages you want.
+*Test access* signs in with what you entered. Key and password are stored on your server, are not shown again, and go
+only to OpenSubtitles.
+
+After every run, from the workbench, a watch folder or the hook, namarr looks at each renamed movie and episode. If a
+wanted language is neither next to the video (`Film (2006).de.srt`, `….ger.srt`) nor inside it (as far as ffprobe can
+tell), it fetches the best subtitle and puts it there as `Film (2006).de.srt`, or `….de.sdh.srt` when it carries notes
+for the hearing impaired. A forced subtitle, or one without a language in its name, does not count as one you have.
+
+- **Which one**: first those made for exactly this file (by its hash), else those of the matched title by its TMDB or
+  IMDb ID, for an episode with season and number. Never by name only: double episodes, DVD and absolute order, series
+  from another source than TMDB (they may number differently) and files renamed by rules are found by their hash
+  alone, and so are parts (`CD1`), extras and other editions (Director's Cut, IMAX, Remastered), which run
+  differently. Among several, one by a human comes before one by a machine, and one without notes for the hearing
+  impaired before one with them. If the best one cannot be used, the next ones get their turn, up to three.
+- **Your files**: an existing file is never replaced. A fetched subtitle is in the history as *Downloaded*; undo
+  removes it as long as nobody changed it, and undoing the job takes it along; one you changed stays. When a run
+  replaces a video, the subtitles namarr had fetched for the old one go into the same backup and new ones are fetched;
+  your own stay. When a later move is undone, the subtitle goes back with its video. A subtitle that cannot be had
+  never makes the rename fail.
+- **What is missing and why** is on the page of the job (from the history or the start page), with *Look for missing
+  subtitles* to try again. If OpenSubtitles has none, namarr looks again after 1, 3 and 7 days. When the daily limit
+  of your account is reached, the rest waits until OpenSubtitles gives more. A wrong password stops everything until
+  you correct it; a key that is refused is tried again for three hours, as that can pass.
+
+Only SRT files are written, as UTF-8 where the encoding is certain, else as they came.
+
 ## Notifications
 
 Each notification target picks what it is sent:

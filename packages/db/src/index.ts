@@ -15,6 +15,7 @@ export * from "./formats.ts";
 export * from "./repo.ts";
 export * from "./rule-sets.ts";
 export * from "./schema.ts";
+export * from "./subtitles.ts";
 export { schema };
 
 export type Db = BunSQLiteDatabase<typeof schema> & { $client: Database };

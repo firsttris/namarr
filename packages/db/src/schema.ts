@@ -1,4 +1,12 @@
-import { ACTIONS, type Action, CONFLICT_POLICIES, type ConflictPolicy, type OperationStep, type WatchAction } from "@namarr/core/fileops";
+import {
+  ACTIONS,
+  type Action,
+  CONFLICT_POLICIES,
+  type ConflictPolicy,
+  type DownloadStep,
+  type OperationStep,
+  type WatchAction,
+} from "@namarr/core/fileops";
 import type { MatchResult } from "@namarr/core/matcher";
 import type { Rule } from "@namarr/core/rules";
 import type { Parsed } from "@namarr/core/types";
@@ -207,6 +215,10 @@ export const operations = sqliteTable(
     mtime: integer("mtime"),
     backupPath: text("backup_path"),
     createdDirs: text("created_dirs_json", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** SHA-256 of a downloaded file (`saveDownload`). */
+    digest: text("digest"),
+    /** Backups of the files that went aside with the one at `backupPath`. */
+    along: text("along_json", { mode: "json" }).$type<string[]>(),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),
     undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
   },
@@ -220,6 +232,32 @@ export const operations = sqliteTable(
     // ... and whether it was taken from there (restoredByUndo, handledSince)
     index("operations_from_idx").on(t.fromPath),
   ],
+);
+
+/**
+ * open: not looked for yet; missing: there is none (yet); limit: the source gives nothing more before `nextAt`;
+ * waiting: the source did not answer or refused the account; failed: this file cannot get it.
+ */
+export const SUBTITLE_STATES = ["open", "missing", "limit", "waiting", "failed"] as const;
+export type SubtitleState = (typeof SUBTITLE_STATES)[number];
+
+/** Subtitles still to be fetched for a renamed video, one row per language; gone once there is one. */
+export const subtitleWishes = sqliteTable(
+  "subtitle_wishes",
+  {
+    jobItemId: integer("job_item_id")
+      .notNull()
+      .references(() => jobItems.id, { onDelete: "cascade" }),
+    language: text("language").notNull(),
+    state: text("state", { enum: SUBTITLE_STATES }).notNull().default("open"),
+    reason: text("reason"),
+    tries: integer("tries").notNull().default(0),
+    /** When it is looked for again; null: only when the user asks. */
+    nextAt: integer("next_at", { mode: "timestamp_ms" }),
+    /** The file being written right now: after a crash the history gets it from here. */
+    saving: text("saving_json", { mode: "json" }).$type<DownloadStep>(),
+  },
+  (t) => [primaryKey({ columns: [t.jobItemId, t.language] }), index("subtitle_wishes_next_idx").on(t.nextAt)],
 );
 
 /** Uncertain matches waiting for approval. */

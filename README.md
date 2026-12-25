@@ -77,6 +77,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | 📦 [Packed downloads](https://firsttris.github.io/namarr/automation.html#packed-downloads) | Takes videos and subtitles out of RAR, ZIP and 7z archives, also in volumes, and leaves the archives for seeding |
 | 📚 [Libraries](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
 | 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
+| 💬 [Subtitles](https://firsttris.github.io/namarr/automation.html#missing-subtitles) | Missing subtitles from OpenSubtitles in your languages, by file hash or title ID, with your own account |
 | 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do in the workbench |
 
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),

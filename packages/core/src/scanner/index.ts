@@ -76,7 +76,7 @@ const STATS = 64;
 /** Folders next to a video that hold its subtitles, as torrents have them. */
 const SUBTITLE_DIR = /^(?:subs?|subtitles?|untertitel)$/i;
 
-const LANGUAGE_NAMES: Record<string, string> = {
+export const LANGUAGE_NAMES: Record<string, string> = {
   german: "de",
   deutsch: "de",
   ger: "de",
@@ -359,6 +359,8 @@ export type ProbeInfo = {
   /** DV, HDR10, HLG; undefined for SDR. HDR10+ only shows in frame data and reads as HDR10. */
   hdr?: string;
   audio: { codec: string; profile?: string; channels?: number; language?: string }[];
+  /** Subtitles inside the file; unset: none. */
+  subtitles?: { language?: string; forced: boolean }[];
   duration?: number;
   /** Container and audio-stream tags with lower-case names (artist, title, creation_time, …). */
   tags?: Record<string, string>;
@@ -373,6 +375,7 @@ type FfprobeStream = {
   channels?: number;
   color_transfer?: string;
   side_data_list?: { side_data_type?: string }[];
+  disposition?: { forced?: number };
   tags?: Record<string, string>;
 };
 
@@ -397,6 +400,9 @@ export function parseFfprobe(json: {
       : video?.color_transfer === "arib-std-b67"
         ? "HLG"
         : undefined;
+  const subtitles = streams
+    .filter((s) => s.codec_type === "subtitle")
+    .map((s) => ({ language: s.tags?.language, forced: s.disposition?.forced === 1 }));
   return {
     resolution,
     hdr,
@@ -404,6 +410,7 @@ export function parseFfprobe(json: {
     audio: streams
       .filter((s) => s.codec_type === "audio")
       .map((s) => ({ codec: s.codec_name ?? "unknown", profile: s.profile, channels: s.channels, language: s.tags?.language })),
+    ...(subtitles.length ? { subtitles } : {}),
     duration: json.format?.duration ? Number(json.format.duration) : undefined,
     tags: probeTags(json.format?.tags, streams),
   };

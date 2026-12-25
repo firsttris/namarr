@@ -45,8 +45,9 @@ import { firstSteps } from "~/server/first-steps.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
-import { hideTokens, restoreToken } from "~/server/secrets.server";
+import { hideAccess, hideTokens, restoreAccess, restoreToken } from "~/server/secrets.server";
 import { testSource } from "~/server/source-test.server";
+import { isOn, testSubtitles } from "~/server/subtitles.server";
 import { existingFiles } from "~/server/watch.server";
 import { authed } from "./middleware";
 
@@ -322,6 +323,23 @@ export const testSourceFn = createServerFn({ method: "POST" })
   .validator(testSourceInput)
   .handler(async ({ data, context: { rt } }) => testSource(rt, data));
 
+const subtitleInput = z.object({
+  enabled: z.boolean(),
+  languages: z.array(z.string().regex(/^[a-z]{2}(-[a-z]{2})?$/)).max(30),
+  apiKey: z.string().trim().max(500),
+  user: z.string().trim().max(200),
+  password: z.string().max(500),
+});
+
+/** Signs in to OpenSubtitles with the access as entered (not saved yet). */
+export const testSubtitlesFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(subtitleInput)
+  .handler(async ({ data, context: { rt } }) => {
+    const access = restoreAccess(data, getSettings(rt.db).subtitles);
+    return testSubtitles(rt.subtitleSource(access), access);
+  });
+
 export const hideFirstSteps = createServerFn({ method: "POST" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) => {
@@ -344,6 +362,7 @@ export const getSettingsFn = createServerFn({ method: "GET" })
       tvdbPin: s.tvdbPin ? "••••" : undefined,
       libraryRefresh: hideTokens(s.libraryRefresh),
       notifications: hideTokens(s.notifications),
+      subtitles: hideAccess(s.subtitles),
       demo: rt.env.demo,
     };
   });
@@ -377,6 +396,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       notifications: z.array(notificationInput).optional(),
       publicUrl: z.union([httpUrl, z.literal("")]).optional(),
       libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: httpUrl, token: z.string() })).optional(),
+      subtitles: subtitleInput.optional(),
     }),
   )
   .handler(async ({ data, context: { rt } }) => {
@@ -398,10 +418,13 @@ export const saveSettings = createServerFn({ method: "POST" })
     // An empty secret field keeps what is stored; "-" removes it.
     const stored = getSettings(rt.db);
     const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin") => (data[key] === "-" ? undefined : data[key] || stored[key]);
+    const subtitles = restoreAccess(data.subtitles ?? stored.subtitles, stored.subtitles);
+    if (subtitles.enabled && !isOn(subtitles)) throw new Error(msg("subtitles_error_access"));
     const patch: Partial<Settings> = {
       ...data,
       libraryRefresh: (data.libraryRefresh ?? stored.libraryRefresh).map((t) => restoreToken(t, stored.libraryRefresh)),
       notifications: (data.notifications ?? stored.notifications).map((t) => restoreToken(t, stored.notifications)),
+      subtitles,
       tmdbApiKey: secret("tmdbApiKey"),
       tvdbApiKey: secret("tvdbApiKey"),
       tvdbPin: secret("tvdbPin"),
@@ -410,6 +433,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       publicUrl: data.publicUrl === undefined ? stored.publicUrl : data.publicUrl || undefined,
     };
     setSettings(rt.db, patch);
+    if (JSON.stringify(subtitles) !== JSON.stringify(stored.subtitles)) rt.subtitles.accessChanged();
     // A new key or source may answer what waits in the inbox for it
     void rt.jobs.retryUnavailable().catch((err) => rt.log.error({ err }, "Retry of the metadata source failed"));
     return { ok: true };

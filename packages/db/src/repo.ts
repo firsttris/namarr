@@ -80,6 +80,8 @@ export type Settings = {
   /** Address namarr is reached at from outside (e.g. https://namarr.example); notifications link to it. */
   publicUrl?: string;
   libraryRefresh: { kind: "jellyfin" | "plex" | "emby"; url: string; token: string }[];
+  /** Fetch missing subtitles from OpenSubtitles, with the user's own key and account. */
+  subtitles: SubtitleSettings;
   /** Set once profiles were taken over into formats and watch folders. */
   profilesMigrated?: boolean;
   /** The first steps on the start page were hidden. */
@@ -87,6 +89,9 @@ export type Settings = {
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
 };
+
+/** `languages`: as OpenSubtitles writes them (`de`, `pt-br`), the most wanted first. */
+export type SubtitleSettings = { enabled: boolean; languages: string[]; apiKey: string; user: string; password: string };
 
 /** job: summary after a job ran; inbox: files that wait for approval. */
 export const NOTIFICATION_EVENTS = ["job", "inbox"] as const;
@@ -114,11 +119,17 @@ export const DEFAULT_SETTINGS: Settings = {
   ruleSets: [],
   notifications: [],
   libraryRefresh: [],
+  subtitles: { enabled: false, languages: [], apiKey: "", user: "", password: "" },
 };
 
 export function getSettings(db: AnyDb): Settings {
   const rows = db.select().from(settings).all();
-  const { roots, defaultTargetRoot, ...stored } = Object.fromEntries(rows.map((r) => [r.key, r.valueJson])) as Record<string, unknown>;
+  const {
+    roots,
+    defaultTargetRoot,
+    [PAUSE]: _,
+    ...stored
+  } = Object.fromEntries(rows.map((r) => [r.key, r.valueJson])) as Record<string, unknown>;
   const result = { ...DEFAULT_SETTINGS, ...stored } as Settings;
   if (!stored.folders) result.folders = migrateFolders(roots as string[] | undefined, defaultTargetRoot as string | undefined);
   return result;
@@ -608,8 +619,41 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
 }
 
 export function forgetBackup(db: AnyDb, operationId: number) {
-  db.update(operations).set({ backupPath: null }).where(eq(operations.id, operationId)).run();
+  db.update(operations).set({ backupPath: null, along: null }).where(eq(operations.id, operationId)).run();
 }
+
+/** Whether a later operation put another file there. */
+export const isReplaced = (db: AnyDb, file: string, afterId: number): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(and(eq(operations.toPath, file), gt(operations.id, afterId), isNull(operations.undoneAt)))
+      .limit(1)
+      .get(),
+  );
+
+/** Whether a later operation put a file aside with the video it was made for. */
+export const isSetAside = (db: AnyDb, file: string, afterId: number): boolean =>
+  db.all(sql`
+    select 1 from ${operations} o, json_each(o.along_json) a
+    where o.along_json is not null and o.undone_at is null and o.id > ${afterId}
+      and substr(a.value, 1, ${file.length + 12}) = ${`${file}.namarr-bak-`} limit 1`).length > 0;
+
+/** The download that brought a file, also when it moved along with its video since. */
+export function downloadOf(db: AnyDb, file: string): Operation | undefined {
+  let op = broughtBy(db, file);
+  while (op?.action === "move" || op?.action === "rename") op = broughtBy(db, op.fromPath, op.id);
+  return op?.action === "download" ? op : undefined;
+}
+
+/** Downloads in the history that were not undone. */
+export const listDownloads = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.action, "download"), isNull(operations.undoneAt)))
+    .all();
 
 /** Inbox entries for files below `dir` (a watch folder), counted in the database. */
 export function inboxCountUnder(db: AnyDb, dir: string): number {
@@ -675,13 +719,13 @@ export function updatePreviews(db: AnyDb, previews: { id: number; values: ItemPr
     update.run({ ...values, id, reasons: JSON.stringify(values.reasons), companions: JSON.stringify(values.companions) });
 }
 
-/** Renamed files of a job: their state is final. */
-export const doneItems = (db: AnyDb, jobId: number): Set<number> =>
+/** Files of a job in a state; `done`, renamed, is final. */
+export const itemsIn = (db: AnyDb, jobId: number, state: ItemStateName): Set<number> =>
   new Set(
     db
       .select({ id: jobItems.id })
       .from(jobItems)
-      .where(and(eq(jobItems.jobId, jobId), eq(jobItems.state, "done")))
+      .where(and(eq(jobItems.jobId, jobId), eq(jobItems.state, state)))
       .all()
       .map((i) => i.id),
   );
@@ -969,6 +1013,28 @@ const MTIME_SLACK_MS = 2_000;
 
 const currentStep = (db: AnyDb) => db.select().from(settings).where(eq(settings.key, STEP)).get()?.valueJson as JobStep | undefined;
 
+const PAUSE = "subtitlePause";
+/** A limit lasts until tomorrow. A longer pause comes from a clock that was wrong, and does not count. */
+export const MAX_PAUSE_MS = 25 * 3_600_000;
+/** The source of the subtitles gives nothing; `nextAt` null: until the user acts. */
+export type SubtitlePause = { state: "limit" | "waiting"; reason: string | null; nextAt: number | null };
+
+export function setSubtitlePause(db: AnyDb, pause: SubtitlePause | undefined): void {
+  if (!pause) db.delete(settings).where(eq(settings.key, PAUSE)).run();
+  else
+    db.insert(settings)
+      .values({ key: PAUSE, valueJson: pause })
+      .onConflictDoUpdate({ target: settings.key, set: { valueJson: pause } })
+      .run();
+}
+
+export function subtitlePause(db: AnyDb, now: Date): SubtitlePause | undefined {
+  const pause = db.select().from(settings).where(eq(settings.key, PAUSE)).get()?.valueJson as SubtitlePause | undefined;
+  if (!pause || pause.nextAt === null) return pause;
+  const left = pause.nextAt - now.getTime();
+  return left > 0 && left <= MAX_PAUSE_MS ? pause : undefined;
+}
+
 /** Right now: the file has its name, the history not yet. */
 export const isBeingPlaced = (db: AnyDb, file: string): boolean => currentStep(db)?.to === file;
 
@@ -994,7 +1060,7 @@ export function placedByNamarr(
 }
 
 /** The operation that put the file there, looking back from `before`; none if it was moved away since: another one now. */
-function broughtBy(db: AnyDb, file: string, before = Number.MAX_SAFE_INTEGER): Operation | undefined {
+export function broughtBy(db: AnyDb, file: string, before = Number.MAX_SAFE_INTEGER): Operation | undefined {
   // An undone operation that had replaced a file gave it back
   const done = and(lt(operations.id, before), isNull(operations.undoneAt));
   const last = (where: SQL | undefined) => db.select().from(operations).where(and(done, where)).orderBy(desc(operations.id)).limit(1).get();

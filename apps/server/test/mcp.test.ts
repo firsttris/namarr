@@ -38,6 +38,8 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     jobs,
     unpacker: new Unpacker(),
     watch: undefined as never,
+    subtitles: undefined as never,
+    subtitleSource: undefined as never,
     provider,
     log: log as never,
     startedAt: new Date(),

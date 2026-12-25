@@ -22,7 +22,9 @@ import { setupGuard } from "./auth.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
-import { type ProviderChoice, providerFactory } from "./providers.server.ts";
+import { afterUndo } from "./notify.server.ts";
+import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
+import { SubtitleService } from "./subtitles.server.ts";
 import { WatchService } from "./watch.server.ts";
 
 export type Runtime = {
@@ -35,6 +37,8 @@ export type Runtime = {
   cache: ProviderCache;
   jobs: JobService;
   watch: WatchService;
+  subtitles: SubtitleService;
+  subtitleSource: SubtitleSource;
   unpacker: Unpacker;
   /** The metadata provider for the current settings; `series` picks another series source. */
   provider: (choice?: ProviderChoice) => MetadataProvider | undefined;
@@ -122,6 +126,8 @@ function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, n
   }, delay).unref();
 }
 
+const SUBTITLES_EVERY_MS = 5 * 60_000;
+
 /** Interrupted jobs whose drive is not there yet: again every half minute. Some find that out only later. */
 function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[]) {
   setTimeout(() => {
@@ -157,7 +163,19 @@ export function runtime(): Runtime {
   // One client per source and key, so rate limits hold across jobs and manual searches.
   const provider = providerFactory(cache, env.demo);
   const unpacker = new Unpacker(env.sevenZip ? [env.sevenZip] : undefined);
-  const jobs = new JobService({ db, bus, provider, log, probe: prober(env.ffprobe), unpacker });
+  const probe = prober(env.ffprobe);
+  const jobs = new JobService({ db, bus, provider, log, probe, unpacker, renamed: (ids) => subtitles.want(ids) });
+  const source = subtitleSource(env.demo);
+  const subtitles = new SubtitleService({
+    db,
+    bus,
+    provider,
+    log,
+    probe,
+    client: source,
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+  });
   const watch = new WatchService({ db, bus, jobs, log, unpacker });
   const setupCode = announceSetupCode(db, env);
   const rt: Runtime = {
@@ -168,6 +186,8 @@ export function runtime(): Runtime {
     cache,
     jobs,
     watch,
+    subtitles,
+    subtitleSource: source,
     unpacker,
     provider: (choice) => provider(getSettings(db), choice),
     log,
@@ -176,6 +196,8 @@ export function runtime(): Runtime {
   holder[KEY] = rt;
 
   retryLoop(jobs, log);
+  // Asks nobody unless something is due
+  setInterval(() => void subtitles.run(), SUBTITLES_EVERY_MS).unref();
   // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
   // though: a drive that hangs must not keep the other folders from being watched.
   const resumed = jobs
