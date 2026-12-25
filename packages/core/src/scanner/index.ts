@@ -1,6 +1,8 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import picomatch from "picomatch";
+import { mapLimit } from "../concurrency.ts";
+import { pacer } from "../pace.ts";
 import { AUDIO_EXTENSIONS, SIDECAR_EXTENSIONS, SUBTITLE_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
 
 export type Companion = {
@@ -37,6 +39,9 @@ export type ScanResult = { files: ScannedFile[]; orphans: string[] };
 const ALWAYS_EXCLUDE = ["**/@eaDir/**", "**/.*", "**/.*/**", "**/*.part", "**/*.!qB", "**/*.tmp", "**/*.namarr-bak-*"];
 const ARTWORK_SUFFIX = /^-(poster|fanart|thumb|banner|landscape|clearlogo)\.(jpe?g|png)$/i;
 
+/** `e2` before `e10`. One collator for all: `localeCompare` sets up its own for every comparison. */
+const byName = new Intl.Collator("en", { numeric: true });
+
 async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top = true): AsyncGenerator<string> {
   let entries: import("node:fs").Dirent[];
   try {
@@ -46,7 +51,7 @@ async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top 
     if (code === "EACCES" || (code === "ENOENT" && !top)) return;
     throw e;
   }
-  entries.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  entries.sort((a, b) => byName.compare(a.name, b.name));
   for (const entry of entries) {
     if (signal?.aborted) return;
     const full = path.join(dir, entry.name);
@@ -55,6 +60,9 @@ async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top 
     } else if (entry.isFile()) yield full;
   }
 }
+
+/** Files looked at on the disk at the same time. */
+const STATS = 64;
 
 /** Folders next to a video that hold its subtitles, as torrents have them. */
 const SUBTITLE_DIR = /^(?:subs?|subtitles?|untertitel)$/i;
@@ -142,6 +150,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   const isIncluded = picomatch(include, { dot: true, nocase: true });
   const isExcluded = picomatch(exclude, { dot: true, nocase: true });
 
+  const breathe = pacer();
   const all: string[] = [];
   const rootStat = await fs.stat(base);
   if (rootStat.isFile()) all.push(base);
@@ -149,6 +158,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     for await (const file of walk(base, options.recursive ?? true, options.signal)) {
       const rel = path.relative(base, file).split(path.sep).join("/");
       if (!isExcluded(rel)) all.push(file);
+      await breathe();
     }
   }
 
@@ -164,7 +174,13 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   };
 
   if (mode === "all") {
-    const files = (await Promise.all(all.filter((p) => isIncluded(relative(p))).map(toFile))).filter((f) => f !== undefined);
+    const files = (
+      await mapLimit(
+        all.filter((p) => isIncluded(relative(p))),
+        STATS,
+        toFile,
+      )
+    ).filter((f) => f !== undefined);
     return { files, orphans: [] };
   }
 
@@ -172,7 +188,13 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   const mainExtensions = options.media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
   const isMain = (p: string) => mainExtensions.includes(ext(p));
   const isSidecar = (p: string) => SIDECAR_EXTENSIONS.includes(ext(p));
-  const files = (await Promise.all(all.filter((p) => isMain(p) && isIncluded(relative(p))).map(toFile))).filter((f) => f !== undefined);
+  const files = (
+    await mapLimit(
+      all.filter((p) => isMain(p) && isIncluded(relative(p))),
+      STATS,
+      toFile,
+    )
+  ).filter((f) => f !== undefined);
 
   // A single file: its sidecars lie next to it. The other videos there are not part of the job, but they
   // keep what is theirs.
@@ -183,7 +205,11 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     if (list) list.push(p);
     else byDir.set(path.dirname(p), [p]);
   }
-  const shelves = new Map([...byDir].map(([dir, paths]) => [dir, shelfOf(paths)]));
+  const shelves = new Map<string, Shelf>();
+  for (const [dir, paths] of byDir) {
+    shelves.set(dir, shelfOf(paths));
+    await breathe();
+  }
 
   const owned = new Map<string, Companion[]>();
   const attach = (owner: string, companion: Companion) => {
@@ -194,6 +220,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   const orphans: string[] = [];
   const inSubs: { owner: string; path: string }[] = [];
   for (const sidecar of (rootStat.isFile() ? around : all).filter(isSidecar)) {
+    await breathe();
     const dir = path.dirname(sidecar);
     const name = path.basename(sidecar);
     const shelf = shelves.get(dir);

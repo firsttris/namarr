@@ -1,6 +1,7 @@
 import { mapLimit } from "../concurrency.ts";
 import { msg } from "../i18n.ts";
 import { type AlbumFile, matchAlbum } from "../music/match.ts";
+import { pacer } from "../pace.ts";
 import type { AlbumTrack, EpisodeInfo, EpisodeOrder, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
 import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 
@@ -162,40 +163,56 @@ type Group = { kind: "movie" | "series" | "album"; title: string; year?: number;
 /** Files of the same series (or the same movie) share one lookup. */
 export function groupInputs(inputs: MatchInput[]): Group[] {
   const groups = new Map<string, Group>();
-  for (const input of inputs) {
-    const { parsed } = input;
-    if (parsed.kind.value === "track" && parsed.music) {
-      // The files of an album folder are one release; a file passed in on its own is a release of its own.
-      // Tracks of different albums in one folder (a pile of singles) are told apart by their album tag.
-      const tag = parsed.music.tags.album ? normalizeTitle(parsed.music.tags.album) : "";
-      const key = parsed.music.loose ? `album|loose|${input.key}` : `album|${parsed.music.folder}|${tag}`;
-      let group = groups.get(key);
-      if (!group) {
-        group = { kind: "album", title: parsed.title ?? "", year: parsed.year, items: [] };
-        groups.set(key, group);
-      }
-      group.title ||= parsed.title ?? "";
-      group.year ??= parsed.year;
-      group.items.push(input);
-      continue;
-    }
-    if (!parsed.title || parsed.kind.value === "unknown") continue;
-    const kind = parsed.kind.value === "episode" ? "series" : "movie";
-    // Series with different years are different shows ("The.Office.2005" and "The.Office.2001").
-    // A title with its season ("Oshi no Ko 2nd Season") is a title of its own: one entry per season at AniDB.
-    const key = `${kind}|${normalizeTitle(parsed.altTitles?.[0] ?? parsed.title)}|${parsed.year ?? ""}`;
+  for (const input of inputs) addToGroup(groups, input);
+  return joinGroups(groups);
+}
+
+function addToGroup(groups: Map<string, Group>, input: MatchInput): void {
+  const { parsed } = input;
+  if (parsed.kind.value === "track" && parsed.music) {
+    // The files of an album folder are one release; a file passed in on its own is a release of its own.
+    // Tracks of different albums in one folder (a pile of singles) are told apart by their album tag.
+    const tag = parsed.music.tags.album ? normalizeTitle(parsed.music.tags.album) : "";
+    const key = parsed.music.loose ? `album|loose|${input.key}` : `album|${parsed.music.folder}|${tag}`;
     let group = groups.get(key);
     if (!group) {
-      group = { kind, title: parsed.title, year: parsed.year, items: [] };
+      group = { kind: "album", title: parsed.title ?? "", year: parsed.year, items: [] };
       groups.set(key, group);
     }
+    group.title ||= parsed.title ?? "";
     group.year ??= parsed.year;
     group.items.push(input);
+    return;
   }
+  if (!parsed.title || parsed.kind.value === "unknown") return;
+  const kind = parsed.kind.value === "episode" ? "series" : "movie";
+  // Series with different years are different shows ("The.Office.2005" and "The.Office.2001").
+  // A title with its season ("Oshi no Ko 2nd Season") is a title of its own: one entry per season at AniDB.
+  const key = `${kind}|${normalizeTitle(parsed.altTitles?.[0] ?? parsed.title)}|${parsed.year ?? ""}`;
+  let group = groups.get(key);
+  if (!group) {
+    group = { kind, title: parsed.title, year: parsed.year, items: [] };
+    groups.set(key, group);
+  }
+  group.year ??= parsed.year;
+  group.items.push(input);
+}
+
+/** Puts groups together that are one title after all. */
+function joinGroups(groups: Map<string, Group>): Group[] {
+  // By the key without its last part (album tag, year): the same folder, the same show.
+  const sameTitle = new Map<string, [string, Group][]>();
+  for (const [key, group] of groups) {
+    const base = key.slice(0, key.lastIndexOf("|") + 1);
+    const list = sameTitle.get(base);
+    if (list) list.push([key, group]);
+    else sameTitle.set(base, [[key, group]]);
+  }
+  const others = (key: string) => (sameTitle.get(key) ?? []).filter(([k]) => k !== key);
   // Tracks without an album tag belong to the folder's album when the others agree on one.
   for (const [key, group] of groups) {
     if (group.kind !== "album" || !key.endsWith("|") || key.startsWith("album|loose|")) continue;
-    const tagged = [...groups.entries()].filter(([k, g]) => k !== key && g.kind === "album" && k.startsWith(key));
+    const tagged = others(key);
     if (tagged.length === 1) {
       tagged[0]![1].items.push(...group.items);
       groups.delete(key);
@@ -205,7 +222,7 @@ export function groupInputs(inputs: MatchInput[]): Group[] {
   for (const [key, group] of groups) {
     if (group.kind !== "series" || group.year !== undefined) continue;
     // The key ends with "|" here: "series|dark|" must not take "series|dark matter|2015".
-    const dated = [...groups.entries()].filter(([k, g]) => k !== key && k.startsWith(key) && g.kind === "series");
+    const dated = others(key);
     if (dated.length === 1) {
       dated[0]![1].items.push(...group.items);
       groups.delete(key);
@@ -326,7 +343,14 @@ export async function matchAll(
   for (const input of inputs) {
     results.set(input.key, { episodes: [], alternatives: [], confidence: 0, reasons: [msg("matcher_reason_noTitle")] });
   }
-  const groups = groupInputs(inputs);
+  // Thousands of files hold the server otherwise: between two answers from the cache nothing else gets a turn.
+  const breathe = pacer();
+  const grouped = new Map<string, Group>();
+  for (const input of inputs) {
+    addToGroup(grouped, input);
+    await breathe();
+  }
+  const groups = joinGroups(grouped);
   const episodeCache = new Map<string, Promise<EpisodeInfo[]>>();
   const loadSeason = (id: string, season?: number) => {
     const key = season === undefined ? id : `${id}|${season}`;
@@ -441,6 +465,7 @@ export async function matchAll(
         : new Set(group.items.map((i) => i.parsed.season!));
     const episodes = best && kind === "series" ? await loadEpisodes(best.id, seasons) : [];
     for (const item of group.items) {
+      await breathe();
       const movieConfirmed = kind === "movie" && item.parsed.year !== undefined && best?.year === item.parsed.year && confidence >= 0.95;
       const result: MatchResult = {
         best,
@@ -500,6 +525,7 @@ export async function matchAll(
         results.set(item.key, { episodes: [], alternatives: [], confidence: 0, reasons: [SOURCE_FAILED], sourceFailed: true });
     }
     options.onProgress?.(++done, groups.length);
+    await breathe();
   });
   return results;
 }

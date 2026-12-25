@@ -274,8 +274,9 @@ function mergeFolder(out: Parsed, parent: Parsed): void {
     adoptKind(out, parent);
   }
 
-  // "grp-dark.103" in "Dark.S01…": the folder confirms the season the file's number was read as.
-  if (parent.season !== undefined && out.season === parent.season && out.episodes.length && out.absolute === undefined) {
+  // "grp-dark.103" in "Dark.S01…": the folder confirms the season the file's number was read as. Not for
+  // "204-205": the span stays doubtful.
+  if (parent.season !== undefined && out.season === parent.season && out.episodes.length === 1 && out.absolute === undefined) {
     out.kind = { value: "episode", confidence: Math.max(out.kind.confidence, 0.8) };
   }
 }

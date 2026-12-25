@@ -40,7 +40,7 @@ by TVDB and IMDb IDs.
 
 AniDB has no search API. namarr downloads the daily title list (at most every three days) and
 searches it locally. AniDB bans clients that ask too often, so requests are at least 2.5 seconds
-apart and every answer is cached for a week.
+apart and every answer is cached for a week. When AniDB answers "banned", namarr sends nothing for three hours.
 
 Every season is an entry of its own at AniDB. For `S02E05` namarr prefers the entry whose title names
 the second season and marks the match for review. Fansub names with absolute numbers
@@ -50,7 +50,11 @@ the second season and marks the match for review. Fansub names with absolute num
 
 The **title language** (German, English, French, …) is set under *Settings* and is independent of
 the UI language. When TMDB or TheTVDB have no translation for an episode title and return a placeholder like
-"Episode 5", namarr takes the title from the original language, then from English.
+"Episode 5", namarr takes the title from the original language, then from English. If there is none either, the
+name goes without an episode title.
+
+A file may carry the title of another language: `Money.Heist.S01E01` finds "Haus des Geldes". With TMDB this takes
+up to two more requests, only when no result is called like the file.
 
 ## Episode order
 

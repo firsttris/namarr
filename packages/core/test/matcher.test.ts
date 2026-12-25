@@ -15,7 +15,7 @@ import {
 } from "../src/matcher/index.ts";
 import { titleSimilarity } from "../src/matcher/similarity.ts";
 import { parse } from "../src/parser/index.ts";
-import type { EpisodeInfo, MediaCandidate } from "../src/types.ts";
+import type { EpisodeInfo, MediaCandidate, MetadataProvider } from "../src/types.ts";
 import { FakeProvider, severance, severanceEpisodes } from "./helpers.ts";
 import { text } from "./text.ts";
 
@@ -323,6 +323,23 @@ describe("Titel in anderer Schreibweise", () => {
     expect(normalizeTitle("!!!")).not.toBe(normalizeTitle("÷"));
     const groups = groupInputs(["進撃の巨人.S01E01.mkv", "鬼滅の刃.S01E01.mkv"].map((key) => ({ key, parsed: parse(key) })));
     expect(groups).toHaveLength(2);
+  });
+});
+
+describe("Tausende Dateien", () => {
+  it("andere Anfragen kommen zwischendurch dran", async () => {
+    const inputs = Array.from({ length: 8000 }, (_, i) => ({ key: String(i), parsed: parse(`Serie ${i % 4000} Nord.S01E01.mkv`) }));
+    const provider = {
+      name: "tmdb",
+      searchSeries: async (title: string) => [{ provider: "tmdb", id: title, kind: "series", title }],
+      episodes: async () => [{ season: 1, episode: 1 }],
+    } as unknown as MetadataProvider;
+    let turns = 0;
+    const timer = setInterval(() => turns++, 1);
+    const results = await matchAll(inputs, provider);
+    clearInterval(timer);
+    expect(results.get("7999")!.confidence).toBeGreaterThan(0.9);
+    expect(turns).toBeGreaterThan(1);
   });
 });
 

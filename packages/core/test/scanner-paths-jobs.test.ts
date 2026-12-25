@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapLimit } from "../src/concurrency.ts";
 import { msg } from "../src/i18n.ts";
-import { buildPreview, type PreviewInput } from "../src/jobs/index.ts";
+import { buildPreview, buildPreviewPaced, type PreviewInput } from "../src/jobs/index.ts";
 import { matchAll, NO_MATCH } from "../src/matcher/index.ts";
 import { parse } from "../src/parser/index.ts";
 import { isInside, PathOutsideRootError, resolveInRoots } from "../src/paths.ts";
@@ -287,6 +287,12 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
     expect(items.find((i) => i.source.endsWith(names[0]!))!.target).toBe(
       "/media/tv/Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo - Frau Cobel.mkv",
     );
+  });
+
+  it("mit Pausen für andere Anfragen kommt dasselbe heraus", async () => {
+    const list = await inputs();
+    const config = { mode: "both" as const, targetRoot: "/media/tv", rules: [{ type: "transliterate" as const }] };
+    expect(await buildPreviewPaced(list, config)).toEqual(buildPreview(list, config));
   });
 
   it("Regel-Modus benennt am Ort um", async () => {

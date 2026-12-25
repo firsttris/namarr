@@ -37,6 +37,8 @@ cases:
   - { name: Dark.S01E05-10.Tage.mkv, expect: dark S01E05-E10 suggest }
   - { name: Dark.S01E01-S01E02.German.mkv, expect: dark S01E01-E02 auto }
   - { name: Dark/Staffel 2/Dark - 03.mkv, expect: dark S02E03 auto }
+  - { name: Dark.S02.German.1080p.WEB-GRP/grp-dark.203.720p.mkv, expect: dark S02E03 auto }
+  - { name: Dark.S02.German.1080p.WEB-GRP/dark.204-205.720p.mkv, expect: dark S02E04-E05 suggest }
   - { name: Dorfleben/Staffel 2/Dorfleben - 15.mkv, expect: long S02E15 suggest }
   - { name: Buero.S01E01.mkv, expect: buero S01E01 auto }
   - { name: The.Office.US.S02E10.mkv, expect: office-us S02E10 auto }

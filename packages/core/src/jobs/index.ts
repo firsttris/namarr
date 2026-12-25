@@ -3,6 +3,7 @@ import { formatPath, presetTemplate, type SanitizeOptions, sanitizeSegment } fro
 import { msg } from "../i18n.ts";
 import { classify, type MatchResult, NO_MATCH } from "../matcher/index.ts";
 import type { FileMeta } from "../metadata/index.ts";
+import { pacer } from "../pace.ts";
 import { applyRules, type Rule } from "../rules/index.ts";
 import type { Companion, ScannedFile } from "../scanner/index.ts";
 import type { Parsed } from "../types.ts";
@@ -72,60 +73,80 @@ function companionTarget(target: string, companion: Companion): string {
  * Pure: no disk access. Conflicts with existing files are checked by the caller.
  */
 export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): PreviewItem[] {
-  const items: PreviewItem[] = inputs.map(({ file, parsed, match, targetOverride, excluded, approved }) => {
-    const base: PreviewItem = { source: file.path, state: "parsed", confidence: 1, reasons: [], companions: [] };
-    if (excluded) return { ...base, state: "skipped", reasons: [msg("jobs_reason_excluded")] };
-    if (parsed.sample) return { ...base, state: "skipped", reasons: [msg("jobs_reason_sample")] };
-    // Renamed like the movie, a trailer would take its place. A target typed by hand still counts.
-    if (parsed.extra && config.mode !== "rules" && !targetOverride && !approved)
-      return { ...base, state: "skipped", reasons: [msg("jobs_reason_extra")] };
+  return finishPreview(
+    inputs.map((input) => previewItem(input, config)),
+    inputs,
+    config,
+  );
+}
 
-    let relative: string | undefined;
-    if (targetOverride) {
-      relative = targetOverride;
-      return {
-        ...base,
-        target: resolveTarget(relative, file, config),
-        state: "ready",
-        reasons: [msg("jobs_reason_setManually")],
-      };
-    }
-    if (config.mode === "rules") {
-      relative = path.basename(file.path);
-      return { ...base, target: resolveTarget(relative, file, config), state: "ready" };
-    }
-    if (!match?.best) {
-      return { ...base, state: "needs_review", confidence: match?.confidence ?? 0, reasons: match?.reasons ?? [NO_MATCH] };
-    }
-    const kind = match.best.kind === "series" ? "episode" : match.best.kind === "album" ? "track" : "movie";
-    relative = formatPath(
-      templateFor(config, kind),
-      { parsed, match: match.best, episodes: match.episodes, track: match.track, original: path.basename(file.path) },
-      config.sanitize,
-    );
-    const decision = classify(match.confidence, config.autoThreshold);
-    const library = kind === "movie" ? config.targets?.movie : kind === "track" ? config.targets?.music : config.targets?.series;
-    // No library folder for this kind (and none chosen for the job): renamed where it is, and said so.
-    const noLibrary =
-      !config.targetRoot && !library && config.targets
-        ? [
-            kind === "movie"
-              ? msg("jobs_reason_noMovieLibrary")
-              : kind === "track"
-                ? msg("jobs_reason_noMusicLibrary")
-                : msg("jobs_reason_noSeriesLibrary"),
-          ]
-        : [];
-    const reasons = approved && decision !== "auto" ? [...match.reasons, APPROVED] : match.reasons;
+/** {@link buildPreview} for thousands of files: other requests get their turn in between. */
+export async function buildPreviewPaced(inputs: PreviewInput[], config: PreviewConfig): Promise<PreviewItem[]> {
+  const breathe = pacer();
+  const items: PreviewItem[] = [];
+  for (const input of inputs) {
+    items.push(previewItem(input, config));
+    await breathe();
+  }
+  return finishPreview(items, inputs, config);
+}
+
+function previewItem({ file, parsed, match, targetOverride, excluded, approved }: PreviewInput, config: PreviewConfig): PreviewItem {
+  const base: PreviewItem = { source: file.path, state: "parsed", confidence: 1, reasons: [], companions: [] };
+  if (excluded) return { ...base, state: "skipped", reasons: [msg("jobs_reason_excluded")] };
+  if (parsed.sample) return { ...base, state: "skipped", reasons: [msg("jobs_reason_sample")] };
+  // Renamed like the movie, a trailer would take its place. A target typed by hand still counts.
+  if (parsed.extra && config.mode !== "rules" && !targetOverride && !approved)
+    return { ...base, state: "skipped", reasons: [msg("jobs_reason_extra")] };
+
+  let relative: string | undefined;
+  if (targetOverride) {
+    relative = targetOverride;
     return {
       ...base,
-      target: resolveTarget(relative, file, { ...config, targetRoot: config.targetRoot ?? library }),
-      state: decision === "auto" || approved ? "ready" : "needs_review",
-      confidence: match.confidence,
-      reasons: [...reasons, ...noLibrary],
+      target: resolveTarget(relative, file, config),
+      state: "ready",
+      reasons: [msg("jobs_reason_setManually")],
     };
-  });
+  }
+  if (config.mode === "rules") {
+    relative = path.basename(file.path);
+    return { ...base, target: resolveTarget(relative, file, config), state: "ready" };
+  }
+  if (!match?.best) {
+    return { ...base, state: "needs_review", confidence: match?.confidence ?? 0, reasons: match?.reasons ?? [NO_MATCH] };
+  }
+  const kind = match.best.kind === "series" ? "episode" : match.best.kind === "album" ? "track" : "movie";
+  relative = formatPath(
+    templateFor(config, kind),
+    { parsed, match: match.best, episodes: match.episodes, track: match.track, original: path.basename(file.path) },
+    config.sanitize,
+  );
+  const decision = classify(match.confidence, config.autoThreshold);
+  const library = kind === "movie" ? config.targets?.movie : kind === "track" ? config.targets?.music : config.targets?.series;
+  // No library folder for this kind (and none chosen for the job): renamed where it is, and said so.
+  const noLibrary =
+    !config.targetRoot && !library && config.targets
+      ? [
+          kind === "movie"
+            ? msg("jobs_reason_noMovieLibrary")
+            : kind === "track"
+              ? msg("jobs_reason_noMusicLibrary")
+              : msg("jobs_reason_noSeriesLibrary"),
+        ]
+      : [];
+  const reasons = approved && decision !== "auto" ? [...match.reasons, APPROVED] : match.reasons;
+  return {
+    ...base,
+    target: resolveTarget(relative, file, { ...config, targetRoot: config.targetRoot ?? library }),
+    state: decision === "auto" || approved ? "ready" : "needs_review",
+    confidence: match.confidence,
+    reasons: [...reasons, ...noLibrary],
+  };
+}
 
+/** What needs all files: the rules, sidecars, and targets that two files share. */
+function finishPreview(items: PreviewItem[], inputs: PreviewInput[], config: PreviewConfig): PreviewItem[] {
   if (config.mode !== "media" && config.rules?.length) {
     const indices = items.flatMap((item, i) => (item.target ? [i] : []));
     const withTarget = indices.map((i) => items[i]!);
