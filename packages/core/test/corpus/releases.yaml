@@ -296,6 +296,8 @@
 - { name: The.Making.Of.2019.1080p.mkv, category: movie, expect: { title: The Making Of, year: 2019, extra: null } }
 - { name: Inception (2010)-trailer.mkv, category: movie, expect: { title: Inception, year: 2010, extra: true } }
 - { name: Inception.2010.Making.of.1080p.mkv, category: movie, expect: { title: Inception, extra: true } }
+- { name: Dark (2017) - S01E06 - Das Blind-Interview.mkv, category: series, expect: { kind: episode, episodes: [6], extra: null } }
+- { name: Dark (2017) - S01E06-interview.mkv, category: series, expect: { episodes: [6], extra: true } }
 - { name: Show.S01E05.Making.of.a.Murderer.mkv, category: series, expect: { kind: episode, episodes: [5], extra: null } }
 - { name: Apocalypse.Now.1979.Redux.1080p.BluRay.mkv, category: movie, expect: { title: Apocalypse Now, edition: Redux } }
 - { name: Justice.League.2021.Snyder.Cut.1080p.mkv, category: movie, expect: { title: Justice League, edition: Snyder Cut } }

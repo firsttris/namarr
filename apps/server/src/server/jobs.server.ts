@@ -4,7 +4,7 @@ import {
   type Action,
   type AlbumFile,
   assignTracks,
-  buildPreview,
+  buildPreviewPaced,
   type ConflictPolicy,
   cleanupEmptyDirs,
   entryParsed,
@@ -29,6 +29,7 @@ import {
   type PreviewInput,
   type PreviewItem,
   type ProbeInfo,
+  pacer,
   parse,
   parseTrack,
   pathKey,
@@ -158,16 +159,6 @@ const movesOf = (i: { source: string; target?: string; companions: { from: strin
 
 /** Files written to the database in one go. */
 const CHUNK = 500;
-
-/** Lets waiting requests in between when a long loop has held the server for 25 ms. */
-function pacer() {
-  let since = performance.now();
-  return async () => {
-    if (performance.now() - since < 25) return;
-    await new Promise((resolve) => setImmediate(resolve));
-    since = performance.now();
-  };
-}
 
 /** How often a start goes on with the same job. */
 const MAX_RESUMES = 3;
@@ -886,7 +877,7 @@ export class JobService {
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => this.toInput(i));
     if (job.config.mode !== "rules") await this.loadIdsFor(job.config, items, inputs);
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await this.loadMetadata(inputs);
-    const preview = buildPreview(inputs, this.previewConfig(job.config));
+    const preview = await buildPreviewPaced(inputs, this.previewConfig(job.config));
     await this.markExisting(preview, job.config.action);
     const changed: number[] = [];
     db.transaction(() => {

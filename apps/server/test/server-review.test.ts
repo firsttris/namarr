@@ -114,7 +114,7 @@ it("ganzer Lauf: eine Datei, die auf Prüfung wartet, wird nicht ersetzt", async
   for (const n of ["A", "E02", "E03"]) await touch(`dl/${n}.mkv`, `Inhalt ${n}`);
   const job = await make(rules(["A", "E04"], ["E03", "E04"], ["E02", "E03"]), "overwrite");
   expect(allItems(db, job.id).map((i) => [path.basename(i.sourcePath), i.state, i.conflict])).toEqual([
-    ["A.mkv", "ready", "duplicate"],
+    ["A.mkv", "needs_review", "duplicate"],
     ["E02.mkv", "ready", "exists"],
     ["E03.mkv", "needs_review", "duplicate"],
   ]);

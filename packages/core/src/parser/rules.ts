@@ -199,7 +199,10 @@ export const extraRule: ParserRule = {
     const mark = () => (ctx.out.extra = true);
     const suffix = /-(?:trailer|teaser|scene|clip|interview|behindthescenes|deleted(?:scenes?)?|featurette|short)\d*$/i.exec(ctx.name);
     const alone = /^(?:trailer|teaser|featurette)[ ._-]?\d*$/i.exec(ctx.name);
-    if (alone || (suffix && suffix.index > 0)) {
+    // "S01E06 - Das Blind-Interview" is an episode with that title, "S01E06-interview" is an extra of it
+    const title =
+      suffix && /s\d+e\d+.*[ ._]/i.test(suffix.input.slice(0, suffix.index)) && !/^-(?:trailer|teaser|behind|feat)/i.test(suffix[0]);
+    if (alone || (suffix && suffix.index > 0 && !title)) {
       mark();
       hit(ctx, "extra", (alone ?? suffix)!);
       return;
