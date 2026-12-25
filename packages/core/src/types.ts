@@ -45,7 +45,16 @@ export type MusicHints = {
     compilation?: boolean;
   };
   /** From the names: `Pink Floyd - The Wall (1979)/01 - In the Flesh.flac`. */
-  names: { album?: string; artist?: string; year?: number; title?: string; track?: number; disc?: number };
+  names: {
+    album?: string;
+    artist?: string;
+    year?: number;
+    title?: string;
+    track?: number;
+    disc?: number;
+    /** The folder above the album: most likely the artist, so only used when nothing else names one. */
+    artistFolder?: string;
+  };
 };
 
 /** One track of a release as the music database lists it. */
@@ -71,6 +80,15 @@ export type Parsed = {
   release: ReleaseInfo;
   part?: number; // CD1, Part 2
   sample?: boolean;
+  /** A trailer, making-of or the like: belongs to a movie or show, but is not it. */
+  extra?: boolean;
+  /**
+   * The title with words that were read as something else: "The Good German" (language), "Oshi no Ko 2nd
+   * Season" (season). They count when the plain title finds nothing better.
+   */
+  altTitles?: string[];
+  /** The folder says what this is, and the file's own name neither confirms nor denies it. */
+  folderGuess?: boolean;
   extension?: string; // without dot, lower case
   ids?: ExternalIds;
   /** Music files: what they say about their album. */
@@ -86,6 +104,8 @@ export type MediaCandidate = {
   /** Further known titles (synonyms, other languages); they count for matching, not for naming. */
   aliases?: string[];
   year?: number;
+  /** ISO 3166 countries of origin: tells "The Office US" from the British one. */
+  countries?: string[];
   poster?: string;
   /** Total episodes, used as a matcher signal for anime and season packs. */
   episodeCount?: number;
@@ -135,12 +155,19 @@ export interface MusicProvider {
   findById?(ids: ExternalIds): Promise<MediaCandidate | undefined>;
 }
 
+export type SearchOptions = {
+  year?: number;
+  language?: string;
+  /** Look the results up under their other names too when none is called like the query. Costs up to two requests. */
+  aliases?: boolean;
+};
+
 export interface MetadataProvider {
   readonly name: string;
   /** Albums; absent when the provider has no music source. */
   readonly music?: MusicProvider;
-  searchMovie(query: string, opts?: { year?: number; language?: string }): Promise<MediaCandidate[]>;
-  searchSeries(query: string, opts?: { year?: number; language?: string }): Promise<MediaCandidate[]>;
+  searchMovie(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
+  searchSeries(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
   episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }): Promise<EpisodeInfo[]>;
   details(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */

@@ -3,6 +3,7 @@ import { classify, matchAll, parse } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { describe, expect, it } from "vitest";
 import { isPlaceholderTitle, MemoryCache, ProviderError, TmdbProvider } from "../src/index.ts";
+import { fakeFetch } from "./fake-fetch.ts";
 
 /** Replays recorded TMDB responses; no live API in CI. */
 function recorded(routes: Record<string, string>) {
@@ -59,6 +60,7 @@ describe("TMDB-Provider", () => {
       title: "Severance",
       originalTitle: undefined,
       year: 2022,
+      countries: ["US"],
       poster: "https://image.tmdb.org/t/p/w185/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
       episodeCount: undefined,
       rating: 8.4,
@@ -209,5 +211,68 @@ describe("TMDB-Provider", () => {
     expect(await tmdb.findById("series", { tvdb: "371980" })).toMatchObject({ id: "95396" });
     expect(await tmdb.findById("series", { tmdb: "1", imdb: "tt0" })).toBeUndefined();
     expect(calls).toContain("/3/find/371980?external_source=tvdb_id&language=de-DE&api_key=k");
+  });
+});
+
+describe("Titel in anderen Sprachen (TMDB)", () => {
+  const show = (name: string, id = 71446) => ({ results: [{ id, name, original_name: "La casa de papel", first_air_date: "2017-05-02" }] });
+  function tmdb(routes: Record<string, unknown>, language = "de-DE") {
+    const f = fakeFetch(routes);
+    const provider = new TmdbProvider({ apiKey: "k", language, fetch: f.fetchImpl, baseUrl: "https://api.test/3", rateLimit: 1000 });
+    return { provider, calls: f.calls };
+  }
+  const titles = (c?: { title: string; aliases?: string[] }) => [c?.title, ...(c?.aliases ?? [])];
+
+  it("der englische Name im Dateinamen führt zum deutschen Eintrag", async () => {
+    const { provider, calls } = tmdb({
+      "GET /3/search/tv?language=de-DE*": show("Haus des Geldes"),
+      "GET /3/search/tv?language=en-US*": show("Money Heist"),
+      "GET /3/tv/71446/season/1*": { episodes: [{ season_number: 1, episode_number: 1, name: "Der Plan" }] },
+      "GET /3/tv/71446?*": { id: 71446, name: "Haus des Geldes", seasons: [{ season_number: 1, episode_count: 1 }] },
+    });
+    const result = (await matchAll([{ key: "a", parsed: parse("Money.Heist.S01E01.1080p.mkv") }], provider)).get("a")!;
+    expect(result.best).toMatchObject({ id: "71446", title: "Haus des Geldes" });
+    expect(classify(result.confidence)).toBe("auto");
+    expect(calls.filter((c) => c.url.includes("/search/"))).toHaveLength(2);
+    expect(calls.some((c) => c.url.includes("alternative_titles"))).toBe(false);
+  });
+
+  it("hilft Englisch nicht, zählen die anderen Titel des ersten Treffers", async () => {
+    const { provider, calls } = tmdb({
+      "GET /3/search/tv?*": show("Frieren", 209867),
+      "GET /3/tv/209867/alternative_titles*": { results: [{ title: "Sousou no Frieren" }] },
+    });
+    const [first] = await provider.searchSeries("Sousou no Frieren", { aliases: true });
+    expect(titles(first)).toContain("Sousou no Frieren");
+    expect(calls).toHaveLength(3);
+  });
+
+  it("passt der Titel gleich, bleibt es bei einer Anfrage; ebenso bei der Suche im Dialog", async () => {
+    const routes = { "GET /3/search/tv?*": show("Haus des Geldes") };
+    const matched = tmdb(routes);
+    await matched.provider.searchSeries("Haus des Geldes", { aliases: true });
+    expect(matched.calls).toHaveLength(1);
+    const dialog = tmdb(routes);
+    await dialog.provider.searchSeries("Money Heist");
+    expect(dialog.calls).toHaveLength(1);
+  });
+
+  it("ein Eintrag ohne andere Titel (404) bricht die Suche nicht ab", async () => {
+    const { provider } = tmdb({ "GET /3/search/tv?*": show("Haus des Geldes") }, "en-US");
+    expect(await provider.searchSeries("Money Heist", { aliases: true })).toHaveLength(1);
+  });
+
+  it("bleibt nur ein Platzhalter, hat die Folge keinen Titel; eine Zahl als Titel bleibt", async () => {
+    const { provider } = tmdb({
+      "GET /3/tv/1/season/1*": {
+        episodes: [
+          { season_number: 1, episode_number: 5, name: "Episode 5" },
+          { season_number: 1, episode_number: 6, name: "6" },
+          { season_number: 1, episode_number: 7, name: "1969" },
+        ],
+      },
+      "GET /3/tv/1?*": { id: 1, name: "X", seasons: [{ season_number: 1, episode_count: 7 }] },
+    });
+    expect((await provider.episodes("1")).map((e) => e.title)).toEqual([undefined, undefined, "1969"]);
   });
 });

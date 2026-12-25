@@ -1,8 +1,8 @@
-import type { EpisodeInfo, EpisodeOrder, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
+import type { EpisodeInfo, EpisodeOrder, ExternalIds, MediaCandidate, MetadataProvider, SearchOptions } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { lang3, ProviderError, ProviderHttp, yearOf } from "./http.ts";
-import { isPlaceholderTitle } from "./tmdb.ts";
+import { dropPlaceholderTitles, isPlaceholderTitle } from "./tmdb.ts";
 
 export type TvdbOptions = {
   /** Project API key from thetvdb.com. */
@@ -27,11 +27,15 @@ type TvdbSearchResult = {
   thumbnail?: string;
   translations?: Record<string, string>;
   aliases?: string[];
+  /** ISO 3166 alpha-3, lower case. */
+  country?: string;
   type?: string;
 };
 type TvdbRecord = { id: number; name: string; year?: string; firstAired?: string; image?: string; originalLanguage?: string };
 type TvdbEpisode = { seasonNumber: number; number: number; absoluteNumber?: number; name?: string | null; aired?: string | null };
 type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] }; links?: { next?: string | null } };
+
+const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };
 
 /** TheTVDB season types: what namarr calls "aired" is TVDB's "default". */
 const SEASON_TYPE: Record<EpisodeOrder, string> = { aired: "default", dvd: "dvd", absolute: "absolute" };
@@ -107,19 +111,25 @@ export class TvdbProvider implements MetadataProvider {
   private candidate(kind: "movie" | "series", r: TvdbSearchResult, lang: string): MediaCandidate {
     const translated = r.translations?.[lang];
     const title = translated || r.name;
+    // The file may carry the title of any language: "Money Heist" for "Haus des Geldes".
+    const aliases = [...new Set([...(r.aliases ?? []), ...Object.values(r.translations ?? {})])].filter(
+      (t) => t && t !== title && t !== r.name,
+    );
+    const country = r.country && COUNTRIES[r.country.toLowerCase()];
     return {
       provider: this.name,
       id: String(r.tvdb_id),
       kind,
       title,
       originalTitle: title !== r.name ? r.name : undefined,
-      aliases: r.aliases?.length ? r.aliases : undefined,
+      aliases: aliases.length ? aliases : undefined,
+      countries: country ? [country] : undefined,
       year: r.year ? Number(r.year) : yearOf(r.first_air_time),
       poster: r.thumbnail || r.image_url || undefined,
     };
   }
 
-  private async search(kind: "movie" | "series", query: string, opts?: { year?: number; language?: string }) {
+  private async search(kind: "movie" | "series", query: string, opts?: SearchOptions) {
     const lang = this.language(opts);
     const params = { query, type: kind, year: opts?.year, limit: 10 };
     let res = await this.get<{ data: TvdbSearchResult[] }>("/search", params, this.ttl.search);
@@ -128,11 +138,11 @@ export class TvdbProvider implements MetadataProvider {
     return (res?.data ?? []).slice(0, 10).map((r) => this.candidate(kind, r, lang));
   }
 
-  searchMovie(query: string, opts?: { year?: number; language?: string }) {
+  searchMovie(query: string, opts?: SearchOptions) {
     return this.search("movie", query, opts);
   }
 
-  searchSeries(query: string, opts?: { year?: number; language?: string }) {
+  searchSeries(query: string, opts?: SearchOptions) {
     return this.search("series", query, opts);
   }
 
@@ -195,6 +205,7 @@ export class TvdbProvider implements MetadataProvider {
         if (!isPlaceholderTitle(title)) e.title = title;
       }
     }
+    dropPlaceholderTitles(episodes);
     return opts?.season === undefined ? episodes : episodes.filter((e) => e.season === opts.season);
   }
 

@@ -58,6 +58,17 @@ Every operation lands in the **history** and can be undone per file, per job or 
 time, but only while the target file is unchanged since. Folders that namarr created are removed
 again when they are empty.
 
+## What comes along, what is skipped
+
+Subtitles, NFOs and artwork named like the video move with it, whatever the case of their letters. So do subtitles
+in a `Subs`, `Subtitles` or `Untertitel` folder next to it: `Subs/2_German.srt` becomes `….de.srt`. If the folder
+holds several videos, the subtitle has to name its video.
+
+Samples, trailers and other extras (`…-trailer`, `Making of`, a `Featurettes` folder) are skipped, so none takes
+the place of the movie.
+
+When only the folder names the title and the file name says something else, the match waits for your approval.
+
 ## Conflicts
 
 When the target already exists:
@@ -68,6 +79,9 @@ When the target already exists:
 | Overwrite | moves the existing file aside as a backup, restored on undo |
 | Suffix | `Name (1).mkv`, `Name (2).mkv`, … |
 | Keep better | replaces the existing file only when the new one is better |
+
+When several files of a job would get the same name, none of them runs on its own: approve or rename the one you
+mean, the others keep waiting.
 
 Files of one job may take over each other's names (`E01` → `E02` → `E03`): namarr renames them in the right order.
 Names that go round in a circle are refused, and so is a name whose file stays where it is (not chosen for the run, or

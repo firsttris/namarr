@@ -3,6 +3,7 @@ import { formatPath, presetTemplate, type SanitizeOptions, sanitizeSegment } fro
 import { msg } from "../i18n.ts";
 import { classify, type MatchResult, NO_MATCH } from "../matcher/index.ts";
 import type { FileMeta } from "../metadata/index.ts";
+import { pacer } from "../pace.ts";
 import { applyRules, type Rule } from "../rules/index.ts";
 import type { Companion, ScannedFile } from "../scanner/index.ts";
 import type { Parsed } from "../types.ts";
@@ -72,57 +73,80 @@ function companionTarget(target: string, companion: Companion): string {
  * Pure: no disk access. Conflicts with existing files are checked by the caller.
  */
 export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): PreviewItem[] {
-  const items: PreviewItem[] = inputs.map(({ file, parsed, match, targetOverride, excluded, approved }) => {
-    const base: PreviewItem = { source: file.path, state: "parsed", confidence: 1, reasons: [], companions: [] };
-    if (excluded) return { ...base, state: "skipped", reasons: [msg("jobs_reason_excluded")] };
-    if (parsed.sample) return { ...base, state: "skipped", reasons: [msg("jobs_reason_sample")] };
+  return finishPreview(
+    inputs.map((input) => previewItem(input, config)),
+    inputs,
+    config,
+  );
+}
 
-    let relative: string | undefined;
-    if (targetOverride) {
-      relative = targetOverride;
-      return {
-        ...base,
-        target: resolveTarget(relative, file, config),
-        state: "ready",
-        reasons: [msg("jobs_reason_setManually")],
-      };
-    }
-    if (config.mode === "rules") {
-      relative = path.basename(file.path);
-      return { ...base, target: resolveTarget(relative, file, config), state: "ready" };
-    }
-    if (!match?.best) {
-      return { ...base, state: "needs_review", confidence: match?.confidence ?? 0, reasons: match?.reasons ?? [NO_MATCH] };
-    }
-    const kind = match.best.kind === "series" ? "episode" : match.best.kind === "album" ? "track" : "movie";
-    relative = formatPath(
-      templateFor(config, kind),
-      { parsed, match: match.best, episodes: match.episodes, track: match.track, original: path.basename(file.path) },
-      config.sanitize,
-    );
-    const decision = classify(match.confidence, config.autoThreshold);
-    const library = kind === "movie" ? config.targets?.movie : kind === "track" ? config.targets?.music : config.targets?.series;
-    // No library folder for this kind (and none chosen for the job): renamed where it is, and said so.
-    const noLibrary =
-      !config.targetRoot && !library && config.targets
-        ? [
-            kind === "movie"
-              ? msg("jobs_reason_noMovieLibrary")
-              : kind === "track"
-                ? msg("jobs_reason_noMusicLibrary")
-                : msg("jobs_reason_noSeriesLibrary"),
-          ]
-        : [];
-    const reasons = approved && decision !== "auto" ? [...match.reasons, APPROVED] : match.reasons;
+/** {@link buildPreview} for thousands of files: other requests get their turn in between. */
+export async function buildPreviewPaced(inputs: PreviewInput[], config: PreviewConfig): Promise<PreviewItem[]> {
+  const breathe = pacer();
+  const items: PreviewItem[] = [];
+  for (const input of inputs) {
+    items.push(previewItem(input, config));
+    await breathe();
+  }
+  return finishPreview(items, inputs, config);
+}
+
+function previewItem({ file, parsed, match, targetOverride, excluded, approved }: PreviewInput, config: PreviewConfig): PreviewItem {
+  const base: PreviewItem = { source: file.path, state: "parsed", confidence: 1, reasons: [], companions: [] };
+  if (excluded) return { ...base, state: "skipped", reasons: [msg("jobs_reason_excluded")] };
+  if (parsed.sample) return { ...base, state: "skipped", reasons: [msg("jobs_reason_sample")] };
+  // Renamed like the movie, a trailer would take its place. A target typed by hand still counts.
+  if (parsed.extra && config.mode !== "rules" && !targetOverride && !approved)
+    return { ...base, state: "skipped", reasons: [msg("jobs_reason_extra")] };
+
+  let relative: string | undefined;
+  if (targetOverride) {
+    relative = targetOverride;
     return {
       ...base,
-      target: resolveTarget(relative, file, { ...config, targetRoot: config.targetRoot ?? library }),
-      state: decision === "auto" || approved ? "ready" : "needs_review",
-      confidence: match.confidence,
-      reasons: [...reasons, ...noLibrary],
+      target: resolveTarget(relative, file, config),
+      state: "ready",
+      reasons: [msg("jobs_reason_setManually")],
     };
-  });
+  }
+  if (config.mode === "rules") {
+    relative = path.basename(file.path);
+    return { ...base, target: resolveTarget(relative, file, config), state: "ready" };
+  }
+  if (!match?.best) {
+    return { ...base, state: "needs_review", confidence: match?.confidence ?? 0, reasons: match?.reasons ?? [NO_MATCH] };
+  }
+  const kind = match.best.kind === "series" ? "episode" : match.best.kind === "album" ? "track" : "movie";
+  relative = formatPath(
+    templateFor(config, kind),
+    { parsed, match: match.best, episodes: match.episodes, track: match.track, original: path.basename(file.path) },
+    config.sanitize,
+  );
+  const decision = classify(match.confidence, config.autoThreshold);
+  const library = kind === "movie" ? config.targets?.movie : kind === "track" ? config.targets?.music : config.targets?.series;
+  // No library folder for this kind (and none chosen for the job): renamed where it is, and said so.
+  const noLibrary =
+    !config.targetRoot && !library && config.targets
+      ? [
+          kind === "movie"
+            ? msg("jobs_reason_noMovieLibrary")
+            : kind === "track"
+              ? msg("jobs_reason_noMusicLibrary")
+              : msg("jobs_reason_noSeriesLibrary"),
+        ]
+      : [];
+  const reasons = approved && decision !== "auto" ? [...match.reasons, APPROVED] : match.reasons;
+  return {
+    ...base,
+    target: resolveTarget(relative, file, { ...config, targetRoot: config.targetRoot ?? library }),
+    state: decision === "auto" || approved ? "ready" : "needs_review",
+    confidence: match.confidence,
+    reasons: [...reasons, ...noLibrary],
+  };
+}
 
+/** What needs all files: the rules, sidecars, and targets that two files share. */
+function finishPreview(items: PreviewItem[], inputs: PreviewInput[], config: PreviewConfig): PreviewItem[] {
   if (config.mode !== "media" && config.rules?.length) {
     const indices = items.flatMap((item, i) => (item.target ? [i] : []));
     const withTarget = indices.map((i) => items[i]!);
@@ -144,7 +168,7 @@ export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): Pre
     const file = inputs[i]!.file;
     if (item.target) item.companions = file.companions.map((c) => ({ from: c.path, to: companionTarget(item.target!, c) }));
   }
-  markDuplicates(items);
+  markDuplicates(items, new Set(items.filter((_, i) => inputs[i]!.approved || inputs[i]!.targetOverride)));
   return items;
 }
 
@@ -154,18 +178,27 @@ function resolveTarget(relative: string, file: ScannedFile, config: PreviewConfi
   return path.join(root, relative);
 }
 
-/** Two files must never land on the same target. */
-export function markDuplicates(items: PreviewItem[]): void {
-  const seen = new Map<string, PreviewItem>();
+/**
+ * Two files must never land on the same target. Which one is meant is for the user to say: all of them
+ * wait, unless exactly one is `chosen` (approved or named by hand).
+ */
+export function markDuplicates(items: PreviewItem[], chosen: ReadonlySet<PreviewItem> = new Set()): void {
+  const byTarget = new Map<string, PreviewItem[]>();
   for (const item of items) {
     if (!item.target || item.state === "skipped") continue;
     const key = item.target.normalize("NFC").toLowerCase();
-    const other = seen.get(key);
-    if (other) {
+    const same = byTarget.get(key);
+    if (same) same.push(item);
+    else byTarget.set(key, [item]);
+  }
+  for (const same of byTarget.values()) {
+    if (same.length < 2) continue;
+    const picked = same.filter((i) => chosen.has(i));
+    for (const item of same) {
       item.conflict = "duplicate";
-      other.conflict = "duplicate";
+      if (picked.length === 1 && item === picked[0]) continue;
       item.state = "needs_review";
-      if (!item.reasons.includes(DUPLICATE_TARGET)) item.reasons.push(DUPLICATE_TARGET);
-    } else seen.set(key, item);
+      if (!item.reasons.includes(DUPLICATE_TARGET)) item.reasons = [...item.reasons, DUPLICATE_TARGET];
+    }
   }
 }

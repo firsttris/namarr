@@ -1,11 +1,4 @@
-import {
-  type EpisodeInfo,
-  type ExternalIds,
-  type MediaCandidate,
-  type MetadataProvider,
-  normalizeTitle,
-  titleSimilarity,
-} from "@namarr/core";
+import { type EpisodeInfo, type ExternalIds, jaroWinkler, type MediaCandidate, type MetadataProvider, titleForms } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { textOf as bodyText, lang2, ProviderError, ProviderHttp, yearOf } from "./http.ts";
@@ -26,6 +19,9 @@ export type AnidbOptions = {
 
 /** One anime from the title dump: id, main title and every other title with its language. */
 type TitleEntry = { aid: number; main: string; titles: { title: string; lang: string; type: string }[] };
+
+/** AniDB lifts a ban after some hours, and starts it anew for who keeps asking. */
+const BAN_PAUSE_S = 3 * 3600;
 
 const POSTER_BASE = "https://cdn-eu.anidb.net/images/main/";
 
@@ -49,6 +45,8 @@ export class AnidbProvider implements MetadataProvider {
       minTime: options.minTime ?? 2500,
       maxConcurrent: 1,
       sharedLimit: true,
+      retries: 0,
+      guard: () => this.checkBan(),
     });
     this.apiUrl = options.apiUrl ?? "http://api.anidb.net:9001/httpapi";
     this.titlesUrl = options.titlesUrl ?? "https://anidb.net/api/anime-titles.xml.gz";
@@ -62,17 +60,22 @@ export class AnidbProvider implements MetadataProvider {
   private titles() {
     this.index ??= (async () => {
       const entries = await this.http.cached<TitleEntry[]>("titles", 3 * 24 * 3600, async () => {
-        const res = await this.http.request(this.titlesUrl);
+        const res = await this.http.request(this.titlesUrl, {}, 120_000);
         if (!res.ok) throw new ProviderError(msg("providers_anidb_titleListHttp", { status: res.status }), res.status);
         return parseTitleDump(await bodyText(res));
       });
       return entries.map((e) => {
-        const normalized = [...new Set([e.main, ...e.titles.map((t) => t.title)].map(normalizeTitle))];
+        const normalized = [...new Set([e.main, ...e.titles.map((t) => t.title)].flatMap(titleForms))];
         return { ...e, normalized, words: new Set(normalized.flatMap((n) => n.split(" "))) };
       });
     })();
     this.index.catch(() => (this.index = undefined));
     return this.index;
+  }
+
+  /** Remembered in the cache, so a restart does not ask either. */
+  private async checkBan() {
+    if (await this.http.cache.get(this.name, "banned")) throw new ProviderError(msg("providers_anidb_banned"));
   }
 
   private async anime(aid: string): Promise<XmlNode | undefined> {
@@ -91,7 +94,10 @@ export class AnidbProvider implements MetadataProvider {
       const error = /<error(?:\s+code="(\d+)")?>([^<]*)<\/error>/i.exec(text);
       if (error) {
         if (/no such anime/i.test(error[2]!)) return undefined;
-        if (/banned/i.test(error[2]!)) throw new ProviderError(msg("providers_anidb_banned"));
+        if (/banned/i.test(error[2]!)) {
+          await this.http.cache.set(this.name, "banned", true, BAN_PAUSE_S);
+          throw new ProviderError(msg("providers_anidb_banned"));
+        }
         if (/client/i.test(error[2]!)) throw new ProviderError(msg("providers_anidb_client"));
         throw new ProviderError(`AniDB: ${error[2]}`);
       }
@@ -111,12 +117,12 @@ export class AnidbProvider implements MetadataProvider {
 
   async searchSeries(query: string, opts?: { language?: string }) {
     const lang = this.language(opts);
-    const q = normalizeTitle(query);
-    const qWords = q.split(" ").filter(Boolean);
+    const queries = titleForms(query);
+    const qWords = queries.flatMap((q) => q.split(" ")).filter(Boolean);
     const scored: { entry: TitleEntry; score: number }[] = [];
     for (const entry of await this.titles()) {
       if (!qWords.some((w) => entry.words.has(w))) continue;
-      const score = Math.max(...entry.normalized.map((n) => titleSimilarity(q, n)));
+      const score = Math.max(...entry.normalized.flatMap((n) => queries.map((q) => jaroWinkler(q, n))));
       if (score >= 0.6) scored.push({ entry, score });
     }
     return scored

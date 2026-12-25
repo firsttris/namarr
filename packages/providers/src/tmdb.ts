@@ -1,4 +1,12 @@
-import type { EpisodeInfo, EpisodeOrder, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
+import {
+  type EpisodeInfo,
+  type EpisodeOrder,
+  type ExternalIds,
+  type MediaCandidate,
+  type MetadataProvider,
+  type SearchOptions,
+  titleSimilarity,
+} from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { ProviderError, ProviderHttp } from "./http.ts";
@@ -39,6 +47,7 @@ type TmdbTv = {
   external_ids?: TmdbExternalIds;
   number_of_episodes?: number;
   original_language?: string;
+  origin_country?: string[];
   seasons?: { season_number: number; episode_count: number }[];
 };
 
@@ -48,14 +57,26 @@ type TmdbTv = {
  */
 export function isPlaceholderTitle(title: string | undefined): boolean {
   if (!title?.trim()) return true;
-  return (
-    /^(episode|folge|épisode|episodio|epizod|aflevering|afl\.?|odcinek|avsnitt|jakso|capítulo|エピソード|第)\s*\d+\s*(話)?$/i.test(
-      title.trim(),
-    ) || /^\d+$/.test(title.trim())
-  );
+  return NUMBERED_TITLE.test(title.trim()) || /^\d+$/.test(title.trim());
+}
+const NUMBERED_TITLE =
+  /^(episode|folge|épisode|episodio|epizod|aflevering|afl\.?|odcinek|avsnitt|jakso|capítulo|エピソード|第)\s*\d+\s*(話)?$/i;
+
+/**
+ * Takes the placeholders out that no language had a title for. A bare number stays when it is not the
+ * episode's own: "1969" is an episode of Stargate.
+ */
+export function dropPlaceholderTitles(episodes: EpisodeInfo[]): EpisodeInfo[] {
+  for (const e of episodes) {
+    const title = e.title?.trim() ?? "";
+    if (NUMBERED_TITLE.test(title) || (/^\d+$/.test(title) && Number(title) === e.episode)) e.title = undefined;
+  }
+  return episodes;
 }
 type TmdbEpisode = { season_number: number; episode_number: number; name?: string; air_date?: string | null; order?: number };
 type TmdbEpisodeGroup = { id: string; type: number; name: string; episode_count: number };
+
+const titlesOf = (c: MediaCandidate) => [c.title, c.originalTitle, ...(c.aliases ?? [])].filter((t): t is string => Boolean(t));
 
 /** TMDB episode group types: 2 = absolute, 3 = DVD. */
 const GROUP_TYPE: Record<Exclude<EpisodeOrder, "aired">, number> = { absolute: 2, dvd: 3 };
@@ -122,25 +143,76 @@ export class TmdbProvider implements MetadataProvider {
       originalTitle: t.original_name && t.original_name !== t.name ? t.original_name : undefined,
       year: yearOf(t.first_air_date),
       poster: t.poster_path ? IMAGE_BASE + t.poster_path : undefined,
+      countries: t.origin_country?.length ? t.origin_country : undefined,
       episodeCount: t.number_of_episodes,
       rating: t.vote_average || undefined,
     };
   }
 
-  async searchMovie(query: string, opts?: { year?: number; language?: string }) {
-    const params = { query, year: opts?.year, language: this.language(opts), include_adult: "false" };
+  /**
+   * TMDB finds a title in every language but answers only in ours: "Money Heist" comes back as "Haus des
+   * Geldes / La casa de papel". When no result is called like the query, the same search in English adds
+   * those names; is that not it either (romaji titles), the first result's other titles are looked up.
+   */
+  private async withAliases(
+    kind: "movie" | "series",
+    query: string,
+    opts: SearchOptions | undefined,
+    found: MediaCandidate[],
+  ): Promise<MediaCandidate[]> {
+    const known = () => found.some((c) => titlesOf(c).some((t) => titleSimilarity(query, t) >= 0.9));
+    const add = (c: MediaCandidate, titles: (string | undefined)[]) => {
+      const fresh = titles.filter((t): t is string => Boolean(t) && !titlesOf(c).includes(t!));
+      if (fresh.length) c.aliases = [...(c.aliases ?? []), ...new Set(fresh)];
+    };
+    if (!found.length || known()) return found;
+    const orNothing = (e: Error) => {
+      if ((e as ProviderError).status === 404) return undefined;
+      throw e;
+    };
+    if (!/^en/i.test(this.language(opts) ?? "en")) {
+      const english = await (kind === "movie" ? this.movieSearch(query, opts?.year, "en-US") : this.tvSearch(query, opts?.year, "en-US"));
+      for (const c of found) add(c, [english.find((e) => e.id === c.id)?.title]);
+      if (known()) return found;
+    }
+    const first = found[0]!;
+    type Titles = { titles?: { title: string }[]; results?: { title: string }[] };
+    const other = await this.get<Titles>(
+      `/${kind === "movie" ? "movie" : "tv"}/${first.id}/alternative_titles`,
+      {},
+      this.ttl.details,
+    ).catch(orNothing);
+    add(
+      first,
+      (other?.titles ?? other?.results ?? []).map((t) => t.title),
+    );
+    return found;
+  }
+
+  async searchMovie(query: string, opts?: SearchOptions) {
+    const found = await this.movieSearch(query, opts?.year, this.language(opts));
+    return opts?.aliases ? this.withAliases("movie", query, opts, found) : found;
+  }
+
+  private async movieSearch(query: string, year?: number, language?: string) {
+    const params = { query, year, language, include_adult: "false" };
     let res = await this.get<{ results: TmdbMovie[] }>("/search/movie", params, this.ttl.search);
     // The parsed year can be off (festival vs. release); retry without it.
-    if (!res.results.length && opts?.year) {
+    if (!res.results.length && year) {
       res = await this.get("/search/movie", { ...params, year: undefined }, this.ttl.search);
     }
     return res.results.slice(0, 10).map((m) => this.movie(m));
   }
 
-  async searchSeries(query: string, opts?: { year?: number; language?: string }) {
-    const params = { query, first_air_date_year: opts?.year, language: this.language(opts) };
+  async searchSeries(query: string, opts?: SearchOptions) {
+    const found = await this.tvSearch(query, opts?.year, this.language(opts));
+    return opts?.aliases ? this.withAliases("series", query, opts, found) : found;
+  }
+
+  private async tvSearch(query: string, year?: number, language?: string) {
+    const params = { query, first_air_date_year: year, language };
     let res = await this.get<{ results: TmdbTv[] }>("/search/tv", params, this.ttl.search);
-    if (!res.results.length && opts?.year) {
+    if (!res.results.length && year) {
       res = await this.get("/search/tv", { ...params, first_air_date_year: undefined }, this.ttl.search);
     }
     return res.results.slice(0, 10).map((t) => this.tv(t));
@@ -210,7 +282,7 @@ export class TmdbProvider implements MetadataProvider {
         if (!isPlaceholderTitle(title)) e.title = title;
       }
     }
-    return list;
+    return dropPlaceholderTitles(list);
   }
 
   /** Episodes in one language; `seasons` limits the fetch (fallback lookups). */

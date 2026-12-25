@@ -17,6 +17,8 @@ type TvmazeShow = {
   image?: { medium?: string; original?: string } | null;
   externals?: { thetvdb?: number | null; imdb?: string | null };
   rating?: { average?: number | null } | null;
+  network?: { country?: { code?: string } | null } | null;
+  webChannel?: { country?: { code?: string } | null } | null;
 };
 type TvmazeEpisode = { season: number; number: number | null; name?: string | null; airdate?: string | null; type?: string };
 
@@ -47,12 +49,14 @@ export class TvmazeProvider implements MetadataProvider {
   }
 
   private show(s: TvmazeShow): MediaCandidate {
+    const country = s.network?.country?.code ?? s.webChannel?.country?.code;
     return {
       provider: this.name,
       id: String(s.id),
       kind: "series",
       title: s.name,
       year: yearOf(s.premiered),
+      countries: country ? [country] : undefined,
       poster: s.image?.medium ?? undefined,
       rating: s.rating?.average ?? undefined,
       // TVmaze answers with its IDs in other databases right away: nothing more to look up.

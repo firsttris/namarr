@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapLimit } from "../src/concurrency.ts";
 import { msg } from "../src/i18n.ts";
-import { buildPreview, type PreviewInput } from "../src/jobs/index.ts";
+import { buildPreview, buildPreviewPaced, type PreviewInput } from "../src/jobs/index.ts";
 import { matchAll, NO_MATCH } from "../src/matcher/index.ts";
 import { parse } from "../src/parser/index.ts";
 import { isInside, PathOutsideRootError, resolveInRoots } from "../src/paths.ts";
@@ -85,6 +85,83 @@ describe("Scanner", () => {
         format: { duration: "3600.5" },
       }),
     ).toEqual({ resolution: "2160p", videoCodec: "H.265", audio: [{ codec: "eac3", channels: 6, language: "ger" }], duration: 3600.5 });
+  });
+});
+
+describe("Begleitdateien finden", () => {
+  const suffixes = (files: { companions: { path: string; suffix: string }[] }[]) =>
+    files.map((f) => Object.fromEntries(f.companions.map((c) => [path.basename(c.path), c.suffix])));
+
+  it("Groß- und Kleinschreibung ist egal, der längste Name gewinnt", async () => {
+    await touch("Movie.2019.mkv", "movie.2019.DE.srt", "Movie.2019.Extended.mkv", "Movie.2019.Extended.en.srt", "Movie.2019-poster.jpg");
+    const { files, orphans } = await scan(tmp);
+    expect(files.map((f) => f.relative)).toEqual(["Movie.2019.Extended.mkv", "Movie.2019.mkv"]);
+    expect(suffixes(files)).toEqual([
+      { "Movie.2019.Extended.en.srt": ".en.srt" },
+      { "movie.2019.DE.srt": ".DE.srt", "Movie.2019-poster.jpg": "-poster.jpg" },
+    ]);
+    expect(orphans).toEqual([]);
+  });
+
+  it("Untertitel im Ordner Subs, mit Sprache und ohne dass einer den anderen verdrängt", async () => {
+    await touch(
+      "M/Movie.2019.mkv",
+      "M/movie-sample.mkv",
+      "M/Subs/2_German.srt",
+      "M/Subs/3_English.srt",
+      "M/Subs/4_English.srt",
+      "M/Subs/5_German.forced.srt",
+      "M/Subs/Movie.idx",
+      "M/Subs/Movie.sub",
+    );
+    const { files } = await scan(tmp);
+    const movie = files.find((f) => f.relative === "M/Movie.2019.mkv")!;
+    expect(suffixes([movie])[0]).toEqual({
+      "2_German.srt": ".de.srt",
+      "3_English.srt": ".en.srt",
+      "4_English.srt": ".2.en.srt",
+      "5_German.forced.srt": ".de.forced.srt",
+      "Movie.idx": ".idx",
+      "Movie.sub": ".sub",
+    });
+    expect(files.find((f) => f !== movie)!.companions).toEqual([]);
+  });
+
+  it("bei mehreren Folgen entscheidet der Name; was keinen nennt, bleibt übrig", async () => {
+    await touch(
+      "S/Show.S01E01.mkv",
+      "S/Show.S01E02.mkv",
+      "S/Subs/Show.S01E01/2_English.srt",
+      "S/Subs/Show.S01E02.de.srt",
+      "S/Subs/English.srt",
+    );
+    const { files, orphans } = await scan(tmp);
+    expect(suffixes(files)).toEqual([{ "2_English.srt": ".en.srt" }, { "Show.S01E02.de.srt": ".de.srt" }]);
+    expect(orphans.map((o) => path.basename(o))).toEqual(["English.srt"]);
+  });
+
+  it("eine einzelne Datei bringt ihre Begleiter mit, aber keine anderen Videos und nicht deren Untertitel", async () => {
+    await touch(
+      "Show.S01E01.mkv",
+      "Show.S01E01.de.srt",
+      "Show.S01E01.Extended.mkv",
+      "Show.S01E01.Extended.de.srt",
+      "Subs/Show.S01E01/2_English.srt",
+      "fremd.srt",
+    );
+    const { files, orphans } = await scan(path.join(tmp, "Show.S01E01.mkv"));
+    expect(files.map((f) => path.basename(f.path))).toEqual(["Show.S01E01.mkv"]);
+    expect(suffixes(files)).toEqual([{ "Show.S01E01.de.srt": ".de.srt", "2_English.srt": ".en.srt" }]);
+    expect(orphans).toEqual([]);
+  });
+
+  it("ein Ordner mit Tausenden Dateien braucht keine quadratische Zeit", async () => {
+    const names = Array.from({ length: 1500 }, (_, i) => `Show.S01E${String(i).padStart(4, "0")}`);
+    await touch(...names.flatMap((n) => [`${n}.mkv`, `${n}.de.srt`, `${n}.nfo`]));
+    const start = performance.now();
+    const { files } = await scan(tmp);
+    expect(files.every((f) => f.companions.length === 2)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(3000);
   });
 });
 
@@ -212,6 +289,12 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
     );
   });
 
+  it("mit Pausen für andere Anfragen kommt dasselbe heraus", async () => {
+    const list = await inputs();
+    const config = { mode: "both" as const, targetRoot: "/media/tv", rules: [{ type: "transliterate" as const }] };
+    expect(await buildPreviewPaced(list, config)).toEqual(buildPreview(list, config));
+  });
+
   it("Regel-Modus benennt am Ort um", async () => {
     await touch("photos/IMG_1.JPG");
     const { files } = await scan(path.join(tmp, "photos"), { mode: "all" });
@@ -233,6 +316,35 @@ describe("Vorschau (Workbench-Szenario aus dem Design)", () => {
     const dup = { ...base[0]!, file: { ...base[0]!.file, path: `${base[0]!.file.path}.copy.mkv`, companions: [] } };
     const items = buildPreview([base[0]!, dup], { mode: "media", targetRoot: "/media/tv" });
     expect(items.every((i) => i.conflict === "duplicate")).toBe(true);
+  });
+
+  it("von mehreren Dateien mit demselben Ziel ist keine bereit, außer genau einer gewählten", async () => {
+    const base = (await inputs()).find((i) => i.file.path.endsWith(names[0]!))!;
+    const copy = (n: number, extra: Partial<PreviewInput> = {}) => ({
+      ...base,
+      ...extra,
+      file: { ...base.file, path: `${base.file.path}.${n}.mkv`, companions: [] },
+    });
+    const states = (list: PreviewInput[]) => buildPreview(list, { mode: "media", targetRoot: "/media/tv" }).map((i) => i.state);
+    expect(states([copy(1), copy(2), copy(3)])).toEqual(["needs_review", "needs_review", "needs_review"]);
+    expect(states([copy(1), copy(2, { approved: true })])).toEqual(["needs_review", "ready"]);
+    expect(states([copy(1, { approved: true }), copy(2, { approved: true })])).toEqual(["needs_review", "needs_review"]);
+  });
+
+  it("Trailer und Extras werden übersprungen, ein Ziel von Hand gilt trotzdem", async () => {
+    await touch("m/Inception (2010).mkv", "m/Inception (2010)-trailer.mkv");
+    const { files } = await scan(path.join(tmp, "m"));
+    const best = { provider: "tmdb", id: "27205", kind: "movie" as const, title: "Inception", year: 2010 };
+    const input = files.map((file) => ({
+      file,
+      parsed: parse(file.relative),
+      match: { best, episodes: [], alternatives: [], confidence: 1, reasons: [] },
+    }));
+    const config = { mode: "media" as const, targetRoot: "/m" };
+    const trailer = (list: PreviewInput[]) => buildPreview(list, config).find((i) => i.source.includes("trailer"))!;
+    expect(trailer(input)).toMatchObject({ state: "skipped", reasons: [msg("jobs_reason_extra")] });
+    expect(buildPreview(input, config).find((i) => !i.source.includes("trailer"))!.state).toBe("ready");
+    expect(trailer(input.map((i) => ({ ...i, targetOverride: i.file.relative })))).toMatchObject({ state: "ready" });
   });
 
   it("manuelles Ziel und Ausschluss", async () => {

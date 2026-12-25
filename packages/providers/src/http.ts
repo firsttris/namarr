@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { msg } from "@namarr/core/i18n";
 import Bottleneck from "bottleneck";
 import { MemoryCache, type ProviderCache } from "./cache.ts";
 
@@ -20,6 +21,14 @@ export type HttpOptions = {
   maxConcurrent?: number;
   /** Statuses that wait for `retry-after` and try again (up to three times). Default: 429. */
   retryStatuses?: number[];
+  /** Tries after a server error (5xx) or a lost connection. Default 2; 0 for a source that bans who asks too often. */
+  retries?: number;
+  /** Pause before the first of them; it doubles each time, plus up to half of it at random. Only tests lower it. */
+  retryDelayMs?: number;
+  /** A request without an answer after this is given up: the jobs behind it wait too. */
+  timeoutMs?: number;
+  /** Asked right before each request leaves the queue; throws when none may be sent now. */
+  guard?: () => Promise<void>;
   /** One limiter for every client of this source in the process: for a source that bans who asks too often. */
   sharedLimit?: boolean;
 };
@@ -40,6 +49,12 @@ export class ProviderHttp {
   readonly cache: ProviderCache;
   private readonly fetchImpl: typeof fetch;
   private readonly retryStatuses: number[];
+  private readonly retries: number;
+  private readonly retryDelayMs: number;
+  private readonly timeoutMs: number;
+  private readonly guard?: () => Promise<void>;
+  /** Requests on their way, by cache key: who asks for the same meanwhile gets the same answer. */
+  private readonly loading = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly provider: string,
@@ -53,14 +68,26 @@ export class ProviderHttp {
     this.cache = options.cache ?? new MemoryCache();
     this.fetchImpl = options.fetch ?? fetch;
     this.retryStatuses = options.retryStatuses ?? [429];
+    this.retries = options.retries ?? 2;
+    this.retryDelayMs = options.retryDelayMs ?? 500;
+    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.guard = options.guard;
   }
 
-  /** Returns the cached value for `key` or loads, caches and returns it. Undefined is not cached. */
   /**
+   * The cached value for `key`, or loads and caches it; the same key asked for twice at once is loaded once.
    * `load` answering undefined (404: no such translation, no such ID) is remembered too, for at most
    * an hour, so a missing translation is not asked for on every run.
    */
-  async cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
+  cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
+    const running = this.loading.get(key);
+    if (running) return running as Promise<T>;
+    const promise = this.loadCached(key, ttlSeconds, load).finally(() => this.loading.delete(key));
+    this.loading.set(key, promise);
+    return promise;
+  }
+
+  private async loadCached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
     const hit = await this.cache.get(this.provider, key);
     if (isMissing(hit)) return undefined as T;
     if (hit !== undefined) return hit as T;
@@ -70,20 +97,60 @@ export class ProviderHttp {
     return value;
   }
 
-  /** A rate-limited request; a retry status (429) waits for `retry-after` up to three times. */
-  request(url: string, init: RequestInit = {}): Promise<Response> {
-    return this.limiter.schedule(() => this.send(url, init, 0));
+  /**
+   * A rate-limited request. A retry status (429) waits for `retry-after` up to three times, a server error or
+   * a lost connection is tried again after a short pause. `timeoutMs` for an answer that is large.
+   */
+  request(url: string, init: RequestInit = {}, timeoutMs = this.timeoutMs): Promise<Response> {
+    return this.limiter.schedule(async () => {
+      await this.guard?.();
+      return this.send(url, init, timeoutMs, 0);
+    });
   }
 
-  private async send(url: string, init: RequestInit, attempt: number): Promise<Response> {
-    const res = await this.fetchImpl(url, init);
+  private async send(url: string, init: RequestInit, timeoutMs: number, attempt: number): Promise<Response> {
+    let res: Response;
+    try {
+      const answer = await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      // Read here: a body that stalls or breaks off is the same failure as no answer.
+      const body = await answer.arrayBuffer();
+      res = new Response(body.byteLength ? body : null, { status: answer.status, headers: answer.headers });
+    } catch (e) {
+      // Asking a silent server again only doubles the wait.
+      if ((e as Error).name === "TimeoutError") {
+        throw new ProviderError(
+          msg("providers_timeout", { source: msg(`providers_${this.provider}`), seconds: Math.round(timeoutMs / 1000) }),
+        );
+      }
+      if (attempt >= this.retries) throw e;
+      await this.backoff(attempt);
+      return this.send(url, init, timeoutMs, attempt + 1);
+    }
     if (this.retryStatuses.includes(res.status) && attempt < 3) {
-      const wait = Number(res.headers.get("retry-after") ?? 1) * 1000;
-      await new Promise((r) => setTimeout(r, Math.min(wait, 10_000)));
-      return this.send(url, init, attempt + 1);
+      await sleep(Math.min(retryAfterMs(res.headers.get("retry-after")), 10_000));
+      return this.send(url, init, timeoutMs, attempt + 1);
+    }
+    if (res.status >= 500 && !this.retryStatuses.includes(res.status) && attempt < this.retries) {
+      await this.backoff(attempt);
+      return this.send(url, init, timeoutMs, attempt + 1);
     }
     return res;
   }
+
+  private backoff(attempt: number) {
+    const pause = this.retryDelayMs * 2 ** attempt;
+    return sleep(pause + (Math.random() * pause) / 2);
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** `retry-after` is a number of seconds or a date; without it a second. */
+export function retryAfterMs(header: string | null, now = Date.now()): number {
+  if (!header?.trim()) return 1000;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+  return Number.isFinite(ms) ? Math.max(0, ms) : 1000;
 }
 
 /** Body as text; gzip is unpacked even when the server did not say so (AniDB). */

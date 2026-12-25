@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { parse } from "../src/parser/index.ts";
 import type { Parsed } from "../src/types.ts";
+import { matchCases, matchOf } from "./corpus/match.ts";
 
 type Case = { name: string; category: string; expect: Record<string, unknown> };
 
@@ -17,7 +18,7 @@ export function flatten(p: Parsed): Record<string, unknown> {
 describe("Parser-Korpus", () => {
   it("hat Testfälle in jeder Kategorie", () => {
     const categories = new Set(corpus.map((c) => c.category));
-    expect([...categories].sort()).toEqual(["anime", "german", "movie", "series"]);
+    expect([...categories].sort()).toEqual(["anime", "folder", "german", "movie", "series"]);
   });
 
   it.each(corpus.map((c) => [c.name, c] as const))("%s", (_name, c) => {
@@ -25,5 +26,11 @@ describe("Parser-Korpus", () => {
     for (const [field, value] of Object.entries(c.expect)) {
       expect({ field, value: actual[field] ?? null }).toEqual({ field, value: value ?? null });
     }
+  });
+});
+
+describe("Name → Treffer (Parser und Matcher)", () => {
+  it.each(matchCases.map((c) => [c.name, c.expect]))("%s → %s", async (name, expected) => {
+    expect(await matchOf(name)).toBe(expected);
   });
 });

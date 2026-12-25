@@ -41,6 +41,8 @@ export const FILTERS: Record<string, FilterFn> = {
   truncate: (v, [max = "0"]) => (Number(max) > 0 ? [...v].slice(0, Number(max)).join("").trimEnd() : v),
   ascii: (v) =>
     v
+      // macOS writes "ü" as u and a dot sign of its own.
+      .normalize("NFC")
       .replace(/[äöüÄÖÜß]/g, (c) => TRANSLIT[c]!)
       .normalize("NFKD")
       .replace(/[̀-ͯ]/g, ""),
@@ -216,6 +218,15 @@ export function renderNodes(nodes: Node[], values: Values): string {
   return out;
 }
 
+/** Templates read already: a job has one or two for thousands of files. */
+const parsed = new Map<string, Node[]>();
+
 export function render(template: string, values: Values): string {
-  return renderNodes(parseTemplate(template), values);
+  let nodes = parsed.get(template);
+  if (!nodes) {
+    nodes = parseTemplate(template);
+    if (parsed.size >= 20) parsed.clear();
+    parsed.set(template, nodes);
+  }
+  return renderNodes(nodes, values);
 }

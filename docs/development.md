@@ -88,15 +88,18 @@ the initial bundle.
 
 | Category | Names | Correct | Hit rate |
 |---|---:|---:|---:|
-| Anime | 7 | 7 | 100.0 % |
-| German | 20 | 20 | 100.0 % |
-| Movies | 29 | 29 | 100.0 % |
-| Series | 25 | 25 | 100.0 % |
-| **Total** | **81** | **81** | **100.0 %** |
+| Anime | 16 | 16 | 100.0 % |
+| Folder and file together | 25 | 25 | 100.0 % |
+| German | 28 | 28 | 100.0 % |
+| Match (parser and matcher) | 26 | 26 | 100.0 % |
+| Movies | 47 | 47 | 100.0 % |
+| Series | 44 | 44 | 100.0 % |
+| **Total** | **186** | **186** | **100.0 %** |
 
 The corpus is a start (the goal is 500+ real names) and was written together with the parser, so the
 100 % says little. Every reported miss becomes a new entry in
-`packages/core/test/corpus/releases.yaml`.
+`packages/core/test/corpus/releases.yaml`; when the name is read right but the wrong title, episode or confidence
+comes out, in `matches.yaml` next to it.
 
 ## Screenshots
 

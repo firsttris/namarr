@@ -162,7 +162,8 @@ export const usesIds = (template: string) => /\{[?!]?(imdb|tmdb|tvdb)\b/.test(te
  * (`.mkv`, `.de.forced.srt`). Returns a sanitized relative path.
  */
 export function formatPath(template: string, input: FormatInput, options: FormatOptions = {}): string {
-  const rendered = render(template, buildValues(input));
+  // A value the source does not have leaves no empty brackets: "Frieren ()".
+  const rendered = render(template, buildValues(input)).replace(/\s*(?:\(\s*\)|\[\s*\])/g, "");
   const { suffix } = splitExtension(input.original);
   return sanitizePath(rendered + suffix, options);
 }

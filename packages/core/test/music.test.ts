@@ -7,6 +7,8 @@ import {
   assignRows,
   durationScore,
   groupInputs,
+  type MusicProvider,
+  matchAlbum,
   pairScore,
   parseAlbumFolder,
   parseTrack,
@@ -73,6 +75,48 @@ describe("Namen von Musikdateien", () => {
       compilation: true,
     });
     expect(tagsFromProbe(undefined).album).toBeUndefined();
+  });
+});
+
+describe("Namen mit Zahlen und Künstlerordner", () => {
+  it("das Jahr vor dem Album", () => {
+    expect(parseAlbumFolder("1979 - The Wall")).toMatchObject({ album: "The Wall", year: 1979 });
+    expect(parseAlbumFolder("2014. Album")).toMatchObject({ album: "Album", year: 2014 });
+    expect(parseAlbumFolder("Pink Floyd - 1979 - The Wall")).toMatchObject({ artist: "Pink Floyd", album: "The Wall", year: 1979 });
+    expect(parseAlbumFolder("Taylor Swift - 1989")).toMatchObject({ artist: "Taylor Swift", album: "1989" });
+  });
+
+  it("Zahlen im Titel sind weder Künstler noch Titelnummer noch Disc", () => {
+    expect(parseTrackName("01 - 99 Luftballons")).toMatchObject({ track: 1, title: "99 Luftballons", artist: undefined });
+    expect(parseTrackName("Nena - 99 Luftballons")).toMatchObject({ artist: "Nena", title: "99 Luftballons" });
+    expect(parseTrackName("Nena - 99 Luftballons").track).toBeUndefined();
+    expect(parseTrackName("07. 50 Ways to Leave Your Lover")).toMatchObject({ track: 7, title: "50 Ways to Leave Your Lover" });
+    expect(parseTrackName("07. 50 Ways to Leave Your Lover").disc).toBeUndefined();
+    expect(parseTrackName("1-05 1979")).toMatchObject({ disc: 1, track: 5, title: "1979" });
+  });
+
+  it("der Ordner über dem Album nennt den Künstler, wenn es sonst niemand tut", () => {
+    const facts = (file: string) => albumFacts([{ key: file, music: parseTrack(file).music! }]);
+    expect(facts("/musik/Pink Floyd/The Wall (1979)/01 - Hey You.mp3")).toMatchObject({ artist: "Pink Floyd", artistGuessed: true });
+    expect(facts("/musik/The Wall (1979)/01 - Hey You.mp3").artist).toBeUndefined();
+    const named = facts("/musik/Sammlung/Pink Floyd - The Wall/01 - Hey You.mp3");
+    expect(named.artist).toBe("Pink Floyd");
+    expect(named.artistGuessed).toBeUndefined();
+  });
+
+  it("war der Ordner kein Künstler, wird nach dem Album allein gesucht", async () => {
+    const queries: (string | undefined)[] = [];
+    const music = {
+      name: "musicbrainz",
+      searchAlbum: async (q: { artist?: string }) => {
+        queries.push(q.artist);
+        return [];
+      },
+      searchTrack: async () => [],
+    } as unknown as MusicProvider;
+    const file = "/data/Fürs Auto/The Wall (1979)/01 - Hey You.mp3";
+    await matchAlbum([{ key: file, music: parseTrack(file).music! }], music);
+    expect(queries).toEqual(["Fürs Auto", undefined]);
   });
 });
 
