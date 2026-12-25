@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { CONFLICT_POLICIES, resolveInRoots, WATCH_ACTIONS } from "@namarr/core";
-import { msg } from "@namarr/core/i18n";
+import { langOf, msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
   createWatchFolder,
@@ -50,7 +50,7 @@ import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { firstSteps } from "~/server/first-steps.server";
 import { libraryFormat } from "~/server/infer.server";
-import { checkLibrary } from "~/server/notify.server";
+import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
 import { testSource } from "~/server/source-test.server";
 import { authed } from "./middleware";
@@ -281,6 +281,22 @@ export const removeWatchFolder = createServerFn({ method: "POST" })
 
 // ---------- settings ----------
 
+/** `nas:8096` is a valid URL too, with the scheme "nas". */
+const httpUrl = z.url({ protocol: /^https?$/, error: msg("settings_error_url") });
+
+const notificationInput = z.object({
+  kind: z.enum(["ntfy", "gotify", "telegram", "discord", "webhook"]),
+  url: httpUrl,
+  token: z.string().max(500).optional(),
+  events: z.array(z.enum(NOTIFICATION_EVENTS)).optional(),
+});
+
+/** Sends a test message to a target as entered (not saved yet). */
+export const testNotification = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(notificationInput.extend({ url: z.string().max(2000) }))
+  .handler(async ({ data, context: { rt } }) => checkNotification(data, langOf(getSettings(rt.db).language)));
+
 /** Tests a library refresh target as entered (not saved yet), without refreshing it. */
 export const testLibraryRefresh = createServerFn({ method: "POST" })
   .middleware([authed])
@@ -343,18 +359,9 @@ export const saveSettings = createServerFn({ method: "POST" })
           }),
         )
         .optional(),
-      notifications: z
-        .array(
-          z.object({
-            kind: z.enum(["ntfy", "gotify", "telegram", "discord", "webhook"]),
-            url: z.url(),
-            token: z.string().optional(),
-            events: z.array(z.enum(NOTIFICATION_EVENTS)).optional(),
-          }),
-        )
-        .optional(),
-      publicUrl: z.union([z.url(), z.literal("")]).optional(),
-      libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: z.url(), token: z.string() })).optional(),
+      notifications: z.array(notificationInput).optional(),
+      publicUrl: z.union([httpUrl, z.literal("")]).optional(),
+      libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: httpUrl, token: z.string() })).optional(),
     }),
   )
   .handler(async ({ data, context: { rt } }) => {

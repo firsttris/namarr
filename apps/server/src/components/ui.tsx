@@ -189,9 +189,20 @@ export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   return (
     <div role="alert" className="rounded-[10px] border border-danger/40 bg-danger/10 px-4 py-3 text-[13px] text-danger">
-      {localize(error instanceof Error ? error.message : String(error))}
+      {errorTexts(error).map(localize).join(" ")}
     </div>
   );
+}
+
+/** Input the server refuses arrives as the list of issues in JSON. */
+function errorTexts(error: unknown): string[] {
+  const text = error instanceof Error ? error.message : String(error);
+  if (!text.startsWith("[")) return [text];
+  try {
+    return [...new Set((JSON.parse(text) as { message: string }[]).map((i) => i.message))];
+  } catch {
+    return [text];
+  }
 }
 
 /** The outcome of an action, read out by screen readers when it appears (haul's .notice.info). */

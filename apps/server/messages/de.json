@@ -1071,5 +1071,11 @@
   "workbench_kindMusic": "Musik",
   "workbench_kindMusicHint": "Alben abgleichen mit MusicBrainz, ein Ordner pro Album",
   "workbench_kindFiles": "Beliebige Dateien",
-  "workbench_kindFilesHint": "Mit Regeln wie in ReNamer: Fotos, Dokumente, Scans, alles andere"
+  "workbench_kindFilesHint": "Mit Regeln wie in ReNamer: Fotos, Dokumente, Scans, alles andere",
+  "notify_test": "Testnachricht von namarr. Die Benachrichtigungen kommen an.",
+  "settings_notifyTest": "Test senden",
+  "settings_notifyTesting": "Sende …",
+  "settings_notifyTestSent": "✓ Gesendet. Kommt nichts an, stimmen Adresse, Thema oder Token nicht.",
+  "settings_notifyTest_badUrl": "Ungültige Adresse, sie muss mit http:// oder https:// beginnen",
+  "settings_error_url": "Adressen müssen mit http:// oder https:// beginnen, z. B. http://jellyfin:8096"
 }

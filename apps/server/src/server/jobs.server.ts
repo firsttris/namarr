@@ -89,7 +89,7 @@ import {
 } from "@namarr/db";
 import { deleteBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
-import { afterExecution, afterInbox, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
+import { afterExecution, afterInbox, afterUndo, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 
@@ -270,6 +270,13 @@ export class JobService {
     const c = this.aborts.get(jobId);
     c?.abort();
     return Boolean(c);
+  }
+
+  private notifyLog = (text: string, detail?: string) => this.deps.log.error(detail ? { detail } : {}, text);
+
+  /** Nobody waits for it, and a rejection nobody catches would end the process. */
+  private inBackground(work: Promise<unknown>) {
+    work.catch((err) => this.deps.log.error({ err }, "Notification failed"));
   }
 
   private progress(job: Pick<Job, "id">, status: Job["status"], done: number, total: number) {
@@ -757,8 +764,8 @@ export class JobService {
     }
     if (review.length) {
       this.deps.bus.emit({ type: "inbox.added", itemIds: review });
-      const notify = this.deps.notifyInbox ?? ((s, sum) => afterInbox(s, sum, (m, err) => this.deps.log.error({ err }, m)));
-      void notify(getSettings(db), { jobId, source: job.sourcePaths.join(", "), items: entries });
+      const notify = this.deps.notifyInbox ?? ((s, sum) => afterInbox(s, sum, this.notifyLog));
+      this.inBackground(notify(getSettings(db), { jobId, source: job.sourcePaths.join(", "), items: entries }));
     }
     if (ready) this.runQueued(jobId);
   }
@@ -1166,8 +1173,8 @@ export class JobService {
     return values;
   }
 
-  /** Approves several files at once; each job's preview is recomputed once. */
-  async approve(itemIds: number[]): Promise<Map<number, number[]>> {
+  /** Approves several files at once; each job's preview is recomputed once. Files of a busy job go into `busy`, if given. */
+  async approve(itemIds: number[], busy?: number[]): Promise<Map<number, number[]>> {
     const { db } = this.deps;
     const byJob = new Map<number, number[]>();
     for (const id of itemIds) {
@@ -1177,7 +1184,12 @@ export class JobService {
     }
     const ready = new Map<number, number[]>();
     for (const [jobId, ids] of byJob) {
-      this.assertIdle(getJob(db, jobId)!);
+      const job = getJob(db, jobId)!;
+      if (busy && BUSY.includes(job.status)) {
+        busy.push(...ids);
+        continue;
+      }
+      this.assertIdle(job);
       db.transaction(() => {
         for (const id of ids) updateItem(db, id, { approved: true });
       });
@@ -1342,8 +1354,8 @@ export class JobService {
     updateJob(db, jobId, { status, finishedAt: new Date(), config: rest });
     bus.emit({ type: "job.progress", jobId, status, done: items.length, total: items.length });
     if (action !== "test") {
-      const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, (m, err) => this.deps.log.error({ err }, m)));
-      void notify(settings, summary);
+      const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, this.notifyLog));
+      this.inBackground(notify(settings, summary));
     }
     return summary;
   }
@@ -1413,6 +1425,7 @@ export class JobService {
       if (!remaining.length) updateJob(db, jobId, { status: "undone" });
       bus.emit({ type: "item.updated", jobId, itemIds });
     }
+    if (undone.length) this.inBackground(afterUndo(this.settings(), this.notifyLog));
     return { undone: undone.length, failed };
   }
 }
