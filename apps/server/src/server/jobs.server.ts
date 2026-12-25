@@ -418,6 +418,8 @@ export class JobService {
       }
 
       await this.computePreview(jobId);
+      // The source may have taken its time for the details
+      if (signal.aborted) return this.finishCancelled(job);
       const counts = countItemsByState(db, jobId);
       this.progress(job, "ready", files.length, files.length);
       this.deps.log.info({ jobId, files: files.length, counts }, "Job analysed");
@@ -581,12 +583,17 @@ export class JobService {
     const job = getJob(this.deps.db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
-    return this.computePreview(jobId, patch);
+    return this.computePreview(jobId, patch && { ...patch, order: ++this.patches });
   }
+
+  /** Counts the changes of template, rules and target, in the order they were asked for. */
+  private patches = 0;
+  /** Per job, which change set a key last. */
+  private readonly patchedBy = new Map<number, Map<string, number>>();
 
   private async computePreview(
     jobId: number,
-    patch?: TargetPatch,
+    change?: TargetPatch & { order: number },
     only?: Set<number>,
     round = 1,
   ): Promise<ReturnType<typeof countItemsByState>> {
@@ -595,8 +602,12 @@ export class JobService {
     if (!job) throw new JobError(JOB_NOT_FOUND);
     const again = () => {
       if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
-      return this.computePreview(jobId, patch, only, round + 1);
+      return this.computePreview(jobId, change, only, round + 1);
     };
+    const { order = 0, ...asked } = change ?? {};
+    // An older change that waited for the source does not undo a newer one
+    const patch: TargetPatch | undefined =
+      change && Object.fromEntries(Object.entries(asked).filter(([key]) => (this.patchedBy.get(jobId)?.get(key) ?? 0) < order));
     const stored = JSON.stringify(job.config);
     if (patch) {
       const { targetRoot, targets, ...rest } = patch;
@@ -622,7 +633,13 @@ export class JobService {
       const loaded = await loadDetailsFor(this.deps, job, items);
       // A match chosen meanwhile has details of its own
       if (loaded?.changed) return again();
-      if (loaded) items = open();
+      if (loaded) {
+        const before = new Map(items.map((i) => [i.id, i]));
+        items = open();
+        // Taken in again meanwhile: nobody asked for its details
+        if (items.some((i) => before.get(i.id)?.excluded !== i.excluded || before.get(i.id)?.overrideTarget !== i.overrideTarget))
+          return again();
+      }
     }
     const written = writes(db);
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
@@ -642,7 +659,12 @@ export class JobService {
         if (items.some((i) => fresh.has(i.id) && fresh.get(i.id)!.state !== "done" && choices(fresh.get(i.id)!) !== choices(i)))
           return false;
       }
-      if (patch) updateJob(db, jobId, { config: job.config });
+      if (patch) {
+        updateJob(db, jobId, { config: job.config });
+        const by = this.patchedBy.get(jobId) ?? new Map<string, number>();
+        for (const key of Object.keys(patch)) by.set(key, order);
+        this.patchedBy.set(jobId, by);
+      }
       // Renamed since the look at the disk began: that is final.
       const done = doneItems(db, jobId);
       const updates: Parameters<typeof updatePreviews>[1] = [];
