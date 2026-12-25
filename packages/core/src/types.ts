@@ -89,6 +89,8 @@ export type Parsed = {
   altTitles?: string[];
   /** The folder says what this is, and the file's own name neither confirms nor denies it. */
   folderGuess?: boolean;
+  /** A year right behind the episode number: the show's or the episode's title. Decides only between shows of one name. */
+  yearGuess?: number;
   extension?: string; // without dot, lower case
   ids?: ExternalIds;
   /** Music files: what they say about their album. */

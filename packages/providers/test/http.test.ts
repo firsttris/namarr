@@ -54,7 +54,7 @@ describe("Anfragen, die nicht gleich klappen", () => {
     expect((await down.http.request("http://x/")).status).toBe(502);
     expect(down.fetch).toHaveBeenCalledTimes(3);
 
-    const gone = http([1, 2, 3].map(() => new Error("ECONNRESET")));
+    const gone = http([1, 2, 3].map(() => Object.assign(new Error("fetch http://x/?api_key=k"), { code: "ECONNRESET" })));
     await expect(gone.http.request("http://x/")).rejects.toThrow("ECONNRESET");
   });
 

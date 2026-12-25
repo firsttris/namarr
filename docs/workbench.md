@@ -65,7 +65,8 @@ in a `Subs`, `Subtitles` or `Untertitel` folder next to it: `Subs/2_German.srt` 
 holds several videos, the subtitle has to name its video.
 
 Samples, trailers and other extras (`…-trailer`, `Making of`, a `Featurettes` folder) are skipped, so none takes
-the place of the movie.
+the place of the movie. A name that only might be an extra ("The Big Short", `06 - Das Blind-Interview`) is treated
+like any other file.
 
 When only the folder names the title and the file name says something else, the match waits for your approval.
 

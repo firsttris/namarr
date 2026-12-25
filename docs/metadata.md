@@ -40,7 +40,8 @@ by TVDB and IMDb IDs.
 
 AniDB has no search API. namarr downloads the daily title list (at most every three days) and
 searches it locally. AniDB bans clients that ask too often, so requests are at least 2.5 seconds
-apart and every answer is cached for a week. When AniDB answers "banned", namarr sends nothing for three hours.
+apart and every answer is cached for a week. When AniDB answers "banned", namarr sends nothing for three hours; after
+a failed download of the title list it waits half an hour.
 
 Every season is an entry of its own at AniDB. For `S02E05` namarr prefers the entry whose title names
 the second season and marks the match for review. Fansub names with absolute numbers

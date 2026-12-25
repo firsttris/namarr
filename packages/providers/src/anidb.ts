@@ -23,6 +23,9 @@ type TitleEntry = { aid: number; main: string; titles: { title: string; lang: st
 /** AniDB lifts a ban after some hours, and starts it anew for who keeps asking. */
 const BAN_PAUSE_S = 3 * 3600;
 
+/** After a failed download of the title list. Shorter than the hour after which waiting files are looked up again. */
+const TITLES_PAUSE_S = 30 * 60;
+
 const POSTER_BASE = "https://cdn-eu.anidb.net/images/main/";
 
 /**
@@ -60,9 +63,18 @@ export class AnidbProvider implements MetadataProvider {
   private titles() {
     this.index ??= (async () => {
       const entries = await this.http.cached<TitleEntry[]>("titles", 3 * 24 * 3600, async () => {
-        const res = await this.http.request(this.titlesUrl, {}, 120_000);
-        if (!res.ok) throw new ProviderError(msg("providers_anidb_titleListHttp", { status: res.status }), res.status);
-        return parseTitleDump(await bodyText(res));
+        // Refused once, it would be asked again for every series of the job.
+        const failed = (await this.http.cache.get(this.name, "titles-failed")) as { message: string; status?: number } | undefined;
+        if (failed) throw new ProviderError(failed.message, failed.status);
+        try {
+          const res = await this.http.request(this.titlesUrl, {}, 120_000);
+          if (!res.ok) throw new ProviderError(msg("providers_anidb_titleListHttp", { status: res.status }), res.status);
+          return parseTitleDump(await bodyText(res));
+        } catch (e) {
+          const { message, status } = e as ProviderError;
+          await this.http.cache.set(this.name, "titles-failed", { message, status }, TITLES_PAUSE_S);
+          throw e;
+        }
       });
       return entries.map((e) => {
         const normalized = [...new Set([e.main, ...e.titles.map((t) => t.title)].flatMap(titleForms))];

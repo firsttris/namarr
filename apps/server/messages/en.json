@@ -712,6 +712,7 @@
   "matcher_reason_trackUnsure": "Track assignment is unsure",
   "providers_musicOnly": "This job handles music only",
   "providers_timeout": "{source}: no answer within {seconds} seconds",
+  "providers_unreachable": "{source}: not reachable ({code})",
   "providers_musicbrainz_http": "MusicBrainz: HTTP {status}",
   "providers_musicbrainz_idNotFound": "MusicBrainz: release {id} not found",
   "providers_tvmaze_noMovies": "TVmaze has no movies",

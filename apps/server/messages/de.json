@@ -715,6 +715,7 @@
   "matcher_reason_trackUnsure": "Zuordnung des Titels ist unsicher",
   "providers_musicOnly": "Dieser Auftrag verarbeitet nur Musik",
   "providers_timeout": "{source}: keine Antwort innerhalb von {seconds} Sekunden",
+  "providers_unreachable": "{source}: nicht erreichbar ({code})",
   "providers_musicbrainz_http": "MusicBrainz: HTTP {status}",
   "providers_musicbrainz_idNotFound": "MusicBrainz: Release {id} nicht gefunden",
   "providers_tvmaze_noMovies": "TVmaze kennt keine Filme",

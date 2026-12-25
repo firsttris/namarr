@@ -152,7 +152,8 @@ export class TmdbProvider implements MetadataProvider {
   /**
    * TMDB finds a title in every language but answers only in ours: "Money Heist" comes back as "Haus des
    * Geldes / La casa de papel". When no result is called like the query, the same search in English adds
-   * those names; is that not it either (romaji titles), the first result's other titles are looked up.
+   * those names; is that not it either (romaji titles), the first result's other titles are looked up. The search
+   * itself worked, so neither of the two may fail it.
    */
   private async withAliases(
     kind: "movie" | "series",
@@ -166,12 +167,11 @@ export class TmdbProvider implements MetadataProvider {
       if (fresh.length) c.aliases = [...(c.aliases ?? []), ...new Set(fresh)];
     };
     if (!found.length || known()) return found;
-    const orNothing = (e: Error) => {
-      if ((e as ProviderError).status === 404) return undefined;
-      throw e;
-    };
     if (!/^en/i.test(this.language(opts) ?? "en")) {
-      const english = await (kind === "movie" ? this.movieSearch(query, opts?.year, "en-US") : this.tvSearch(query, opts?.year, "en-US"));
+      const english = await (kind === "movie"
+        ? this.movieSearch(query, opts?.year, "en-US")
+        : this.tvSearch(query, opts?.year, "en-US")
+      ).catch(() => []);
       for (const c of found) add(c, [english.find((e) => e.id === c.id)?.title]);
       if (known()) return found;
     }
@@ -181,7 +181,7 @@ export class TmdbProvider implements MetadataProvider {
       `/${kind === "movie" ? "movie" : "tv"}/${first.id}/alternative_titles`,
       {},
       this.ttl.details,
-    ).catch(orNothing);
+    ).catch(() => undefined);
     add(
       first,
       (other?.titles ?? other?.results ?? []).map((t) => t.title),

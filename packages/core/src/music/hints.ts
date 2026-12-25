@@ -64,6 +64,10 @@ export function albumFolder(file: string): { folder: string; disc?: number } {
   return m ? { folder: path.posix.dirname(dir), disc: Number(m[1]) } : { folder: dir };
 }
 
+/** "Prince - 1999 - Deluxe Edition": what follows is no album, so the number is its title. */
+const EDITION_ONLY =
+  /^(?:(?:super|deluxe|expanded|extended|special|limited|anniversary|collector'?s|legacy|\d+(?:th|st|nd|rd)|remaster(?:ed)?|edition|version|instrumentals?|single|ep|live|mono|stereo|bonus|tracks?|\d{4})[\s,.-]*)+$/i;
+
 /** `Pink Floyd - The Wall (1979) [FLAC]` → artist, album, year. Without " - " the whole name is the album. */
 export function parseAlbumFolder(name: string): { album?: string; artist?: string; year?: number } {
   let rest = extractIds(name).rest.replace(QUALITY_NOTE, "").trim();
@@ -80,7 +84,7 @@ export function parseAlbumFolder(name: string): { album?: string; artist?: strin
   if (!rest || /^(music|unknown|downloads?|new folder)$/i.test(rest)) return { year };
   // "1979 - The Wall", "1979. The Wall", "Pink Floyd - 1979 - The Wall"; "1989" alone is an album.
   const lead = /^((?:.+?\s+[-–—]\s+)?)((?:19|20)\d{2})(?:\s+[-–—]\s+|\.\s+)(\S.*)$/.exec(rest);
-  if (lead) {
+  if (lead && !EDITION_ONLY.test(lead[3]!)) {
     year ??= Number(lead[2]);
     rest = lead[1]! + lead[3]!;
   }
@@ -107,13 +111,21 @@ function parseTrackNameRaw(stem: string): { track?: number; disc?: number; title
   let rest = stem.replace(/_/g, " ").trim();
   let artist: string | undefined;
   const withArtist = /^(.+?)\s+[-–]\s+(\d{1,3})(?:\s*[-–.]\s*|\s+)(.+)$/.exec(rest);
-  // "01 - 99 Luftballons" has no artist "01", and "Nena - 99 Luftballons" no track 99.
-  if (withArtist && !/^\d+$/.test(withArtist[1]!) && (withArtist[2]![0] === "0" || /^.+?\s+[-–]\s+\d{1,3}\s*[-–.]/.test(rest))) {
+  // "01 - 99 Luftballons" has no artist "01", and "Nena - 99 Luftballons" no track 99: few albums are that long.
+  if (
+    withArtist &&
+    !/^\d+$/.test(withArtist[1]!) &&
+    ((/^\d\d$/.test(withArtist[2]!) && Number(withArtist[2]) <= 40) || /^.+?\s+[-–]\s+\d{1,3}\s*[-–.]/.test(rest))
+  ) {
     artist = withArtist[1]!.trim();
     rest = `${withArtist[2]} ${withArtist[3]}`;
   }
   // The disc stands right in front of the track or a separator follows both: "07. 50 Ways" is track 7.
-  const disc = /^(\d{1,2})[-.](\d{1,3})\s*(?:[-–.]\s*|\s+)(.+)$/.exec(rest) ?? /^(\d{1,2})\s*[-.]\s*(\d{1,3})\s*[-–.]\s*(.+)$/.exec(rest);
+  const disc =
+    /^(\d{1,2})[-.](\d{1,3})\s*(?:[-–.]\s*|\s+)(.+)$/.exec(rest) ??
+    /^(\d{1,2})\s*[-.]\s*(\d{1,3})\s*[-–.]\s*(.+)$/.exec(rest) ??
+    // "1 - 05 Title"
+    /^([1-9])\s+-\s+(0\d)\s+(.+)$/.exec(rest);
   if (disc && Number(disc[2]) > 0) return { disc: Number(disc[1]), track: Number(disc[2]), title: disc[3]!.trim(), artist };
   const numbered = /^(\d{1,3})\s*(?:[-–.)]\s*|\s+)(.+)$/.exec(rest);
   if (numbered && Number(numbered[1]) > 0 && Number(numbered[1]) < 200)

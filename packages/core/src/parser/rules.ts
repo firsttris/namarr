@@ -18,6 +18,8 @@ export type ParseContext = {
   bracketGroup: boolean;
   /** A number like a year that lies in the future ("Blade Runner 2049"): part of the title, but no episode. */
   futureYear?: boolean;
+  /** What made it an extra: `suffix` is certain, a `word` can belong to the title of the folder. */
+  extraBy?: "suffix" | "word";
 };
 
 export type ParserRule = { name: string; apply(ctx: ParseContext): void };
@@ -101,9 +103,11 @@ export function resolvePending(ctx: ParseContext): void {
   const pending = [...ctx.pending].sort((a, b) => a.start - b.start);
   const accepted = new Set<Pending>(beforeYear(ctx, pending));
   const firstStrong = Math.min(...ctx.hits.filter((h) => h.boundsTitle).map((h) => h.start));
-  for (const p of pending) if (firstStrong < p.start) accepted.add(p);
+  // "(2019) The Making Of": with the year in front, what follows is the title and no extra.
+  const titleInFront = !isNoTitle(ctx.name.slice(0, firstStrong));
+  for (const p of pending) if (firstStrong < p.start && (p.rule !== "extra" || titleInFront)) accepted.add(p);
   for (const p of [...pending].reverse()) {
-    if (accepted.has(p)) continue;
+    if (accepted.has(p) || p.rule === "extra") continue;
     // "The.English.S01E01", "Opus.1080p": without the word nothing would be left as the title.
     if (isNoTitle(ctx.name.slice(0, p.start))) continue;
     const next = p.end + (/^[ ._-]*/.exec(ctx.name.slice(p.end))?.[0].length ?? 0);
@@ -160,7 +164,7 @@ const WIDE_RANGE = 4;
  * makes them a range. A number that cannot be the end of the range ("S01E05-100.Dinge") is not one.
  * `marked`: the numbers carry an `E` of their own, so a long range is meant.
  */
-function episodeSpan(first: number, rest: number[], dashed: boolean, marked: boolean): { episodes: number[]; sure: boolean } {
+export function episodeSpan(first: number, rest: number[], dashed: boolean, marked: boolean): { episodes: number[]; sure: boolean } {
   const last = rest.at(-1);
   if (last === undefined || last <= first) return { episodes: [first], sure: true };
   if (!dashed) return { episodes: [...new Set([first, ...rest])], sure: true };
@@ -169,7 +173,7 @@ function episodeSpan(first: number, rest: number[], dashed: boolean, marked: boo
 }
 
 /** A doubtful span stays below what the matcher takes for a sure structure. */
-const DOUBTFUL = 0.7;
+export const DOUBTFUL = 0.7;
 
 function setEpisode(ctx: ParseContext, season: number | undefined, episodes: number[], confidence: number) {
   if (season !== undefined) ctx.out.season = season;
@@ -189,29 +193,48 @@ export const sampleRule: ParserRule = {
   },
 };
 
+/** `(2010)`, `(2010) [1080p] {edition-…}`: the name of a film is complete here. */
+const COMPLETE = /[([](?:19|20)\d{2}[)\]](?:\s*[[{(][^\])}]*[\])}])*\s*$/;
+/** `S01E06`, `1x06`, or the number alone: `06`, `Folge 6`. */
+const ENDS_IN_EPISODE = /(?:(?<![a-z0-9])(?:s\d{1,4}[ ._-]?ep?\d{1,4}|\d{1,2}x\d{2,3})|^(?:(?:folge|episode|ep?)[ ._-]?)?\d{1,3})$/i;
+
 /**
- * Trailers and other extras. As Plex and Jellyfin name them (`Movie (2010)-trailer`) always; the words
- * themselves only in release context, so "The.Making.Of.2019" stays a title.
+ * Trailers and other extras; they are skipped, so only what can be nothing else. `Movie (2010)-short` as Plex
+ * and Jellyfin name them, but not "The-Big-Short", "x264-SCENE" or the episode "06 - Das Blind-Interview". The
+ * words themselves only behind the year or a release token: "The.Making.Of.2019" is a title.
  */
 export const extraRule: ParserRule = {
   name: "extra",
   apply(ctx) {
-    const mark = () => (ctx.out.extra = true);
-    const suffix = /-(?:trailer|teaser|scene|clip|interview|behindthescenes|deleted(?:scenes?)?|featurette|short)\d*$/i.exec(ctx.name);
+    const mark = (by: ParseContext["extraBy"]) => {
+      ctx.out.extra = true;
+      ctx.extraBy = by;
+    };
+    const suffix = /-(trailer|teaser|scene|clip|interview|behindthescenes|deleted(?:scenes?)?|featurette|short)\d*$/i.exec(ctx.name);
     const alone = /^(?:trailer|teaser|featurette)[ ._-]?\d*$/i.exec(ctx.name);
-    // "S01E06 - Das Blind-Interview" is an episode with that title, "S01E06-interview" is an extra of it
-    const title =
-      suffix && /s\d+e\d+.*[ ._]/i.test(suffix.input.slice(0, suffix.index)) && !/^-(?:trailer|teaser|behind|feat)/i.test(suffix[0]);
-    if (alone || (suffix && suffix.index > 0 && !title)) {
-      mark();
-      hit(ctx, "extra", (alone ?? suffix)!);
+    if (alone) {
+      mark("word");
+      hit(ctx, "extra", alone);
       return;
+    }
+    if (suffix) {
+      const before = ctx.name.slice(0, suffix.index);
+      // No release group is called like these, so a year or resolution anywhere in front is enough.
+      const plain =
+        /^(?:trailer|teaser|behind|deleted|featurette)/i.test(suffix[1]!) &&
+        /(?<!\d)(?:(?:19|20)\d{2}|\d{3,4}p)(?!\d)/i.test(before) &&
+        !/(?<![a-z0-9])(?:s\d+[ ._-]?e\d+|\d{1,2}x\d{2,3})/i.test(before);
+      if (plain || COMPLETE.test(before) || ENDS_IN_EPISODE.test(before)) {
+        mark("suffix");
+        hit(ctx, "extra", suffix);
+        return;
+      }
     }
     const words = `trailer|teaser|featurettes?|making${SEP}of|behind${SEP}the${SEP}scenes|deleted${SEP}scenes?|outtakes|gag${SEP}reel`;
     scan(ctx, re(words), (m) =>
       weak(ctx, "extra", m, () => {
         // "Show.S01E05.Making.of.a.Murderer" is an episode with that title.
-        if (!hasEpisode(ctx) && ctx.out.season === undefined) mark();
+        if (!hasEpisode(ctx) && ctx.out.season === undefined) mark("word");
       }),
     );
   },
@@ -351,13 +374,18 @@ export const editionRule = table(
   true,
 );
 
-/** Talk shows and daily news: Show.2026.09.28, and as German stations write it: heute-show vom 28.09.2026 */
+/**
+ * Talk shows and daily news: Show.2026.09.28, and as German stations write it: heute-show vom 28.09.2026.
+ * Next to an episode number ("Show.S01E05.17.03.2024") the date says nothing more.
+ */
 export const dateRule: ParserRule = {
   name: "date",
   apply(ctx) {
     const set = (m: RegExpExecArray, year: string, month: string, day: string) => {
-      ctx.out.date = `${year}-${month}-${day}`;
-      ctx.episodeConfidence = Math.max(ctx.episodeConfidence, 0.85);
+      if (!hasEpisode(ctx)) {
+        ctx.out.date = `${year}-${month}-${day}`;
+        ctx.episodeConfidence = Math.max(ctx.episodeConfidence, 0.85);
+      }
       hit(ctx, "date", m);
       return false;
     };
@@ -365,7 +393,7 @@ export const dateRule: ParserRule = {
     const MONTH = "(0[1-9]|1[0-2])";
     const DAY = "(0[1-9]|[12]\\d|3[01])";
     scan(ctx, re(`${YEAR}${SEP}${MONTH}${SEP}${DAY}`), (m) => set(m, m[1]!, m[2]!, m[3]!));
-    if (ctx.out.date) return;
+    if (ctx.hits.some((h) => h.rule === "date")) return;
     scan(ctx, re(`(?:vom${SEP})?${DAY}${SEP}${MONTH}${SEP}${YEAR}`), (m) => (m.index === 0 ? undefined : set(m, m[3]!, m[2]!, m[1]!)));
   },
 };
@@ -421,7 +449,9 @@ export const ordinalSeasonRule: ParserRule = {
   apply(ctx) {
     if (hasEpisode(ctx) || ctx.out.season !== undefined) return;
     scan(ctx, re(`(\\d{1,2})(?:(?:st|nd|rd|th)[ ._-]season|\\.[ ._]?staffel)`), (m) => {
-      if (m.index === 0) return;
+      // "05 - The 2nd Season", "Folge 5 - 2nd Season": behind the episode it is the episode's title.
+      const before = ctx.name.slice(0, m.index);
+      if (!before || /(?:^|\s-\s)\d{1,3}\s+-\s|(?<![a-z])(?:folge|episode|ep)[ ._-]*\d/i.test(before)) return;
       ctx.out.season = Number(m[1]);
       hit(ctx, "ordinalSeason", m);
       return false;
@@ -497,6 +527,9 @@ export const absoluteEpisodeRule: ParserRule = {
     scan(ctx, /[\s_]-[\s_](\d{1,4})(?:v\d)?(?:-(\d{1,4})(?:v\d)?)?(\.\d(?!\d))?(?=$|[ ._]|\s*[[(])/g, (m) => {
       const n = Number(m[1]);
       if (looksLikeYear(n, m[1]!.length) && !ctx.bracketGroup) return;
+      // "Fear Street - 1666 (2021)" is a film.
+      const rest = ctx.name.slice(m.index + m[0].length);
+      if (n >= (ctx.bracketGroup ? 1000 : 100) && /^[\s_.]*[([]?(?:19|20)\d{2}(?!\d)/.test(rest)) return;
       if (m[3]) {
         // "12.5" is a recap between two episodes: a special without a number to go by.
         ctx.out.season = 0;
@@ -510,6 +543,8 @@ export const absoluteEpisodeRule: ParserRule = {
     // Without the dash the number can belong to the title ("Mob Psycho 100"): never sure.
     scan(ctx, /[\s_](\d{2,4})(?:v\d)?(?=\s*$|[\s_]*[[(])/g, (m) => {
       if (m.index === 0 || looksLikeYear(Number(m[1]), m[1]!.length)) return;
+      // "[YTS] Apollo 13 (1995)"
+      if (/^[\s_]*[([](?:19|20)\d{2}[)\]]/.test(ctx.name.slice(m.index + m[0].length))) return;
       return set(m, [Number(m[1])], 0.6);
     });
   },
@@ -537,8 +572,16 @@ export const yearRule: ParserRule = {
     // Same for a later season: "Dark.S02.2019" is not a show from 2019.
     const season = ctx.hits.find((h) => SEASONS.has(h.rule))?.start;
     const ofShow = (f: RegExpExecArray) => f.index < numberingStart(ctx) && ((ctx.out.season ?? 1) <= 1 || f.index < (season ?? Infinity));
-    const m = found.filter((f) => f.index > 0 && ofShow(f)).at(-1);
-    if (!m) return;
+    // "Show S01E05 (2019)": in brackets right behind the number it is the show's again. Without them it can as
+    // well be the episode's title ("S01E05.1984"): only a hint between shows of the same name.
+    const numbered = ctx.hits.filter((h) => NUMBERING.has(h.rule));
+    const behind = found.find((f) => numbered.some((h) => h.end <= f.index && /^[ ._([-]*$/.test(ctx.name.slice(h.end, f.index))));
+    const bracketed = behind && /[([]/.test(ctx.name[behind.index - 1]!) ? behind : undefined;
+    const m = found.filter((f) => f.index > 0 && ofShow(f)).at(-1) ?? bracketed;
+    if (!m) {
+      if (behind) ctx.out.yearGuess = Number(behind[1]);
+      return;
+    }
     ctx.out.year = Number(m[1]);
     hit(ctx, "year", m);
   },
@@ -568,7 +611,7 @@ export const partRule: ParserRule = {
 export const compactEpisodeRule: ParserRule = {
   name: "compactEpisode",
   apply(ctx) {
-    if (hasEpisode(ctx) || ctx.out.year !== undefined) return;
+    if (hasEpisode(ctx) || ctx.out.season !== undefined || ctx.out.year !== undefined) return;
     // Episode 00 does not exist: "Show.100" stays a title.
     scan(ctx, re("([1-9])(0[1-9]|[1-9]\\d)(?:-([1-9])?(0[1-9]|[1-9]\\d))?"), (m) => {
       if (m.index === 0) return; // a number at the start is the title (300, 911)
@@ -607,11 +650,11 @@ export const RULES: ParserRule[] = [
   hdrRule,
   flagsRule,
   editionRule,
-  dateRule,
   seasonEpisodeRule,
   crossEpisodeRule,
   ordinalSeasonRule,
   verboseEpisodeRule,
+  dateRule,
   seasonPackRule,
   absoluteEpisodeRule,
   yearRule,

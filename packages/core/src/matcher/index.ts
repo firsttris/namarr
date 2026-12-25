@@ -188,7 +188,7 @@ function addToGroup(groups: Map<string, Group>, input: MatchInput): void {
   const kind = parsed.kind.value === "episode" ? "series" : "movie";
   // Series with different years are different shows ("The.Office.2005" and "The.Office.2001").
   // A title with its season ("Oshi no Ko 2nd Season") is a title of its own: one entry per season at AniDB.
-  const key = `${kind}|${normalizeTitle(parsed.altTitles?.[0] ?? parsed.title)}|${parsed.year ?? ""}`;
+  const key = `${kind}|${normalizeTitle(parsed.altTitles?.[0] ?? parsed.title)}|${parsed.year ?? parsed.yearGuess ?? ""}`;
   let group = groups.get(key);
   if (!group) {
     group = { kind, title: parsed.title, year: parsed.year, items: [] };
@@ -209,6 +209,11 @@ function joinGroups(groups: Map<string, Group>): Group[] {
     else sameTitle.set(base, [[key, group]]);
   }
   const others = (key: string) => (sameTitle.get(key) ?? []).filter(([k]) => k !== key);
+  // "Dark.Matter.German.S01E02" has the language in its other title, but is the show of "Dark.Matter.2024".
+  const plainKey = ({ title, items }: Group) => {
+    const alt = items[0]!.parsed.altTitles?.[0];
+    return alt && seasonOfTitle(alt) === undefined ? `series|${normalizeTitle(title)}|` : undefined;
+  };
   // Tracks without an album tag belong to the folder's album when the others agree on one.
   for (const [key, group] of groups) {
     if (group.kind !== "album" || !key.endsWith("|") || key.startsWith("album|loose|")) continue;
@@ -222,7 +227,10 @@ function joinGroups(groups: Map<string, Group>): Group[] {
   for (const [key, group] of groups) {
     if (group.kind !== "series" || group.year !== undefined) continue;
     // The key ends with "|" here: "series|dark|" must not take "series|dark matter|2015".
-    const dated = others(key);
+    const undated = `${key.slice(0, key.lastIndexOf("|"))}|`;
+    const dated = [...others(undated), ...others(plainKey(group) ?? undated)].filter(
+      ([k, g], i, all) => k !== key && g.year !== undefined && all.findIndex(([o]) => o === k) === i,
+    );
     if (dated.length === 1) {
       dated[0]![1].items.push(...group.items);
       groups.delete(key);
@@ -306,6 +314,9 @@ export function resolveEpisodes(parsed: Parsed, all: EpisodeInfo[], seasonOffset
   return locateEpisodes(parsed, all, seasonOffset).episodes;
 }
 
+/** Entries whose year is looked up for one title (AniDB answers one question in 2.5 s). */
+const MAX_YEAR_LOOKUPS = 4;
+
 /** Below this no candidate is called like the file: worth another search under another name. */
 const GOOD_SCORE = 0.9;
 
@@ -317,7 +328,8 @@ async function searchVideo(group: Group, parsed: Parsed, provider: MetadataProvi
   const others = [...(parsed.altTitles ?? []), group.kind === "series" ? countryOfTitle(group.title)?.title : undefined];
   for (const title of others) {
     if (!title || candidates.some((c) => nameScore(parsed, c) >= GOOD_SCORE && !elsewhere(parsed, c))) continue;
-    for (const c of await find(title)) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
+    // The name itself was looked up: an answer less is no reason to have the file wait for the source.
+    for (const c of await find(title).catch(() => [])) if (!candidates.some((k) => k.id === c.id)) candidates.push(c);
   }
   return candidates;
 }
@@ -435,20 +447,32 @@ export async function matchAll(
     } else {
       const parsed = { ...first, year: group.year ?? first.year };
       let candidates = await searchVideo(group, parsed, provider, options.language);
+      // "Dark.Matter.S01E01.2024": the year decides when there are several shows called like that.
+      const named = parsed.year === undefined && parsed.yearGuess ? candidates.filter((c) => nameScore(parsed, c) >= GOOD_SCORE) : [];
+      if (named.length > 1 && named.some((c) => c.year === parsed.yearGuess)) parsed.year = parsed.yearGuess;
       let ranked = rank(parsed, candidates);
-      const top = ranked.confidence > 0 ? ranked.ranked[0]!.candidate : undefined;
-      if (top?.seasonsAsEntries && top.year === undefined) {
-        // AniDB's title list has no years; its entry, needed for the episodes anyway, has.
-        const known = await provider.details(kind, top.id, { language: options.language }).catch((e: { status?: number }) => {
+      // AniDB's title list has no years; its entries, needed for the episodes anyway, have. With the year of
+      // the first the next one can come out on top.
+      const asked = new Set<string>();
+      const undatedTop = () => {
+        const top = ranked.confidence > 0 ? ranked.ranked[0]!.candidate : undefined;
+        return top?.seasonsAsEntries && top.year === undefined && !asked.has(top.id) ? top : undefined;
+      };
+      for (let top = undatedTop(); top && asked.size < MAX_YEAR_LOOKUPS; top = undatedTop()) {
+        const { id, poster } = top;
+        asked.add(id);
+        const known = await provider.details(kind, id, { language: options.language }).catch((e: { status?: number }) => {
           if (e.status === 404) return undefined;
           throw e;
         });
-        if (known) {
-          const full = { ...top, year: known.year, episodeCount: known.episodeCount, poster: top.poster ?? known.poster };
-          candidates = candidates.map((c) => (c === top ? full : c));
-          ranked = rank(parsed, candidates);
-        }
+        if (!known) continue;
+        const full = { ...top, year: known.year, episodeCount: known.episodeCount, poster: poster ?? known.poster };
+        candidates = candidates.map((c) => (c.id === id ? full : c));
+        ranked = rank(parsed, candidates);
       }
+      // The name has a year, and nobody could say whether it is this one's.
+      if (parsed.year !== undefined && ranked.ranked[0]?.candidate.seasonsAsEntries && ranked.ranked[0].candidate.year === undefined)
+        ranked = { ...ranked, confidence: Math.min(ranked.confidence, ASSUMED) };
       best = ranked.confidence > 0 ? ranked.ranked[0]?.candidate : undefined;
       alternatives = ranked.ranked.slice(best ? 1 : 0, 6);
       confidence = ranked.confidence;

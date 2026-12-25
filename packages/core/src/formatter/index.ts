@@ -152,6 +152,9 @@ function albumValues(parsed: Parsed, match: MediaCandidate, track: AlbumTrack | 
   };
 }
 
+/** Marks the place of a missing value; no file name has this character. */
+const MISSING = "\uE000";
+
 export type FormatOptions = SanitizeOptions;
 
 /** Whether a template names IDs of other databases, which only the details of a title carry. */
@@ -162,8 +165,13 @@ export const usesIds = (template: string) => /\{[?!]?(imdb|tmdb|tvdb)\b/.test(te
  * (`.mkv`, `.de.forced.srt`). Returns a sanitized relative path.
  */
 export function formatPath(template: string, input: FormatInput, options: FormatOptions = {}): string {
-  // A value the source does not have leaves no empty brackets: "Frieren ()".
-  const rendered = render(template, buildValues(input)).replace(/\s*(?:\(\s*\)|\[\s*\])/g, "");
+  // A value the source does not have leaves no empty brackets: "Frieren ()". An album called "( )" keeps its own.
+  const rendered = render(template, buildValues(input), MISSING)
+    .replace(
+      new RegExp(`\\s*(?:\\([\\s${MISSING}]*${MISSING}[\\s${MISSING}]*\\)|\\[[\\s${MISSING}]*${MISSING}[\\s${MISSING}]*\\])`, "g"),
+      "",
+    )
+    .replaceAll(MISSING, "");
   const { suffix } = splitExtension(input.original);
   return sanitizePath(rendered + suffix, options);
 }

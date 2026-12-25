@@ -3,7 +3,7 @@ import * as path from "node:path";
 import picomatch from "picomatch";
 import { mapLimit } from "../concurrency.ts";
 import { pacer } from "../pace.ts";
-import { AUDIO_EXTENSIONS, SIDECAR_EXTENSIONS, SUBTITLE_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
+import { AUDIO_EXTENSIONS, parseName, SIDECAR_EXTENSIONS, SUBTITLE_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
 
 export type Companion = {
   path: string;
@@ -100,13 +100,28 @@ const LANGUAGE_NAMES: Record<string, string> = {
 };
 const LANGUAGE_CODES = new Set(Object.values(LANGUAGE_NAMES));
 
-/** `2_German.srt` → `.de.srt`, `English.forced.srt` → `.en.forced.srt`: what the name of a file in `Subs/` says. */
-function subtitleSuffix(name: string): string {
+const REGION = /(?:^|[^a-z])(pt|zh|es|en|fr)[-_](br|pt|cn|tw|hk|es|mx|us|gb|ca|fr)$/i;
+
+/**
+ * `2_German.srt` → `.de.srt`, `English.forced.srt` → `.en.forced.srt`: what the name of a file in `Subs/` says.
+ * The words of the video's own title are left out: "The.Danish.Girl.2015.srt" is not Danish.
+ */
+function subtitleSuffix(name: string, video: string): string {
   const { ext, name: stem } = path.parse(name);
-  const words = stem.toLowerCase().split(/[^a-z]+/);
-  const word = words.findLast((w) => LANGUAGE_NAMES[w]) ?? words.at(-1)!;
-  const language = LANGUAGE_NAMES[word] ?? (LANGUAGE_CODES.has(word) ? word : undefined);
-  const flags = ["forced", "sdh"].filter((f) => words.includes(f));
+  const words = stem
+    .toLowerCase()
+    .split(/[^a-z\d]+/)
+    .filter(Boolean);
+  const title = splitExtension(path.basename(video))
+    .stem.toLowerCase()
+    .split(/[^a-z\d]+/)
+    .filter(Boolean);
+  const own = words.findIndex((w, i) => w !== title[i]);
+  const said = (own < 0 ? [] : words.slice(own)).map((w) => w.replace(/\d+/g, ""));
+  const region = REGION.exec(stem);
+  const word = said.findLast((w) => LANGUAGE_NAMES[w]) ?? said.findLast((w) => LANGUAGE_CODES.has(w));
+  const language = region && own >= 0 ? `${region[1]}-${region[2]}`.toLowerCase() : word && (LANGUAGE_NAMES[word] ?? word);
+  const flags = ["forced", "sdh"].filter((f) => said.includes(f));
   return `${[language, ...flags]
     .filter(Boolean)
     .map((t) => `.${t}`)
@@ -196,11 +211,12 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     )
   ).filter((f) => f !== undefined);
 
-  // A single file: its sidecars lie next to it. The other videos there are not part of the job, but they
-  // keep what is theirs.
+  // A single file: its sidecars lie next to it. The other videos there are not part of the job, nor are those the
+  // filter leaves out, but they keep what is theirs.
   const around = rootStat.isFile() && isMain(base) ? await neighbours(base, isExcluded) : [];
+  const nearby = rootStat.isFile() ? around : all;
   const byDir = new Map<string, string[]>();
-  for (const p of rootStat.isFile() ? around.filter(isMain) : files.map((f) => f.path)) {
+  for (const p of nearby.filter(isMain)) {
     const list = byDir.get(path.dirname(p));
     if (list) list.push(p);
     else byDir.set(path.dirname(p), [p]);
@@ -211,44 +227,51 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     await breathe();
   }
 
-  const owned = new Map<string, Companion[]>();
-  const attach = (owner: string, companion: Companion) => {
-    const list = owned.get(owner);
-    if (list) list.push(companion);
-    else owned.set(owner, [companion]);
-  };
+  const owned = new Map<string, Companion[]>(files.map((f) => [f.path, []]));
   const orphans: string[] = [];
-  const inSubs: { owner: string; path: string }[] = [];
-  for (const sidecar of (rootStat.isFile() ? around : all).filter(isSidecar)) {
+  const taken = (owner: string, suffix: string) => owned.get(owner)?.some((c) => c.suffix.toLowerCase() === suffix.toLowerCase());
+  // Artwork without a name of its own and subtitles from `Subs/` come after what is named like the video.
+  const generic: { owner: string; path: string; suffix: string }[] = [];
+  const later = new Map<string, { owner: string; paths: string[] }>();
+  const add = (owner: string, sidecar: string) => {
+    const pair = `${owner}\0${sidecar.slice(0, -path.extname(sidecar).length)}`;
+    const entry = later.get(pair);
+    if (entry) entry.paths.push(sidecar);
+    else later.set(pair, { owner, paths: [sidecar] });
+  };
+  for (const sidecar of nearby.filter(isSidecar)) {
     await breathe();
-    const dir = path.dirname(sidecar);
     const name = path.basename(sidecar);
-    const shelf = shelves.get(dir);
-    const owner = shelf && ownerByName(name, shelf);
+    const shelf = shelves.get(path.dirname(sidecar));
+    const named = shelf && ownerByName(name, shelf);
     // poster.jpg, folder.jpg, movie.nfo next to a single video belong to it.
-    const generic = /^(poster|folder|fanart|movie)\.(jpe?g|png|nfo)$/i.exec(name);
-    const inSubsOf = SUBTITLE_EXTENSIONS.includes(ext(sidecar)) ? subtitleOwner(sidecar, shelves) : undefined;
-    if (owner) attach(owner.path, { path: sidecar, suffix: owner.suffix });
-    else if (shelf?.paths.length === 1 && generic) {
-      const kind = generic[1]!.toLowerCase() === "folder" ? "poster" : generic[1]!.toLowerCase();
-      attach(shelf.paths[0]!, { path: sidecar, suffix: generic[2]!.toLowerCase() === "nfo" ? ".nfo" : `-${kind}.${generic[2]}` });
-    } else if (inSubsOf) inSubs.push({ owner: inSubsOf, path: sidecar });
-    else orphans.push(sidecar);
+    const art = shelf?.paths.length === 1 ? /^(poster|folder|fanart|movie)\.(jpe?g|png|nfo)$/i.exec(name) : null;
+    const owner =
+      named?.path ?? (art ? shelf!.paths[0]! : SUBTITLE_EXTENSIONS.includes(ext(sidecar)) ? subtitleOwner(sidecar, shelves) : undefined);
+    if (!owner || !owned.has(owner)) orphans.push(sidecar);
+    // "Movie.de.srt" next to "movie.de.srt": the second one gets a number.
+    else if (named) taken(owner, named.suffix) ? add(owner, sidecar) : owned.get(owner)!.push({ path: sidecar, suffix: named.suffix });
+    else if (art) {
+      const kind = art[1]!.toLowerCase() === "folder" ? "poster" : art[1]!.toLowerCase();
+      generic.push({ owner, path: sidecar, suffix: art[2]!.toLowerCase() === "nfo" ? ".nfo" : `-${kind}.${art[2]}` });
+    } else add(owner, sidecar);
   }
-
+  // Both folder.jpg and poster.jpg: one becomes the poster, the other stays where it is.
+  for (const { owner, path: file, suffix } of generic.sort(
+    (a, b) => Number(/folder\.\w+$/i.test(a.path)) - Number(/folder\.\w+$/i.test(b.path)),
+  )) {
+    if (taken(owner, suffix)) orphans.push(file);
+    else owned.get(owner)!.push({ path: file, suffix });
+  }
   // Several files of one language get a number, so none takes the place of another; `.idx` and `.sub`
   // of one name stay a pair.
-  const names = new Map<string, string>();
-  for (const { owner, path: sidecar } of inSubs) {
-    const suffix = subtitleSuffix(path.basename(sidecar));
-    const pair = `${owner}\0${sidecar.slice(0, -path.extname(sidecar).length)}`;
-    const taken = (s: string) => owned.get(owner)?.some((c) => c.suffix.toLowerCase() === s);
-    let number = names.get(pair) ?? "";
-    for (let n = 2; taken(number + suffix); n++) number = `.${n}`;
-    names.set(pair, number);
-    attach(owner, { path: sidecar, suffix: number + suffix });
+  for (const { owner, paths } of later.values()) {
+    const suffixes = paths.map((p) => subtitleSuffix(path.basename(p), owner));
+    let number = "";
+    for (let n = 2; suffixes.some((s) => taken(owner, number + s)); n++) number = `.${n}`;
+    for (const [i, p] of paths.entries()) owned.get(owner)!.push({ path: p, suffix: number + suffixes[i] });
   }
-  for (const f of files) f.companions = owned.get(f.path) ?? [];
+  for (const f of files) f.companions = owned.get(f.path)!;
   return { files, orphans: rootStat.isFile() ? all.filter(isSidecar) : orphans };
 }
 
@@ -263,7 +286,15 @@ function subtitleOwner(sidecar: string, shelves: Map<string, Shelf>): string | u
   const named = ownerByName(path.basename(sidecar), shelf);
   if (named) return named.path;
   const videos = shelf.paths.filter((p) => !/(?<![a-z])(?:sample|trailer)(?![a-z])/i.test(path.basename(p)));
-  return videos.length === 1 ? videos[0] : undefined;
+  return videos.length === 1 && !namesAnother(sidecar, videos[0]!) ? videos[0] : undefined;
+}
+
+/** "Show.S01E02.srt" next to nothing but Show.S01E01.mkv: the subtitle of an episode or film that is not here. */
+function namesAnother(sidecar: string, video: string): boolean {
+  const [sub, own] = [parseName(path.basename(sidecar)), parseName(path.basename(video))];
+  if (sub.episodes.length && sub.kind.confidence >= 0.7)
+    return sub.season !== own.season || !sub.episodes.some((e) => own.episodes.includes(e));
+  return sub.year !== undefined && own.year !== undefined && sub.year !== own.year;
 }
 
 /** The files in the folder of `file` and in the subtitle folders there. */

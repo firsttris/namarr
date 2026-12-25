@@ -49,6 +49,7 @@ export class ProviderHttp {
   readonly cache: ProviderCache;
   private readonly fetchImpl: typeof fetch;
   private readonly retryStatuses: number[];
+  private readonly minTime: number;
   private readonly retries: number;
   private readonly retryDelayMs: number;
   private readonly timeoutMs: number;
@@ -68,6 +69,7 @@ export class ProviderHttp {
     this.cache = options.cache ?? new MemoryCache();
     this.fetchImpl = options.fetch ?? fetch;
     this.retryStatuses = options.retryStatuses ?? [429];
+    this.minTime = options.minTime;
     this.retries = options.retries ?? 2;
     this.retryDelayMs = options.retryDelayMs ?? 500;
     this.timeoutMs = options.timeoutMs ?? 30_000;
@@ -122,12 +124,16 @@ export class ProviderHttp {
           msg("providers_timeout", { source: msg(`providers_${this.provider}`), seconds: Math.round(timeoutMs / 1000) }),
         );
       }
-      if (attempt >= this.retries) throw e;
+      // Not the error itself: Bun writes the whole address with the API key into it.
+      if (attempt >= this.retries) {
+        throw new ProviderError(msg("providers_unreachable", { source: msg(`providers_${this.provider}`), code: networkCode(e) }));
+      }
       await this.backoff(attempt);
       return this.send(url, init, timeoutMs, attempt + 1);
     }
     if (this.retryStatuses.includes(res.status) && attempt < 3) {
-      await sleep(Math.min(retryAfterMs(res.headers.get("retry-after")), 10_000));
+      // The queue counts this as one request, so the source's own pause is kept here.
+      await sleep(Math.max(this.minTime, Math.min(retryAfterMs(res.headers.get("retry-after")), 10_000)));
       return this.send(url, init, timeoutMs, attempt + 1);
     }
     if (res.status >= 500 && !this.retryStatuses.includes(res.status) && attempt < this.retries) {
@@ -141,6 +147,13 @@ export class ProviderHttp {
     const pause = this.retryDelayMs * 2 ** attempt;
     return sleep(pause + (Math.random() * pause) / 2);
   }
+}
+
+/** `ConnectionRefused`, `ECONNRESET`: only the code, never the text with the address. */
+function networkCode(e: unknown): string {
+  const { code, cause } = e as { code?: unknown; cause?: { code?: unknown } };
+  const found = [code, cause?.code].find((c) => typeof c === "string" && /^\w+$/.test(c));
+  return found ? String(found) : "network error";
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
