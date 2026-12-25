@@ -87,10 +87,12 @@ test("Untertitel: Zugang prüfen und speichern, nach dem Umbenennen liegen sie d
   await expect(open.getByText("Das Tageslimit bei OpenSubtitles ist erreicht")).toBeVisible({ timeout: 20_000 });
   await expect(open.getByRole("listitem")).toHaveText([/S01E03.*· de/]);
   await expect(open.getByText(/weiter ab \d/)).toBeVisible();
-  expect(fs.readdirSync(season).filter((f) => f.endsWith(".de.srt"))).toEqual([
-    "Dark (2017) - S01E01 - Geheimnisse.de.srt",
-    "Dark (2017) - S01E02 - Lügen.de.srt",
-  ]);
+  expect(
+    fs
+      .readdirSync(season)
+      .filter((f) => f.endsWith(".de.srt"))
+      .sort(),
+  ).toEqual(["Dark (2017) - S01E01 - Geheimnisse.de.srt", "Dark (2017) - S01E02 - Lügen.de.srt"]);
 
   // The user asks again: the limit still counts
   await open.getByRole("button", { name: "Fehlende Untertitel suchen" }).click();
