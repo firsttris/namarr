@@ -159,3 +159,31 @@ describe("TheTVDB-Provider", () => {
     expect(calls.some((c) => c.url.startsWith("/v4/search"))).toBe(false);
   });
 });
+
+describe("Titel, Länder und Platzhalter (TheTVDB)", () => {
+  const tvdb = (routes: Record<string, unknown>) =>
+    new TvdbProvider({
+      apiKey: "k",
+      language: "de-DE",
+      fetch: fakeFetch({ "POST /v4/login": { data: { token: "T" } }, ...routes }).fetchImpl,
+      baseUrl: "https://api.test/v4",
+      rateLimit: 1000,
+    });
+
+  it("alle Übersetzungen zählen als weitere Titel, das Land kommt mit", async () => {
+    const provider = tvdb({
+      "GET /v4/search*": {
+        data: [
+          {
+            tvdb_id: "1",
+            name: "La casa de papel",
+            country: "usa",
+            translations: { deu: "Haus des Geldes", eng: "Money Heist", spa: "La casa de papel" },
+          },
+        ],
+      },
+    });
+    const [first] = await provider.searchSeries("Money Heist");
+    expect(first).toMatchObject({ title: "Haus des Geldes", aliases: ["Money Heist"], countries: ["US"] });
+  });
+});

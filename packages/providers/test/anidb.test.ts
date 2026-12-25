@@ -118,3 +118,24 @@ describe("AniDB-Provider", () => {
     expect(result.best?.id).toBe("18290");
   });
 });
+
+describe("AniDB schont die Quelle und kennt das Jahr", () => {
+  it("nach einer Sperre geht keine Anfrage mehr hinaus, auch nicht nach einem Neustart", async () => {
+    const cache = new MemoryCache();
+    const banned = anidb({ [`${API}&aid=1`]: '<error code="555">Banned</error>' }, cache);
+    const both = await Promise.allSettled([banned.provider.details("series", "1"), banned.provider.details("series", "17617")]);
+    expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(banned.calls).toHaveLength(1);
+    const restarted = anidb({}, cache);
+    await expect(restarted.provider.details("series", "17617")).rejects.toThrow(/anidb_banned/);
+    expect(restarted.calls).toHaveLength(0);
+  });
+
+  it("mit Jahr im Namen und in der Quelle ist der Treffer sicher", async () => {
+    const { provider } = anidb();
+    const match = async (name: string) => (await matchAll([{ key: "a", parsed: parse(name) }], provider)).get("a")!;
+    const right = await match("Sousou no Frieren (2023)/[SubsPlease] Sousou no Frieren - 02 (1080p).mkv");
+    expect(right.best).toMatchObject({ id: "17617", year: 2023, episodeCount: 28 });
+    expect(right.confidence).toBeGreaterThanOrEqual(0.9);
+  });
+});
