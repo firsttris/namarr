@@ -1,6 +1,6 @@
 import { getSettings } from "@namarr/db";
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
-import { authMethod, crossSiteRefusal, isPublicPath } from "./server/auth.server";
+import { authMethod, crossSiteRefusal, isHookRequest, isPublicPath } from "./server/auth.server";
 import { withRequestLang } from "./server/lang.server";
 import { runtime } from "./server/runtime.server";
 
@@ -12,7 +12,7 @@ const authGate = createMiddleware().server(async ({ next, request }) => {
   const url = new URL(request.url);
   if (isPublicPath(url.pathname)) return next();
   const rt = runtime();
-  const method = authMethod(rt, request.headers);
+  const method = authMethod(rt, request.headers, Date.now(), { jobs: isHookRequest(request.method, url.pathname) });
   if (method && url.pathname.startsWith("/api/")) {
     const refused = crossSiteRefusal(request, method, () => getSettings(rt.db).publicUrl);
     if (refused) return Response.json({ error: "Cross-site request refused" }, { status: 403 });

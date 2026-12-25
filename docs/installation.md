@@ -124,8 +124,10 @@ A server installation has one account, as in haul:
 - **API:** scripts, [download clients](automation.md#download-client-hook) and
   [MCP clients](automation.md#ai-agents-mcp) send `Authorization: Bearer <token>` (or Basic auth with the token as
   password). Make a token for each program under **Settings → API access**: it is shown once, only its hash is
-  stored, and you can remove it without touching the others. A token can do what you can do in the UI, except
-  manage tokens, and it outlives a change of the password. `NAMARR_TOKEN` works next to them, as one token from
+  stored, and you can remove it without touching the others. A token that may *only hand over downloads* can start
+  a job (`POST /api/jobs`) and ask how it is going (`GET /api/jobs/<id>`), nothing else: right for a download
+  client. One that may *do everything* can do what you can do in the UI, except manage tokens; MCP needs it. Both
+  outlive a change of the password. `NAMARR_TOKEN` works next to them, as one token from
   the environment.
 - **Reverse proxy login** (`NAMARR_AUTH_HEADER`): unchanged, the proxy's header signs in without an
   account. Without `NAMARR_TOKEN`, the setup only opens through the proxy.
@@ -171,8 +173,11 @@ Everything namarr keeps (settings, API keys, watch folders, rules and the histor
 from) is the SQLite database in `/config`. A file replaced by *Overwrite* or *keep better* stays next
 to its target as `*.namarr-bak-*` until you undo, so it is part of your media backup, not of
 `/config`; how much space these take and how long they stay is under [Library](library.md#backups-of-replaced-files).
-Back up `/config` with the container stopped: the database runs in WAL mode, and a copy
-taken while it writes can miss the last changes.
+Once a day, and before an update that changes the database, namarr puts a complete copy into `/config/backups`
+(the last 7 daily ones and the last 3 from before updates; they hold your API keys like the original). They can be
+copied at any time. `namarr.sqlite` itself only with the container stopped: it runs in WAL mode, and a copy taken
+while it writes can miss the last changes. To go back to a copy, stop the container, put the copy in the place of
+`namarr.sqlite` and delete `namarr.sqlite-wal` and `namarr.sqlite-shm` next to it.
 
 ```bash
 docker compose stop && tar czf namarr-config-$(date +%F).tar.gz config && docker compose start

@@ -424,23 +424,6 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
   }
 }
 
-export type BatchOptions = ExecuteOptions & {
-  signal?: AbortSignal;
-  onResult?: (index: number, result: OperationResult) => void | Promise<void>;
-};
-
-/** Runs operations one after another; an abort stops between files, never inside one. */
-export async function executeAll(ops: PlannedOperation[], options: BatchOptions = {}): Promise<OperationResult[]> {
-  const results: OperationResult[] = [];
-  for (const [i, op] of ops.entries()) {
-    if (options.signal?.aborted) break;
-    const result = await executeOperation(op, options);
-    results.push(result);
-    await options.onResult?.(i, result);
-  }
-  return results;
-}
-
 export type UndoResult = { status: "undone" } | { status: "failed"; reason: string };
 
 /** Reverts one operation, but only if the target is still the file we created. */
@@ -484,13 +467,6 @@ export async function undoOperation(record: OperationRecord): Promise<UndoResult
   } catch (e) {
     return { status: "failed", reason: (e as Error).message };
   }
-}
-
-/** Reverts a whole job: newest first, so folders created by earlier operations empty out. */
-export async function undoAll(records: OperationRecord[]): Promise<UndoResult[]> {
-  const results: UndoResult[] = new Array(records.length);
-  for (let i = records.length - 1; i >= 0; i--) results[i] = await undoOperation(records[i]!);
-  return results;
 }
 
 /** Removes the given folders if empty, innermost first as passed. */

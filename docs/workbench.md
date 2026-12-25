@@ -69,6 +69,9 @@ When the target already exists:
 | Suffix | `Name (1).mkv`, `Name (2).mkv`, … |
 | Keep better | replaces the existing file only when the new one is better |
 
+Files of one job may take over each other's names (`E01` → `E02` → `E03`): namarr renames them in the right order.
+Names that go round in a circle are refused; rename those in two steps.
+
 **Keep better** compares one criterion after another, and the first one where the two files differ
 decides:
 

@@ -27,7 +27,16 @@ const L = "(?<![a-z0-9])";
 const R = "(?![a-z0-9])";
 const SEP = "[ ._-]";
 
-const re = (body: string) => new RegExp(`${L}(?:${body})${R}`, "gi");
+const compiled = new Map<string, RegExp>();
+/** Compiled once; `scan` starts each one from the front. The bodies are fixed, so the map stays small. */
+function re(body: string): RegExp {
+  let pattern = compiled.get(body);
+  if (!pattern) {
+    pattern = new RegExp(`${L}(?:${body})${R}`, "gi");
+    compiled.set(body, pattern);
+  }
+  return pattern;
+}
 
 function overlaps(ctx: ParseContext, start: number, end: number): boolean {
   const hitsSpan = (h: { start: number; end: number }) => start < h.end && end > h.start;

@@ -21,10 +21,10 @@ export const getApiTokens = createServerFn({ method: "GET" })
 /** The answer is the only place the token itself appears. */
 export const addApiToken = createServerFn({ method: "POST" })
   .middleware([person])
-  .validator(z.object({ name: z.string().trim().min(1).max(60) }))
+  .validator(z.object({ name: z.string().trim().min(1).max(60), scope: z.enum(["all", "jobs"]).default("all") }))
   .handler(async ({ data, context: { rt } }) => {
-    const created = newApiToken(rt.db, data.name);
-    rt.log.info({ name: created.name, token: created.display }, "API token created");
+    const created = newApiToken(rt.db, data.name, data.scope);
+    rt.log.info({ name: created.name, token: created.display, scope: created.scope }, "API token created");
     return created;
   });
 

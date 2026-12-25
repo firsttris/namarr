@@ -23,6 +23,9 @@ on:
   # The release workflow runs the same checks before it tags anything.
   workflow_call:
 
+permissions:
+  contents: read
+
 # A new push to a pull request cancels its outdated run; runs on main and tags finish
 concurrency:
   group: ci-${{ github.ref }}

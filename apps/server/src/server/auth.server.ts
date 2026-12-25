@@ -10,6 +10,7 @@ import {
   insertApiToken,
   sessionValid,
   setPasswordHash,
+  type TokenScope,
   touchApiToken,
 } from "@namarr/db";
 import { createApiToken, hashApiToken } from "@speicherstadt/auth-security/api-token";
@@ -36,7 +37,8 @@ export type AuthContext = {
 };
 
 /** How a request is signed in: proxy header, browser session, or the API token. */
-export type AuthMethod = "proxy" | "session" | "token";
+/** `jobs-token`: a token that may only use the hook; see {@link authMethod}. */
+export type AuthMethod = "proxy" | "session" | "token" | "jobs-token";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -48,14 +50,18 @@ function safeEqual(a: string, b: string): boolean {
 const API_TOKEN_PREFIX = "nm_";
 
 /** A new API token for one program: the token itself is only known now. */
-export function newApiToken(db: Db, name: string) {
+export function newApiToken(db: Db, name: string, scope: TokenScope = "all") {
   const { token, hash, display } = createApiToken(API_TOKEN_PREFIX);
-  return { ...insertApiToken(db, { name, tokenHash: hash, display }), token };
+  return { ...insertApiToken(db, { name, tokenHash: hash, display, scope }), token };
 }
 
 /** `NAMARR_TOKEN`, or a token made in the settings. */
-const isApiToken = ({ env, db }: AuthContext, candidate: string, now: number): boolean =>
-  checkToken(env, candidate) || (candidate.startsWith(API_TOKEN_PREFIX) && touchApiToken(db, hashApiToken(candidate), new Date(now)));
+function tokenMethod({ env, db }: AuthContext, candidate: string, now: number): AuthMethod | undefined {
+  if (checkToken(env, candidate)) return "token";
+  if (!candidate.startsWith(API_TOKEN_PREFIX)) return undefined;
+  const scope = touchApiToken(db, hashApiToken(candidate), new Date(now));
+  return scope === "all" ? "token" : scope && "jobs-token";
+}
 
 /** The API token (`NAMARR_TOKEN`): scripts, download clients, MCP, the setup guard and the desktop window. */
 export function checkToken(env: Pick<Env, "token">, candidate: string): boolean {
@@ -107,17 +113,30 @@ export const sessionToken = (headers: Headers) => cookie(headers.get("cookie"), 
  * or a token from the settings.
  * Without a session or token nothing is open: on a server the account is set up first, the
  * desktop window signs in with the token of its run.
+ * A token for the hook only counts where the caller says so (`jobs`), so that a new route is closed to it.
  */
-export function authMethod(ctx: AuthContext, headers: Headers, now = Date.now()): AuthMethod | undefined {
+export function authMethod(ctx: AuthContext, headers: Headers, now = Date.now(), options: { jobs?: boolean } = {}): AuthMethod | undefined {
+  const method = anyAuthMethod(ctx, headers, now);
+  return method === "jobs-token" && !options.jobs ? undefined : method;
+}
+
+/** POST /api/jobs and GET /api/jobs/:id: what a token for the hook may do. */
+export const isHookRequest = (method: string, pathname: string) =>
+  (method === "POST" && pathname === "/api/jobs") || (method === "GET" && /^\/api\/jobs\/\d+$/.test(pathname));
+
+/** The sign-in check of those two routes. */
+export const mayUseHook = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { jobs: true }) !== undefined;
+
+function anyAuthMethod(ctx: AuthContext, headers: Headers, now: number): AuthMethod | undefined {
   const { env, db } = ctx;
   if (env.authHeader && headers.get(env.authHeader)) return "proxy";
   const session = sessionToken(headers);
   if (session && sessionValid(db, hashSessionToken(session), new Date(now))) return "session";
   const auth = headers.get("authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return isApiToken(ctx, auth.slice(7).trim(), now) ? "token" : undefined;
+  if (auth.startsWith("Bearer ")) return tokenMethod(ctx, auth.slice(7).trim(), now);
   if (auth.startsWith("Basic ")) {
     const decoded = Buffer.from(auth.slice(6), "base64").toString("utf8");
-    return isApiToken(ctx, decoded.slice(decoded.indexOf(":") + 1), now) ? "token" : undefined;
+    return tokenMethod(ctx, decoded.slice(decoded.indexOf(":") + 1), now);
   }
   return undefined;
 }

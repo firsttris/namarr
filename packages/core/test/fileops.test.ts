@@ -4,13 +4,11 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   cleanupEmptyDirs,
-  executeAll,
   executeOperation,
   freeName,
   type OperationRecord,
   type OperationResult,
   TARGET_EXISTS,
-  undoAll,
   undoOperation,
 } from "../src/fileops/index.ts";
 import type { Quality } from "../src/fileops/quality.ts";
@@ -225,38 +223,15 @@ describe("Undo", () => {
   });
 });
 
-describe("Batch und Abbruch", () => {
-  it("Abbruch mitten im Job: fertige bleiben fertig, der Rest unberührt", async () => {
-    const ops = await Promise.all(
-      [1, 2, 3, 4, 5].map(async (i) => ({ from: await write(`in/${i}.mkv`), to: p(`out/${i}.mkv`), action: "move" as const })),
-    );
-    const controller = new AbortController();
-    const results = await executeAll(ops, {
-      signal: controller.signal,
-      onResult: (i) => {
-        if (i === 1) controller.abort();
-      },
-    });
-    expect(results).toHaveLength(2);
-    expect(await exists("out/1.mkv")).toBe(true);
-    expect(await exists("out/2.mkv")).toBe(true);
-    for (const i of [3, 4, 5]) {
-      expect(await exists(`in/${i}.mkv`)).toBe(true);
-      expect(await exists(`out/${i}.mkv`)).toBe(false);
-    }
-    // Und alles lässt sich zurücknehmen, auch die angelegten Ordner.
-    expect(await undoAll(results.map(done))).toEqual([{ status: "undone" }, { status: "undone" }]);
-    expect(await exists("out")).toBe(false);
-  });
-
-  it("ein Fehler stoppt den Batch nicht", async () => {
-    const ok = await write("ok.mkv");
-    const results = await executeAll([
-      { from: p("missing.mkv"), to: p("x.mkv"), action: "move" },
-      { from: ok, to: p("y.mkv"), action: "move" },
-    ]);
-    expect(results.map((r) => r.status)).toEqual(["failed", "done"]);
-  });
+it("mehrere Dateien zurückgenommen, neueste zuerst: auch die angelegten Ordner gehen", async () => {
+  const records: OperationRecord[] = [];
+  for (const i of [1, 2]) {
+    const from = await write(`in/${i}.mkv`);
+    records.push(done(await executeOperation({ from, to: p(`out/${i}.mkv`), action: "move" })));
+  }
+  for (const record of records.reverse()) expect(await undoOperation(record)).toEqual({ status: "undone" });
+  expect(await exists("out")).toBe(false);
+  expect(await exists("in/1.mkv")).toBe(true);
 });
 
 describe("Fortschritt und Abbruch innerhalb einer Datei", () => {
