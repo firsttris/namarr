@@ -610,6 +610,23 @@ describe("Folgen mit doppeldeutiger Nummer", () => {
     expect(at("Show.S02E05.mkv")).toEqual(["2x5"]);
   });
 
+  it("fehlt der Quelle die letzte Folge einer Staffel, ist es keine andere", async () => {
+    const list = [26, 29].flatMap((n, s) =>
+      Array.from({ length: n }, (_, i) => ({ season: s + 1, episode: i + 1, absolute: s * 26 + i + 1 })),
+    );
+    expect(resolveEpisodes(parse("Hannah.Montana.S02E30.German.mkv"), list)).toEqual([]);
+    expect(resolveEpisodes(parse("Hannah.Montana.S02E29.German.mkv"), list)).toHaveLength(1);
+    // The folder made it season 2, the file counts on
+    expect(resolveEpisodes(parse("Show/Staffel 2/Show - 30.mkv"), list)).toMatchObject([{ season: 2, episode: 4 }]);
+    const show: MediaCandidate = { provider: "tmdb", id: "1", kind: "series", title: "Hannah Montana", year: 2006 };
+    const key = "Hannah.Montana.S02E30.German.mkv";
+    const provider = new FakeProvider({ series: [show], episodes: { "1": list } });
+    const result = (await matchAll([{ key, parsed: parse(key) }], provider)).get(key)!;
+    expect(result.episodes).toEqual([]);
+    expect(classify(result.confidence)).not.toBe("auto");
+    expect(result.reasons).toContain(msg("matcher_reason_episodeNotFound"));
+  });
+
   it("eine durchgezählte Folge ist nie automatisch", async () => {
     const show: MediaCandidate = { provider: "tmdb", id: "1", kind: "series", title: "Langläufer", year: 2010 };
     const provider = new FakeProvider({ series: [show], episodes: { "1": long } });

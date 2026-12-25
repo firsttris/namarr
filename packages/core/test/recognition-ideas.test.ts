@@ -77,15 +77,41 @@ describe("bekannte Titel und ihre Namensvettern", () => {
     expect(classify((await only("Skins.S01E05.1080p.mkv", both)).confidence)).toBe("suggest");
   });
 
-  it.each([0, 1, 2, 3])("eine Neuauflage von vor %s Jahren bleibt eine Frage, mit Jahr im Namen nicht", async (age) => {
-    const both = [show("old", "Silo", 1990, 3000), show("new", "Silo", year - age, 0)];
+  it.each([
+    [0, 0],
+    [1, 0],
+    [2, 20],
+    [3, 20],
+  ])("eine Neuauflage von vor %s Jahren mit %s Stimmen bleibt eine Frage, mit Jahr im Namen nicht", async (age, votes) => {
+    const both = [show("old", "Silo", 1990, 3000), show("new", "Silo", year - age, votes)];
     expect(classify((await only("Silo.S01E05.1080p.mkv", both)).confidence)).toBe("suggest");
     expect(decision(await only("Silo.1990.S01E05.1080p.mkv", both))).toEqual(["old", "auto"]);
     expect(decision(await only(`Silo.${year - age}.S01E05.1080p.mkv`, both))).toEqual(["new", "auto"]);
   });
 
+  it("wer nach zwei Jahren noch keine Stimmen hat, ist keine Neuauflage, die jemand meint", async () => {
+    const both = [show("old", "Sherlock", 2010, 6993), show("new", "SHErlock", year - 2, 4)];
+    expect(decision(await only("Sherlock.S01E05.1080p.mkv", both))).toEqual(["old", "auto"]);
+  });
+
+  it.each([
+    ["Mulan", 1998, 10917, 9, "auto"],
+    ["Ballerina", 2025, 3232, 0, "auto"],
+    ["Old School", 2003, 2281, 0, "auto"],
+    ["Halbwegs", 2003, 900, 0, "suggest"],
+    ["Zweifel", 2003, 5000, 60, "suggest"],
+  ])("zwei Filme aus demselben Jahr, %s (%s) mit %s und %s Stimmen: %s", async (title, y, known, other, expected) => {
+    const both = [film("other", title, y, other), film("known", title, y, known)];
+    expect(decision(await only(`${title.replace(" ", ".")}.${y}.German.1080p.BluRay.x264-GRP.mkv`, both))).toEqual(["known", expected]);
+  });
+
+  it("hat nur der unbekannte Film das Jahr im Namen, hilft auch Berühmtheit nicht", async () => {
+    const both = [film("short", "Fight or Flight", 2024, 0), film("known", "Fight or Flight", 2025, 90000)];
+    expect(classify((await only("Fight.or.Flight.2024.1080p.WEB.H264-GRP.mkv", both)).confidence)).not.toBe("auto");
+  });
+
   it("gegen das Jahr im Namen entscheiden Stimmen nie allein", async () => {
-    const both = [film("unknown", "Heat", 1995, 0), film("known", "Heat", 1995, 7000)];
+    const both = [film("unknown", "Heat", 1995, 0), film("known", "Heat", 1995, 700)];
     const undated = await only("Heat.German.1080p.BluRay.x264-GRP.mkv", both);
     expect(classify(undated.confidence)).not.toBe("auto");
     expect(undated.reasons).not.toContain(KNOWN_TITLE);
@@ -93,7 +119,7 @@ describe("bekannte Titel und ihre Namensvettern", () => {
     // Both are of 1995: the known one is the proposal, the user decides.
     expect(decision(dated)).toEqual(["known", "suggest"]);
     expect(dated.reasons).toContain(KNOWN_TITLE);
-    const series = [show("unknown", "Silo", 2015, 0), show("known", "Silo", 2015, 3000)];
+    const series = [show("unknown", "Silo", 2015, 0), show("known", "Silo", 2015, 300)];
     expect(decision(await only("Silo.2015.S01E05.1080p.mkv", series))).toEqual(["known", "suggest"]);
   });
 
@@ -180,6 +206,35 @@ describe("Titel aus dem Release-Ordner", () => {
       ["m", "suggest"],
     ]);
     expect(results.map((r) => r.reasons.includes(FOLDER_SHARED))).toEqual([false, true]);
+  });
+
+  it.each([
+    ["Mein.Nachbar.Totoro.1988", "RSG", "rsg-totoro-1080p.mkv", "auto"],
+    ["Lawrence.von.Arabien.1962", "DETAiLS", "d-lawrence-1080p.mkv", "auto"],
+    ["The.Big.Short.2015", "UNFIrED", "unfired-bigshort-x265.mkv", "auto"],
+    ["The.Big.Short.2015", "UNFIrED - example org", "unfired-bigshort-x265.mkv", "auto"],
+    ["The.Big.Short.2015", "UNFIrED", "x-bigshort-x265.mkv", "suggest"],
+    ["The.Big.Short.2015", "UNFIrED", "unfired-igshort-x265.mkv", "suggest"],
+    ["The.Big.Short.2015", "UNFIrED", "unfired-bigshort2-x265.mkv", "suggest"],
+    ["Das.grosse.Interview.2015", "GRP", "grp-interview.mkv", "suggest"],
+  ])("Film %s-%s/%s: %s", async (name, group, file, expected) => {
+    const title = name.slice(0, -5).replaceAll(".", " ");
+    const movie = film("m", title, Number(name.slice(-4)), 9000);
+    expect(decision(await only(`${name}.German.1080p.BluRay.x264-${group}/${file}`, [movie]))).toEqual(["m", expected]);
+  });
+
+  it.each(["S02E01", "S02"])("die Gruppe steht abgekürzt oder mit Punkt vor der Serie, Ordner mit %s", async (number) => {
+    for (const [name, group, file] of [
+      ["Hannibal", "RIPLEY", "r-hannibal.s02e01-1080p.mkv"],
+      ["Shameless", "iNTENTiON", "itn-shameless.s02e01.1080p.mkv"],
+      ["Der.Prinz.von.Bel.Air", "TVARCHiV", "tvarchiv.der.prinz.von.bel.air.s02e01-1080.mkv"],
+      ["Brennende.Jungfrau.Herz", "4SJ - example org", "4sj-bjh-1080p-s02e01.mkv"],
+    ] as const) {
+      const path = `${name}.${number}.German.1080p.WEB.x264-${group}/${file}`;
+      const match = await only(path, [show("s", name.replaceAll(".", " "), 2013, 900)]);
+      expect([path, ...decision(match)]).toEqual([path, "s", "auto"]);
+      expect(match.episodes[0]).toMatchObject({ season: 2, episode: 1 });
+    }
   });
 
   it("nennt die Datei eine andere Serie, bestätigt dieselbe Folgennummer den Ordner nicht", async () => {

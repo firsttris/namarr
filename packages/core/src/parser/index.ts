@@ -240,10 +240,31 @@ export function isExactlyShort(name: string, title: string): boolean {
   return Boolean(m && rest && sameTitle(rest, title));
 }
 
+/** What follows the release group in a name, also when the group is shortened (`r-` for RIPLEY, `itn-` for iNTENTiON). */
+function behindGroup(name: string, group: string | undefined): string | undefined {
+  if (!group) return undefined;
+  const [short, whole] = [/^([a-z0-9]{1,11})-(?=\p{L})/iu.exec(name), group.toLowerCase()];
+  const spaced = name.toLowerCase().startsWith(`${whole} `) ? name.slice(group.length + 1) : undefined;
+  if (!short) return spaced;
+  // The letters of the short form are in the group's name in the same order, the first one in front.
+  const isShort = new RegExp(`^${[...short[1]!.toLowerCase()].join(".*")}`).test(whole);
+  return isShort ? name.slice(short[0].length) : spaced;
+}
+
+/** One or more whole words of the title, written together or not: `totoro`, `bigshort`. */
+function isWordsOf(name: string, title: string): boolean {
+  const plain = normalizeTitle(name).replace(/ /g, "");
+  if (!/^\p{L}{4,}$/u.test(plain) || hasExtraWord(name, undefined)) return false;
+  const words = normalizeTitle(title).split(" ");
+  return words.some((_, from) => words.some((_, to) => to >= from && words.slice(from, to + 1).join("") === plain));
+}
+
 /** `grp-inception`, `grp-inc1080p`, `grp`, `tbbt`: the folder's title as scene groups shorten it. */
 export function isShortFor(name: string, folder: Pick<FolderHint, "title" | "group">): boolean {
   const { title, group } = folder;
   if (isExactlyShort(name, title)) return true;
+  const behind = behindGroup(name, group);
+  if (behind && (sameTitle(behind, title) || isWordsOf(behind, title))) return true;
   const { m, rest } = withoutPrefix(name);
   if (!m || m[1]!.toLowerCase() !== group?.toLowerCase()) return false;
   // Behind the group's own name the start of the title is enough, but not "grp-making of".
