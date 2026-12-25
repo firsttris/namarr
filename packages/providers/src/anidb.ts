@@ -23,8 +23,10 @@ type TitleEntry = { aid: number; main: string; titles: { title: string; lang: st
 /** AniDB lifts a ban after some hours, and starts it anew for who keeps asking. */
 const BAN_PAUSE_S = 3 * 3600;
 
-/** After a failed download of the title list. Shorter than the hour after which waiting files are looked up again. */
-const TITLES_PAUSE_S = 30 * 60;
+/** After AniDB refused the title list. Shorter than the hour after which waiting files are looked up again. */
+const REFUSED_PAUSE_S = 30 * 60;
+/** After it could not be reached: one job does not ask for every series, but trying again by hand works. */
+const FAILED_PAUSE_S = 60;
 
 const POSTER_BASE = "https://cdn-eu.anidb.net/images/main/";
 
@@ -72,7 +74,12 @@ export class AnidbProvider implements MetadataProvider {
           return parseTitleDump(await bodyText(res));
         } catch (e) {
           const { message, status } = e as ProviderError;
-          await this.http.cache.set(this.name, "titles-failed", { message, status }, TITLES_PAUSE_S);
+          await this.http.cache.set(
+            this.name,
+            "titles-failed",
+            { message, status },
+            status === 403 || status === 429 ? REFUSED_PAUSE_S : FAILED_PAUSE_S,
+          );
           throw e;
         }
       });

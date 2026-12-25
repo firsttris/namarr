@@ -3,7 +3,15 @@ import * as path from "node:path";
 import picomatch from "picomatch";
 import { mapLimit } from "../concurrency.ts";
 import { pacer } from "../pace.ts";
-import { AUDIO_EXTENSIONS, parseName, SIDECAR_EXTENSIONS, SUBTITLE_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
+import {
+  AUDIO_EXTENSIONS,
+  parse,
+  parseName,
+  SIDECAR_EXTENSIONS,
+  SUBTITLE_EXTENSIONS,
+  splitExtension,
+  VIDEO_EXTENSIONS,
+} from "../parser/index.ts";
 
 export type Companion = {
   path: string;
@@ -102,26 +110,41 @@ const LANGUAGE_CODES = new Set(Object.values(LANGUAGE_NAMES));
 
 const REGION = /(?:^|[^a-z])(pt|zh|es|en|fr)[-_](br|pt|cn|tw|hk|es|mx|us|gb|ca|fr)$/i;
 
+const FLAGS = ["forced", "sdh", "cc", "hi", "full"];
+/** What a year or an episode number ends: behind it no word belongs to the title. */
+const TITLE_END = /^(?:(?:19|20)\d{2}|s\d+e\d+|\d+x\d{2,})$/;
+
 /**
  * `2_German.srt` → `.de.srt`, `English.forced.srt` → `.en.forced.srt`: what the name of a file in `Subs/` says.
- * The words of the video's own title are left out: "The.Danish.Girl.2015.srt" is not Danish.
+ * Titles have such words too ("The.Italian.Job.2003.srt", "It.2017.srt"), so a language counts at the very end
+ * or right behind a number in front; written out also behind the year or the episode.
  */
 function subtitleSuffix(name: string, video: string): string {
   const { ext, name: stem } = path.parse(name);
-  const words = stem
-    .toLowerCase()
-    .split(/[^a-z\d]+/)
-    .filter(Boolean);
-  const title = splitExtension(path.basename(video))
-    .stem.toLowerCase()
-    .split(/[^a-z\d]+/)
-    .filter(Boolean);
-  const own = words.findIndex((w, i) => w !== title[i]);
-  const said = (own < 0 ? [] : words.slice(own)).map((w) => w.replace(/\d+/g, ""));
-  const region = REGION.exec(stem);
-  const word = said.findLast((w) => LANGUAGE_NAMES[w]) ?? said.findLast((w) => LANGUAGE_CODES.has(w));
-  const language = region && own >= 0 ? `${region[1]}-${region[2]}`.toLowerCase() : word && (LANGUAGE_NAMES[word] ?? word);
-  const flags = ["forced", "sdh"].filter((f) => said.includes(f));
+  const tokens = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/[^a-z\d]+/)
+      .filter(Boolean);
+  const words = tokens(stem);
+  const flags = ["forced", "sdh"].filter((f) => words.includes(f));
+  while (words.length > 1 && FLAGS.includes(words.at(-1)!)) words.pop();
+  const title = tokens(splitExtension(path.basename(video)).stem);
+  const languageOf = (w: string | undefined) => {
+    const plain = w?.replace(/\d+$/, "") ?? "";
+    return LANGUAGE_NAMES[plain] ?? (LANGUAGE_CODES.has(plain) ? plain : undefined);
+  };
+  let language: string | undefined;
+  // The beginning of the video's own name says nothing about the language.
+  if (words.some((w, i) => w !== title[i])) {
+    const region = REGION.exec(words.slice(-2).join("-"));
+    const end = words.findLastIndex((w) => TITLE_END.test(w));
+    language = region
+      ? `${region[1]}-${region[2]}`.toLowerCase()
+      : (languageOf(words.at(-1)) ??
+        (/^\d+$/.test(words[0]!) && !TITLE_END.test(words[0]!) ? languageOf(words[1]) : undefined) ??
+        (end < 0 ? undefined : LANGUAGE_NAMES[words.slice(end + 1).findLast((w) => LANGUAGE_NAMES[w]) ?? ""]));
+  }
   return `${[language, ...flags]
     .filter(Boolean)
     .map((t) => `.${t}`)
@@ -249,8 +272,9 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     const owner =
       named?.path ?? (art ? shelf!.paths[0]! : SUBTITLE_EXTENSIONS.includes(ext(sidecar)) ? subtitleOwner(sidecar, shelves) : undefined);
     if (!owner || !owned.has(owner)) orphans.push(sidecar);
-    // "Movie.de.srt" next to "movie.de.srt": the second one gets a number.
-    else if (named) taken(owner, named.suffix) ? add(owner, sidecar) : owned.get(owner)!.push({ path: sidecar, suffix: named.suffix });
+    else if (named && !taken(owner, named.suffix)) owned.get(owner)!.push({ path: sidecar, suffix: named.suffix });
+    // "Movie.de.srt" next to "movie.de.srt": the second subtitle gets a number, a second poster stays.
+    else if (named && !SUBTITLE_EXTENSIONS.includes(ext(sidecar))) orphans.push(sidecar);
     else if (art) {
       const kind = art[1]!.toLowerCase() === "folder" ? "poster" : art[1]!.toLowerCase();
       generic.push({ owner, path: sidecar, suffix: art[2]!.toLowerCase() === "nfo" ? ".nfo" : `-${kind}.${art[2]}` });
@@ -291,7 +315,9 @@ function subtitleOwner(sidecar: string, shelves: Map<string, Shelf>): string | u
 
 /** "Show.S01E02.srt" next to nothing but Show.S01E01.mkv: the subtitle of an episode or film that is not here. */
 function namesAnother(sidecar: string, video: string): boolean {
-  const [sub, own] = [parseName(path.basename(sidecar)), parseName(path.basename(video))];
+  const sub = parseName(path.basename(sidecar));
+  // With its folder: the video itself can have a scrambled name.
+  const own = parse(path.join(path.basename(path.dirname(video)), path.basename(video)));
   if (sub.episodes.length && sub.kind.confidence >= 0.7)
     return sub.season !== own.season || !sub.episodes.some((e) => own.episodes.includes(e));
   return sub.year !== undefined && own.year !== undefined && sub.year !== own.year;

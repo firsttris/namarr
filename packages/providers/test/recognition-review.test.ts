@@ -34,6 +34,26 @@ describe("Quellen", () => {
     for (const q of ["Frieren", "Naruto", "Bleach", "Kanon"]) await p.searchSeries(q).catch(() => {});
     expect(f.calls.length).toBe(1);
   });
+  it("AniDB: war das Netz weg, klappt ein neuer Versuch nach einer Minute", async () => {
+    let now = 0;
+    let down = true;
+    const fetchImpl = (async () => {
+      if (down) throw Object.assign(new Error("weg"), { code: "ECONNRESET" });
+      return new Response("<animetitles/>");
+    }) as unknown as typeof fetch;
+    const p = new AnidbProvider({
+      client: "n",
+      clientVersion: 1,
+      fetch: fetchImpl,
+      cache: new MemoryCache(() => now),
+      titlesUrl: "https://a.test/t.gz",
+      minTime: 0,
+    });
+    await expect(p.searchSeries("x")).rejects.toThrow("ECONNRESET");
+    down = false;
+    now = 61_000;
+    expect(await p.searchSeries("x")).toEqual([]);
+  });
   it("AniDB: auch die Wiederholung nach 429 hält die Pause ein", async () => {
     const at: number[] = [];
     const fetchImpl = (async () => {

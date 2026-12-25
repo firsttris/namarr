@@ -270,3 +270,53 @@ describe("Musik", () => {
     expect(out).toBe("Sigur Rós/( ) (2002)/01 - Vaka.flac");
   });
 });
+
+describe("Zahlen, Extras und Sprachen, zweite Runde", () => {
+  it("'Staffel 1/1-05' ist Folge 5, nicht Folge 1 bis 5", async () => {
+    const r = await match("Dark/Staffel 1/1-05 - Titel.mkv", source([{ id: "d", title: "Dark", list: eps(10) }]));
+    expect([se(r), r.confidence >= 0.9]).not.toEqual([
+      [
+        [1, 1],
+        [1, 2],
+        [1, 3],
+        [1, 4],
+        [1, 5],
+      ],
+      true,
+    ]);
+  });
+  it("Zahl am Anfang eines anderssprachigen Serientitels ist keine Folge", async () => {
+    const p = source([{ id: "13", title: "Tote Mädchen lügen nicht", originalTitle: "13 Reasons Why", year: 2017, list: eps(13) }]);
+    const r = await match("Tote Mädchen lügen nicht/Staffel 1/13 Reasons Why - 05.mkv", p);
+    expect(se(r)).toEqual([[1, 5]]);
+  });
+  it.each(["Inception.2010.1080p.BluRay.Making-Of.mkv", "Inception (2010)/Inception (2010) - Behind-the-Scenes.mkv"])(
+    "mit Bindestrich geschriebenes Extra bleibt eins: %s",
+    (n) => expect(parse(n).extra).toBe(true),
+  );
+  it.each([
+    ["Der.italienische.Job.2003.mkv", "The.Italian.Job.2003.de.srt", ".de.srt"],
+    ["Es.2017.German.mkv", "It.2017.srt", ".srt"],
+  ])("Sprache nicht aus dem Titel in einer anderen Sprache: %s", async (v, s, want) => {
+    const root = await tree(v, `Subs/${s}`);
+    expect(await companions(root, v)).toEqual({ [`Subs/${s}`]: want });
+  });
+  it("zweites Poster in anderer Schreibung bleibt ein Poster oder liegen", async () => {
+    const root = await tree("Movie.mkv", "Movie-poster.jpg", "movie-poster.jpg");
+    for (const x of Object.values(await companions(root, "Movie.mkv"))) expect(x).toContain("poster");
+  });
+  it("Folgentitel 'Staffel 3' überstimmt den Staffelordner nicht", () =>
+    expect(parse("Dark/Staffel 1/Folge 5 - Staffel 3.mkv")).toMatchObject({ season: 1, episodes: [5] }));
+  it("Ordner 'Trailer (2011)'-Film: 'Trailer/Trailer 2011.mkv' ist der Film", () =>
+    expect(parse("Movies/Trailer/Trailer 2011.mkv").extra).toBeUndefined());
+  it("ein Untertitel mit richtigem Namen gehört zum einzigen Video, auch wenn dieses verschlüsselt heißt", async () => {
+    const root = await tree("Show.S01E05.1080p.WEB-GRP/abc123def456.mkv", "Show.S01E05.1080p.WEB-GRP/Subs/Show.S01E05.German.srt");
+    expect(Object.values(await companions(root, "Show.S01E05.1080p.WEB-GRP/abc123def456.mkv"))).toEqual([".de.srt"]);
+  });
+  it.each([
+    ["Dark/Staffel 1/05 Titel ohne Strich.mkv", 1, [5]],
+    ["Dark/Staffel 2/2-05.mkv", 2, [5]],
+    ["Tote Mädchen lügen nicht/Staffel 1/13 Reasons Why 05.mkv", 1, [5]],
+    ["Dark/Staffel 2/03-04.mkv", 2, [3, 4]],
+  ])("%s ist Staffel %s, Folge %s", (name, season, episodes) => expect(parse(name)).toMatchObject({ season, episodes }));
+});

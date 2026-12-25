@@ -20,6 +20,8 @@ export type ParseContext = {
   futureYear?: boolean;
   /** What made it an extra: `suffix` is certain, a `word` can belong to the title of the folder. */
   extraBy?: "suffix" | "word";
+  /** The season stands alone ("Folge 5 - Staffel 3"), not together with the episode: a season folder knows better. */
+  looseSeason?: boolean;
 };
 
 export type ParserRule = { name: string; apply(ctx: ParseContext): void };
@@ -211,7 +213,7 @@ export const extraRule: ParserRule = {
       ctx.extraBy = by;
     };
     const suffix = /-(trailer|teaser|scene|clip|interview|behindthescenes|deleted(?:scenes?)?|featurette|short)\d*$/i.exec(ctx.name);
-    const alone = /^(?:trailer|teaser|featurette)[ ._-]?\d*$/i.exec(ctx.name);
+    const alone = /^(?:trailer|teaser|featurette)[ ._-]?\d{0,2}$/i.exec(ctx.name);
     if (alone) {
       mark("word");
       hit(ctx, "extra", alone);
@@ -473,7 +475,10 @@ export const verboseEpisodeRule: ParserRule = {
       if (m[2]) {
         const span = episodeSpan(Number(m[2]), m[4] ? [Number(m[4])] : [], m[3] === "-", false);
         setEpisode(ctx, Number(m[1]), span.episodes, span.sure ? 0.9 : DOUBTFUL);
-      } else ctx.out.season ??= Number(m[1]);
+      } else if (ctx.out.season === undefined) {
+        ctx.out.season = Number(m[1]);
+        ctx.looseSeason = true;
+      }
       hit(ctx, "verboseEpisode", m);
       return false;
     });

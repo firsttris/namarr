@@ -77,7 +77,10 @@ const MARKED = new Set(["seasonEpisode", "crossEpisode", "verboseEpisode"]);
  * `showFolder`: the name of a folder with seasons in it, where a number belongs to the title ("Room 104").
  * `explicit`: the episode is written as one (S01E06, 1x06, Folge 6), so no folder knows better.
  */
-function readName(fileName: string, showFolder = false): { out: Parsed; explicit: boolean; extraBy?: ParseContext["extraBy"] } {
+function readName(
+  fileName: string,
+  showFolder = false,
+): { out: Parsed; explicit: boolean } & Pick<ParseContext, "extraBy" | "looseSeason"> {
   const { stem, extension } = splitExtension(fileName);
   const out = emptyParsed();
   if (extension) out.extension = extension;
@@ -107,7 +110,12 @@ function readName(fileName: string, showFolder = false): { out: Parsed; explicit
   if (alt) out.altTitles = [alt];
 
   out.kind = guessKind(out, ctx.episodeConfidence, ctx.futureYear);
-  return { out, explicit: out.episodes.length > 0 && ctx.hits.some((h) => MARKED.has(h.rule)), extraBy: ctx.extraBy };
+  return {
+    out,
+    explicit: out.episodes.length > 0 && ctx.hits.some((h) => MARKED.has(h.rule)),
+    extraBy: ctx.extraBy,
+    looseSeason: ctx.looseSeason,
+  };
 }
 
 /** The title together with the season or language that ended it, when that word may belong to it. */
@@ -319,8 +327,9 @@ function adoptRelease(out: Parsed, from: Parsed): void {
 
 /** A word for an extra that the folder's title does not have ("Interview with the Vampire"). */
 function hasExtraWord(title: string, folder: string | undefined): boolean {
-  const words = title.match(new RegExp(EXTRA_WORDS, "gi")) ?? [];
-  return words.some((w) => !folder?.toLowerCase().includes(w.toLowerCase()));
+  const plain = (s: string) => s.toLowerCase().replace(/[._-]+/g, " ");
+  const words = plain(title).match(new RegExp(EXTRA_WORDS, "g")) ?? [];
+  return words.some((w) => !folder || !plain(folder).includes(w));
 }
 
 /** What follows the show's title in a file name: `24 05` → ` 05`; undefined when it does not start with it. */
@@ -332,14 +341,22 @@ function behindTitle(stem: string, title: string | undefined): string | undefine
 }
 
 /** The number of a file in a season folder: `03`, `E03 - Titel`, `Dark 03`, `01-02`. */
-function bareEpisode(stem: string): { episodes: number[]; sure: boolean } | undefined {
+function bareEpisode(stem: string, season: number | undefined): { episodes: number[]; sure: boolean } | undefined {
   // A date is none: "17.03.2024".
   if (/^\d{4}$|^\d{1,2}[ ._-]\d{1,2}[ ._-]\d{4}(?!\d)/.test(stem)) return undefined;
   const m = BARE_EPISODE.exec(stem);
   if (!m) return undefined;
+  const [first, last] = [Number(m[1]), m[2] && Number(m[2])];
+  // "13 Reasons Why 05": the number written like an episode is the likelier one.
+  const behind = !m[1]!.startsWith("0") && m[3] && /[ ._](0\d)$/.exec(m[3]);
+  if (behind) return { episodes: [Number(behind[1])], sure: false };
   // "05-7 Zwerge" is written with fewer digits, so it is a title.
-  const last = m[2] && m[2].length >= m[1]!.length ? [Number(m[2])] : [];
-  return episodeSpan(Number(m[1]), last, true, false);
+  if (!last || m[2]!.length < m[1]!.length) return { episodes: [first], sure: true };
+  // "1-05" is season and episode, or nobody knows.
+  if (m[2]!.length > m[1]!.length) return first === season ? { episodes: [last], sure: true } : { episodes: [first], sure: false };
+  // "01-02" in season 1 can be read both ways.
+  const span = episodeSpan(first, [last], true, false);
+  return { ...span, sure: span.sure && first !== season };
 }
 
 /**
@@ -362,12 +379,19 @@ export function parse(path: string): Parsed {
   }
   const { out } = read;
 
+  if (read.looseSeason && seasonFromDir) out.season = seasonFromDir;
   if (sample) out.sample = true;
   const oneEpisode = seasonFromDir === undefined && (parent?.episodes.length ?? 0) > 0;
   if (inSeries && !oneEpisode && !read.explicit && read.extraBy !== "suffix") {
     // In a season folder the number in front is the episode, whatever its title says: "05 - The 2nd Season".
-    const found = (rest ? bareEpisode(rest) : undefined) ?? bareEpisode(stem);
     const season = seasonFromDir ?? parent!.season;
+    // "13 Reasons Why - 05": without a separator behind it the number in front only counts when there is no other.
+    const noOther = !out.episodes.length && !out.date && !out.extra;
+    const found =
+      (rest ? bareEpisode(rest, season) : undefined) ??
+      (noOther || /^(?:e|ep|episode|folge)?[ ._-]*\d{1,3}(?:-e?\d{1,3})?(?:$|[ _]*[-–][ _]|\.[ _])/i.test(stem)
+        ? bareEpisode(stem, season)
+        : undefined);
     // "dark.203" in "Dark.S02": read as season and episode already, and the folder agrees.
     const agrees = out.episodes.length > 0 && out.season === season;
     if (found && !agrees && out.absolute !== found.episodes[0]) {
@@ -383,7 +407,7 @@ export function parse(path: string): Parsed {
       out.kind = { value: "episode", confidence: found.sure ? 0.8 : DOUBTFUL };
     }
   }
-  if (read.extraBy === "word" && !hasExtraWord(stem.replace(/[._]+/g, " "), parent?.title)) out.extra = undefined;
+  if (read.extraBy === "word" && !hasExtraWord(stem, parent?.title)) out.extra = undefined;
   // "Movie (2010)/Extras/Interview.mkv"; a special has a number, a film of its own a year.
   if (extras && !out.episodes.length && !out.date && out.year === undefined) out.extra = true;
 
