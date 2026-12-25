@@ -6,6 +6,7 @@ import { ApiTokens } from "~/components/ApiTokens";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
+import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
@@ -449,6 +450,7 @@ function SettingsPage() {
         </div>
       </form>
       {initial.account && <AccountPanel user={initial.account} hidden={tab !== "account"} />}
+      {tab === "metadata" && <RememberedMatches />}
       <Panel className="flex flex-col gap-4 p-5" {...tabPanel("api", tab)}>
         <ApiTokens />
       </Panel>

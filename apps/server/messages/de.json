@@ -608,6 +608,10 @@
   "settings_apiNeverUsed": "noch nie benutzt",
   "settings_apiName": "Name des Programms",
   "settings_apiCreate": "Token erstellen",
+  "settings_apiScope": "Darf",
+  "settings_apiScopeAll": "alles",
+  "settings_apiScopeJobs": "nur Downloads übergeben",
+  "settings_apiScopeHint": "Für Download-Clients reicht „nur Downloads übergeben“. KI-Agenten (MCP) und eigene Skripte brauchen „alles“.",
   "settings_apiCreated": "Token für {name}: Kopiere ihn jetzt, er wird nur einmal angezeigt.",
   "settings_apiRemoveTitle": "Token „{name}“ entfernen?",
   "settings_apiRemoveBody": "Das Programm mit diesem Token hat danach keinen Zugriff mehr.",
@@ -1075,8 +1079,12 @@
   "workbench_kindFilesHint": "Mit Regeln wie in ReNamer: Fotos, Dokumente, Scans, alles andere",
   "notify_test": "Testnachricht von namarr. Die Benachrichtigungen kommen an.",
   "settings_notifyTest": "Test senden",
+  "settings_remembered": "Gemerkte Treffer",
+  "settings_rememberedHint": "Titel, deren Treffer du von Hand gewählt und gemerkt hast. Nach dem Entfernen sucht namarr sie wieder selbst.",
+  "settings_rememberedNone": "Noch nichts gemerkt.",
   "settings_notifyTesting": "Sende …",
   "settings_notifyTestSent": "✓ Gesendet. Kommt nichts an, stimmen Adresse, Thema oder Token nicht.",
   "settings_notifyTest_badUrl": "Ungültige Adresse, sie muss mit http:// oder https:// beginnen",
-  "settings_error_url": "Adressen müssen mit http:// oder https:// beginnen, z. B. http://jellyfin:8096"
+  "settings_error_url": "Adressen müssen mit http:// oder https:// beginnen, z. B. http://jellyfin:8096",
+  "settings_error_tokenAgain": "Token für {url} neu eingeben: Der gespeicherte gehört zu einer anderen Adresse"
 }

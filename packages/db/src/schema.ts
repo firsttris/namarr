@@ -269,6 +269,9 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_expires_idx").on(t.expiresAt)],
 );
 
+export const TOKEN_SCOPES = ["all", "jobs"] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
 /**
  * API tokens made in the settings, one per program, so that each can be removed on its own.
  * NAMARR_TOKEN is not among them. Only the SHA-256 is stored; `display` is the start of the token.
@@ -278,6 +281,8 @@ export const apiTokens = sqliteTable("api_tokens", {
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
   display: text("display").notNull(),
+  /** `jobs`: may only hand over downloads and ask how their job is going. */
+  scope: text("scope", { enum: TOKEN_SCOPES }).notNull().default("all"),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
 });

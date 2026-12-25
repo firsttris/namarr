@@ -1,6 +1,25 @@
 import { WATCH_ACTIONS, type WatchAction } from "@namarr/core/fileops";
 import { msg } from "@namarr/core/i18n";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  max,
+  ne,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
@@ -477,6 +496,49 @@ export const inNewerJob = (db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath"
 export const lastCheck = (db: AnyDb, dir: string): Job | undefined =>
   db.select().from(jobs).where(sql`json_extract(${jobs.config}, '$.check') = ${dir}`).orderBy(desc(jobs.id)).limit(1).get();
 
+/**
+ * Deletes jobs nobody needs any more: library checks but the latest of each folder, and previews of the workbench
+ * that were left undecided (`previewsBefore`). A job that touched a file, or whose files a watch folder or the
+ * inbox still knows about, stays.
+ */
+export function pruneJobs(db: AnyDb, previewsBefore: Date): number {
+  const check = sql`json_extract(${jobs.config}, '$.check')`;
+  const latest = db
+    .select({ id: max(jobs.id) })
+    .from(jobs)
+    .where(sql`${check} is not null`)
+    .groupBy(check)
+    .all();
+  const used = db
+    .select({ id: jobItems.jobId })
+    .from(jobItems)
+    .where(or(inArray(jobItems.state, ["done", "undone", "failed"]), eq(jobItems.excluded, true)));
+  const waiting = db.select({ id: jobItems.jobId }).from(inbox).innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id));
+  const recorded = db.select({ id: operations.jobId }).from(operations).where(isNotNull(operations.jobId));
+  const old = db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.kind, "manual"),
+        or(
+          and(
+            sql`${check} is not null`,
+            inArray(jobs.status, ["ready", "done", "failed", "cancelled"]),
+            notInArray(jobs.id, latest.map((l) => l.id!)), // biome-ignore format: one condition
+          ),
+          and(sql`${check} is null`, eq(jobs.status, "ready"), lt(jobs.createdAt, previewsBefore)),
+        ),
+        notInArray(jobs.id, used),
+        notInArray(jobs.id, waiting),
+        notInArray(jobs.id, recorded),
+      ),
+    )
+    .all();
+  for (const { id } of old) db.delete(jobs).where(eq(jobs.id, id)).run();
+  return old.length;
+}
+
 /** Whether a job other than a library check ever ran. */
 export const hasJobs = (db: AnyDb): boolean =>
   Boolean(db.select({ id: jobs.id }).from(jobs).where(sql`json_extract(${jobs.config}, '$.check') is null`).limit(1).get());
@@ -781,6 +843,8 @@ export function listInbox(db: AnyDb, limit = 100) {
 // ---------- overrides ----------
 
 export const listOverrides = (db: AnyDb) => db.select().from(matchOverrides).orderBy(desc(matchOverrides.id)).all();
+
+export const deleteOverride = (db: AnyDb, id: number) => db.delete(matchOverrides).where(eq(matchOverrides.id, id)).run();
 
 export function saveOverride(db: AnyDb, values: { pattern: string; provider: string; externalId: string; seasonOffset?: number }) {
   const existing = db

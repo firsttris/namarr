@@ -1,12 +1,14 @@
 import { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import { backupDatabase } from "./backup.ts";
 import * as schema from "./schema.ts";
 
 export * from "./api-tokens.ts";
 export * from "./auth.ts";
+export * from "./backup.ts";
 export * from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
@@ -22,6 +24,15 @@ function defaultMigrations(): string {
   if (process.env.NAMARR_MIGRATIONS_DIR) return process.env.NAMARR_MIGRATIONS_DIR;
   const candidates = [new URL("../drizzle", import.meta.url), new URL("./drizzle", import.meta.url)].map((u) => fileURLToPath(u));
   return candidates.find((dir) => existsSync(`${dir}/meta/_journal.json`)) ?? candidates[0]!;
+}
+
+/** Whether this is a used database that misses migrations. */
+function isOutdated(sqlite: Database, folder: string): boolean {
+  const table = sqlite.query("SELECT 1 FROM sqlite_master WHERE name = '__drizzle_migrations'").get();
+  if (!table) return false;
+  const last = sqlite.query("SELECT max(created_at) AS at FROM __drizzle_migrations").get() as { at: number | null };
+  const journal = JSON.parse(readFileSync(`${folder}/meta/_journal.json`, "utf8")) as { entries: { when: number }[] };
+  return last.at !== null && journal.entries.some((e) => e.when > last.at!);
 }
 
 /**
@@ -43,6 +54,9 @@ export function openDatabase(file: string, options: { migrationsFolder?: string 
   sqlite.prepare = ((text: string, params?: never) =>
     params === undefined ? sqlite.query(text) : prepare.call(sqlite, text, params)) as typeof prepare;
   const db = drizzle({ client: sqlite, schema }) as Db;
-  migrate(db, { migrationsFolder: options.migrationsFolder ?? defaultMigrations() });
+  const migrationsFolder = options.migrationsFolder ?? defaultMigrations();
+  // An update that changes the database: the state before it stays, in case one has to go back
+  if (file !== ":memory:" && isOutdated(sqlite, migrationsFolder)) backupDatabase(sqlite, file, "update");
+  migrate(db, { migrationsFolder });
   return db;
 }
