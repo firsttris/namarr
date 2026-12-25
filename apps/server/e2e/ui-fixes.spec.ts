@@ -247,6 +247,22 @@ test("Verlauf: das Suchfeld folgt der Adresse", async ({ page }) => {
   await expect(field).toHaveValue("");
 });
 
+test("Verlauf: Zurück leert das Suchfeld auch, während die Suche noch läuft", async ({ page }) => {
+  await page.goto("/history");
+  await page.waitForLoadState("networkidle");
+  await page.route(/_serverFn.*matrix/, async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.continue().catch(() => {});
+  });
+  const field = page.getByRole("searchbox", { name: "Operationen durchsuchen" });
+  await field.fill("matrix");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/q=matrix/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/q=matrix/);
+  await expect(field).toHaveValue("");
+});
+
 test("Seitentitel: jede Seite hat ihren eigenen", async ({ page }) => {
   for (const [url, title] of [
     ["/", "Übersicht · namarr"],

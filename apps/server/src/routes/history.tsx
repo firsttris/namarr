@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import {
@@ -38,8 +38,9 @@ function History() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [q, setQ] = useState(search.q ?? "");
-  // Back and forward change the search too
-  useEffect(() => setQ(search.q ?? ""), [search.q]);
+  // Back and forward change the search too. The address is ahead of `search`, which waits for the answer
+  const asked = useRouterState({ select: (s) => (s.location.search as { q?: string }).q ?? "" });
+  useEffect(() => setQ(asked), [asked]);
   const [until, setUntil] = useState("");
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [ask, confirmDialog] = useConfirm();
