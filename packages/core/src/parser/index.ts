@@ -1,5 +1,5 @@
-import { normalizeTitle, titleSimilarity } from "../matcher/similarity.ts";
-import type { ExternalIds, Parsed } from "../types.ts";
+import { jaroWinkler, normalizeTitle, titleSimilarity } from "../matcher/similarity.ts";
+import type { ExternalIds, FolderHint, Parsed } from "../types.ts";
 import { DOUBTFUL, episodeSpan, groupRule, numberingStart, type ParseContext, RULES, resolvePending } from "./rules.ts";
 
 export * from "./rules.ts";
@@ -223,17 +223,37 @@ function initials(title: string): string {
   return words.length < 3 ? "" : words.map((w) => (/^\d+$/.test(w) ? w : w[0])).join("");
 }
 
-/** `grp-inception`, `grp-inc1080p`, `grp`, `tbbt`: the folder's title as scene groups shorten it. */
-function isShortFor(name: string, folder: Parsed): boolean {
-  const title = folder.title!;
+/** From here on two names written without spaces differ by a letter or two. */
+const SLIP = 0.97;
+
+/** The name without the group in front: `grp-inception`. */
+function withoutPrefix(name: string): { m: RegExpExecArray | null; rest: string } {
   const m = /^([a-z0-9]{2,12})(?:-(?=\p{L})|$)/iu.exec(name);
-  const rest = m ? name.slice(m[0].length) : name;
+  return { m, rest: m ? name.slice(m[0].length) : name };
+}
+
+/** All of the title or its initials, and nothing else: `grp-tdwp`, `tdwp`, `grp-inception`. */
+export function isExactlyShort(name: string, title: string): boolean {
+  const { m, rest } = withoutPrefix(name);
   const short = initials(title);
   if (short && (sameTitle(name, short) || sameTitle(rest, short))) return true;
-  if (m && rest && sameTitle(rest, title)) return true;
-  if (!m || m[1]!.toLowerCase() !== folder.release.group?.toLowerCase()) return false;
+  return Boolean(m && rest && sameTitle(rest, title));
+}
+
+/** `grp-inception`, `grp-inc1080p`, `grp`, `tbbt`: the folder's title as scene groups shorten it. */
+export function isShortFor(name: string, folder: Pick<FolderHint, "title" | "group">): boolean {
+  const { title, group } = folder;
+  if (isExactlyShort(name, title)) return true;
+  const { m, rest } = withoutPrefix(name);
+  if (!m || m[1]!.toLowerCase() !== group?.toLowerCase()) return false;
   // Behind the group's own name the start of the title is enough, but not "grp-making of".
   const letters = /^[a-z]{2,}(?=\d*[a-z]?\d*$|\d+p$)/i.exec(rest)?.[0].toLowerCase();
+  // "endstation-residentevilvedetta": a slip of the pen, but not another number ("…evil2").
+  const plain = [rest, title].map((s) => normalizeTitle(s).replace(/ /g, "")) as [string, string];
+  const digits = plain.map((s) => s.replace(/\D/g, ""));
+  // "grp-dune2" is the next film, or a second one.
+  if (plain[0].startsWith(plain[1]) && /^[2-9]$/.test(plain[0].slice(plain[1].length))) return false;
+  if (plain[0].length >= 10 && digits[0] === digits[1] && jaroWinkler(...plain) >= SLIP) return true;
   return (
     !rest ||
     (letters !== undefined &&
@@ -255,13 +275,20 @@ function compareTitles(file: Parsed, folder: Parsed): "same" | "short" | "nothin
   if (!file.title) return "nothing";
   if (!folder.title) return "else";
   if (sameTitle(file.title, folder.title)) return "same";
-  if (isShortFor(file.title, folder)) return "short";
+  if (isShortFor(file.title, { title: folder.title, group: folder.release.group })) return "short";
   return isObfuscated(file.title) || GENERIC_NAME.test(file.title) ? "nothing" : "else";
 }
 
+const SHELF =
+  /^(?:(?:my|meine|neue?|new|kinder|kids) )?(?:downloads?|movies?|films?|filme|kino|series|serien?|tv|tv ?shows?|shows?|anime|videos?|media|medien|complete|incoming|torrents?|usenet|temp|tmp|unsorted|misc)$/;
+
 /** A folder named like a release, not like a shelf: "Inception.2010.German.1080p.BluRay-GRP". */
 const isRelease = (p: Parsed) =>
-  Boolean((p.release.resolution || p.release.source || p.release.videoCodec) && (p.year || p.episodes.length));
+  Boolean(
+    (p.release.resolution || p.release.source || p.release.videoCodec) &&
+      (p.year || p.episodes.length) &&
+      !SHELF.test(normalizeTitle(p.title ?? "")),
+  );
 
 /**
  * File and folder each know a part: whoever knows more about title, year and episode decides. The one
@@ -280,6 +307,7 @@ function mergeFolder(out: Parsed, parent: Parsed): void {
     return;
   }
 
+  if (!fileKnows && parentKnows && !out.title) out.fromFolder = true;
   if (relation === "same" || !out.title) {
     // The folder writes the title as people do, but the file's stays: it is what a remembered decision goes by.
     out.title ??= parent.title;
@@ -288,6 +316,7 @@ function mergeFolder(out: Parsed, parent: Parsed): void {
     if (out.kind.value !== "episode" && parentKnows) adoptKind(out, parent);
     else if (out.kind.value === "unknown" && parent.kind.value !== "unknown") out.kind = parent.kind;
   } else if (relation === "short" && (fileKnows || parentKnows)) {
+    out.fromFolder = true;
     out.title = parent.title;
     out.year ??= parent.year;
     out.edition ??= parent.edition;
@@ -295,6 +324,7 @@ function mergeFolder(out: Parsed, parent: Parsed): void {
   } else if (!fileKnows && parentKnows && (isRelease(parent) || relation === "nothing")) {
     // The release folder names a film, the file something else: probably it, but the user should look.
     if (relation === "else" || !isRelease(parent) || GENERIC_NAME.test(out.title!)) out.folderGuess = true;
+    out.fromFolder = true;
     out.title = parent.title;
     out.year = parent.year;
     out.edition ??= parent.edition;
@@ -423,19 +453,34 @@ export function parse(path: string): Parsed {
 
   if (seasonDir) adoptRelease(out, seasonDir);
   if (parent) {
+    const ownTitle = out.title;
     mergeFolder(out, parent);
     // "Show.S08E20a.German-GRP/grp-show-820.mkv": the folder names the part of this episode.
     const sameEpisode = out.episodes.length === 0 || out.episodes.join() === parent.episodes.join();
     if (parent.episodes.length > 0 && sameEpisode && out.part === undefined) {
       if (parent.part !== undefined) out.part = parent.part;
-      else if (parent.partHint !== undefined) out.partHint ??= parent.partHint;
+      else if (parent.partHint !== undefined && out.partHint === undefined) {
+        out.partHint = parent.partHint;
+        out.partNamed = parent.partNamed;
+      }
     }
     adoptRelease(out, parent);
     // Scene files are often abbreviated ("tvs-tmithc-301.mkv"), their folder is not. The matcher falls
     // back to it. Only folders that look like a release: "Downloads" is no title.
-    if (parent.title && parent.kind.value !== "unknown") {
+    if (parent.title && (isRelease(parent) || (parent.season !== undefined && isRelease({ ...parent, episodes: [0] })))) {
       const { kind, year, season, episodes, absolute, date } = parent;
-      out.folder = { name: segments.join("/"), title: parent.title, kind, year, season, episodes, absolute, date };
+      out.folder = {
+        name: segments.join("/"),
+        title: parent.title,
+        ownTitle,
+        kind,
+        year,
+        season,
+        episodes,
+        absolute,
+        date,
+        group: parent.release.group,
+      };
     }
   }
   if (disc !== undefined && out.kind.value === "movie") out.part ??= disc;
@@ -457,9 +502,11 @@ export function parse(path: string): Parsed {
 export function assignParts(files: Parsed[]): void {
   const groups = new Map<string, Parsed[]>();
   for (const p of files) {
-    if (p.sample || p.kind.value !== "episode" || (p.episodes.length === 0 && !p.date)) continue;
+    if (p.sample || p.extra || p.kind.value !== "episode" || (p.episodes.length === 0 && !p.date)) continue;
     const key = [normalizeTitle(p.title ?? ""), p.season, p.episodes.join(), p.date].join("|");
-    groups.set(key, [...(groups.get(key) ?? []), p]);
+    const group = groups.get(key);
+    if (group) group.push(p);
+    else groups.set(key, [p]);
   }
   for (const group of groups.values()) {
     if (group.some((p) => p.part !== undefined || p.partHint === undefined)) continue;

@@ -125,6 +125,10 @@ describe("JobService: Analyse", () => {
     expect(items.map((i) => path.basename(i.targetPath!)).sort()).toEqual(
       [1, 2].map((n) => `Severance (2022) - S02E01 - Hallo, Frau Cobel - part${n}.mkv`),
     );
+    await jobs.executeNow(job.id);
+    for (const i of items) expect(await exists(i.targetPath!)).toBe(true);
+    expect(await jobs.undo({ jobId: job.id })).toEqual({ undone: 2, failed: [] });
+    for (const i of items) expect([await exists(i.sourcePath), await exists(i.targetPath!)]).toEqual([true, false]);
   });
 
   it("lehnt Pfade außerhalb der Wurzelpfade ab", async () => {

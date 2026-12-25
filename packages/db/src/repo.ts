@@ -603,6 +603,17 @@ export function findDoneItemByTarget(db: AnyDb, targetPath: string): JobItem | u
     .get();
 }
 
+/** The file whose run put this one there, also as its companion (a subtitle). */
+export function findItemByOperation(db: AnyDb, toPath: string): JobItem | undefined {
+  return db
+    .select({ item: jobItems })
+    .from(operations)
+    .innerJoin(jobItems, eq(operations.jobItemId, jobItems.id))
+    .where(and(eq(operations.toPath, toPath), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .get()?.item;
+}
+
 export function updateItem(db: AnyDb, id: number, values: Partial<NewJobItem>): JobItem | undefined {
   return db.update(jobItems).set(values).where(eq(jobItems.id, id)).returning().get();
 }

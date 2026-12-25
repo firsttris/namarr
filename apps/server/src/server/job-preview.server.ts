@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
   type Action,
+  APPROVED,
   exists,
   type FileMeta,
   loadDetails,
@@ -13,16 +14,28 @@ import {
   type PreviewConfig,
   type PreviewInput,
   type PreviewItem,
+  parse,
   type Rule,
   readMetadata,
+  realpathOrName,
   resolveInRoots,
   type ScannedFile,
   TARGET_EXISTS,
   templateFor,
 } from "@namarr/core";
 
-import { getItem, getSettings, type JobConfig, type JobItem, type SeriesProvider, updateItem } from "@namarr/db";
-import { FS_CONCURRENCY, type JobServiceDeps, Leaving, movesOf, type StoredMatch } from "./job-common.server.ts";
+import {
+  type Db,
+  findDoneItemByTarget,
+  findItemByOperation,
+  getItem,
+  getSettings,
+  type JobConfig,
+  type JobItem,
+  type SeriesProvider,
+  updateItem,
+} from "@namarr/db";
+import { FS_CONCURRENCY, type JobServiceDeps, Leaving, movesOf, OTHER_PART, type StoredMatch } from "./job-common.server.ts";
 
 // The parts of a preview: what goes in, and what stands in its way.
 
@@ -167,4 +180,53 @@ export async function markExisting(items: PreviewItem[], action: Action) {
     if (action !== "copy" && item.state === "ready" && !item.conflict)
       for (const { from, to } of movesOf(item)) if (from !== to) free.add(from);
   }
+}
+
+const partOf = (p: Parsed) => p.part ?? p.partHint;
+/** A word (Teil, Part, CD) or a letter (S01E05b) names a part; a bare number ("Apollo.2.German") can be the title's. */
+const namesPart = (p: Parsed) => p.part !== undefined || p.partNamed === true;
+
+/** Whether `parsed` is another part of the episode than the file at `target`, which came from `there`. */
+function differs(parsed: Parsed | null, there: Parsed | null | undefined, target: string): boolean {
+  if (!parsed) return false;
+  // Not in the history: only its name can tell, and that has the title of the episode in it.
+  if (!there) return namesPart(parsed) && partOf(parse(target)) !== partOf(parsed);
+  const [one, two] = [partOf(parsed), partOf(there)];
+  if (one === two) return false;
+  return (one !== undefined && two !== undefined) || namesPart(parsed) || namesPart(there);
+}
+
+/**
+ * The file at the target is another part of the episode ("Teil 1", and now "Teil 2" from a job of its
+ * own): not a worse version of this one, so it must not be replaced by it.
+ */
+export const isOtherPart = (db: Db, target: string, parsed: Parsed | null): boolean =>
+  differs(parsed, findDoneItemByTarget(db, target)?.parsedJson, target);
+
+/** The same for a subtitle at the target: it belongs to the file it came with. */
+export const isOfOtherPart = (db: Db, companion: string, parsed: Parsed | null): boolean =>
+  differs(parsed, findItemByOperation(db, companion)?.parsedJson, companion);
+
+/** An approval counts for replacing another part only when that was on screen, for this target. */
+const approvedReplacing = (item: JobItem, target: string) =>
+  item.approved && item.reasons.includes(OTHER_PART) && item.targetPath === target;
+
+/**
+ * Another part at the target waits for the user when the job would replace it; `items` belong to the
+ * previews. Returns the files whose earlier approval meant something else.
+ */
+export async function markOtherParts(db: Db, previews: PreviewItem[], items: JobItem[]): Promise<Set<number>> {
+  const outdated = new Set<number>();
+  for (const [i, p] of previews.entries()) {
+    const item = items[i]!;
+    // The history has the real path, also behind a link.
+    if (p.conflict !== "exists" || p.state === "skipped" || !isOtherPart(db, await realpathOrName(p.target!), item.parsedJson)) continue;
+    // First: the inbox shows this reason.
+    p.reasons = [OTHER_PART, ...p.reasons];
+    if (approvedReplacing(item, p.target!)) continue;
+    p.state = "needs_review";
+    p.reasons = p.reasons.filter((r) => r !== APPROVED);
+    if (item.approved) outdated.add(item.id);
+  }
+  return outdated;
 }

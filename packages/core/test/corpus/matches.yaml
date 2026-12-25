@@ -1,5 +1,6 @@
 # Name → Treffer: Parser und Matcher zusammen, gegen eine kleine Quelle, die wie TMDB antwortet (sie
 # findet Titel, die ein Wort mit der Suche teilen). `episodes`: Folgen je Staffel, ab Staffel 1.
+# `german`: der deutsche Titel, `votes`: Stimmen wie bei TMDB. Eine Quelle, die auf Englisch benennt: `language: en-US`.
 # expect: `<ID>` für Filme, `<ID> S02E03` für Serien, dahinter auto, suggest oder manual.
 catalogue:
   - { id: inception, kind: movie, title: Inception, year: 2010 }
@@ -22,6 +23,20 @@ catalogue:
   - { id: onepiece, kind: series, title: One Piece, year: 1999, episodes: [500, 550, 100] }
   - { id: oshi, kind: series, title: Oshi no Ko, year: 2023, episodes: [11, 13] }
   - { id: long, kind: series, title: Dorfleben, year: 2010, episodes: [12, 24] }
+  - { id: phoenix, kind: movie, title: Harry Potter and the Order of the Phoenix, german: Harry Potter und der Orden des Phönix, year: 2007 }
+  - { id: prada, kind: movie, title: The Devil Wears Prada, german: Der Teufel trägt Prada, year: 2006 }
+  - { id: despicable4, kind: movie, title: Despicable Me 4, german: Ich – Einfach unverbesserlich 4, year: 2024 }
+  - { id: damnation, kind: movie, title: "Resident Evil: Damnation", year: 2012 }
+  - { id: vendetta, kind: movie, title: "Resident Evil: Vendetta", year: 2017 }
+  - { id: castle, kind: series, title: The Man in the High Castle, year: 2015, episodes: [10, 10, 10] }
+  - { id: familyguy, kind: series, title: Family Guy, year: 1999, episodes: [7, 21, 22, 30, 18, 12, 16, 21] }
+  - { id: silo, kind: series, title: Silo, year: 2023, votes: 3018, episodes: [10, 10, 10] }
+  - { id: silo-unknown, kind: series, title: Silo, year: 2017, votes: 0, episodes: [6, 6, 6] }
+  - { id: avatar, kind: series, title: "Avatar: The Last Airbender", year: 2005, votes: 5313, episodes: [20, 20, 21] }
+  - { id: avatar-new, kind: series, title: "Avatar: The Last Airbender", year: 2024, votes: 1430, episodes: [8] }
+  - { id: flight, kind: movie, title: Fight or Flight, year: 2025, votes: 458 }
+  - { id: flight-unknown, kind: movie, title: Fight or Flight, year: 2024, votes: 3 }
+  - { id: tuner, kind: movie, title: The Piano Tuner, year: 2025, votes: 0 }
 cases:
   - { name: Inception (2010)/Inception.mkv, expect: inception auto }
   - { name: Inception.2010.German.DL.1080p.BluRay.x264-GRP/grp-inception.1080p.mkv, expect: inception auto }
@@ -49,3 +64,15 @@ cases:
   - { name: One.Piece.S03E1071.1080p.mkv, expect: onepiece S03E21 suggest }
   - { name: "[Group] One Piece - 1071 [1080p].mkv", expect: onepiece S03E21 suggest }
   - { name: "[SubsPlease] Oshi no Ko 2nd Season - 03 (1080p).mkv", expect: oshi S02E03 auto }
+  - { name: Harry.Potter.und.der.Orden.des.Phoenix.2007.German.DL.1080p.BluRay.x264-WARNER.mkv, language: en-US, expect: phoenix auto }
+  - { name: Der.Teufel.traegt.Prada.2006.German.DL.1080p.BluRay.x264-GRP.mkv, language: en-US, expect: prada auto }
+  - { name: Ich.Einfach.Unverbesserlich.4.2024.German.DL.2160p.WEB.H265-BALENCiAGA.mkv, language: en-US, expect: despicable4 auto }
+  - { name: Resident.Evil.Damnation.2012.German.DL.DTS.1080p.BluRay.x264-STARS/stars-resident.evil.damnation.1080p.mkv, expect: damnation auto }
+  - { name: Resident.Evil.Vendetta.2017.German.DL.2160p.UHD.BluRay.x265-ENDSTATiON/endstation-residentevilvedetta-2160p.mkv, expect: vendetta auto }
+  - { name: The.Man.in.the.High.Castle.S03E01.Schmerzhafte.Verluste.German.DD+51.DL.1080p.AmazonUHD.x264-TVS/tvs-tmithc-dd51-dl-18p-azuhd-x264-301.mkv, expect: castle S03E01 auto }
+  - { name: The.Man.in.the.High.Castle.S03.German.1080p.WEB.x264-TVS/Ganz.Anderer.Name.S03E02.mkv, expect: castle S03E02 suggest }
+  - { name: Family.Guy.S08E20a.GERMAN.DL.1080p.WEB.h264-GRP.mkv, expect: familyguy S08E20 auto }
+  - { name: Silo.S03E05.German.DL.1080p.WEB.h264-GRP.mkv, expect: silo S03E05 auto }
+  - { name: Avatar.The.Last.Airbender.S01E03.1080p.mkv, expect: avatar S01E03 suggest }
+  - { name: Fight.or.Flight.2024.German.DL.1080p.WEB.H264-GRP.mkv, expect: flight suggest }
+  - { name: The.Piano.Tuner.2025.German.DL.1080p.WEB.H264-GRP.mkv, expect: tuner suggest }

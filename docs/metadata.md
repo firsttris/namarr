@@ -29,11 +29,23 @@ still gets the name in yours: `The Devil Wears Prada (2006)`.
 
 Several entries with the same title are a question for you, unless one of them is clearly the known
 one: TMDB counts the votes of a title, and an entry with at least 100 votes and 20 times those of
-every namesake is taken ("Silo" with 3000 votes, not the one with none). Two known titles ("The Office")
-stay a question, and so does a known show with a brand-new remake when the file name has no year. A known
-film one year off the name goes before an unknown one of that year, but waits for your approval.
-An entry with fewer than 5 votes always waits too.
-Sources without votes ask whenever titles are the same.
+every namesake is taken ("Silo" with 3000 votes, not the one with none). The match then says *Several entries
+with this title – the by far best-known one was taken*, also when it runs on its own. It stays a question when
+
+- two of them are known (100 votes each, "The Office"),
+- the namesake is newer than the known show, started in the last three years, and the file name has no year,
+- a film has no year in its name,
+- the name has a year that fits the unknown one as well or better ("Hangover.2009" when both are of 2009): the known one
+  goes first, but waits for your approval,
+- the known show does not have the episode.
+
+A year in the name counts for more than votes: exactly this title from exactly this year runs, however few people
+know it. TMDB answers a search with a year only with the titles of that year, so for `Silo.2024.S01E01` namarr takes the
+unknown show of 2024 and does not see the known one of 2023. That is how a brand-new show works; if the year in the
+file name is wrong, choose the other one in the preview.
+
+A film with fewer than 5 votes always waits. A show does not when it has the episode: every new one starts without
+votes. Sources without votes (all but TMDB) ask whenever titles are the same.
 
 ## IDs in folder names
 
@@ -61,9 +73,13 @@ The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS/tvs-tmithc-1080p-301
 ```
 
 When the file name finds nothing, namarr searches once more by the name of the folder the file is in, if
-that looks like a release (year, episode, resolution …). The match says *Title from the folder name*. If
-several files would become the same movie or episode this way (extras, an episode in two halves), they
-wait for review.
+that is a release (year, season or episode together with resolution, source or codec), never by *Downloads*,
+*Filme* or *Staffel 1*. The match says *Title from the folder name*. It runs on its own only when the file
+confirms the folder: the season behind the name of the release group, or the same episode number in a file that
+has no title of its own or a short form of the folder's. `Another.Show.S01E01` in the folder of `Show.S01E01` waits.
+If several files would become the same movie or episode this way (two unnumbered halves), they wait for review. Only the
+one that is called exactly like the folder, in full or by its initials, runs: `grp-tdwp.mkv` in *The Devil Wears
+Prada*, not the `grp-tdwp.bonusfilm.mkv` next to it.
 
 ## AniDB
 
@@ -84,14 +100,41 @@ the UI language. When TMDB or TheTVDB have no translation for an episode title a
 name goes without an episode title.
 
 A file may carry the title of another language: `Money.Heist.S01E01` finds "Haus des Geldes". With TMDB this takes
-up to two more requests, only when no result is called like the file.
+up to two more requests, only when no result is called like the file. When the release names its language, that one is
+asked first, and when nothing is found "ae" is tried as "ä". If an extra request fails, the match goes on without, but a title that is only
+nearly the file's then waits for your approval; the search with "ä" is repeated later like any other one.
 
 ## Split episodes
 
 An episode in several files gets one `part` per file, which the built-in formats append (`- pt1`,
-`- pt2` for Plex). A letter behind the number is always a part (`S08E20a`). `Teil 2`, `Part 2` or a
-bare number before the language (`S01E02.Title.2.GERMAN`) counts only when a job holds several files of
-the same episode with different numbers: on its own it is usually just the title of the episode.
+`- pt2` for Plex). A letter behind the number is always a part (`S08E20a`, `1x05b`), so is `CD1` in one word. `Teil 2`,
+`Part 2`, `CD 2` or a bare number before the language (`S01E02.Title.2.GERMAN`) counts only when a job holds several
+files of the same episode with different numbers: on its own it is usually just the title of the episode. Own
+formats need `{?part} - part{part}{/}` for it, otherwise both halves have the same name and wait as duplicates.
+
+Do the halves arrive one after the other, each in a job of its own, the first one does not know yet that it is one.
+*Overwrite* and *keep better* never put the second in its place by themselves: it waits with the reason *Another part of
+this episode is at the target*. Give it a name of its own there; approving it replaces the first, with a backup.
+An approval from before the other part was there does not count for that. Unless you approved the replacement, a
+subtitle of the other part is not replaced either; the new one stays where it is, with the same reason. A bare number that only one of two names has (`Apollo.2.German`)
+is taken for the title.
+
+## Collections, genres and more
+
+For `{collection}`, `{genre}`, `{genres}`, `{director}`, `{certification}` and `{network}` in a
+[format](workbench.md#template-language):
+
+| | TMDB | TheTVDB | TVmaze, AniDB |
+|---|---|---|---|
+| collection | movies, in the title language | movies: the official list, in the title language if it is translated there | – |
+| genre, genres | in the title language | in English | – |
+| director | movies | movies | – |
+| certification | movies and series | movies and series | – |
+| network | series | series | – |
+
+A dash means the value stays empty, as for a movie without a collection. The names stay as the source writes them, with
+"Filmreihe" or "Collection" at the end. The age rating is the one of the country of the title language (`de-DE`: Germany); without one
+there it stays empty.
 
 ## Episode order
 

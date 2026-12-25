@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
   type Action,
+  type ConflictPolicy,
   isInside,
   type MatchResult,
   type MetadataProvider,
@@ -48,6 +49,10 @@ export const JOB_NOT_FOUND = msg("jobs_error_notFound");
 export const NO_PROVIDER = msg("jobs_error_noProvider");
 export const CHOSEN = msg("jobs_reason_chosenManually");
 export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
+export const OTHER_PART = msg("jobs_reason_otherPart");
+
+/** Whether the policy puts a file in the place of an existing one. */
+export const replacesFiles = (policy: ConflictPolicy) => policy === "overwrite" || policy === "keep-better";
 
 /** Thrown for user errors; the message is shown in the UI. */
 export class JobError extends Error {

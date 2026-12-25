@@ -400,6 +400,9 @@ export const dateRule: ParserRule = {
   },
 };
 
+/** The halves of a split episode: `a` is the first. */
+const letterPart = (letter: string) => letter.toLowerCase().charCodeAt(0) - 96;
+
 // What joins two episode numbers. Without an `E` the number has to follow directly: "S01E05-06", but
 // "S01E05 - 10 Tage" is episode 5 with a title.
 const JOIN = "[ ._]?[-+&]?[ ._]?";
@@ -413,7 +416,7 @@ export const seasonEpisodeRule: ParserRule = {
     scan(ctx, re(`s(${SEASON})${SEP}?ep?(\\d{1,4})((?:${more})+|[a-d])?`), (m) => {
       const season = Number(m[1]);
       const tail = m[3] ?? "";
-      if (/^[a-d]$/i.test(tail)) ctx.out.part = tail.toLowerCase().charCodeAt(0) - 96;
+      if (/^[a-d]$/i.test(tail)) ctx.out.part = letterPart(tail);
       // "S01E05-7 Zwerge": a bare number is written like the first one, or it is none.
       const numbers = [...tail.matchAll(/(?:s(\d+)[ ._-]?)?(ep?)?(\d+)/gi)].filter((n) => n[2] || n[3]!.length >= m[2]!.length);
       const span = episodeSpan(
@@ -431,12 +434,13 @@ export const seasonEpisodeRule: ParserRule = {
   },
 };
 
-/** 1x01, 1x01-02, 1x01-1x02 */
+/** 1x01, 1x01-02, 1x01-1x02, 1x01a */
 export const crossEpisodeRule: ParserRule = {
   name: "crossEpisode",
   apply(ctx) {
     if (hasEpisode(ctx)) return;
-    scan(ctx, re(`(\\d{1,2})x(\\d{2,3})(?:([-+&])(?:(\\d{1,2})?x)?(\\d{2,3}))?`), (m) => {
+    scan(ctx, re(`(\\d{1,2})x(\\d{2,3})(?:([-+&])(?:(\\d{1,2})?x)?(\\d{2,3})|([a-d]))?`), (m) => {
+      if (m[6]) ctx.out.part = letterPart(m[6]);
       const span = episodeSpan(Number(m[2]), m[5] ? [Number(m[5])] : [], m[3] === "-", m[4] !== undefined);
       const oneSeason = m[4] === undefined || Number(m[4]) === Number(m[1]);
       setEpisode(ctx, Number(m[1]), oneSeason ? span.episodes : [Number(m[2])], oneSeason && span.sure ? 0.9 : DOUBTFUL);
@@ -593,36 +597,48 @@ export const yearRule: ParserRule = {
   },
 };
 
+const RELEASE_TAGS = new Set(["resolution", "source", "videoCodec", "audio", "hdr"]);
+
 /**
  * The number of a split episode behind the episode: "S06E01.Blue.Harvest.Teil.2", "S01E02.Titel.1.GERMAN".
  * It bounds nothing and is only a hint, as "Teil 2" is just as often the title of the episode.
  */
-function partHint(ctx: ParseContext): number | undefined {
+function partHint(ctx: ParseContext): { number: number; named: boolean } | undefined {
   const episode = ctx.hits.find((h) => /episode$/i.test(h.rule) || h.rule === "date");
   if (!episode) return undefined;
-  const rest = ctx.name.slice(episode.end);
+  // Behind the first release tag a number belongs to a tag: "Apollo.2.DD5.1.German".
+  const tags = ctx.hits.filter((h) => h.start >= episode.end && RELEASE_TAGS.has(h.rule)).map((h) => h.start);
+  const rest = ctx.name.slice(episode.end, Math.min(ctx.name.length, ...tags));
   const languages = LANGUAGES.map(([body]) => body).join("|");
   const first = (body: string) => {
     const pattern = re(body);
     pattern.lastIndex = 0;
     return pattern.exec(rest);
   };
-  const m = first(`(?:part|pt|teil)${SEP}?(\\d{1,2})`) ?? first(`([1-4])(?=${SEP}(?:${languages})${R})`);
-  return m ? Number(m[1]) : undefined;
+  const named = first(`(?:part|pt|teil|cd|disc|disk)${SEP}?(\\d{1,2})`);
+  const m = named ?? first(`(?<!\\d[. ])([1-4])(?=${SEP}(?:${languages})${R})`);
+  return m ? { number: Number(m[1]), named: named !== null } : undefined;
 }
+
+/** What the built-in formats append to half an episode: "Show - S01E02 - Titel - pt1". */
+const OWN_SUFFIX = / - (?:pt|part|cd)(\d{1,2})$/;
 
 /** CD1, Disc 2, Part 2 (only after the year, so "Dune Part Two" stays a title) */
 export const partRule: ParserRule = {
   name: "part",
   apply(ctx) {
+    const own = hasEpisode(ctx) ? OWN_SUFFIX.exec(ctx.name) : null;
+    if (own) ctx.out.part ??= Number(own[1]);
     scan(ctx, re(`(?:cd|disc|disk)${SEP}?(\\d{1,2})`), (m) => {
-      ctx.out.part = Number(m[1]);
+      // "S01E05 - CD 1" can be the title of the episode, "S01E05.CD1" is half of it.
+      if (!hasEpisode(ctx) || /^[a-z]+\d/i.test(m[0])) ctx.out.part ??= Number(m[1]);
       hit(ctx, "part", m);
       return false;
     });
     if (ctx.out.part === undefined && hasEpisode(ctx)) {
       const hint = partHint(ctx);
-      if (hint) ctx.out.partHint = hint;
+      if (hint?.number) ctx.out.partHint = hint.number;
+      if (hint?.number && hint.named) ctx.out.partNamed = true;
       return;
     }
     const year = ctx.hits.find((h) => h.rule === "year");

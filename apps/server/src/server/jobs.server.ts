@@ -87,14 +87,26 @@ import {
   Leaving,
   movesOf,
   NO_PROVIDER,
+  OTHER_PART,
   recordOperation,
+  replacesFiles,
   type StoredMatch,
   type TargetPatch,
   titleOf,
   toRecord,
 } from "./job-common.server.ts";
 import { probeMissing, probeMusic, qualityOfFile } from "./job-media.server.ts";
-import { loadDetailsFor, loadMetadata, markExisting, previewConfig, resolveTargetFolders, toInput } from "./job-preview.server.ts";
+import {
+  isOfOtherPart,
+  isOtherPart,
+  loadDetailsFor,
+  loadMetadata,
+  markExisting,
+  markOtherParts,
+  previewConfig,
+  resolveTargetFolders,
+  toInput,
+} from "./job-preview.server.ts";
 import {
   isReachable,
   isThere,
@@ -379,10 +391,10 @@ export class JobService {
         }
       }
       if (signal.aborted) return this.finishCancelled(job);
-      if (music) await this.probeMusic(files, parsed, loose);
+      if (music) await probeMusic(this.deps, files, parsed, loose);
       else if (mode !== "rules") {
         assignParts(parsed);
-        await this.probeMissing(files, parsed);
+        await probeMissing(this.deps, files, parsed);
       }
 
       const rows: JobItem[] = [];
@@ -650,6 +662,7 @@ export class JobService {
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await loadMetadata(this.deps, this.metaCache, inputs);
     const preview = await buildPreviewPaced(inputs, previewConfig(job.config));
     await markExisting(preview, job.config.action);
+    const outdated = replacesFiles(job.config.conflictPolicy) ? await markOtherParts(db, preview, items) : new Set<number>();
     const changed: number[] = [];
     const current = db.transaction(() => {
       // Other rules or another target meanwhile: these names belong to neither
@@ -675,6 +688,7 @@ export class JobService {
       preview.forEach((p, i) => {
         const item = items[i]!;
         if ((only && !only.has(item.id)) || done.has(item.id)) return;
+        if (outdated.has(item.id)) updateItem(db, item.id, { approved: false });
         const next = {
           targetPath: p.target ?? null,
           state: p.state === "parsed" ? ("needs_review" as const) : p.state,
@@ -1040,7 +1054,7 @@ export class JobService {
       [...(waiting.get(pathKey(file))?.values() ?? [])].some((id) => id !== item.id) && (await exists(file));
     // In a test run: the names that would be free by then
     const leaving = new Leaving();
-    const replaces = conflict === "overwrite" || conflict === "keep-better";
+    const replaces = replacesFiles(conflict);
     const summary: JobSummary = { jobId, done: 0, failed: 0, skipped: 0, source: job.sourcePaths.join(", ") };
     this.progress(job, "executing", 0, items.length);
     // A single large file between two disks takes minutes; the file count alone would sit at 0 / 1.
@@ -1071,6 +1085,23 @@ export class JobService {
         if (replaces && action !== "test")
           for (const t of [target, ...item.companions.map((c) => c.to)])
             if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
+        // Not in the preview yet: the policy was chosen with the click, or the other part came just now
+        const seen = item.approved && item.reasons.includes(OTHER_PART);
+        if (replaces && action !== "test" && !earlier && !seen && isOtherPart(db, target, item.parsedJson) && (await exists(target))) {
+          const waits = {
+            state: "needs_review" as const,
+            approved: false,
+            reasons: [OTHER_PART, ...item.reasons.filter((r) => r !== OTHER_PART)],
+          };
+          updateItem(db, item.id, waits);
+          bus.emit({ type: "item.updated", jobId, itemIds: [item.id] });
+          if (job.kind !== "manual") {
+            this.park({ ...item, ...waits }, job);
+            bus.emit({ type: "inbox.added", itemIds: [item.id] });
+          }
+          summary.skipped++;
+          continue;
+        }
         const quality =
           conflict === "keep-better"
             ? (file: string, role: string) => qualityOfFile(this.deps, file, role === "incoming" ? item : undefined)
@@ -1093,10 +1124,13 @@ export class JobService {
           const companionErrors: string[] = [];
           for (const c of item.companions) {
             if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
-            const cr = await executeOperation(
-              { from: c.from, to: await resolveInRoots(c.to, allowedRoots(settings)), action },
-              { conflict: companionConflict, onStep: note },
-            );
+            const to = await resolveInRoots(c.to, allowedRoots(settings));
+            // "Teil 2.mkv" next to "Teil 1.avi": the names of the videos are free, those of the subtitles are not
+            if (companionConflict === "overwrite" && !seen && isOfOtherPart(db, to, item.parsedJson) && (await exists(to))) {
+              companionErrors.push(`${path.basename(c.from)}: ${OTHER_PART}`);
+              continue;
+            }
+            const cr = await executeOperation({ from: c.from, to, action }, { conflict: companionConflict, onStep: note });
             if (cr.status === "done") {
               this.record(jobId, item.id, cr.record);
               if (action !== "copy") moved(c.from);

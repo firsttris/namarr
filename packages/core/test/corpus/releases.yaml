@@ -352,3 +352,7 @@
 - { name: 24 Season 1/03.mkv, category: folder, expect: { title: "24", season: 1, episodes: [3] } }
 - { name: Series 7 The Contenders (2001)/Series 7 The Contenders (2001).mkv, category: folder, expect: { year: 2001 } }
 - { name: Show/Extras/Show.S00E01.mkv, category: folder, expect: { season: 0, episodes: [1], extra: null } }
+- { name: Family.Guy.S08E20a.GERMAN.DL.1080p.WEB.h264-GRP.mkv, category: german, expect: { kind: episode, title: Family Guy, season: 8, episodes: [20], part: 1 } }
+- { name: Family.Guy.S13E01b.German.1080p.WEB.h264-GRP/grp-fg-1301.mkv, category: folder, expect: { kind: episode, title: Family Guy, season: 13, episodes: [1], part: 2 } }
+- { name: Family.Guy.S06E01.Blue.Harvest.Teil.2.GERMAN.DL.1080p.mkv, category: german, expect: { kind: episode, title: Family Guy, season: 6, episodes: [1], part: null, partHint: 2 } }
+- { name: Show.S01E02.Titel.1.GERMAN.1080p.WEB.x264-X.mkv, category: german, expect: { kind: episode, title: Show, season: 1, episodes: [2], part: null, partHint: 1 } }

@@ -42,7 +42,7 @@ for (const c of corpus) {
 // The whole way: title, season and episode the matcher picks, and whether it would run on its own.
 const matched = { total: matchCases.length, ok: 0 };
 for (const c of matchCases) {
-  const got = await matchOf(c.name);
+  const got = await matchOf(c.name, c.language);
   if (got === c.expect) matched.ok++;
   else failures.push(`${c.name}: ${got}, erwartet ${c.expect}`);
 }

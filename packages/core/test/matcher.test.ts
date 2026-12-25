@@ -6,6 +6,7 @@ import {
   FOLDER_SHARED,
   groupInputs,
   jaroWinkler,
+  KNOWN_TITLE,
   loadDetails,
   type MatchResult,
   matchAll,
@@ -92,7 +93,8 @@ describe("Bewertung", () => {
       const { ranked, confidence, reasons } = rank(parsed, [show("1", "Silo", 2017, 0), silo, show("2", "Silos", 2019, 3)]);
       expect(ranked[0]!.candidate.id).toBe("125988");
       expect(classify(confidence)).toBe("auto");
-      expect(reasons).toEqual([]);
+      // Also when it runs on its own: the preview shows what decided.
+      expect(reasons).toEqual([KNOWN_TITLE]);
     });
 
     it("zwei bekannte Titel bleiben eine Frage", () => {
@@ -364,13 +366,14 @@ describe("Titel aus dem Release-Ordner", () => {
     expect(classify(match!.confidence)).toBe("auto");
   });
 
-  it("Staffelordner: die Nummer kommt aus der Datei, die unsichere bleibt zur Prüfung", async () => {
+  it("Staffelordner: die Nummer kommt aus der Datei, der Ordner bestätigt die Staffel", async () => {
     const dir = "The.Man.in.the.High.Castle.S03.German.1080p.WEB.x264-TVS";
     const [sure, compact] = (await run([`${dir}/tvs-tmithc-s03e01.mkv`, `${dir}/tvs-tmithc-302.mkv`])).results;
     expect(sure!.episodes).toEqual([castleEpisodes[0]]);
     expect(classify(sure!.confidence)).toBe("auto");
     expect(compact!.episodes).toEqual([castleEpisodes[1]]);
-    expect(classify(compact!.confidence)).toBe("suggest");
+    // "302" in a folder of season 3 is no guess.
+    expect(classify(compact!.confidence)).toBe("auto");
   });
 
   it("widerspricht der Ordner der Folge, gilt die Datei", async () => {
@@ -378,11 +381,14 @@ describe("Titel aus dem Release-Ordner", () => {
     expect(match!.episodes).toEqual([castleEpisodes[1]]);
   });
 
-  it("mehrere Dateien für denselben Film oder dieselbe Folge laufen nie von selbst", async () => {
+  it("mehrere Dateien für denselben Film oder dieselbe Folge laufen nie von selbst, außer dem einen, der genau so abgekürzt ist", async () => {
     const movie = "Resident.Evil.Damnation.2012.German.1080p.BluRay.x264-STARS";
     const episode = "The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS";
-    const files = [`${movie}/stars-red.mkv`, `${movie}/making-of.mkv`, `${episode}/tvs-tmithc-a.mkv`, `${episode}/tvs-tmithc-b.mkv`];
-    for (const match of (await run(files)).results) {
+    const files = [`${movie}/stars-red.mkv`, `${movie}/stars-bonusfilm.mkv`, `${episode}/tvs-tmithc-a.mkv`, `${episode}/tvs-tmithc-b.mkv`];
+    const [main, ...others] = (await run(files)).results;
+    // "red": Resident Evil Damnation, and no other file is called like that.
+    expect(classify(main!.confidence)).toBe("auto");
+    for (const match of others) {
       expect(classify(match.confidence)).not.toBe("auto");
       expect(match.reasons).toContain(FOLDER_SHARED);
     }

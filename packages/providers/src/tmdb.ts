@@ -188,7 +188,7 @@ export class TmdbProvider implements MetadataProvider {
     opts: SearchOptions | undefined,
     found: MediaCandidate[],
   ): Promise<MediaCandidate[]> {
-    const known = () => found.some((c) => titlesOf(c).some((t) => titleSimilarity(query, t) >= 0.9));
+    const known = () => found.some((c) => titlesOf(c).some((t) => titleSimilarity(query, t) === 1));
     const add = (c: MediaCandidate, titles: (string | undefined)[]) => {
       const fresh = titles.filter((t): t is string => Boolean(t) && !titlesOf(c).includes(t!));
       if (fresh.length) c.aliases = [...(c.aliases ?? []), ...new Set(fresh)];

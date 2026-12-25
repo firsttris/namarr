@@ -69,6 +69,13 @@ describe("Mediathek prüfen", () => {
     expect((await fs.readdir(tv(), { recursive: true })).sort()).toEqual(before);
   });
 
+  it("die Hälften einer Folge heißen richtig und sind keine doppelten Dateien", async () => {
+    for (const n of [1, 2]) await put(tv(`Dark (2017)/Season 01/Dark (2017) - S01E01 - Geheimnisse - part${n}.mkv`));
+    const report = await check();
+    expect(report.wrong.shown).toEqual([]);
+    expect(report.duplicates.shown).toEqual([]);
+  });
+
   it("nach dem Umbenennen stimmt das Ergebnis, ohne neu zu prüfen", async () => {
     await put(tv("Dark.S01E02.German.1080p.WEB.mkv"));
     const job = await startCheck(rt(), tv());
