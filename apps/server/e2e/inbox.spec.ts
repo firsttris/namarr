@@ -18,7 +18,7 @@ test("Eingang: eine Gruppe pro Staffel, zuordnen, ignorieren mit Rückgängig, g
   await page.goto("/inbox");
   const unknown = page.getByRole("region", { name: "Sevrnc" });
   await expect(unknown.getByText("3 Dateien ohne Treffer")).toBeVisible({ timeout: 15_000 });
-  await expect(unknown.getByRole("button", { name: "Alle Dateien von Sevrnc freigeben" })).toBeDisabled();
+  await expect(unknown.getByRole("button", { name: "Alle Dateien von Sevrnc freigeben" })).toHaveCount(0);
 
   await unknown.getByRole("button", { name: "Sevrnc zuordnen" }).click();
   const picker = page.getByRole("dialog");

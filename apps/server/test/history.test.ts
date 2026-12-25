@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HISTORY_PAGE, historyInput } from "~/lib/inputs";
+import { HISTORY_PAGE } from "~/lib/constants";
+import { historyInput } from "~/lib/inputs";
 
 describe("Verlauf: Mehr laden", () => {
   it("das gewünschte Limit kommt beim Server an, nicht nur die erste Seite", () => {

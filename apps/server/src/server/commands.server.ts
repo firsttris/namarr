@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { realpathOrName, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
-import { allowedRoots, getItem, getJob, getSettings, inboxIdsFrom, resolveFormats, resolveTargets } from "@namarr/db";
+import { allowedRoots, getItem, getJob, getSettings, inboxIdsFrom, listWatchFolders, resolveFormats, resolveTargets } from "@namarr/db";
 import type { z } from "zod";
 import type {
   approveInboxInput,
@@ -15,6 +15,7 @@ import type {
   searchInput,
   undoInput,
 } from "~/lib/inputs";
+import { automaticConfig } from "./automation.server.ts";
 import { desktop } from "./desktop.server.ts";
 import { JOB_BUSY, JOB_WAITS, JobError, NO_PROVIDER } from "./jobs.server.ts";
 import { hiddenInBrowser } from "./paths.server.ts";
@@ -56,6 +57,16 @@ export async function createManualJob(rt: Runtime, data: z.infer<typeof createJo
       recursive: data.recursive,
     },
   });
+}
+
+/** A preview of what already lies in a watch folder, named and sorted like what will arrive there. */
+export async function previewWatchFolder(rt: Runtime, id: number) {
+  const folder = listWatchFolders(rt.db).find((f) => f.id === id);
+  if (!folder) throw new Error(msg("watch_error_notFound"));
+  const settings = getSettings(rt.db);
+  const config = automaticConfig(settings, folder, { targets: resolveTargets(settings, folder.targets), autoThreshold: null });
+  // Someone looks at it: nothing runs by itself, and nothing has to wait in the inbox
+  return rt.jobs.create({ paths: [folder.path], config: { ...config, action: "test", alwaysReview: false } });
 }
 
 /** Queues the execution; it runs in the worker, progress arrives over SSE. Resolves when it is done. */

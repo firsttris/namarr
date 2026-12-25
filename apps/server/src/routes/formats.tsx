@@ -1,8 +1,8 @@
 import { FORMAT_KINDS, type FormatKind, formatsOf, type NameFormat, newFormatId } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { useConfirm } from "~/components/ConfirmDialog";
+import { useEffect, useRef, useState } from "react";
+import { askDiscard, useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderBrowser } from "~/components/FolderBrowser";
 import { RuleSetList } from "~/components/RuleSets";
 import { TemplateEditor } from "~/components/TemplateEditor";
@@ -23,6 +23,9 @@ export const Route = createFileRoute("/formats")({
 
 type Stored = { formats: NameFormat[]; defaultFormats: { movie?: string; series?: string } };
 
+/** What of a format can be changed. */
+const contentOf = (f: NameFormat) => JSON.stringify([f.name, f.template]);
+
 const kindLabel = (kind: FormatKind) => (kind === "movie" ? m.common_movies() : kind === "series" ? m.common_series() : m.common_albums());
 
 function Formats() {
@@ -37,12 +40,25 @@ function Formats() {
   const selected = search.kind && search.id ? formatsOf(stored, search.kind).find((f) => f.id === search.id) : undefined;
   // An unsaved new format lives only here until it is saved.
   const [draft, setDraft] = useState<NameFormat | null>(null);
+  /** Its content as opened; null: never saved and worth keeping (a detected format). */
+  const [opened, setOpened] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only react to a different selection
-  useEffect(() => {
-    setDraft(selected ? { ...selected } : null);
+  const show = (f: NameFormat | null, asOpened = f && contentOf(f)) => {
+    setDraft(f && { ...f });
+    setOpened(asOpened);
     setDetecting(false);
-  }, [search.kind, search.id]);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only react to a different selection
+  useEffect(() => show(selected ?? null), [search.kind, search.id]);
+
+  // Below xl the editor comes after the long list: bring what was chosen into view
+  const editor = useRef<HTMLDivElement>(null);
+  const editing = detecting ? "detect" : draft?.id;
+  useEffect(() => {
+    if (!editing || window.matchMedia("(min-width: 80rem)").matches) return;
+    editor.current?.scrollIntoView({ block: "start" });
+    editor.current?.focus({ preventScroll: true });
+  }, [editing]);
 
   const store = useMutation({
     /** `open`: the format to show afterwards; null: none (it was deleted). */
@@ -51,32 +67,35 @@ function Formats() {
     onSuccess: async (_, next) => {
       // The list first, so the format opened next is already in it.
       await qc.invalidateQueries({ queryKey: ["settings"] });
-      navigate({ to: "/formats", search: next.open ? { kind: next.open.kind, id: next.open.id } : {} });
+      navigate({ to: "/formats", resetScroll: false, search: next.open ? { kind: next.open.kind, id: next.open.id } : {} });
     },
   });
 
   const own = (f: NameFormat) => !f.builtin;
-  const create = (kind: FormatKind, from?: NameFormat) =>
-    setDraft({
-      id: newFormatId(),
-      kind,
-      name: from ? m.formats_copyOf({ name: from.name }) : m.formats_new(),
-      template: from?.template ?? formatsOf(stored, kind).find(isDefault)?.template ?? "",
-    });
+  const [ask, confirmDialog] = useConfirm();
+  const dirty = draft !== null && own(draft) && contentOf(draft) !== opened;
+  useLeaveGuard(dirty && !store.isPending, ask, true);
+  const mayReplace = async () => !dirty || (await askDiscard(ask));
+  const create = async (kind: FormatKind) => {
+    if (!(await mayReplace())) return;
+    const template = formatsOf(stored, kind).find(isDefault)?.template ?? "";
+    show({ id: newFormatId(), kind, name: m.formats_new(), template });
+  };
+  /** Takes unsaved changes along, so nothing is lost. */
+  const copy = (d: NameFormat) => {
+    const next = { id: newFormatId(), kind: d.kind, name: m.formats_copyOf({ name: d.name }), template: d.template };
+    show(next, dirty ? null : contentOf(next));
+  };
   const saveDraft = (d: NameFormat) => {
     const clean = { id: d.id, name: d.name, kind: d.kind, template: d.template };
     const exists = stored.formats.some((f) => f.id === d.id);
-    store.mutate({
-      ...stored,
-      formats: exists ? stored.formats.map((f) => (f.id === d.id ? clean : f)) : [...stored.formats, clean],
-      open: clean,
-    });
+    const formats = exists ? stored.formats.map((f) => (f.id === d.id ? clean : f)) : [...stored.formats, clean];
+    store.mutate({ ...stored, formats, open: clean }, { onSuccess: () => setOpened(contentOf(clean)) });
   };
   const remove = (d: NameFormat) => store.mutate({ ...stored, formats: stored.formats.filter((f) => f.id !== d.id), open: null });
   const makeDefault = (d: NameFormat) => store.mutate({ ...stored, defaultFormats: { ...stored.defaultFormats, [d.kind]: d.id }, open: d });
 
   const saved = draft ? stored.formats.find((f) => f.id === draft.id) : undefined;
-  const [ask, confirmDialog] = useConfirm();
   const isNew = Boolean(draft && !draft.builtin && !saved);
 
   return (
@@ -112,9 +131,14 @@ function Formats() {
                           key={f.id}
                           to="/formats"
                           search={{ kind, id: f.id }}
+                          resetScroll={false}
+                          // Its address is open already (a new format, "Detect"): no navigation shows it
+                          onClick={async () => {
+                            if (search.kind === kind && search.id === f.id && (!current || detecting) && (await mayReplace())) show(f);
+                          }}
                           aria-current={current ? "page" : undefined}
                           className={cx(
-                            "flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline",
+                            "flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline pointer-coarse:min-h-11",
                             current ? "bg-active text-strong" : "text-soft hover:bg-hover hover:text-strong",
                           )}
                         >
@@ -143,93 +167,95 @@ function Formats() {
             <RuleSetList />
           </Panel>
         </div>
-        {detecting ? (
-          <Detect
-            onClose={() => setDetecting(false)}
-            onUse={(kind, template, name) => {
-              setDetecting(false);
-              setDraft({ id: newFormatId(), kind, name, template });
-            }}
-            onDefault={(f) => {
-              setDetecting(false);
-              makeDefault(f);
-            }}
-            isDefault={isDefault}
-            formats={stored}
-          />
-        ) : draft ? (
-          <form
-            className="flex flex-col gap-4"
-            aria-label={draft.name}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (own(draft)) saveDraft(draft);
-            }}
-          >
-            <Panel className="grid gap-4 p-4 sm:p-5 md:grid-cols-2">
-              {/* What cannot be changed is text, not a field that looks editable */}
-              {draft.builtin ? (
-                <div className="flex flex-col gap-1.5">
-                  <div className="text-[13px] font-medium text-muted">{m.common_name()}</div>
-                  <div className="text-sm font-semibold">{draft.name}</div>
-                </div>
-              ) : (
-                <Field label={m.common_name()} htmlFor="f-name">
-                  <input
-                    id="f-name"
-                    className={inputClass}
-                    value={draft.name}
-                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    required
-                  />
-                </Field>
-              )}
-              <div className="flex flex-col gap-1.5">
-                <div className="text-[13px] font-medium text-muted">{m.formats_kind()}</div>
-                <div className="text-sm">{kindLabel(draft.kind)}</div>
-              </div>
-              {draft.builtin && <p className="m-0 text-[13px] text-muted md:col-span-2">{m.formats_builtinNote()}</p>}
-            </Panel>
-            <TemplateEditor
-              kind={draft.kind === "movie" ? "movie" : draft.kind === "album" ? "track" : "episode"}
-              value={draft.template}
-              readOnly={draft.builtin}
-              onChange={(template) => setDraft({ ...draft, template })}
-              sample={draft.kind === "movie" ? SAMPLE_MOVIE : draft.kind === "album" ? SAMPLE_ALBUM : SAMPLE_EPISODE}
+        <div ref={editor} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
+          {detecting ? (
+            <Detect
+              onClose={() => setDetecting(false)}
+              onUse={async (kind, template, name) => {
+                if (await mayReplace()) show({ id: newFormatId(), kind, name, template }, null);
+              }}
+              onDefault={async (f) => {
+                if (!(await mayReplace())) return;
+                show(f);
+                makeDefault(f);
+              }}
+              isDefault={isDefault}
+              formats={stored}
             />
-            <ErrorNote error={store.error} />
-            <div className="flex flex-wrap gap-2">
-              {own(draft) && (
-                <Button type="submit" variant="accent" size="lg" disabled={store.isPending || !draft.template.trim()}>
-                  {m.common_save()}
-                </Button>
-              )}
-              {!isNew && !isDefault(draft) && (
-                <Button size="lg" onClick={() => makeDefault(draft)} disabled={store.isPending}>
-                  {m.formats_makeDefault({ kind: kindLabel(draft.kind) })}
-                </Button>
-              )}
-              {!isNew && (
-                <Button size="lg" onClick={() => create(draft.kind, draft)}>
-                  {m.formats_copy()}
-                </Button>
-              )}
-              {saved && (
-                <Button
-                  size="lg"
-                  onClick={async () => {
-                    const ok = await ask({ title: m.formats_confirmDelete({ name: draft.name }), confirm: m.formats_delete() });
-                    if (ok !== null) remove(draft);
-                  }}
-                >
-                  {m.formats_delete()}
-                </Button>
-              )}
-            </div>
-          </form>
-        ) : (
-          <Panel className="p-6 text-sm text-muted">{m.formats_pick()}</Panel>
-        )}
+          ) : draft ? (
+            <form
+              className="flex flex-col gap-4"
+              aria-label={draft.name}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (own(draft)) saveDraft(draft);
+              }}
+            >
+              <Panel className="grid gap-4 p-4 sm:p-5 md:grid-cols-2">
+                {/* What cannot be changed is text, not a field that looks editable */}
+                {draft.builtin ? (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="text-[13px] font-medium text-muted">{m.common_name()}</div>
+                    <div className="text-sm font-semibold">{draft.name}</div>
+                  </div>
+                ) : (
+                  <Field label={m.common_name()} htmlFor="f-name">
+                    <input
+                      id="f-name"
+                      className={inputClass}
+                      value={draft.name}
+                      onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                      required
+                    />
+                  </Field>
+                )}
+                <div className="flex flex-col gap-1.5">
+                  <div className="text-[13px] font-medium text-muted">{m.formats_kind()}</div>
+                  <div className="text-sm">{kindLabel(draft.kind)}</div>
+                </div>
+                {draft.builtin && <p className="m-0 text-[13px] text-muted md:col-span-2">{m.formats_builtinNote()}</p>}
+              </Panel>
+              <TemplateEditor
+                kind={draft.kind === "movie" ? "movie" : draft.kind === "album" ? "track" : "episode"}
+                value={draft.template}
+                readOnly={draft.builtin}
+                onChange={(template) => setDraft({ ...draft, template })}
+                sample={draft.kind === "movie" ? SAMPLE_MOVIE : draft.kind === "album" ? SAMPLE_ALBUM : SAMPLE_EPISODE}
+              />
+              <ErrorNote error={store.error} />
+              <div className="flex flex-wrap gap-2">
+                {own(draft) && (
+                  <Button type="submit" variant="accent" size="lg" disabled={store.isPending || !draft.template.trim()}>
+                    {m.common_save()}
+                  </Button>
+                )}
+                {!isNew && !isDefault(draft) && (
+                  <Button size="lg" onClick={() => makeDefault(draft)} disabled={store.isPending}>
+                    {m.formats_makeDefault({ kind: kindLabel(draft.kind) })}
+                  </Button>
+                )}
+                {!isNew && (
+                  <Button size="lg" onClick={() => copy(draft)}>
+                    {m.formats_copy()}
+                  </Button>
+                )}
+                {saved && (
+                  <Button
+                    size="lg"
+                    onClick={async () => {
+                      const ok = await ask({ title: m.formats_confirmDelete({ name: draft.name }), confirm: m.formats_delete() });
+                      if (ok !== null) remove(draft);
+                    }}
+                  >
+                    {m.formats_delete()}
+                  </Button>
+                )}
+              </div>
+            </form>
+          ) : (
+            <Panel className="p-6 text-sm text-muted">{m.formats_pick()}</Panel>
+          )}
+        </div>
       </div>
       {confirmDialog}
     </>

@@ -58,6 +58,10 @@ type Props = {
   onSearch?: (item: JobItem) => void;
   onApprove?: (itemIds: number[]) => void;
   approving?: boolean;
+  /** Scrolled to when the files are there (a link from the inbox). */
+  reveal?: number;
+  /** What the list is narrowed down to: another filter starts at its top. */
+  filter?: string;
 };
 
 /** What a rule took out of the old name and put into the new one; a tint shows changed spaces too. */
@@ -71,7 +75,19 @@ const HEAD = 40;
 const GRID =
   "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[28px_minmax(0,1fr)_44px_minmax(0,1fr)] md:gap-y-0";
 
-export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSelect, onToggle, onSearch, onApprove, approving }: Props) {
+export function PreviewTable({
+  items,
+  targetRoots,
+  sourceRoot,
+  selectedId,
+  onSelect,
+  onToggle,
+  onSearch,
+  onApprove,
+  approving,
+  reveal,
+  filter,
+}: Props) {
   const rows = useMemo(() => buildRows(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -87,8 +103,35 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
 
   const relative = (p: string) => (sourceRoot && p.startsWith(`${sourceRoot}/`) ? p.slice(sourceRoot.length + 1) : p.split("/").at(-1)!);
 
+  // The file a link points at: brought into view once its row is there.
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (revealed.current || reveal === undefined) return;
+    const index = rows.findIndex((r) => r.kind === "item" && r.item.id === reveal);
+    if (index < 0) return;
+    revealed.current = true;
+    virtualizer.scrollToIndex(index, { align: "center" });
+  }, [rows, reveal, virtualizer]);
+
+  const lastFilter = useRef(filter);
+  useEffect(() => {
+    if (lastFilter.current !== filter) parentRef.current?.scrollTo({ top: 0 });
+    lastFilter.current = filter;
+  }, [filter]);
+
+  // A button that is gone with its row's state (approved) leaves the focus to the list, not to the start of the page
+  const focused = useRef<Element | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looked at after the rows changed
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
+    focused.current = null;
+    parentRef.current?.focus({ preventScroll: true });
+  }, [rows]);
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!fileRows.length) return;
+    // Space and Enter belong to the checkbox or button that has the focus
+    if (e.target !== e.currentTarget && (e.key === " " || e.key === "Enter")) return;
     const current = rows.findIndex((r) => r.kind === "item" && r.item.id === selectedId);
     const pos = fileRows.indexOf(current);
     const move = (to: number) => {
@@ -113,6 +156,12 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
       ref={parentRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onFocus={(e) => {
+        focused.current = e.target;
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget) focused.current = null;
+      }}
       role="grid"
       aria-activedescendant={selectedId ? `row-${selectedId}` : undefined}
       aria-label={onToggle ? m.preview_grid() : m.preview_gridReadOnly()}
@@ -122,7 +171,7 @@ export function PreviewTable({ items, targetRoots, sourceRoot, selectedId, onSel
       <div role="row" aria-rowindex={1} className={cx(GRID, tableHeadClass, "sticky top-0 z-10 h-10 border-b border-line")}>
         <div role="columnheader" aria-label={m.preview_includeColumn()} />
         <div role="columnheader">
-          {m.workbench_original({ n: num(items.length) })}
+          {m.workbench_original({ n: num(items.length), count: items.length })}
           <span className="md:hidden"> → {m.workbench_newName()}</span>
         </div>
         <div role="columnheader" className="max-md:hidden" aria-label={m.preview_stateColumn()} />
@@ -319,16 +368,19 @@ function ItemRow({
     >
       <div role="gridcell" className="flex max-md:row-span-2 max-md:self-start max-md:pt-0.5">
         {onToggle && (
-          <input
-            ref={box}
-            type="checkbox"
-            checked={!skipped}
-            onChange={onToggle}
-            onClick={(e) => e.stopPropagation()}
-            disabled={done}
-            aria-label={m.preview_include({ file: fileName })}
-            title={waits ? (review ? m.preview_waitsApproval() : m.preview_waitsMatch()) : undefined}
-          />
+          // The label is the area to hit with a finger, 44 px around the box
+          // biome-ignore lint/a11y/useKeyWithClickEvents: it only keeps the click from choosing the row
+          <label className="flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5" onClick={(e) => e.stopPropagation()}>
+            <input
+              ref={box}
+              type="checkbox"
+              checked={!skipped}
+              onChange={onToggle}
+              disabled={done}
+              aria-label={m.preview_include({ file: fileName })}
+              title={waits ? (review ? m.preview_waitsApproval() : m.preview_waitsMatch()) : undefined}
+            />
+          </label>
         )}
       </div>
       <div

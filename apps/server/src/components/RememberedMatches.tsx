@@ -24,6 +24,7 @@ export function RememberedMatches() {
           {matches.data!.map((o) => (
             <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-row py-2">
               <span className="min-w-0 flex-grow basis-40 text-sm [overflow-wrap:anywhere]">{o.pattern}</span>
+              {o.title && <span className="min-w-0 text-[13px] text-soft [overflow-wrap:anywhere]">{o.title}</span>}
               <span className="text-xs text-muted">
                 {NAMES[o.provider] ?? o.provider} <span className="font-mono">{o.externalId}</span>
               </span>

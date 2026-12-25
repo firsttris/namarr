@@ -17,9 +17,12 @@ preview, fix what is wrong, run it, and undo it if you change your mind.
    (`↳ .de.srt`), confidence badges and skipped samples. In *Rules* mode the highlight is exact to the
    character, so a changed case, a removed bracket or a double space is visible.
 
+From about 20 files on, a **filter** above the preview narrows it down by name and by state (ready,
+to review, without a match, …). It only changes what you see: the button below still runs every file that is ready, and says so.
+
 Keyboard: ↑ ↓ select, space includes or excludes a file, Enter opens the **match picker** to choose
 another series or movie. A choice can be remembered, so the same release name always lands on the
-same entry.
+same entry; **Settings → Metadata** lists the remembered ones with their titles and can remove them.
 
 On the right:
 
@@ -27,7 +30,9 @@ On the right:
   file. Above it, pick one of the [formats](#formats); an edited template can be saved as a new one
 - the **rule stack** with drag and drop and a preview per rule
 
-At the bottom: action, conflict policy, target and the button that runs the job. The target is
+At the bottom: action, conflict policy, target and the button that runs the job. The button stays in view
+while you scroll. It runs exactly the names on screen: while a change of template, rules, target or a file is being
+computed it waits, and when the new preview does not arrive the page says why and offers to try again. The target is
 *Library* by default in media mode: movies go to the default movie library, series to the default
 series library. It can be switched to *rename in place* or to one folder for every
 file. A matched file without a library for its kind stays in its folder, and the preview says so.
@@ -52,7 +57,10 @@ was and its partial copy is removed, files already finished stay finished. A cop
 hidden name (`.namarr-….part`) and gets its real name only when it is complete, so a media server never
 sees half a file; what a crash leaves behind is removed at the next start. A new preview does not wait
 for a running copy. When the job is done, a
-note above the preview says how many files were handled and links to the history.
+note above the preview says how many files were handled, links to the history and can undo the job.
+
+**Match again**, *Add files* and the way from *Rules* to *Media* start a new preview. If you changed files
+by hand (match, target, approval, selection, also a match assigned in the inbox), namarr asks first, because these changes are not taken along.
 
 Every operation lands in the **history** and can be undone per file, per job or back to a point in
 time, but only while the target file is unchanged since. Folders that namarr created are removed

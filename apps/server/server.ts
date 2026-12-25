@@ -30,7 +30,7 @@ import { assertSafeBinding, isPlaceholderToken, readEnv } from "./src/server/env
 import { secured } from "./src/server/headers.server.ts";
 import { applyUmask, dropPrivileges, readIds } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
-import { compressHtml, staticFiles } from "./src/server/static.server.ts";
+import { compressAnswer, staticFiles } from "./src/server/static.server.ts";
 import { openWindow } from "./src/server/window.server.ts";
 
 const args = parseArgs(process.argv.slice(2));
@@ -132,7 +132,7 @@ const serve = (port: number) =>
         const asset = serveStatic(req, file);
         if (asset) return secured(asset);
       }
-      return secured(compressHtml(req, await handler.fetch(req)));
+      return secured(compressAnswer(req, await handler.fetch(req)));
     },
     error(err) {
       rt.log.error({ err }, "Unhandled error");

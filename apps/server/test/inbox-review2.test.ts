@@ -94,3 +94,21 @@ describe("Eingang: Ignorieren auf einem langsamen Laufwerk", () => {
     expect(getItem(db, ignored!.id)).toMatchObject({ excluded: true, state: "skipped" });
   });
 });
+
+it("neue Einstellungen, während eine Datei geändert wird: am Ende passen alle Namen zu den neuen", async () => {
+  const items = await waiting("dl", [`dl/${ep("Severance", "S02E01")}`, `dl/${ep("Severance", "S02E02")}`]);
+  let release = () => {};
+  slow.passed = new Promise((r) => {
+    release = r;
+  });
+  const reached = new Promise<void>((r) => {
+    slow.reached = r;
+  });
+  slow.file = items[0]!.sourcePath;
+  const change = jobs.updateItem(items[1]!.id, { approve: true });
+  await reached;
+  await jobs.recompute(items[0]!.jobId, { template: { episode: "neu {s00e00}" } });
+  release();
+  await change;
+  expect(allItems(db, items[0]!.jobId).map((i) => path.basename(i.targetPath!))).toEqual(["neu S02E01.mkv", "neu S02E02.mkv"]);
+});

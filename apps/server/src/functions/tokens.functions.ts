@@ -1,7 +1,7 @@
 import { msg } from "@namarr/core/i18n";
 import { deleteApiToken, listApiTokens } from "@namarr/db";
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { mayManageTokens, newApiToken } from "~/server/auth.server";
 import { authed } from "./middleware";
@@ -23,6 +23,8 @@ export const addApiToken = createServerFn({ method: "POST" })
   .middleware([person])
   .validator(z.object({ name: z.string().trim().min(1).max(60), scope: z.enum(["all", "jobs"]).default("all") }))
   .handler(async ({ data, context: { rt } }) => {
+    // Not kept by a cache, and not compressed (compressAnswer)
+    setResponseHeader("cache-control", "no-store");
     const created = newApiToken(rt.db, data.name, data.scope);
     rt.log.info({ name: created.name, token: created.display, scope: created.scope }, "API token created");
     return created;

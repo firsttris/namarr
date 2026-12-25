@@ -11,8 +11,6 @@ import {
   executeOperation,
   exists,
   type FileMeta,
-  isInside,
-  loadIds,
   type MatchResult,
   type MetadataProvider,
   mapLimit,
@@ -25,30 +23,16 @@ import {
   orderMoves,
   overridePattern,
   type Parsed,
-  type PreviewConfig,
-  type PreviewInput,
-  type PreviewItem,
-  type ProbeInfo,
   pacer,
   parse,
   parseTrack,
   pathKey,
   putBack,
-  type Quality,
-  qualityOf,
-  type Rule,
-  readMetadata,
-  realpathOrName,
-  recoverStep,
-  removePartial,
   resolveEpisodes,
   resolveInRoots,
-  restoreInterrupted,
   type ScannedFile,
   scan,
-  TARGET_EXISTS,
   undoOperation,
-  usesIds,
 } from "@namarr/core";
 import {
   addToInbox,
@@ -59,7 +43,6 @@ import {
   type Db,
   deleteItems,
   doneItems,
-  findDoneItemByTarget,
   getItem,
   getJob,
   getSettings,
@@ -67,24 +50,19 @@ import {
   inboxItems,
   inNewerJob,
   insertItems,
-  insertOperation,
-  isRecordedBackup,
   type Job,
   type JobConfig,
   type JobItem,
   type JobKind,
   jobsWithFailedSource,
-  jobTargetRoots,
   knownSourcePaths,
   listOperations,
   listOverrides,
   listWatchFolders,
   markUndone,
-  type Operation,
   operationsOfItem,
   removeFromInbox,
   resolveTargets,
-  type Settings,
   saveOverride,
   setStep,
   takenByOtherJob,
@@ -93,150 +71,65 @@ import {
   updatePreviews,
 } from "@namarr/db";
 import { deleteBackups } from "./backups.server.ts";
-import type { EventBus } from "./events.server.ts";
-import { afterExecution, afterInbox, afterUndo, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
-import type { ProviderChoice } from "./providers.server.ts";
+import {
+  ALWAYS_REVIEW,
+  BUSY,
+  cleanupStop,
+  FS_CONCURRENCY,
+  inboxEntry,
+  JOB_BUSY,
+  JOB_NOT_FOUND,
+  JOB_WAITS,
+  JobError,
+  type JobServiceDeps,
+  Leaving,
+  movesOf,
+  NO_PROVIDER,
+  recordOperation,
+  type StoredMatch,
+  type TargetPatch,
+  titleOf,
+  toRecord,
+} from "./job-common.server.ts";
+import { probeMissing, probeMusic, qualityOfFile } from "./job-media.server.ts";
+import { loadIdsFor, loadMetadata, markExisting, previewConfig, resolveTargetFolders, toInput } from "./job-preview.server.ts";
+import {
+  isReachable,
+  isThere,
+  MAX_RESUMES,
+  missingLibrary,
+  openFiles,
+  openRun,
+  startsOver,
+  takenWhileWaiting,
+  tidyUp,
+  watchOff,
+} from "./job-recovery.server.ts";
+import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 
-export type JobServiceDeps = {
-  db: Db;
-  bus: EventBus;
-  /** `series` is the job's series source (unset uses the setting); `media: "music"` the music source. */
-  provider: (settings: Settings, choice?: ProviderChoice) => MetadataProvider | undefined;
-  log: { info: (o: object | string, msg?: string) => void; error: (o: object | string, msg?: string) => void };
-  notify?: (settings: Settings, summary: JobSummary) => Promise<void>;
-  /** Files of a watch or hook job went into the inbox. */
-  notifyInbox?: (settings: Settings, summary: InboxSummary) => Promise<void>;
-  /** Container metadata (ffprobe); undefined when unavailable. */
-  probe?: (file: string) => Promise<ProbeInfo | undefined>;
-};
+export {
+  cleanupStop,
+  inboxEntry,
+  JOB_BUSY,
+  JOB_NOT_FOUND,
+  JOB_WAITS,
+  JobError,
+  NO_PROVIDER,
+  type TargetPatch,
+} from "./job-common.server.ts";
 
-export const JOB_BUSY = msg("jobs_error_running");
-export const JOB_WAITS = msg("jobs_error_waitingForDrive");
-export const JOB_NOT_FOUND = msg("jobs_error_notFound");
-export const NO_PROVIDER = msg("jobs_error_noProvider");
-export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
+/** How often a preview starts again because something changed under it. */
+const MAX_ROUNDS = 20;
 
-/** Thrown for user errors; the message is shown in the UI. */
-export class JobError extends Error {
-  override name = "JobError";
-}
+/** Counts every row written so far. */
+const writes = (db: Db) => (db.$client.query("SELECT total_changes() AS n").get() as { n: number }).n;
 
-type StoredMatch = MatchResult;
-
-/** The job is being analysed or run: nothing about it may change. */
-const BUSY: Job["status"][] = ["pending", "scanning", "matching", "executing"];
-
-/** Changes to a job before its preview is computed again. */
-/** File system calls at once over all items: 50 000 at the same time would choke NFS and SMB. */
-const FS_CONCURRENCY = 32;
-
-/**
- * Up to where emptied folders go after a move (exclusive). A folder chosen in the workbench stays; a
- * release folder from a watch folder or a download client goes too, or it would stay in the
- * downloads forever. A folder from the settings never goes. Per file: a job can have several sources.
- */
-export async function cleanupStop(
-  job: Pick<Job, "kind" | "sourcePaths">,
-  file: string,
-  settings: Pick<Settings, "folders">,
-): Promise<string> {
-  const source = job.sourcePaths.find((p) => file === p || file.startsWith(p + path.sep));
-  if (!source || source === file) return path.dirname(file);
-  // By real path, not by name: source paths have their symlinks resolved, the settings keep the name
-  // the user gave. On Fedora Atomic /home is a symlink to /var/home, so one folder has two names.
-  const roots = await Promise.all(allowedRoots(settings).map(realpathOrName));
-  const stop = job.kind === "manual" || roots.includes(await realpathOrName(source)) ? source : path.dirname(source);
-  // A folder from the settings between the file and the stop would be emptied and removed too.
-  const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
-  return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
-}
-
-const movesOf = (i: { source: string; target?: string; companions: { from: string; to: string }[] }) => [
-  ...(i.target ? [{ from: i.source, to: i.target }] : []),
-  ...i.companions.filter((c) => c.to),
-];
-
-/** Names that files of a job give up. On most drives of a NAS or a Mac, `e01.mkv` and `E01.mkv` are the same one. */
-class Leaving {
-  private readonly names = new Map<string, string[]>();
-
-  add(file: string) {
-    this.names.set(pathKey(file), [...(this.names.get(pathKey(file)) ?? []), file]);
-  }
-
-  async has(target: string): Promise<boolean> {
-    for (const file of this.names.get(pathKey(target)) ?? []) {
-      if (file === target) return true;
-      const [a, b] = await Promise.all([fs.lstat(file).catch(() => undefined), fs.lstat(target).catch(() => undefined)]);
-      if (a && b && a.ino === b.ino && a.dev === b.dev) return true;
-    }
-    return false;
-  }
-}
+/** What the name of a file rests on besides the settings of its job. */
+const choices = (i: JobItem) => JSON.stringify([i.matchJson, i.overrideTarget, i.excluded, i.approved]);
 
 /** Files written to the database in one go. */
 const CHUNK = 500;
-
-/** How often a start goes on with the same job. */
-const MAX_RESUMES = 3;
-
-const asked = new Map<string, Promise<boolean>>();
-/**
- * Whether a file or folder is there; undefined: a dead network mount, which does not answer at all. Such a
- * question keeps a thread busy, so it is not asked again before it is answered.
- */
-async function isThere(file: string): Promise<boolean | undefined> {
-  let answer = asked.get(file);
-  if (!answer) {
-    answer = exists(file)
-      .catch(() => false)
-      .finally(() => asked.delete(file));
-    asked.set(file, answer);
-  }
-  return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(resolve, 2_000, undefined).unref())]);
-}
-
-const toRecord = (o: Operation): OperationRecord => ({
-  action: o.action as Action,
-  from: o.fromPath,
-  to: o.toPath,
-  size: o.size,
-  inode: o.inode,
-  backup: o.backupPath ?? undefined,
-  createdDirs: o.createdDirs,
-});
-
-/** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
-export function inboxEntry(item: Pick<JobItem, "id" | "sourcePath" | "matchJson" | "parsedJson">, reason: string): InboxEntry {
-  const best = item.matchJson?.best;
-  const episodes = item.matchJson?.episodes ?? [];
-  const pad = (n: number) => String(n).padStart(2, "0");
-  // Episode unknown at the provider: the numbers the name gives, like the formatter does.
-  const season = episodes[0]?.season ?? item.parsedJson?.season;
-  const numbers = episodes.length ? episodes.map((e) => e.episode) : (item.parsedJson?.episodes ?? []);
-  const track = item.matchJson?.track;
-  const episode =
-    best?.kind === "series" && season !== undefined && numbers.length
-      ? `S${pad(season)}${numbers.map((n) => `E${pad(n)}`).join("")}`
-      : best?.kind === "album" && track
-        ? `${(best.discCount ?? 1) > 1 ? `${track.disc}-` : ""}${pad(track.position)}`
-        : undefined;
-  return {
-    itemId: item.id,
-    file: path.basename(item.sourcePath),
-    ...(best ? { title: best.title, ...(best.year ? { year: best.year } : {}) } : {}),
-    ...(episode ? { episode } : {}),
-    reason,
-  };
-}
-
-export type TargetPatch = Partial<Pick<JobConfig, "mode" | "preset" | "template" | "formats" | "rules">> & {
-  /** One folder for every file; null: none. */
-  targetRoot?: string | null;
-  /** "library": the library folders by kind; null: none (renamed in place). */
-  targets?: "library" | null;
-};
 
 /**
  * Runs the job pipeline (scan → parse → match → preview → execute → undo) in the server process.
@@ -338,7 +231,7 @@ export class JobService {
         updateJob(db, job.id, { config: { ...job.config, abandoned: true } });
         log.error({ jobId: job.id }, "Interrupted again and again, not continued");
       }
-      (!BUSY.includes(job.status) && (await this.reachable(job)) ? reachable : waiting).push(old);
+      (!BUSY.includes(job.status) && (await isReachable(this.deps, job)) ? reachable : waiting).push(old);
     }
     // In the file queue, and all before the first one goes on: nothing may be tidied up under a running job
     await this.serial("files", async () => {
@@ -350,7 +243,7 @@ export class JobService {
           continue;
         }
         try {
-          await this.tidyUp(job);
+          await tidyUp(this.deps, job);
           if (job.kind !== "manual" && !job.config.abandoned) this.resumeJob(job.id, job.config.interrupted);
         } catch (err) {
           log.error({ err, jobId: old.id }, "Interrupted job could not continue");
@@ -368,92 +261,6 @@ export class JobService {
     return waiting;
   }
 
-  /** What was still open: every file with a target, and its companions. */
-  private openFiles(job: Job): { from: string; to: string }[] {
-    return allItems(this.deps.db, job.id)
-      .filter((i) => i.state === "ready" && !i.excluded && i.targetPath)
-      .flatMap((i) => [{ from: i.sourcePath, to: i.targetPath! }, ...i.companions.filter((c) => c.to)]);
-  }
-
-  private async reachable(job: Job): Promise<boolean> {
-    const { interrupted, step } = job.config;
-    const running = interrupted === "executing";
-    const files = running ? this.openFiles(job) : [];
-    if (await this.missingLibrary(job, files)) return false;
-    for (const dir of new Set(files.map((f) => path.dirname(f.to)))) if ((await isThere(dir)) === undefined) return false;
-    const sources = running ? files.map((f) => f.from) : job.sourcePaths;
-    for (const file of sources) {
-      const there = await isThere(file);
-      if (there !== false) return there === true;
-    }
-    // Every source is gone: perhaps the last one was just moved
-    if (!sources.length || (step && (await isThere(step.to)))) return true;
-    // Deleted, or is their drive missing? An empty folder may be where it belongs
-    for (const dir of new Set([...job.sourcePaths, ...sources.map((f) => path.dirname(f))]))
-      if ((await isThere(dir)) && (await fs.readdir(dir).catch(() => [])).length) return true;
-    return false;
-  }
-
-  /** Whether a library folder these files go to is not there. Which one a job needs is known once it is analysed. */
-  private async missingLibrary(job: Job, files: { to: string }[]): Promise<boolean> {
-    for (const root of jobTargetRoots(job.config)) if (files.some((f) => isInside(f.to, root)) && !(await isThere(root))) return true;
-    return false;
-  }
-
-  /** Whether `resume` starts this job over: it had no result yet that a user could have worked with. */
-  private startsOver(job: Job): boolean {
-    const { interrupted, abandoned } = job.config;
-    if (!interrupted || interrupted === "executing" || abandoned || job.kind === "manual") return false;
-    const items = allItems(this.deps.db, job.id);
-    const ids = items.map((i) => i.id);
-    return !items.some((i) => i.state === "done") && !inboxItems(this.deps.db, ids).length;
-  }
-
-  /** Completes or takes back the file the server stopped at. */
-  private async tidyUp(job: Job) {
-    const { db, log } = this.deps;
-    const { interrupted, step } = job.config;
-    if (step) {
-      const record = await recoverStep(step);
-      const item = getItem(db, step.itemId);
-      // All at once: a crash in between would add the file a second time
-      db.transaction(() => {
-        if (record && item) {
-          this.record(job.id, item.id, record);
-          if (job.kind === "manual" && !item.companions.some((c) => c.to))
-            updateItem(db, item.id, { state: "done", targetPath: record.to });
-        }
-        this.tidied(job.id);
-      });
-      if (record && item) log.info({ to: record.to }, "File of the last run added to the history");
-      return;
-    }
-    if (interrupted === "executing") {
-      // Interrupted under a version that did not note its steps
-      for (const { from, to } of this.openFiles(job)) {
-        const target = path.join(await realpathOrName(path.dirname(to)), path.basename(to));
-        if (await removePartial(from, target)) log.info({ to }, "Partial copy of the last run removed");
-        const restored = await restoreInterrupted(from, target, (b) => isRecordedBackup(db, b));
-        if (restored) log.info({ to }, "File that was being replaced put back");
-      }
-    }
-    this.tidied(job.id);
-  }
-
-  private tidied(jobId: number) {
-    const { interrupted: _, step: __, ...config } = getJob(this.deps.db, jobId)!.config;
-    updateJob(this.deps.db, jobId, { config });
-  }
-
-  /** The files of an interrupted run that go on by themselves; undefined: there was none. */
-  private openRun(job: Job): number[] {
-    const { interrupted, running = [], alwaysReview, abandoned } = job.config;
-    if (interrupted !== "executing" || job.kind === "manual" || abandoned || this.watchOff(job)) return [];
-    return allItems(this.deps.db, job.id)
-      .filter((i) => running.includes(i.id) && (i.approved || !alwaysReview) && !this.takenWhileWaiting(i))
-      .map((i) => i.id);
-  }
-
   /** Interrupted files that do not run along go into the inbox. Returns those that are moved already: they are only finished. */
   private leftOver(job: Job, chosen: number[]): number[] {
     const { interrupted, running = [] } = job.config;
@@ -462,27 +269,17 @@ export class JobService {
       (i) => i.state === "ready" && !i.excluded && i.targetPath && running.includes(i.id) && !chosen.includes(i.id),
     );
     const moved = open.filter((i) => operationsOfItem(this.deps.db, i.id).length);
-    const parked = open.filter((i) => !moved.includes(i) && !this.takenWhileWaiting(i));
+    const parked = open.filter((i) => !moved.includes(i) && !takenWhileWaiting(this.deps, i));
     for (const item of parked) this.park(item, job);
     if (parked.length) this.deps.bus.emit({ type: "inbox.added", itemIds: parked.map((i) => i.id) });
     return moved.map((i) => i.id);
-  }
-
-  /** The user switched the watch folder off: its files wait for them. */
-  private watchOff(job: Job): boolean {
-    return Boolean(job.watchFolderId && !listWatchFolders(this.deps.db).find((w) => w.id === job.watchFolderId)?.enabled);
-  }
-
-  /** While its job waited for a drive, a watch folder took the file. One that is moved already is only finished here. */
-  private takenWhileWaiting(item: JobItem): boolean {
-    return inNewerJob(this.deps.db, item) && !operationsOfItem(this.deps.db, item.id).length;
   }
 
   private resumeJob(id: number, was: InterruptedJob["status"]) {
     const { db, log } = this.deps;
     const job = getJob(db, id)!;
     const { running = [], ...rest } = job.config;
-    const config: JobConfig = { ...rest, resumed: (rest.resumed ?? 0) + 1, alwaysReview: rest.alwaysReview || this.watchOff(job) };
+    const config: JobConfig = { ...rest, resumed: (rest.resumed ?? 0) + 1, alwaysReview: rest.alwaysReview || watchOff(this.deps, job) };
     const items = allItems(db, id);
     const inInbox = new Set(
       inboxItems(
@@ -503,7 +300,7 @@ export class JobService {
     const parked: number[] = [];
     for (const item of items) {
       if (item.state !== "ready" || item.excluded || !item.targetPath) continue;
-      if (this.takenWhileWaiting(item)) continue;
+      if (takenWhileWaiting(this.deps, item)) continue;
       const chosen = was === "executing" && running.includes(item.id);
       const moved = operationsOfItem(db, item.id).length > 0;
       if (moved || (chosen && (item.approved || !config.alwaysReview))) run.push(item.id);
@@ -527,7 +324,7 @@ export class JobService {
     // A copy: the caller's config object stays as it was.
     const config: JobConfig = { ...input.config };
     if (config.targetRoot) config.targetRoot = await resolveInRoots(config.targetRoot, allowedRoots(settings));
-    config.targets = await this.resolveTargetFolders(config.targets, allowedRoots(settings));
+    config.targets = await resolveTargetFolders(config.targets, allowedRoots(settings));
     const job = createJob(this.deps.db, {
       sourcePaths: resolved,
       config,
@@ -580,8 +377,8 @@ export class JobService {
         }
       }
       if (signal.aborted) return this.finishCancelled(job);
-      if (music) await this.probeMusic(files, parsed, loose);
-      else if (mode !== "rules") await this.probeMissing(files, parsed);
+      if (music) await probeMusic(this.deps, files, parsed, loose);
+      else if (mode !== "rules") await probeMissing(this.deps, files, parsed);
 
       const rows: JobItem[] = [];
       for (let from = 0; from < files.length; from += CHUNK) {
@@ -737,50 +534,6 @@ export class JobService {
     void this.executeNow(jobId, { itemIds, auto: true }).catch(() => {});
   }
 
-  /**
-   * Names without resolution or codec ("Severance/Staffel 2/06.mkv"): read them from the
-   * container with ffprobe, if installed (it is in the Docker image). Four at a time.
-   */
-  private async probeMissing(files: ScannedFile[], parsed: Parsed[]) {
-    const todo = files.map((f, i) => ({ f, p: parsed[i]! })).filter(({ p }) => !p.release.resolution || !p.release.videoCodec);
-    for (let i = 0; i < todo.length; i += 4) {
-      // Without ffprobe `probe` answers at once (see `prober`): an unreadable first file no longer
-      // stops the rest.
-      const infos = await Promise.all(todo.slice(i, i + 4).map(({ f }) => this.deps.probe?.(f.path)));
-      infos.forEach((info, k) => {
-        const { p } = todo[i + k]!;
-        if (!info) return;
-        p.release.resolution ??= info.resolution;
-        p.release.videoCodec ??= info.videoCodec;
-      });
-    }
-  }
-
-  /**
-   * Tags and lengths of music files: they decide which album a file is on. Without ffprobe the
-   * names have to do (and the match never runs by itself, see the matcher). Four at a time.
-   */
-  private async probeMusic(files: ScannedFile[], parsed: Parsed[], loose: Set<string>) {
-    for (let i = 0; i < files.length; i += 4) {
-      const infos = await Promise.all(files.slice(i, i + 4).map((f) => this.deps.probe?.(f.path)));
-      infos.forEach((info, k) => {
-        const f = files[i + k]!;
-        if (info) parsed[i + k] = parseTrack(f.path, { probe: info, loose: loose.has(f.path) });
-      });
-    }
-  }
-
-  /**
-   * What keep-better knows about a file: the parsed name (for the existing file the name it
-   * had before namarr renamed it, since the new name rarely says "BluRay") plus ffprobe.
-   */
-  private async quality(file: string, incoming?: JobItem): Promise<Quality> {
-    const release = incoming
-      ? (incoming.parsedJson?.release ?? parse(file).release)
-      : (findDoneItemByTarget(this.deps.db, file)?.parsedJson?.release ?? parse(file).release);
-    return qualityOf(release, await this.deps.probe?.(file));
-  }
-
   private finishCancelled(job: Job) {
     updateJob(this.deps.db, job.id, { status: "cancelled", finishedAt: new Date() });
     this.deps.bus.emit({ type: "job.progress", jobId: job.id, status: "cancelled", done: 0, total: 0 });
@@ -814,54 +567,6 @@ export class JobService {
 
   // ---------- preview ----------
 
-  private async toInput(item: JobItem): Promise<PreviewInput> {
-    let mtime = new Date(0);
-    let birthtime = new Date(0);
-    try {
-      const st = await fs.stat(item.sourcePath);
-      mtime = st.mtime;
-      birthtime = st.birthtime;
-    } catch {
-      // file vanished; the item fails on execution
-    }
-    const file: ScannedFile = {
-      path: item.sourcePath,
-      relative: path.basename(item.sourcePath),
-      size: item.size,
-      mtime,
-      birthtime,
-      inode: 0,
-      companions: item.companions.map((c) => ({ path: c.from, suffix: c.suffix ?? "" })),
-    };
-    return {
-      file,
-      parsed: item.parsedJson as Parsed,
-      match: (item.matchJson as StoredMatch | null) ?? undefined,
-      targetOverride: item.overrideTarget ?? undefined,
-      excluded: item.excluded,
-      approved: item.approved,
-    };
-  }
-
-  /** Library folders must lie inside the allowed folders too, like every other target. */
-  private async resolveTargetFolders(targets: JobConfig["targets"], roots: string[]): Promise<JobConfig["targets"]> {
-    if (!targets) return undefined;
-    const resolve = async (p?: string) => (p ? resolveInRoots(p, roots) : undefined);
-    return { movie: await resolve(targets.movie), series: await resolve(targets.series), music: await resolve(targets.music) };
-  }
-
-  private previewConfig(config: JobConfig): PreviewConfig {
-    return {
-      mode: config.mode,
-      preset: config.preset,
-      template: config.template,
-      rules: (config.rules ?? []) as Rule[],
-      targetRoot: config.targetRoot,
-      targets: config.targets,
-      autoThreshold: config.autoThreshold,
-    };
-  }
-
   /** Recomputes targets from stored parse and match results, without matching again. */
   async recompute(jobId: number, patch?: TargetPatch) {
     const job = getJob(this.deps.db, jobId);
@@ -870,10 +575,16 @@ export class JobService {
     return this.computePreview(jobId, patch);
   }
 
-  private async computePreview(jobId: number, patch?: TargetPatch, only?: Set<number>) {
+  private async computePreview(
+    jobId: number,
+    patch?: TargetPatch,
+    only?: Set<number>,
+    round = 1,
+  ): Promise<ReturnType<typeof countItemsByState>> {
     const { db } = this.deps;
     let job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
+    const stored = JSON.stringify(job.config);
     if (patch) {
       const { targetRoot, targets, ...rest } = patch;
       const config: JobConfig = { ...job.config, ...rest };
@@ -886,19 +597,33 @@ export class JobService {
         const watchId = job.watchFolderId;
         const watch = watchId ? listWatchFolders(db).find((w) => w.id === watchId) : undefined;
         const { movie, series, music } = resolveTargets(settings, watch?.targets);
-        config.targets = await this.resolveTargetFolders({ movie, series, music }, allowedRoots(settings));
+        config.targets = await resolveTargetFolders({ movie, series, music }, allowedRoots(settings));
       }
-      job = updateJob(db, jobId, { config })!;
+      // Saved with the names it gives, below: a broken template must not stand next to the names of the last one
+      job = { ...job, config };
     }
     // Undone files are back at their source and can be renamed again.
     const items = allItems(db, jobId).filter((i) => i.state !== "done");
-    const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => this.toInput(i));
-    if (job.config.mode !== "rules") await this.loadIdsFor(job.config, items, inputs);
-    if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await this.loadMetadata(inputs);
-    const preview = await buildPreviewPaced(inputs, this.previewConfig(job.config));
-    await this.markExisting(preview, job.config.action);
+    const written = writes(db);
+    const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
+    if (job.config.mode !== "rules") await loadIdsFor(this.deps, job.config, items, inputs);
+    if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await loadMetadata(this.deps, this.metaCache, inputs);
+    const preview = await buildPreviewPaced(inputs, previewConfig(job.config));
+    await markExisting(preview, job.config.action);
     const changed: number[] = [];
-    db.transaction(() => {
+    const current = db.transaction(() => {
+      // Other rules or another target meanwhile: these names belong to neither
+      const now = getJob(db, jobId);
+      // A run that began meanwhile takes the names that were on screen at the click
+      if (now?.status === "executing") throw new JobError(JOB_BUSY);
+      if (JSON.stringify(now?.config) !== stored) return false;
+      // The same for a file that was changed by hand. Reading them all again is only needed when anything was written.
+      if (writes(db) !== written) {
+        const fresh = new Map(allItems(db, jobId).map((i) => [i.id, i]));
+        if (items.some((i) => fresh.has(i.id) && fresh.get(i.id)!.state !== "done" && choices(fresh.get(i.id)!) !== choices(i)))
+          return false;
+      }
+      if (patch) updateJob(db, jobId, { config: job.config });
       // Renamed since the look at the disk began: that is final.
       const done = doneItems(db, jobId);
       const updates: Parameters<typeof updatePreviews>[1] = [];
@@ -927,62 +652,14 @@ export class JobService {
         changed.push(item.id);
       });
       updatePreviews(db, updates);
+      return true;
     });
+    if (!current) {
+      if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
+      return this.computePreview(jobId, patch, only, round + 1);
+    }
     if (changed.length) this.deps.bus.emit({ type: "item.updated", jobId, itemIds: changed });
     return countItemsByState(db, jobId);
-  }
-
-  /** `{imdb}` and `{tvdb}` in the template: the matches need the IDs from the details of their title. */
-  private async loadIdsFor(config: JobConfig, items: JobItem[], inputs: PreviewInput[]) {
-    if (![config.template?.movie, config.template?.episode].some((t) => t && usesIds(t))) return;
-    const matches = inputs.map((i) => i.match).filter((m): m is MatchResult => Boolean(m?.best && !m.best.ids));
-    if (!matches.length) return;
-    const settings = this.settings();
-    const provider = this.deps.provider(settings, { series: config.provider, media: config.media });
-    if (!provider) return;
-    const changed = new Set(await loadIds(matches, provider, { language: config.language ?? settings.language }));
-    this.deps.db.transaction(() => {
-      inputs.forEach((input, i) => {
-        if (input.match && changed.has(input.match)) updateItem(this.deps.db, items[i]!.id, { matchJson: input.match });
-      });
-    });
-  }
-
-  /**
-   * EXIF dates and audio tags for metadata rules. The workbench recomputes the preview on every
-   * rule change, so results are cached per file version (path, size, mtime). Eight at a time.
-   */
-  private async loadMetadata(inputs: PreviewInput[]) {
-    const key = (f: ScannedFile) => `${f.path}|${f.size}|${f.mtime.getTime()}`;
-    const todo = inputs.filter((i) => !this.metaCache.has(key(i.file)));
-    for (let i = 0; i < todo.length; i += 8) {
-      const metas = await Promise.all(todo.slice(i, i + 8).map((t) => readMetadata(t.file.path, this.deps.probe)));
-      for (const [k, m] of metas.entries()) this.metaCache.set(key(todo[i + k]!.file), m);
-    }
-    for (const input of inputs) input.meta = this.metaCache.get(key(input.file));
-    // Keep the cache bounded: drop the oldest entries.
-    for (const k of this.metaCache.keys()) {
-      if (this.metaCache.size <= 20_000) break;
-      this.metaCache.delete(k);
-    }
-  }
-
-  /** An existing target is a conflict unless the policy resolves it. */
-  private async markExisting(items: PreviewItem[], action: Action) {
-    const there = new Set<PreviewItem>();
-    await mapLimit(items, FS_CONCURRENCY, async (item) => {
-      if (item.target && item.target !== item.source && (await exists(item.target))) there.add(item);
-    });
-    // In the order of the run: a name that another file of the job really gives up is free by then
-    const free = new Leaving();
-    for (const item of orderMoves(items, movesOf)) {
-      if (!item.conflict && there.has(item) && !(await free.has(item.target!))) {
-        item.conflict = "exists";
-        item.reasons = [...item.reasons, TARGET_EXISTS];
-      }
-      if (action !== "copy" && item.state === "ready" && !item.conflict)
-        for (const { from, to } of movesOf(item)) if (from !== to) free.add(from);
-    }
   }
 
   // ---------- manual corrections ----------
@@ -1024,7 +701,7 @@ export class JobService {
       values.matchJson = match;
       const pattern = overridePattern(parsed);
       if (change.remember && pattern) {
-        saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
+        saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
       }
     }
     Object.assign(values, await this.itemChanges(item, job, change));
@@ -1119,7 +796,8 @@ export class JobService {
         });
         const pattern = overridePattern(items[0]!.parsedJson as Parsed);
         const best = matchFor(items[0]!).best!;
-        if (remember && pattern) saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
+        if (remember && pattern)
+          saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
         await this.computePreview(job.id);
         parkAgain(items);
       }
@@ -1199,7 +877,8 @@ export class JobService {
       }
     });
     const pattern = overridePattern(parsed);
-    if (change.remember && pattern) saveOverride(db, { pattern, provider: best.provider, externalId: best.id, seasonOffset: 0 });
+    if (change.remember && pattern)
+      saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
     await this.computePreview(item.jobId);
     return getItem(db, item.id)!;
   }
@@ -1259,9 +938,9 @@ export class JobService {
     const job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
-    if (this.startsOver(job)) throw new JobError(JOB_WAITS);
+    if (startsOver(this.deps, job)) throw new JobError(JOB_WAITS);
     // What a restart interrupted runs along: after this run nobody would think of it any more
-    const itemIds = options.itemIds && [...new Set([...options.itemIds, ...this.openRun(job)])];
+    const itemIds = options.itemIds && [...new Set([...options.itemIds, ...openRun(this.deps, job)])];
     const openBefore = job.config.interrupted === "executing" ? (job.config.running ?? []) : [];
     const ready = () => allItems(db, jobId).filter((i) => i.state === "ready" && !i.excluded && i.targetPath);
     updateJob(db, jobId, {
@@ -1289,10 +968,10 @@ export class JobService {
     // Started by the user before `resume` got to it
     if (before.config.interrupted) {
       // Without a step a job of the workbench has nothing to finish, and its library folder may be a new one
-      if ((before.kind !== "manual" || before.config.step) && !(await this.reachable(before))) throw new JobError(JOB_WAITS);
-      await this.tidyUp(before);
+      if ((before.kind !== "manual" || before.config.step) && !(await isReachable(this.deps, before))) throw new JobError(JOB_WAITS);
+      await tidyUp(this.deps, before);
       if (before.kind !== "manual" && onlyItems) onlyItems = [...onlyItems, ...this.leftOver(before, onlyItems)];
-    } else if (auto && before.config.resumed && (await this.missingLibrary(before, this.openFiles(before)))) {
+    } else if (auto && before.config.resumed && (await missingLibrary(before, openFiles(this.deps, before)))) {
       // It went on by itself, and only its analysis told where the files go: wait like the others
       const config: JobConfig = { ...before.config, interrupted: "executing", resumed: before.config.resumed - 1 };
       updateJob(db, jobId, { status: "failed", error: JOB_WAITS, finishedAt: new Date(), config });
@@ -1352,7 +1031,7 @@ export class JobService {
             if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
         const quality =
           conflict === "keep-better"
-            ? (file: string, role: string) => this.quality(file, role === "incoming" ? item : undefined)
+            ? (file: string, role: string) => qualityOfFile(this.deps, file, role === "incoming" ? item : undefined)
             : undefined;
         const result: OperationResult = earlier
           ? { status: "done", record: toRecord(earlier) }
@@ -1434,23 +1113,7 @@ export class JobService {
   }
 
   private record(jobId: number, jobItemId: number, r: OperationRecord) {
-    const { db } = this.deps;
-    db.transaction(() => {
-      setStep(db, undefined);
-      insertOperation(db, {
-        jobId,
-        jobItemId,
-        action: r.action,
-        fromPath: r.from,
-        toPath: r.to,
-        size: r.size,
-        inode: r.inode,
-        backupPath: r.backup ?? null,
-        createdDirs: r.createdDirs,
-        // The default of the column knows only whole seconds
-        executedAt: new Date(),
-      });
-    });
+    recordOperation(this.deps, jobId, jobItemId, r);
   }
 
   // ---------- backups ----------

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
+import { ExistingFiles } from "~/components/ExistingFiles";
 import { PathInput } from "~/components/PathInput";
 import { TargetFields } from "~/components/TargetFields";
 import { Button, Chip, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
@@ -46,7 +47,14 @@ function Watch() {
     qc.invalidateQueries({ queryKey: ["dashboard"] });
     setDraft(null);
   };
-  const save = useMutation({ mutationFn: (d: Draft) => saveWatchFolder({ data: d }), onSuccess: done });
+  const [created, setCreated] = useState<WatchFolder | null>(null);
+  const save = useMutation({
+    mutationFn: (d: Draft) => saveWatchFolder({ data: d }),
+    onSuccess: (saved, d) => {
+      done();
+      if (!d.id && saved) setCreated(saved);
+    },
+  });
   const remove = useMutation({ mutationFn: (id: number) => removeWatchFolder({ data: { id } }), onSuccess: done });
   const [ask, confirmDialog] = useConfirm();
   // The form as it was opened: leaving it changed asks first.
@@ -70,6 +78,7 @@ function Watch() {
         </Button>
       </PageHeader>
       <ErrorNote error={save.error ?? remove.error} />
+      {created && !draft && data.some((f) => f.id === created.id) && <ExistingFiles folder={created} />}
       {draft && (
         <Panel>
           <form
@@ -209,6 +218,8 @@ function Watch() {
                 id="w-stable"
                 type="number"
                 min={1}
+                max={3600}
+                required
                 className={inputClass}
                 value={draft.stableSeconds}
                 onChange={(e) => setDraft({ ...draft, stableSeconds: Number(e.target.value) })}
@@ -259,7 +270,7 @@ function Watch() {
                   <span className={cx("h-2 w-2 flex-shrink-0 rounded-full", f.enabled ? "bg-ok" : "bg-faint")} />
                   <span className="text-sm font-semibold">{f.name}</span>
                   <span className="text-xs text-muted">
-                    {f.enabled ? m.watch_lastEvent({ when: ago(f.lastEventAt) }) : m.watch_paused()}
+                    {!f.enabled ? m.watch_paused() : f.lastEventAt ? m.watch_lastEvent({ when: ago(f.lastEventAt) }) : m.watch_never()}
                   </span>
                 </div>
                 <div className="font-mono text-xs [overflow-wrap:anywhere] text-soft" title={`${f.path} → ${targetsOf(f)}`}>

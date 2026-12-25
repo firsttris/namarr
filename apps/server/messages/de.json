@@ -128,7 +128,7 @@
     }
   ],
   "dashboard_search": "Suchen",
-  "dashboard_searchPlaceholder": "Datei, Serie oder Job suchen",
+  "dashboard_searchPlaceholder": "Datei, Serie oder #12",
   "dashboard_newJob": "Neuer Job",
   "dashboard_stats": "Kennzahlen",
   "dashboard_renamedToday": "Heute umbenannt",
@@ -266,7 +266,16 @@
   "library_checking": "Dateien werden erkannt …",
   "library_reading": "Folgen werden verglichen …",
   "library_empty": "In diesem Ordner sind keine Videos.",
-  "library_allFine": "Alles in Ordnung: {n} Dateien richtig benannt, nichts fehlt, nichts doppelt.",
+  "library_allFine": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Alles in Ordnung: {n} Datei richtig benannt, nichts fehlt, nichts doppelt.",
+        "countPlural=other": "Alles in Ordnung: {n} Dateien richtig benannt, nichts fehlt, nichts doppelt."
+      }
+    }
+  ],
   "library_wrong": "Abweichende Namen",
   "library_wrongHint": "Diese Dateien hießen mit deinem Format anders. In der Werkbank siehst du die Vorschau und benennst sie um.",
   "library_openWorkbench": "In der Werkbank ansehen",
@@ -374,9 +383,17 @@
   "workbench_addFiles": "Dateien hinzufügen",
   "workbench_rematch": "Neu zuordnen",
   "workbench_preview": "Vorschau",
-  "workbench_original": "ORIGINAL · {n} DATEIEN",
+  "workbench_original": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "ORIGINAL · {n} DATEI",
+        "countPlural=other": "ORIGINAL · {n} DATEIEN"
+      }
+    }
+  ],
   "workbench_newName": "NEUER NAME",
-  "workbench_matched": "zugeordnet",
   "workbench_review": "prüfen",
   "workbench_skipped": "übersprungen",
   "workbench_conflicts": [
@@ -421,7 +438,16 @@
   "workbench_targetClear": "Leer speichern entfernt das eigene Ziel",
   "workbench_set": "Setzen",
   "preview_grid": "Vorschau: Pfeiltasten wählen, Leertaste schließt ein oder aus, Enter sucht einen anderen Treffer",
-  "preview_seriesFound": "Serie erkannt · {n} Dateien",
+  "preview_seriesFound": [
+    {
+      "declarations": ["input n", "local countPlural = n: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Serie erkannt · {n} Datei",
+        "countPlural=other": "Serie erkannt · {n} Dateien"
+      }
+    }
+  ],
   "preview_season": " · Staffel {n}",
   "preview_include": "{file} einbeziehen",
   "preview_excluded": "Ausgeschlossen",
@@ -526,7 +552,7 @@
   "rules_exportRules": "Exportieren",
   "rules_importRules": "Importieren",
   "rules_importError": "Import fehlgeschlagen: {error}",
-  "picker_title": "Treffer wählen",
+  "picker_title": "Treffer zuordnen",
   "picker_query": "Suchbegriff",
   "picker_kind": "Art",
   "picker_searching": "Suche läuft…",
@@ -675,7 +701,7 @@
   "template_error_unclosedBlock": "Block '\\{?{name}\\}' wird nicht mit '\\{/\\}' geschlossen",
   "template_error_invalidToken": "Ungültiges Token '\\{{body}\\}'",
   "template_error_unknownFilter": "Unbekannter Filter '{filterName}'",
-  "rules_error_invalidRegex": "Ungültiger regulärer Ausdruck: {error}",
+  "rules_error_invalidRegex": "Der reguläre Ausdruck ist ungültig: Prüfe Klammern und Sonderzeichen.",
   "rules_describe_replace": "Ersetzen {find} → \"{replace}\"",
   "rules_describe_insert": "Einfügen \"{text}\"",
   "rules_describe_delete": "Löschen ab {from}",
@@ -837,7 +863,7 @@
   "formats_copy": "Kopieren",
   "formats_delete": "Löschen",
   "formats_confirmDelete": "Format „{name}“ löschen?",
-  "formats_pick": "Format links wählen oder neu anlegen.",
+  "formats_pick": "Format aus der Liste wählen oder neu anlegen.",
   "formats_error_duplicate": "Zwei Formate mit derselben ID",
   "formats_error_inUse": "Das Format wird noch von überwachten Ordnern verwendet: {users}",
   "ruleSets_error_duplicate": "Zwei Regelsätze mit derselben ID",
@@ -936,7 +962,6 @@
       }
     }
   ],
-  "confirm_approveBody": "Alle Einträge im Eingang ab dieser Trefferquote werden sofort mit der Aktion ihres Jobs ausgeführt.",
   "confirm_undoJobTitle": "Job #{id} rückgängig machen?",
   "confirm_undoJobBody": [
     {
@@ -1048,7 +1073,16 @@
   "workbench_orderHint": "Episodenreihenfolge: wie ausgestrahlt, wie auf der DVD oder fortlaufend über alle Staffeln (Anime). Änderungen gelten nach „Neu zuordnen“.",
   "workbench_rematchStaged": "Neu zuordnen (geändert)",
   "workbench_stagedHint": "Geänderte Quelle, Reihenfolge oder Sprache: mit „Neu zuordnen“ übernehmen.",
-  "workbench_undone": "Rückgängig gemacht: {n} Dateien sind wieder an ihrem alten Platz.",
+  "workbench_undone": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Rückgängig gemacht: {n} Datei ist wieder an ihrem alten Platz.",
+        "countPlural=other": "Rückgängig gemacht: {n} Dateien sind wieder an ihrem alten Platz."
+      }
+    }
+  ],
   "rules_preset_intro": "Noch keine Regeln. Fang mit einer Vorlage an und passe sie an, oder füge oben mit + eine einzelne Regel hinzu.",
   "rules_preset_tidy": "Aufräumen",
   "rules_preset_tidyHint": "Klammern weg, Punkte und Unterstriche zu Leerzeichen, Großschreibung, Endung klein",
@@ -1089,5 +1123,53 @@
   "settings_notifyTestSent": "✓ Gesendet. Kommt nichts an, stimmen Adresse, Thema oder Token nicht.",
   "settings_notifyTest_badUrl": "Ungültige Adresse, sie muss mit http:// oder https:// beginnen",
   "settings_error_url": "Adressen müssen mit http:// oder https:// beginnen, z. B. http://jellyfin:8096",
-  "settings_error_tokenAgain": "Token für {url} neu eingeben: Der gespeicherte gehört zu einer anderen Adresse"
+  "settings_error_tokenAgain": "Token für {url} neu eingeben: Der gespeicherte gehört zu einer anderen Adresse",
+  "auth_signInAgain": "Neu anmelden",
+  "workbench_overtaken": "Die Vorschau hat sich geändert, während die Rückfrage offen war. Es wurde nichts ausgeführt. Bitte sieh sie dir an und führe noch einmal aus.",
+  "workbench_confirmRematch": "Neu zuordnen?",
+  "workbench_confirmRematchBody": [
+    {
+      "declarations": ["input n", "local countPlural = n: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei hast du von Hand bearbeitet (Treffer, Ziel, Freigabe oder Auswahl). Alle Dateien werden neu zugeordnet, diese Änderungen gehen dabei verloren.",
+        "countPlural=other": "{n} Dateien hast du von Hand bearbeitet (Treffer, Ziel, Freigabe oder Auswahl). Alle Dateien werden neu zugeordnet, diese Änderungen gehen dabei verloren."
+      }
+    }
+  ],
+  "workbench_computing": "Vorschau wird berechnet …",
+  "workbench_filter": "Dateien filtern",
+  "workbench_filterState": "Zustand",
+  "workbench_shown": "{n} von {total} Dateien",
+  "workbench_filterNone": "Keine Datei passt zum Filter.",
+  "workbench_filterReset": "Alle zeigen",
+  "watch_existing": [
+    {
+      "declarations": ["input n", "input name", "local countPlural = n: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei liegt schon in „{name}“. Der überwachte Ordner nimmt nur, was neu dazukommt.",
+        "countPlural=other": "{n} Dateien liegen schon in „{name}“. Der überwachte Ordner nimmt nur, was neu dazukommt."
+      }
+    }
+  ],
+  "watch_error_notFound": "Diesen überwachten Ordner gibt es nicht mehr",
+  "common_tryAgain": "Erneut versuchen",
+  "common_copy": "Kopieren",
+  "common_copied": "Kopiert",
+  "auth_sessionExpired": "Deine Sitzung ist abgelaufen.",
+  "workbench_runsAll": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Auch mit Filter läuft jede bereite Datei: {n}",
+        "countPlural=other": "Auch mit Filter laufen alle bereiten Dateien: {n}"
+      }
+    }
+  ],
+  "inbox_openInWorkbench": "In der Werkbank öffnen",
+  "unsaved_replaceBody": "Was du hier geändert hast, ist noch nicht gespeichert.",
+  "unsaved_discard": "Verwerfen",
+  "watch_never": "noch keine neue Datei"
 }

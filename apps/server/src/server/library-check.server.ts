@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { type EpisodeInfo, type MatchResult, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { allItems, allowedRoots, getJob, getSettings, type JobItem, lastCheck, resolveFormats, type SeriesProvider } from "@namarr/db";
-import { AUTO_APPROVE } from "~/lib/inputs";
+import { AUTO_APPROVE } from "~/lib/constants";
 import type { Runtime } from "./runtime.server.ts";
 
 /** Files or titles sent to the page per list; the counts are always complete. */

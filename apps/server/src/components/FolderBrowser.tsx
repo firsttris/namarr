@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 import { browseFolder } from "~/functions/library.functions";
 import * as m from "~/paraglide/messages";
 import { FileIcon, FolderIcon } from "./icons";
@@ -31,6 +31,10 @@ export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed
     if (missingInitial) setPath(undefined);
   }, [missingInitial]);
   const data = q.data;
+  // By the second click of a double-click the list already shows the opened folder: it would hit a folder in there.
+  const enter = (e: MouseEvent, to: string) => {
+    if (e.detail < 2) setPath(to);
+  };
 
   if (data && !data.path) {
     return (
@@ -45,7 +49,7 @@ export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed
           </p>
         )}
         {data.roots.map((r) => (
-          <button key={r} type="button" onClick={() => setPath(r)} className={rowClass}>
+          <button key={r} type="button" onClick={(e) => enter(e, r)} className={rowClass}>
             <FolderIcon /> <span className="min-w-0 font-mono [overflow-wrap:anywhere]">{r}</span>
           </button>
         ))}
@@ -123,7 +127,7 @@ export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed
         {data?.entries.map((e) => (
           <li key={e.path}>
             {e.dir ? (
-              <button type="button" onClick={() => setPath(e.path)} onDoubleClick={() => onChoose?.(e.path)} className={rowClass}>
+              <button type="button" onClick={(ev) => enter(ev, e.path)} className={rowClass}>
                 <FolderIcon /> {e.name}
               </button>
             ) : onChooseFile && e.video ? (

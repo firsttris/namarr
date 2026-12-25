@@ -84,16 +84,7 @@ export const searchInput = z.object({
 // scope "all": the whole file system, folders only, for choosing the folders themselves (settings).
 export const browseInput = z.object({ path: z.string().optional(), scope: z.enum(["allowed", "all"]).optional() });
 
-/** Inbox entries from this confidence on are approved together (start page, inbox). */
-export const AUTO_APPROVE = 0.8;
-
 export const approveInboxInput = z.object({ itemIds: z.array(id).optional(), minConfidence: z.number().min(0).max(1).optional() });
-
-/** Groups, and files of an opened group, the inbox shows before "Mehr anzeigen". */
-export const INBOX_PAGE = 50;
-
-/** How long replaced files are kept, to choose from; none: until deleted by hand. */
-export const BACKUP_DAYS = [30, 90, 180, 365] as const;
 
 export const ignoreInboxInput = z.object({ itemIds: z.array(id).min(1), undo: z.boolean().optional() });
 
@@ -112,9 +103,6 @@ export const testSourceInput = z.object({
   anidbClient: z.string().max(50).optional(),
   anidbClientVersion: z.string().max(10).optional(),
 });
-
-/** Operations per page of the history. */
-export const HISTORY_PAGE = 200;
 
 export const historyInput = z.object({
   search: z.string().max(200).optional(),

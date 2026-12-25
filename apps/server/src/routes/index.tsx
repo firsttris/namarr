@@ -6,6 +6,7 @@ import { DayBars, Shares, type Tone } from "~/components/charts";
 import { FirstSteps } from "~/components/FirstSteps";
 import { InboxRow } from "~/components/InboxRow";
 import { PlusIcon, SearchIcon } from "~/components/icons";
+import { MatchPicker } from "~/components/MatchPicker";
 import { TransferProgress } from "~/components/TransferProgress";
 import {
   Button,
@@ -21,11 +22,11 @@ import {
   tableHeadClass,
 } from "~/components/ui";
 import { cancelJob, undoJob } from "~/functions/jobs.functions";
-import { approveInbox, getDashboard } from "~/functions/library.functions";
+import { approveInbox, assignInbox, getDashboard } from "~/functions/library.functions";
+import { AUTO_APPROVE } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { ago, greeting, num, pct } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
-import { AUTO_APPROVE } from "~/lib/inputs";
 import { msgGroup } from "~/lib/msg-groups";
 import * as m from "~/paraglide/messages";
 
@@ -52,6 +53,7 @@ function Dashboard() {
   }, [stepsOpen]);
   const showSteps = Boolean(steps) && (stepsOpen || stepsSeen);
   const [ask, confirmDialog] = useConfirm();
+  const [assigning, setAssigning] = useState<(typeof data.inbox)[number] | null>(null);
   // The time of day only in the browser: the server's clock and time zone may differ (no hydration mismatch)
   const [hello, setHello] = useState<string>();
   useEffect(() => setHello(greeting()), []);
@@ -69,13 +71,10 @@ function Dashboard() {
 
   const { stats } = data;
   const activeFolders = data.watchFolders.filter((f) => f.enabled).length;
-  // The four shown are all there is: count exactly; else the server decides.
-  const complete = data.inbox.length === data.inboxTotal;
-  const sure = data.inbox.filter((e) => e.item.confidence >= AUTO_APPROVE && e.item.targetPath).length;
-  const canApproveSure = complete ? sure > 0 : data.inboxTotal > 0;
+  const { sure } = data.inboxShares;
   const renamedDays = stats.renamedByDay.reduce((s, d) => s + d.files, 0);
   const inboxParts: { name: string; value: number; tone: Tone }[] = [
-    { name: m.dashboard_shareSure({ pct: pct(AUTO_APPROVE) }), value: data.inboxShares.sure, tone: "fine" },
+    { name: m.dashboard_shareSure({ pct: pct(AUTO_APPROVE) }), value: sure, tone: "fine" },
     { name: m.dashboard_shareCheck(), value: data.inboxShares.check, tone: "you" },
     { name: m.dashboard_shareUnmatched(), value: data.inboxShares.unmatched, tone: "empty" },
   ];
@@ -83,7 +82,7 @@ function Dashboard() {
   const approveSure = async () => {
     const ok = await ask({
       title: m.confirm_approveTitle({ pct: pct(AUTO_APPROVE) }),
-      body: complete ? m.confirm_approveCount({ n: sure }) : m.confirm_approveBody(),
+      body: m.confirm_approveCount({ n: sure }),
       confirm: m.dashboard_approveAbove({ pct: pct(AUTO_APPROVE) }),
     });
     if (ok !== null) approve.mutate({ minConfidence: AUTO_APPROVE });
@@ -99,13 +98,19 @@ function Dashboard() {
 
   return (
     <>
-      <PageHeader title={hello ?? m.nav_dashboard()} subtitle={m.dashboard_subtitle({ folders: activeFolders, inbox: stats.inboxOpen })}>
+      <PageHeader
+        title={hello ?? m.nav_dashboard()}
+        tab={m.nav_dashboard()}
+        subtitle={m.dashboard_subtitle({ folders: activeFolders, inbox: stats.inboxOpen })}
+      >
         <form
           role="search"
           className="flex h-11 w-full items-center gap-2 rounded-[10px] border border-line-3 bg-field px-3.5 focus-within:border-accent focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent sm:w-80"
           onSubmit={(e) => {
             e.preventDefault();
-            navigate({ to: "/history", search: { q } });
+            const job = /^#(\d+)$/.exec(q.trim())?.[1];
+            if (job) navigate({ to: "/jobs/$jobId", params: { jobId: job } });
+            else navigate({ to: "/history", search: { q } });
           }}
         >
           <span className="text-muted">
@@ -204,10 +209,10 @@ function Dashboard() {
         </StatusNote>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel aria-labelledby="inbox-h" className="flex flex-col">
           <PanelHeader title={m.dashboard_waiting()} id="inbox-h">
-            {canApproveSure && (
+            {sure > 0 && (
               <Button onClick={approveSure} disabled={approve.isPending}>
                 {m.dashboard_approveAbove({ pct: pct(AUTO_APPROVE) })}
               </Button>
@@ -223,6 +228,7 @@ function Dashboard() {
                 last={i === data.inbox.length - 1}
                 busy={approve.isPending}
                 onApprove={() => approve.mutate({ itemIds: [entry.item.id] })}
+                onAssign={() => setAssigning(entry)}
               />
             ))
           )}
@@ -362,6 +368,14 @@ function Dashboard() {
           </div>
         )}
       </Panel>
+      <MatchPicker
+        item={assigning?.item ?? null}
+        onClose={() => setAssigning(null)}
+        onPick={async (c, remember) => {
+          await assignInbox({ data: { itemIds: [assigning!.item.id], match: { id: c.id, kind: c.kind }, remember } });
+          refresh();
+        }}
+      />
       {confirmDialog}
     </>
   );

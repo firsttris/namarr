@@ -5,10 +5,17 @@ test("Eigener API-Token: erstellen, benutzen, entfernen", async ({ page, playwri
   await page.goto("/settings?tab=api");
   await expect(page.getByText("Noch kein Token.")).toBeVisible();
   await page.getByLabel("Name des Programms").fill("qBittorrent");
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/_serverFn/"));
   await page.getByRole("button", { name: "Token erstellen" }).click();
+  // Its size would tell something about the token (BREACH)
+  expect((await (await answer).allHeaders())["content-encoding"]).toBeUndefined();
   const shown = page.getByRole("status").filter({ hasText: "qBittorrent" });
   const token = (await shown.locator("code").textContent())!;
   expect(token).toMatch(/^nm_/);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await shown.getByRole("button", { name: "Kopieren" }).click();
+  await expect(shown.getByRole("button", { name: "Kopiert" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token);
 
   // A program without the browser's session
   const program = async (bearer: string) => {

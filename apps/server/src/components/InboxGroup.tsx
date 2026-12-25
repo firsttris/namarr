@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { getInboxItems } from "~/functions/library.functions";
+import { INBOX_PAGE } from "~/lib/constants";
 import { num, pct } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
-import { INBOX_PAGE } from "~/lib/inputs";
 import * as m from "~/paraglide/messages";
 import { InboxRow } from "./InboxRow";
 import { ChevronIcon } from "./icons";
@@ -62,17 +62,19 @@ export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Pr
             {open ? m.inbox_hideFiles() : m.inbox_showFiles()}
           </button>
         </div>
-        <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">
-          <div className="text-[13px] font-semibold">
-            {group.matched ? m.inbox_fromPct({ pct: pct(group.confidence) }) : pct(group.confidence)}
+        {group.confidence > 0 && (
+          <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">
+            <div className="text-[13px] font-semibold">
+              {group.matched ? m.inbox_fromPct({ pct: pct(group.confidence) }) : pct(group.confidence)}
+            </div>
+            <Progress
+              value={group.confidence}
+              tone={group.confidence >= 0.8 ? "info" : "accent"}
+              label={m.common_confidence()}
+              text={pct(group.confidence)}
+            />
           </div>
-          <Progress
-            value={group.confidence}
-            tone={group.confidence >= 0.8 ? "info" : "accent"}
-            label={m.common_confidence()}
-            text={pct(group.confidence)}
-          />
-        </div>
+        )}
         <div className="ml-auto flex flex-wrap justify-end gap-2">
           <Button onClick={() => onIgnore(group.itemIds)} disabled={busy} aria-label={m.inbox_ignoreGroup({ name })}>
             {m.inbox_ignore()}
@@ -80,9 +82,11 @@ export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Pr
           <Button onClick={onAssign} disabled={busy} aria-label={m.inbox_assignGroup({ name })}>
             {m.inbox_assign()}
           </Button>
-          <Button onClick={() => onApprove(group.ready)} disabled={busy || !group.ready.length} aria-label={m.inbox_approveGroup({ name })}>
-            {group.ready.length ? m.inbox_approveN({ n: n(group.ready.length) }) : m.common_approve()}
-          </Button>
+          {group.ready.length > 0 && (
+            <Button onClick={() => onApprove(group.ready)} disabled={busy} aria-label={m.inbox_approveGroup({ name })}>
+              {m.inbox_approveN({ n: n(group.ready.length) })}
+            </Button>
+          )}
         </div>
       </div>
       {open && (

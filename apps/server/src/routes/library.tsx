@@ -5,10 +5,10 @@ import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
 import { Button, buttonClass, cx, ErrorNote, PageHeader, Panel, PathName, Progress, Select, StatusNote, splitPath } from "~/components/ui";
 import { checkLibrary, deleteBackupsFn, getBackups, getLibrary, getLibraryReport, keepBackups } from "~/functions/check.functions";
+import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
-import { BACKUP_DAYS } from "~/lib/inputs";
 import { type Search, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -120,7 +120,7 @@ function Result({ report, jobId }: { report: Report; jobId: number }) {
     <div className="flex flex-col border-t border-row">
       {fine && (
         <p role="status" className="m-0 px-5 py-4 text-[13px] text-ok">
-          {m.library_allFine({ n: num(report.files) })}
+          {m.library_allFine({ n: num(report.files), count: report.files })}
         </p>
       )}
       <Finding title={m.library_wrong()} hint={m.library_wrongHint()} total={report.wrong.total} shown={report.wrong.shown.length}>

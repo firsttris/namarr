@@ -28,7 +28,8 @@ A watch folder renames new downloads on its own:
   only after namarr has started is noticed within half a minute.
 - **At startup** it catches up on what arrived while namarr was down: video files that no job knows
   yet and that appeared after the watch folder was created. An old backlog is left alone; that is
-  what the workbench is for. A preview in the workbench alone does not count: the watch folder still takes the file.
+  what the workbench is for. After you create a watch folder, namarr says how many files already lie there and
+  offers a preview of them, with the format and the rule set of that folder. A preview in the workbench alone does not count: the watch folder still takes the file.
 - **Interrupted jobs** of watch folders and the hook go on after a restart, at most three times. If the
   drive or the library's is not mounted yet, namarr waits for it; a missing library folder is not created by
   such a job. Jobs from the workbench do not go on by themselves.
@@ -43,8 +44,9 @@ The files of one season or album are one entry, also when they came in one by on
 are grouped by the title in their names. For the whole group, or for a single file after *Show files*:
 
 - **Approve** renames them. *Approve all above 80 %* does it for every sure match in the inbox.
-- **Assign** (*Change* for a single file) picks the right series, movie or album. A group stays in the
-  inbox with its new names until you approve it.
+- **Assign** picks the right series, movie or album, for a single file without a match also on the dashboard. The
+  files stay in the inbox with their new names until you approve them. *Change* opens a file that has a match in the
+  workbench, *Open in the workbench* one that has none.
 - **Ignore** leaves the files where they are and takes them out of the inbox. *Undo* brings them back; later
   you can still open them through their job.
 

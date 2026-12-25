@@ -365,6 +365,12 @@ function isAbandoned(sources: Map<string, number>, file: string, root: string, s
   return isBelow(new Set([...sources].filter(([, until]) => st.ctimeMs <= until).map(([source]) => source)), file, root);
 }
 
+/** What lay in a watch folder before it was one, and no job has taken yet: new files only, says `catchUp`. */
+export async function existingFiles(db: Db, folder: WatchFolder): Promise<string[]> {
+  const known = knownSourcePaths(db, folder.path);
+  return (await listFiles(folder.path)).filter((f) => isCandidate(f, folder.options.media) && !known.has(f));
+}
+
 function topFolder(root: string, file: string): string {
   const first = path.relative(root, file).split(path.sep)[0]!;
   return path.join(root, first);

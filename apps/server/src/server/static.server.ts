@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { readdirSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -111,40 +112,60 @@ export function accepts(headers: Headers, encoding: string): boolean {
   return star;
 }
 
+/** What is worth it: pages, and the answers of the API and the server functions (a big job's file list is megabytes). */
+const COMPRESSED_TYPES = /^(text\/html|application\/(json|x-ndjson))\b/;
+
 /**
- * gzip for SSR HTML. Flushes after every chunk, so streamed HTML still reaches the browser piece
+ * An answer with a secret in it: a new session, or one that says `no-store` (a token just made). Compressed, its
+ * size would tell something about the secret to whoever can listen and put text of their own next to it (BREACH).
+ */
+const holdsSecret = (h: Headers) => h.has("set-cookie") || /\bno-store\b/.test(h.get("cache-control") ?? "");
+
+/**
+ * gzip for what the handler answers. Flushes after every chunk, so streamed HTML still reaches the browser piece
  * by piece (CompressionStream would hold it back until the end). Other responses, the SSE stream
  * above all, pass through unchanged.
  */
-export function compressHtml(req: Request, res: Response): Response {
+export function compressAnswer(req: Request, res: Response): Response {
   if (
     !res.body ||
     req.method === "HEAD" ||
     res.headers.has("content-encoding") ||
-    !res.headers.get("content-type")?.startsWith("text/html") ||
+    !COMPRESSED_TYPES.test(res.headers.get("content-type") ?? "") ||
+    holdsSecret(res.headers) ||
     !accepts(req.headers, "gzip")
   ) {
     return res;
   }
-  const body = res.body;
+  const source = res.body.getReader();
   const gz = createGzip({ flush: constants.Z_SYNC_FLUSH });
+  const gone = new AbortController();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      gz.on("data", (chunk: Buffer) => controller.enqueue(new Uint8Array(chunk)));
+      gz.on("data", (chunk: Buffer) => {
+        controller.enqueue(new Uint8Array(chunk));
+        // A slow reader slows down the source instead of filling the memory
+        if ((controller.desiredSize ?? 0) <= 0) gz.pause();
+      });
       gz.on("end", () => controller.close());
       gz.on("error", (err) => controller.error(err));
       void (async () => {
         try {
-          for await (const chunk of body) gz.write(chunk);
-          gz.end();
+          for (let next = await source.read(); !next.done; next = await source.read())
+            if (!gz.write(next.value)) await once(gz, "drain", { signal: gone.signal });
+          if (!gone.signal.aborted) gz.end();
         } catch (err) {
-          gz.destroy(err as Error);
+          if (!gone.signal.aborted) gz.destroy(err as Error);
         }
       })();
     },
+    pull() {
+      gz.resume();
+    },
     cancel(reason) {
+      gone.abort();
       gz.destroy();
-      return body.cancel(reason);
+      return source.cancel(reason);
     },
   });
   const headers = new Headers(res.headers);

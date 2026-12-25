@@ -225,6 +225,8 @@ export const matchOverrides = sqliteTable("match_overrides", {
   pattern: text("pattern").notNull(),
   provider: text("provider").notNull(),
   externalId: text("external_id").notNull(),
+  /** What the match is called, for the list in the settings; null: remembered before it was kept. */
+  title: text("title"),
   seasonOffset: integer("season_offset").notNull().default(0),
   createdAt: createdAt(),
 });

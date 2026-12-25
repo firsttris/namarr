@@ -19,12 +19,17 @@ const itemState = searchEnum<ItemStateName>([...FILTERS, "parsed", "matched"]);
 export const Route = createFileRoute("/jobs/$jobId")({
   ssr: false,
   validateSearch: (s: Search): { state?: ItemStateName } => ({ state: itemState(s.state) }),
-  component: JobDetail,
+  component: JobPage,
 });
 
-function JobDetail() {
-  const localize = useLocalize();
+function JobPage() {
   const jobId = Number(Route.useParams().jobId);
+  if (!Number.isSafeInteger(jobId) || jobId < 1) return <ErrorNote error={new Error(m.jobs_error_notFound())} />;
+  return <JobDetail key={jobId} jobId={jobId} />;
+}
+
+function JobDetail({ jobId }: { jobId: number }) {
+  const localize = useLocalize();
   const { state } = Route.useSearch();
   const qc = useQueryClient();
   const { progress } = useLive();

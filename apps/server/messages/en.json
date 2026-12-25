@@ -128,7 +128,7 @@
     }
   ],
   "dashboard_search": "Search",
-  "dashboard_searchPlaceholder": "Search file, series or job",
+  "dashboard_searchPlaceholder": "File, series or #12",
   "dashboard_newJob": "New job",
   "dashboard_stats": "Key figures",
   "dashboard_renamedToday": "Renamed today",
@@ -263,7 +263,16 @@
   "library_checking": "Recognizing files …",
   "library_reading": "Comparing episodes …",
   "library_empty": "There are no videos in this folder.",
-  "library_allFine": "All fine: {n} files named correctly, nothing missing, no duplicates.",
+  "library_allFine": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "All fine: {n} file named correctly, nothing missing, no duplicates.",
+        "countPlural=other": "All fine: {n} files named correctly, nothing missing, no duplicates."
+      }
+    }
+  ],
   "library_wrong": "Different names",
   "library_wrongHint": "With your format these files would have another name. The workbench shows the preview and renames them.",
   "library_openWorkbench": "View in the workbench",
@@ -371,9 +380,17 @@
   "workbench_addFiles": "Add files",
   "workbench_rematch": "Match again",
   "workbench_preview": "Preview",
-  "workbench_original": "ORIGINAL · {n} FILES",
+  "workbench_original": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "ORIGINAL · {n} FILE",
+        "countPlural=other": "ORIGINAL · {n} FILES"
+      }
+    }
+  ],
   "workbench_newName": "NEW NAME",
-  "workbench_matched": "matched",
   "workbench_review": "to review",
   "workbench_skipped": "skipped",
   "workbench_conflicts": [
@@ -418,7 +435,16 @@
   "workbench_targetClear": "Save empty to remove the custom target",
   "workbench_set": "Set",
   "preview_grid": "Preview: arrow keys select, space includes or excludes, enter searches another match",
-  "preview_seriesFound": "Series found · {n} files",
+  "preview_seriesFound": [
+    {
+      "declarations": ["input n", "local countPlural = n: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Series found · {n} file",
+        "countPlural=other": "Series found · {n} files"
+      }
+    }
+  ],
   "preview_season": " · Season {n}",
   "preview_include": "Include {file}",
   "preview_excluded": "Excluded",
@@ -523,7 +549,7 @@
   "rules_exportRules": "Export",
   "rules_importRules": "Import",
   "rules_importError": "Import failed: {error}",
-  "picker_title": "Choose match",
+  "picker_title": "Assign a match",
   "picker_query": "Search term",
   "picker_kind": "Type",
   "picker_searching": "Searching…",
@@ -672,7 +698,7 @@
   "template_error_unclosedBlock": "Block '\\{?{name}\\}' is not closed with '\\{/\\}'",
   "template_error_invalidToken": "Invalid token '\\{{body}\\}'",
   "template_error_unknownFilter": "Unknown filter '{filterName}'",
-  "rules_error_invalidRegex": "Invalid regular expression: {error}",
+  "rules_error_invalidRegex": "The regular expression is invalid: check brackets and special characters.",
   "rules_describe_replace": "Replace {find} → \"{replace}\"",
   "rules_describe_insert": "Insert \"{text}\"",
   "rules_describe_delete": "Delete from {from}",
@@ -834,7 +860,7 @@
   "formats_copy": "Copy",
   "formats_delete": "Delete",
   "formats_confirmDelete": "Delete format “{name}”?",
-  "formats_pick": "Pick a format on the left or create a new one.",
+  "formats_pick": "Pick a format from the list or create a new one.",
   "formats_error_duplicate": "Two formats with the same id",
   "formats_error_inUse": "Watch folders still use this format: {users}",
   "ruleSets_error_duplicate": "Two rule sets with the same id",
@@ -933,7 +959,6 @@
       }
     }
   ],
-  "confirm_approveBody": "Every entry in the inbox from this confidence on is run right away with the action of its job.",
   "confirm_undoJobTitle": "Undo job #{id}?",
   "confirm_undoJobBody": [
     {
@@ -1045,7 +1070,16 @@
   "workbench_orderHint": "Episode order: as aired, as on the DVD, or counted on across all seasons (anime). Changes apply on “Match again”.",
   "workbench_rematchStaged": "Match again (changed)",
   "workbench_stagedHint": "Source, order or language changed: apply with “Match again”.",
-  "workbench_undone": "Undone: {n} files are back where they were.",
+  "workbench_undone": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Undone: {n} file is back where it was.",
+        "countPlural=other": "Undone: {n} files are back where they were."
+      }
+    }
+  ],
   "rules_preset_intro": "No rules yet. Start from a preset and adjust it, or add a single rule with + above.",
   "rules_preset_tidy": "Tidy up",
   "rules_preset_tidyHint": "Brackets out, dots and underscores to spaces, title case, lower-case extension",
@@ -1086,5 +1120,53 @@
   "settings_notifyTestSent": "✓ Sent. If nothing arrives, the address, topic or token is wrong.",
   "settings_notifyTest_badUrl": "Invalid address, it must begin with http:// or https://",
   "settings_error_url": "Addresses must begin with http:// or https://, e.g. http://jellyfin:8096",
-  "settings_error_tokenAgain": "Enter the token for {url} again: the stored one belongs to another address"
+  "settings_error_tokenAgain": "Enter the token for {url} again: the stored one belongs to another address",
+  "auth_signInAgain": "Sign in again",
+  "workbench_overtaken": "The preview changed while the question was open. Nothing was run. Please check it and run again.",
+  "workbench_confirmRematch": "Match again?",
+  "workbench_confirmRematchBody": [
+    {
+      "declarations": ["input n", "local countPlural = n: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "You changed {n} file by hand (match, target, approval or selection). All files are matched again, and these changes are lost.",
+        "countPlural=other": "You changed {n} files by hand (match, target, approval or selection). All files are matched again, and these changes are lost."
+      }
+    }
+  ],
+  "workbench_computing": "Computing the preview …",
+  "workbench_filter": "Filter files",
+  "workbench_filterState": "State",
+  "workbench_shown": "{n} of {total} files",
+  "workbench_filterNone": "No file fits the filter.",
+  "workbench_filterReset": "Show all",
+  "watch_existing": [
+    {
+      "declarations": ["input n", "input name", "local countPlural = n: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file is already in “{name}”. The watch folder only takes what arrives from now on.",
+        "countPlural=other": "{n} files are already in “{name}”. The watch folder only takes what arrives from now on."
+      }
+    }
+  ],
+  "watch_error_notFound": "This watch folder no longer exists",
+  "common_tryAgain": "Try again",
+  "common_copy": "Copy",
+  "common_copied": "Copied",
+  "auth_sessionExpired": "Your session has expired.",
+  "workbench_runsAll": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The filter does not limit the run: {n} file is ready",
+        "countPlural=other": "The filter does not limit the run: all {n} ready files"
+      }
+    }
+  ],
+  "inbox_openInWorkbench": "Open in the workbench",
+  "unsaved_replaceBody": "What you changed here is not saved yet.",
+  "unsaved_discard": "Discard",
+  "watch_never": "no new file yet"
 }
