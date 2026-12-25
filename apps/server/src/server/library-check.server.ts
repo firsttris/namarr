@@ -129,7 +129,10 @@ export async function libraryReport(
 const TAKEN = msg("jobs_reason_takenByOtherJob");
 
 /** Skipped is also what has the right name already, was left out by hand or found its target taken: still there. */
-const isThere = (i: JobItem) => i.state !== "skipped" || !((i.parsedJson as Parsed | null)?.sample || i.reasons.includes(TAKEN));
+const isThere = (i: JobItem) => {
+  const parsed = i.parsedJson as Parsed | null;
+  return i.state !== "skipped" || !(parsed?.sample || parsed?.extra || i.reasons.includes(TAKEN));
+};
 
 /** Trailers and other extras next to a movie, as Plex and Jellyfin name them. */
 const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)$/i;

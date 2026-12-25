@@ -1,7 +1,17 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import picomatch from "picomatch";
-import { AUDIO_EXTENSIONS, SIDECAR_EXTENSIONS, splitExtension, VIDEO_EXTENSIONS } from "../parser/index.ts";
+import { mapLimit } from "../concurrency.ts";
+import { pacer } from "../pace.ts";
+import {
+  AUDIO_EXTENSIONS,
+  parse,
+  parseName,
+  SIDECAR_EXTENSIONS,
+  SUBTITLE_EXTENSIONS,
+  splitExtension,
+  VIDEO_EXTENSIONS,
+} from "../parser/index.ts";
 
 export type Companion = {
   path: string;
@@ -37,6 +47,9 @@ export type ScanResult = { files: ScannedFile[]; orphans: string[] };
 const ALWAYS_EXCLUDE = ["**/@eaDir/**", "**/.*", "**/.*/**", "**/*.part", "**/*.!qB", "**/*.tmp", "**/*.namarr-bak-*"];
 const ARTWORK_SUFFIX = /^-(poster|fanart|thumb|banner|landscape|clearlogo)\.(jpe?g|png)$/i;
 
+/** `e2` before `e10`. One collator for all: `localeCompare` sets up its own for every comparison. */
+const byName = new Intl.Collator("en", { numeric: true });
+
 async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top = true): AsyncGenerator<string> {
   let entries: import("node:fs").Dirent[];
   try {
@@ -46,7 +59,7 @@ async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top 
     if (code === "EACCES" || (code === "ENOENT" && !top)) return;
     throw e;
   }
-  entries.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  entries.sort((a, b) => byName.compare(a.name, b.name));
   for (const entry of entries) {
     if (signal?.aborted) return;
     const full = path.join(dir, entry.name);
@@ -54,6 +67,116 @@ async function* walk(dir: string, recursive: boolean, signal?: AbortSignal, top 
       if (recursive) yield* walk(full, recursive, signal, false);
     } else if (entry.isFile()) yield full;
   }
+}
+
+/** Files looked at on the disk at the same time. */
+const STATS = 64;
+
+/** Folders next to a video that hold its subtitles, as torrents have them. */
+const SUBTITLE_DIR = /^(?:subs?|subtitles?|untertitel)$/i;
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  german: "de",
+  deutsch: "de",
+  ger: "de",
+  deu: "de",
+  english: "en",
+  eng: "en",
+  french: "fr",
+  fre: "fr",
+  fra: "fr",
+  spanish: "es",
+  spa: "es",
+  italian: "it",
+  ita: "it",
+  japanese: "ja",
+  jpn: "ja",
+  dutch: "nl",
+  portuguese: "pt",
+  polish: "pl",
+  russian: "ru",
+  turkish: "tr",
+  swedish: "sv",
+  danish: "da",
+  finnish: "fi",
+  norwegian: "no",
+  czech: "cs",
+  hungarian: "hu",
+  korean: "ko",
+  chinese: "zh",
+  arabic: "ar",
+};
+const LANGUAGE_CODES = new Set(Object.values(LANGUAGE_NAMES));
+
+const REGION = /(?:^|[^a-z])(pt|zh|es|en|fr)[-_](br|pt|cn|tw|hk|es|mx|us|gb|ca|fr)$/i;
+
+const FLAGS = ["forced", "sdh", "cc", "hi", "full"];
+/** What a year or an episode number ends: behind it no word belongs to the title. */
+const TITLE_END = /^(?:(?:19|20)\d{2}|s\d+e\d+|\d+x\d{2,})$/;
+
+/**
+ * `2_German.srt` → `.de.srt`, `English.forced.srt` → `.en.forced.srt`: what the name of a file in `Subs/` says.
+ * Titles have such words too ("The.Italian.Job.2003.srt", "It.2017.srt"), so a language counts at the very end
+ * or right behind a number in front; written out also behind the year or the episode.
+ */
+function subtitleSuffix(name: string, video: string): string {
+  const { ext, name: stem } = path.parse(name);
+  const tokens = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/[^a-z\d]+/)
+      .filter(Boolean);
+  const words = tokens(stem);
+  const flags = ["forced", "sdh"].filter((f) => words.includes(f));
+  while (words.length > 1 && FLAGS.includes(words.at(-1)!)) words.pop();
+  const title = tokens(splitExtension(path.basename(video)).stem);
+  const languageOf = (w: string | undefined) => {
+    const plain = w?.replace(/\d+$/, "") ?? "";
+    return LANGUAGE_NAMES[plain] ?? (LANGUAGE_CODES.has(plain) ? plain : undefined);
+  };
+  let language: string | undefined;
+  // The beginning of the video's own name says nothing about the language.
+  if (words.some((w, i) => w !== title[i])) {
+    const region = REGION.exec(words.slice(-2).join("-"));
+    const end = words.findLastIndex((w) => TITLE_END.test(w));
+    language = region
+      ? `${region[1]}-${region[2]}`.toLowerCase()
+      : (languageOf(words.at(-1)) ??
+        (/^\d+$/.test(words[0]!) && !TITLE_END.test(words[0]!) ? languageOf(words[1]) : undefined) ??
+        (end < 0 ? undefined : LANGUAGE_NAMES[words.slice(end + 1).findLast((w) => LANGUAGE_NAMES[w]) ?? ""]));
+  }
+  return `${[language, ...flags]
+    .filter(Boolean)
+    .map((t) => `.${t}`)
+    .join("")}${ext.toLowerCase()}`;
+}
+
+/** The files of one kind in a folder, by name; names count without regard to case. */
+type Shelf = { paths: string[]; exact: Map<string, string>; folded: Map<string, string> };
+
+const fold = (s: string) => s.normalize("NFC").toLowerCase();
+
+function shelfOf(paths: string[]): Shelf {
+  const shelf: Shelf = { paths, exact: new Map(), folded: new Map() };
+  for (const p of paths) {
+    const { stem } = splitExtension(path.basename(p));
+    if (!shelf.exact.has(stem)) shelf.exact.set(stem, p);
+    if (!shelf.folded.has(fold(stem))) shelf.folded.set(fold(stem), p);
+  }
+  return shelf;
+}
+
+/** The file whose name `name` starts with, and what follows it; the longest name wins ("Show.S01E01.Extended"). */
+function ownerByName(name: string, shelf: Shelf): { path: string; suffix: string } | undefined {
+  for (let i = name.length - 1; i > 0; i--) {
+    if (name[i] !== "." && name[i] !== "-") continue;
+    const suffix = name.slice(i);
+    if (name[i] === "-" && !ARTWORK_SUFFIX.test(suffix)) continue;
+    const stem = name.slice(0, i);
+    const found = shelf.exact.get(stem) ?? shelf.folded.get(fold(stem));
+    if (found) return { path: found, suffix };
+  }
+  return undefined;
 }
 
 /** Collects files below `root`; in media mode subtitles, NFOs and artwork attach to their video. */
@@ -65,6 +188,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   const isIncluded = picomatch(include, { dot: true, nocase: true });
   const isExcluded = picomatch(exclude, { dot: true, nocase: true });
 
+  const breathe = pacer();
   const all: string[] = [];
   const rootStat = await fs.stat(base);
   if (rootStat.isFile()) all.push(base);
@@ -72,6 +196,7 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
     for await (const file of walk(base, options.recursive ?? true, options.signal)) {
       const rel = path.relative(base, file).split(path.sep).join("/");
       if (!isExcluded(rel)) all.push(file);
+      await breathe();
     }
   }
 
@@ -87,46 +212,131 @@ export async function scan(root: string, options: ScanOptions = {}): Promise<Sca
   };
 
   if (mode === "all") {
-    const files = (await Promise.all(all.filter((p) => isIncluded(relative(p))).map(toFile))).filter((f) => f !== undefined);
+    const files = (
+      await mapLimit(
+        all.filter((p) => isIncluded(relative(p))),
+        STATS,
+        toFile,
+      )
+    ).filter((f) => f !== undefined);
     return { files, orphans: [] };
   }
 
   const ext = (p: string) => path.extname(p).slice(1).toLowerCase();
   const mainExtensions = options.media === "music" ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
-  const videos = all.filter((p) => mainExtensions.includes(ext(p)) && isIncluded(relative(p)));
-  const sidecars = all.filter((p) => SIDECAR_EXTENSIONS.includes(ext(p)));
-  const files = (await Promise.all(videos.map(toFile))).filter((f) => f !== undefined);
+  const isMain = (p: string) => mainExtensions.includes(ext(p));
+  const isSidecar = (p: string) => SIDECAR_EXTENSIONS.includes(ext(p));
+  const files = (
+    await mapLimit(
+      all.filter((p) => isMain(p) && isIncluded(relative(p))),
+      STATS,
+      toFile,
+    )
+  ).filter((f) => f !== undefined);
 
-  const byDir = new Map<string, ScannedFile[]>();
-  for (const f of files) {
-    const d = path.dirname(f.path);
-    byDir.set(d, [...(byDir.get(d) ?? []), f]);
+  // A single file: its sidecars lie next to it. The other videos there are not part of the job, nor are those the
+  // filter leaves out, but they keep what is theirs.
+  const around = rootStat.isFile() && isMain(base) ? await neighbours(base, isExcluded) : [];
+  const nearby = rootStat.isFile() ? around : all;
+  const byDir = new Map<string, string[]>();
+  for (const p of nearby.filter(isMain)) {
+    const list = byDir.get(path.dirname(p));
+    if (list) list.push(p);
+    else byDir.set(path.dirname(p), [p]);
+  }
+  const shelves = new Map<string, Shelf>();
+  for (const [dir, paths] of byDir) {
+    shelves.set(dir, shelfOf(paths));
+    await breathe();
   }
 
+  const owned = new Map<string, Companion[]>(files.map((f) => [f.path, []]));
   const orphans: string[] = [];
-  for (const sidecar of sidecars) {
-    const dir = path.dirname(sidecar);
+  const taken = (owner: string, suffix: string) => owned.get(owner)?.some((c) => c.suffix.toLowerCase() === suffix.toLowerCase());
+  // Artwork without a name of its own and subtitles from `Subs/` come after what is named like the video.
+  const generic: { owner: string; path: string; suffix: string }[] = [];
+  const later = new Map<string, { owner: string; paths: string[] }>();
+  const add = (owner: string, sidecar: string) => {
+    const pair = `${owner}\0${sidecar.slice(0, -path.extname(sidecar).length)}`;
+    const entry = later.get(pair);
+    if (entry) entry.paths.push(sidecar);
+    else later.set(pair, { owner, paths: [sidecar] });
+  };
+  for (const sidecar of nearby.filter(isSidecar)) {
+    await breathe();
     const name = path.basename(sidecar);
-    const siblings = byDir.get(dir) ?? [];
-    // Longest stem first, so "Show.S01E01.Extended" wins over "Show.S01E01".
-    const owner = siblings
-      .map((v) => ({ v, stem: splitExtension(path.basename(v.path)).stem }))
-      .sort((a, b) => b.stem.length - a.stem.length)
-      .find(({ stem }) => {
-        if (!name.startsWith(stem)) return false;
-        const suffix = name.slice(stem.length);
-        return suffix.startsWith(".") || ARTWORK_SUFFIX.test(suffix);
-      });
+    const shelf = shelves.get(path.dirname(sidecar));
+    const named = shelf && ownerByName(name, shelf);
     // poster.jpg, folder.jpg, movie.nfo next to a single video belong to it.
-    const generic = /^(poster|folder|fanart|movie)\.(jpe?g|png|nfo)$/i.exec(name);
-    if (owner) owner.v.companions.push({ path: sidecar, suffix: name.slice(owner.stem.length) });
-    else if (siblings.length === 1 && generic) {
-      const kind = generic[1]!.toLowerCase() === "folder" ? "poster" : generic[1]!.toLowerCase();
-      const suffix = generic[2]!.toLowerCase() === "nfo" ? ".nfo" : `-${kind}.${generic[2]}`;
-      siblings[0]!.companions.push({ path: sidecar, suffix });
-    } else orphans.push(sidecar);
+    const art = shelf?.paths.length === 1 ? /^(poster|folder|fanart|movie)\.(jpe?g|png|nfo)$/i.exec(name) : null;
+    const owner =
+      named?.path ?? (art ? shelf!.paths[0]! : SUBTITLE_EXTENSIONS.includes(ext(sidecar)) ? subtitleOwner(sidecar, shelves) : undefined);
+    if (!owner || !owned.has(owner)) orphans.push(sidecar);
+    else if (named && !taken(owner, named.suffix)) owned.get(owner)!.push({ path: sidecar, suffix: named.suffix });
+    // "Movie.de.srt" next to "movie.de.srt": the second subtitle gets a number, a second poster stays.
+    else if (named && !SUBTITLE_EXTENSIONS.includes(ext(sidecar))) orphans.push(sidecar);
+    else if (art) {
+      const kind = art[1]!.toLowerCase() === "folder" ? "poster" : art[1]!.toLowerCase();
+      generic.push({ owner, path: sidecar, suffix: art[2]!.toLowerCase() === "nfo" ? ".nfo" : `-${kind}.${art[2]}` });
+    } else add(owner, sidecar);
   }
-  return { files, orphans };
+  // Both folder.jpg and poster.jpg: one becomes the poster, the other stays where it is.
+  for (const { owner, path: file, suffix } of generic.sort(
+    (a, b) => Number(/folder\.\w+$/i.test(a.path)) - Number(/folder\.\w+$/i.test(b.path)),
+  )) {
+    if (taken(owner, suffix)) orphans.push(file);
+    else owned.get(owner)!.push({ path: file, suffix });
+  }
+  // Several files of one language get a number, so none takes the place of another; `.idx` and `.sub`
+  // of one name stay a pair.
+  for (const { owner, paths } of later.values()) {
+    const suffixes = paths.map((p) => subtitleSuffix(path.basename(p), owner));
+    let number = "";
+    for (let n = 2; suffixes.some((s) => taken(owner, number + s)); n++) number = `.${n}`;
+    for (const [i, p] of paths.entries()) owned.get(owner)!.push({ path: p, suffix: number + suffixes[i] });
+  }
+  for (const f of files) f.companions = owned.get(f.path)!;
+  return { files, orphans: rootStat.isFile() ? all.filter(isSidecar) : orphans };
+}
+
+/** The video a file in `Subs/` belongs to: `Subs/<video>/2_English.srt`, `Subs/<video>.srt`, or the only one there. */
+function subtitleOwner(sidecar: string, shelves: Map<string, Shelf>): string | undefined {
+  const dir = path.dirname(sidecar);
+  const nested = SUBTITLE_DIR.test(path.basename(path.dirname(dir))) && !SUBTITLE_DIR.test(path.basename(dir));
+  if (!nested && !SUBTITLE_DIR.test(path.basename(dir))) return undefined;
+  const shelf = shelves.get(path.dirname(nested ? path.dirname(dir) : dir));
+  if (!shelf) return undefined;
+  if (nested) return shelf.folded.get(fold(path.basename(dir)));
+  const named = ownerByName(path.basename(sidecar), shelf);
+  if (named) return named.path;
+  const videos = shelf.paths.filter((p) => !/(?<![a-z])(?:sample|trailer)(?![a-z])/i.test(path.basename(p)));
+  return videos.length === 1 && !namesAnother(sidecar, videos[0]!) ? videos[0] : undefined;
+}
+
+/** "Show.S01E02.srt" next to nothing but Show.S01E01.mkv: the subtitle of an episode or film that is not here. */
+function namesAnother(sidecar: string, video: string): boolean {
+  const sub = parseName(path.basename(sidecar));
+  // With its folder: the video itself can have a scrambled name.
+  const own = parse(path.join(path.basename(path.dirname(video)), path.basename(video)));
+  if (sub.episodes.length && sub.kind.confidence >= 0.7)
+    return sub.season !== own.season || !sub.episodes.some((e) => own.episodes.includes(e));
+  return sub.year !== undefined && own.year !== undefined && sub.year !== own.year;
+}
+
+/** The files in the folder of `file` and in the subtitle folders there. */
+async function neighbours(file: string, isExcluded: (rel: string) => boolean): Promise<string[]> {
+  const dir = path.dirname(file);
+  const out: string[] = [];
+  const list = (d: string) => fs.readdir(d, { withFileTypes: true }).catch(() => []);
+  for (const entry of await list(dir)) {
+    const full = path.join(dir, entry.name);
+    if (entry.isFile() && !isExcluded(entry.name)) out.push(full);
+    else if (entry.isDirectory() && SUBTITLE_DIR.test(entry.name)) {
+      for await (const sub of walk(full, true, undefined, false)) if (!isExcluded(path.basename(sub))) out.push(sub);
+    }
+  }
+  // The file itself counts even when the folder cannot be listed.
+  return out.includes(file) ? out.sort() : [...out, file].sort();
 }
 
 export type ProbeInfo = {

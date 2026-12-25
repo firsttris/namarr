@@ -4,7 +4,7 @@ import {
   type Action,
   type AlbumFile,
   assignTracks,
-  buildPreview,
+  buildPreviewPaced,
   type ConflictPolicy,
   cleanupEmptyDirs,
   entryParsed,
@@ -22,14 +22,17 @@ import {
   type OperationRecord,
   type OperationResult,
   type OperationStep,
+  orderMoves,
   overridePattern,
   type Parsed,
   type PreviewConfig,
   type PreviewInput,
   type PreviewItem,
   type ProbeInfo,
+  pacer,
   parse,
   parseTrack,
+  pathKey,
   putBack,
   type Quality,
   qualityOf,
@@ -55,6 +58,7 @@ import {
   createJob,
   type Db,
   deleteItems,
+  doneItems,
   findDoneItemByTarget,
   getItem,
   getJob,
@@ -86,10 +90,11 @@ import {
   takenByOtherJob,
   updateItem,
   updateJob,
+  updatePreviews,
 } from "@namarr/db";
 import { deleteBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
-import { afterExecution, afterInbox, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
+import { afterExecution, afterInbox, afterUndo, type InboxEntry, type InboxSummary, type JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 
@@ -146,6 +151,32 @@ export async function cleanupStop(
   const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
   return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
 }
+
+const movesOf = (i: { source: string; target?: string; companions: { from: string; to: string }[] }) => [
+  ...(i.target ? [{ from: i.source, to: i.target }] : []),
+  ...i.companions.filter((c) => c.to),
+];
+
+/** Names that files of a job give up. On most drives of a NAS or a Mac, `e01.mkv` and `E01.mkv` are the same one. */
+class Leaving {
+  private readonly names = new Map<string, string[]>();
+
+  add(file: string) {
+    this.names.set(pathKey(file), [...(this.names.get(pathKey(file)) ?? []), file]);
+  }
+
+  async has(target: string): Promise<boolean> {
+    for (const file of this.names.get(pathKey(target)) ?? []) {
+      if (file === target) return true;
+      const [a, b] = await Promise.all([fs.lstat(file).catch(() => undefined), fs.lstat(target).catch(() => undefined)]);
+      if (a && b && a.ino === b.ino && a.dev === b.dev) return true;
+    }
+    return false;
+  }
+}
+
+/** Files written to the database in one go. */
+const CHUNK = 500;
 
 /** How often a start goes on with the same job. */
 const MAX_RESUMES = 3;
@@ -270,6 +301,13 @@ export class JobService {
     const c = this.aborts.get(jobId);
     c?.abort();
     return Boolean(c);
+  }
+
+  private notifyLog = (text: string, detail?: string) => this.deps.log.error(detail ? { detail } : {}, text);
+
+  /** Nobody waits for it, and a rejection nobody catches would end the process. */
+  private inBackground(work: Promise<unknown>) {
+    work.catch((err) => this.deps.log.error({ err }, "Notification failed"));
   }
 
   private progress(job: Pick<Job, "id">, status: Job["status"], done: number, total: number) {
@@ -511,6 +549,7 @@ export class JobService {
       const files: ScannedFile[] = [];
       const parsed: Parsed[] = [];
       const loose = new Set<string>();
+      const breathe = pacer();
       for (const root of job.sourcePaths) {
         const result = await scan(root, {
           mode: mode === "rules" ? "all" : "media",
@@ -524,6 +563,7 @@ export class JobService {
         const known = job.kind === "watch" && !rootIsFile ? knownSourcePaths(db, root) : undefined;
         for (const f of result.files) {
           if (known?.has(f.path)) continue;
+          await breathe();
           // While this job waited for its drive, a watch folder took the file
           if (job.config.resumed && inNewerJob(db, { jobId, sourcePath: f.path })) continue;
           files.push(f);
@@ -543,17 +583,19 @@ export class JobService {
       if (music) await this.probeMusic(files, parsed, loose);
       else if (mode !== "rules") await this.probeMissing(files, parsed);
 
-      const rows = insertItems(
-        db,
-        files.map((f, i) => ({
+      const rows: JobItem[] = [];
+      for (let from = 0; from < files.length; from += CHUNK) {
+        const chunk = files.slice(from, from + CHUNK).map((f, i) => ({
           jobId,
           sourcePath: f.path,
           size: f.size,
-          parsedJson: parsed[i],
+          parsedJson: parsed[from + i],
           companions: f.companions.map((c) => ({ from: c.path, to: "", suffix: c.suffix })),
           state: "parsed" as const,
-        })),
-      );
+        }));
+        rows.push(...insertItems(db, chunk));
+        await breathe();
+      }
 
       let matches = new Map<string, MatchResult>();
       if (mode !== "rules") {
@@ -567,7 +609,14 @@ export class JobService {
         // In the workbench someone is looking: a source that answers nothing at all is shown as the error.
         if (job.kind === "manual" && error !== undefined && [...results.values()].every((r) => r.sourceFailed)) throw error;
         if (signal.aborted) return this.finishCancelled(job);
-        for (const r of rows) updateItem(db, r.id, { matchJson: matches.get(String(r.id)) ?? null, state: "matched" });
+        for (let from = 0; from < rows.length; from += CHUNK) {
+          db.transaction(() => {
+            for (const r of rows.slice(from, from + CHUNK))
+              updateItem(db, r.id, { matchJson: matches.get(String(r.id)) ?? null, state: "matched" });
+          });
+          await breathe();
+        }
+        if (signal.aborted) return this.finishCancelled(job);
       }
 
       await this.computePreview(jobId);
@@ -757,8 +806,8 @@ export class JobService {
     }
     if (review.length) {
       this.deps.bus.emit({ type: "inbox.added", itemIds: review });
-      const notify = this.deps.notifyInbox ?? ((s, sum) => afterInbox(s, sum, (m, err) => this.deps.log.error({ err }, m)));
-      void notify(getSettings(db), { jobId, source: job.sourcePaths.join(", "), items: entries });
+      const notify = this.deps.notifyInbox ?? ((s, sum) => afterInbox(s, sum, this.notifyLog));
+      this.inBackground(notify(getSettings(db), { jobId, source: job.sourcePaths.join(", "), items: entries }));
     }
     if (ready) this.runQueued(jobId);
   }
@@ -846,15 +895,16 @@ export class JobService {
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => this.toInput(i));
     if (job.config.mode !== "rules") await this.loadIdsFor(job.config, items, inputs);
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await this.loadMetadata(inputs);
-    const preview = buildPreview(inputs, this.previewConfig(job.config));
-    await this.markExisting(preview);
+    const preview = await buildPreviewPaced(inputs, this.previewConfig(job.config));
+    await this.markExisting(preview, job.config.action);
     const changed: number[] = [];
     db.transaction(() => {
+      // Renamed since the look at the disk began: that is final.
+      const done = doneItems(db, jobId);
+      const updates: Parameters<typeof updatePreviews>[1] = [];
       preview.forEach((p, i) => {
         const item = items[i]!;
-        if (only && !only.has(item.id)) return;
-        // Renamed since the look at the disk began: that is final.
-        if (getItem(db, item.id)?.state === "done") return;
+        if ((only && !only.has(item.id)) || done.has(item.id)) return;
         const next = {
           targetPath: p.target ?? null,
           state: p.state === "parsed" ? ("needs_review" as const) : p.state,
@@ -873,9 +923,10 @@ export class JobService {
           companions: item.companions,
         };
         if (JSON.stringify(next) === JSON.stringify(before)) return;
-        updateItem(db, item.id, next);
+        updates.push({ id: item.id, values: next });
         changed.push(item.id);
       });
+      updatePreviews(db, updates);
     });
     if (changed.length) this.deps.bus.emit({ type: "item.updated", jobId, itemIds: changed });
     return countItemsByState(db, jobId);
@@ -917,19 +968,21 @@ export class JobService {
   }
 
   /** An existing target is a conflict unless the policy resolves it. */
-  private async markExisting(items: PreviewItem[]) {
+  private async markExisting(items: PreviewItem[], action: Action) {
+    const there = new Set<PreviewItem>();
     await mapLimit(items, FS_CONCURRENCY, async (item) => {
-      if (!item.target || item.conflict) return;
-      try {
-        await fs.lstat(item.target);
-        if (item.target !== item.source) {
-          item.conflict = "exists";
-          item.reasons = [...item.reasons, TARGET_EXISTS];
-        }
-      } catch {
-        // free
-      }
+      if (item.target && item.target !== item.source && (await exists(item.target))) there.add(item);
     });
+    // In the order of the run: a name that another file of the job really gives up is free by then
+    const free = new Leaving();
+    for (const item of orderMoves(items, movesOf)) {
+      if (!item.conflict && there.has(item) && !(await free.has(item.target!))) {
+        item.conflict = "exists";
+        item.reasons = [...item.reasons, TARGET_EXISTS];
+      }
+      if (action !== "copy" && item.state === "ready" && !item.conflict)
+        for (const { from, to } of movesOf(item)) if (from !== to) free.add(from);
+    }
   }
 
   // ---------- manual corrections ----------
@@ -1166,8 +1219,8 @@ export class JobService {
     return values;
   }
 
-  /** Approves several files at once; each job's preview is recomputed once. */
-  async approve(itemIds: number[]): Promise<Map<number, number[]>> {
+  /** Approves several files at once; each job's preview is recomputed once. Files of a busy job go into `busy`, if given. */
+  async approve(itemIds: number[], busy?: number[]): Promise<Map<number, number[]>> {
     const { db } = this.deps;
     const byJob = new Map<number, number[]>();
     for (const id of itemIds) {
@@ -1177,7 +1230,12 @@ export class JobService {
     }
     const ready = new Map<number, number[]>();
     for (const [jobId, ids] of byJob) {
-      this.assertIdle(getJob(db, jobId)!);
+      const job = getJob(db, jobId)!;
+      if (busy && BUSY.includes(job.status)) {
+        busy.push(...ids);
+        continue;
+      }
+      this.assertIdle(job);
       db.transaction(() => {
         for (const id of ids) updateItem(db, id, { approved: true });
       });
@@ -1245,9 +1303,23 @@ export class JobService {
     const settings = this.settings();
     const action = job.config.action;
     const conflict = job.config.conflictPolicy;
-    const items = allItems(db, jobId).filter(
-      (i) => i.state === "ready" && !i.excluded && i.targetPath && (!onlyItems || onlyItems.includes(i.id)),
+    const chosen = onlyItems && new Set(onlyItems);
+    const all = allItems(db, jobId);
+    const items = orderMoves(
+      all.filter((i) => i.state === "ready" && !i.excluded && i.targetPath && (!chosen || chosen.has(i.id))),
+      (i) => movesOf({ source: i.sourcePath, target: i.targetPath ?? undefined, companions: i.companions }),
     );
+    // Files of this job that still are where they were, whether they run now or not: nothing may take their place
+    const waiting = new Map<string, Map<string, number>>();
+    for (const i of all.filter((i) => i.state !== "done"))
+      for (const f of [i.sourcePath, ...i.companions.map((c) => c.from)])
+        waiting.set(pathKey(f), (waiting.get(pathKey(f)) ?? new Map()).set(f, i.id));
+    const moved = (file: string) => waiting.get(pathKey(file))?.delete(file);
+    const isWaiting = async (file: string, item: JobItem) =>
+      [...(waiting.get(pathKey(file))?.values() ?? [])].some((id) => id !== item.id) && (await exists(file));
+    // In a test run: the names that would be free by then
+    const leaving = new Leaving();
+    const replaces = conflict === "overwrite" || conflict === "keep-better";
     const summary: JobSummary = { jobId, done: 0, failed: 0, skipped: 0, source: job.sourcePaths.join(", ") };
     this.progress(job, "executing", 0, items.length);
     // A single large file between two disks takes minutes; the file count alone would sit at 0 / 1.
@@ -1257,6 +1329,7 @@ export class JobService {
       items.reduce((sum, i) => sum + i.size, 0),
     );
     let bytesBefore = 0;
+    let reported = 0;
 
     for (const [index, item] of items.entries()) {
       if (signal.aborted) break;
@@ -1274,6 +1347,9 @@ export class JobService {
           continue;
         }
         const target = await resolveInRoots(item.targetPath!, allowedRoots(settings));
+        if (replaces && action !== "test")
+          for (const t of [target, ...item.companions.map((c) => c.to)])
+            if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
         const quality =
           conflict === "keep-better"
             ? (file: string, role: string) => this.quality(file, role === "incoming" ? item : undefined)
@@ -1288,6 +1364,7 @@ export class JobService {
         if (result.status === "failed" && signal.aborted) break;
         if (result.status === "done") {
           if (!earlier) this.record(jobId, item.id, result.record);
+          if (action !== "copy") moved(item.sourcePath);
           // Companions follow their main file with the same action. Subtitles of a replaced
           // worse file belong to it, so they are replaced too instead of compared by size; when
           // the main file replaced nothing, an existing subtitle is not this release's to replace.
@@ -1299,8 +1376,10 @@ export class JobService {
               { from: c.from, to: await resolveInRoots(c.to, allowedRoots(settings)), action },
               { conflict: companionConflict, onStep: note },
             );
-            if (cr.status === "done") this.record(jobId, item.id, cr.record);
-            else if (cr.status === "failed") companionErrors.push(`${path.basename(c.from)}: ${cr.error}`);
+            if (cr.status === "done") {
+              this.record(jobId, item.id, cr.record);
+              if (action !== "copy") moved(c.from);
+            } else if (cr.status === "failed") companionErrors.push(`${path.basename(c.from)}: ${cr.error}`);
             else if (cr.status === "skipped") companionErrors.push(`${path.basename(c.from)}: ${cr.reason}`);
           }
           updateItem(db, item.id, {
@@ -1316,8 +1395,10 @@ export class JobService {
               .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
               .catch(() => []);
         } else if (result.status === "tested") {
+          const taken = result.conflict && !(await leaving.has(target));
+          if (!taken) leaving.add(item.sourcePath);
           updateItem(db, item.id, {
-            reasons: [...item.reasons, result.conflict ? msg("jobs_test_targetExists") : msg("jobs_test_ok")],
+            reasons: [...item.reasons, taken ? msg("jobs_test_targetExists") : msg("jobs_test_ok")],
           });
         } else if (result.status === "skipped") {
           updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, result.reason] });
@@ -1333,7 +1414,11 @@ export class JobService {
       bytesBefore += item.size;
       if (action !== "test") reportBytes(name, bytesBefore, true);
       bus.emit({ type: "item.updated", jobId, itemIds: [item.id] });
-      this.progress(job, "executing", index + 1, items.length);
+      // Small files take a millisecond each: writing and announcing every one would take longer than moving them
+      if (index + 1 === items.length || Date.now() - reported >= 200) {
+        reported = Date.now();
+        this.progress(job, "executing", index + 1, items.length);
+      }
     }
 
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
@@ -1342,8 +1427,8 @@ export class JobService {
     updateJob(db, jobId, { status, finishedAt: new Date(), config: rest });
     bus.emit({ type: "job.progress", jobId, status, done: items.length, total: items.length });
     if (action !== "test") {
-      const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, (m, err) => this.deps.log.error({ err }, m)));
-      void notify(settings, summary);
+      const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, this.notifyLog));
+      this.inBackground(notify(settings, summary));
     }
     return summary;
   }
@@ -1405,14 +1490,15 @@ export class JobService {
       const remaining = listOperations(db, { jobId, limit: 100_000 });
       const stillApplied = new Set(remaining.map((o) => o.jobItemId));
       const itemIds = [...new Set(ops.filter((o) => o.jobId === jobId && done.has(o.id) && o.jobItemId).map((o) => o.jobItemId!))];
-      for (const id of itemIds) {
+      db.transaction(() => {
+        const applied = doneItems(db, jobId);
         // Only when the main file and all its companions went back is the item undone.
-        if (stillApplied.has(id)) continue;
-        if (getItem(db, id)?.state === "done") updateItem(db, id, { state: "undone", approved: false });
-      }
+        for (const id of itemIds) if (!stillApplied.has(id) && applied.has(id)) updateItem(db, id, { state: "undone", approved: false });
+      });
       if (!remaining.length) updateJob(db, jobId, { status: "undone" });
       bus.emit({ type: "item.updated", jobId, itemIds });
     }
+    if (undone.length) this.inBackground(afterUndo(this.settings(), this.notifyLog));
     return { undone: undone.length, failed };
   }
 }

@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
 import { parse } from "../packages/core/src/parser/index.ts";
+import { matchCases, matchOf } from "../packages/core/test/corpus/match.ts";
 
 type Case = { name: string; category: string; expect: Record<string, unknown> };
 
@@ -16,7 +17,14 @@ const corpus = parseYaml(readFileSync(file, "utf8")) as Case[];
 const verbose = process.argv.includes("--verbose");
 const failUnder = Number(process.argv.find((a) => a.startsWith("--fail-under="))?.split("=")[1] ?? 0);
 
-const LABELS: Record<string, string> = { movie: "Filme", series: "Serien", anime: "Anime", german: "Deutsch" };
+const LABELS: Record<string, string> = {
+  movie: "Filme",
+  series: "Serien",
+  anime: "Anime",
+  german: "Deutsch",
+  folder: "Ordner",
+  match: "Treffer",
+};
 const stats = new Map<string, { total: number; ok: number }>();
 const failures: string[] = [];
 
@@ -31,6 +39,16 @@ for (const c of corpus) {
   stats.set(c.category, s);
 }
 
+// The whole way: title, season and episode the matcher picks, and whether it would run on its own.
+const matched = { total: matchCases.length, ok: 0 };
+for (const c of matchCases) {
+  const got = await matchOf(c.name);
+  if (got === c.expect) matched.ok++;
+  else failures.push(`${c.name}: ${got}, erwartet ${c.expect}`);
+}
+stats.set("match", matched);
+const names = corpus.length + matchCases.length;
+
 const pct = (ok: number, total: number) => `${((ok / total) * 100).toFixed(1)} %`;
 let ok = 0;
 console.log("| Kategorie | Namen | Korrekt | Trefferquote |\n|---|---:|---:|---:|");
@@ -38,9 +56,9 @@ for (const [cat, s] of [...stats].sort()) {
   ok += s.ok;
   console.log(`| ${LABELS[cat] ?? cat} | ${s.total} | ${s.ok} | ${pct(s.ok, s.total)} |`);
 }
-console.log(`| **Gesamt** | **${corpus.length}** | **${ok}** | **${pct(ok, corpus.length)}** |`);
+console.log(`| **Gesamt** | **${names}** | **${ok}** | **${pct(ok, names)}** |`);
 if (verbose && failures.length) console.log(`\nFehlschläge:\n${failures.map((f) => `- ${f}`).join("\n")}`);
-if (ok / corpus.length < failUnder) {
-  console.error(`Trefferquote ${pct(ok, corpus.length)} unter ${failUnder * 100} %`);
+if (ok / names < failUnder) {
+  console.error(`Trefferquote ${pct(ok, names)} unter ${failUnder * 100} %`);
   process.exit(1);
 }

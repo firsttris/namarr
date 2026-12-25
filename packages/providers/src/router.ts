@@ -1,4 +1,4 @@
-import type { EpisodeOrder, ExternalIds, MetadataProvider } from "@namarr/core";
+import type { EpisodeOrder, ExternalIds, MetadataProvider, SearchOptions } from "@namarr/core";
 
 /** Movies from one source, series from another: TMDB for films, TheTVDB or AniDB for shows. */
 export class RoutedProvider implements MetadataProvider {
@@ -19,11 +19,11 @@ export class RoutedProvider implements MetadataProvider {
     return this.for(kind).nameFor?.(kind) ?? this.for(kind).name;
   }
 
-  searchMovie(query: string, opts?: { year?: number; language?: string }) {
+  searchMovie(query: string, opts?: SearchOptions) {
     return this.movies.searchMovie(query, opts);
   }
 
-  searchSeries(query: string, opts?: { year?: number; language?: string }) {
+  searchSeries(query: string, opts?: SearchOptions) {
     return this.series.searchSeries(query, opts);
   }
 

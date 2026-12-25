@@ -41,6 +41,8 @@ export const FILTERS: Record<string, FilterFn> = {
   truncate: (v, [max = "0"]) => (Number(max) > 0 ? [...v].slice(0, Number(max)).join("").trimEnd() : v),
   ascii: (v) =>
     v
+      // macOS writes "ü" as u and a dot sign of its own.
+      .normalize("NFC")
       .replace(/[äöüÄÖÜß]/g, (c) => TRANSLIT[c]!)
       .normalize("NFKD")
       .replace(/[̀-ͯ]/g, ""),
@@ -202,20 +204,30 @@ function tokenValue(values: Values, name: string): string {
   return v === undefined || v === null ? "" : String(v).replace(/[\\/]+/g, "-");
 }
 
-export function renderNodes(nodes: Node[], values: Values): string {
+/** `empty` stands in for a value that is missing, for who has to know where one was. */
+export function renderNodes(nodes: Node[], values: Values, empty = ""): string {
   let out = "";
   for (const node of nodes) {
     if (node.type === "text") out += node.value;
     else if (node.type === "token") {
-      out += node.filters.reduce((v, f) => FILTERS[f.name]!(v, f.args), tokenValue(values, node.name));
+      out += node.filters.reduce((v, f) => FILTERS[f.name]!(v, f.args), tokenValue(values, node.name)) || empty;
     } else {
       const present = tokenValue(values, node.name) !== "";
-      if (present !== node.negate) out += renderNodes(node.children, values);
+      if (present !== node.negate) out += renderNodes(node.children, values, empty);
     }
   }
   return out;
 }
 
-export function render(template: string, values: Values): string {
-  return renderNodes(parseTemplate(template), values);
+/** Templates read already: a job has one or two for thousands of files. */
+const parsed = new Map<string, Node[]>();
+
+export function render(template: string, values: Values, empty?: string): string {
+  let nodes = parsed.get(template);
+  if (!nodes) {
+    nodes = parseTemplate(template);
+    if (parsed.size >= 20) parsed.clear();
+    parsed.set(template, nodes);
+  }
+  return renderNodes(nodes, values, empty);
 }

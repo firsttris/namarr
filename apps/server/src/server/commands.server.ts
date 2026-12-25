@@ -16,7 +16,7 @@ import type {
   undoInput,
 } from "~/lib/inputs";
 import { desktop } from "./desktop.server.ts";
-import { JOB_WAITS, NO_PROVIDER } from "./jobs.server.ts";
+import { JOB_BUSY, JOB_WAITS, JobError, NO_PROVIDER } from "./jobs.server.ts";
 import { hiddenInBrowser } from "./paths.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -106,23 +106,43 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
   return { path: dir, parent: atRoot ? null : path.dirname(dir), roots, entries };
 }
 
-/** Approve: mark ready and execute with the job's action. */
+/** A proxy in front of namarr cuts off a request that takes longer than about a minute. */
+const ANSWER_WITHIN = 20_000;
+
+/**
+ * Approve: mark ready and execute with the job's action. A job that is busy or waits for its drive does not hold up
+ * the others; it is reported at the end. Large files take minutes: then the answer comes before they are done.
+ */
 export async function approveInbox(rt: Runtime, data: z.infer<typeof approveInboxInput>) {
   const asked = data.itemIds && new Set(data.itemIds);
   const chosen = inboxIdsFrom(rt.db, data.minConfidence ?? 0).filter((id) => !asked || asked.has(id));
-  const byJob = await rt.jobs.approve(chosen);
-  let waits: unknown;
-  for (const [jobId, itemIds] of byJob) {
-    if (!itemIds.length) continue;
-    try {
-      await rt.jobs.executeNow(jobId, { itemIds });
-    } catch (err) {
-      // Its drive is missing: it goes on later by itself, and the other jobs do not wait for it
-      if ((err as Error).message !== JOB_WAITS) throw err;
-      waits = err;
+  const busy: number[] = [];
+  const byJob = await rt.jobs.approve(chosen, busy);
+  let refused = busy.length ? new JobError(JOB_BUSY) : undefined;
+  const run = async () => {
+    for (const [jobId, itemIds] of byJob) {
+      if (!itemIds.length) continue;
+      try {
+        await rt.jobs.executeNow(jobId, { itemIds });
+      } catch (err) {
+        const { message } = err as Error;
+        if (message !== JOB_WAITS && message !== JOB_BUSY) throw err;
+        refused = new JobError(message);
+      }
     }
+    if (refused) throw refused;
+  };
+  const running = run();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(resolve, ANSWER_WITHIN, "late");
+  });
+  try {
+    if ((await Promise.race([running, late])) === "late")
+      running.catch((err) => rt.log.error({ err }, "Approved files could not be renamed"));
+  } finally {
+    clearTimeout(timer);
   }
-  if (waits) throw waits;
   const approved = [...byJob.values()].flat();
   return { approved: approved.length, done: approved.filter((i) => getItem(rt.db, i)?.state === "done").length };
 }

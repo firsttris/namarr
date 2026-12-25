@@ -6,12 +6,13 @@ import { ApiTokens } from "~/components/ApiTokens";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
+import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { authStatus, changePassword } from "~/functions/auth.functions";
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
-import { getSettingsFn, saveSettings, testLibraryRefresh } from "~/functions/library.functions";
+import { getSettingsFn, saveSettings, testLibraryRefresh, testNotification } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
 import { useListKeys } from "~/lib/keys";
 import { msgGroup } from "~/lib/msg-groups";
@@ -116,6 +117,18 @@ function SettingsPage() {
     setChecks((c) => ({ ...c, [i]: "pending" }));
     const result = await testLibraryRefresh({ data: refresh[i]! }).catch((e: Error) => ({ ok: false as const, reason: e.message }));
     setChecks((c) => ({ ...c, [i]: result }));
+  };
+
+  // The same for a test message, per notification row
+  const [sent, setSent] = useState<Record<number, Awaited<ReturnType<typeof testNotification>> | "pending">>({});
+  const editNotification = (i: number, patch: Partial<Target>) => {
+    setNotifications(notifications.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+    setSent(({ [i]: _, ...rest }) => rest);
+  };
+  const sendTest = async (i: number) => {
+    setSent((c) => ({ ...c, [i]: "pending" }));
+    const result = await testNotification({ data: notifications[i]! }).catch((e: Error) => ({ ok: false as const, reason: e.message }));
+    setSent((c) => ({ ...c, [i]: result }));
   };
 
   // A chosen source without credentials only fails at the next job: say so here already.
@@ -336,7 +349,7 @@ function SettingsPage() {
                 <Select
                   aria-label={m.settings_service()}
                   value={n.kind}
-                  onChange={(e) => setNotifications(notifications.map((x, k) => (k === i ? { ...x, kind: e.target.value as "ntfy" } : x)))}
+                  onChange={(e) => editNotification(i, { kind: e.target.value as "ntfy" })}
                 >
                   <option value="ntfy">ntfy</option>
                   <option value="gotify">Gotify</option>
@@ -353,7 +366,7 @@ function SettingsPage() {
                   className={cx(inputClass, "flex-grow basis-56")}
                   placeholder={m.settings_ntfyPlaceholder()}
                   value={n.url}
-                  onChange={(e) => setNotifications(notifications.map((x, k) => (k === i ? { ...x, url: e.target.value } : x)))}
+                  onChange={(e) => editNotification(i, { url: e.target.value })}
                 />
                 <input
                   aria-label={m.common_token()}
@@ -362,21 +375,31 @@ function SettingsPage() {
                   className={cx(inputClass, "flex-grow basis-40")}
                   placeholder={m.settings_tokenOptional()}
                   value={n.token ?? ""}
-                  onChange={(e) =>
-                    setNotifications(notifications.map((x, k) => (k === i ? { ...x, token: e.target.value || undefined } : x)))
-                  }
+                  onChange={(e) => editNotification(i, { token: e.target.value || undefined })}
                 />
+                <Button onClick={() => sendTest(i)} disabled={!n.url.trim() || sent[i] === "pending"}>
+                  {m.settings_notifyTest()}
+                </Button>
                 <Button
                   aria-label={m.folders_remove({ name: n.url.trim() || `${n.kind} ${i + 1}` })}
                   title={m.folders_remove({ name: n.url.trim() || `${n.kind} ${i + 1}` })}
                   onClick={() => {
                     notificationKeys.remove(i);
                     setNotifications(notifications.filter((_, k) => k !== i));
+                    setSent({});
                   }}
                 >
                   <XIcon />
                 </Button>
               </div>
+              {sent[i] && (
+                <div
+                  role="status"
+                  className={cx("text-[13px]", sent[i] === "pending" ? "text-muted" : sent[i].ok ? "text-ok" : "text-danger")}
+                >
+                  {sent[i] === "pending" ? m.settings_notifyTesting() : sent[i].ok ? m.settings_notifyTestSent() : localize(sent[i].reason)}
+                </div>
+              )}
               <div className="flex flex-wrap gap-4">
                 {NOTIFY_EVENTS.map(([event, label]) => (
                   <label key={event} className="flex items-center gap-2 text-[13px] text-soft">
@@ -427,6 +450,7 @@ function SettingsPage() {
         </div>
       </form>
       {initial.account && <AccountPanel user={initial.account} hidden={tab !== "account"} />}
+      {tab === "metadata" && <RememberedMatches />}
       <Panel className="flex flex-col gap-4 p-5" {...tabPanel("api", tab)}>
         <ApiTokens />
       </Panel>

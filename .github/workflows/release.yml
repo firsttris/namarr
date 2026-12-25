@@ -27,7 +27,7 @@ jobs:
   docker:
     needs: [tested, checks]
     # The checks either passed or were not needed
-    if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' }}
+    if: ${{ !cancelled() && needs.tested.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.checks.result) }}
     uses: firsttris/workflows/.github/workflows/docker-release.yml@v1
     with:
       image: tristanteu/namarr
@@ -42,7 +42,7 @@ jobs:
   # AppImage catalog tests them
   appimage:
     needs: [tested, checks]
-    if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' }}
+    if: ${{ !cancelled() && needs.tested.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.checks.result) }}
     uses: ./.github/workflows/appimage.yml
 
   # The docker job creates the GitHub release; the AppImages join it

@@ -85,7 +85,8 @@ export async function createHookJob(rt: Runtime, input: HookInput): Promise<Job>
   const targets = resolveTargets(settings, watchFolder?.targets);
   if (!targetRoot && !targets.movie && !targets.series && !targets.music)
     throw new HookError("No target folder: pass target, or add a library folder for movies, series or music in the settings", 400);
-  const autoThreshold = input.review ? null : (input.threshold ?? watchFolder?.autoThreshold ?? 0.9);
+  // `null` of the watch folder means: always ask
+  const autoThreshold = input.review ? null : (input.threshold ?? (watchFolder ? watchFolder.autoThreshold : 0.9));
 
   const source = mapPath(input.path, rt.env.pathMap);
   // Outside the folders first: a 404 there would tell whether a path exists anywhere on the disk.

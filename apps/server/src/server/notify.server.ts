@@ -21,6 +21,27 @@ export type InboxEntry = {
 /** Files of one watch or hook job that wait for approval. */
 export type InboxSummary = { jobId: number; source: string; items: InboxEntry[] };
 
+/** A job can have hundreds of sources; Discord refuses more than 2000 characters, Telegram more than 4096. */
+const SOURCE_LENGTH = 200;
+/** Never in the middle of an emoji, which is two characters long. */
+const cut = (text: string, length: number) =>
+  text.length > length ? `${text.slice(0, length - 1).replace(/[\uD800-\uDBFF]$/, "")}…` : text;
+
+/**
+ * An address of a server's API below the address the user gave, which may have a path of its own
+ * (`https://nas/jellyfin`). An address copied from the browser (`…/web/index.html`) or of the API itself works too.
+ */
+function apiUrl(base: string, api: string): URL {
+  const url = new URL(base);
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(msg("settings_refreshCheck_badUrl"));
+  let root = url.pathname.replace(/\/web(\/.*)?$/, "").replace(/\/+$/, "");
+  if (api !== "/" && root.toLowerCase().endsWith(api.toLowerCase())) root = root.slice(0, -api.length);
+  url.pathname = root + api;
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+
 /** How many entries an inbox notification lists by name; the rest are counted. */
 const INBOX_LISTED = 5;
 
@@ -30,7 +51,7 @@ export function summaryText(s: JobSummary, lang: Lang = "de"): string {
   const parts = [m.notify_renamed({ n: s.done }, locale)];
   if (s.skipped) parts.push(m.notify_skipped({ n: s.skipped }, locale));
   if (s.failed) parts.push(m.notify_failed({ n: s.failed }, locale));
-  return m.notify_summary({ id: s.jobId, parts: parts.join(", "), source: s.source }, locale);
+  return m.notify_summary({ id: s.jobId, parts: parts.join(", "), source: cut(s.source, SOURCE_LENGTH) }, locale);
 }
 
 /** Link to the inbox, when namarr knows the address it is reached at. */
@@ -52,7 +73,7 @@ function entryLabel(e: InboxEntry): string {
 /** The text for files waiting for approval, in the language set for titles. */
 export function inboxText(s: InboxSummary, lang: Lang = "de", link?: string): string {
   const locale = { locale: lang };
-  const lines: string[] = [m.notify_inbox({ n: s.items.length, source: s.source }, locale)];
+  const lines: string[] = [m.notify_inbox({ n: s.items.length, source: cut(s.source, SOURCE_LENGTH) }, locale)];
   for (const e of s.items.slice(0, INBOX_LISTED)) lines.push(`• ${entryLabel(e)}: ${e.reason}`);
   if (s.items.length > INBOX_LISTED) lines.push(m.notify_inboxMore({ n: s.items.length - INBOX_LISTED }, locale));
   if (link) lines.push(link);
@@ -83,7 +104,7 @@ export function notificationRequest(
         },
       };
     case "gotify": {
-      const url = new URL("/message", target.url);
+      const url = apiUrl(target.url, "/message");
       if (target.token) url.searchParams.set("token", target.token);
       return {
         url: String(url),
@@ -99,19 +120,24 @@ export function notificationRequest(
       };
     }
     case "telegram": {
-      // url: https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>
+      // url: https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>, for a topic of a group &message_thread_id=<id>
       const url = new URL(target.url);
       const chatId = url.searchParams.get("chat_id") ?? target.token ?? "";
+      const topic = Number(url.searchParams.get("message_thread_id"));
       url.search = "";
       return {
         url: String(url),
-        init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text }) },
+        init: {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, ...(topic ? { message_thread_id: topic } : {}), text: cut(text, 4096) }),
+        },
       };
     }
     case "discord":
       return {
         url: target.url,
-        init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text }) },
+        init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: cut(text, 2000) }) },
       };
     case "webhook":
       return {
@@ -142,11 +168,11 @@ function mediaServerAuth(target: { kind: string; token: string }): Record<string
 /** Library refresh after execution: Jellyfin/Emby share the API, Plex uses its token parameter. */
 export function refreshRequest(target: Settings["libraryRefresh"][number]): { url: string; init: RequestInit } {
   if (target.kind === "plex") {
-    const url = new URL("/library/sections/all/refresh", target.url);
+    const url = apiUrl(target.url, "/library/sections/all/refresh");
     url.searchParams.set("X-Plex-Token", target.token);
     return { url: String(url), init: { method: "GET" } };
   }
-  return { url: String(new URL("/Library/Refresh", target.url)), init: { method: "POST", headers: mediaServerAuth(target) } };
+  return { url: String(apiUrl(target.url, "/Library/Refresh")), init: { method: "POST", headers: mediaServerAuth(target) } };
 }
 
 export type LibraryCheck = { ok: true; name?: string; version?: string } | { ok: false; reason: string };
@@ -160,7 +186,7 @@ export async function checkLibrary(target: Settings["libraryRefresh"][number], f
   const plex = target.kind === "plex";
   let url: URL;
   try {
-    url = new URL(plex ? "/" : "/System/Info", target.url);
+    url = apiUrl(target.url, plex ? "/" : "/System/Info");
   } catch {
     return { ok: false, reason: msg("settings_refreshCheck_badUrl") };
   }
@@ -173,10 +199,7 @@ export async function checkLibrary(target: Settings["libraryRefresh"][number], f
       signal: AbortSignal.timeout(10_000),
     });
   } catch (e) {
-    // Bun sets `code` on the error (ConnectionRefused), Node on its cause (ECONNREFUSED).
-    const err = e as Error & { code?: string; cause?: { code?: string } };
-    const detail = err.code ?? err.cause?.code ?? (err.name === "TimeoutError" ? "timeout" : err.message);
-    return { ok: false, reason: msg("settings_refreshCheck_unreachable", { host: url.host, detail }) };
+    return { ok: false, reason: msg("settings_refreshCheck_unreachable", { host: url.host, detail: errorCode(e) }) };
   }
   if (res.status === 401 || res.status === 403) return { ok: false, reason: msg("settings_refreshCheck_token", { status: res.status }) };
   if (!res.ok) return { ok: false, reason: msg("settings_refreshCheck_http", { status: res.status }) };
@@ -194,30 +217,72 @@ export async function checkLibrary(target: Settings["libraryRefresh"][number], f
   return { ok: true, ...info };
 }
 
-type Log = (msg: string, err?: unknown) => void;
+/** Only this of an error: Bun's own carries the whole address, and with it the token. */
+function errorCode(e: unknown): string {
+  // Bun sets `code` on the error (ConnectionRefused), Node on its cause (ECONNREFUSED).
+  const err = e as Error & { code?: string; cause?: { code?: string } };
+  return err.code ?? err.cause?.code ?? (err.name === "TimeoutError" ? "timeout" : err.name);
+}
 
-async function send(requests: { url: string; init: RequestInit }[], log: Log, fetchImpl: FetchLike): Promise<void> {
+/** Sends a test message with the target as entered. `reason` is a message for the UI. */
+export async function checkNotification(
+  target: Settings["notifications"][number],
+  lang: Lang,
+  fetchImpl: FetchLike = fetch,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  let request: ReturnType<typeof notificationRequest>;
+  let host: string;
+  try {
+    request = notificationRequest(target, m.notify_test({}, { locale: lang }));
+    const url = new URL(request.url);
+    if (!url.protocol.startsWith("http")) throw new Error("protocol");
+    host = url.host;
+  } catch {
+    return { ok: false, reason: msg("settings_notifyTest_badUrl") };
+  }
+  try {
+    const res = await fetchImpl(request.url, { ...request.init, signal: AbortSignal.timeout(10_000) });
+    return res.ok ? { ok: true } : { ok: false, reason: msg("settings_refreshCheck_http", { status: res.status }) };
+  } catch (e) {
+    return { ok: false, reason: msg("settings_refreshCheck_unreachable", { host, detail: errorCode(e) }) };
+  }
+}
+
+/** `detail`: a short reason, never the error itself. */
+type Log = (msg: string, detail?: string) => void;
+
+/** The requests are built here: a target with a broken address must neither stop the others nor the server. */
+async function send(requests: (() => { url: string; init: RequestInit })[], log: Log, fetchImpl: FetchLike): Promise<void> {
   await Promise.all(
-    requests.map(async ({ url, init }) => {
+    requests.map(async (build) => {
+      let host = "address cannot be read";
       try {
+        const { url, init } = build();
+        host = new URL(url).host || host;
         const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(10_000) });
-        if (!res.ok) log(`Notification failed: ${new URL(url).host} HTTP ${res.status}`);
+        if (!res.ok) log(`Notification failed: ${host} HTTP ${res.status}`);
       } catch (e) {
-        log(`Notification failed: ${new URL(url).host}`, e);
+        log(`Notification failed: ${host}`, errorCode(e));
       }
     }),
   );
 }
+
+const refreshes = (settings: Settings) => settings.libraryRefresh.map((t) => () => refreshRequest(t));
+
+/** After an undo the media servers would show files that are gone. */
+export const afterUndo = (settings: Settings, log: Log, fetchImpl: FetchLike = fetch): Promise<void> =>
+  send(refreshes(settings), log, fetchImpl);
 
 /** Fire-and-forget; failures are logged, never thrown into the job. */
 export async function afterExecution(settings: Settings, summary: JobSummary, log: Log, fetchImpl: FetchLike = fetch): Promise<void> {
   const text = summaryText(summary, langOf(settings.language));
   await send(
     [
-      ...(summary.done > 0 ? settings.libraryRefresh.map(refreshRequest) : []),
+      ...(summary.done > 0 ? refreshes(settings) : []),
       ...settings.notifications
         .filter((n) => wantsEvent(n, "job"))
-        .map((n) => notificationRequest(n, text, { event: "job", data: summary })),
+        .map((n) => () => notificationRequest(n, text, { event: "job", data: summary })),
     ],
     log,
     fetchImpl,
@@ -235,7 +300,7 @@ export async function afterInbox(settings: Settings, summary: InboxSummary, log:
   await send(
     settings.notifications
       .filter((n) => wantsEvent(n, "inbox"))
-      .map((n) => notificationRequest(n, text, { event: "inbox", link, data: localized })),
+      .map((n) => () => notificationRequest(n, text, { event: "inbox", link, data: localized })),
     log,
     fetchImpl,
   );

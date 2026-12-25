@@ -1,15 +1,32 @@
-/** Lower case, no diacritics, `&` as `and`, punctuation as spaces. */
+/** Letters that do not fall apart into a base letter and an accent. */
+const FOLD: Record<string, string> = { ß: "ss", ø: "o", æ: "ae", œ: "oe", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i" };
+
+/**
+ * Lower case, no diacritics, `&` as `and`, punctuation as spaces. Every script keeps its letters; a
+ * title of signs alone ("÷", "!!!") stays as it is, so no two titles become equal by losing everything.
+ */
 export function normalizeTitle(input: string): string {
-  return input
+  const plain = input
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/ß/g, "ss")
+    .replace(/[ßøæœłđðþı]/g, (c) => FOLD[c]!)
     .replace(/&/g, " and ")
     .replace(/['’`]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/^(the|a|an|der|die|das) /, "")
-    .trim();
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/^(the|a|an|der|die|das) /, "");
+  return plain || input.trim().toLowerCase();
+}
+
+const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", Ä: "Ae", Ö: "Oe", Ü: "Ue" };
+
+/** The normalized title, and once more with "ü" written "ue", as German file names have it. */
+export function titleForms(title: string): string[] {
+  const composed = title.normalize("NFC");
+  const plain = normalizeTitle(composed);
+  return /[äöüÄÖÜ]/.test(composed) ? [plain, normalizeTitle(composed.replace(/[äöüÄÖÜ]/g, (c) => UMLAUTS[c]!))] : [plain];
 }
 
 export function jaro(a: string, b: string): number {
@@ -48,7 +65,8 @@ export function jaroWinkler(a: string, b: string, prefixScale = 0.1): number {
   return j + prefix * prefixScale * (1 - j);
 }
 
-/** Jaro-Winkler on normalized titles. */
+/** Jaro-Winkler on normalized titles; umlauts count as equal in both spellings. */
 export function titleSimilarity(a: string, b: string): number {
-  return jaroWinkler(normalizeTitle(a), normalizeTitle(b));
+  const forms = titleForms(b);
+  return Math.max(...titleForms(a).flatMap((x) => forms.map((y) => jaroWinkler(x, y))));
 }

@@ -11,6 +11,8 @@ export type AlbumFile = { key: string; music: MusicHints };
 export type AlbumFacts = {
   album?: string;
   artist?: string;
+  /** The artist is only the folder above the album: a guess. */
+  artistGuessed?: boolean;
   year?: number;
   compilation: boolean;
   trackTotal?: number;
@@ -63,15 +65,17 @@ export function albumFacts(files: AlbumFile[]): AlbumFacts {
     isVariousArtists(mostCommon(files.map((f) => f.music.names.artist))) ||
     // Different artists on every other file and no album artist: a sampler without the flag.
     (!albumArtist && files.length >= 4 && artists.size >= Math.ceil(files.length / 2));
-  const artist = compilation
+  const named = compilation
     ? undefined
     : (albumArtist ?? mostCommon(files.map((f) => f.music.tags.artist)) ?? mostCommon(files.map((f) => f.music.names.artist)));
+  const folder = compilation || named ? undefined : mostCommon(files.map((f) => f.music.names.artistFolder));
   const years = files.map((f) => f.music.tags.year ?? f.music.names.year).filter((y): y is number => y !== undefined);
   return {
     album: mostCommon(files.map((f) => f.music.tags.album)) ?? mostCommon(files.map((f) => f.music.names.album)),
-    artist,
+    artist: named ?? (isVariousArtists(folder) ? undefined : folder),
+    ...(folder && !isVariousArtists(folder) ? { artistGuessed: true } : {}),
     year: years.sort((a, b) => a - b)[0],
-    compilation,
+    compilation: compilation || isVariousArtists(folder),
     trackTotal: Math.max(0, ...files.map((f) => f.music.tags.trackTotal ?? 0)) || undefined,
     discTotal: Math.max(0, ...files.map((f) => f.music.tags.discTotal ?? 0)) || undefined,
     files: files.length,
@@ -334,13 +338,13 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   }
 
   let found: MediaCandidate[] = [];
-  if (facts.album || facts.artist) {
-    found = await music.searchAlbum({
-      album: facts.album,
-      artist: facts.artist,
-      year: facts.year,
-      trackCount: facts.trackTotal ?? facts.files,
-    });
+  const search = () =>
+    music.searchAlbum({ album: facts.album, artist: facts.artist, year: facts.year, trackCount: facts.trackTotal ?? facts.files });
+  if (facts.album || (facts.artist && !facts.artistGuessed)) found = await search();
+  if (!found.length && facts.artistGuessed) {
+    // The folder above was no artist: by the album alone.
+    facts.artist = undefined;
+    if (facts.album) found = await search();
   }
   if (!found.length) {
     // No album anywhere: the releases that hold the track's title; its lengths and the others tell which one.

@@ -1,11 +1,12 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { CONFLICT_POLICIES, resolveInRoots, WATCH_ACTIONS } from "@namarr/core";
-import { msg } from "@namarr/core/i18n";
+import { langOf, msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
   createWatchFolder,
   dashboardStats,
+  deleteOverride,
   deleteWatchFolder,
   FOLDER_KINDS,
   FORMAT_KINDS,
@@ -20,6 +21,7 @@ import {
   listInbox,
   listJobs,
   listOperations,
+  listOverrides,
   listWatchFolders,
   MEDIA_TYPES,
   MOVIE_PROVIDERS,
@@ -50,8 +52,9 @@ import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { firstSteps } from "~/server/first-steps.server";
 import { libraryFormat } from "~/server/infer.server";
-import { checkLibrary } from "~/server/notify.server";
+import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
+import { hideTokens, restoreToken } from "~/server/secrets.server";
 import { testSource } from "~/server/source-test.server";
 import { authed } from "./middleware";
 
@@ -281,11 +284,30 @@ export const removeWatchFolder = createServerFn({ method: "POST" })
 
 // ---------- settings ----------
 
+/** `nas:8096` is a valid URL too, with the scheme "nas". */
+const httpUrl = z.url({ protocol: /^https?$/, error: msg("settings_error_url") });
+
+const notificationInput = z.object({
+  kind: z.enum(["ntfy", "gotify", "telegram", "discord", "webhook"]),
+  url: httpUrl,
+  token: z.string().max(500).optional(),
+  events: z.array(z.enum(NOTIFICATION_EVENTS)).optional(),
+});
+
+/** Sends a test message to a target as entered (not saved yet). */
+export const testNotification = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(notificationInput.extend({ url: z.string().max(2000) }))
+  .handler(async ({ data, context: { rt } }) => {
+    const { language, notifications } = getSettings(rt.db);
+    return checkNotification(restoreToken(data, notifications), langOf(language));
+  });
+
 /** Tests a library refresh target as entered (not saved yet), without refreshing it. */
 export const testLibraryRefresh = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: z.string().max(2000), token: z.string().max(500) }))
-  .handler(async ({ data }) => checkLibrary(data));
+  .handler(async ({ data, context: { rt } }) => checkLibrary(restoreToken(data, getSettings(rt.db).libraryRefresh)));
 
 /** Asks a metadata source with the access as entered (not saved yet). */
 export const testSourceFn = createServerFn({ method: "POST" })
@@ -313,6 +335,8 @@ export const getSettingsFn = createServerFn({ method: "GET" })
       tvdbApiKey: mask(s.tvdbApiKey),
       hasTvdbKey: Boolean(s.tvdbApiKey),
       tvdbPin: s.tvdbPin ? "••••" : undefined,
+      libraryRefresh: hideTokens(s.libraryRefresh),
+      notifications: hideTokens(s.notifications),
       demo: rt.env.demo,
     };
   });
@@ -343,18 +367,9 @@ export const saveSettings = createServerFn({ method: "POST" })
           }),
         )
         .optional(),
-      notifications: z
-        .array(
-          z.object({
-            kind: z.enum(["ntfy", "gotify", "telegram", "discord", "webhook"]),
-            url: z.url(),
-            token: z.string().optional(),
-            events: z.array(z.enum(NOTIFICATION_EVENTS)).optional(),
-          }),
-        )
-        .optional(),
-      publicUrl: z.union([z.url(), z.literal("")]).optional(),
-      libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: z.url(), token: z.string() })).optional(),
+      notifications: z.array(notificationInput).optional(),
+      publicUrl: z.union([httpUrl, z.literal("")]).optional(),
+      libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: httpUrl, token: z.string() })).optional(),
     }),
   )
   .handler(async ({ data, context: { rt } }) => {
@@ -378,6 +393,8 @@ export const saveSettings = createServerFn({ method: "POST" })
     const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin") => (data[key] === "-" ? undefined : data[key] || stored[key]);
     const patch: Partial<Settings> = {
       ...data,
+      libraryRefresh: (data.libraryRefresh ?? stored.libraryRefresh).map((t) => restoreToken(t, stored.libraryRefresh)),
+      notifications: (data.notifications ?? stored.notifications).map((t) => restoreToken(t, stored.notifications)),
       tmdbApiKey: secret("tmdbApiKey"),
       tvdbApiKey: secret("tvdbApiKey"),
       tvdbPin: secret("tvdbPin"),
@@ -388,6 +405,22 @@ export const saveSettings = createServerFn({ method: "POST" })
     setSettings(rt.db, patch);
     // A new key or source may answer what waits in the inbox for it
     void rt.jobs.retryUnavailable().catch((err) => rt.log.error({ err }, "Retry of the metadata source failed"));
+    return { ok: true };
+  });
+
+// ---------- remembered matches ----------
+
+export const getRemembered = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) =>
+    listOverrides(rt.db).map(({ id, pattern, provider, externalId, createdAt }) => ({ id, pattern, provider, externalId, createdAt })),
+  );
+
+export const forgetMatch = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.number().int().positive() }))
+  .handler(async ({ data, context: { rt } }) => {
+    deleteOverride(rt.db, data.id);
     return { ok: true };
   });
 

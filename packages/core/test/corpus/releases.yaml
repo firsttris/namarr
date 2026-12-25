@@ -263,3 +263,92 @@
 - name: The.Last.Stand.UNCUT.2013.German.DL.1080p.BluRay.x264-GRP.mkv
   category: german
   expect: { kind: movie, title: The Last Stand, year: 2013, edition: Uncut, languages: [de, en] }
+
+# --- Zahlen im Episodentitel, mehrere Episoden ---
+- { name: Dark - S01E05 - 10 Tage.mkv, category: series, expect: { kind: episode, title: Dark, season: 1, episodes: [5] } }
+- { name: Dark - S01E05 - 100 Dinge.mkv, category: series, expect: { season: 1, episodes: [5] } }
+- { name: Die Zwerge - S01E05 - 7 Zwerge.mkv, category: series, expect: { season: 1, episodes: [5] } }
+- { name: Show.S01E05-7.Zwerge.mkv, category: series, expect: { season: 1, episodes: [5] } }
+- { name: Show.S01E05.24.Stunden.mkv, category: series, expect: { season: 1, episodes: [5] } }
+- { name: Friends - S01E01 - 1080p.mkv, category: series, expect: { season: 1, episodes: [1], resolution: 1080p } }
+- { name: Dark.S01E01-S01E02.German.1080p.mkv, category: series, expect: { title: Dark, season: 1, episodes: [1, 2], languages: [de] } }
+- { name: Dark.S01E01+02.German.mkv, category: series, expect: { title: Dark, season: 1, episodes: [1, 2] } }
+- { name: Dark (2017) - S01E01 - E02 - Titel.mkv, category: series, expect: { title: Dark, year: 2017, season: 1, episodes: [1, 2] } }
+- { name: Show.1x01-1x02.mkv, category: series, expect: { title: Show, season: 1, episodes: [1, 2] } }
+- { name: Show.S01EP05.mkv, category: series, expect: { kind: episode, title: Show, season: 1, episodes: [5] } }
+- { name: Show.S2019E05.mkv, category: series, expect: { kind: episode, title: Show, season: 2019, episodes: [5] } }
+- { name: American.Horror.Story.S09E01.Camp.Redwood.1984.mkv, category: series, expect: { title: American Horror Story, year: null, season: 9, episodes: [1] } }
+- { name: 1923.S01E01.1080p.WEB.mkv, category: series, expect: { title: "1923", season: 1, episodes: [1] } }
+- { name: 9-1-1.S01E01.mkv, category: series, expect: { title: 9-1-1, season: 1, episodes: [1] } }
+- { name: The.100.S01E01.mkv, category: series, expect: { title: The 100, season: 1, episodes: [1] } }
+- { name: The.English.S01E01.1080p.WEB.mkv, category: series, expect: { title: The English, season: 1, languages: [] } }
+- { name: Uncut.S01E01.mkv, category: series, expect: { title: Uncut, edition: null } }
+
+# --- Titelwörter, die wie Release-Angaben aussehen; Fassungen ---
+- { name: Opus.2025.1080p.WEB.mkv, category: movie, expect: { kind: movie, title: Opus, year: 2025, audioCodec: null } }
+- { name: Mr.Hollands.Opus.1995.German.1080p.BluRay.mkv, category: movie, expect: { title: Mr Hollands Opus, year: 1995, languages: [de] } }
+- { name: Movie.2019.1080p.WEB.Opus.AV1.mkv, category: movie, expect: { title: Movie, audioCodec: Opus, videoCodec: AV1 } }
+- { name: Star Wars Episode 4 (1977).mkv, category: movie, expect: { kind: movie, title: Star Wars Episode IV, year: 1977 } }
+- { name: 2012.2009.German.1080p.mkv, category: movie, expect: { title: "2012", year: 2009 } }
+- { name: 1984 (1984).mkv, category: movie, expect: { title: "1984", year: 1984 } }
+- { name: Fahrenheit.451.2018.1080p.mkv, category: movie, expect: { kind: movie, title: Fahrenheit 451, year: 2018 } }
+- { name: Blade.Runner.2049.1080p.mkv, category: movie, expect: { kind: movie, title: Blade Runner 2049, year: null } }
+- { name: The.Making.Of.2019.1080p.mkv, category: movie, expect: { title: The Making Of, year: 2019, extra: null } }
+- { name: Inception (2010)-trailer.mkv, category: movie, expect: { title: Inception, year: 2010, extra: true } }
+- { name: Inception.2010.Making.of.1080p.mkv, category: movie, expect: { title: Inception, extra: true } }
+- { name: Dark (2017) - S01E06 - Das Blind-Interview.mkv, category: series, expect: { kind: episode, episodes: [6], extra: null } }
+- { name: Dark (2017) - S01E06-interview.mkv, category: series, expect: { episodes: [6], extra: true } }
+- { name: Show.S01E05.Making.of.a.Murderer.mkv, category: series, expect: { kind: episode, episodes: [5], extra: null } }
+- { name: Apocalypse.Now.1979.Redux.1080p.BluRay.mkv, category: movie, expect: { title: Apocalypse Now, edition: Redux } }
+- { name: Justice.League.2021.Snyder.Cut.1080p.mkv, category: movie, expect: { title: Justice League, edition: Snyder Cut } }
+- { name: Blade.Runner.1982.Workprint.1080p.mkv, category: movie, expect: { title: Blade Runner, edition: Workprint } }
+- { name: Movie.2019.Open.Matte.1080p.mkv, category: movie, expect: { title: Movie, edition: Open Matte } }
+- { name: Movie.2001.Extended.Directors.Cut.1080p.mkv, category: movie, expect: { title: Movie, edition: Extended Director's Cut } }
+
+# --- Deutsche Namen ---
+- { name: Star.Wars.Episode.1.Die.dunkle.Bedrohung.1999.German.1080p.mkv, category: german, expect: { kind: movie, title: Star Wars Episode I Die dunkle Bedrohung, year: 1999 } }
+- { name: Blade.Runner.2049.German.1080p.mkv, category: german, expect: { kind: movie, title: Blade Runner 2049, year: null, languages: [de] } }
+- { name: heute-show.17.03.2024.German.720p.mkv, category: german, expect: { kind: episode, title: heute-show, date: "2024-03-17" } }
+- { name: heute-show vom 17.03.2024.mkv, category: german, expect: { kind: episode, title: heute-show, date: "2024-03-17" } }
+- { name: Tatort.E1187.Der.Fall.2022.German.720p.mkv, category: german, expect: { kind: episode, title: Tatort, year: null, episodes: [1187] } }
+- { name: Movie.2001.DC.German.1080p.mkv, category: german, expect: { title: Movie, edition: Director's Cut } }
+- { name: Movie.2019.Kinofassung.German.1080p.mkv, category: german, expect: { title: Movie, edition: Theatrical Cut } }
+- { name: Alf - Staffel 1 - Folge 3 - Titel.mkv, category: german, expect: { title: Alf, season: 1, episodes: [3] } }
+
+# --- Anime ---
+- { name: "[Group]_Naruto_-_05_[720p].mkv", category: anime, expect: { kind: episode, title: Naruto, absolute: 5, group: Group } }
+- { name: "[Group] One Piece 1071 [1080p].mkv", category: anime, expect: { kind: episode, title: One Piece, absolute: 1071 } }
+- { name: One.Piece.E1071.German.1080p.mkv, category: anime, expect: { kind: episode, title: One Piece, episodes: [1071], season: null } }
+- { name: "[SubsPlease] Oshi no Ko 2nd Season - 03 (1080p).mkv", category: anime, expect: { title: Oshi no Ko, season: 2, episodes: [3] } }
+- { name: "[SubsPlease] Boku no Hero Academia S7 - 05 (1080p).mkv", category: anime, expect: { title: Boku no Hero Academia, season: 7, episodes: [5] } }
+- { name: "[Group] Title - 12.5 (1080p).mkv", category: anime, expect: { kind: episode, title: Title, season: 0, episodes: [], absolute: null } }
+- { name: "[Group] Title - 01-02 (1080p).mkv", category: anime, expect: { title: Title, episodes: [1, 2] } }
+- { name: "[Group] 86 - 05 (1080p).mkv", category: anime, expect: { title: "86", absolute: 5 } }
+- { name: "進撃の巨人.S01E01.1080p.mkv", category: anime, expect: { title: "進撃の巨人", season: 1, episodes: [1] } }
+
+# --- Ordner und Datei zusammen ---
+- { name: Inception (2010)/Inception.mkv, category: folder, expect: { kind: movie, title: Inception, year: 2010, folderGuess: null } }
+- { name: Inception.2010.German.DL.1080p.BluRay.x264-GROUP/group-inception.1080p.mkv, category: folder, expect: { kind: movie, title: Inception, year: 2010, group: GROUP, folderGuess: null } }
+- { name: Inception.2010.German.DL.1080p.BluRay.x264-GROUP/group-inc1080p.mkv, category: folder, expect: { kind: movie, title: Inception, year: 2010, folderGuess: null } }
+- { name: Inception.2010.German.DL.1080p.BluRay.x264-GROUP/a8f7d6b5c3.mkv, category: folder, expect: { kind: movie, title: Inception, year: 2010, folderGuess: null } }
+- { name: Inception.2010.German.DL.1080p.BluRay.x264-GROUP/group-making.of.mkv, category: folder, expect: { extra: true } }
+- { name: Inception.2010.German.DL.1080p.BluRay.x264-GROUP/Sample/group-inception.mkv, category: folder, expect: { sample: true } }
+- { name: Herr.der.Ringe.Trilogie.2003.German.1080p.BluRay-GRP/Die.Gefaehrten.mkv, category: folder, expect: { title: Herr der Ringe Trilogie, folderGuess: true } }
+- { name: Inception (2010)/title_t00.mkv, category: folder, expect: { title: Inception, year: 2010, folderGuess: true } }
+- { name: Inception (2010)/trailer.mkv, category: folder, expect: { extra: true } }
+- { name: Inception (2010)/Featurettes/Making Of.mkv, category: folder, expect: { extra: true } }
+- { name: Andere (1999)/das.boot.mkv, category: folder, expect: { title: das boot, year: null } }
+- { name: Alien (1979)/Aliens.1986.1080p.mkv, category: folder, expect: { title: Aliens, year: 1986 } }
+- { name: Matrix (1999)/CD2/matrix.avi, category: folder, expect: { kind: movie, title: matrix, year: 1999, part: 2 } }
+- { name: Dark.S01.German.1080p.WEB-GRP/grp-dark-s01e03.mkv, category: folder, expect: { title: Dark, season: 1, episodes: [3] } }
+- { name: Dark.S01.German.1080p.WEB-GRP/grp-103.mkv, category: folder, expect: { title: Dark, season: 1, episodes: [3] } }
+- { name: Dark.S01E03.German.1080p.WEB-GRP/grp-dark-1080p.mkv, category: folder, expect: { kind: episode, title: Dark, season: 1, episodes: [3] } }
+- { name: The.Big.Bang.Theory.S01.German.720p-GRP/tbbt-s01e04.mkv, category: folder, expect: { title: The Big Bang Theory, season: 1, episodes: [4] } }
+- { name: Dark/Staffel 2/Dark - 03.mkv, category: folder, expect: { title: Dark, season: 2, episodes: [3] } }
+- { name: Dark/Staffel 2/Dark 03.mkv, category: folder, expect: { title: Dark, season: 2, episodes: [3] } }
+- { name: Dark/Staffel 2 (2019)/03.mkv, category: folder, expect: { title: Dark, year: null, season: 2, episodes: [3] } }
+- { name: "Dark/Season 02 [1080p]/03 - Titel.mkv", category: folder, expect: { title: Dark, season: 2, episodes: [3], resolution: 1080p } }
+- { name: Dark/2. Staffel/03 - Titel.mkv, category: folder, expect: { title: Dark, season: 2, episodes: [3] } }
+- { name: 24 Season 1/03.mkv, category: folder, expect: { title: "24", season: 1, episodes: [3] } }
+- { name: Series 7 The Contenders (2001)/Series 7 The Contenders (2001).mkv, category: folder, expect: { year: 2001 } }
+- { name: Show/Extras/Show.S00E01.mkv, category: folder, expect: { season: 0, episodes: [1], extra: null } }

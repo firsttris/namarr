@@ -4,12 +4,14 @@ import { type MetadataProvider, prober } from "@namarr/core";
 import {
   createUser,
   type Db,
+  dailyBackup,
   failInterruptedJobs,
   getSettings,
   getUser,
   type InterruptedJob,
   migrateProfiles,
   openDatabase,
+  pruneJobs,
   SqliteProviderCache,
   setSettings,
 } from "@namarr/db";
@@ -38,6 +40,9 @@ export type Runtime = {
   log: pino.Logger;
   startedAt: Date;
 };
+
+/** A preview of the workbench nobody ran goes after this time. */
+const PREVIEW_DAYS = 60;
 
 const KEY = Symbol.for("namarr.runtime");
 type Holder = { [KEY]?: Runtime };
@@ -133,7 +138,10 @@ export function runtime(): Runtime {
   const env = readEnv();
   const log = pino({ level: env.logLevel, base: undefined });
   fs.mkdirSync(env.configDir, { recursive: true });
-  const db = openDatabase(path.join(env.configDir, "namarr.sqlite"));
+  const dbFile = path.join(env.configDir, "namarr.sqlite");
+  const db = openDatabase(dbFile, {
+    onBackupError: (err) => log.error({ err }, "The database could not be copied before the update"),
+  });
   const interrupted = failInterruptedJobs(db);
   if (interrupted.length) log.warn({ interrupted: interrupted.length }, "Jobs interrupted by the last stop");
 
@@ -176,6 +184,14 @@ export function runtime(): Runtime {
     .catch((err) => log.error({ err }, "Watch folders could not start"));
   const tidy = () => {
     cache.prune();
+    try {
+      const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
+      if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");
+      const copy = env.demo ? undefined : dailyBackup(db.$client, dbFile);
+      if (copy) log.info({ file: copy }, "Database copied");
+    } catch (err) {
+      log.error({ err }, "The database could not be copied or tidied up");
+    }
     const days = getSettings(db).backupDays;
     if (!days) return;
     void jobs

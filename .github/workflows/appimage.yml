@@ -18,6 +18,9 @@ on:
       - "apps/server/src/server/window.server.ts"
       - "apps/server/src/functions/desktop.functions.ts"
 
+permissions:
+  contents: read
+
 concurrency:
   group: appimage-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

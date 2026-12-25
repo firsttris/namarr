@@ -28,7 +28,7 @@ import {
 } from "./src/server/desktop.server.ts";
 import { assertSafeBinding, isPlaceholderToken, readEnv } from "./src/server/env.server.ts";
 import { secured } from "./src/server/headers.server.ts";
-import { applyUmask, dropPrivileges } from "./src/server/privileges.server.ts";
+import { applyUmask, dropPrivileges, readIds } from "./src/server/privileges.server.ts";
 import { runtime } from "./src/server/runtime.server.ts";
 import { compressHtml, staticFiles } from "./src/server/static.server.ts";
 import { openWindow } from "./src/server/window.server.ts";
@@ -81,6 +81,8 @@ const umaskOk = desktopDir ? true : applyUmask();
 const ids = desktopDir ? undefined : dropPrivileges(env.configDir);
 const rt = runtime();
 if (!umaskOk) rt.log.warn("UMASK ignored, expected an octal number such as 002");
+if (!desktopDir && process.env.PUID && !readIds())
+  rt.log.warn("PUID/PGID ignored, expected numbers such as 1000: namarr keeps running as the user it was started as");
 if (ids) rt.log.info(ids, "Running as PUID/PGID");
 // The runtime has them; programs namarr starts (browser, hooks) do not need them
 if (desktopDir) delete process.env.NAMARR_TOKEN;
@@ -121,7 +123,13 @@ const serve = (port: number) =>
       }
       const url = new URL(req.url);
       if (req.method === "GET" || req.method === "HEAD") {
-        const asset = serveStatic(req, decodeURIComponent(url.pathname));
+        let file: string;
+        try {
+          file = decodeURIComponent(url.pathname);
+        } catch {
+          return secured(new Response("Bad request", { status: 400 }));
+        }
+        const asset = serveStatic(req, file);
         if (asset) return secured(asset);
       }
       return secured(compressHtml(req, await handler.fetch(req)));

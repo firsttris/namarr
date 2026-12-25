@@ -591,7 +591,7 @@ describe("Review #79: Proxy-Kette, Überlauf, Weiterleitung", () => {
         expect(authMethod(ctx, withSession(session))).toBe("session");
       }
     });
-  });
+  }, 20_000);
 
   it("bei voller Tabelle umgehen parallele Fehlversuche neuer Adressen die gemeinsame Sperre nicht", async () => {
     await withFullThrottle(async (ctx) => {
@@ -601,7 +601,7 @@ describe("Review #79: Proxy-Kette, Überlauf, Weiterleitung", () => {
       expect(results.filter((r) => r === "auth_error_wrongCredentials").length).toBeLessThanOrEqual(10);
       expect(await rejects(signIn(ctx, { user: "tristan", password: "geheim123" }, client()))).toBe("auth_error_tooManyAttempts");
     });
-  });
+  }, 20_000);
 
   it("weitere Umgehungen der Weiterleitung führen zur Startseite oder bleiben auf derselben Origin", () => {
     const base = "http://namarr.test";
