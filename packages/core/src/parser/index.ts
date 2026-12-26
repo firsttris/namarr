@@ -251,7 +251,7 @@ export function isExactlyShort(name: string, title: string): boolean {
 /** What follows the release group in a name, also when the group is shortened (`r-` for RIPLEY, `itn-` for iNTENTiON). */
 export function behindGroup(name: string, group: string | undefined): string | undefined {
   if (!group) return undefined;
-  const [short, whole] = [/^([a-z0-9]{1,11})-(?=\p{L})/iu.exec(name), group.toLowerCase()];
+  const [short, whole] = [/^([a-z0-9]{1,20})-(?=[\p{L}\p{N}])/iu.exec(name), group.toLowerCase()];
   const spaced = name.toLowerCase().startsWith(`${whole} `) ? name.slice(group.length + 1) : undefined;
   if (!short) return spaced;
   // The letters of the short form are in the group's name in the same order, the first one in front.
@@ -261,20 +261,27 @@ export function behindGroup(name: string, group: string | undefined): string | u
   return letters[0] === whole[0] && found === letters.length ? name.slice(short[0].length) : spaced;
 }
 
+/** Without a resolution that lacks its "p": `grp-needforspeed-1080-de`. Only next to a folder: "One.Piece-1080" is an episode. */
+export const withoutTail = (name: string) => name.replace(/-(?:1080|2160)(?:[ -](?:de|dl|en|ger))*$/i, "");
+
+/** Written together: `8mile`. */
+export const joined = (title: string) => normalizeTitle(title).replace(/ /g, "");
+
 /** One or more whole words of the title, written together or not: `totoro`, `bigshort`. */
 function isWordsOf(name: string, title: string): boolean {
-  const plain = normalizeTitle(name).replace(/ /g, "");
+  const plain = joined(name);
   if (!/^\p{L}{4,}$/u.test(plain) || hasExtraWord(name, undefined)) return false;
   const words = normalizeTitle(title).split(" ");
   return words.some((_, from) => words.some((_, to) => to >= from && words.slice(from, to + 1).join("") === plain));
 }
 
 /** `grp-inception`, `grp-inc1080p`, `grp`, `tbbt`: the folder's title as scene groups shorten it. */
-export function isShortFor(name: string, folder: Pick<FolderHint, "title" | "group">): boolean {
+export function isShortFor(fullName: string, folder: Pick<FolderHint, "title" | "group">): boolean {
   const { title, group } = folder;
+  const name = withoutTail(fullName);
   if (isExactlyShort(name, title)) return true;
   const behind = behindGroup(name, group);
-  if (behind && (sameTitle(behind, title) || isWordsOf(behind, title))) return true;
+  if (behind && (sameTitle(behind, title) || joined(behind) === joined(title) || isWordsOf(behind, title))) return true;
   const { m, rest } = withoutPrefix(name);
   if (!m || m[1]!.toLowerCase() !== group?.toLowerCase()) return false;
   // Behind the group's own name the start of the title is enough, but not "grp-making of".
@@ -318,6 +325,23 @@ const isRelease = (p: Parsed) =>
   Boolean(
     (p.release.resolution || p.release.source || p.release.videoCodec) &&
       (p.year || p.episodes.length) &&
+      !SHELF.test(normalizeTitle(p.title ?? "")),
+  );
+
+/**
+ * The same without a year ("Jack.Reacher.German.1080p.BluRay.x264-RSG"): enough for a suggestion when the file is a short
+ * form of it or scrambled. Anything else can be an extra, an episode or another part of a collection.
+ */
+const isUndatedRelease = (p: Parsed, file: string | undefined) =>
+  Boolean(
+    file &&
+      p.title &&
+      (isObfuscated(file) || isShortFor(file, { title: p.title, group: p.release.group })) &&
+      p.release.group &&
+      p.release.resolution &&
+      (p.release.source || p.release.videoCodec) &&
+      !p.episodes.length &&
+      p.season === undefined &&
       !SHELF.test(normalizeTitle(p.title ?? "")),
   );
 
@@ -525,7 +549,10 @@ export function parse(path: string): Parsed {
     adoptRelease(out, parent);
     // Scene files are often abbreviated ("tvs-tmithc-301.mkv"), their folder is not. The matcher falls
     // back to it. Only folders that look like a release: "Downloads" is no title.
-    if (parent.title && (isRelease(parent) || (parent.season !== undefined && isRelease({ ...parent, episodes: [0] })))) {
+    if (
+      parent.title &&
+      (isRelease(parent) || isUndatedRelease(parent, ownTitle) || (parent.season !== undefined && isRelease({ ...parent, episodes: [0] })))
+    ) {
       const { kind, year, season, episodes, absolute, date } = parent;
       out.folder = {
         name: segments.join("/"),

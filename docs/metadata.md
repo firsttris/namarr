@@ -75,7 +75,7 @@ The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS/tvs-tmithc-1080p-301
 
 When the file name finds nothing, namarr searches once more by the name of the folder the file is in, if
 that is a release (year, season or episode together with resolution, source or codec), never by *Downloads*,
-*Filme* or *Staffel 1*. The match says *Title from the folder name*. It runs on its own only when the file
+*Filme* or *Staffel 1*. Without a year (`Jack.Reacher.German.1080p.BluRay.x264-RSG`) it is only ever a suggestion, and only for a file that is a short form of its title or scrambled. The match says *Title from the folder name*. It runs on its own only when the file
 confirms the folder: the season behind the name of the release group, or the same season or episode in a file that
 has no title of its own or a short form of the folder's. Short forms are the initials, the start or whole words of the
 title (`rsg-totoro.mkv` for *Mein Nachbar Totoro*) behind the group, which can be shortened too (`r-hannibal.s02e01.mkv`
