@@ -249,6 +249,28 @@ describe("Titel aus dem Release-Ordner", () => {
     expect(decision(await only(`${name}.German.1080p.BluRay.x264-${group}/${file}`, [movie]))).toEqual(["m", expected]);
   });
 
+  it.each([
+    ["8.Mile.2002", "DEFUSED", "dfd-8mile-1080p.mkv", "auto"],
+    ["Need.for.Speed.2014", "LeetHD", "lhd-needforspeed-1080.mkv", "auto"],
+    ["28.Years.Later.The.Bone.Temple.2026", "WATCHABLE", "watchable-28yearslaterthebonetemple-1080-de.mkv", "auto"],
+    ["28.Years.Later.2025", "WATCHABLE", "watchable-28weekslater-1080p.mkv", "suggest"],
+    ["8.Mile.2002", "DEFUSED", "dfd-9mile-1080p.mkv", "suggest"],
+    ["Need.for.Speed.2014", "LeetHD", "lhd-needforspeed2-1080.mkv", "suggest"],
+  ])("Zahlen im Titel und eine Auflösung ohne p: %s-%s/%s: %s", async (name, group, file, expected) => {
+    const movie = film("m", name.slice(0, -5).replaceAll(".", " "), Number(name.slice(-4)), 9000);
+    expect(decision(await only(`${name}.German.1080p.BluRay.x264-${group}/${file}`, [movie]))).toEqual(["m", expected]);
+  });
+
+  it.each([
+    ["Jack.Reacher", "RSG", "rsg-jackreacher-1080p.mkv", "Jack Reacher"],
+    ["Iron.Sky.Wir.kommen.in.Frieden", "SONS", "sons-iron_sky-1080p.mkv", "Iron Sky Wir kommen in Frieden"],
+    ["Jack.Reacher", "RSG", "a8f7d6b5c3.mkv", "Jack Reacher"],
+  ])("ein Ordner ohne Jahr reicht nur für einen Vorschlag: %s-%s/%s", async (name, group, file, title) => {
+    const match = await only(`${name}.German.DL.1080p.BluRay.x264-${group}/${file}`, [film("m", title, 2012, 9000)]);
+    expect(decision(match)).toEqual(["m", "suggest"]);
+    expect(match.reasons).toContain(TITLE_FROM_FOLDER);
+  });
+
   it("zwei Dateien im Ordner: auch der richtige englische Titel wartet", async () => {
     const dir = "Die.totale.Erinnerung.1990.German.1080p.BluRay.x264-SPiCY";
     const movie = film("m", "Total Recall", 1990, 9000, "Die totale Erinnerung");

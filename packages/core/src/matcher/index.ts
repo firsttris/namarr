@@ -3,7 +3,7 @@ import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
 import { type AlbumFile, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
-import { behindGroup, isExactlyShort, isShortFor } from "../parser/index.ts";
+import { behindGroup, isExactlyShort, isShortFor, joined, withoutTail } from "../parser/index.ts";
 import type { AlbumTrack, EpisodeInfo, EpisodeOrder, FolderHint, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
 import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 
@@ -512,9 +512,11 @@ function confirmsFolder(parsed: Parsed): boolean {
 /** The folder has the German title, the file exactly the one of the film that was found: `gma-itendswithus`. */
 function namesFilm({ folder, year }: Parsed, film: MediaCandidate): boolean {
   if (!folder?.ownTitle || film.kind !== "movie") return false;
-  const plain = (s: string) => normalizeTitle(s).replace(/ /g, "");
-  const names = [folder.ownTitle, behindGroup(folder.ownTitle, folder.group)].flatMap((n) => (n ? [plain(n)] : []));
-  return titlesOf(film).some((t) => plain(t) && (names.includes(plain(t)) || (year !== undefined && names.includes(`${plain(t)}${year}`))));
+  const own = withoutTail(folder.ownTitle);
+  const names = [own, behindGroup(own, folder.group)].flatMap((n) => (n ? [joined(n)] : []));
+  return titlesOf(film)
+    .map(joined)
+    .some((t) => t && (names.includes(t) || (year !== undefined && names.includes(`${t}${year}`))));
 }
 
 /**
