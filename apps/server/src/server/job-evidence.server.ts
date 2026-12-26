@@ -9,12 +9,14 @@ import {
   type MatchResult,
   type MetadataProvider,
   mapLimit,
+  normalizeTitle,
   type Parsed,
   packedIn,
+  parseName,
   splitExtension,
   VIDEO_EXTENSIONS,
 } from "@namarr/core";
-import { getSettings, type Job } from "@namarr/db";
+import { allItems, getSettings, type Job } from "@namarr/db";
 import { movieHash } from "@namarr/providers";
 import type { JobServiceDeps } from "./job-common.server.ts";
 
@@ -26,9 +28,20 @@ const TOGETHER = 4;
 const MAX_LOOKUPS = 100;
 /** An NFO is text; its picture of letters and the links fit in here. */
 const NFO_BYTES = 256 * 1024;
+/** A folder with more of them is a collection, and none speaks for all. */
+const MAX_NFOS = 20;
+const ARCHIVES = ["rar", "zip", "7z", "001"];
 
 type Input = { key: string; parsed: Parsed; file: string };
-type Folder = { videos: number; nfos: string[] };
+type Folder = {
+  /** Videos and archives: what is in those is not known here. */
+  videos: number;
+  archives: number;
+  /** By their names without the ending. */
+  nfos: Map<string, string>;
+  /** Those not called like one of the videos. */
+  loose: string[];
+};
 
 const extensionOf = (name: string) => path.extname(name).slice(1).toLowerCase();
 const stemOf = (name: string) => splitExtension(name).stem.toLowerCase();
@@ -45,6 +58,27 @@ async function readNfo(file: string): Promise<string | undefined> {
   } finally {
     await handle.close();
   }
+}
+
+async function lookInto(dir: string): Promise<Folder> {
+  const entries: Dirent[] = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const names = entries.filter((e) => e.isFile()).map((e) => e.name);
+  const videos = names.filter((n) => VIDEO_EXTENSIONS.includes(extensionOf(n)));
+  const nfos = new Map(names.filter((n) => extensionOf(n) === "nfo").map((n) => [stemOf(n), n]));
+  const taken = new Set(videos.map(stemOf));
+  return {
+    videos: videos.length,
+    archives: names.filter((n) => ARCHIVES.includes(extensionOf(n))).length,
+    nfos,
+    loose: [...nfos].flatMap(([stem, name]) => (taken.has(stem) ? [] : [name])),
+  };
+}
+
+/** Whether an NFO can speak of this file: called like nothing in particular ("info", "grp-abc"), or like its movie or show. */
+function mayMean(nfo: string, { title, altTitles, folder }: Parsed): boolean {
+  const named = parseName(`${splitExtension(nfo).stem}.mkv`);
+  if (named.year === undefined && named.season === undefined && !named.episodes.length) return true;
+  return [title, folder?.title, ...(altTitles ?? [])].some((t) => t && named.title && normalizeTitle(t) === normalizeTitle(named.title));
 }
 
 /** Replaces the matches in `results` that would wait and that something else confirms or finds. */
@@ -66,38 +100,35 @@ export async function askFiles(
   let refused = false;
 
   const inJob = new Map<string, number>();
-  for (const { file } of inputs) inJob.set(folderOf(file), (inJob.get(folderOf(file)) ?? 0) + 1);
+  // All of the job, not only those asked about now
+  for (const file of new Set([...inputs.map((i) => i.file), ...allItems(deps.db, job.id).map((i) => i.sourcePath)]))
+    inJob.set(folderOf(file), (inJob.get(folderOf(file)) ?? 0) + 1);
   const folders = new Map<string, Promise<Folder>>();
   const folderAt = (dir: string) => {
-    let folder = folders.get(dir);
-    if (!folder) {
-      folder = fs.readdir(dir, { withFileTypes: true }).then(
-        (entries: Dirent[]) => {
-          const names = entries.filter((e) => e.isFile()).map((e) => e.name);
-          return {
-            videos: names.filter((n) => VIDEO_EXTENSIONS.includes(extensionOf(n))).length,
-            nfos: names.filter((n) => extensionOf(n) === "nfo"),
-          };
-        },
-        () => ({ videos: 0, nfos: [] }),
-      );
-      folders.set(dir, folder);
-    }
+    const folder = folders.get(dir) ?? lookInto(dir);
+    folders.set(dir, folder);
     return folder;
+  };
+  const ids = new Map<string, Promise<string | undefined>>();
+  const idIn = (file: string) => {
+    const id = ids.get(file) ?? readNfo(file);
+    ids.set(file, id);
+    return id;
   };
 
   await mapLimit(open, TOGETHER, async ({ key, parsed, file }) => {
     if (signal.aborted) return;
     const dir = folderOf(file);
-    const { videos, nfos } = await folderAt(dir);
-    const alone = Math.max(videos, inJob.get(dir)!) === 1;
+    const { videos, archives, nfos, loose } = await folderAt(dir);
     const packed = packedIn(file) !== undefined;
+    const alone = inJob.get(dir) === 1 && (packed ? videos === 0 : videos === 1 && archives === 0);
     const nfo = async () => {
-      const own = packed ? undefined : nfos.find((n) => stemOf(n) === stemOf(path.basename(file)));
+      const own = packed ? undefined : nfos.get(stemOf(path.basename(file)));
       // Of several movies in one folder nobody knows which one it means; the episodes of a folder are of one show
-      const usable = own ? [own] : alone || parsed.kind.value === "episode" ? nfos.slice(0, 5) : [];
-      const ids = new Set((await Promise.all(usable.map((n) => readNfo(path.join(dir, n))))).filter((id) => id !== undefined));
-      return ids.size === 1 ? { imdb: [...ids][0]!, named: own !== undefined } : undefined;
+      const usable = own ? [own] : alone || parsed.kind.value === "episode" ? loose.filter((n) => mayMean(n, parsed)) : [];
+      if (usable.length > MAX_NFOS) return undefined;
+      const found = new Set((await Promise.all(usable.map((n) => idIn(path.join(dir, n))))).filter((id) => id !== undefined));
+      return found.size === 1 ? { imdb: [...found][0]!, named: own !== undefined } : undefined;
     };
     const fingerprint = async () => {
       if (!source || packed || refused || lookups >= MAX_LOOKUPS || signal.aborted) return undefined;
@@ -121,7 +152,7 @@ export async function askFiles(
         language: job.config.language ?? settings.language,
         order: job.config.order,
         auto,
-        onError: (err, title) => deps.log.error({ err, jobId: job.id, title }, "Metadata source did not answer"),
+        onError: (err, title) => deps.log.error({ err, jobId: job.id, title }, "What else speaks of a file could not be asked"),
       },
     );
     results.set(key, match);

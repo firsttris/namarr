@@ -18,6 +18,8 @@ export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
 const DETAILS_CONCURRENCY = 8;
 /** The highest confidence of a match that rests on an assumption: a suggestion, never automatic. */
 export const ASSUMED = 0.85;
+/** The episode was counted through, not read: which one it is stays an assumption. */
+export const COUNTED = msg("matcher_reason_absoluteNumber");
 export const TITLE_FROM_FOLDER = msg("matcher_reason_titleFromFolder");
 /** Several entries are called like that, and the one people know was taken. */
 export const KNOWN_TITLE = msg("matcher_reason_knownTitle");
@@ -798,7 +800,7 @@ async function matchByName(
         }
         // With one entry per season (AniDB) the absolute number is exact, nothing is estimated.
         if (located.assumed && !best.seasonsAsEntries) {
-          result.reasons.push(msg("matcher_reason_absoluteNumber"));
+          result.reasons.push(COUNTED);
           result.confidence = Math.min(result.confidence, ASSUMED);
         }
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);

@@ -4,6 +4,7 @@ import type { ExternalIds, MediaCandidate, MetadataProvider, Parsed } from "../t
 import {
   ASSUMED,
   AUTO_THRESHOLD,
+  COUNTED,
   FOLDER_SHARED,
   ID_FROM_FOLDER,
   isNamed,
@@ -60,7 +61,8 @@ export const isOpen = (parsed: Parsed, match: MatchResult, auto = AUTO_THRESHOLD
   // Several files, and nobody knows which one is meant: that the title is right does not help
   !match.reasons.includes(FOLDER_SHARED);
 
-type State = { parsed: Parsed; match: MatchResult };
+/** `limit`: the most that one alone can reach, always below what runs on its own. */
+type State = { parsed: Parsed; match: MatchResult; limit: number };
 type Witness = {
   reason: string;
   /** Speaks of the file itself, not only of its folder. */
@@ -75,9 +77,12 @@ const same = (a: MediaCandidate | undefined, b: MediaCandidate) => a?.id === b.i
 const isCalled = ({ title, kind }: Parsed, best: MediaCandidate) =>
   isNamed(title, best) && (kind.value === "unknown" || (kind.value === "episode") === (best.kind === "series"));
 
-/** Names and sources can be a year apart. */
-const isOfYear = ({ year }: Parsed, best: MediaCandidate) =>
-  year === undefined || best.year === undefined || Math.abs(year - best.year) <= 1;
+/** Names and sources can be a year apart, unless there is one of that name from exactly this year. */
+function isOfYear({ parsed: { title, year }, match }: State, best: MediaCandidate): boolean {
+  if (year === undefined || best.year === undefined || year === best.year) return true;
+  const others = othersOf(match, best).map((o) => o.candidate);
+  return Math.abs(year - best.year) <= 1 && !others.some((o) => o.year === year && isNamed(title, o));
+}
 
 /** The title is only that of the folder; the file's own name does not say that it is this movie or episode. */
 function isOnlyFolder({ parsed, match }: State): boolean {
@@ -94,16 +99,17 @@ function confirmed(state: State, found: MatchResult, { reason, ofFile, ofEpisode
   const series = best.kind === "series";
   let confidence = Math.min(AGREED, found.confidence);
   if (series && !ofEpisode) confidence = withParserConfidence(confidence, parsed, parsed.kind.confidence >= SURE_STRUCTURE);
-  if (isOnlyFolder(state) && !(series ? ofEpisode : ofFile)) confidence = Math.min(confidence, ASSUMED);
+  if (isOnlyFolder(state) && !(series ? ofEpisode : ofFile)) confidence = Math.min(confidence, state.limit);
+  if (found.reasons.includes(COUNTED)) confidence = Math.min(confidence, state.limit);
   if (same(match.best, best))
     return { ...match, episodes: found.episodes, confidence: Math.max(match.confidence, confidence), reasons: [...match.reasons, reason] };
   return { ...found, alternatives: othersOf(match, best), confidence, reasons: [reason, ...found.reasons] };
 }
 
-const suggested = (match: MatchResult, found: MatchResult, reason: string): MatchResult => ({
+const suggested = ({ match, limit }: State, found: MatchResult, reason: string): MatchResult => ({
   ...found,
   alternatives: found.alternatives.length ? found.alternatives : othersOf(match, found.best!),
-  confidence: Math.min(found.confidence, ASSUMED),
+  confidence: Math.min(found.confidence, limit),
   reasons: [reason, ...found.reasons],
 });
 
@@ -151,11 +157,11 @@ export async function askEvidence(
     if (!found || !same(found.best, known)) return undefined;
     found.reasons = found.reasons.filter((r) => r !== ID_FROM_FOLDER);
     const { best, confidence } = state.match;
-    const agrees = (same(best, known) || isCalled(state.parsed, known)) && isOfYear(state.parsed, known);
+    const agrees = (same(best, known) || isCalled(state.parsed, known)) && isOfYear(state, known);
     const next = { ...state, parsed: { ...state.parsed, kind: read.kind, season: read.season, episodes: read.episodes } };
     if (agrees) return { state: { ...next, match: confirmed(state, found, { ...witness, ofEpisode }) } };
     return {
-      state: { ...next, match: suggested(state.match, found, witness.reason) },
+      state: { ...next, match: suggested(state, found, witness.reason) },
       final: Boolean(best) && confidence >= SUGGEST_THRESHOLD,
     };
   };
@@ -164,12 +170,14 @@ export async function askEvidence(
     const inner = parseName(`${extractIds(text.replace(/[\r\n/\\]+/g, " ").slice(0, 300)).rest}.mkv`);
     if (!inner.title || inner.extra || inner.sample) return undefined;
     const { best, alternatives, confidence } = state.match;
-    if (best && isNamed(inner.title, best)) {
+    if (best && isNamed(inner.title, best) && isOfYear(state, best)) {
       const { year, kind } = state.parsed;
+      const born = inner.year ?? year;
       const isThis =
-        (inner.year ?? year) === undefined
-          ? !alternatives.some((a) => isNamed(inner.title, a.candidate))
-          : (inner.year ?? year) === best.year;
+        (born === undefined || born === best.year) &&
+        !alternatives.some(
+          ({ candidate: a }) => isNamed(inner.title, a) && (born === undefined || a.year === undefined || a.year === born),
+        );
       const series = best.kind === "series";
       const { season, episodes } = hasNumber(state.parsed) ? state.parsed : (readAsFolder(state.parsed) ?? state.parsed);
       const ofEpisode = series && inner.episodes.length > 0 && inner.season === season && inner.episodes.join() === episodes.join();
@@ -194,12 +202,12 @@ export async function askEvidence(
     const read = { ...inner, release: state.parsed.release, extension: state.parsed.extension, part: state.parsed.part };
     const found = await lookUp(read);
     if (!found || found.confidence < SUGGEST_THRESHOLD) return undefined;
-    if (isCalled(state.parsed, found.best!) && isOfYear(state.parsed, found.best!)) {
+    if (isCalled(state.parsed, found.best!) && isOfYear(state, found.best!)) {
       const witness = { reason: BY_INNER_TITLE, ofFile: evidence.alone };
       // A name alone fits several; the year or the episode inside is what makes it one
       return { state: { ...state, match: confirmed(state, found, witness) } };
     }
-    return { state: { parsed: read, match: suggested(state.match, found, BY_INNER_TITLE) } };
+    return { state: { ...state, parsed: read, match: suggested(state, found, BY_INNER_TITLE) } };
   };
 
   const steps: ((state: State) => Promise<Step>)[] = [
@@ -216,9 +224,10 @@ export async function askEvidence(
       return file && byId(state, file, { reason: BY_FINGERPRINT, ofFile: true });
     },
   ];
-  let state: State = { parsed, match };
+  const auto = options.auto ?? AUTO_THRESHOLD;
+  let state: State = { parsed, match, limit: Math.min(ASSUMED, auto - 0.01) };
   for (const step of steps) {
-    if (state.match.confidence >= (options.auto ?? AUTO_THRESHOLD)) break;
+    if (state.match.confidence >= auto) break;
     try {
       const next = await step(state);
       if (next) state = next.state;
