@@ -3,7 +3,7 @@ import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
 import { type AlbumFile, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
-import { isExactlyShort, isShortFor } from "../parser/index.ts";
+import { behindGroup, isExactlyShort, isShortFor } from "../parser/index.ts";
 import type { AlbumTrack, EpisodeInfo, EpisodeOrder, FolderHint, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
 import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 
@@ -509,6 +509,14 @@ function confirmsFolder(parsed: Parsed): boolean {
   return numberAgrees(parsed) && (ofGroup || !ownTitle || isShort);
 }
 
+/** The folder has the German title, the file exactly the one of the film that was found: `gma-itendswithus`. */
+function namesFilm({ folder, year }: Parsed, film: MediaCandidate): boolean {
+  if (!folder?.ownTitle || film.kind !== "movie") return false;
+  const plain = (s: string) => normalizeTitle(s).replace(/ /g, "");
+  const names = [folder.ownTitle, behindGroup(folder.ownTitle, folder.group)].flatMap((n) => (n ? [plain(n)] : []));
+  return titlesOf(film).some((t) => plain(t) && (names.includes(plain(t)) || (year !== undefined && names.includes(`${plain(t)}${year}`))));
+}
+
 /**
  * The only one of the files that is called exactly like their folder, in full or by its initials: "grp-tdwp"
  * next to "grp-tdwp.bonusfilm". None when another one counts on from it: "grp-dune" and "grp-dune2" can be two halves.
@@ -794,8 +802,9 @@ async function matchByName(
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);
       }
       if (item.parsed.folderGuess && !override && !byId) {
-        result.reasons.push(msg("matcher_reason_fromFolder"));
-        result.confidence = Math.min(result.confidence, ASSUMED);
+        const isSure = best !== undefined && namesFilm(item.parsed, best);
+        result.reasons.push(isSure ? TITLE_FROM_FOLDER : msg("matcher_reason_fromFolder"));
+        if (!isSure) result.confidence = Math.min(result.confidence, ASSUMED);
       }
       results.set(item.key, result);
     }

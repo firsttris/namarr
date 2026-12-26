@@ -249,7 +249,7 @@ export function isExactlyShort(name: string, title: string): boolean {
 }
 
 /** What follows the release group in a name, also when the group is shortened (`r-` for RIPLEY, `itn-` for iNTENTiON). */
-function behindGroup(name: string, group: string | undefined): string | undefined {
+export function behindGroup(name: string, group: string | undefined): string | undefined {
   if (!group) return undefined;
   const [short, whole] = [/^([a-z0-9]{1,11})-(?=\p{L})/iu.exec(name), group.toLowerCase()];
   const spaced = name.toLowerCase().startsWith(`${whole} `) ? name.slice(group.length + 1) : undefined;
@@ -401,6 +401,26 @@ function behindTitle(stem: string, title: string | undefined): string | undefine
   return m ? stem.slice(m[0].length) : undefined;
 }
 
+/** The end of the name, or what stands behind an episode number in a release. */
+const BEHIND_NUMBER = "(?=$|[ ._-]+(?:\\d{3,4}[pi]|1080|2160|german|web|blu-?ray|[xh]\\.?26[45]|avc|hevc|ac3|dd|dl)(?![a-z]))";
+const LONG_NUMBER = new RegExp(`(?<=[ ._-])(\\d{2})(0[1-9]|[1-9]\\d)${BEHIND_NUMBER}`, "gi");
+
+/**
+ * "show-1401" in a folder of season 14: the file read with the number written out. Only behind the title of the show and
+ * with no words after it ("Mayday 1001 Nacht"); without the folder it could be anything.
+ */
+function readLongNumber({ stem, suffix }: { stem: string; suffix: string }, file: Parsed, season: number | undefined, parent?: Parsed) {
+  if (season === undefined || season < 10 || !parent?.title) return undefined;
+  if (file.episodes.length || file.date || file.year !== undefined || file.absolute !== undefined) return undefined;
+  const numbers = [...stem.matchAll(LONG_NUMBER)].filter((m) => Number(m[1]) === season && !/^(?:1080|1440|2160)$/.test(m[0]));
+  const [m] = numbers;
+  if (!m || numbers.length > 1) return undefined;
+  const read = readName(`${stem.slice(0, m.index)}S${m[1]}E${m[2]}${stem.slice(m.index + 4)}${suffix}`);
+  if (!["same", "short"].includes(compareTitles(read.out, parent)) || !read.out.title) return undefined;
+  read.out.kind = { value: "episode", confidence: 0.8 };
+  return read;
+}
+
 /** The number of a file in a season folder: `03`, `E03 - Titel`, `Dark 03`, `01-02`. */
 function bareEpisode(stem: string, season: number | undefined): { episodes: number[]; sure: boolean } | undefined {
   // A date is none: "17.03.2024".
@@ -438,6 +458,10 @@ export function parse(path: string): Parsed {
     read.out.title = parent!.title;
     read.out.altTitles = undefined;
   }
+  // What the folder says about the episode counts more; if the file says another one, the user should look.
+  const long = readLongNumber({ stem, suffix }, read.out, seasonFromDir ?? parent?.season, parent);
+  if (long && !parent!.episodes.length) read = long;
+  const otherEpisode = Boolean(long && parent!.episodes.length && !parent!.episodes.includes(long.out.episodes[0]!));
   const { out } = read;
 
   if (read.looseSeason && seasonFromDir) out.season = seasonFromDir;
@@ -488,7 +512,7 @@ export function parse(path: string): Parsed {
     mergeFolder(out, parent);
     // "Fear.the.Walking.Dead.S03…/grp-walkingdead.s02e01": the short form can just as well be another show.
     const otherSeason = Boolean(out.season && parent.season) && out.season !== parent.season && !SEVERAL_SEASONS.test(segments.join("/"));
-    if (otherSeason && out.fromFolder) out.folderGuess = true;
+    if (otherEpisode || (otherSeason && out.fromFolder)) out.folderGuess = true;
     // "Show.S08E20a.German-GRP/grp-show-820.mkv": the folder names the part of this episode.
     const sameEpisode = out.episodes.length === 0 || out.episodes.join() === parent.episodes.join();
     if (parent.episodes.length > 0 && sameEpisode && out.part === undefined) {
