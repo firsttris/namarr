@@ -5,6 +5,19 @@ import type { JobServiceDeps } from "./job-common.server.ts";
 
 // What namarr reads from the files themselves (ffprobe) for a job.
 
+/** What was read from a file stays known: another look at it costs nothing. */
+export function probeOnce(probe: JobServiceDeps["probe"]): JobServiceDeps["probe"] {
+  const read = new Map<string, ReturnType<NonNullable<typeof probe>>>();
+  return (
+    probe &&
+    ((file) => {
+      const known = read.get(file) ?? probe(file);
+      read.set(file, known);
+      return known;
+    })
+  );
+}
+
 /**
  * Names without resolution or codec ("Severance/Staffel 2/06.mkv"): read them from the
  * container with ffprobe, if installed (it is in the Docker image). Four at a time.

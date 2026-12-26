@@ -110,7 +110,8 @@ import {
   titleOf,
   toRecord,
 } from "./job-common.server.ts";
-import { probeMissing, probeMusic, qualityOfFile } from "./job-media.server.ts";
+import { askFiles } from "./job-evidence.server.ts";
+import { probeMissing, probeMusic, probeOnce, qualityOfFile } from "./job-media.server.ts";
 import {
   isOfOtherPart,
   isOtherPart,
@@ -430,6 +431,7 @@ export class JobService {
       const mode = job.config.mode;
       const music = mode !== "rules" && job.config.media === "music";
       const files: ScannedFile[] = [];
+      const probe = probeOnce(this.deps.probe);
       const parsed: Parsed[] = [];
       const loose = new Set<string>();
       const notes: { sourcePath: string; size: number; state: "needs_review" | "skipped"; reasons: string[] }[] = [];
@@ -493,7 +495,7 @@ export class JobService {
       if (music) await probeMusic(this.deps, files, parsed, loose);
       else if (mode !== "rules") {
         assignParts(parsed);
-        await probeMissing(this.deps, files, parsed);
+        await probeMissing({ ...this.deps, probe }, files, parsed);
       }
 
       const rows: JobItem[] = [];
@@ -519,7 +521,8 @@ export class JobService {
         this.progress(job, "matching", 0, files.length);
         const { results, error } = await this.match(
           job,
-          rows.map((r, i) => ({ key: String(r.id), parsed: parsed[i]! })),
+          rows.map((r, i) => ({ key: String(r.id), parsed: parsed[i]!, file: r.sourcePath })),
+          { signal, probe },
           (done, total) => this.progress(job, "matching", Math.round((done / total) * files.length), files.length),
         );
         matches = results;
@@ -554,7 +557,12 @@ export class JobService {
   }
 
   /** Matches files with the job's source; `error` is the first one of a source that did not answer. */
-  private async match(job: Job, inputs: { key: string; parsed: Parsed }[], onProgress?: (done: number, total: number) => void) {
+  private async match(
+    job: Job,
+    inputs: { key: string; parsed: Parsed; file: string }[],
+    asking: { signal: AbortSignal; probe: JobServiceDeps["probe"] },
+    onProgress?: (done: number, total: number) => void,
+  ) {
     const settings = this.settings();
     const provider = this.deps.provider(settings, { series: job.config.provider, media: job.config.media });
     if (!provider) {
@@ -574,6 +582,7 @@ export class JobService {
         this.deps.log.error({ err: e, jobId: job.id, title }, "Metadata source did not answer");
       },
     });
+    if (job.config.media !== "music") await askFiles({ ...this.deps, probe: asking.probe }, job, inputs, results, provider, asking.signal);
     return { results, error };
   }
 
@@ -613,8 +622,9 @@ export class JobService {
     this.progress(job, "matching", 0, total);
     let answered: number[] = [];
     try {
-      const inputs = items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed }));
-      const results = inputs.length ? (await this.match(job, inputs)).results : new Map<string, MatchResult>();
+      const inputs = items.map((i) => ({ key: String(i.id), parsed: i.parsedJson as Parsed, file: i.sourcePath }));
+      const asking = { signal, probe: probeOnce(this.deps.probe) };
+      const results = inputs.length ? (await this.match(job, inputs, asking)).results : new Map<string, MatchResult>();
       if (signal.aborted) return total;
       // The source took its time: the folder may be paused or deleted by now.
       const now = getJob(db, jobId)!;

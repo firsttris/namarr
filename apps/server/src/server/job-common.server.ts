@@ -27,8 +27,10 @@ import {
   type JobItem,
   type Operation,
   type Settings,
+  type SubtitleSettings,
   setStep,
 } from "@namarr/db";
+import type { OpenSubtitles } from "@namarr/providers";
 import type { EventBus } from "./events.server.ts";
 import type { InboxEntry, InboxSummary, JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
@@ -48,6 +50,8 @@ export type JobServiceDeps = {
   renamed?: (itemIds: number[]) => void;
   /** Container metadata (ffprobe); undefined when unavailable. */
   probe?: (file: string) => Promise<ProbeInfo | undefined>;
+  /** OpenSubtitles, for videos whose name does not do. */
+  identify?: (access: SubtitleSettings) => Pick<OpenSubtitles, "identify">;
   /** 7-Zip, for jobs that look into archives. */
   unpacker?: Pick<Unpacker, "list" | "source" | "compare">;
   /** After this time a watch job whose files could not be read is tried again, then after twice as long and so on. */

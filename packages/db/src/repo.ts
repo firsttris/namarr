@@ -91,7 +91,15 @@ export type Settings = {
 };
 
 /** `languages`: as OpenSubtitles writes them (`de`, `pt-br`), the most wanted first. */
-export type SubtitleSettings = { enabled: boolean; languages: string[]; apiKey: string; user: string; password: string };
+export type SubtitleSettings = {
+  enabled: boolean;
+  languages: string[];
+  apiKey: string;
+  user: string;
+  password: string;
+  /** Look videos up by their checksum when the name does not do; needs only the key. */
+  identify?: boolean;
+};
 
 /** job: summary after a job ran; inbox: files that wait for approval. */
 export const NOTIFICATION_EVENTS = ["job", "inbox"] as const;

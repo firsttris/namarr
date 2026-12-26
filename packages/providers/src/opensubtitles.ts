@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
+import type { FileIdentity } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { ProviderError, ProviderHttp, retryAfterMs } from "./http.ts";
 
@@ -127,6 +128,14 @@ export class OpenSubtitles {
   async byHash(hash: string, languages: string[], known: SubtitleTitle = {}): Promise<Subtitle[]> {
     const found = await this.search({ moviehash: hash, languages: [...languages].sort().join(",") });
     return found.flatMap((a) => (a.moviehash_match === true && fits(a.feature_details, known) ? toSubtitle(a) : []));
+  }
+
+  /** The title others have filed this very file under; undefined when nobody knows it or they do not agree. Needs only the key. */
+  async identify(hash: string): Promise<FileIdentity | undefined> {
+    const found = await this.search({ moviehash: hash });
+    const titles = found.flatMap((a) => (a.moviehash_match === true ? [identityOf(a.feature_details)] : []));
+    const [first] = titles;
+    return first && titles.every((t) => JSON.stringify(t) === JSON.stringify(first)) ? first : undefined;
   }
 
   /** Subtitles of the title in one language: a page holds only the first 50, of all languages together. */
@@ -260,6 +269,19 @@ const idsOf = ({ tmdb, imdb }: SubtitleTitle): [key: string, value: number][] =>
   [["tmdb_id", Number(tmdb)] as [string, number], ["imdb_id", Number(imdb?.replace(/^tt/, ""))] as [string, number]].filter(([, v]) =>
     isId(v),
   );
+
+function identityOf(feature: unknown): FileIdentity | undefined {
+  if (!isJson(feature)) return undefined;
+  const type = String(feature.feature_type).toLowerCase();
+  if (type !== "movie" && type !== "episode") return undefined;
+  const of = type === "movie" ? "" : "parent_";
+  const [tmdb, imdb] = [feature[`${of}tmdb_id`], feature[`${of}imdb_id`]];
+  const ids = { ...(isId(tmdb) ? { tmdb: String(tmdb) } : {}), ...(isId(imdb) ? { imdb: `tt${String(imdb).padStart(7, "0")}` } : {}) };
+  if (!isId(tmdb) && !isId(imdb)) return undefined;
+  if (type === "movie") return { kind: "movie", ids };
+  const { season_number: season, episode_number: episode } = feature;
+  return { kind: "series", ids, ...(Number.isSafeInteger(season) && isId(episode) ? { season: season as number, episode } : {}) };
+}
 
 /** What an answer says about its title must not contradict what is known. */
 function fits(feature: unknown, title: SubtitleTitle): boolean {
