@@ -32,7 +32,7 @@ export function SubtitleSettings({ value, titleLanguage, onChange }: Props) {
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}
-        required={value.enabled}
+        required={value.enabled || (key === "apiKey" && value.identify)}
         className={inputClass}
         value={value[key]}
         onChange={(e) => set({ [key]: e.target.value })}
@@ -54,6 +54,20 @@ export function SubtitleSettings({ value, titleLanguage, onChange }: Props) {
         />
         {m.subtitles_enable()}
       </label>
+      <div>
+        <label className="flex w-fit items-center gap-2 text-sm text-soft">
+          <input
+            type="checkbox"
+            checked={value.identify ?? false}
+            aria-describedby="s-subtitle-identify"
+            onChange={(e) => set({ identify: e.target.checked })}
+          />
+          {m.subtitles_identify()}
+        </label>
+        <p id="s-subtitle-identify" className="m-0 mt-1 text-[13px] text-muted">
+          {m.subtitles_identifyHint()}
+        </p>
+      </div>
       <div className="grid gap-4 sm:grid-cols-3">
         {field("s-subtitle-key", m.subtitles_apiKey(), "apiKey")}
         {field("s-subtitle-user", m.subtitles_user(), "user", m.subtitles_userHint())}

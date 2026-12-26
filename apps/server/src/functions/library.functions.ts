@@ -329,6 +329,7 @@ const subtitleInput = z.object({
   apiKey: z.string().trim().max(500),
   user: z.string().trim().max(200),
   password: z.string().max(500),
+  identify: z.boolean().optional(),
 });
 
 /** Signs in to OpenSubtitles with the access as entered (not saved yet). */
@@ -420,6 +421,7 @@ export const saveSettings = createServerFn({ method: "POST" })
     const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin") => (data[key] === "-" ? undefined : data[key] || stored[key]);
     const subtitles = restoreAccess(data.subtitles ?? stored.subtitles, stored.subtitles);
     if (subtitles.enabled && !isOn(subtitles)) throw new Error(msg("subtitles_error_access"));
+    if (subtitles.identify && !subtitles.apiKey) throw new Error(msg("subtitles_error_identifyKey"));
     const patch: Partial<Settings> = {
       ...data,
       libraryRefresh: (data.libraryRefresh ?? stored.libraryRefresh).map((t) => restoreToken(t, stored.libraryRefresh)),

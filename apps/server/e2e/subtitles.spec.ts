@@ -69,6 +69,15 @@ test("Untertitel: Zugang prüfen und speichern, nach dem Umbenennen liegen sie d
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Gespeichert.")).toBeVisible();
 
+  // Another use of the key, turned on by itself
+  const identify = page.getByLabel("Unklare Videos bei OpenSubtitles nachschlagen");
+  await expect(identify).not.toBeChecked();
+  await identify.check();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Gespeichert.")).toBeVisible();
+  await page.reload();
+  await expect(identify).toBeChecked();
+
   // Neither the page nor its data holds the secrets, and the stored ones still work
   const html = await (await page.request.get("/settings?tab=subtitles")).text();
   expect(html).not.toMatch(/mein-schluessel|mein-geheimnis/);

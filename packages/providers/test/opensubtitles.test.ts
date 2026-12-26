@@ -96,6 +96,32 @@ describe("Suche", () => {
     expect(seen[0]!.headers.get("user-agent")).toBe("namarr v1.2.3");
   });
 
+  it.each([
+    ["ein Film", [{ feature_type: "Movie", tmdb_id: 603, imdb_id: 133093 }], { kind: "movie", ids: { tmdb: "603", imdb: "tt0133093" } }],
+    [
+      "eine Folge",
+      [{ feature_type: "Episode", parent_tmdb_id: 70523, tmdb_id: 1, season_number: 2, episode_number: 3 }],
+      { kind: "series", ids: { tmdb: "70523" }, season: 2, episode: 3 },
+    ],
+    [
+      "zwei verschiedene",
+      [
+        { feature_type: "Movie", tmdb_id: 603 },
+        { feature_type: "Movie", tmdb_id: 604 },
+      ],
+      undefined,
+    ],
+    ["ohne Nummer", [{ feature_type: "Movie" }], undefined],
+    ["niemand kennt sie", [], undefined],
+  ])("sagt, was eine Datei ist, ohne Anmeldung: %s", async (_, features, expected) => {
+    const data = [...features.map((f, i) => entry(i + 1, { moviehash_match: true, feature_details: f })), entry(9, { feature_details: { feature_type: "Movie", tmdb_id: 9 } })]; // biome-ignore format: short
+    routes["GET /api/v1/subtitles?"] = { body: { data } };
+    expect(await client.identify("8e245d9679d31e12")).toEqual(expected);
+    expect(seen.map((s) => decodeURIComponent(s.path))).toEqual([
+      "/api/v1/subtitles?machine_translated=include&moviehash=8e245d9679d31e12",
+    ]);
+  });
+
   it("fragt für einen Film nach seiner ID; was zu einem anderen gehört, zählt nicht", async () => {
     routes["GET /api/v1/subtitles?"] = {
       body: {

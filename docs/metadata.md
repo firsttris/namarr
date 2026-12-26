@@ -85,6 +85,22 @@ If several files would become the same movie or episode this way (two unnumbered
 one that is called exactly like the folder, in full or by its initials, runs: `grp-tdwp.mkv` in *The Devil Wears
 Prada*, not the `grp-tdwp.bonusfilm.mkv` next to it.
 
+## NFO, inner title and fingerprint
+
+When the name and the folder are not enough and a video would wait for you, namarr asks what else speaks of it:
+
+1. **The NFO file** next to it, if it links to exactly one title at IMDb. Of several movies in one folder only an NFO
+   called like the video counts, and one that is called like another video or title never does.
+2. **The title inside the file**, which many MKV files still carry when their name is scrambled (needs ffprobe, which is
+   in the Docker image). A title that only repeats the file name does not count.
+3. **OpenSubtitles**, if you turn on *Look up unclear videos at OpenSubtitles* under *Settings → Subtitles*. It knows many
+   files by a checksum of their size, beginning and end; only that is sent. The API key is enough, no account name or
+   password. At most 100 files per job are looked up, one a second.
+
+**Only two that agree run on their own**: the name and one of these, or two of these. One alone gives a suggestion that
+waits, and so does one that contradicts the name, also with a lower threshold for running on its own. The match says which one it was, e.g. *Title from the NFO file*. If
+several files in a folder could be the movie, nothing is asked, because the right title does not tell which one it is.
+
 ## AniDB
 
 AniDB has no search API. namarr downloads the daily title list (at most every three days) and

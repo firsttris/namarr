@@ -5,6 +5,7 @@ export * from "./formatter/index.ts";
 export * from "./i18n.ts";
 export * from "./jobs/index.ts";
 export * from "./jobs/order.ts";
+export * from "./matcher/evidence.ts";
 export * from "./matcher/index.ts";
 export * from "./metadata/index.ts";
 export * from "./music/hints.ts";

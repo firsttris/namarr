@@ -164,8 +164,8 @@ export function runtime(): Runtime {
   const provider = providerFactory(cache, env.demo);
   const unpacker = new Unpacker(env.sevenZip ? [env.sevenZip] : undefined);
   const probe = prober(env.ffprobe);
-  const jobs = new JobService({ db, bus, provider, log, probe, unpacker, renamed: (ids) => subtitles.want(ids) });
   const source = subtitleSource(env.demo);
+  const jobs = new JobService({ db, bus, provider, log, probe, identify: source, unpacker, renamed: (ids) => subtitles.want(ids) });
   const subtitles = new SubtitleService({
     db,
     bus,

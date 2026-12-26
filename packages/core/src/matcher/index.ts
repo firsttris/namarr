@@ -17,7 +17,9 @@ export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
 /** Requests for details at once; the source's own limiter keeps its rate. */
 const DETAILS_CONCURRENCY = 8;
 /** The highest confidence of a match that rests on an assumption: a suggestion, never automatic. */
-const ASSUMED = 0.85;
+export const ASSUMED = 0.85;
+/** The episode was counted through, not read: which one it is stays an assumption. */
+export const COUNTED = msg("matcher_reason_absoluteNumber");
 export const TITLE_FROM_FOLDER = msg("matcher_reason_titleFromFolder");
 /** Several entries are called like that, and the one people know was taken. */
 export const KNOWN_TITLE = msg("matcher_reason_knownTitle");
@@ -141,7 +143,7 @@ const OBSCURE_VOTES = 5;
 /** A show this many years old can still be gathering votes. */
 const NEW_YEARS = 3;
 
-const isNamed = (title: string | undefined, c: MediaCandidate) => titlesOf(c).some((t) => titleSimilarity(title ?? "", t) === 1);
+export const isNamed = (title: string | undefined, c: MediaCandidate) => titlesOf(c).some((t) => titleSimilarity(title ?? "", t) === 1);
 
 /**
  * Whether `known` is meant although `other` has the same (or nearly the same) title: "Silo" is the
@@ -229,7 +231,7 @@ export function withParserConfidence(confidence: number, parsed: Parsed, confirm
 const GROUP_CONCURRENCY = 4;
 
 /** Below this, a file's structure stays doubtful even when its episode exists ("severance.203"). */
-const SURE_STRUCTURE = 0.75;
+export const SURE_STRUCTURE = 0.75;
 
 type Group = { kind: "movie" | "series" | "album"; title: string; year?: number; season?: number; items: MatchInput[] };
 
@@ -476,7 +478,7 @@ const namesSeason = (parsed: Parsed, c: MediaCandidate) =>
   !elsewhere(parsed, c) && Boolean(parsed.altTitles?.some((alt) => titlesOf(c).some((t) => titleSimilarity(alt, t) >= 0.98)));
 
 /** The file as its release folder names it; the file's own numbering stays when the folder has none. */
-function asFolder(parsed: Parsed): Parsed | undefined {
+export function readAsFolder(parsed: Parsed): Parsed | undefined {
   const { folder } = parsed;
   if (!folder || parsed.sample || parsed.extra || parsed.kind.value === "track") return undefined;
   const { name: _, group: __, kind, ...named } = folder;
@@ -538,7 +540,7 @@ async function sharedInputs(inputs: MatchInput[], breathe: () => Promise<void>):
   for (const input of inputs) {
     await breathe();
     const { parsed } = input;
-    const p = asFolder(parsed);
+    const p = readAsFolder(parsed);
     if (!p) continue;
     const numbers = p.kind.value === "episode" ? [p.season, p.episodes.join(), p.absolute, p.date] : [];
     const target = [parsed.folder!.name, ...numbers, p.part].join("|");
@@ -564,7 +566,7 @@ function folderInputs(inputs: MatchInput[], results: Map<string, MatchResult>): 
     const own = results.get(key)!;
     // A source that did not answer is asked again later, by the file's own name.
     if (own.overridden || own.sourceFailed || own.confidence >= SUGGEST_THRESHOLD) return [];
-    const named = asFolder(parsed);
+    const named = readAsFolder(parsed);
     if (!named || overridePattern(named)?.toLowerCase() === overridePattern(parsed)?.toLowerCase()) return [];
     return [{ key, parsed: named }];
   });
@@ -798,7 +800,7 @@ async function matchByName(
         }
         // With one entry per season (AniDB) the absolute number is exact, nothing is estimated.
         if (located.assumed && !best.seasonsAsEntries) {
-          result.reasons.push(msg("matcher_reason_absoluteNumber"));
+          result.reasons.push(COUNTED);
           result.confidence = Math.min(result.confidence, ASSUMED);
         }
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);
