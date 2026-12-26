@@ -328,10 +328,16 @@ const isRelease = (p: Parsed) =>
       !SHELF.test(normalizeTitle(p.title ?? "")),
   );
 
-/** The same without a year ("Jack.Reacher.German.1080p.BluRay.x264-RSG"): enough for a suggestion. */
-const isUndatedRelease = (p: Parsed) =>
+/**
+ * The same without a year ("Jack.Reacher.German.1080p.BluRay.x264-RSG"): enough for a suggestion when the file is a short
+ * form of it or scrambled. Anything else can be an extra, an episode or another part of a collection.
+ */
+const isUndatedRelease = (p: Parsed, file: string | undefined) =>
   Boolean(
-    p.release.group &&
+    file &&
+      p.title &&
+      (isObfuscated(file) || isShortFor(file, { title: p.title, group: p.release.group })) &&
+      p.release.group &&
       p.release.resolution &&
       (p.release.source || p.release.videoCodec) &&
       !p.episodes.length &&
@@ -545,7 +551,7 @@ export function parse(path: string): Parsed {
     // back to it. Only folders that look like a release: "Downloads" is no title.
     if (
       parent.title &&
-      (isRelease(parent) || isUndatedRelease(parent) || (parent.season !== undefined && isRelease({ ...parent, episodes: [0] })))
+      (isRelease(parent) || isUndatedRelease(parent, ownTitle) || (parent.season !== undefined && isRelease({ ...parent, episodes: [0] })))
     ) {
       const { kind, year, season, episodes, absolute, date } = parent;
       out.folder = {
