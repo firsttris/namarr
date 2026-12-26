@@ -401,18 +401,24 @@ function behindTitle(stem: string, title: string | undefined): string | undefine
   return m ? stem.slice(m[0].length) : undefined;
 }
 
-/** "show-1401" in a folder of season 14: the name with the number written out. Without the folder it could be anything. */
-function withLongNumber(fileName: string, file: Parsed, season: number | undefined, parent: Parsed | undefined): string | undefined {
-  if (season === undefined || season < 10 || file.episodes.length || file.date || file.year !== undefined) return undefined;
-  if (file.absolute !== undefined) return undefined;
-  const numbers = [...fileName.matchAll(/(?<=[ ._-])(\d{2})(0[1-9]|[1-9]\d)(?=[ ._-])/g)].filter(
-    (m) => Number(m[1]) === season && !/^(?:1080|1440|2160)$/.test(m[0]),
-  );
+/** The end of the name, or what stands behind an episode number in a release. */
+const BEHIND_NUMBER = "(?=$|[ ._-]+(?:\\d{3,4}[pi]|1080|2160|german|web|blu-?ray|[xh]\\.?26[45]|avc|hevc|ac3|dd|dl)(?![a-z]))";
+const LONG_NUMBER = new RegExp(`(?<=[ ._-])(\\d{2})(0[1-9]|[1-9]\\d)${BEHIND_NUMBER}`, "gi");
+
+/**
+ * "show-1401" in a folder of season 14: the file read with the number written out. Only behind the title of the show and
+ * with no words after it ("Mayday 1001 Nacht"); without the folder it could be anything.
+ */
+function readLongNumber({ stem, suffix }: { stem: string; suffix: string }, file: Parsed, season: number | undefined, parent?: Parsed) {
+  if (season === undefined || season < 10 || !parent?.title) return undefined;
+  if (file.episodes.length || file.date || file.year !== undefined || file.absolute !== undefined) return undefined;
+  const numbers = [...stem.matchAll(LONG_NUMBER)].filter((m) => Number(m[1]) === season && !/^(?:1080|1440|2160)$/.test(m[0]));
   const [m] = numbers;
   if (!m || numbers.length > 1) return undefined;
-  // The folder says the same already
-  if (parent?.episodes.includes(Number(m[2]))) return undefined;
-  return `${fileName.slice(0, m.index)}S${m[1]}E${m[2]}${fileName.slice(m.index + 4)}`;
+  const read = readName(`${stem.slice(0, m.index)}S${m[1]}E${m[2]}${stem.slice(m.index + 4)}${suffix}`);
+  if (!["same", "short"].includes(compareTitles(read.out, parent)) || !read.out.title) return undefined;
+  read.out.kind = { value: "episode", confidence: 0.8 };
+  return read;
 }
 
 /** The number of a file in a season folder: `03`, `E03 - Titel`, `Dark 03`, `01-02`. */
@@ -451,13 +457,11 @@ export function parse(path: string): Parsed {
     read = readName(`X${rest}${suffix}`);
     read.out.title = parent!.title;
     read.out.altTitles = undefined;
-  } else {
-    const long = withLongNumber(fileName, read.out, seasonFromDir ?? parent?.season, parent);
-    if (long) {
-      read = readName(long);
-      read.out.kind = { value: "episode", confidence: 0.8 };
-    }
   }
+  // What the folder says about the episode counts more; if the file says another one, the user should look.
+  const long = readLongNumber({ stem, suffix }, read.out, seasonFromDir ?? parent?.season, parent);
+  if (long && !parent!.episodes.length) read = long;
+  const otherEpisode = Boolean(long && parent!.episodes.length && !parent!.episodes.includes(long.out.episodes[0]!));
   const { out } = read;
 
   if (read.looseSeason && seasonFromDir) out.season = seasonFromDir;
@@ -508,7 +512,7 @@ export function parse(path: string): Parsed {
     mergeFolder(out, parent);
     // "Fear.the.Walking.Dead.S03…/grp-walkingdead.s02e01": the short form can just as well be another show.
     const otherSeason = Boolean(out.season && parent.season) && out.season !== parent.season && !SEVERAL_SEASONS.test(segments.join("/"));
-    if (otherSeason && out.fromFolder) out.folderGuess = true;
+    if (otherEpisode || (otherSeason && out.fromFolder)) out.folderGuess = true;
     // "Show.S08E20a.German-GRP/grp-show-820.mkv": the folder names the part of this episode.
     const sameEpisode = out.episodes.length === 0 || out.episodes.join() === parent.episodes.join();
     if (parent.episodes.length > 0 && sameEpisode && out.part === undefined) {

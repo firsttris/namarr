@@ -295,6 +295,7 @@ export const audioRule: ParserRule = {
     }
     // Written together: "tvs-show-dd51-dl-18p".
     scan(ctx, re("(?:ddp?|dts|aac)([257])([01])"), (m) => {
+      if (m.index === 0) return;
       ctx.out.release.audioChannels ??= `${m[1]}.${m[2]}`;
       hit(ctx, "audio", m);
     });
