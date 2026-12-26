@@ -84,6 +84,10 @@ function isOfYear({ parsed: { title, year }, match }: State, best: MediaCandidat
   return Math.abs(year - best.year) <= 1 && !others.some((o) => o.year === year && isNamed(title, o));
 }
 
+/** Another one of the same name that the year does not tell apart. */
+const isTwin = (a: MediaCandidate, best: MediaCandidate, year: number | undefined) =>
+  isNamed(a.title, best) && (year === undefined || a.year === undefined || a.year === year);
+
 /** The title is only that of the folder; the file's own name does not say that it is this movie or episode. */
 function isOnlyFolder({ parsed, match }: State): boolean {
   if (parsed.folderGuess) return true;
@@ -92,7 +96,7 @@ function isOnlyFolder({ parsed, match }: State): boolean {
   return !folder.ownTitle || !isShortFor(folder.ownTitle, folder);
 }
 
-/** The match with a second one that agrees. */
+/** The match with a second one that agrees; the doubts about what was found stay. */
 function confirmed(state: State, found: MatchResult, { reason, ofFile, ofEpisode }: Witness): MatchResult {
   const { parsed, match } = state;
   const best = found.best!;
@@ -173,30 +177,21 @@ export async function askEvidence(
     if (best && isNamed(inner.title, best) && isOfYear(state, best)) {
       const { year, kind } = state.parsed;
       const born = inner.year ?? year;
-      const isThis =
-        (born === undefined || born === best.year) &&
-        !alternatives.some(
-          ({ candidate: a }) => isNamed(inner.title, a) && (born === undefined || a.year === undefined || a.year === born),
-        );
       const series = best.kind === "series";
-      const { season, episodes } = hasNumber(state.parsed) ? state.parsed : (readAsFolder(state.parsed) ?? state.parsed);
-      const ofEpisode = series && inner.episodes.length > 0 && inner.season === season && inner.episodes.join() === episodes.join();
-      if (!isThis || (inner.episodes.length > 0 && !ofEpisode)) return undefined;
+      const own = hasNumber(state.parsed) ? state.parsed : (readAsFolder(state.parsed) ?? state.parsed);
+      const ofEpisode = series && inner.episodes.length > 0 && inner.season === own.season && inner.episodes.join() === own.episodes.join();
+      if ((born !== undefined && born !== best.year) || (inner.episodes.length > 0 && !ofEpisode)) return undefined;
       // Often it is only the name of the file, written there by a program: no second opinion
       const byName = !isOnlyFolder(state) && !state.parsed.fromFolder && isNamed(state.parsed.title, best);
       const saysMore = (inner.year !== undefined && inner.year !== year) || (ofEpisode && kind.confidence < SURE_STRUCTURE);
       if (byName && !saysMore) return undefined;
+      // Among all of that name, with every doubt about them
+      const sure = { value: series ? "episode" : "movie", confidence: 0.9 } as const;
+      const read = { ...own, title: inner.title, altTitles: undefined, year: born, kind: sure, folder: undefined, folderGuess: undefined };
+      const found = await lookUp({ ...read, fromFolder: undefined });
+      if (!found || !same(found.best, best) || alternatives.some((a) => isTwin(a.candidate, best, born))) return undefined;
       // Every title of a disc carries the name of the disc, its extras too
-      return {
-        state: {
-          ...state,
-          match: confirmed(
-            state,
-            { ...state.match, confidence: series ? episodeFactor(state) : 1 },
-            { reason: BY_INNER_TITLE, ofFile: evidence.alone, ofEpisode },
-          ),
-        },
-      };
+      return { state: { ...state, match: confirmed(state, found, { reason: BY_INNER_TITLE, ofFile: evidence.alone, ofEpisode }) } };
     }
     if (confidence >= SUGGEST_THRESHOLD || (inner.year === undefined && !inner.episodes.length)) return undefined;
     const read = { ...inner, release: state.parsed.release, extension: state.parsed.extension, part: state.parsed.part };
@@ -238,6 +233,3 @@ export async function askEvidence(
   }
   return state.match;
 }
-
-/** An episode that is not in the list stays one, whoever confirms the show. */
-const episodeFactor = ({ parsed, match }: State) => (match.episodes.length >= Math.max(1, parsed.episodes.length) ? 1 : 0.7);

@@ -13,6 +13,7 @@ import {
   type Parsed,
   packedIn,
   parseName,
+  SUGGEST_THRESHOLD,
   splitExtension,
   VIDEO_EXTENSIONS,
 } from "@namarr/core";
@@ -34,7 +35,7 @@ const ARCHIVES = ["rar", "zip", "7z", "001"];
 
 type Input = { key: string; parsed: Parsed; file: string };
 type Folder = {
-  /** Videos and archives: what is in those is not known here. */
+  /** Videos without samples and trailers; archives that can hold one more. */
   videos: number;
   archives: number;
   /** By their names without the ending. */
@@ -42,6 +43,11 @@ type Folder = {
   /** Those not called like one of the videos. */
   loose: string[];
 };
+
+/** Neither is another movie. */
+const isPreview = (file: string) => /(?<![a-z])(?:sample|trailer)(?![a-z])/i.test(path.basename(file));
+/** "movie.subs.rar" */
+const SUBTITLES = /(?<![a-z])(?:vob)?subs?(?![a-z])/i;
 
 const extensionOf = (name: string) => path.extname(name).slice(1).toLowerCase();
 const stemOf = (name: string) => splitExtension(name).stem.toLowerCase();
@@ -63,22 +69,34 @@ async function readNfo(file: string): Promise<string | undefined> {
 async function lookInto(dir: string): Promise<Folder> {
   const entries: Dirent[] = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   const names = entries.filter((e) => e.isFile()).map((e) => e.name);
-  const videos = names.filter((n) => VIDEO_EXTENSIONS.includes(extensionOf(n)));
+  const videos = names.filter((n) => VIDEO_EXTENSIONS.includes(extensionOf(n)) && !isPreview(n));
   const nfos = new Map(names.filter((n) => extensionOf(n) === "nfo").map((n) => [stemOf(n), n]));
   const taken = new Set(videos.map(stemOf));
   return {
     videos: videos.length,
-    archives: names.filter((n) => ARCHIVES.includes(extensionOf(n))).length,
+    archives: names.filter((n) => ARCHIVES.includes(extensionOf(n)) && !SUBTITLES.test(n)).length,
     nfos,
     loose: [...nfos].flatMap(([stem, name]) => (taken.has(stem) ? [] : [name])),
   };
 }
 
-/** Whether an NFO can speak of this file: called like nothing in particular ("info", "grp-abc"), or like its movie or show. */
-function mayMean(nfo: string, { title, altTitles, folder }: Parsed): boolean {
-  const named = parseName(`${splitExtension(nfo).stem}.mkv`);
-  if (named.year === undefined && named.season === undefined && !named.episodes.length) return true;
-  return [title, folder?.title, ...(altTitles ?? [])].some((t) => t && named.title && normalizeTitle(t) === normalizeTitle(named.title));
+/** "info", "movie", "grp-abc": says nothing about what it is for. */
+const GENERIC = /^(?:info|infos|release|movie|film|readme|nfo|tvshow|season|[a-z0-9]{2,12}-[a-z0-9._-]+)$/i;
+
+/** Whether an NFO that is called like none of the videos can speak of this one. */
+function mayMean(nfo: string, parsed: Parsed, { best, confidence }: MatchResult, alone: boolean): boolean {
+  const { stem } = splitExtension(nfo);
+  const named = parseName(`${stem}.mkv`);
+  const season = parsed.season ?? parsed.folder?.season;
+  // That of another episode or season
+  if (named.episodes.length && parsed.episodes.length && !named.episodes.some((e) => parsed.episodes.includes(e))) return false;
+  if (named.season !== undefined && season !== undefined && named.season !== season) return false;
+  if (GENERIC.test(stem) && named.year === undefined) return true;
+  const found = best && confidence >= SUGGEST_THRESHOLD ? best : undefined;
+  // Nothing better is known, and one alone only suggests
+  if (!found && alone) return true;
+  const titles = [parsed.title, parsed.folder?.title, ...(parsed.altTitles ?? []), found?.title, found?.originalTitle];
+  return titles.some((t) => t && named.title && normalizeTitle(t) === normalizeTitle(named.title));
 }
 
 /** Replaces the matches in `results` that would wait and that something else confirms or finds. */
@@ -101,8 +119,10 @@ export async function askFiles(
 
   const inJob = new Map<string, number>();
   // All of the job, not only those asked about now
-  for (const file of new Set([...inputs.map((i) => i.file), ...allItems(deps.db, job.id).map((i) => i.sourcePath)]))
+  for (const file of new Set([...inputs.map((i) => i.file), ...allItems(deps.db, job.id).map((i) => i.sourcePath)])) {
+    if (isPreview(file)) continue;
     inJob.set(folderOf(file), (inJob.get(folderOf(file)) ?? 0) + 1);
+  }
   const folders = new Map<string, Promise<Folder>>();
   const folderAt = (dir: string) => {
     const folder = folders.get(dir) ?? lookInto(dir);
@@ -125,7 +145,11 @@ export async function askFiles(
     const nfo = async () => {
       const own = packed ? undefined : nfos.get(stemOf(path.basename(file)));
       // Of several movies in one folder nobody knows which one it means; the episodes of a folder are of one show
-      const usable = own ? [own] : alone || parsed.kind.value === "episode" ? loose.filter((n) => mayMean(n, parsed)) : [];
+      const usable = own
+        ? [own]
+        : alone || parsed.kind.value === "episode"
+          ? loose.filter((n) => mayMean(n, parsed, results.get(key)!, alone))
+          : [];
       if (usable.length > MAX_NFOS) return undefined;
       const found = new Set((await Promise.all(usable.map((n) => idIn(path.join(dir, n))))).filter((id) => id !== undefined));
       return found.size === 1 ? { imdb: [...found][0]!, named: own !== undefined } : undefined;
