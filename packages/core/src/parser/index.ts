@@ -249,7 +249,7 @@ export function isExactlyShort(name: string, title: string): boolean {
 }
 
 /** What follows the release group in a name, also when the group is shortened (`r-` for RIPLEY, `itn-` for iNTENTiON). */
-function behindGroup(name: string, group: string | undefined): string | undefined {
+export function behindGroup(name: string, group: string | undefined): string | undefined {
   if (!group) return undefined;
   const [short, whole] = [/^([a-z0-9]{1,11})-(?=\p{L})/iu.exec(name), group.toLowerCase()];
   const spaced = name.toLowerCase().startsWith(`${whole} `) ? name.slice(group.length + 1) : undefined;
@@ -401,6 +401,20 @@ function behindTitle(stem: string, title: string | undefined): string | undefine
   return m ? stem.slice(m[0].length) : undefined;
 }
 
+/** "show-1401" in a folder of season 14: the name with the number written out. Without the folder it could be anything. */
+function withLongNumber(fileName: string, file: Parsed, season: number | undefined, parent: Parsed | undefined): string | undefined {
+  if (season === undefined || season < 10 || file.episodes.length || file.date || file.year !== undefined) return undefined;
+  if (file.absolute !== undefined) return undefined;
+  const numbers = [...fileName.matchAll(/(?<=[ ._-])(\d{2})(0[1-9]|[1-9]\d)(?=[ ._-])/g)].filter(
+    (m) => Number(m[1]) === season && !/^(?:1080|1440|2160)$/.test(m[0]),
+  );
+  const [m] = numbers;
+  if (!m || numbers.length > 1) return undefined;
+  // The folder says the same already
+  if (parent?.episodes.includes(Number(m[2]))) return undefined;
+  return `${fileName.slice(0, m.index)}S${m[1]}E${m[2]}${fileName.slice(m.index + 4)}`;
+}
+
 /** The number of a file in a season folder: `03`, `E03 - Titel`, `Dark 03`, `01-02`. */
 function bareEpisode(stem: string, season: number | undefined): { episodes: number[]; sure: boolean } | undefined {
   // A date is none: "17.03.2024".
@@ -437,6 +451,12 @@ export function parse(path: string): Parsed {
     read = readName(`X${rest}${suffix}`);
     read.out.title = parent!.title;
     read.out.altTitles = undefined;
+  } else {
+    const long = withLongNumber(fileName, read.out, seasonFromDir ?? parent?.season, parent);
+    if (long) {
+      read = readName(long);
+      read.out.kind = { value: "episode", confidence: 0.8 };
+    }
   }
   const { out } = read;
 

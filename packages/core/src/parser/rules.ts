@@ -293,6 +293,11 @@ export const audioRule: ParserRule = {
         hit(ctx, "audio", m);
       });
     }
+    // Written together: "tvs-show-dd51-dl-18p".
+    scan(ctx, re("(?:ddp?|dts|aac)([257])([01])"), (m) => {
+      ctx.out.release.audioChannels ??= `${m[1]}.${m[2]}`;
+      hit(ctx, "audio", m);
+    });
     scan(ctx, re("atmos"), (m) => void hit(ctx, "audio", m));
     // A word of its own, too: "Mr. Holland's Opus".
     scan(ctx, re("opus"), (m) => weak(ctx, "audio", m, () => (ctx.out.release.audioCodec ??= "Opus")));

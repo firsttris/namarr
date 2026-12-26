@@ -79,7 +79,8 @@ that is a release (year, season or episode together with resolution, source or c
 confirms the folder: the season behind the name of the release group, or the same season or episode in a file that
 has no title of its own or a short form of the folder's. Short forms are the initials, the start or whole words of the
 title (`rsg-totoro.mkv` for *Mein Nachbar Totoro*) behind the group, which can be shortened too (`r-hannibal.s02e01.mkv`
-from RIPLEY). `Another.Show.S01E01` in the folder of `Show.S01E01` waits.
+from RIPLEY). A film is confirmed too when the file has exactly its title in another language than the folder
+(`gma-itendswithus.mkv` in *Nur noch ein einziges Mal*). `Another.Show.S01E01` in the folder of `Show.S01E01` waits.
 If several files would become the same movie or episode this way (two unnumbered halves), they wait for review. Only the
 one that is called exactly like the folder, in full or by its initials, runs: `grp-tdwp.mkv` in *The Devil Wears
 Prada*, not the `grp-tdwp.bonusfilm.mkv` next to it.

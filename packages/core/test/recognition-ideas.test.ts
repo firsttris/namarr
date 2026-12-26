@@ -237,6 +237,45 @@ describe("Titel aus dem Release-Ordner", () => {
     }
   });
 
+  it.each([
+    ["Nur.noch.ein.einziges.Mal.2024", "GMA", "gma-itendswithus-1080p.mkv", "It Ends with Us", "auto"],
+    ["Die.totale.Erinnerung.1990", "SPiCY", "spy-totalrecall1990-1080p.mkv", "Total Recall", "auto"],
+    ["Brennpunkt.L.A.1989", "VideoStar", "vs-lethal.weapon.2.1080p.mkv", "Lethal Weapon 2", "auto"],
+    ["Brennpunkt.L.A.1989", "VideoStar", "vs-lethal.weapon.1080p.mkv", "Lethal Weapon 2", "suggest"],
+    ["Brennpunkt.L.A.1989", "VideoStar", "vs-lethal.weapon.3.1080p.mkv", "Lethal Weapon 2", "suggest"],
+    ["Brennpunkt.L.A.1989", "VideoStar", "vs-lethal.weapon.2.alternativ.1080p.mkv", "Lethal Weapon 2", "suggest"],
+  ])("der Ordner %s-%s ist deutsch, %s nennt den Film %s: %s", async (name, group, file, title, expected) => {
+    const movie = film("m", title, Number(name.slice(-4)), 9000, name.slice(0, -5).replaceAll(".", " "));
+    expect(decision(await only(`${name}.German.1080p.BluRay.x264-${group}/${file}`, [movie]))).toEqual(["m", expected]);
+  });
+
+  it("zwei Dateien im Ordner: auch der richtige englische Titel wartet", async () => {
+    const dir = "Die.totale.Erinnerung.1990.German.1080p.BluRay.x264-SPiCY";
+    const movie = film("m", "Total Recall", 1990, 9000, "Die totale Erinnerung");
+    const { results } = await run([`${dir}/spy-totalrecall.mkv`, `${dir}/spy-totalrecall1990.mkv`], [movie]);
+    expect(results.map(decision)).toEqual([
+      ["m", "suggest"],
+      ["m", "suggest"],
+    ]);
+  });
+
+  it.each([
+    ["S14", "tvs-greys-anatomy-dd51-dl-18p-azhd-avc-1401.mkv", "14x1 auto"],
+    ["S14E01", "tvs-greys-anatomy-dd51-dl-18p-azhd-avc-1401.mkv", "14x1 auto"],
+    ["S14", "tvs-greys-anatomy-1412-1080p.mkv", "14x12 auto"],
+    ["S14E02", "tvs-greys-anatomy-dd51-dl-18p-azhd-avc-1401.mkv", "14x1 auto"],
+    ["S14E02", "Ganz.Andere.Serie-1401.mkv", "14x1 suggest"],
+    ["S13", "tvs-greys-anatomy-dd51-dl-18p-azhd-avc-1401.mkv", "- suggest"],
+    ["S10", "tvs-greys-anatomy-1080.mkv", "- suggest"],
+    ["S14", "tvs-greys-anatomy-1401-1402.mkv", "- suggest"],
+  ])("vierstellige Nummer im Ordner %s: %s wird %s", async (number, file, expected) => {
+    const list = [show("s", "Greys Anatomy", 2005, 9000, Array<number>(20).fill(90))];
+    const match = await only(`Greys.Anatomy.${number}.German.DD51.DL.1080p.AmazonHD.AVC-TVS/${file}`, list);
+    const episode = match.episodes.map((e) => `${e.season}x${e.episode}`).join() || "-";
+    const how = classify(match.confidence) === "auto" ? "auto" : "suggest";
+    expect(`${episode} ${how}`).toBe(expected);
+  });
+
   it("nennt die Datei eine andere Serie, bestätigt dieselbe Folgennummer den Ordner nicht", async () => {
     const dir = "Show.Eins.S01E01.German.1080p.WEB.x264-GRP";
     const one = show("1", "Show Eins", 2015, 900);
