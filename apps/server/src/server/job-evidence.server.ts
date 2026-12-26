@@ -44,10 +44,13 @@ type Folder = {
   loose: string[];
 };
 
-/** Neither is another movie. */
-const isPreview = (file: string) => /(?<![a-z])(?:sample|trailer)(?![a-z])/i.test(path.basename(file));
-/** "movie.subs.rar" */
-const SUBTITLES = /(?<![a-z])(?:vob)?subs?(?![a-z])/i;
+/** Neither is another movie; "Trailer Park Boys" is one. */
+const isPreview = (file: string) => {
+  const name = path.basename(file);
+  return parseName(name).sample === true || /(?:^|[ ._-])(?:sample|trailer)$/i.test(splitExtension(name).stem);
+};
+/** "movie.subs.rar", not "Movie.German.Subs.1080p.rar" */
+const SUBTITLES = /(?:^|[ ._-])(?:vob)?subs?\.[a-z0-9]+$/i;
 
 const extensionOf = (name: string) => path.extname(name).slice(1).toLowerCase();
 const stemOf = (name: string) => splitExtension(name).stem.toLowerCase();

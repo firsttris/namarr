@@ -61,8 +61,14 @@ export const isOpen = (parsed: Parsed, match: MatchResult, auto = AUTO_THRESHOLD
   // Several files, and nobody knows which one is meant: that the title is right does not help
   !match.reasons.includes(FOLDER_SHARED);
 
-/** `limit`: the most that one alone can reach, always below what runs on its own. */
-type State = { parsed: Parsed; match: MatchResult; limit: number };
+type State = {
+  parsed: Parsed;
+  match: MatchResult;
+  /** The most that one alone can reach, always below what runs on its own. */
+  limit: number;
+  /** What an ID led to: no doubt which one of that name it is. */
+  known?: MatchResult;
+};
 type Witness = {
   reason: string;
   /** Speaks of the file itself, not only of its folder. */
@@ -162,7 +168,7 @@ export async function askEvidence(
     found.reasons = found.reasons.filter((r) => r !== ID_FROM_FOLDER);
     const { best, confidence } = state.match;
     const agrees = (same(best, known) || isCalled(state.parsed, known)) && isOfYear(state, known);
-    const next = { ...state, parsed: { ...state.parsed, kind: read.kind, season: read.season, episodes: read.episodes } };
+    const next = { ...state, known: found, parsed: { ...state.parsed, kind: read.kind, season: read.season, episodes: read.episodes } };
     if (agrees) return { state: { ...next, match: confirmed(state, found, { ...witness, ofEpisode }) } };
     return {
       state: { ...next, match: suggested(state, found, witness.reason) },
@@ -188,8 +194,9 @@ export async function askEvidence(
       // Among all of that name, with every doubt about them
       const sure = { value: series ? "episode" : "movie", confidence: 0.9 } as const;
       const read = { ...own, title: inner.title, altTitles: undefined, year: born, kind: sure, folder: undefined, folderGuess: undefined };
-      const found = await lookUp({ ...read, fromFolder: undefined });
-      if (!found || !same(found.best, best) || alternatives.some((a) => isTwin(a.candidate, best, born))) return undefined;
+      const found = state.known ?? (await lookUp({ ...read, fromFolder: undefined }));
+      if (!found || !same(found.best, best)) return undefined;
+      if (!state.known && alternatives.some((a) => isTwin(a.candidate, best, born))) return undefined;
       // Every title of a disc carries the name of the disc, its extras too
       return { state: { ...state, match: confirmed(state, found, { reason: BY_INNER_TITLE, ofFile: evidence.alone, ofEpisode }) } };
     }
