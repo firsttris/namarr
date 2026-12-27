@@ -1320,6 +1320,23 @@
   "library_duplicatesBadge": "{n} duplicates",
   "library_wrongBadge": "{n} wrong name",
   "library_ignoredBadge": "Ignored",
+  "library_viewCalendar": "Calendar",
+  "library_calendarPrev": "Previous month",
+  "library_calendarNext": "Next month",
+  "library_calendarToday": "Today",
+  "library_calendarEmpty": "Nothing comes out this month.",
+  "library_calendarNothing": "Nothing comes out on this day.",
+  "library_calendarJump": "On to {month}",
+  "library_calendarHave": "In the library",
+  "library_calendarFilm": "Film",
+  "library_calendarMore": "+{n} more",
+  "library_calendarDay": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{date}: {n} entry", "nPlural=other": "{date}: {n} entries" }
+    }
+  ],
   "library_upcomingEmpty": "No upcoming episodes known.",
   "library_upcomingHint": "Display only: once an episode airs, it moves to missing.",
   "library_backToLibrary": "Back to library",

@@ -1323,6 +1323,23 @@
   "library_duplicatesBadge": "{n} doppelt",
   "library_wrongBadge": "{n} falsch benannt",
   "library_ignoredBadge": "Ignoriert",
+  "library_viewCalendar": "Kalender",
+  "library_calendarPrev": "Vorheriger Monat",
+  "library_calendarNext": "Nächster Monat",
+  "library_calendarToday": "Heute",
+  "library_calendarEmpty": "In diesem Monat erscheint nichts.",
+  "library_calendarNothing": "An diesem Tag erscheint nichts.",
+  "library_calendarJump": "Weiter zu {month}",
+  "library_calendarHave": "In der Mediathek",
+  "library_calendarFilm": "Film",
+  "library_calendarMore": "+{n} weitere",
+  "library_calendarDay": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{date}: {n} Eintrag", "nPlural=other": "{date}: {n} Einträge" }
+    }
+  ],
   "library_upcomingEmpty": "Keine kommenden Folgen bekannt.",
   "library_upcomingHint": "Nur zur Anzeige: erschienene Folgen wandern automatisch zu den fehlenden Folgen.",
   "library_backToLibrary": "Zurück zur Mediathek",
