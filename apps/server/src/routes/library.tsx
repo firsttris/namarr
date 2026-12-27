@@ -66,7 +66,7 @@ function Library() {
     initialData: initial.check,
     refetchInterval: (q) => (q.state.data?.folders.some((f) => isAnalyzing(f.check?.status ?? "")) ? 2000 : false),
   });
-  const scanning = data.folders.some((f) => BUSY.includes(f.check?.status ?? ""));
+  const scanning = data.folders.some((f) => isAnalyzing(f.check?.status ?? ""));
   const overviewQuery = useQuery({
     queryKey: ["library", "overview"],
     queryFn: () => getLibraryOverview(),
@@ -101,7 +101,7 @@ function Library() {
             titles={overviewQuery.data.titles}
             folders={data.folders}
             scanning={scanning}
-            checkJobId={data.folders.find((f) => f.check && !BUSY.includes(f.check.status))?.check?.jobId}
+            checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}
             onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })}
           />
         </div>
@@ -194,7 +194,7 @@ function OverviewSection({
 
   const rescan = useMutation({
     mutationFn: async () => {
-      const idle = folders.filter((f) => !BUSY.includes(f.check?.status ?? ""));
+      const idle = folders.filter((f) => !isAnalyzing(f.check?.status ?? ""));
       for (const f of idle) await checkLibrary({ data: { path: f.path } });
     },
     onSuccess: () => {
