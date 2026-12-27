@@ -353,41 +353,133 @@ async function neighbours(file: string, isExcluded: (rel: string) => boolean): P
   return out.includes(file) ? out.sort() : [...out, file].sort();
 }
 
+/**
+ * What sets a track apart. `index`: its stream in the file; the flags are the container's, unset: not set.
+ * Not all of it is shown: removing tracks needs it, and reading a library again for it would take long.
+ */
+type TrackMarks = { index?: number; title?: string; default?: boolean };
+
+/** `profile` tells Atmos, DTS-HD and the like apart; `bitRate` in bit/s. */
+export type AudioTrack = TrackMarks & {
+  codec: string;
+  profile?: string;
+  channels?: number;
+  /** ffprobe's name for where they are: `stereo`, `5.1(side)`, `7.0`. */
+  channelLayout?: string;
+  bitRate?: number;
+  language?: string;
+  commentary?: boolean;
+  visualImpaired?: boolean;
+  hearingImpaired?: boolean;
+  descriptions?: boolean;
+};
+
+export type SubtitleTrack = TrackMarks & { codec?: string; language?: string; forced: boolean };
+
 export type ProbeInfo = {
   resolution?: string;
   videoCodec?: string;
   /** DV, HDR10, HLG; undefined for SDR. HDR10+ only shows in frame data and reads as HDR10. */
   hdr?: string;
-  audio: { codec: string; profile?: string; channels?: number; language?: string }[];
+  width?: number;
+  height?: number;
+  bitDepth?: number;
+  frameRate?: number;
+  /** Bit/s of the video stream alone. */
+  videoBitRate?: number;
+  audio: AudioTrack[];
   /** Subtitles inside the file; unset: none. */
-  subtitles?: { language?: string; forced: boolean }[];
+  subtitles?: SubtitleTrack[];
   duration?: number;
   /** Container and audio-stream tags with lower-case names (artist, title, creation_time, …). */
   tags?: Record<string, string>;
 };
 
 type FfprobeStream = {
+  index?: number;
   codec_type?: string;
   codec_name?: string;
   profile?: string;
   width?: number;
   height?: number;
   channels?: number;
+  channel_layout?: string;
   color_transfer?: string;
+  pix_fmt?: string;
+  bits_per_raw_sample?: string;
+  avg_frame_rate?: string;
+  bit_rate?: string;
   side_data_list?: { side_data_type?: string }[];
-  disposition?: { forced?: number };
+  disposition?: Record<string, number>;
   tags?: Record<string, string>;
 };
 
 const CODEC_NAMES: Record<string, string> = { h264: "H.264", hevc: "H.265", av1: "AV1", mpeg4: "XviD", vp9: "VP9" };
 
+/** ffprobe leaves a number out, or writes "N/A" or "0" for it. */
+const positive = (text: string | undefined) => (Number(text) > 0 ? Number(text) : undefined);
+
+const encoder = (tags: Record<string, string> | undefined) => tags?.ENCODER ?? tags?.encoder ?? "";
+
+/** Bit/s of one stream; Matroska has it only in the statistics tags of mkvmerge. */
+function streamBitRate(s: FfprobeStream, format: { bit_rate?: string; tags?: Record<string, string> } = {}): number | undefined {
+  const own = positive(s.bit_rate);
+  if (own) return own;
+  const tag = positive(s.tags?.BPS ?? s.tags?.["BPS-eng"]);
+  // ffmpeg copies the source's tag to what it encodes anew: it names itself on the file (Lavf) and on such a stream (Lavc)
+  if (encoder(format.tags).startsWith("Lavf") && encoder(s.tags).startsWith("Lavc")) return undefined;
+  // More than the whole file is not this stream either, whoever copied it
+  const total = positive(format.bit_rate);
+  return tag && total && tag > total * 1.05 ? undefined : tag;
+}
+
+function bitDepth(video: FfprobeStream): number | undefined {
+  const raw = positive(video.bits_per_raw_sample);
+  if (raw) return raw;
+  // yuv420p10le, p010le; yuv420p and nv12 have eight
+  const f = video.pix_fmt ?? "";
+  const deep = /(?:p|p0)(9|10|12|14|16)(?:le|be)$/.exec(f);
+  return deep ? Number(deep[1]) : /^(?:yuvj?a?4\d\dp|nv12)$/.test(f) ? 8 : undefined;
+}
+
+/** "24000/1001" → 23.976; "0/0": unknown. */
+function frameRate(fraction: string | undefined): number | undefined {
+  const [n, d] = (fraction ?? "").split("/").map(Number);
+  return n && d ? Math.round((n / d) * 1000) / 1000 : undefined;
+}
+
+/** Longer than any real track title; it is kept in the database. */
+const MAX_TITLE = 100;
+
+function trackMarks(s: FfprobeStream): TrackMarks {
+  // Anybody's text: no line breaks or other controls, nothing that turns the writing direction around
+  const title = [
+    ...String(s.tags?.title ?? "")
+      .replace(/\p{Cc}/gu, " ")
+      .replace(/\p{Cf}/gu, "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  ]
+    .slice(0, MAX_TITLE)
+    .join("");
+  return { index: s.index, ...(title ? { title } : {}), ...(s.disposition?.default ? { default: true } : {}) };
+}
+
+const audioFlags = (d: FfprobeStream["disposition"] = {}) => ({
+  ...(d.comment ? { commentary: true } : {}),
+  ...(d.visual_impaired ? { visualImpaired: true } : {}),
+  ...(d.hearing_impaired ? { hearingImpaired: true } : {}),
+  ...(d.descriptions ? { descriptions: true } : {}),
+});
+
 /** Turns `ffprobe -print_format json -show_streams -show_format` output into release fields. */
 export function parseFfprobe(json: {
   streams?: FfprobeStream[];
-  format?: { duration?: string; tags?: Record<string, string> };
+  format?: { duration?: string; bit_rate?: string; tags?: Record<string, string> };
 }): ProbeInfo {
   const streams = json.streams ?? [];
-  const video = streams.find((s) => s.codec_type === "video");
+  // A cover picture is a "video" stream too, and may come first
+  const video = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
   let resolution: string | undefined;
   if (video?.width && video.height) {
     // 4:3 is as wide as its height would be in 16:9: 1440×1080 is 1080p
@@ -403,14 +495,28 @@ export function parseFfprobe(json: {
         : undefined;
   const subtitles = streams
     .filter((s) => s.codec_type === "subtitle")
-    .map((s) => ({ language: s.tags?.language, forced: s.disposition?.forced === 1 }));
+    .map((s) => ({ ...trackMarks(s), codec: s.codec_name, language: s.tags?.language, forced: s.disposition?.forced === 1 }));
   return {
     resolution,
     hdr,
     videoCodec: video?.codec_name ? (CODEC_NAMES[video.codec_name] ?? video.codec_name.toUpperCase()) : undefined,
+    width: video?.width,
+    height: video?.height,
+    bitDepth: video && bitDepth(video),
+    frameRate: frameRate(video?.avg_frame_rate),
+    videoBitRate: video && streamBitRate(video, json.format),
     audio: streams
       .filter((s) => s.codec_type === "audio")
-      .map((s) => ({ codec: s.codec_name ?? "unknown", profile: s.profile, channels: s.channels, language: s.tags?.language })),
+      .map((s) => ({
+        ...trackMarks(s),
+        ...audioFlags(s.disposition),
+        codec: s.codec_name ?? "unknown",
+        profile: s.profile,
+        channels: s.channels,
+        channelLayout: s.channel_layout,
+        bitRate: streamBitRate(s, json.format),
+        language: s.tags?.language,
+      })),
     ...(subtitles.length ? { subtitles } : {}),
     duration: json.format?.duration ? Number(json.format.duration) : undefined,
     tags: probeTags(json.format?.tags, streams),

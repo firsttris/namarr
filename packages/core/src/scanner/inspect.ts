@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { type ProbeInfo, parseFfprobe } from "./index.ts";
+import { MEDIA_VERSION } from "../types.ts";
+import { type AudioTrack, type ProbeInfo, parseFfprobe, type SubtitleTrack } from "./index.ts";
 import { trackLanguage } from "./subtitles.ts";
 
 /** Why a video cannot be played, or not to its end. */
@@ -11,13 +12,20 @@ export type MediaProblem = "unreadable" | "truncated";
 export type MediaInfo = {
   size: number;
   mtime: number;
+  /** Unset: read before there was one. */
+  version?: number;
   problem?: MediaProblem;
   resolution?: string;
   videoCodec?: string;
   hdr?: string;
+  width?: number;
+  height?: number;
+  bitDepth?: number;
+  frameRate?: number;
+  videoBitRate?: number;
   /** Languages as `de`, `en`; unset: the track does not say. */
-  audio: { codec: string; profile?: string; channels?: number; language?: string }[];
-  subtitles: { language?: string; forced: boolean }[];
+  audio: AudioTrack[];
+  subtitles: SubtitleTrack[];
   /** Seconds. */
   duration?: number;
 };
@@ -64,7 +72,7 @@ export async function inspectVideo(
     // Read to its end only now: a drive that went away meanwhile throws here, and the file is not to blame
     const after = await fs.stat(file);
     if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) return undefined;
-    const base = { size: after.size, mtime: Math.round(after.mtimeMs) };
+    const base = { size: after.size, mtime: Math.round(after.mtimeMs), version: MEDIA_VERSION };
     // Sound or subtitles alone are no video, though ffprobe reads them
     if ("unreadable" in found || !(found.info.videoCodec || found.info.resolution))
       return { ...base, problem: cut ? "truncated" : "unreadable", audio: [], subtitles: [] };
@@ -75,6 +83,11 @@ export async function inspectVideo(
       resolution: info.resolution,
       videoCodec: info.videoCodec,
       hdr: info.hdr,
+      width: info.width,
+      height: info.height,
+      bitDepth: info.bitDepth,
+      frameRate: info.frameRate,
+      videoBitRate: info.videoBitRate,
       audio: info.audio.slice(0, MAX_TRACKS).map((a) => ({ ...a, language: trackLanguage(a.language) })),
       subtitles: (info.subtitles ?? []).slice(0, MAX_TRACKS).map((s) => ({ ...s, language: trackLanguage(s.language) })),
       duration: Number.isFinite(info.duration) ? info.duration : undefined,

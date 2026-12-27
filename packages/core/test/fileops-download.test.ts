@@ -238,8 +238,8 @@ it("ffprobe nennt die eingebetteten Untertitel mit Sprache", () => {
     ],
   });
   expect(info.subtitles).toEqual([
-    { language: "ger", forced: false },
-    { language: "eng", forced: true },
+    { codec: "subrip", language: "ger", forced: false },
+    { codec: "subrip", language: "eng", forced: true },
     { language: undefined, forced: false },
   ]);
 });

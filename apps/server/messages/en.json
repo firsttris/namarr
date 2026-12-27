@@ -1407,6 +1407,23 @@
   "library_tracksVideo": "Video",
   "library_tracksAudio": "Audio",
   "library_tracksSubs": "Subtitles",
+  "library_trackCommentary": "Commentary",
+  "library_trackDescription": "Audio description",
+  "library_trackHearing": "Hearing impaired",
+  "library_trackBitDepth": "{n}-bit",
+  "library_trackTotalBitRate": "{rate} total",
+  "library_trackForced": "{language} (forced)",
+  "library_trackFewer": "Fewer audio tracks",
+  "library_trackMore": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} more audio track",
+        "nPlural=other": "{n} more audio tracks"
+      }
+    }
+  ],
   "library_removeSubtitleTitle": "Back up and remove subtitle?",
   "library_removeSubtitleBody": "The subtitle file is moved aside as a backup (.namarr-bak) and can be restored from History.",
   "library_sidecarsHeading": "Sidecar files in folder",

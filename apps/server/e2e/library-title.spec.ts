@@ -2,12 +2,12 @@ import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import { openDatabase, setSettings, syncLibraryEpisodes, upsertLibraryTitle } from "@namarr/db";
+import { openDatabase, setFileMedia, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, test } from "@playwright/test";
 
 const root = path.resolve("e2e/.tmp/title-review");
 const base = "http://127.0.0.1:8467";
-let proc: ChildProcess, q: http.Server, id: number;
+let proc: ChildProcess, q: http.Server, id: number, film: number;
 /** How long the search takes to answer. */
 let delay = 0;
 test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
@@ -40,6 +40,22 @@ test.beforeAll(async () => {
     id,
     [1, 2].map((season) => ({ season, episode: 1, title: `Folge ${season}`, airDate: "2020-01-01" })),
   );
+  film = upsertLibraryTitle(db, {
+    provider: "tmdb",
+    externalId: "438631",
+    kind: "movie",
+    title: "Dune",
+    rootFolder: path.join(root, "tv"),
+  }).id;
+  // Not on disk, so the inspection leaves it as it is
+  const file = upsertLibraryFile(db, { titleId: film, path: path.join(root, "tv", "Dune.mkv"), size: 4e10 });
+  const audio = Array.from({ length: 12 }, () => ({
+    codec: "eac3",
+    profile: "Dolby Digital Plus + Dolby Atmos",
+    channels: 8,
+    language: "en",
+  }));
+  setFileMedia(db, file, { size: 4e10, mtime: 1, width: 3840, height: 1600, hdr: "DV", duration: 9300, audio, subtitles: [] }, []);
   proc = spawn("bun", ["run", "server.ts"], {
     env: {
       ...process.env,
@@ -108,4 +124,20 @@ test("Suche: nach einem Staffelwechsel sucht der nächste Klick, auch wenn die e
   await expect(page.getByRole("heading", { name: "Quasarr: Dark S02E01" })).toBeVisible();
   await expect(page.getByText("1 Treffer")).toBeVisible();
   delay = 0;
+});
+
+test("Tonspuren: bei zwölf ist der Rest eingeklappt, auch auf 320 px läuft nichts über", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/library/${film}`);
+  await expect(page.getByText("3840×1600 · Dolby Vision")).toBeVisible();
+  const tracks = page.getByText("Dolby Digital Plus Atmos 7.1");
+  await expect(tracks).toHaveCount(4);
+  await page.getByRole("button", { name: "8 weitere Tonspuren" }).click();
+  await expect(tracks).toHaveCount(12);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

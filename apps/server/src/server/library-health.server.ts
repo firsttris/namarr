@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { inspectVideo, mapLimit, type ProbeVerdict, resolveInRoots, sidecarLanguages } from "@namarr/core";
+import { inspectVideo, MEDIA_VERSION, type MediaInfo, mapLimit, type ProbeVerdict, resolveInRoots, sidecarLanguages } from "@namarr/core";
 import {
   allowedRoots,
   type Db,
@@ -227,7 +227,15 @@ const COLLECTION_DAYS = 7;
 /** So many errors in a row: the source is not there, and the next run asks again. */
 const GIVE_UP = 3;
 
-export type InspectionState = { running: boolean; done: number; total: number /** ffprobe is there. */; available: boolean };
+export type InspectionState = {
+  running: boolean;
+  done: number;
+  total: number;
+  /** Of these, how many wait for their first look. */
+  unread: number;
+  /** ffprobe is there. */
+  available: boolean;
+};
 
 type Deps = {
   db: Db;
@@ -238,16 +246,29 @@ type Deps = {
   log: { info: (o: object, m?: string) => void; warn: (o: object, m?: string) => void };
 };
 
+/** Reads a file again. Undefined: nobody could tell, so what is there stays for a later try. */
+async function reread(file: LibraryFileRow, unchanged: boolean, probe: Deps["probe"]): Promise<MediaInfo | undefined> {
+  const found = await inspectVideo(file.path, probe);
+  // Only more is wanted of an unchanged file. An answer without a video keeps what is there and is final
+  if (unchanged && found && !(found.videoCodec || found.resolution)) return { ...file.media!, version: MEDIA_VERSION };
+  return found;
+}
+
 /** Looks into the files of the library in the background, reading only what is new or changed. It never changes a file. */
 export class LibraryInspector {
-  readonly state: InspectionState = { running: false, done: 0, total: 0, available: true };
+  readonly state: InspectionState = { running: false, done: 0, total: 0, unread: 0, available: true };
   private waiting: Set<number> | "all" | undefined;
   private work: Promise<void> | undefined;
+  /** Files without an answer in this run. */
+  private readonly unanswered = new Set<number>();
+  /** Asked again during a run: there may be files that were never read. */
+  private arrived = false;
 
   constructor(private readonly deps: Deps) {}
 
   /** Titles to look into; unset: all. While a run is on, the next one takes them. */
   run(titleIds?: number[]): Promise<void> {
+    this.arrived = Boolean(this.work);
     if (!titleIds) this.waiting = "all";
     else if (this.waiting !== "all") this.waiting = new Set([...(this.waiting ?? []), ...titleIds]);
     this.work ??= this.loop();
@@ -267,6 +288,7 @@ export class LibraryInspector {
     } finally {
       // Together with the last look at `waiting`: a call right after it starts a new run
       this.work = undefined;
+      this.unanswered.clear();
       this.state.running = false;
     }
   }
@@ -275,8 +297,11 @@ export class LibraryInspector {
     const { db } = this.deps;
     this.state.available = await this.deps.hasProbe();
     if (!this.state.available) return;
-    const files = listLibraryFiles(db).filter((f) => titles === "all" || titles.has(f.titleId));
-    Object.assign(this.state, { done: 0, total: files.length });
+    // Never read first: they have nothing to show yet, and the old ones can take hours on a NAS
+    const files = listLibraryFiles(db)
+      .filter((f) => titles === "all" || titles.has(f.titleId))
+      .sort((a, b) => Number(Boolean(a.media)) - Number(Boolean(b.media)));
+    Object.assign(this.state, { done: 0, total: files.length, unread: files.filter((f) => !f.media).length });
     const folders = new Map<string, Promise<string[] | undefined>>();
     const namesIn = (dir: string) => {
       const known = folders.get(dir) ?? fs.readdir(dir).catch(() => undefined);
@@ -284,25 +309,48 @@ export class LibraryInspector {
       return known;
     };
     const roots = allowedRoots(getSettings(db));
+    const look = async (file: LibraryFileRow) => {
+      try {
+        // A folder taken out of the settings, or a link that leads out of them; also a drive that is gone
+        const inside = await resolveInRoots(file.path, roots).then(
+          () => true,
+          () => false,
+        );
+        if (!inside) return;
+        const names = await namesIn(path.dirname(file.path));
+        const sidecars = names ? sidecarLanguages(file.path, names) : file.sidecars;
+        const st = await fs.stat(file.path).catch(() => undefined);
+        const same = file.media && st && file.media.size === st.size && file.media.mtime === Math.round(st.mtimeMs);
+        let media = file.media;
+        if (st && !(same && file.media?.version === MEDIA_VERSION) && !this.unanswered.has(file.id)) {
+          const found = await reread(file, !!same, this.deps.probe);
+          if (found) media = found;
+          else this.unanswered.add(file.id);
+        }
+        if (media !== file.media || String(sidecars) !== String(file.sidecars)) setFileMedia(db, file, media, sidecars);
+      } finally {
+        this.state.done++;
+        if (!file.media) this.state.unread--;
+      }
+    };
+    /** Files this pass has read or is going to. */
+    const taken = new Set(files.map((f) => f.id));
+    // What a check or a rename brought meanwhile need not wait for the next pass
+    const newcomers = async () => {
+      if (!this.arrived) return;
+      this.arrived = false;
+      const fresh = listLibraryFiles(db).filter((f) => !f.media && !taken.has(f.id));
+      for (const f of fresh) taken.add(f.id);
+      // Their subtitles came with them
+      if (fresh.length) folders.clear();
+      this.state.total += fresh.length;
+      this.state.unread += fresh.length;
+      for (const file of fresh) await look(file);
+    };
     // Two at a time: more only makes the heads of a hard disk jump
     await mapLimit(files, 2, async (file) => {
-      // A folder taken out of the settings, or a link that leads out of them; also a drive that is gone
-      const inside = await resolveInRoots(file.path, roots).then(
-        () => true,
-        () => false,
-      );
-      if (!inside) {
-        this.state.done++;
-        return;
-      }
-      const names = await namesIn(path.dirname(file.path));
-      const sidecars = names ? sidecarLanguages(file.path, names) : file.sidecars;
-      const st = await fs.stat(file.path).catch(() => undefined);
-      const same = file.media && st && file.media.size === st.size && file.media.mtime === Math.round(st.mtimeMs);
-      // Without an answer the last one stays
-      const media = same || !st ? file.media : ((await inspectVideo(file.path, this.deps.probe)) ?? file.media);
-      if (media !== file.media || String(sidecars) !== String(file.sidecars)) setFileMedia(db, file, media, sidecars);
-      this.state.done++;
+      if (file.media) await newcomers();
+      await look(file);
     });
   }
 

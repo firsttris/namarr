@@ -1410,6 +1410,23 @@
   "library_tracksVideo": "Video",
   "library_tracksAudio": "Audio",
   "library_tracksSubs": "Untertitel",
+  "library_trackCommentary": "Kommentar",
+  "library_trackDescription": "Audiodeskription",
+  "library_trackHearing": "Für Hörgeschädigte",
+  "library_trackBitDepth": "{n} Bit",
+  "library_trackTotalBitRate": "{rate} gesamt",
+  "library_trackForced": "{language} (erzwungen)",
+  "library_trackFewer": "Weniger Tonspuren",
+  "library_trackMore": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} weitere Tonspur",
+        "nPlural=other": "{n} weitere Tonspuren"
+      }
+    }
+  ],
   "library_removeSubtitleTitle": "Untertitel sichern und entfernen?",
   "library_removeSubtitleBody": "Die Untertitel-Datei wird als Backup (.namarr-bak) beiseitegelegt und lässt sich in der Historie wiederherstellen.",
   "library_sidecarsHeading": "Begleitdateien im Ordner",
