@@ -95,12 +95,26 @@
   "jobStatus_pending": "Waiting",
   "jobStatus_scanning": "Scanning",
   "jobStatus_matching": "Matching",
+  "jobStatus_previewing": "Computing names",
   "jobStatus_ready": "Preview ready",
   "jobStatus_executing": "Running",
   "jobStatus_done": "Done",
   "jobStatus_failed": "Failed",
   "jobStatus_cancelled": "Cancelled",
   "jobStatus_undone": "Undone",
+  "analysis_stepScanning": "Step 1 of {steps}: Reading files",
+  "analysis_stepMatching": "Step 2 of 3: Matching titles",
+  "analysis_stepPreviewing": "Step {step} of {steps}: Computing names",
+  "analysis_files": [
+    {
+      "declarations": ["input done", "input total", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{done} / {total} file",
+        "countPlural=other": "{done} / {total} files"
+      }
+    }
+  ],
   "titleLanguages_de_DE": "German",
   "titleLanguages_en_US": "English",
   "titleLanguages_fr_FR": "French",
@@ -260,7 +274,6 @@
   "library_checkAgain": "Check again",
   "library_checkFolder": "Check {name}",
   "library_showResult": "Show result",
-  "library_checking": "Recognizing files …",
   "library_reading": "Comparing episodes …",
   "library_empty": "There are no videos in this folder.",
   "library_allFine": [
@@ -270,6 +283,26 @@
       "match": {
         "countPlural=one": "All fine: {n} file named correctly, nothing missing, no duplicates.",
         "countPlural=other": "All fine: {n} files named correctly, nothing missing, no duplicates."
+      }
+    }
+  ],
+  "library_doneReview": [
+    {
+      "declarations": ["input files", "input review", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Done: {files} file, {review} to review",
+        "countPlural=other": "Done: {files} files, {review} to review"
+      }
+    }
+  ],
+  "library_doneFiles": [
+    {
+      "declarations": ["input files", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Done: {files} file",
+        "countPlural=other": "Done: {files} files"
       }
     }
   ],

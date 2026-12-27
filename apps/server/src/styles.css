@@ -114,6 +114,29 @@
   }
 }
 
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.progress-indeterminate {
+  width: 35%;
+  animation: progress-indeterminate 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-indeterminate {
+    width: 35%;
+    margin-inline: auto;
+    opacity: 1;
+    animation: none;
+  }
+}
+
 /* iOS zooms the page into a focused field with text under 16px and stays zoomed in afterwards.
    Outside the layers, so it wins over the text size utilities of the fields. */
 @media (pointer: coarse) {

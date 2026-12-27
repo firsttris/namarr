@@ -109,28 +109,38 @@ export function Chip({ children, mono, tone }: { children: ReactNode; mono?: boo
 
 /** A bar with a name for assistive technology; `text` says the value in words (e.g. "3 / 4"). */
 export function Progress({
-  value,
+  value = 0,
+  indeterminate = false,
   tone = "accent",
   label,
   text,
 }: {
-  value: number;
+  value?: number;
+  indeterminate?: boolean;
   tone?: "accent" | "info";
   label: string;
   text?: string;
 }) {
   const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+  const fill = tone === "accent" ? "bg-accent" : "bg-info";
   return (
     <div
       className="h-1.5 flex-grow overflow-hidden rounded-[3px] bg-line-2"
       role="progressbar"
       aria-label={label}
-      aria-valuenow={percent}
+      aria-valuenow={indeterminate ? undefined : percent}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuetext={text}
     >
-      <div className={cx("h-1.5 rounded-[3px]", tone === "accent" ? "bg-accent" : "bg-info")} style={{ width: `${percent}%` }} />
+      {indeterminate ? (
+        <div className={cx("progress-indeterminate h-1.5 rounded-[3px]", fill)} />
+      ) : (
+        <div
+          className={cx("h-1.5 w-full origin-left rounded-[3px] transition-transform duration-150 motion-reduce:transition-none", fill)}
+          style={{ transform: `scaleX(${percent / 100})` }}
+        />
+      )}
     </div>
   );
 }

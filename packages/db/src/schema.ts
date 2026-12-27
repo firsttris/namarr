@@ -126,7 +126,7 @@ export type JobConfig = {
   /** The files of the current run: a start after a crash goes on with these only. */
   running?: number[];
   /** What the job was doing when the server stopped, until that is tidied up. */
-  interrupted?: "pending" | "scanning" | "matching" | "executing";
+  interrupted?: "pending" | "scanning" | "matching" | "previewing" | "executing";
   /** The file it stopped at (`takeStep`). */
   step?: JobStep;
   /** How often a start continued this job. */
@@ -158,7 +158,18 @@ export type JobStep = OperationStep & { jobId: number; itemId: number };
 export const JOB_KINDS = ["manual", "watch", "hook", "quasarr"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 
-export const JOB_STATUSES = ["pending", "scanning", "matching", "ready", "executing", "done", "failed", "cancelled", "undone"] as const;
+export const JOB_STATUSES = [
+  "pending",
+  "scanning",
+  "matching",
+  "previewing",
+  "ready",
+  "executing",
+  "done",
+  "failed",
+  "cancelled",
+  "undone",
+] as const;
 
 export const jobs = sqliteTable(
   "jobs",

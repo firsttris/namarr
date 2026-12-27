@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
@@ -13,7 +14,6 @@ import {
   PageHeader,
   Panel,
   PathName,
-  Progress,
   Select,
   StatusNote,
   segmentClass,
@@ -51,7 +51,6 @@ export const Route = createFileRoute("/library")({
   component: Library,
 });
 
-const BUSY = ["pending", "scanning", "matching"];
 type Folder = Awaited<ReturnType<typeof getLibrary>>["folders"][number];
 type Report = NonNullable<Awaited<ReturnType<typeof getLibraryReport>>>;
 type OverviewTitle = Awaited<ReturnType<typeof getLibraryOverview>>["titles"][number];
@@ -65,9 +64,9 @@ function Library() {
     queryKey: ["library"],
     queryFn: () => getLibrary(),
     initialData: initial.check,
-    refetchInterval: (q) => (q.state.data?.folders.some((f) => BUSY.includes(f.check?.status ?? "")) ? 2000 : false),
+    refetchInterval: (q) => (q.state.data?.folders.some((f) => isAnalyzing(f.check?.status ?? "")) ? 2000 : false),
   });
-  const scanning = data.folders.some((f) => BUSY.includes(f.check?.status ?? ""));
+  const scanning = data.folders.some((f) => isAnalyzing(f.check?.status ?? ""));
   const overviewQuery = useQuery({
     queryKey: ["library", "overview"],
     queryFn: () => getLibraryOverview(),
@@ -102,7 +101,7 @@ function Library() {
             titles={overviewQuery.data.titles}
             folders={data.folders}
             scanning={scanning}
-            checkJobId={data.folders.find((f) => f.check && !BUSY.includes(f.check.status))?.check?.jobId}
+            checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}
             onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })}
           />
         </div>
@@ -195,7 +194,7 @@ function OverviewSection({
 
   const rescan = useMutation({
     mutationFn: async () => {
-      const idle = folders.filter((f) => !BUSY.includes(f.check?.status ?? ""));
+      const idle = folders.filter((f) => !isAnalyzing(f.check?.status ?? ""));
       for (const f of idle) await checkLibrary({ data: { path: f.path } });
     },
     onSuccess: () => {
@@ -652,7 +651,15 @@ function FolderCheck({ folder, startOpen }: { folder: Folder; startOpen: boolean
   const [open, setOpen] = useState(startOpen);
   const check = folder.check;
   const live = check ? progress[check.jobId] : undefined;
-  const busy = BUSY.includes(check?.status ?? "");
+  const status = live?.status ?? check?.status ?? "";
+  const done = live?.done ?? check?.progressDone ?? 0;
+  const total = live?.total ?? check?.progressTotal ?? 0;
+  const busy = isAnalyzing(status);
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if (wasBusy.current && !busy && status === "ready") setOpen(true);
+    wasBusy.current = busy;
+  }, [busy, status]);
   const start = useMutation({
     mutationFn: () => checkLibrary({ data: { path: folder.path } }),
     onSuccess: () => {
@@ -663,7 +670,7 @@ function FolderCheck({ folder, startOpen }: { folder: Folder; startOpen: boolean
   const report = useQuery({
     queryKey: ["library", "report", check?.jobId],
     queryFn: () => getLibraryReport({ data: { jobId: check!.jobId } }),
-    enabled: Boolean(check) && !busy && check?.status !== "failed" && open,
+    enabled: Boolean(check) && !busy && status !== "failed" && open,
   });
   const when = check && new Intl.DateTimeFormat(localeOf(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(check.at));
 
@@ -690,10 +697,10 @@ function FolderCheck({ folder, startOpen }: { folder: Folder; startOpen: boolean
       <ErrorNote error={start.error ?? report.error} />
       {busy && (
         <div className="border-t border-row px-4 py-4 sm:px-5">
-          <Progress value={live?.total ? live.done / live.total : 0} label={m.library_checking()} text={m.library_checking()} />
+          <AnalysisProgress status={status} done={done} total={total} mode="media" />
         </div>
       )}
-      {check?.status === "failed" && <ErrorNote error={localize(check.error ?? "")} />}
+      {status === "failed" && <ErrorNote error={localize(check?.error ?? "")} />}
       {open && !busy && report.isFetching && !report.data && (
         <p role="status" className="m-0 border-t border-row px-5 py-4 text-[13px] text-muted">
           {m.library_reading()}
@@ -708,19 +715,20 @@ function Result({ report, jobId }: { report: Report; jobId: number }) {
   const { root } = report;
   const locale = localeOf();
   const below = (p: string) => (p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p);
-  const fine =
-    !report.wrong.total &&
-    !report.duplicates.total &&
-    !report.missing.total &&
-    !report.unsure &&
-    !report.unanswered.length &&
-    !report.noDetails.length;
+  const review = report.wrong.total + report.duplicates.total + report.missing.total + report.unsure;
+  const fine = !review && !report.unanswered.length && !report.noDetails.length;
   if (!report.files) return <p className="m-0 border-t border-row px-5 py-4 text-[13px] text-muted">{m.library_empty()}</p>;
   return (
     <div className="flex flex-col border-t border-row">
-      {fine && (
+      {fine ? (
         <p role="status" className="m-0 px-5 py-4 text-[13px] text-ok">
-          {m.library_allFine({ n: num(report.files), count: report.files })}
+          {m.library_allFine({ n: num(report.files, locale), count: report.files })}
+        </p>
+      ) : (
+        <p role="status" className="m-0 border-b border-row px-4 py-3 text-[13px] font-medium text-strong sm:px-5">
+          {review > 0
+            ? m.library_doneReview({ files: num(report.files, locale), review: num(review, locale), count: report.files })
+            : m.library_doneFiles({ files: num(report.files, locale), count: report.files })}
         </p>
       )}
       <Finding title={m.library_wrong()} hint={m.library_wrongHint()} total={report.wrong.total} shown={report.wrong.shown.length}>

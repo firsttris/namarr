@@ -73,7 +73,7 @@ type Tool<S extends z.ZodObject = z.ZodObject> = {
 const tool = <S extends z.ZodObject>(t: Tool<S>) => t as unknown as Tool;
 
 const en = (text: string | null | undefined) => localizeIn(text, "en");
-const BUSY = new Set<Job["status"]>(["pending", "scanning", "matching", "executing"]);
+const BUSY = new Set<Job["status"]>(["pending", "scanning", "matching", "previewing", "executing"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 
 const waitSeconds = (fallback: number) =>

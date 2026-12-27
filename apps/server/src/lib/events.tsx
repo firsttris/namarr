@@ -40,7 +40,7 @@ export function liveUpdate(l: Live, e: LiveEvent, at: number): Live {
   if (e.type === "item.updated") {
     // Files changed after the job had ended, as an undo does without a status of its own: the refetched one counts
     const { [e.jobId]: last, ...progress } = l.progress;
-    if (last && !["scanning", "matching", "executing"].includes(last.status)) return { ...l, progress };
+    if (last && !["scanning", "matching", "previewing", "executing"].includes(last.status)) return { ...l, progress };
   }
   return l;
 }

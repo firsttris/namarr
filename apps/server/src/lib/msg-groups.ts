@@ -47,6 +47,7 @@ export const msgGroup = {
     pending: m.jobStatus_pending,
     scanning: m.jobStatus_scanning,
     matching: m.jobStatus_matching,
+    previewing: m.jobStatus_previewing,
     ready: m.jobStatus_ready,
     executing: m.jobStatus_executing,
     done: m.jobStatus_done,

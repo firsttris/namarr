@@ -493,11 +493,13 @@ export class JobService {
       const empty = files.length || job.kind === "watch";
       const shown = notes.filter((n) => !empty || n.reasons[0] !== EMPTY_ARCHIVE);
       if (signal.aborted) return this.finishCancelled(job);
-      if (music) await probeMusic(this.deps, files, parsed, loose);
+      const scanProgress = (done: number, total: number) => this.progress(job, "scanning", done, total);
+      if (music) await probeMusic(this.deps, files, parsed, loose, { signal, onProgress: scanProgress });
       else if (mode !== "rules") {
         assignParts(parsed);
-        await probeMissing({ ...this.deps, probe }, files, parsed);
+        await probeMissing({ ...this.deps, probe }, files, parsed, { signal, onProgress: scanProgress });
       }
+      if (signal.aborted) return this.finishCancelled(job);
 
       const rows: JobItem[] = [];
       for (let from = 0; from < files.length; from += CHUNK) {
@@ -540,7 +542,12 @@ export class JobService {
         if (signal.aborted) return this.finishCancelled(job);
       }
 
-      await this.computePreview(jobId);
+      this.progress(job, "previewing", 0, files.length);
+      await this.computePreview(jobId, undefined, undefined, 1, (done, total) => {
+        // 100 % is only reached when the job transitions to "ready"
+        const capped = total > 0 ? Math.min(done, total - 1) : 0;
+        this.progress(job, "previewing", capped, total);
+      });
       // The source may have taken its time for the details
       if (signal.aborted) return this.finishCancelled(job);
       const counts = countItemsByState(db, jobId);
@@ -772,13 +779,14 @@ export class JobService {
     change?: TargetPatch & { order: number },
     only?: Set<number>,
     round = 1,
+    onProgress?: (done: number, total: number) => void,
   ): Promise<ReturnType<typeof countItemsByState>> {
     const { db } = this.deps;
     let job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     const again = () => {
       if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
-      return this.computePreview(jobId, change, only, round + 1);
+      return this.computePreview(jobId, change, only, round + 1, onProgress);
     };
     const { order = 0, ...asked } = change ?? {};
     // An older change that waited for the source does not undo a newer one
@@ -805,11 +813,24 @@ export class JobService {
     // Undone files are back at their source and can be renamed again.
     const open = () => allItems(db, jobId).filter((i) => i.state !== "done" && !isNote(i));
     let items = open();
+    const total = items.length;
+    let detailsRan = false;
     if (job.config.mode !== "rules") {
-      const loaded = await loadDetailsFor(this.deps, job, items);
+      const loaded = await loadDetailsFor(
+        this.deps,
+        job,
+        items,
+        onProgress && total
+          ? (done, detailTotal) => {
+              detailsRan = true;
+              onProgress(Math.round((done / detailTotal) * total * 0.7), total);
+            }
+          : undefined,
+      );
       // A match chosen meanwhile has details of its own
       if (loaded?.changed) return again();
       if (loaded) {
+        detailsRan = true;
         const before = new Map(items.map((i) => [i.id, i]));
         items = open();
         // Taken in again meanwhile: nobody asked for its details
@@ -820,7 +841,13 @@ export class JobService {
     const written = writes(db);
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await loadMetadata(this.deps, this.metaCache, inputs);
-    const preview = await buildPreviewPaced(inputs, previewConfig(job.config));
+    const base = detailsRan ? Math.round(total * 0.7) : 0;
+    const span = total - base;
+    const preview = await buildPreviewPaced(
+      inputs,
+      previewConfig(job.config),
+      onProgress && total ? (done, n) => onProgress(base + Math.round((done / n) * span), total) : undefined,
+    );
     await markExisting(preview, job.config.action);
     const outdated = replacesFiles(job.config.conflictPolicy) ? await markOtherParts(db, preview, items) : new Set<number>();
     const changed: number[] = [];

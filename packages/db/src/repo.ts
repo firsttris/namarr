@@ -304,7 +304,7 @@ export function failInterruptedJobs(db: AnyDb): InterruptedJob[] {
     const busy = tx
       .select()
       .from(jobs)
-      .where(inArray(jobs.status, ["pending", "scanning", "matching", "executing"]))
+      .where(inArray(jobs.status, ["pending", "scanning", "matching", "previewing", "executing"]))
       .all();
     for (const { id, kind, status, config } of busy) {
       const next: JobConfig = { ...config };
@@ -505,7 +505,7 @@ export function isBeingHandled(db: AnyDb, file: string): boolean {
   const busy = db
     .select({ id: jobs.id, kind: jobs.kind, status: jobs.status, paths: jobs.sourcePaths })
     .from(jobs)
-    .where(inArray(jobs.status, ["pending", "scanning", "matching", "executing"]))
+    .where(inArray(jobs.status, ["pending", "scanning", "matching", "previewing", "executing"]))
     .all()
     .filter((j) => j.kind !== "manual" || j.status === "executing");
   if (busy.some((j) => (j.status === "pending" || j.status === "scanning") && j.paths.some((p) => file === p || file.startsWith(`${p}/`))))

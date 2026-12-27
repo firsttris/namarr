@@ -2,10 +2,12 @@ import { type ItemStateName, jobTargetRoots } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { JobSubtitles } from "~/components/JobSubtitles";
 import { PreviewTable } from "~/components/PreviewTable";
-import { Button, buttonClass, cx, ErrorNote, PageHeader, Progress, StatusNote } from "~/components/ui";
+import { TransferProgress } from "~/components/TransferProgress";
+import { Button, buttonClass, cx, ErrorNote, PageHeader, StatusNote } from "~/components/ui";
 import { getJob, getJobItems, undoJob } from "~/functions/jobs.functions";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
@@ -33,7 +35,7 @@ function JobDetail({ jobId }: { jobId: number }) {
   const localize = useLocalize();
   const { state } = Route.useSearch();
   const qc = useQueryClient();
-  const { progress } = useLive();
+  const { progress, transfers } = useLive();
   const [selected, setSelected] = useState<number>();
   const [ask, confirmDialog] = useConfirm();
   const job = useQuery({ queryKey: ["job", jobId], queryFn: () => getJob({ data: { jobId } }) });
@@ -50,7 +52,9 @@ function JobDetail({ jobId }: { jobId: number }) {
   const j = job.data?.job;
   const counts = job.data?.counts;
   const live = progress[jobId];
-  const status = live?.status ?? j?.status ?? "pending";
+  const status = live?.status ?? j?.status ?? "";
+  const done = live?.done ?? j?.progressDone ?? 0;
+  const total = live?.total ?? j?.progressTotal ?? 0;
   const undoAsk = async () => {
     const ok = await ask({
       title: m.confirm_undoJobTitle({ id: jobId }),
@@ -81,8 +85,15 @@ function JobDetail({ jobId }: { jobId: number }) {
           {m.job_undoJob()}
         </Button>
       </PageHeader>
-      {live && live.total > 0 && (
-        <Progress value={live.done / live.total} label={m.dashboard_progress()} text={`${live.done} / ${live.total}`} />
+      {isAnalyzing(status) && (
+        <div className="rounded-xl border border-line bg-panel px-4 py-3 sm:px-5">
+          <AnalysisProgress status={status} done={done} total={total} mode={j?.config.mode} />
+        </div>
+      )}
+      {status === "executing" && (
+        <div className="rounded-xl border border-line bg-panel px-4 py-3 sm:px-5">
+          <TransferProgress transfer={transfers[jobId]} done={done} total={total} />
+        </div>
       )}
       <ErrorNote error={undo.error ?? items.error} />
       {undo.data && (

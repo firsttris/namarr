@@ -842,9 +842,15 @@ const STALLED_MS = 5000;
 export async function loadDetails(
   matches: MatchResult[],
   provider: MetadataProvider,
-  options: { language?: string; full?: boolean; stalledMs?: number; onError?: (error: unknown, title: string) => void } = {},
+  options: {
+    language?: string;
+    full?: boolean;
+    stalledMs?: number;
+    onError?: (error: unknown, title: string) => void;
+    onProgress?: (done: number, total: number) => void;
+  } = {},
 ): Promise<MatchResult[]> {
-  const { language, full, stalledMs = STALLED_MS, onError } = options;
+  const { language, full, stalledMs = STALLED_MS, onError, onProgress } = options;
   const byTitle = new Map<string, MatchResult[]>();
   for (const m of matches) {
     // Albums: MusicBrainz answers with everything right away
@@ -853,6 +859,8 @@ export async function loadDetails(
     byTitle.set(key, [...(byTitle.get(key) ?? []), m]);
   }
   if (!byTitle.size) return [];
+  const totalMatches = [...byTitle.values()].reduce((sum, list) => sum + list.length, 0);
+  let doneMatches = 0;
   const open = new Set(byTitle.values());
   let giveUp = () => {};
   const stalled = new Promise<void>((resolve) => (giveUp = resolve));
@@ -892,6 +900,8 @@ export async function loadDetails(
       if (full) m.best!.details = found?.details ?? {};
       delete m.detailsFailed;
     }
+    doneMatches += same.length;
+    onProgress?.(doneMatches, totalMatches);
   };
   await Promise.race([mapLimit([...open], DETAILS_CONCURRENCY, load), stalled]);
   stopListening?.();

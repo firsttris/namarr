@@ -96,6 +96,7 @@ export async function loadDetailsFor(
   deps: JobServiceDeps,
   job: { id: number; config: JobConfig },
   items: JobItem[],
+  onProgress?: (done: number, total: number) => void,
 ): Promise<{ changed: boolean } | undefined> {
   const config = previewConfig(job.config);
   const need = (m: MatchResult) =>
@@ -110,6 +111,7 @@ export async function loadDetailsFor(
   const settings = getSettings(deps.db);
   // The source that gave the match, whatever the settings name by now: its ID is another title elsewhere
   const sources = new Set(open.map((o) => o.match.best!.provider));
+  let loaded = 0;
   await Promise.all(
     [...sources].map(async (name) => {
       const own = open.filter((o) => o.match.best!.provider === name);
@@ -120,10 +122,18 @@ export async function loadDetailsFor(
       }
       for (const what of ["full", "ids"] as const) {
         const matches = own.filter((o) => o.what === what).map((o) => o.match);
+        let prev = 0;
         await loadDetails(matches, provider, {
           language: job.config.language ?? settings.language,
           full: what === "full",
           onError: (err, title) => deps.log.error({ err, jobId: job.id, title }, "Metadata source did not give the details of a title"),
+          onProgress: onProgress
+            ? (done) => {
+                loaded += done - prev;
+                prev = done;
+                onProgress(loaded, open.length);
+              }
+            : undefined,
         });
       }
     }),
