@@ -1355,5 +1355,31 @@
   "library_kindSeries": "Series",
   "library_kindMovies": "Movies",
   "library_filterSearch": "Filter titles…",
-  "library_noMatches": "No titles match this filter."
+  "library_noMatches": "No titles match this filter.",
+  "library_viewMode": "View",
+  "library_viewPoster": "Poster",
+  "library_viewCompact": "Cards",
+  "library_viewList": "List",
+  "library_fixWrongNames": "Fix all in workbench",
+  "library_openTitleWorkbench": "Open in workbench",
+  "library_rescan": "Rescan",
+  "library_rescanning": "Scanning…",
+  "library_archiveDuplicate": "Backup & remove",
+  "library_archiveDuplicateTitle": "Back up and remove duplicate?",
+  "library_archiveDuplicateBody": "The file is moved aside as a backup (.namarr-bak) and can be restored anytime from History.",
+  "library_subtitlePresent": "Subtitles",
+  "library_subtitleFetch": "Fetch subtitles",
+  "library_subtitleQueued": "Search started",
+  "library_filesHeading": "Files & naming",
+  "library_allNamedCorrectly": "All named correctly",
+  "library_fileCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} file", "nPlural=other": "{n} files" }
+    }
+  ],
+  "library_play": "Play",
+  "library_playHint": "Browser preview without transcoding — some audio tracks (e.g. DTS/AC3) may play without sound.",
+  "library_playUnsupported": "This browser cannot play this format directly."
 }

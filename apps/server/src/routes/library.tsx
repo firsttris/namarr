@@ -66,10 +66,12 @@ function Library() {
     initialData: initial.check,
     refetchInterval: (q) => (q.state.data?.folders.some((f) => isAnalyzing(f.check?.status ?? "")) ? 2000 : false),
   });
+  const scanning = data.folders.some((f) => BUSY.includes(f.check?.status ?? ""));
   const overviewQuery = useQuery({
     queryKey: ["library", "overview"],
     queryFn: () => getLibraryOverview(),
     initialData: initial.overview,
+    refetchInterval: scanning ? 3000 : false,
   });
 
   const quasarrConfigured = overviewQuery.data.quasarrConfigured;
@@ -95,7 +97,13 @@ function Library() {
       />
       {tab === "overview" && (
         <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
-          <OverviewSection titles={overviewQuery.data.titles} onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })} />
+          <OverviewSection
+            titles={overviewQuery.data.titles}
+            folders={data.folders}
+            scanning={scanning}
+            checkJobId={data.folders.find((f) => f.check && !BUSY.includes(f.check.status))?.check?.jobId}
+            onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })}
+          />
         </div>
       )}
       {tab === "upcoming" && (
@@ -137,14 +145,72 @@ function Library() {
 type OverviewFilter = "all" | "incomplete" | "duplicates" | "wrong" | "ignored";
 
 type KindFilter = "all" | "series" | "movie";
+type ViewMode = "poster" | "compact" | "list";
+
+const VIEW_STORAGE_KEY = "namarr.library.view";
+const readViewMode = (): ViewMode => {
+  try {
+    const v = typeof window !== "undefined" ? window.localStorage.getItem(VIEW_STORAGE_KEY) : null;
+    if (v === "poster" || v === "compact" || v === "list") return v;
+  } catch {
+    // ignore storage errors
+  }
+  return "poster";
+};
+
+const ALPHABET = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")] as const;
+
+const letterOf = (title: string): string => {
+  const ch = title
+    .trim()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .charAt(0)
+    .toUpperCase();
+  return /^[A-Z]$/.test(ch) ? ch : "#";
+};
 
 /** Upgrades TMDB w185 thumbnails to crisp w342 cover art for the poster grid; leaves other sources untouched. */
 const posterUrl = (url: string | null) => (url ? url.replace("/t/p/w185/", "/t/p/w342/") : null);
 
-function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onOpenCheck: () => void }) {
+function OverviewSection({
+  titles,
+  folders,
+  scanning,
+  checkJobId,
+  onOpenCheck,
+}: {
+  titles: OverviewTitle[];
+  folders: Folder[];
+  scanning: boolean;
+  checkJobId?: number;
+  onOpenCheck: () => void;
+}) {
+  const qc = useQueryClient();
   const [filter, setFilter] = useState<OverviewFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
+  const [view, setView] = useState<ViewMode>(readViewMode);
   const [query, setQuery] = useState("");
+
+  const rescan = useMutation({
+    mutationFn: async () => {
+      const idle = folders.filter((f) => !BUSY.includes(f.check?.status ?? ""));
+      for (const f of idle) await checkLibrary({ data: { path: f.path } });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["library", "overview"] });
+    },
+  });
+
+  const changeView = (next: ViewMode) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   if (titles.length === 0) {
     return (
@@ -174,6 +240,12 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
     return !t.ignored;
   });
 
+  const firstIdByLetter = new Map<string, number>();
+  for (const t of filtered) {
+    const letter = letterOf(t.title);
+    if (!firstIdByLetter.has(letter)) firstIdByLetter.set(letter, t.id);
+  }
+
   const filters: { id: OverviewFilter; label: string }[] = [
     { id: "all", label: m.library_filterAll() },
     { id: "incomplete", label: m.library_filterIncomplete() },
@@ -188,8 +260,14 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
     { id: "movie", label: m.library_kindMovies() },
   ];
 
+  const views: { id: ViewMode; label: string }[] = [
+    { id: "poster", label: m.library_viewPoster() },
+    { id: "compact", label: m.library_viewCompact() },
+    { id: "list", label: m.library_viewList() },
+  ];
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label={m.library_tabOverview()} className={cx(segmentGroupClass(), "flex-wrap")}>
           {filters.map((f) => (
@@ -218,6 +296,19 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
             </button>
           ))}
         </div>
+        <div role="group" aria-label={m.library_viewMode()} className={segmentGroupClass()}>
+          {views.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={view === v.id}
+              onClick={() => changeView(v.id)}
+              className={segmentClass(view === v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
         <input
           type="search"
           aria-label={m.library_filterSearch()}
@@ -226,23 +317,64 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
           onChange={(e) => setQuery(e.target.value)}
           className={cx(inputClass, "min-w-44 flex-grow sm:ml-auto sm:max-w-64")}
         />
+        {folders.length > 0 && (
+          <Button variant="ghost" size="sm" disabled={scanning || rescan.isPending} onClick={() => rescan.mutate()}>
+            {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
+          </Button>
+        )}
       </div>
+
+      <ErrorNote error={rescan.error} />
+
+      {filter === "wrong" && counts.wrong > 0 && checkJobId && (
+        <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+          <span className="text-muted">{m.library_wrongHint()}</span>
+          <Link to="/rename" search={{ job: checkJobId }} className={buttonClass({ variant: "accent", size: "sm" })}>
+            {m.library_fixWrongNames()}
+          </Link>
+        </Panel>
+      )}
+
+      {filtered.length > 0 && (
+        <nav aria-label="A–Z" className="flex flex-wrap items-center gap-0.5 rounded-lg border border-line-2 bg-panel px-2 py-1">
+          {ALPHABET.map((letter) => {
+            const has = firstIdByLetter.has(letter);
+            return (
+              <button
+                key={letter}
+                type="button"
+                disabled={!has}
+                onClick={() => document.getElementById(`lib-letter-${letter}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className={cx(
+                  "flex h-7 w-7 items-center justify-center rounded font-mono text-xs font-medium transition",
+                  has ? "cursor-pointer text-strong hover:bg-hover hover:text-accent" : "cursor-default text-faint opacity-40",
+                )}
+              >
+                {letter}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {filtered.length === 0 ? (
         <Panel className="px-5 py-6 text-center text-sm text-muted">{m.library_noMatches()}</Panel>
-      ) : (
+      ) : view === "poster" ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {filtered.map((t) => {
             const cover = posterUrl(t.poster);
+            const letter = letterOf(t.title);
+            const isFirstOfLetter = firstIdByLetter.get(letter) === t.id;
             const pct =
               t.kind === "series" && t.totalEpisodes > 0 ? Math.min(100, Math.round((t.haveEpisodes / t.totalEpisodes) * 100)) : 100;
             const complete = t.kind === "series" && t.totalEpisodes > 0 && t.missingCount === 0 && !t.ignored;
             return (
               <Link
                 key={t.id}
+                id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                 to="/library/$titleId"
                 params={{ titleId: String(t.id) }}
-                className="group flex flex-col overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition hover:border-line-hover"
+                className="group flex scroll-mt-4 flex-col overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition hover:border-line-hover"
               >
                 <div className="relative aspect-[2/3] w-full overflow-hidden bg-panel-2">
                   {cover ? (
@@ -302,6 +434,109 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
             );
           })}
         </div>
+      ) : view === "compact" ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((t) => {
+            const letter = letterOf(t.title);
+            const isFirstOfLetter = firstIdByLetter.get(letter) === t.id;
+            return (
+              <Link
+                key={t.id}
+                id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
+                to="/library/$titleId"
+                params={{ titleId: String(t.id) }}
+                className="flex scroll-mt-4 gap-3 rounded-xl border border-line-2 bg-panel p-3 text-ink no-underline transition hover:border-line-hover hover:bg-hover"
+              >
+                {t.poster ? (
+                  <img src={t.poster} alt="" className="h-20 w-14 flex-shrink-0 rounded-md object-cover" loading="lazy" />
+                ) : (
+                  <div className="poster-tile flex h-20 w-14 flex-shrink-0 items-center justify-center rounded-md font-mono text-base font-semibold">
+                    {t.title.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="flex min-w-0 flex-grow flex-col justify-between gap-1">
+                  <div>
+                    <div className="truncate font-semibold text-strong">{t.title}</div>
+                    <div className="text-xs text-muted">
+                      {t.year ? `${t.year} · ` : ""}
+                      {t.kind === "series"
+                        ? m.library_episodesProgress({ have: t.haveEpisodes, total: t.totalEpisodes })
+                        : m.library_movieFiles({ n: t.fileCount })}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    {t.missingCount > 0 && (
+                      <span className="rounded bg-panel-2 px-1.5 py-0.5 text-accent">{m.library_missingCount({ n: t.missingCount })}</span>
+                    )}
+                    {t.upcomingCount > 0 && (
+                      <span className="rounded bg-panel-2 px-1.5 py-0.5 text-info">{m.library_upcomingCount({ n: t.upcomingCount })}</span>
+                    )}
+                    {t.duplicateCount > 0 && (
+                      <span className="rounded bg-panel-2 px-1.5 py-0.5 text-danger">
+                        {m.library_duplicatesBadge({ n: t.duplicateCount })}
+                      </span>
+                    )}
+                    {t.wrongNameCount > 0 && (
+                      <span className="rounded bg-panel-2 px-1.5 py-0.5 text-muted">{m.library_wrongBadge({ n: t.wrongNameCount })}</span>
+                    )}
+                    {t.ignored && <span className="rounded bg-panel-2 px-1.5 py-0.5 text-dim">{m.library_ignoredBadge()}</span>}
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      ) : (
+        <Panel className="flex flex-col">
+          <ul className="m-0 flex list-none flex-col p-0">
+            {filtered.map((t) => {
+              const letter = letterOf(t.title);
+              const isFirstOfLetter = firstIdByLetter.get(letter) === t.id;
+              return (
+                <li
+                  key={t.id}
+                  id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
+                  className="scroll-mt-4 border-0 border-b border-solid border-row last:border-b-0"
+                >
+                  <Link
+                    to="/library/$titleId"
+                    params={{ titleId: String(t.id) }}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm text-ink no-underline transition hover:bg-hover sm:px-5"
+                  >
+                    {t.poster ? (
+                      <img src={t.poster} alt="" className="h-10 w-7 flex-shrink-0 rounded object-cover" loading="lazy" />
+                    ) : (
+                      <div className="poster-tile flex h-10 w-7 flex-shrink-0 items-center justify-center rounded font-mono text-[10px] font-semibold">
+                        {t.title.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="min-w-0 flex-grow truncate font-medium text-strong">{t.title}</span>
+                    <span className="font-mono text-xs text-muted">{t.year ?? "—"}</span>
+                    <span className="w-20 text-right font-mono text-xs text-muted">
+                      {t.kind === "series" ? `${t.haveEpisodes}/${t.totalEpisodes}` : m.library_movieFiles({ n: t.fileCount })}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      {t.missingCount > 0 && (
+                        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-accent">
+                          {m.library_missingCount({ n: t.missingCount })}
+                        </span>
+                      )}
+                      {t.duplicateCount > 0 && (
+                        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-danger">
+                          {m.library_duplicatesBadge({ n: t.duplicateCount })}
+                        </span>
+                      )}
+                      {t.wrongNameCount > 0 && (
+                        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-muted">{m.library_wrongBadge({ n: t.wrongNameCount })}</span>
+                      )}
+                      {t.ignored && <span className="rounded bg-panel-2 px-1.5 py-0.5 text-dim">{m.library_ignoredBadge()}</span>}
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
       )}
     </div>
   );
