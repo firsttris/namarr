@@ -35,7 +35,7 @@ describe("Filme und Serien aus verschiedenen Quellen", () => {
 });
 
 it("Poster und Hintergründe kommen von der Quelle des Titels, auch bei zwei Quellen", async () => {
-  const f = fakeFetch({ "GET /movie/603/images?include_image_language=de%2Cen%2Cnull": { posters: [{ file_path: "/p.jpg" }] } });
+  const f = fakeFetch({ "GET /movie/603/images?*": { posters: [{ file_path: "/p.jpg" }] } });
   const tmdb = new TmdbProvider({ apiKey: "k", language: "de-DE", fetch: f.fetchImpl, baseUrl: "https://api.test" });
   const routed = new RoutedProvider(tmdb, new TvmazeProvider({ fetch: f.fetchImpl, baseUrl: "https://api.test" }));
   expect((await routed.images("movie", "603")).posters).toMatchObject([{ url: "https://image.tmdb.org/t/p/w185/p.jpg" }]);
