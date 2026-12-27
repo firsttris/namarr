@@ -23,7 +23,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiJobsRouteImport } from './routes/api/jobs'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
-import { Route as LibraryTitleIdRouteImport } from './routes/library.$titleId'
+import { Route as LibraryTitleIdRouteImport } from './routes/library_.$titleId'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs.$jobId'
 import { Route as ApiV3MovieLookupRouteImport } from './routes/api/v3.movie.lookup'
 import { Route as ApiV3SeriesLookupRouteImport } from './routes/api/v3.series.lookup'
@@ -102,9 +102,9 @@ const JobsJobIdRoute = JobsJobIdRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryTitleIdRoute = LibraryTitleIdRouteImport.update({
-  id: '/$titleId',
-  path: '/$titleId',
-  getParentRoute: () => LibraryRoute,
+  id: '/library_/$titleId',
+  path: '/library/$titleId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiJobsJobIdRoute = ApiJobsJobIdRouteImport.update({
   id: '/$jobId',
@@ -142,7 +142,7 @@ export interface FileRoutesByFullPath {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/library': typeof LibraryRouteWithChildren
+  '/library': typeof LibraryRoute
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -165,7 +165,7 @@ export interface FileRoutesByTo {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/library': typeof LibraryRouteWithChildren
+  '/library': typeof LibraryRoute
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -189,7 +189,7 @@ export interface FileRoutesById {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/library': typeof LibraryRouteWithChildren
+  '/library': typeof LibraryRoute
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -199,7 +199,7 @@ export interface FileRoutesById {
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
-  '/library/$titleId': typeof LibraryTitleIdRoute
+  '/library_/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
   '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
@@ -270,7 +270,7 @@ export interface FileRouteTypes {
     | '/api/jobs'
     | '/api/mcp'
     | '/jobs/$jobId'
-    | '/library/$titleId'
+    | '/library_/$titleId'
     | '/api/jobs/$jobId'
     | '/api/v3/movie/lookup'
     | '/api/v3/series/lookup'
@@ -284,7 +284,7 @@ export interface RootRouteChildren {
   FormatsRoute: typeof FormatsRoute
   HistoryRoute: typeof HistoryRoute
   InboxRoute: typeof InboxRoute
-  LibraryRoute: typeof LibraryRouteWithChildren
+  LibraryRoute: typeof LibraryRoute
   LoginRoute: typeof LoginRoute
   RenameRoute: typeof RenameRoute
   SettingsRoute: typeof SettingsRoute
@@ -294,6 +294,7 @@ export interface RootRouteChildren {
   ApiJobsRoute: typeof ApiJobsRouteWithChildren
   ApiMcpRoute: typeof ApiMcpRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
+  LibraryTitleIdRoute: typeof LibraryTitleIdRoute
   ApiV3MovieLookupRoute: typeof ApiV3MovieLookupRouteWithChildren
   ApiV3SeriesLookupRoute: typeof ApiV3SeriesLookupRoute
   ApiV3WantedCutoffRoute: typeof ApiV3WantedCutoffRoute
@@ -400,12 +401,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JobsJobIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/library/$titleId': {
-      id: '/library/$titleId'
-      path: '/$titleId'
+    '/library_/$titleId': {
+      id: '/library_/$titleId'
+      path: '/library/$titleId'
       fullPath: '/library/$titleId'
       preLoaderRoute: typeof LibraryTitleIdRouteImport
-      parentRoute: typeof LibraryRoute
+      parentRoute: typeof rootRouteImport
     }
     '/api/jobs/$jobId': {
       id: '/api/jobs/$jobId'
@@ -452,17 +453,6 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface LibraryRouteChildren {
-  LibraryTitleIdRoute: typeof LibraryTitleIdRoute
-}
-
-const LibraryRouteChildren: LibraryRouteChildren = {
-  LibraryTitleIdRoute: LibraryTitleIdRoute,
-}
-
-const LibraryRouteWithChildren =
-  LibraryRoute._addFileChildren(LibraryRouteChildren)
-
 interface ApiJobsRouteChildren {
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRoute
 }
@@ -490,7 +480,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormatsRoute: FormatsRoute,
   HistoryRoute: HistoryRoute,
   InboxRoute: InboxRoute,
-  LibraryRoute: LibraryRouteWithChildren,
+  LibraryRoute: LibraryRoute,
   LoginRoute: LoginRoute,
   RenameRoute: RenameRoute,
   SettingsRoute: SettingsRoute,
@@ -500,6 +490,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJobsRoute: ApiJobsRouteWithChildren,
   ApiMcpRoute: ApiMcpRoute,
   JobsJobIdRoute: JobsJobIdRoute,
+  LibraryTitleIdRoute: LibraryTitleIdRoute,
   ApiV3MovieLookupRoute: ApiV3MovieLookupRouteWithChildren,
   ApiV3SeriesLookupRoute: ApiV3SeriesLookupRoute,
   ApiV3WantedCutoffRoute: ApiV3WantedCutoffRoute,

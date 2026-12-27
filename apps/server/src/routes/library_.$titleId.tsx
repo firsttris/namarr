@@ -15,7 +15,7 @@ import { localeOf } from "~/lib/i18n";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
-export const Route = createFileRoute("/library/$titleId")({
+export const Route = createFileRoute("/library_/$titleId")({
   loader: ({ params }) => getTitleDetailFn({ data: { titleId: Number(params.titleId) } }),
   component: LibraryTitlePage,
 });
@@ -226,13 +226,13 @@ function LibraryTitlePage() {
         <Panel className="flex flex-col">
           <ul className="m-0 flex list-none flex-col p-0">
             {files.map((f) => (
-              <li
-                key={f.id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-row px-4 py-3 text-xs"
-              >
-                <span className="min-w-0 flex-grow break-all font-mono text-strong">{f.path}</span>
-                {f.quality && <span className="text-muted">{f.quality}</span>}
-                <span className="font-mono text-muted">{formatBytes(f.size)}</span>
+              <li key={f.id} className="flex flex-col gap-1 border-0 border-b border-solid border-row px-4 py-3 text-xs sm:px-5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="min-w-0 flex-grow break-all font-mono text-strong">{f.path}</span>
+                  {f.quality && <span className="text-muted">{f.quality}</span>}
+                  <span className="font-mono text-muted">{formatBytes(f.size)}</span>
+                </div>
+                {f.wrongTarget && <div className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</div>}
               </li>
             ))}
           </ul>
@@ -288,48 +288,68 @@ function LibraryTitlePage() {
                       : ep.status === "upcoming"
                         ? m.library_statusUpcoming()
                         : m.library_statusIgnored();
+                const isDupe = ep.files.length > 1;
+                const hasWrong = ep.files.some((f) => Boolean(f.wrongTarget));
                 return (
-                  <li
-                    key={code}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 border-0 border-b border-solid border-row px-4 py-2.5 text-sm sm:px-5"
-                  >
-                    <span className="w-16 flex-shrink-0 font-mono text-xs text-muted">{code}</span>
-                    <span className="min-w-0 flex-grow truncate text-strong">{ep.title ?? "—"}</span>
-                    {ep.airDate && (
-                      <span className="font-mono text-xs text-dim">{fmtDate.format(new Date(`${ep.airDate}T00:00:00Z`))}</span>
-                    )}
-                    <span className={cx("text-xs font-medium", statusColor)}>{statusLabel}</span>
-                    {ep.status === "missing" && canSearch && (
-                      <Button
-                        size="sm"
-                        variant="accent"
-                        onClick={() =>
-                          startSearch(
-                            title.order === "absolute" && ep.absolute
-                              ? {
-                                  label: `${title.title} #${ep.absolute}`,
-                                  absoluteEpisode: ep.absolute,
-                                }
-                              : {
-                                  label: `${title.title} ${code}`,
-                                  season: ep.season,
-                                  episode: ep.episode,
-                                },
-                          )
-                        }
-                        disabled={search.isPending}
-                      >
-                        {m.quasarr_search()}
-                      </Button>
-                    )}
-                    {ep.status !== "have" && (
-                      <Button
-                        size="sm"
-                        onClick={() => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
-                        disabled={toggleEpisode.isPending}
-                      >
-                        {ep.ignored ? m.library_unignoreEpisode() : m.library_ignoreEpisode()}
-                      </Button>
+                  <li key={code} className="flex flex-col gap-1.5 border-0 border-b border-solid border-row px-4 py-2.5 text-sm sm:px-5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="w-16 flex-shrink-0 font-mono text-xs text-muted">{code}</span>
+                      <span className="min-w-0 flex-grow truncate text-strong">{ep.title ?? "—"}</span>
+                      {ep.airDate && (
+                        <span className="font-mono text-xs text-dim">{fmtDate.format(new Date(`${ep.airDate}T00:00:00Z`))}</span>
+                      )}
+                      {isDupe && (
+                        <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-danger">
+                          {m.library_duplicatesBadge({ n: ep.files.length })}
+                        </span>
+                      )}
+                      <span className={cx("text-xs font-medium", statusColor)}>{statusLabel}</span>
+                      {ep.status === "missing" && canSearch && (
+                        <Button
+                          size="sm"
+                          variant="accent"
+                          onClick={() =>
+                            startSearch(
+                              title.order === "absolute" && ep.absolute
+                                ? {
+                                    label: `${title.title} #${ep.absolute}`,
+                                    absoluteEpisode: ep.absolute,
+                                  }
+                                : {
+                                    label: `${title.title} ${code}`,
+                                    season: ep.season,
+                                    episode: ep.episode,
+                                  },
+                            )
+                          }
+                          disabled={search.isPending}
+                        >
+                          {m.quasarr_search()}
+                        </Button>
+                      )}
+                      {ep.status !== "have" && (
+                        <Button
+                          size="sm"
+                          onClick={() => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
+                          disabled={toggleEpisode.isPending}
+                        >
+                          {ep.ignored ? m.library_unignoreEpisode() : m.library_ignoreEpisode()}
+                        </Button>
+                      )}
+                    </div>
+                    {(isDupe || hasWrong) && (
+                      <ul className="m-0 flex list-none flex-col gap-1 pl-0 text-xs sm:pl-[4.75rem]">
+                        {ep.files.map((f) => (
+                          <li key={f.id} className="flex flex-col gap-0.5 rounded bg-panel-2 px-2.5 py-1.5">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                              <span className="min-w-0 flex-grow break-all font-mono text-ink">{f.path}</span>
+                              {f.quality && <span className="text-muted">{f.quality}</span>}
+                              <span className="font-mono text-muted">{formatBytes(f.size)}</span>
+                            </div>
+                            {f.wrongTarget && <span className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</span>}
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </li>
                 );

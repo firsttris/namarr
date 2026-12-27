@@ -1325,5 +1325,10 @@
   "library_kindSeries": "Serien",
   "library_kindMovies": "Filme",
   "library_filterSearch": "Titel filtern…",
-  "library_noMatches": "Keine Titel für diesen Filter."
+  "library_noMatches": "Keine Titel für diesen Filter.",
+  "library_viewMode": "Ansicht",
+  "library_viewPoster": "Poster",
+  "library_viewCompact": "Karten",
+  "library_viewList": "Liste",
+  "library_fixWrongNames": "Alle in der Werkbank korrigieren"
 }
