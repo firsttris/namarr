@@ -216,6 +216,11 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
       await expect(button).toHaveAttribute("aria-pressed", "true");
       expect(await places()).toEqual(before);
     }
+    // With the colours of the system (high contrast) the chosen one still differs
+    await page.emulateMedia({ forcedColors: "active" });
+    const ink = (name: string) => kinds.getByRole("button", { name }).evaluate((el) => getComputedStyle(el).color);
+    expect(await ink("Alle")).not.toBe(await ink("Serien"));
+    await page.emulateMedia({ forcedColors: "none" });
     // A letter leads back to the order it belongs to
     await letters.getByRole("button", { name: "D", exact: true }).click();
     await expect(sorts.getByRole("button", { name: "A–Z" })).toHaveAttribute("aria-pressed", "true");

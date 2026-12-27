@@ -373,7 +373,7 @@ function OverviewSection({
   );
   const counts = countsOf(byKind);
   // Room for the largest number each can get, so that none moves the others
-  const most = countsOf(titles);
+  const most = { ...countsOf(titles), all: titles.length };
 
   const filtered = byKind
     .filter((t) => {
@@ -490,6 +490,7 @@ function OverviewSection({
         />
         <Select
           aria-label={m.library_healthFilter()}
+          title={health && healthLabel(health)}
           className="w-40 flex-grow sm:w-48 sm:flex-grow-0"
           value={health ?? ""}
           onChange={(e) => change({ health: (e.target.value || undefined) as HealthFilter | undefined })}
