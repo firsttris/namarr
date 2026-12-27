@@ -47,7 +47,7 @@ describe("Sicherung der Datenbank", () => {
     const file = path.join(tmp, "namarr.sqlite");
     const old = openDatabase(file);
     old.$client.exec("DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)");
-    old.$client.exec("DROP TABLE quasarr_downloads; DROP TABLE library_files; DROP TABLE library_episodes; DROP TABLE library_titles");
+    old.$client.exec("ALTER TABLE library_titles DROP COLUMN backdrop");
     old.$client.close();
     openDatabase(file).$client.close();
     openDatabase(file).$client.close();
