@@ -139,7 +139,7 @@ function itemView(item: JobItem) {
     error: en(item.error),
     excluded: item.excluded,
     approved: item.approved,
-    companions: item.companions.map((c) => c.to),
+    companions: item.companions.map((c) => c.to).filter(Boolean),
   };
 }
 

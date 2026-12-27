@@ -148,6 +148,21 @@ it("der Untertitel liegt nur im Archiv, das Video auch daneben: erst mit beiden 
   expect(cleaned).toEqual([]);
 });
 
+it("zwei Folgen mit gleich benannten Untertiteln, einer liegt nur im Archiv", async () => {
+  await listing([
+    { name: `${REL}.mkv`, size: 5 },
+    { name: "Subs/2_German.srt", size: 3 },
+  ]);
+  await fs.mkdir(p(`dl/Release/${REL}`));
+  await fs.mkdir(p(`dl/Release/${REL3}/Subs`), { recursive: true });
+  await fs.writeFile(p(`dl/Release/${REL}/x.rar`), RAR_MAGIC);
+  await fs.writeFile(p(`dl/Release/${REL}/${REL}.mkv`), "video");
+  await fs.writeFile(p(`dl/Release/${REL3}/${REL3}.mkv`), "dritte");
+  await fs.writeFile(p(`dl/Release/${REL3}/Subs/2_German.srt`), "E03");
+  await importIt(p("dl/Release"));
+  expect(cleaned).toEqual([]);
+});
+
 it("Video und Untertitel lagen beide schon entpackt daneben: der Download ist erledigt", async () => {
   await listing([
     { name: `${REL}.mkv`, size: 5 },

@@ -187,13 +187,15 @@ const isAllPlaced = (items: JobItem[]) => {
   const isPlaced = (i: JobItem) => i.state === "done" && !i.error;
   const nameOf = (file: string) => path.basename(file).normalize("NFC").toLowerCase();
   const placed = items.filter(isPlaced);
-  const videos = new Set(placed.map((i) => `${i.size} ${nameOf(i.sourcePath)}`));
-  const companions = new Set(placed.flatMap((i) => i.companions.map((c) => nameOf(c.from))));
-  // An archive that lay unpacked next to it: this very video was taken, complete, and so was what belongs to it
+  // An archive that lay unpacked next to it: this very video was taken, complete, and with it what belongs to it
   const isTaken = (i: JobItem) =>
     i.reasons.includes(msg("unpack_reason_present")) &&
-    videos.has(`${i.size} ${nameOf(i.sourcePath)}`) &&
-    i.companions.every((c) => companions.has(nameOf(c.from)));
+    placed.some(
+      (p) =>
+        p.size === i.size &&
+        nameOf(p.sourcePath) === nameOf(i.sourcePath) &&
+        i.companions.every((c) => p.companions.some((own) => own.to && nameOf(own.from) === nameOf(c.from))),
+    );
   return (
     placed.length > 0 &&
     items.every((i) => isPlaced(i) || (i.state === "skipped" && ((i.parsedJson as Parsed | null)?.sample || isTaken(i))))
