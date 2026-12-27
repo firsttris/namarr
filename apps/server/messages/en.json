@@ -1381,5 +1381,18 @@
   ],
   "library_play": "Play",
   "library_playHint": "Browser preview without transcoding — some audio tracks (e.g. DTS/AC3) may play without sound.",
-  "library_playUnsupported": "This browser cannot play this format directly."
+  "library_playUnsupported": "This browser cannot play this format directly.",
+  "library_trailer": "Trailer",
+  "library_namedCorrectly": "Named correctly",
+  "library_sortAlpha": "A–Z",
+  "library_sortYear": "Year",
+  "library_sortIssues": "Issues first",
+  "library_colTitle": "Title",
+  "library_colYear": "Year",
+  "library_colKind": "Type",
+  "library_colProgress": "Library",
+  "library_colStatus": "Status",
+  "library_statusOk": "OK",
+  "library_kindSeriesOne": "Series",
+  "library_kindMovieOne": "Movie"
 }

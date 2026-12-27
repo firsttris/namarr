@@ -169,8 +169,16 @@ export type TitleDetails = {
   network?: string;
   /** Short synopsis from the metadata source. */
   overview?: string;
+  /** Short marketing tagline, if provided by the metadata source. */
+  tagline?: string;
+  /** Runtime in minutes (movie runtime or typical episode length). */
+  runtime?: number;
+  /** Average user rating, 0–10. */
+  rating?: number;
   /** Widescreen backdrop artwork URL. */
   backdrop?: string;
+  /** External trailer URL (e.g. YouTube watch link). */
+  trailerUrl?: string;
 };
 
 /** `full`: with {@link TitleDetails}, where the source has them. */

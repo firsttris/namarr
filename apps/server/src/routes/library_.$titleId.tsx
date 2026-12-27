@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
-import { Button, buttonClass, cx, ErrorNote, PageHeader, Panel } from "~/components/ui";
+import { Button, buttonClass, cx, ErrorNote, Panel } from "~/components/ui";
 import {
   archiveDuplicateFileFn,
   fetchFileSubtitlesFn,
@@ -26,6 +26,18 @@ export const Route = createFileRoute("/library_/$titleId")({
 
 type SearchTarget = { label: string; season?: number; episode?: number; absoluteEpisode?: number };
 type PlayTarget = { id: number; label: string; path: string; quality: string | null; size: number };
+
+const splitPath = (fullPath: string): { dir: string; name: string } => {
+  const slash = fullPath.lastIndexOf("/");
+  if (slash < 0) return { dir: "", name: fullPath };
+  return { dir: fullPath.slice(0, slash) || "/", name: fullPath.slice(slash + 1) };
+};
+
+const formatRuntime = (minutes: number) => {
+  const h = Math.floor(minutes / 60);
+  const min = minutes % 60;
+  return h > 0 ? `${h} h ${min} min` : `${min} min`;
+};
 
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
@@ -122,15 +134,12 @@ function LibraryTitlePage() {
   const subSet = new Set(subtitleFileIds);
   const canSearch = quasarrConfigured && Boolean(title.imdbId);
   const fmtDate = new Intl.DateTimeFormat(localeOf(), { dateStyle: "medium" });
-  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
-  const duplicateCount =
-    title.kind === "movie"
-      ? Math.max(0, files.length - 1)
-      : seasons.reduce((sum, s) => sum + s.episodes.filter((e) => e.files.length > 1).length, 0);
-  const relativePath = (p: string) => {
-    const prefix = title.rootFolder.endsWith("/") ? title.rootFolder : `${title.rootFolder}/`;
-    return p.startsWith(prefix) ? p.slice(prefix.length) : p;
-  };
+  const tmdbUrl =
+    title.provider === "tmdb" && /^\d+$/.test(title.externalId)
+      ? `https://www.themoviedb.org/${title.kind === "movie" ? "movie" : "tv"}/${title.externalId}`
+      : undefined;
+  const imdbUrl = title.imdbId && /^tt\d+$/.test(title.imdbId) ? `https://www.imdb.com/title/${title.imdbId}/` : undefined;
+  const primaryMovieFile = title.kind === "movie" ? files[0] : undefined;
 
   const startSearch = (target: SearchTarget) => {
     setSearchTarget(target);
@@ -147,114 +156,135 @@ function LibraryTitlePage() {
   };
 
   return (
-    <>
-      <div className="flex items-center gap-3">
-        <Link to="/library" search={{ tab: "overview" }} className={buttonClass({ size: "sm" })}>
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <Link to="/library" search={{ tab: "overview" }} className={buttonClass({ variant: "ghost", size: "sm" })}>
           ← {m.library_backToLibrary()}
         </Link>
       </div>
 
-      <PageHeader
-        title={title.title}
-        subtitle={[title.year ? String(title.year) : undefined, title.imdbId, title.rootFolder].filter(Boolean).join(" · ")}
-      />
-
-      <Panel className="relative overflow-hidden p-4 sm:p-5">
+      {/* Cinema Hero */}
+      <Panel className="relative overflow-hidden p-0">
         {meta?.backdrop && (
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <img src={meta.backdrop} alt="" className="h-full w-full object-cover opacity-20" />
-            <div className="absolute inset-0 bg-gradient-to-r from-panel via-panel/90 to-panel/75" />
+            <img src={meta.backdrop} alt="" className="h-full w-full object-cover object-center opacity-45" />
+            <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/75 to-panel/25" />
+            <div className="absolute inset-0 bg-gradient-to-r from-panel/95 via-panel/70 to-transparent" />
           </div>
         )}
-        <div className="relative flex flex-wrap items-start gap-5">
+        <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-end sm:p-7">
           {title.poster ? (
             <img
               src={title.poster.replace("/t/p/w185/", "/t/p/w500/")}
               alt=""
-              className="aspect-[2/3] w-24 flex-shrink-0 rounded-lg border border-line-2 object-cover shadow-sm sm:w-32"
+              className="aspect-[2/3] w-32 flex-shrink-0 rounded-xl border border-line-2 object-cover shadow-lg sm:w-44"
             />
           ) : (
-            <div className="poster-tile flex aspect-[2/3] w-24 flex-shrink-0 items-center justify-center rounded-lg font-mono text-2xl font-bold sm:w-32">
+            <div className="poster-tile flex aspect-[2/3] w-32 flex-shrink-0 items-center justify-center rounded-xl font-mono text-3xl font-bold shadow-lg sm:w-44">
               {title.title.slice(0, 2).toUpperCase()}
             </div>
           )}
-          <div className="flex min-w-0 flex-grow basis-64 flex-col gap-3">
-            {meta && (meta.genres?.length || meta.certification || meta.network || meta.directors?.length) && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                {meta.certification && (
-                  <span className="rounded border border-line-2 bg-panel-2 px-1.5 py-0.5 font-mono text-strong">{meta.certification}</span>
-                )}
-                {meta.network && <span className="rounded bg-panel-2 px-2 py-0.5 text-muted">{meta.network}</span>}
-                {meta.genres?.map((g) => (
-                  <span key={g} className="rounded bg-panel-2 px-2 py-0.5 text-muted">
+
+          <div className="flex min-w-0 flex-grow flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h1 className="m-0 text-2xl font-bold tracking-tight text-strong sm:text-3xl">{title.title}</h1>
+              {meta?.tagline && <p className="m-0 text-sm italic text-muted">{meta.tagline}</p>}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted">
+              {title.year && <span className="font-mono font-medium text-strong">{title.year}</span>}
+              {meta?.certification && (
+                <span className="rounded border border-line-2 bg-panel-2/90 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-strong">
+                  {meta.certification}
+                </span>
+              )}
+              {meta?.runtime && <span className="font-mono">{formatRuntime(meta.runtime)}</span>}
+              {meta?.rating && (
+                <span className="inline-flex items-center gap-1 font-mono font-semibold text-accent">★ {meta.rating.toFixed(1)}</span>
+              )}
+              {meta?.network && <span className="rounded bg-panel-2/90 px-2 py-0.5 text-ink">{meta.network}</span>}
+              {meta?.directors?.length ? <span>· {meta.directors.join(", ")}</span> : null}
+            </div>
+
+            {meta?.genres && meta.genres.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {meta.genres.map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-full border border-line-2/70 bg-panel-2/80 px-2.5 py-0.5 text-xs text-ink backdrop-blur-xs"
+                  >
                     {g}
                   </span>
                 ))}
-                {meta.directors?.length ? <span className="text-muted">· {meta.directors.join(", ")}</span> : null}
               </div>
             )}
-            {meta?.overview && <p className="m-0 max-w-3xl text-sm leading-relaxed text-ink">{meta.overview}</p>}
-            <div className="flex flex-wrap gap-2">
+
+            {meta?.overview && <p className="m-0 max-w-2xl text-sm leading-relaxed text-ink">{meta.overview}</p>}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {primaryMovieFile && (
+                <Button
+                  size="sm"
+                  variant="accent"
+                  onClick={() =>
+                    setPlayingFile({
+                      id: primaryMovieFile.id,
+                      label: title.title,
+                      path: primaryMovieFile.path,
+                      quality: primaryMovieFile.quality,
+                      size: primaryMovieFile.size,
+                    })
+                  }
+                >
+                  ▶ {m.library_play()}
+                </Button>
+              )}
+              {meta?.trailerUrl && (
+                <a href={meta.trailerUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ size: "sm" })}>
+                  ▶ {m.library_trailer()}
+                </a>
+              )}
               {title.kind === "series" && (
                 <Button size="sm" onClick={() => refreshSeries.mutate()} disabled={refreshSeries.isPending}>
                   {m.library_refreshEpisodes()}
                 </Button>
               )}
-              <Button size="sm" onClick={() => toggleTitle.mutate(!title.ignored)} disabled={toggleTitle.isPending}>
-                {title.ignored ? m.library_unignoreTitle() : m.library_ignoreTitle()}
-              </Button>
+              {title.kind === "series" && files.length > 0 && (
+                <Button
+                  size="sm"
+                  variant={detail.wrongNameCount > 0 ? "accent" : undefined}
+                  onClick={() => openWorkbench.mutate()}
+                  disabled={openWorkbench.isPending}
+                >
+                  {m.library_openTitleWorkbench()}
+                </Button>
+              )}
               {title.kind === "movie" && canSearch && (
-                <Button size="sm" variant="accent" onClick={() => startSearch({ label: title.title })} disabled={search.isPending}>
+                <Button size="sm" onClick={() => startSearch({ label: title.title })} disabled={search.isPending}>
                   {m.quasarr_search()}
                 </Button>
               )}
+              {imdbUrl && (
+                <a href={imdbUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                  IMDb ↗
+                </a>
+              )}
+              {tmdbUrl && (
+                <a href={tmdbUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                  TMDB ↗
+                </a>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => toggleTitle.mutate(!title.ignored)} disabled={toggleTitle.isPending}>
+                {title.ignored ? m.library_unignoreTitle() : m.library_ignoreTitle()}
+              </Button>
             </div>
+
             <ErrorNote
               error={toggleTitle.error ?? refreshSeries.error ?? openWorkbench.error ?? archiveDuplicate.error ?? fetchSubs.error}
             />
           </div>
         </div>
       </Panel>
-
-      {files.length > 0 && (
-        <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold text-strong">{m.library_filesHeading()}</span>
-              <span className="text-xs text-muted">
-                {m.library_fileCount({ n: files.length })} · {formatBytes(totalBytes)}
-              </span>
-              {detail.wrongNameCount === 0 && duplicateCount === 0 ? (
-                <span className="rounded bg-panel-2 px-2 py-0.5 text-xs font-medium text-ok">{m.library_allNamedCorrectly()}</span>
-              ) : (
-                <>
-                  {detail.wrongNameCount > 0 && (
-                    <span className="rounded bg-panel-2 px-2 py-0.5 text-xs font-medium text-accent">
-                      {m.library_wrongBadge({ n: detail.wrongNameCount })}
-                    </span>
-                  )}
-                  {duplicateCount > 0 && (
-                    <span className="rounded bg-panel-2 px-2 py-0.5 text-xs font-medium text-danger">
-                      {m.library_duplicatesBadge({ n: duplicateCount })}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-            <span className="truncate font-mono text-xs text-dim" title={title.rootFolder}>
-              {title.rootFolder}
-            </span>
-          </div>
-          <Button
-            size="sm"
-            variant={detail.wrongNameCount > 0 ? "accent" : undefined}
-            onClick={() => openWorkbench.mutate()}
-            disabled={openWorkbench.isPending}
-          >
-            {m.library_openTitleWorkbench()}
-          </Button>
-        </Panel>
-      )}
 
       {searchTarget && (
         <Panel className="flex flex-col gap-3 p-4 sm:p-5">
@@ -328,38 +358,73 @@ function LibraryTitlePage() {
       )}
 
       {title.kind === "movie" ? (
-        <Panel className="flex flex-col">
-          <ul className="m-0 flex list-none flex-col p-0">
+        <Panel className="flex flex-col overflow-hidden">
+          <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
             {files.map((f) => {
+              const { dir, name } = splitPath(f.path);
               const hasSub = subSet.has(f.id);
               const subQueued = Boolean(f.jobItemId && queuedSubs.has(f.jobItemId));
               return (
-                <li key={f.id} className="flex flex-col gap-1 border-0 border-b border-solid border-row px-4 py-3 text-xs sm:px-5">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="min-w-0 flex-grow break-all font-mono text-strong">{f.path}</span>
-                    {f.quality && <span className="text-muted">{f.quality}</span>}
-                    <span className="font-mono text-muted">{formatBytes(f.size)}</span>
-                    {subtitlesEnabled &&
-                      (hasSub ? (
-                        <span className="rounded bg-panel-2 px-1.5 py-0.5 text-[11px] text-ok">{m.library_subtitlePresent()}</span>
-                      ) : f.jobItemId ? (
-                        <Button size="sm" disabled={subQueued || fetchSubs.isPending} onClick={() => fetchSubs.mutate(f.jobItemId!)}>
-                          {subQueued ? m.library_subtitleQueued() : m.library_subtitleFetch()}
-                        </Button>
-                      ) : null)}
-                    <Button
-                      size="sm"
-                      onClick={() => setPlayingFile({ id: f.id, label: title.title, path: f.path, quality: f.quality, size: f.size })}
-                    >
-                      ▶ {m.library_play()}
-                    </Button>
-                    {files.length > 1 && (
-                      <Button size="sm" disabled={archiveDuplicate.isPending} onClick={() => void confirmArchive(f.id, f.path)}>
-                        {m.library_archiveDuplicate()}
+                <li key={f.id} className="flex flex-col gap-2 px-4 py-3.5 sm:px-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-grow flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-all font-mono text-sm font-medium text-strong">{name}</span>
+                        {f.wrongTarget ? (
+                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-accent">
+                            {m.library_filterWrong()}
+                          </span>
+                        ) : (
+                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-ok">
+                            ✓ {m.library_namedCorrectly()}
+                          </span>
+                        )}
+                        {files.length > 1 && (
+                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-danger">
+                            {m.library_filterDuplicates()}
+                          </span>
+                        )}
+                      </div>
+                      {dir && <span className="break-all font-mono text-xs text-dim">{dir}</span>}
+                      {f.wrongTarget && <span className="break-all font-mono text-xs text-accent">→ {f.wrongTarget}</span>}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {f.quality && (
+                        <span className="rounded-md border border-line-2 bg-panel-2 px-2 py-0.5 font-mono text-xs text-muted">
+                          {f.quality}
+                        </span>
+                      )}
+                      <span className="font-mono text-xs text-muted">{formatBytes(f.size)}</span>
+                      {subtitlesEnabled &&
+                        (hasSub ? (
+                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-xs text-ok">{m.library_subtitlePresent()}</span>
+                        ) : f.jobItemId ? (
+                          <Button size="sm" disabled={subQueued || fetchSubs.isPending} onClick={() => fetchSubs.mutate(f.jobItemId!)}>
+                            {subQueued ? m.library_subtitleQueued() : m.library_subtitleFetch()}
+                          </Button>
+                        ) : null)}
+                      <Button
+                        size="sm"
+                        onClick={() => setPlayingFile({ id: f.id, label: title.title, path: f.path, quality: f.quality, size: f.size })}
+                      >
+                        ▶ {m.library_play()}
                       </Button>
-                    )}
+                      <Button
+                        size="sm"
+                        variant={f.wrongTarget ? "accent" : undefined}
+                        onClick={() => openWorkbench.mutate()}
+                        disabled={openWorkbench.isPending}
+                      >
+                        {m.library_openTitleWorkbench()}
+                      </Button>
+                      {files.length > 1 && (
+                        <Button size="sm" disabled={archiveDuplicate.isPending} onClick={() => void confirmArchive(f.id, f.path)}>
+                          {m.library_archiveDuplicate()}
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  {f.wrongTarget && <div className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</div>}
                 </li>
               );
             })}
@@ -367,8 +432,8 @@ function LibraryTitlePage() {
         </Panel>
       ) : (
         seasons.map((s) => (
-          <Panel key={s.season} className="flex flex-col">
-            <div className="flex flex-wrap items-center gap-3 border-b border-row px-4 py-3 sm:px-5">
+          <Panel key={s.season} className="flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center gap-3 border-b border-row bg-panel-2/40 px-4 py-3 sm:px-5">
               <h2 className="m-0 flex-grow text-base font-semibold">
                 {m.library_season({ n: s.season })}{" "}
                 <span className="text-xs font-normal text-muted">
@@ -391,13 +456,14 @@ function LibraryTitlePage() {
               )}
               <Button
                 size="sm"
+                variant="ghost"
                 onClick={() => toggleSeason.mutate({ season: s.season, ignored: !s.ignored })}
                 disabled={toggleSeason.isPending}
               >
                 {s.ignored ? m.library_unignoreSeason() : m.library_ignoreSeason()}
               </Button>
             </div>
-            <ul className="m-0 flex list-none flex-col p-0">
+            <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
               {s.episodes.map((ep) => {
                 const code = `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}`;
                 const statusColor =
@@ -417,17 +483,16 @@ function LibraryTitlePage() {
                         ? m.library_statusUpcoming()
                         : m.library_statusIgnored();
                 const isDupe = ep.files.length > 1;
-                const hasWrong = ep.files.some((f) => Boolean(f.wrongTarget));
                 const firstFile = ep.files[0];
                 const epHasSub = ep.files.some((f) => subSet.has(f.id));
                 const epSubItemId = firstFile?.jobItemId;
                 const epSubQueued = Boolean(epSubItemId && queuedSubs.has(epSubItemId));
                 const epPlayLabel = `${title.title} ${code}${ep.title ? ` – ${ep.title}` : ""}`;
                 return (
-                  <li key={code} className="flex flex-col gap-1.5 border-0 border-b border-solid border-row px-4 py-2.5 text-sm sm:px-5">
+                  <li key={code} className="flex flex-col gap-2 px-4 py-3 text-sm sm:px-5">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="w-16 flex-shrink-0 font-mono text-xs text-muted">{code}</span>
-                      <span className="min-w-0 flex-grow truncate text-strong">{ep.title ?? "—"}</span>
+                      <span className="w-16 flex-shrink-0 font-mono text-xs font-medium text-muted">{code}</span>
+                      <span className="min-w-0 flex-grow truncate font-medium text-strong">{ep.title ?? "—"}</span>
                       {ep.airDate && (
                         <span className="font-mono text-xs text-dim">{fmtDate.format(new Date(`${ep.airDate}T00:00:00Z`))}</span>
                       )}
@@ -472,6 +537,7 @@ function LibraryTitlePage() {
                       {ep.status !== "have" && (
                         <Button
                           size="sm"
+                          variant="ghost"
                           onClick={() => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
                           disabled={toggleEpisode.isPending}
                         >
@@ -479,57 +545,64 @@ function LibraryTitlePage() {
                         </Button>
                       )}
                     </div>
-                    {ep.files.length > 0 &&
-                      (isDupe || hasWrong ? (
-                        <ul className="m-0 flex list-none flex-col gap-1 pl-0 text-xs sm:pl-[4.75rem]">
-                          {ep.files.map((f) => (
-                            <li key={f.id} className="flex flex-col gap-0.5 rounded bg-panel-2 px-2.5 py-1.5">
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {ep.files.length > 0 && (
+                      <ul className="m-0 flex list-none flex-col gap-1.5 pl-0 text-xs sm:pl-[4.75rem]">
+                        {ep.files.map((f) => {
+                          const { dir, name } = splitPath(f.path);
+                          const needsAttention = isDupe || Boolean(f.wrongTarget);
+                          return (
+                            <li
+                              key={f.id}
+                              className={cx(
+                                "flex flex-col gap-1 rounded-lg px-3 py-2",
+                                needsAttention ? "border border-line-2 bg-panel-2" : "bg-panel-2/40",
+                              )}
+                            >
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                                 <span className="min-w-0 flex-grow break-all font-mono text-ink" title={f.path}>
-                                  {f.path}
+                                  {name}
                                 </span>
-                                {f.quality && <span className="text-muted">{f.quality}</span>}
+                                {f.wrongTarget ? (
+                                  <span className="rounded bg-panel px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                                    {m.library_filterWrong()}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-ok">✓</span>
+                                )}
+                                {f.quality && <span className="font-mono text-muted">{f.quality}</span>}
                                 <span className="font-mono text-muted">{formatBytes(f.size)}</span>
                                 <Button
                                   size="sm"
+                                  variant="ghost"
                                   onClick={() =>
                                     setPlayingFile({ id: f.id, label: epPlayLabel, path: f.path, quality: f.quality, size: f.size })
                                   }
                                 >
                                   ▶ {m.library_play()}
                                 </Button>
+                                {f.wrongTarget && (
+                                  <Button
+                                    size="sm"
+                                    variant="accent"
+                                    onClick={() => openWorkbench.mutate()}
+                                    disabled={openWorkbench.isPending}
+                                  >
+                                    {m.library_openTitleWorkbench()}
+                                  </Button>
+                                )}
                                 {isDupe && (
                                   <Button size="sm" disabled={archiveDuplicate.isPending} onClick={() => void confirmArchive(f.id, f.path)}>
                                     {m.library_archiveDuplicate()}
                                   </Button>
                                 )}
                               </div>
+                              {dir && <span className="truncate font-mono text-[11px] text-dim">{dir}</span>}
                               {f.wrongTarget && <span className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</span>}
                             </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <ul className="m-0 flex list-none flex-col gap-0.5 pl-0 text-xs text-muted sm:pl-[4.75rem]">
-                          {ep.files.map((f) => (
-                            <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <span className="min-w-0 flex-grow truncate font-mono text-dim" title={f.path}>
-                                {relativePath(f.path)}
-                              </span>
-                              {f.quality && <span>{f.quality}</span>}
-                              <span className="font-mono">{formatBytes(f.size)}</span>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  setPlayingFile({ id: f.id, label: epPlayLabel, path: f.path, quality: f.quality, size: f.size })
-                                }
-                              >
-                                ▶ {m.library_play()}
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
-                      ))}
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 );
               })}
@@ -539,7 +612,7 @@ function LibraryTitlePage() {
       )}
       {playingFile && <VideoPreviewDialog file={playingFile} onClose={() => setPlayingFile(null)} />}
       {confirmDialog}
-    </>
+    </div>
   );
 }
 

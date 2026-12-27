@@ -1384,5 +1384,18 @@
   ],
   "library_play": "Abspielen",
   "library_playHint": "Browser-Vorschau ohne Transcoding — manche Tonspuren (z. B. DTS/AC3) bleiben je nach Browser stumm.",
-  "library_playUnsupported": "Dieser Browser kann dieses Format nicht direkt abspielen."
+  "library_playUnsupported": "Dieser Browser kann dieses Format nicht direkt abspielen.",
+  "library_trailer": "Trailer",
+  "library_namedCorrectly": "Richtig benannt",
+  "library_sortAlpha": "A–Z",
+  "library_sortYear": "Jahr",
+  "library_sortIssues": "Probleme zuerst",
+  "library_colTitle": "Titel",
+  "library_colYear": "Jahr",
+  "library_colKind": "Typ",
+  "library_colProgress": "Bestand",
+  "library_colStatus": "Status",
+  "library_statusOk": "OK",
+  "library_kindSeriesOne": "Serie",
+  "library_kindMovieOne": "Film"
 }
