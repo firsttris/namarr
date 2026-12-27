@@ -64,11 +64,10 @@ export const segmentGroupClass = (size: "sm" | "md" = "md") =>
 
 export const segmentClass = (active: boolean, size: "sm" | "md" = "md") =>
   cx(
-    "flex flex-shrink-0 cursor-pointer items-center justify-center border-0 whitespace-nowrap transition-colors",
+    // One weight for all: a bolder chosen one is wider and pushes the others around
+    "flex flex-shrink-0 cursor-pointer items-center justify-center border-0 font-medium whitespace-nowrap transition-colors",
     size === "md" ? "h-9 rounded-[7px] px-4 text-[13px] pointer-coarse:h-11" : "h-7 rounded-md text-xs pointer-coarse:h-10",
-    active
-      ? "bg-panel font-semibold text-strong ring-1 ring-dim ring-inset"
-      : "bg-transparent font-medium text-muted hover:bg-hover hover:text-strong",
+    active ? "bg-panel text-strong ring-1 ring-dim ring-inset" : "bg-transparent text-muted hover:bg-hover hover:text-strong",
   );
 
 export function Panel({ children, className, ...rest }: { children: ReactNode; className?: string } & React.HTMLAttributes<HTMLElement>) {
