@@ -1,7 +1,16 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type Db, getJob, openDatabase, setSettings, upsertLibraryFile, upsertLibraryTitle, upsertQuasarrDownload } from "@namarr/db";
+import {
+  allItems,
+  type Db,
+  getJob,
+  openDatabase,
+  setSettings,
+  upsertLibraryFile,
+  upsertLibraryTitle,
+  upsertQuasarrDownload,
+} from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventBus } from "../src/server/events.server.ts";
@@ -123,5 +132,40 @@ describe("Aufräumen nach dem Import: Grenzfälle", () => {
     await importIt(["Dune.2021.German.1080p.WEB.h264-GRP.mkv"], { titleId: id });
     expect(await fs.readdir(path.dirname(old))).toHaveLength(2);
     expect(await fs.readFile(old, "utf8")).toBe("alt");
+  });
+});
+
+describe("Im Download-Ordner umbenannt", () => {
+  const renameInPlace = async (id: number) => {
+    await jobs.idle();
+    await jobs.recompute(id, { targets: null, targetRoot: null });
+    await jobs.executeNow(id, { action: "rename" });
+    expect(allItems(db, id)).toMatchObject([{ state: "done", targetPath: expect.stringContaining(path.join(tmp, "dl")) }]);
+  };
+
+  it("gibt den Download nicht zum Löschen frei: die einzige Kopie liegt noch darin", async () => {
+    const id = await importIt(["Dark.S01E01.German.1080p.WEB.h264-GRP.mkv"]);
+    await renameInPlace(id);
+    expect(cleaned).toEqual([]);
+  });
+
+  it("auch nicht, wenn der Download eine einzelne Datei ist", async () => {
+    const file = path.join(tmp, "dl", "Dark.S01E01.German.1080p.WEB.h264-GRP.mkv");
+    await fs.writeFile(file, "neu");
+    const row = { id: "d1", releaseId: "r1", title: "Dark", category: "tv", state: "completed", importReady: true };
+    const id = (await quasarr.importDownload(upsertQuasarrDownload(db, { ...row, outputPath: file })))!;
+    await expect.poll(() => getJob(db, id)?.status, { timeout: 10_000 }).toMatch(/^(?:done|ready|failed)$/);
+    await renameInPlace(id);
+    expect(cleaned).toEqual([]);
+  });
+
+  it("gibt ihn frei, wenn die übersprungene Datei danach doch in die Mediathek kommt", async () => {
+    const id = await importIt(["Dark.S01E01.German.1080p.WEB.h264-GRP.mkv"]);
+    await jobs.idle();
+    await fs.rm(path.join(tmp, "tv", OLD));
+    await jobs.recompute(id, {});
+    await jobs.executeNow(id, { action: "move" });
+    expect(await inSeason()).toHaveLength(1);
+    expect(cleaned).toEqual(["d1"]);
   });
 });

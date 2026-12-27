@@ -13,6 +13,7 @@ import {
   exists,
   type FileMeta,
   folderOf,
+  isInside,
   type MatchResult,
   type MetadataProvider,
   mapLimit,
@@ -31,6 +32,7 @@ import {
   parseTrack,
   pathKey,
   putBack,
+  realpathOrName,
   resolveEpisodes,
   resolveInRoots,
   type ScannedFile,
@@ -183,6 +185,20 @@ const stateOf = (file: string): Promise<string | undefined> =>
 const isAllPlaced = (items: JobItem[]) =>
   items.some((i) => i.state === "done") &&
   items.every((i) => (i.state === "done" && !i.error) || (i.state === "skipped" && (i.parsedJson as Parsed | null)?.sample));
+
+/** Whether a finished file still lies in the download, renamed where it was: it would go when the download is deleted. */
+async function isResultInside(sources: string[], items: JobItem[]): Promise<boolean> {
+  const files = new Set(items.flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)]));
+  // A download that is a single file: whatever is next to it may belong to it
+  const folders = await Promise.all(sources.map((s) => realpathOrName(files.has(s) ? path.dirname(s) : s)));
+  const done = items.filter((i) => i.state === "done");
+  for (const to of done.flatMap((i) => [i.targetPath, ...i.companions.map((c) => c.to)])) {
+    if (!to) continue;
+    const real = await realpathOrName(to);
+    if (folders.some((f) => isInside(real, f))) return true;
+  }
+  return false;
+}
 
 /**
  * Runs the job pipeline (scan → parse → match → preview → execute → undo) in the server process.
@@ -1414,9 +1430,8 @@ export class JobService {
       this.inBackground(notify(settings, summary));
       this.wantSubtitles(renamed);
       const quasarrId = rest.quasarrDownloadId ?? rest.hint?.quasarrDownloadId;
-      if (status === "done" && quasarrId && isAllPlaced(allItems(db, jobId))) {
-        this.deps.onQuasarrJobDone?.(quasarrId);
-      }
+      const all = quasarrId && status === "done" ? allItems(db, jobId) : [];
+      if (quasarrId && isAllPlaced(all) && !(await isResultInside(job.sourcePaths, all))) this.deps.onQuasarrJobDone?.(quasarrId);
     }
     return summary;
   }
