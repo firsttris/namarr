@@ -81,6 +81,9 @@ export function ConvertedPlayer({
         const found = await playbackPositionFn({ data: { fileId, start, after, viewer } });
         if (seek !== seeks.current) return;
         if (found.busy) return fail("busy");
+        // The stream before may have ended or failed meanwhile
+        setEnded(false);
+        setProblem(null);
         setSource({ start: found.start, position: found.position, n: seek });
         setTime(found.position);
         setTarget(null);
@@ -203,6 +206,7 @@ export function ConvertedPlayer({
               onEnded={() => setEnded(true)}
               onWaiting={() => setLoading(true)}
               onPlaying={() => setLoading(false)}
+              onCanPlay={() => setLoading(false)}
               // A browser that loads nothing before play is not loading
               onSuspend={() => setLoading(false)}
               onLoadedData={(e) => {
@@ -212,8 +216,9 @@ export function ConvertedPlayer({
                 setRatio(element.videoWidth / element.videoHeight);
                 element.volume = volume;
                 setLoading(false);
+                if (wanted && element.paused) void play(element);
               }}
-              onTimeUpdate={(e) => source && setTime(source.position + e.currentTarget.currentTime)}
+              onTimeUpdate={(e) => source && e.currentTarget.isConnected && setTime(source.position + e.currentTarget.currentTime)}
               onError={() => source && fail("failed")}
               style={{ aspectRatio: ratio }}
               className="max-h-[min(70vh,calc(100dvh-16rem))] min-h-32 w-full rounded-lg bg-black in-fullscreen:max-h-none"

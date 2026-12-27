@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { openDatabase, setFileMedia, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const root = path.resolve("e2e/.tmp/player");
 const base = "http://127.0.0.1:8469";
@@ -14,6 +14,15 @@ test.beforeAll(async () => {
   fs.rmSync(root, { recursive: true, force: true });
   fs.mkdirSync(path.join(root, "movies"), { recursive: true });
   fs.mkdirSync(path.join(root, "config"), { recursive: true });
+  // The first three seconds of the long film, and the rest
+  const long = fs.readFileSync("e2e/fixtures/converted-long.mp4");
+  let cut = 0;
+  for (let n = 0; n < 4; n++) cut = long.indexOf("moof", cut) + 4;
+  const [begin, rest] = [path.join(root, "begin.bin"), path.join(root, "rest.bin")];
+  // An empty box of 256 KB after each: a browser reads in large blocks
+  const padding = Buffer.concat([Buffer.from([0, 4, 0, 0]), Buffer.from("free"), Buffer.alloc(262_136)]);
+  fs.writeFileSync(begin, Buffer.concat([long.subarray(0, cut - 8), padding]));
+  fs.writeFileSync(rest, Buffer.concat([long.subarray(cut - 8), padding]));
   // Stands in for ffmpeg: keyframes on full seconds, and for every conversion the same tiny film, then nothing
   const ffmpeg = path.join(root, "fake-ffmpeg");
   fs.writeFileSync(
@@ -27,6 +36,12 @@ case "$*" in
     printf '#tb 0: 1/1\\n0, 0, %s, 1, 1, 0x0\\n' "$(echo "$2" | cut -d. -f1)" ;;
   # Only the start of this film is broken
   *"-ss 0.000 "*truehd*) echo "codec not currently supported in container" >&2; exit 1 ;;
+  *mlp*) cat '${begin}' '${rest}' ;;
+  # Breaks off in the middle
+  *"-ss 0.000 "*tta*) cat '${begin}'; sleep 2; exit 1 ;;
+  *tta*) cat '${begin}'; exec sleep 60 ;;
+  # Stalls in the middle
+  *wma*) cat '${begin}'; sleep 6; cat '${rest}'; exec sleep 60 ;;
   *eac3*) cat '${path.resolve("e2e/fixtures/converted-hevc.mp4")}' ;;
   *ac3*) cat '${path.resolve("e2e/fixtures/converted.mp4")}' ;;
   *)
@@ -48,6 +63,9 @@ esac
     ["eac3", "4"],
     // The conversion ends with the tiny film
     ["ac3", "5"],
+    ["mlp", "6"],
+    ["tta", "7"],
+    ["wma", "8"],
   ] as const) {
     const file = path.join(root, "movies", `${codec}.mkv`);
     fs.copyFileSync(codec === "eac3" ? "e2e/fixtures/converted-hevc.mp4" : "e2e/fixtures/converted.mp4", file);
@@ -123,6 +141,27 @@ async function open(page: Page, codec: string) {
     .click();
   return page.getByRole("dialog");
 }
+
+/** Holds back the next answer of a server function, here where a jump will land. */
+async function hold(page: Page) {
+  const held = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<void>();
+  await page.route(
+    "**/_serverFn/**",
+    async (route) => {
+      const response = await route.fetch();
+      answered.resolve();
+      await held.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  return { answered: answered.promise, release: held.resolve };
+}
+
+const state = (video: Locator) =>
+  video.evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, paused: v.paused, ended: v.ended, src: v.src }));
+const loaded = (video: Locator) => expect.poll(async () => (await state(video)).ready).toBeGreaterThan(1);
 
 test("Vorschau: eine DTS-Spur wird umgewandelt, mit eigener Zeitleiste und Tastaturbedienung", async ({ page }) => {
   await login(page);
@@ -214,24 +253,12 @@ test("Vorschau: eine neue Zielstelle bleibt stehen, wenn der vorige Sprung ferti
   await expect.poll(() => dialog.locator("video").evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1);
   const streams: string[] = [];
   page.on("request", (r) => r.url().includes("/stream") && streams.push(new URL(r.url()).search));
-  // Holds back the answer to the first jump until the second one is on its way
-  const held = Promise.withResolvers<void>();
-  const answered = Promise.withResolvers<void>();
-  await page.route(
-    "**/_serverFn/**",
-    async (route) => {
-      const response = await route.fetch();
-      answered.resolve();
-      await held.promise;
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
+  const first = await hold(page);
   const line = dialog.getByRole("slider", { name: "Abspielposition" });
   await line.press("ArrowRight");
-  await answered.promise;
+  await first.answered;
   await line.press("End");
-  held.resolve();
+  first.release();
   await expect.poll(() => streams.length).toBe(1);
   // From the end (1:29) ten seconds back
   await line.press("ArrowLeft");
@@ -294,4 +321,80 @@ test("Vorschau: auf schmalen Bildschirmen passt die Fehlermeldung in ihren Kaste
   expect(text!.x).toBeGreaterThanOrEqual(box!.x);
   expect(text!.x + text!.width).toBeLessThanOrEqual(box!.x + box!.width);
   expect(button!.y + button!.height).toBeLessThanOrEqual(box!.y + box!.height);
+});
+
+test("Vorschau: endet der alte Stream während eines Sprungs, spielt der neue trotzdem richtig", async ({ page }) => {
+  const dialog = await open(page, "ac3");
+  const video = dialog.locator("video");
+  await loaded(video);
+  const jump = await hold(page);
+  await dialog.getByRole("slider", { name: "Abspielposition" }).press("ArrowRight");
+  await jump.answered;
+  await expect.poll(async () => (await state(video)).ended, { timeout: 10_000 }).toBe(true);
+  jump.release();
+  await expect.poll(() => state(video)).toMatchObject({ paused: false, src: expect.stringMatching(/start=1\d/) });
+  await expect(dialog.getByRole("button", { name: /Pause/ })).toBeVisible({ timeout: 1000 });
+});
+
+test("Vorschau: scheitert der alte Stream während eines Sprungs, bleibt seine Meldung nicht stehen", async ({ page }) => {
+  const dialog = await open(page, "tta");
+  await loaded(dialog.locator("video"));
+  const jump = await hold(page);
+  await dialog.getByRole("slider", { name: "Abspielposition" }).press("ArrowRight");
+  await jump.answered;
+  await expect(dialog.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+  jump.release();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.locator("video")).toBeVisible();
+});
+
+test("Vorschau: bricht die Umwandlung mitten im Film ab, wird das gemeldet, und die Stelle bleibt", async ({ page }) => {
+  const dialog = await open(page, "tta");
+  await loaded(dialog.locator("video"));
+  await expect(dialog.getByRole("alert")).toContainText("Wiedergabe nicht möglich", { timeout: 15_000 });
+  await page.waitForTimeout(300);
+  expect(Number(await dialog.getByRole("slider", { name: "Abspielposition" }).inputValue())).toBeGreaterThan(1);
+});
+
+test("Vorschau: sind alle Plätze belegt, bleibt die Stelle im Film", async ({ page }) => {
+  const dialog = await open(page, "mlp");
+  const line = dialog.getByRole("slider", { name: "Abspielposition" });
+  await expect.poll(async () => Number(await line.inputValue()), { timeout: 10_000 }).toBeGreaterThan(1);
+  // Three other viewers
+  await page.evaluate(async () => {
+    const others = [0, 1, 2].map((i) => fetch(`/api/library/files/1/stream?audio=aac&start=0&viewer=other${i}`));
+    (window as { others?: Response[] }).others = await Promise.all(others);
+  });
+  await dialog.getByRole("button", { name: /Pause/ }).click();
+  const before = Number(await line.inputValue());
+  await line.press("PageUp");
+  await expect(dialog.getByRole("alert")).toContainText("zu viele");
+  await page.waitForTimeout(300);
+  expect(Number(await line.inputValue())).toBeGreaterThanOrEqual(before);
+});
+
+test("Vorschau: Pause beim Nachladen lässt „Lädt“ nicht stehen", async ({ page }) => {
+  const dialog = await open(page, "wma");
+  const video = dialog.locator("video");
+  await loaded(video);
+  await expect(dialog.getByRole("status")).toHaveText("Lädt …", { timeout: 10_000 });
+  await dialog.getByRole("button", { name: /Pause/ }).click();
+  await expect.poll(async () => (await state(video)).ready, { timeout: 15_000 }).toBeGreaterThan(2);
+  await expect(dialog.getByRole("status")).toBeEmpty();
+});
+
+test("Vorschau: verweigert der Browser den Start, steht „Abspielen“ auf dem Knopf", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+    Object.defineProperty(HTMLMediaElement.prototype, "autoplay", { set() {}, get: () => false });
+    const set = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      if (name.toLowerCase() !== "autoplay") set.call(this, name, value);
+    };
+  });
+  const dialog = await open(page, "dts");
+  const video = dialog.locator("video");
+  await loaded(video);
+  expect((await state(video)).paused).toBe(true);
+  await expect(dialog.getByRole("button", { name: /Abspielen/ })).toBeVisible();
 });

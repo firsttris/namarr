@@ -388,7 +388,7 @@ describe("Route des Video-Streams", () => {
 
   const call = (query: string, init: RequestInit & { anonymous?: boolean } = {}, fileId: number | string = id) => {
     const handlers = (Route.options.server as { handlers: Record<string, (ctx: unknown) => Promise<Response>> }).handlers;
-    const headers: Record<string, string> = init.anonymous ? {} : { authorization: `Bearer ${TOKEN}` };
+    const headers = { ...(init.headers as Record<string, string>), ...(!init.anonymous && { authorization: `Bearer ${TOKEN}` }) };
     const req = new Request(`http://localhost/api/library/files/${fileId}/stream${query}`, { ...init, headers });
     return handlers[req.method]!({ request: req, params: { fileId: String(fileId) } });
   };
@@ -409,6 +409,12 @@ describe("Route des Video-Streams", () => {
     setFileMedia(db, row, { ...row.media!, videoCodec: "H.265" }, []);
     await fakeFfmpeg('echo "$*"');
     expect(await (await call("?audio=aac")).text()).toContain("-tag:v hvc1");
+  });
+
+  it("setzt einen abgebrochenen Stream nicht fort: das wäre ein neuer von vorn", async () => {
+    expect((await call("?audio=aac", { headers: { range: "bytes=445552-" } })).status).toBe(409);
+    expect(await pids()).toEqual([]);
+    expect((await call("?audio=aac", { headers: { range: "bytes=0-" } })).status).toBe(200);
   });
 
   it("startet bei HEAD kein ffmpeg", async () => {
