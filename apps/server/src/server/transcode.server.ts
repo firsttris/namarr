@@ -84,6 +84,11 @@ export function conversionArgs(file: string, start: number, hevc: boolean): stri
     // delay_moov writes the edit lists an empty moov lacks: without them B-frames shift the picture
     "-movflags",
     "frag_keyframe+empty_moov+delay_moov+default_base_moof",
+    // A file with hardly any keyframes, or hardly any sound, would otherwise pile up in memory
+    "-frag_size",
+    "16000000",
+    "-max_interleave_delta",
+    "1000000",
     "-f",
     "mp4",
     "pipe:1",

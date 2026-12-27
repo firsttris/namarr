@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -71,7 +72,54 @@ describe("Welche Tonspur umgewandelt wird", () => {
   });
 });
 
+const hasFfmpeg = (() => {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+    return process.platform === "linux";
+  } catch {
+    return false;
+  }
+})();
+
+// With the real ffmpeg, where there is one
+describe.skipIf(!hasFfmpeg)("Speicher der Umwandlung", () => {
+  /** About 260 MB of noise in 6 s, a keyframe every `gop` pictures, with AC3 sound. */
+  const film = (gop: number) => {
+    const file = path.join(dir, "film.mkv");
+    const picture = "color=gray:size=1280x720:rate=25,noise=alls=100:allf=t";
+    execFileSync("ffmpeg", [
+      ...["-v", "error", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", "sine=r=48000", "-t", "6"],
+      ...["-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-g", String(gop), "-sc_threshold", "0", "-c:a", "ac3", file],
+    ]);
+    return file;
+  };
+  /** Peak memory in MB of an ffmpeg whose viewer reads nothing after the first bytes. */
+  const peak = async (file: string) => {
+    const t = new Transcoder(await fakeFfmpeg('exec ffmpeg "$@"', "real-ffmpeg"), log);
+    const res = await t.stream(file, { start: 0, hevc: false, signal: new AbortController().signal });
+    expect(res.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 1000));
+    const status = await fs.readFile(`/proc/${(await pids())[0]}/status`, "utf8");
+    await res.body?.cancel();
+    return Number(/VmHWM:\s+(\d+)/.exec(status)?.[1]) / 1024;
+  };
+
+  it("bleibt klein bei einem Film mit üblichen Schlüsselbildern", async () => {
+    expect(await peak(film(25))).toBeLessThan(200);
+  }, 60_000);
+
+  it("hält eine präparierte Datei mit nur einem Schlüsselbild nicht ganz im Speicher", async () => {
+    expect(await peak(film(99_999))).toBeLessThan(200);
+  }, 60_000);
+});
+
 describe("Aufruf von ffmpeg", () => {
+  it("begrenzt, was ffmpeg im Speicher sammelt, auch ohne Schlüsselbilder und ohne Ton", () => {
+    const args = conversionArgs("/media/a.mkv", 0, false);
+    expect(Number(args[args.indexOf("-frag_size") + 1])).toBeLessThanOrEqual(16_000_000);
+    expect(Number(args[args.indexOf("-max_interleave_delta") + 1])).toBeLessThanOrEqual(1_000_000);
+  });
+
   it("kopiert das Bild, wandelt nur eine Tonspur in AAC um und hält Ton und Bild beieinander", () => {
     const args = conversionArgs("/media/-i.mkv", 12.5, false);
     const value = (flag: string) => args[args.indexOf(flag) + 1];
