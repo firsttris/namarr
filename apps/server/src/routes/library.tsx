@@ -75,7 +75,7 @@ function Library() {
     { id: "check", label: m.library_tabCheck() },
     ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
   ];
-  const defaultTab: LibraryTab = search.folder ? "check" : overviewQuery.data.titles.length > 0 ? "overview" : "check";
+  const defaultTab: LibraryTab = search.folder ? "check" : initial.overview.titles.length > 0 ? "overview" : "check";
   const requested = search.tab ?? defaultTab;
   const tab: LibraryTab = tabs.some((t) => t.id === requested) ? requested : "overview";
 

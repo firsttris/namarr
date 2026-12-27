@@ -1260,7 +1260,7 @@
   "settings_quasarrHint": "Optional: Verbindet namarr mit Quasarr, um fehlende Folgen oder Filme auf Klick zu suchen und herunterzuladen. Ohne Verbindung bleibt die Oberfläche unverändert.",
   "settings_quasarrUrl": "Quasarr-Adresse",
   "settings_quasarrKey": "Quasarr API-Key",
-  "settings_quasarrKeyHint": "Bleibt leer, um den gespeicherten Key zu behalten; \"-\" entfernt ihn.",
+  "settings_quasarrKeyHint": "Leer lassen, um den bisherigen Key zu behalten; \"-\" entfernt ihn.",
   "settings_quasarrPathMap": "Pfadzuordnung",
   "settings_quasarrPathMapHint": "Übersetzt Pfade aus Quasarrs Downloader in Pfade, die namarr sieht (z. B. /downloads → /data/downloads).",
   "settings_quasarrPathFrom": "Pfad im Downloader",
