@@ -12,6 +12,7 @@ export * from "./backup.ts";
 export * from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
+export * from "./library.ts";
 export * from "./repo.ts";
 export * from "./rule-sets.ts";
 export * from "./schema.ts";
@@ -52,8 +53,18 @@ export function openDatabase(file: string, options: { migrationsFolder?: string;
   sqlite.exec("PRAGMA busy_timeout = 5000;");
   // Drizzle compiles every statement anew; `query` keeps the compiled ones
   const { prepare } = sqlite;
-  sqlite.prepare = ((text: string, params?: never) =>
-    params === undefined ? sqlite.query(text) : prepare.call(sqlite, text, params)) as typeof prepare;
+  let inQuery = false;
+  sqlite.prepare = ((text: string, params?: never) => {
+    if (params === undefined && !inQuery) {
+      inQuery = true;
+      try {
+        return sqlite.query(text);
+      } finally {
+        inQuery = false;
+      }
+    }
+    return prepare.call(sqlite, text, params);
+  }) as typeof prepare;
   const db = drizzle({ client: sqlite, schema }) as Db;
   const migrationsFolder = options.migrationsFolder ?? defaultMigrations();
   // An update that changes the database: the state before it stays, in case one has to go back

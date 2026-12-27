@@ -341,6 +341,26 @@ export const testSubtitlesFn = createServerFn({ method: "POST" })
     return testSubtitles(rt.subtitleSource(access), access);
   });
 
+const quasarrInput = z.object({
+  url: z.union([httpUrl, z.literal("")]),
+  apiKey: z.string().trim().max(500),
+  pathMap: z
+    .array(z.tuple([z.string().min(1).max(1000), z.string().min(1).max(1000)]))
+    .max(50)
+    .optional(),
+  afterImport: z.enum(["keep", "remove", "delete"]).optional(),
+});
+
+/** Tests a Quasarr connection as entered (not saved yet). */
+export const testQuasarrFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ url: z.string().max(2000), apiKey: z.string().max(500) }))
+  .handler(async ({ data, context: { rt } }) => {
+    const stored = getSettings(rt.db).quasarr;
+    const apiKey = data.apiKey.trim() || stored?.apiKey || "";
+    return rt.quasarr.testConnection({ url: data.url, apiKey });
+  });
+
 export const hideFirstSteps = createServerFn({ method: "POST" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) => {
@@ -364,6 +384,8 @@ export const getSettingsFn = createServerFn({ method: "GET" })
       libraryRefresh: hideTokens(s.libraryRefresh),
       notifications: hideTokens(s.notifications),
       subtitles: hideAccess(s.subtitles),
+      quasarr: s.quasarr ? { ...s.quasarr, apiKey: "" } : undefined,
+      hasQuasarrKey: Boolean(s.quasarr?.apiKey),
       demo: rt.env.demo,
     };
   });
@@ -398,6 +420,8 @@ export const saveSettings = createServerFn({ method: "POST" })
       publicUrl: z.union([httpUrl, z.literal("")]).optional(),
       libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: httpUrl, token: z.string() })).optional(),
       subtitles: subtitleInput.optional(),
+      libraryScanHours: z.number().int().min(0).max(720).optional(),
+      quasarr: quasarrInput.optional(),
     }),
   )
   .handler(async ({ data, context: { rt } }) => {
@@ -422,11 +446,26 @@ export const saveSettings = createServerFn({ method: "POST" })
     const subtitles = restoreAccess(data.subtitles ?? stored.subtitles, stored.subtitles);
     if (subtitles.enabled && !isOn(subtitles)) throw new Error(msg("subtitles_error_access"));
     if (subtitles.identify && !subtitles.apiKey) throw new Error(msg("subtitles_error_identifyKey"));
+    let quasarr = stored.quasarr;
+    if (data.quasarr !== undefined) {
+      const url = data.quasarr.url.trim();
+      const apiKey = data.quasarr.apiKey === "-" ? "" : data.quasarr.apiKey || stored.quasarr?.apiKey || "";
+      quasarr = url
+        ? {
+            url,
+            apiKey,
+            pathMap: data.quasarr.pathMap?.length ? data.quasarr.pathMap : undefined,
+            afterImport: data.quasarr.afterImport ?? "keep",
+          }
+        : undefined;
+    }
     const patch: Partial<Settings> = {
       ...data,
       libraryRefresh: (data.libraryRefresh ?? stored.libraryRefresh).map((t) => restoreToken(t, stored.libraryRefresh)),
       notifications: (data.notifications ?? stored.notifications).map((t) => restoreToken(t, stored.notifications)),
       subtitles,
+      quasarr,
+      libraryScanHours: data.libraryScanHours === undefined ? stored.libraryScanHours : data.libraryScanHours || undefined,
       tmdbApiKey: secret("tmdbApiKey"),
       tvdbApiKey: secret("tvdbApiKey"),
       tvdbPin: secret("tvdbPin"),

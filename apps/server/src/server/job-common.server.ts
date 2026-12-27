@@ -48,6 +48,12 @@ export type JobServiceDeps = {
   notifyInbox?: (settings: Settings, summary: InboxSummary) => Promise<void>;
   /** Files of a job are renamed. */
   renamed?: (itemIds: number[]) => void;
+  /** A library check job finished analysis. */
+  onCheckDone?: (jobId: number) => void;
+  /** Operations were undone. */
+  onUndone?: (ops: { fromPath: string; toPath: string }[]) => void;
+  /** A Quasarr import job finished renaming. */
+  onQuasarrJobDone?: (quasarrDownloadId: string) => void;
   /** Container metadata (ffprobe); undefined when unavailable. */
   probe?: (file: string) => Promise<ProbeInfo | undefined>;
   /** OpenSubtitles, for videos whose name does not do. */

@@ -1,0 +1,572 @@
+import * as path from "node:path";
+import { type MatchResult, mapLimit, type Parsed } from "@namarr/core";
+import {
+  allItems,
+  type Db,
+  getJob,
+  getLibraryTitle,
+  getSettings,
+  type JobItem,
+  type LibraryEpisodeRow,
+  type LibraryFileRow,
+  type LibraryTitleRow,
+  lastCheck,
+  listLibraryEpisodes,
+  listLibraryFiles,
+  listLibraryTitles,
+  listSeriesDueForRefresh,
+  listUpcomingEpisodes,
+  pruneLibraryFolder,
+  removeLibraryFileByPath,
+  type SeriesProvider,
+  setEpisodeIgnored,
+  setSeasonIgnored,
+  setTitleIgnored,
+  syncLibraryEpisodes,
+  type UpcomingEpisodeRow,
+  upsertLibraryFile,
+  upsertLibraryTitle,
+} from "@namarr/db";
+import { AUTO_APPROVE } from "~/lib/constants";
+import type { EventBus } from "./events.server.ts";
+import type { JobService } from "./jobs.server.ts";
+import { startCheck } from "./library-check.server.ts";
+import type { ProviderChoice } from "./providers.server.ts";
+
+const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
+  const media = s.folders.filter((f) => f.kind === "movies" || f.kind === "series");
+  return media.length ? media : s.folders;
+};
+
+export type LibraryTitleSummary = {
+  id: number;
+  provider: SeriesProvider;
+  externalId: string;
+  kind: "movie" | "series";
+  title: string;
+  year: number | null;
+  poster: string | null;
+  imdbId: string | null;
+  tmdbId: string | null;
+  tvdbId: string | null;
+  rootFolder: string;
+  ignored: boolean;
+  fileCount: number;
+  haveEpisodes: number;
+  totalEpisodes: number;
+  missingCount: number;
+  upcomingCount: number;
+  duplicateCount: number;
+  wrongNameCount: number;
+};
+
+export type EpisodeDetail = {
+  season: number;
+  episode: number;
+  absolute: number | null;
+  title: string | null;
+  airDate: string | null;
+  ignored: boolean;
+  status: "have" | "missing" | "upcoming" | "ignored";
+  files: LibraryFileRow[];
+};
+
+export type SeasonDetail = {
+  season: number;
+  ignored: boolean;
+  haveCount: number;
+  totalAiredCount: number;
+  missingCount: number;
+  episodes: EpisodeDetail[];
+};
+
+export type LibraryTitleDetail = {
+  title: LibraryTitleRow;
+  files: LibraryFileRow[];
+  seasons: SeasonDetail[];
+  duplicateCount: number;
+  wrongNameCount: number;
+};
+
+type Deps = {
+  db: Db;
+  bus: EventBus;
+  jobs: Pick<JobService, "create">;
+  provider: (choice?: ProviderChoice) => ReturnType<import("./providers.server.ts").ProviderFactory>;
+  log: { info: (o: object, m?: string) => void; warn: (o: object, m?: string) => void; error: (o: object, m?: string) => void };
+};
+
+const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)$/i;
+const EXTRA_DIR = /^(?:trailers|samples|scenes|clips|interviews|behind the scenes|deleted scenes|featurettes|shorts|extras)$/i;
+const isExtra = (file: string) => EXTRA.test(path.parse(file).name) || EXTRA_DIR.test(path.basename(path.dirname(file)));
+
+const editionOf = (sourcePath: string, parsed: Parsed | null) =>
+  (/\{edition-([^}]+)\}/i.exec(sourcePath)?.[1] ?? parsed?.edition)?.toLowerCase() ?? null;
+
+const isSure = (i: JobItem) => {
+  const best = i.matchJson?.best;
+  return Boolean(best && (best.kind === "movie" || best.kind === "series") && (i.approved || i.confidence >= AUTO_APPROVE));
+};
+
+const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);
+
+function countDuplicates(title: LibraryTitleRow, files: LibraryFileRow[]): number {
+  const groups = new Map<string, number>();
+  for (const f of files) {
+    if (title.kind === "movie" && isExtra(f.path)) continue;
+    const epKey = f.season !== null && f.episode !== null ? `${f.season}x${f.episode}` : "";
+    const key = [epKey, f.part ?? "", f.edition ?? ""].join("|");
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  let dupes = 0;
+  for (const n of groups.values()) if (n > 1) dupes++;
+  return dupes;
+}
+
+function coveredEpisodeKeys(files: LibraryFileRow[]): Set<string> {
+  const have = new Set<string>();
+  for (const f of files) {
+    if (f.season === null || f.episode === null) continue;
+    const end = f.episodeEnd && f.episodeEnd >= f.episode ? f.episodeEnd : f.episode;
+    for (let ep = f.episode; ep <= end; ep++) have.add(`${f.season}x${ep}`);
+  }
+  return have;
+}
+
+/** Finds the configured library folder that contains `filePath`, if any. */
+function owningRoot(db: Db, filePath: string): string | undefined {
+  const folders = libraryFolders(getSettings(db));
+  const sorted = [...folders].sort((a, b) => b.path.length - a.path.length);
+  return sorted.find((f) => filePath === f.path || filePath.startsWith(`${f.path}/`))?.path;
+}
+
+export class LibraryService {
+  constructor(private readonly deps: Deps) {}
+
+  /** Populates or updates the persistent library from a finished library-check job. */
+  async syncFromCheckJob(jobId: number): Promise<void> {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    if (!job?.config.check) return;
+    if (["pending", "scanning", "matching"].includes(job.status)) return;
+    const root = job.sourcePaths[0];
+    if (!root) return;
+
+    const items = allItems(db, jobId);
+    if (job.status === "cancelled" && !items.some((i) => i.matchJson)) return;
+
+    const sure = items.filter(isSure);
+    const presentPaths = new Set<string>();
+    const seriesToSync = new Map<number, LibraryTitleRow>();
+    const now = new Date();
+
+    for (const item of sure) {
+      const match = item.matchJson as MatchResult;
+      const best = match.best!;
+      if (best.kind !== "movie" && best.kind !== "series") continue;
+      if (best.kind === "movie" && isExtra(item.sourcePath)) continue;
+
+      const parsed = item.parsedJson as Parsed | null;
+      const currentPath = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
+      const wrongTarget = item.state !== "done" && item.targetPath && item.targetPath !== item.sourcePath ? item.targetPath : null;
+
+      const titleRow = upsertLibraryTitle(
+        db,
+        {
+          provider: best.provider as SeriesProvider,
+          externalId: best.id,
+          kind: best.kind,
+          title: best.title,
+          year: best.year ?? null,
+          poster: best.poster ?? null,
+          imdbId: best.ids?.imdb ?? null,
+          tmdbId: best.ids?.tmdb ?? (best.provider === "tmdb" ? best.id : null),
+          tvdbId: best.ids?.tvdb ?? (best.provider === "tvdb" ? best.id : null),
+          order: job.config.order ?? "aired",
+          seasonsAsEntries: Boolean(best.seasonsAsEntries),
+          rootFolder: root,
+        },
+        now,
+      );
+
+      const eps = best.kind === "series" ? match.episodes : [];
+      const firstEp = eps[0];
+      const lastEp = eps[eps.length - 1];
+      const season = best.kind === "series" ? (best.seasonsAsEntries ? (parsed?.season ?? 1) : (firstEp?.season ?? null)) : null;
+
+      upsertLibraryFile(
+        db,
+        {
+          titleId: titleRow.id,
+          path: currentPath,
+          size: item.size,
+          season,
+          episode: firstEp?.episode ?? null,
+          episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
+          quality: parsed?.release.resolution ?? null,
+          edition: editionOf(currentPath, parsed),
+          part: parsed?.part ?? null,
+          wrongTarget,
+          jobItemId: item.id,
+        },
+        now,
+      );
+      presentPaths.add(currentPath);
+
+      if (titleRow.kind === "series") {
+        seriesToSync.set(titleRow.id, titleRow);
+      }
+    }
+
+    pruneLibraryFolder(db, root, presentPaths);
+
+    // Fetch episode lists and missing external IDs (e.g. IMDb ID) for series in this check
+    await mapLimit([...seriesToSync.values()], 4, async (series) => {
+      await this.refreshSeries(series.id, job.config.language).catch((err) => {
+        this.deps.log.warn({ err, title: series.title }, "Library episode refresh failed");
+      });
+    });
+
+    this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  /** Updates the persistent library immediately after namarr places or moves files. */
+  async syncRenamedItems(itemIds: number[]): Promise<void> {
+    if (!itemIds.length) return;
+    const { db } = this.deps;
+    const now = new Date();
+    const touchedSeries = new Set<number>();
+
+    const allByJob = new Map<number, JobItem[]>();
+    // Look up items via DB directly
+    for (const id of itemIds) {
+      const row = db.$client.query("SELECT job_id FROM job_items WHERE id = ?").get(id) as { job_id: number } | null;
+      if (!row) continue;
+      if (!allByJob.has(row.job_id)) allByJob.set(row.job_id, allItems(db, row.job_id));
+      const item = allByJob.get(row.job_id)?.find((i) => i.id === id);
+      if (!item?.targetPath || !item.matchJson?.best) continue;
+      const best = item.matchJson.best;
+      if (best.kind !== "movie" && best.kind !== "series") continue;
+
+      // Remove old location if it moved inside the library
+      if (item.sourcePath !== item.targetPath) {
+        removeLibraryFileByPath(db, item.sourcePath);
+      }
+
+      const root = owningRoot(db, item.targetPath);
+      if (!root) continue;
+
+      const parsed = item.parsedJson as Parsed | null;
+      const titleRow = upsertLibraryTitle(
+        db,
+        {
+          provider: best.provider as SeriesProvider,
+          externalId: best.id,
+          kind: best.kind,
+          title: best.title,
+          year: best.year ?? null,
+          poster: best.poster ?? null,
+          imdbId: best.ids?.imdb ?? null,
+          tmdbId: best.ids?.tmdb ?? (best.provider === "tmdb" ? best.id : null),
+          tvdbId: best.ids?.tvdb ?? (best.provider === "tvdb" ? best.id : null),
+          seasonsAsEntries: Boolean(best.seasonsAsEntries),
+          rootFolder: root,
+        },
+        now,
+      );
+
+      const eps = best.kind === "series" ? item.matchJson.episodes : [];
+      const firstEp = eps[0];
+      const lastEp = eps[eps.length - 1];
+      const season = best.kind === "series" ? (best.seasonsAsEntries ? (parsed?.season ?? 1) : (firstEp?.season ?? null)) : null;
+
+      upsertLibraryFile(
+        db,
+        {
+          titleId: titleRow.id,
+          path: item.targetPath,
+          size: item.size,
+          season,
+          episode: firstEp?.episode ?? null,
+          episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
+          quality: parsed?.release.resolution ?? null,
+          edition: editionOf(item.targetPath, parsed),
+          part: parsed?.part ?? null,
+          wrongTarget: null,
+          jobItemId: item.id,
+        },
+        now,
+      );
+
+      if (titleRow.kind === "series" && !titleRow.episodesRefreshedAt) {
+        touchedSeries.add(titleRow.id);
+      }
+    }
+
+    for (const titleId of touchedSeries) {
+      await this.refreshSeries(titleId).catch((err) => {
+        this.deps.log.warn({ err, titleId }, "Library episode refresh after rename failed");
+      });
+    }
+
+    this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  /** Updates the persistent library immediately after an undo restores files. */
+  syncUndoneOperations(ops: { fromPath: string; toPath: string }[]): void {
+    if (!ops.length) return;
+    for (const op of ops) {
+      removeLibraryFileByPath(this.deps.db, op.toPath);
+    }
+    this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  /** Refreshes episodes (and external IDs like IMDb ID if missing) for a single series. */
+  async refreshSeries(titleId: number, languageOverride?: string): Promise<void> {
+    const { db } = this.deps;
+    const title = getLibraryTitle(db, titleId);
+    if (title?.kind !== "series") return;
+
+    const settings = getSettings(db);
+    const language = languageOverride ?? settings.language;
+    const provider = this.deps.provider({ series: title.provider });
+    if (!provider) return;
+
+    // Enrich missing IMDb/TMDB/TVDB IDs via details()
+    if (!title.imdbId || !title.poster) {
+      const details = await provider.details("series", title.externalId, { language }).catch(() => undefined);
+      if (details) {
+        upsertLibraryTitle(db, {
+          provider: title.provider,
+          externalId: title.externalId,
+          kind: "series",
+          title: details.title || title.title,
+          year: details.year ?? title.year,
+          poster: details.poster ?? title.poster,
+          imdbId: details.ids?.imdb ?? title.imdbId,
+          tmdbId: details.ids?.tmdb ?? title.tmdbId,
+          tvdbId: details.ids?.tvdb ?? title.tvdbId,
+          order: title.order,
+          seasonsAsEntries: title.seasonsAsEntries,
+          rootFolder: title.rootFolder,
+        });
+      }
+    }
+
+    const episodes = await provider.episodes(title.externalId, { language, order: title.order });
+    syncLibraryEpisodes(
+      db,
+      title.id,
+      episodes.map((e) => ({
+        season: e.season,
+        episode: e.episode,
+        absolute: e.absolute ?? null,
+        title: e.title ?? null,
+        airDate: e.airDate ?? null,
+      })),
+    );
+  }
+
+  /** Periodically refreshes series whose episode lists are stale (within source rate limits). */
+  async refreshDueSeries(maxAgeHours = 24, limit = 5): Promise<number> {
+    const cutoff = new Date(Date.now() - maxAgeHours * 3600_000);
+    const due = listSeriesDueForRefresh(this.deps.db, cutoff, limit);
+    if (!due.length) return 0;
+    let refreshed = 0;
+    await mapLimit(due, 2, async (series) => {
+      try {
+        await this.refreshSeries(series.id);
+        refreshed++;
+      } catch (err) {
+        this.deps.log.warn({ err, title: series.title }, "Scheduled episode refresh failed");
+      }
+    });
+    if (refreshed) this.deps.bus.emit({ type: "library.updated" });
+    return refreshed;
+  }
+
+  /** Starts a library check for folders that have not been checked within `settings.libraryScanHours`. */
+  async runScheduledRescan(): Promise<number> {
+    const settings = getSettings(this.deps.db);
+    const hours = settings.libraryScanHours ?? 0;
+    if (hours <= 0) return 0;
+    const cutoff = Date.now() - hours * 3600_000;
+    const folders = libraryFolders(settings);
+    let started = 0;
+    for (const folder of folders) {
+      const last = lastCheck(this.deps.db, folder.path);
+      if (last && ["pending", "scanning", "matching"].includes(last.status)) continue;
+      if (last && (last.finishedAt ?? last.createdAt).getTime() > cutoff) continue;
+      try {
+        await startCheck({ db: this.deps.db, jobs: this.deps.jobs as JobService }, folder.path);
+        started++;
+      } catch (err) {
+        this.deps.log.warn({ err, folder: folder.path }, "Scheduled library rescan failed");
+      }
+    }
+    return started;
+  }
+
+  /** Overview of all titles in the persistent library with episode counts, duplicates, and wrong names. */
+  listOverview(today = new Date()): LibraryTitleSummary[] {
+    const { db } = this.deps;
+    const titles = listLibraryTitles(db);
+    const allFiles = listLibraryFiles(db);
+    const allEpisodes = listLibraryEpisodes(db);
+    const todayIso = todayIsoOf(today);
+
+    const filesByTitle = new Map<number, LibraryFileRow[]>();
+    for (const f of allFiles) {
+      const list = filesByTitle.get(f.titleId) ?? [];
+      list.push(f);
+      filesByTitle.set(f.titleId, list);
+    }
+
+    const epsByTitle = new Map<number, LibraryEpisodeRow[]>();
+    for (const e of allEpisodes) {
+      const list = epsByTitle.get(e.titleId) ?? [];
+      list.push(e);
+      epsByTitle.set(e.titleId, list);
+    }
+
+    return titles.map((t) => {
+      const files = filesByTitle.get(t.id) ?? [];
+      const eps = epsByTitle.get(t.id) ?? [];
+      const ignoredSeasons = new Set(t.ignoredSeasons ?? []);
+      const haveKeys = coveredEpisodeKeys(files);
+
+      let totalEpisodes = 0;
+      let haveEpisodes = 0;
+      let upcomingCount = 0;
+
+      if (t.kind === "series") {
+        for (const ep of eps) {
+          if (ep.season <= 0) continue;
+          if (ep.ignored || ignoredSeasons.has(ep.season)) continue;
+          if (ep.airDate && ep.airDate > todayIso) {
+            upcomingCount++;
+            continue;
+          }
+          totalEpisodes++;
+          if (haveKeys.has(`${ep.season}x${ep.episode}`)) haveEpisodes++;
+        }
+      }
+
+      const missingCount = t.ignored ? 0 : Math.max(0, totalEpisodes - haveEpisodes);
+      const duplicateCount = countDuplicates(t, files);
+      const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
+
+      return {
+        id: t.id,
+        provider: t.provider,
+        externalId: t.externalId,
+        kind: t.kind,
+        title: t.title,
+        year: t.year,
+        poster: t.poster,
+        imdbId: t.imdbId,
+        tmdbId: t.tmdbId,
+        tvdbId: t.tvdbId,
+        rootFolder: t.rootFolder,
+        ignored: t.ignored,
+        fileCount: files.length,
+        haveEpisodes,
+        totalEpisodes,
+        missingCount,
+        upcomingCount,
+        duplicateCount,
+        wrongNameCount,
+      };
+    });
+  }
+
+  /** Detailed view for a single movie or series, with seasons and episodes grouped. */
+  getTitleDetail(titleId: number, today = new Date()): LibraryTitleDetail | null {
+    const { db } = this.deps;
+    const title = getLibraryTitle(db, titleId);
+    if (!title) return null;
+    const files = listLibraryFiles(db, titleId);
+    const episodes = listLibraryEpisodes(db, titleId);
+    const todayIso = todayIsoOf(today);
+    const ignoredSeasons = new Set(title.ignoredSeasons ?? []);
+
+    const filesByEp = new Map<string, LibraryFileRow[]>();
+    for (const f of files) {
+      if (f.season === null || f.episode === null) continue;
+      const end = f.episodeEnd && f.episodeEnd >= f.episode ? f.episodeEnd : f.episode;
+      for (let ep = f.episode; ep <= end; ep++) {
+        const key = `${f.season}x${ep}`;
+        const list = filesByEp.get(key) ?? [];
+        list.push(f);
+        filesByEp.set(key, list);
+      }
+    }
+
+    const seasonMap = new Map<number, EpisodeDetail[]>();
+    for (const ep of episodes) {
+      if (ep.season <= 0) continue;
+      const epFiles = filesByEp.get(`${ep.season}x${ep.episode}`) ?? [];
+      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || ep.ignored;
+      const isUpcoming = Boolean(ep.airDate && ep.airDate > todayIso);
+      const status: EpisodeDetail["status"] = epFiles.length ? "have" : isIgnored ? "ignored" : isUpcoming ? "upcoming" : "missing";
+
+      const list = seasonMap.get(ep.season) ?? [];
+      list.push({
+        season: ep.season,
+        episode: ep.episode,
+        absolute: ep.absolute,
+        title: ep.title,
+        airDate: ep.airDate,
+        ignored: ep.ignored,
+        status,
+        files: epFiles,
+      });
+      seasonMap.set(ep.season, list);
+    }
+
+    const seasons: SeasonDetail[] = [...seasonMap.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([season, eps]) => {
+        const seasonIgnored = ignoredSeasons.has(season);
+        const aired = eps.filter((e) => e.status !== "upcoming" && e.status !== "ignored");
+        const haveCount = eps.filter((e) => e.status === "have").length;
+        const missingCount = eps.filter((e) => e.status === "missing").length;
+        return {
+          season,
+          ignored: seasonIgnored,
+          haveCount,
+          totalAiredCount: aired.length,
+          missingCount,
+          episodes: eps,
+        };
+      });
+
+    return {
+      title,
+      files,
+      seasons,
+      duplicateCount: countDuplicates(title, files),
+      wrongNameCount: files.filter((f) => Boolean(f.wrongTarget)).length,
+    };
+  }
+
+  /** Upcoming episodes across all non-ignored series, sorted by air date. */
+  listUpcoming(today = new Date(), limit = 100): UpcomingEpisodeRow[] {
+    return listUpcomingEpisodes(this.deps.db, todayIsoOf(today), limit);
+  }
+
+  setTitleIgnored(titleId: number, ignored: boolean): void {
+    setTitleIgnored(this.deps.db, titleId, ignored);
+    this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  setSeasonIgnored(titleId: number, season: number, ignored: boolean): void {
+    setSeasonIgnored(this.deps.db, titleId, season, ignored);
+    this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  setEpisodeIgnored(titleId: number, season: number, episode: number, ignored: boolean): void {
+    setEpisodeIgnored(this.deps.db, titleId, season, episode, ignored);
+    this.deps.bus.emit({ type: "library.updated" });
+  }
+}

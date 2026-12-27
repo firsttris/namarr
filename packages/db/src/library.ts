@@ -1,0 +1,444 @@
+import { and, asc, desc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
+import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import type * as schema from "./schema.ts";
+import { libraryEpisodes, libraryFiles, libraryTitles, quasarrDownloads, type SeriesProvider } from "./schema.ts";
+
+type AnyDb = BunSQLiteDatabase<typeof schema>;
+
+export type LibraryTitleRow = typeof libraryTitles.$inferSelect;
+export type LibraryEpisodeRow = typeof libraryEpisodes.$inferSelect;
+export type LibraryFileRow = typeof libraryFiles.$inferSelect;
+export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect;
+
+export type UpsertLibraryTitleInput = {
+  provider: SeriesProvider;
+  externalId: string;
+  kind: "movie" | "series";
+  title: string;
+  year?: number | null;
+  poster?: string | null;
+  imdbId?: string | null;
+  tmdbId?: string | null;
+  tvdbId?: string | null;
+  order?: "aired" | "dvd" | "absolute";
+  seasonsAsEntries?: boolean;
+  rootFolder: string;
+};
+
+export type UpsertLibraryFileInput = {
+  titleId: number;
+  path: string;
+  size: number;
+  season?: number | null;
+  episode?: number | null;
+  episodeEnd?: number | null;
+  quality?: string | null;
+  edition?: string | null;
+  part?: number | null;
+  wrongTarget?: string | null;
+  jobItemId?: number | null;
+};
+
+export type UpsertLibraryEpisodeInput = {
+  season: number;
+  episode: number;
+  absolute?: number | null;
+  title?: string | null;
+  airDate?: string | null;
+};
+
+/** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
+export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, now = new Date()): LibraryTitleRow {
+  const existing = db
+    .select()
+    .from(libraryTitles)
+    .where(
+      and(eq(libraryTitles.provider, input.provider), eq(libraryTitles.kind, input.kind), eq(libraryTitles.externalId, input.externalId)),
+    )
+    .get();
+
+  if (existing) {
+    return db
+      .update(libraryTitles)
+      .set({
+        title: input.title,
+        year: input.year ?? existing.year,
+        poster: input.poster ?? existing.poster,
+        imdbId: input.imdbId ?? existing.imdbId,
+        tmdbId: input.tmdbId ?? existing.tmdbId,
+        tvdbId: input.tvdbId ?? existing.tvdbId,
+        order: input.order ?? existing.order,
+        seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
+        rootFolder: input.rootFolder,
+        updatedAt: now,
+      })
+      .where(eq(libraryTitles.id, existing.id))
+      .returning()
+      .get();
+  }
+
+  return db
+    .insert(libraryTitles)
+    .values({
+      provider: input.provider,
+      externalId: input.externalId,
+      kind: input.kind,
+      title: input.title,
+      year: input.year ?? null,
+      poster: input.poster ?? null,
+      imdbId: input.imdbId ?? null,
+      tmdbId: input.tmdbId ?? null,
+      tvdbId: input.tvdbId ?? null,
+      order: input.order ?? "aired",
+      seasonsAsEntries: input.seasonsAsEntries ?? false,
+      rootFolder: input.rootFolder,
+      updatedAt: now,
+    })
+    .returning()
+    .get();
+}
+
+/** Replaces the episode list for a series while keeping per-episode `ignored` flags. */
+export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: UpsertLibraryEpisodeInput[], now = new Date()): void {
+  db.transaction((tx) => {
+    const existing = tx.select().from(libraryEpisodes).where(eq(libraryEpisodes.titleId, titleId)).all();
+    const ignoredKeys = new Set(existing.filter((e) => e.ignored).map((e) => `${e.season}x${e.episode}`));
+    const incomingKeys = new Set(episodes.map((e) => `${e.season}x${e.episode}`));
+
+    for (const ep of episodes) {
+      const ignored = ignoredKeys.has(`${ep.season}x${ep.episode}`);
+      tx.insert(libraryEpisodes)
+        .values({
+          titleId,
+          season: ep.season,
+          episode: ep.episode,
+          absolute: ep.absolute ?? null,
+          title: ep.title ?? null,
+          airDate: ep.airDate ?? null,
+          ignored,
+        })
+        .onConflictDoUpdate({
+          target: [libraryEpisodes.titleId, libraryEpisodes.season, libraryEpisodes.episode],
+          set: {
+            absolute: ep.absolute ?? null,
+            title: ep.title ?? null,
+            airDate: ep.airDate ?? null,
+          },
+        })
+        .run();
+    }
+
+    const staleIds = existing.filter((e) => !incomingKeys.has(`${e.season}x${e.episode}`)).map((e) => e.id);
+    if (staleIds.length) {
+      tx.delete(libraryEpisodes).where(inArray(libraryEpisodes.id, staleIds)).run();
+    }
+
+    tx.update(libraryTitles).set({ episodesRefreshedAt: now, updatedAt: now }).where(eq(libraryTitles.id, titleId)).run();
+  });
+}
+
+/** Upserts a file in the persistent library (keyed by path). */
+export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now = new Date()): LibraryFileRow {
+  return db
+    .insert(libraryFiles)
+    .values({
+      titleId: input.titleId,
+      path: input.path,
+      size: input.size,
+      season: input.season ?? null,
+      episode: input.episode ?? null,
+      episodeEnd: input.episodeEnd ?? null,
+      quality: input.quality ?? null,
+      edition: input.edition ?? null,
+      part: input.part ?? null,
+      wrongTarget: input.wrongTarget ?? null,
+      jobItemId: input.jobItemId ?? null,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: libraryFiles.path,
+      set: {
+        titleId: input.titleId,
+        size: input.size,
+        season: input.season ?? null,
+        episode: input.episode ?? null,
+        episodeEnd: input.episodeEnd ?? null,
+        quality: input.quality ?? null,
+        edition: input.edition ?? null,
+        part: input.part ?? null,
+        wrongTarget: input.wrongTarget ?? null,
+        jobItemId: input.jobItemId ?? null,
+        updatedAt: now,
+      },
+    })
+    .returning()
+    .get();
+}
+
+/** Removes a file from the persistent library by path and drops its title if no files remain. */
+export function removeLibraryFileByPath(db: AnyDb, filePath: string): void {
+  db.transaction((tx) => {
+    const existing = tx.select().from(libraryFiles).where(eq(libraryFiles.path, filePath)).get();
+    if (!existing) return;
+    tx.delete(libraryFiles).where(eq(libraryFiles.id, existing.id)).run();
+    const remaining = tx.select({ id: libraryFiles.id }).from(libraryFiles).where(eq(libraryFiles.titleId, existing.titleId)).get();
+    if (!remaining) {
+      tx.delete(libraryTitles).where(eq(libraryTitles.id, existing.titleId)).run();
+    }
+  });
+}
+
+/**
+ * Removes files under `rootFolder` that are no longer in `presentPaths`, and drops titles under
+ * `rootFolder` that have no remaining files.
+ */
+export function pruneLibraryFolder(db: AnyDb, rootFolder: string, presentPaths: Set<string>): void {
+  db.transaction((tx) => {
+    const titles = tx.select().from(libraryTitles).where(eq(libraryTitles.rootFolder, rootFolder)).all();
+    const titleIds = titles.map((t) => t.id);
+    if (!titleIds.length) return;
+    const files = tx.select().from(libraryFiles).where(inArray(libraryFiles.titleId, titleIds)).all();
+    const gone = files.filter((f) => !presentPaths.has(f.path)).map((f) => f.id);
+    if (gone.length) tx.delete(libraryFiles).where(inArray(libraryFiles.id, gone)).run();
+
+    const remainingTitleIds = new Set(
+      tx
+        .select({ titleId: libraryFiles.titleId })
+        .from(libraryFiles)
+        .where(inArray(libraryFiles.titleId, titleIds))
+        .all()
+        .map((r) => r.titleId),
+    );
+    const emptyTitles = titleIds.filter((id) => !remainingTitleIds.has(id));
+    if (emptyTitles.length) tx.delete(libraryTitles).where(inArray(libraryTitles.id, emptyTitles)).run();
+  });
+}
+
+export function listLibraryTitles(db: AnyDb): LibraryTitleRow[] {
+  return db.select().from(libraryTitles).orderBy(asc(libraryTitles.title)).all();
+}
+
+export function getLibraryTitle(db: AnyDb, id: number): LibraryTitleRow | undefined {
+  return db.select().from(libraryTitles).where(eq(libraryTitles.id, id)).get();
+}
+
+export function listLibraryEpisodes(db: AnyDb, titleId?: number): LibraryEpisodeRow[] {
+  if (titleId !== undefined) {
+    return db
+      .select()
+      .from(libraryEpisodes)
+      .where(eq(libraryEpisodes.titleId, titleId))
+      .orderBy(asc(libraryEpisodes.season), asc(libraryEpisodes.episode))
+      .all();
+  }
+  return db
+    .select()
+    .from(libraryEpisodes)
+    .orderBy(asc(libraryEpisodes.titleId), asc(libraryEpisodes.season), asc(libraryEpisodes.episode))
+    .all();
+}
+
+export function listLibraryFiles(db: AnyDb, titleId?: number): LibraryFileRow[] {
+  if (titleId !== undefined) {
+    return db.select().from(libraryFiles).where(eq(libraryFiles.titleId, titleId)).orderBy(asc(libraryFiles.path)).all();
+  }
+  return db.select().from(libraryFiles).orderBy(asc(libraryFiles.titleId), asc(libraryFiles.path)).all();
+}
+
+export function setTitleIgnored(db: AnyDb, id: number, ignored: boolean): LibraryTitleRow | undefined {
+  return db.update(libraryTitles).set({ ignored, updatedAt: new Date() }).where(eq(libraryTitles.id, id)).returning().get();
+}
+
+export function setSeasonIgnored(db: AnyDb, titleId: number, season: number, ignored: boolean): LibraryTitleRow | undefined {
+  const row = getLibraryTitle(db, titleId);
+  if (!row) return undefined;
+  const set = new Set(row.ignoredSeasons ?? []);
+  if (ignored) set.add(season);
+  else set.delete(season);
+  const next = [...set].sort((a, b) => a - b);
+  return db
+    .update(libraryTitles)
+    .set({ ignoredSeasons: next, updatedAt: new Date() })
+    .where(eq(libraryTitles.id, titleId))
+    .returning()
+    .get();
+}
+
+export function setEpisodeIgnored(db: AnyDb, titleId: number, season: number, episode: number, ignored: boolean): void {
+  db.update(libraryEpisodes)
+    .set({ ignored })
+    .where(and(eq(libraryEpisodes.titleId, titleId), eq(libraryEpisodes.season, season), eq(libraryEpisodes.episode, episode)))
+    .run();
+}
+
+export type UpcomingEpisodeRow = {
+  titleId: number;
+  seriesTitle: string;
+  seriesYear: number | null;
+  poster: string | null;
+  season: number;
+  episode: number;
+  episodeTitle: string | null;
+  airDate: string;
+};
+
+/** Upcoming episodes of non-ignored series/seasons/episodes strictly after `todayIso` (`YYYY-MM-DD`). */
+export function listUpcomingEpisodes(db: AnyDb, todayIso: string, limit = 100): UpcomingEpisodeRow[] {
+  const rows = db
+    .select({
+      titleId: libraryTitles.id,
+      seriesTitle: libraryTitles.title,
+      seriesYear: libraryTitles.year,
+      poster: libraryTitles.poster,
+      ignoredSeasons: libraryTitles.ignoredSeasons,
+      season: libraryEpisodes.season,
+      episode: libraryEpisodes.episode,
+      episodeTitle: libraryEpisodes.title,
+      airDate: libraryEpisodes.airDate,
+    })
+    .from(libraryEpisodes)
+    .innerJoin(libraryTitles, eq(libraryEpisodes.titleId, libraryTitles.id))
+    .where(
+      and(
+        eq(libraryTitles.kind, "series"),
+        eq(libraryTitles.ignored, false),
+        eq(libraryEpisodes.ignored, false),
+        gt(libraryEpisodes.season, 0),
+        gt(libraryEpisodes.airDate, todayIso),
+      ),
+    )
+    .orderBy(asc(libraryEpisodes.airDate), asc(libraryTitles.title), asc(libraryEpisodes.season), asc(libraryEpisodes.episode))
+    .all();
+
+  const out: UpcomingEpisodeRow[] = [];
+  for (const r of rows) {
+    if (!r.airDate) continue;
+    if ((r.ignoredSeasons ?? []).includes(r.season)) continue;
+    out.push({
+      titleId: r.titleId,
+      seriesTitle: r.seriesTitle,
+      seriesYear: r.seriesYear,
+      poster: r.poster,
+      season: r.season,
+      episode: r.episode,
+      episodeTitle: r.episodeTitle,
+      airDate: r.airDate,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** Series whose episode list has not been refreshed since `olderThan` (for periodic refresh of running series). */
+export function listSeriesDueForRefresh(db: AnyDb, olderThan: Date, limit = 10): LibraryTitleRow[] {
+  return db
+    .select()
+    .from(libraryTitles)
+    .where(and(eq(libraryTitles.kind, "series"), eq(libraryTitles.ignored, false)))
+    .orderBy(asc(libraryTitles.episodesRefreshedAt))
+    .all()
+    .filter((t) => !t.episodesRefreshedAt || t.episodesRefreshedAt <= olderThan)
+    .slice(0, limit);
+}
+
+// ---------- Quasarr downloads ----------
+
+export function upsertQuasarrDownload(
+  db: AnyDb,
+  row: {
+    id: string;
+    releaseId: string;
+    title: string;
+    category: string;
+    titleId?: number | null;
+    season?: number | null;
+    episode?: number | null;
+    state: string;
+    stage?: string | null;
+    progressPercent?: number | null;
+    interactionUrl?: string | null;
+    outputPath?: string | null;
+    importReady?: boolean;
+    importedJobId?: number | null;
+    error?: string | null;
+  },
+  now = new Date(),
+): QuasarrDownloadRow {
+  return db
+    .insert(quasarrDownloads)
+    .values({
+      id: row.id,
+      releaseId: row.releaseId,
+      title: row.title,
+      category: row.category,
+      titleId: row.titleId ?? null,
+      season: row.season ?? null,
+      episode: row.episode ?? null,
+      state: row.state,
+      stage: row.stage ?? null,
+      progressPercent: row.progressPercent ?? null,
+      interactionUrl: row.interactionUrl ?? null,
+      outputPath: row.outputPath ?? null,
+      importReady: row.importReady ?? false,
+      importedJobId: row.importedJobId ?? null,
+      error: row.error ?? null,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: quasarrDownloads.id,
+      set: {
+        state: row.state,
+        stage: row.stage ?? null,
+        progressPercent: row.progressPercent ?? null,
+        interactionUrl: row.interactionUrl ?? null,
+        outputPath: row.outputPath ?? null,
+        importReady: row.importReady ?? false,
+        ...(row.importedJobId !== undefined ? { importedJobId: row.importedJobId } : {}),
+        error: row.error ?? null,
+        updatedAt: now,
+      },
+    })
+    .returning()
+    .get();
+}
+
+export function listQuasarrDownloads(db: AnyDb): QuasarrDownloadRow[] {
+  return db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all();
+}
+
+export function listActiveQuasarrDownloads(db: AnyDb): QuasarrDownloadRow[] {
+  return db
+    .select()
+    .from(quasarrDownloads)
+    .where(and(isNull(quasarrDownloads.importedJobId), notInArray(quasarrDownloads.state, ["removed"])))
+    .orderBy(desc(quasarrDownloads.createdAt))
+    .all();
+}
+
+export function getQuasarrDownload(db: AnyDb, id: string): QuasarrDownloadRow | undefined {
+  return db.select().from(quasarrDownloads).where(eq(quasarrDownloads.id, id)).get();
+}
+
+export function markQuasarrDownloadImported(db: AnyDb, id: string, jobId: number): void {
+  db.update(quasarrDownloads).set({ importedJobId: jobId, updatedAt: new Date() }).where(eq(quasarrDownloads.id, id)).run();
+}
+
+export function deleteQuasarrDownloadRow(db: AnyDb, id: string): void {
+  db.delete(quasarrDownloads).where(eq(quasarrDownloads.id, id)).run();
+}
+
+/** Whether any active (not-yet-imported) Quasarr download owns `filePath` (prevents watch folders from taking it twice). */
+export function isQuasarrManagedPath(db: AnyDb, filePath: string, mapFn: (p: string) => string = (p) => p): boolean {
+  const rows = db
+    .select({ outputPath: quasarrDownloads.outputPath })
+    .from(quasarrDownloads)
+    .where(and(notInArray(quasarrDownloads.state, ["failed", "removed"])))
+    .all();
+  for (const r of rows) {
+    if (!r.outputPath) continue;
+    const mapped = mapFn(r.outputPath).replace(/\/+$/, "");
+    if (!mapped) continue;
+    if (filePath === mapped || filePath.startsWith(`${mapped}/`)) return true;
+  }
+  return false;
+}

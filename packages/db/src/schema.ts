@@ -11,7 +11,7 @@ import type { MatchResult } from "@namarr/core/matcher";
 import type { Rule } from "@namarr/core/rules";
 import type { Parsed } from "@namarr/core/types";
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { MediaType } from "./folders.ts";
 
 const now = sql`(unixepoch() * 1000)`;
@@ -135,13 +135,25 @@ export type JobConfig = {
   retried?: number;
   /** The server stopped at this job again and again: watch folders leave its files alone, too. */
   abandoned?: boolean;
+  /** Known title/episode from a Quasarr search; contradicting filenames go to the inbox. */
+  hint?: {
+    kind: "movie" | "series";
+    provider: SeriesProvider;
+    externalId: string;
+    title: string;
+    year?: number;
+    imdbId?: string;
+    season?: number;
+    episode?: number;
+    quasarrDownloadId?: string;
+  };
 };
 
 /** An operation that began and is not in the history yet. */
 export type JobStep = OperationStep & { jobId: number; itemId: number };
 
-/** manual: workbench; watch: a watch folder; hook: a download client via POST /api/jobs. */
-export const JOB_KINDS = ["manual", "watch", "hook"] as const;
+/** manual: workbench; watch: a watch folder; hook: a download client via POST /api/jobs; quasarr: imported from Quasarr. */
+export const JOB_KINDS = ["manual", "watch", "hook", "quasarr"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 
 export const JOB_STATUSES = ["pending", "scanning", "matching", "ready", "executing", "done", "failed", "cancelled", "undone"] as const;
@@ -325,7 +337,7 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_expires_idx").on(t.expiresAt)],
 );
 
-export const TOKEN_SCOPES = ["all", "jobs"] as const;
+export const TOKEN_SCOPES = ["all", "jobs", "lookup"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 /**
@@ -337,8 +349,111 @@ export const apiTokens = sqliteTable("api_tokens", {
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
   display: text("display").notNull(),
-  /** `jobs`: may only hand over downloads and ask how their job is going. */
+  /** `jobs`: hook only; `lookup`: Arr-compatible metadata lookup only (Quasarr). */
   scope: text("scope", { enum: TOKEN_SCOPES }).notNull().default("all"),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
 });
+
+/** Persistent library: movies and series recognized in library folders. */
+export const libraryTitles = sqliteTable(
+  "library_titles",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    provider: text("provider", { enum: SERIES_PROVIDERS }).notNull(),
+    externalId: text("external_id").notNull(),
+    kind: text("kind", { enum: ["movie", "series"] }).notNull(),
+    title: text("title").notNull(),
+    year: integer("year"),
+    poster: text("poster"),
+    imdbId: text("imdb_id"),
+    tmdbId: text("tmdb_id"),
+    tvdbId: text("tvdb_id"),
+    /** Episode ordering used for this series (aired, dvd, absolute). */
+    order: text("order", { enum: ["aired", "dvd", "absolute"] })
+      .notNull()
+      .default("aired"),
+    seasonsAsEntries: integer("seasons_as_entries", { mode: "boolean" }).notNull().default(false),
+    rootFolder: text("root_folder").notNull(),
+    ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
+    ignoredSeasons: text("ignored_seasons_json", { mode: "json" }).$type<number[]>().notNull().default([]),
+    episodesRefreshedAt: integer("episodes_refreshed_at", { mode: "timestamp_ms" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex("library_titles_provider_kind_ext_uidx").on(t.provider, t.kind, t.externalId),
+    index("library_titles_root_idx").on(t.rootFolder),
+  ],
+);
+
+/** Known episodes of series in the persistent library (both aired and upcoming). */
+export const libraryEpisodes = sqliteTable(
+  "library_episodes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    titleId: integer("title_id")
+      .notNull()
+      .references(() => libraryTitles.id, { onDelete: "cascade" }),
+    season: integer("season").notNull(),
+    episode: integer("episode").notNull(),
+    absolute: integer("absolute"),
+    title: text("title"),
+    /** ISO date `YYYY-MM-DD`, when known from the metadata source. */
+    airDate: text("air_date"),
+    ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex("library_episodes_title_se_uidx").on(t.titleId, t.season, t.episode),
+    index("library_episodes_air_date_idx").on(t.airDate),
+  ],
+);
+
+/** Files on disk that belong to a library title. */
+export const libraryFiles = sqliteTable(
+  "library_files",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    titleId: integer("title_id")
+      .notNull()
+      .references(() => libraryTitles.id, { onDelete: "cascade" }),
+    path: text("path").notNull().unique(),
+    size: integer("size").notNull().default(0),
+    season: integer("season"),
+    episode: integer("episode"),
+    /** End episode number for multi-episode files (e.g. S01E01E02). */
+    episodeEnd: integer("episode_end"),
+    quality: text("quality"),
+    edition: text("edition"),
+    part: integer("part"),
+    /** Expected path when the file's current name does not match the naming format. */
+    wrongTarget: text("wrong_target"),
+    jobItemId: integer("job_item_id"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
+  },
+  (t) => [index("library_files_title_idx").on(t.titleId)],
+);
+
+/** Downloads handed over to Quasarr, tracked until imported or removed. */
+export const quasarrDownloads = sqliteTable(
+  "quasarr_downloads",
+  {
+    id: text("id").primaryKey(),
+    releaseId: text("release_id").notNull(),
+    title: text("title").notNull(),
+    category: text("category").notNull(),
+    titleId: integer("title_id").references(() => libraryTitles.id, { onDelete: "set null" }),
+    season: integer("season"),
+    episode: integer("episode"),
+    state: text("state").notNull().default("queued"),
+    stage: text("stage"),
+    progressPercent: real("progress_percent"),
+    interactionUrl: text("interaction_url"),
+    outputPath: text("output_path"),
+    importReady: integer("import_ready", { mode: "boolean" }).notNull().default(false),
+    importedJobId: integer("imported_job_id").references(() => jobs.id, { onDelete: "set null" }),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
+  },
+  (t) => [index("quasarr_downloads_state_idx").on(t.state)],
+);

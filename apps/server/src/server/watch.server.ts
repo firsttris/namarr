@@ -9,6 +9,7 @@ import {
   handledSince,
   isBeingHandled,
   isBeingPlaced,
+  isQuasarrManagedPath,
   knownSourcePaths,
   listWatchFolders,
   type MediaType,
@@ -52,6 +53,8 @@ type Deps = {
   jobs: JobService;
   /** 7-Zip, for watch folders that unpack. */
   unpacker?: Pick<Unpacker, "list" | "available">;
+  /** Maps Quasarr downloader paths to namarr paths so watch folders ignore active Quasarr downloads. */
+  mapQuasarrPath?: (p: string) => string;
   log: { info: (o: object, m?: string) => void; error: (o: object, m?: string) => void };
 };
 
@@ -357,6 +360,11 @@ export class WatchService {
         batch.files.delete(file);
         // After a stop, the catch-up of the next start finds it
         if (generation === this.generation) this.collect(folderId, file, since, batch.dir);
+        continue;
+      }
+      // Owned by a tracked Quasarr download: Quasarr's importer will take it with the known title/episode hint.
+      if (isQuasarrManagedPath(this.deps.db, file, this.deps.mapQuasarrPath)) {
+        batch.files.delete(file);
         continue;
       }
       if (isVolume(file) ? await isSeen(this.deps.db, file) : handledSince(this.deps.db, file, since)) {

@@ -37,8 +37,8 @@ export type AuthContext = {
 };
 
 /** How a request is signed in: proxy header, browser session, or the API token. */
-/** `jobs-token`: a token that may only use the hook; see {@link authMethod}. */
-export type AuthMethod = "proxy" | "session" | "token" | "jobs-token";
+/** `jobs-token`: hook only; `lookup-token`: Arr-compatible metadata lookup only; see {@link authMethod}. */
+export type AuthMethod = "proxy" | "session" | "token" | "jobs-token" | "lookup-token";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -60,7 +60,10 @@ function tokenMethod({ env, db }: AuthContext, candidate: string, now: number): 
   if (checkToken(env, candidate)) return "token";
   if (!candidate.startsWith(API_TOKEN_PREFIX)) return undefined;
   const scope = touchApiToken(db, hashApiToken(candidate), new Date(now));
-  return scope === "all" ? "token" : scope && "jobs-token";
+  if (scope === "all") return "token";
+  if (scope === "jobs") return "jobs-token";
+  if (scope === "lookup") return "lookup-token";
+  return undefined;
 }
 
 /** The API token (`NAMARR_TOKEN`): scripts, download clients, MCP, the setup guard and the desktop window. */
@@ -110,14 +113,21 @@ export const sessionToken = (headers: Headers) => cookie(headers.get("cookie"), 
 /**
  * One check for UI and API: a trusted reverse-proxy header, the session cookie (UI), or
  * `Authorization: Bearer <token>` / Basic Auth with the token as password (API, scripts): NAMARR_TOKEN
- * or a token from the settings.
+ * or a token from the settings. Arr-compatible lookup routes (`lookup`) also accept `X-Api-Key`.
  * Without a session or token nothing is open: on a server the account is set up first, the
  * desktop window signs in with the token of its run.
- * A token for the hook only counts where the caller says so (`jobs`), so that a new route is closed to it.
+ * Scoped tokens (`jobs`, `lookup`) only count where the caller says so, so a new route is closed to them.
  */
-export function authMethod(ctx: AuthContext, headers: Headers, now = Date.now(), options: { jobs?: boolean } = {}): AuthMethod | undefined {
-  const method = anyAuthMethod(ctx, headers, now);
-  return method === "jobs-token" && !options.jobs ? undefined : method;
+export function authMethod(
+  ctx: AuthContext,
+  headers: Headers,
+  now = Date.now(),
+  options: { jobs?: boolean; lookup?: boolean } = {},
+): AuthMethod | undefined {
+  const method = anyAuthMethod(ctx, headers, now, options);
+  if (method === "jobs-token" && !options.jobs) return undefined;
+  if (method === "lookup-token" && !options.lookup) return undefined;
+  return method;
 }
 
 /** POST /api/jobs and GET /api/jobs/:id: what a token for the hook may do. */
@@ -127,7 +137,21 @@ export const isHookRequest = (method: string, pathname: string) =>
 /** The sign-in check of those two routes. */
 export const mayUseHook = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { jobs: true }) !== undefined;
 
-function anyAuthMethod(ctx: AuthContext, headers: Headers, now: number): AuthMethod | undefined {
+const LOOKUP_PATHS = new Set([
+  "/api/v3/series/lookup",
+  "/api/v3/movie/lookup",
+  "/api/v3/movie/lookup/imdb",
+  "/api/v3/wanted/missing",
+  "/api/v3/wanted/cutoff",
+]);
+
+/** Arr-compatible v3 lookup routes used by Quasarr. */
+export const isLookupRequest = (method: string, pathname: string) => method === "GET" && LOOKUP_PATHS.has(pathname);
+
+/** The sign-in check of the Arr lookup routes (accepts `X-Api-Key` and `lookup`-scoped tokens). */
+export const mayUseLookup = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { lookup: true }) !== undefined;
+
+function anyAuthMethod(ctx: AuthContext, headers: Headers, now: number, options: { lookup?: boolean } = {}): AuthMethod | undefined {
   const { env, db } = ctx;
   if (env.authHeader && headers.get(env.authHeader)) return "proxy";
   const session = sessionToken(headers);
@@ -137,6 +161,10 @@ function anyAuthMethod(ctx: AuthContext, headers: Headers, now: number): AuthMet
   if (auth.startsWith("Basic ")) {
     const decoded = Buffer.from(auth.slice(6), "base64").toString("utf8");
     return tokenMethod(ctx, decoded.slice(decoded.indexOf(":") + 1), now);
+  }
+  if (options.lookup) {
+    const apiKey = headers.get("x-api-key")?.trim();
+    if (apiKey) return tokenMethod(ctx, apiKey, now);
   }
   return undefined;
 }
@@ -325,7 +353,8 @@ export function crossSiteRefusal(
   method: AuthMethod | undefined,
   publicUrl: () => string | undefined = () => undefined,
 ): string | undefined {
-  if (!method || method === "token" || method === "jobs-token" || SAFE_METHODS.has(req.method)) return undefined;
+  if (!method || method === "token" || method === "jobs-token" || method === "lookup-token" || SAFE_METHODS.has(req.method))
+    return undefined;
   const allowed = [new URL(req.url).origin];
   const own = publicUrl();
   if (own) {

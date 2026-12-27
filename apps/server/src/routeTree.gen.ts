@@ -23,7 +23,13 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiJobsRouteImport } from './routes/api/jobs'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
+import { Route as LibraryTitleIdRouteImport } from './routes/library.$titleId'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs.$jobId'
+import { Route as ApiV3MovieLookupRouteImport } from './routes/api/v3.movie.lookup'
+import { Route as ApiV3SeriesLookupRouteImport } from './routes/api/v3.series.lookup'
+import { Route as ApiV3WantedCutoffRouteImport } from './routes/api/v3.wanted.cutoff'
+import { Route as ApiV3WantedMissingRouteImport } from './routes/api/v3.wanted.missing'
+import { Route as ApiV3MovieLookupImdbRouteImport } from './routes/api/v3.movie.lookup.imdb'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -95,10 +101,40 @@ const JobsJobIdRoute = JobsJobIdRouteImport.update({
   path: '/jobs/$jobId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LibraryTitleIdRoute = LibraryTitleIdRouteImport.update({
+  id: '/$titleId',
+  path: '/$titleId',
+  getParentRoute: () => LibraryRoute,
+} as any)
 const ApiJobsJobIdRoute = ApiJobsJobIdRouteImport.update({
   id: '/$jobId',
   path: '/$jobId',
   getParentRoute: () => ApiJobsRoute,
+} as any)
+const ApiV3MovieLookupRoute = ApiV3MovieLookupRouteImport.update({
+  id: '/api/v3/movie/lookup',
+  path: '/api/v3/movie/lookup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV3SeriesLookupRoute = ApiV3SeriesLookupRouteImport.update({
+  id: '/api/v3/series/lookup',
+  path: '/api/v3/series/lookup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV3WantedCutoffRoute = ApiV3WantedCutoffRouteImport.update({
+  id: '/api/v3/wanted/cutoff',
+  path: '/api/v3/wanted/cutoff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV3WantedMissingRoute = ApiV3WantedMissingRouteImport.update({
+  id: '/api/v3/wanted/missing',
+  path: '/api/v3/wanted/missing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV3MovieLookupImdbRoute = ApiV3MovieLookupImdbRouteImport.update({
+  id: '/imdb',
+  path: '/imdb',
+  getParentRoute: () => ApiV3MovieLookupRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -106,7 +142,7 @@ export interface FileRoutesByFullPath {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/library': typeof LibraryRoute
+  '/library': typeof LibraryRouteWithChildren
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -116,14 +152,20 @@ export interface FileRoutesByFullPath {
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
+  '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
+  '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
+  '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
+  '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
+  '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/library': typeof LibraryRoute
+  '/library': typeof LibraryRouteWithChildren
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -133,7 +175,13 @@ export interface FileRoutesByTo {
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
+  '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
+  '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
+  '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
+  '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
+  '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -141,7 +189,7 @@ export interface FileRoutesById {
   '/formats': typeof FormatsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
-  '/library': typeof LibraryRoute
+  '/library': typeof LibraryRouteWithChildren
   '/login': typeof LoginRoute
   '/rename': typeof RenameRoute
   '/settings': typeof SettingsRoute
@@ -151,7 +199,13 @@ export interface FileRoutesById {
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
+  '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
+  '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
+  '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
+  '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
+  '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -170,7 +224,13 @@ export interface FileRouteTypes {
     | '/api/jobs'
     | '/api/mcp'
     | '/jobs/$jobId'
+    | '/library/$titleId'
     | '/api/jobs/$jobId'
+    | '/api/v3/movie/lookup'
+    | '/api/v3/series/lookup'
+    | '/api/v3/wanted/cutoff'
+    | '/api/v3/wanted/missing'
+    | '/api/v3/movie/lookup/imdb'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -187,7 +247,13 @@ export interface FileRouteTypes {
     | '/api/jobs'
     | '/api/mcp'
     | '/jobs/$jobId'
+    | '/library/$titleId'
     | '/api/jobs/$jobId'
+    | '/api/v3/movie/lookup'
+    | '/api/v3/series/lookup'
+    | '/api/v3/wanted/cutoff'
+    | '/api/v3/wanted/missing'
+    | '/api/v3/movie/lookup/imdb'
   id:
     | '__root__'
     | '/'
@@ -204,7 +270,13 @@ export interface FileRouteTypes {
     | '/api/jobs'
     | '/api/mcp'
     | '/jobs/$jobId'
+    | '/library/$titleId'
     | '/api/jobs/$jobId'
+    | '/api/v3/movie/lookup'
+    | '/api/v3/series/lookup'
+    | '/api/v3/wanted/cutoff'
+    | '/api/v3/wanted/missing'
+    | '/api/v3/movie/lookup/imdb'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -212,7 +284,7 @@ export interface RootRouteChildren {
   FormatsRoute: typeof FormatsRoute
   HistoryRoute: typeof HistoryRoute
   InboxRoute: typeof InboxRoute
-  LibraryRoute: typeof LibraryRoute
+  LibraryRoute: typeof LibraryRouteWithChildren
   LoginRoute: typeof LoginRoute
   RenameRoute: typeof RenameRoute
   SettingsRoute: typeof SettingsRoute
@@ -222,6 +294,10 @@ export interface RootRouteChildren {
   ApiJobsRoute: typeof ApiJobsRouteWithChildren
   ApiMcpRoute: typeof ApiMcpRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
+  ApiV3MovieLookupRoute: typeof ApiV3MovieLookupRouteWithChildren
+  ApiV3SeriesLookupRoute: typeof ApiV3SeriesLookupRoute
+  ApiV3WantedCutoffRoute: typeof ApiV3WantedCutoffRoute
+  ApiV3WantedMissingRoute: typeof ApiV3WantedMissingRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -324,6 +400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JobsJobIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/library/$titleId': {
+      id: '/library/$titleId'
+      path: '/$titleId'
+      fullPath: '/library/$titleId'
+      preLoaderRoute: typeof LibraryTitleIdRouteImport
+      parentRoute: typeof LibraryRoute
+    }
     '/api/jobs/$jobId': {
       id: '/api/jobs/$jobId'
       path: '/$jobId'
@@ -331,8 +414,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJobsJobIdRouteImport
       parentRoute: typeof ApiJobsRoute
     }
+    '/api/v3/movie/lookup': {
+      id: '/api/v3/movie/lookup'
+      path: '/api/v3/movie/lookup'
+      fullPath: '/api/v3/movie/lookup'
+      preLoaderRoute: typeof ApiV3MovieLookupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v3/series/lookup': {
+      id: '/api/v3/series/lookup'
+      path: '/api/v3/series/lookup'
+      fullPath: '/api/v3/series/lookup'
+      preLoaderRoute: typeof ApiV3SeriesLookupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v3/wanted/cutoff': {
+      id: '/api/v3/wanted/cutoff'
+      path: '/api/v3/wanted/cutoff'
+      fullPath: '/api/v3/wanted/cutoff'
+      preLoaderRoute: typeof ApiV3WantedCutoffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v3/wanted/missing': {
+      id: '/api/v3/wanted/missing'
+      path: '/api/v3/wanted/missing'
+      fullPath: '/api/v3/wanted/missing'
+      preLoaderRoute: typeof ApiV3WantedMissingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v3/movie/lookup/imdb': {
+      id: '/api/v3/movie/lookup/imdb'
+      path: '/imdb'
+      fullPath: '/api/v3/movie/lookup/imdb'
+      preLoaderRoute: typeof ApiV3MovieLookupImdbRouteImport
+      parentRoute: typeof ApiV3MovieLookupRoute
+    }
   }
 }
+
+interface LibraryRouteChildren {
+  LibraryTitleIdRoute: typeof LibraryTitleIdRoute
+}
+
+const LibraryRouteChildren: LibraryRouteChildren = {
+  LibraryTitleIdRoute: LibraryTitleIdRoute,
+}
+
+const LibraryRouteWithChildren =
+  LibraryRoute._addFileChildren(LibraryRouteChildren)
 
 interface ApiJobsRouteChildren {
   ApiJobsJobIdRoute: typeof ApiJobsJobIdRoute
@@ -345,12 +474,23 @@ const ApiJobsRouteChildren: ApiJobsRouteChildren = {
 const ApiJobsRouteWithChildren =
   ApiJobsRoute._addFileChildren(ApiJobsRouteChildren)
 
+interface ApiV3MovieLookupRouteChildren {
+  ApiV3MovieLookupImdbRoute: typeof ApiV3MovieLookupImdbRoute
+}
+
+const ApiV3MovieLookupRouteChildren: ApiV3MovieLookupRouteChildren = {
+  ApiV3MovieLookupImdbRoute: ApiV3MovieLookupImdbRoute,
+}
+
+const ApiV3MovieLookupRouteWithChildren =
+  ApiV3MovieLookupRoute._addFileChildren(ApiV3MovieLookupRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   FormatsRoute: FormatsRoute,
   HistoryRoute: HistoryRoute,
   InboxRoute: InboxRoute,
-  LibraryRoute: LibraryRoute,
+  LibraryRoute: LibraryRouteWithChildren,
   LoginRoute: LoginRoute,
   RenameRoute: RenameRoute,
   SettingsRoute: SettingsRoute,
@@ -360,6 +500,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJobsRoute: ApiJobsRouteWithChildren,
   ApiMcpRoute: ApiMcpRoute,
   JobsJobIdRoute: JobsJobIdRoute,
+  ApiV3MovieLookupRoute: ApiV3MovieLookupRouteWithChildren,
+  ApiV3SeriesLookupRoute: ApiV3SeriesLookupRoute,
+  ApiV3WantedCutoffRoute: ApiV3WantedCutoffRoute,
+  ApiV3WantedMissingRoute: ApiV3WantedMissingRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

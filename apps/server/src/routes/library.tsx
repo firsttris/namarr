@@ -1,52 +1,315 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useId, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
-import { Button, buttonClass, cx, ErrorNote, PageHeader, Panel, PathName, Progress, Select, StatusNote, splitPath } from "~/components/ui";
+import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
+import {
+  Button,
+  buttonClass,
+  cx,
+  ErrorNote,
+  PageHeader,
+  Panel,
+  PathName,
+  Progress,
+  Select,
+  StatusNote,
+  segmentClass,
+  segmentGroupClass,
+  splitPath,
+} from "~/components/ui";
 import { checkLibrary, deleteBackupsFn, getBackups, getLibrary, getLibraryReport, keepBackups } from "~/functions/check.functions";
+import { getLibraryOverview, getQuasarrDownloadsFn, removeQuasarrDownloadFn } from "~/functions/collection.functions";
 import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
-import { type Search, searchString } from "~/lib/search";
+import { type Search, searchEnum, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
+const LIBRARY_TABS = ["overview", "upcoming", "check", "downloads"] as const;
+type LibraryTab = (typeof LIBRARY_TABS)[number];
+const searchLibraryTab = searchEnum(LIBRARY_TABS);
+
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): { folder?: string } => ({ folder: searchString(s.folder) }),
-  loader: () => getLibrary(),
+  validateSearch: (s: Search): { folder?: string; tab?: LibraryTab } => ({
+    folder: searchString(s.folder),
+    tab: searchLibraryTab(s.tab),
+  }),
+  loader: async () => {
+    const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
+    return { check, overview };
+  },
   component: Library,
 });
 
 const BUSY = ["pending", "scanning", "matching"];
 type Folder = Awaited<ReturnType<typeof getLibrary>>["folders"][number];
 type Report = NonNullable<Awaited<ReturnType<typeof getLibraryReport>>>;
+type OverviewTitle = Awaited<ReturnType<typeof getLibraryOverview>>["titles"][number];
+type UpcomingEpisode = Awaited<ReturnType<typeof getLibraryOverview>>["upcoming"][number];
 
 function Library() {
   const initial = Route.useLoaderData();
   const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const { data } = useQuery({
     queryKey: ["library"],
     queryFn: () => getLibrary(),
-    initialData: initial,
+    initialData: initial.check,
     refetchInterval: (q) => (q.state.data?.folders.some((f) => BUSY.includes(f.check?.status ?? "")) ? 2000 : false),
   });
+  const overviewQuery = useQuery({
+    queryKey: ["library", "overview"],
+    queryFn: () => getLibraryOverview(),
+    initialData: initial.overview,
+  });
+
+  const quasarrConfigured = overviewQuery.data.quasarrConfigured;
+  const tabs: { id: LibraryTab; label: string }[] = [
+    { id: "overview", label: m.library_tabOverview() },
+    { id: "upcoming", label: m.library_tabUpcoming() },
+    { id: "check", label: m.library_tabCheck() },
+    ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
+  ];
+  const defaultTab: LibraryTab = search.folder ? "check" : overviewQuery.data.titles.length > 0 ? "overview" : "check";
+  const requested = search.tab ?? defaultTab;
+  const tab: LibraryTab = tabs.some((t) => t.id === requested) ? requested : "overview";
+
   return (
     <>
       <PageHeader title={m.library_title()} subtitle={m.library_subtitle()} />
-      {data.folders.length === 0 ? (
-        <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
-          <span className="flex-grow">{m.library_noFolders()}</span>
-          <Link to="/settings" search={{ tab: "folders" }} className={buttonClass()}>
-            {m.library_addFolder()}
-          </Link>
-        </Panel>
-      ) : (
-        data.folders.map((f) => <FolderCheck key={f.path} folder={f} startOpen={data.folders.length === 1 || search.folder === f.path} />)
+      <Tabs
+        label={m.library_title()}
+        prefix="library"
+        tabs={tabs}
+        value={tab}
+        onChange={(next) => navigate({ search: { ...search, tab: next }, replace: true })}
+      />
+      {tab === "overview" && (
+        <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
+          <OverviewSection titles={overviewQuery.data.titles} onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })} />
+        </div>
       )}
-      <Backups />
+      {tab === "upcoming" && (
+        <div role="tabpanel" id={tabPanelId("library", "upcoming")} aria-labelledby={tabId("library", "upcoming")}>
+          <UpcomingSection upcoming={overviewQuery.data.upcoming} />
+        </div>
+      )}
+      {tab === "check" && (
+        <div
+          role="tabpanel"
+          id={tabPanelId("library", "check")}
+          aria-labelledby={tabId("library", "check")}
+          className="flex flex-col gap-5"
+        >
+          {data.folders.length === 0 ? (
+            <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
+              <span className="flex-grow">{m.library_noFolders()}</span>
+              <Link to="/settings" search={{ tab: "folders" }} className={buttonClass()}>
+                {m.library_addFolder()}
+              </Link>
+            </Panel>
+          ) : (
+            data.folders.map((f) => (
+              <FolderCheck key={f.path} folder={f} startOpen={data.folders.length === 1 || search.folder === f.path} />
+            ))
+          )}
+          <Backups />
+        </div>
+      )}
+      {tab === "downloads" && quasarrConfigured && (
+        <div role="tabpanel" id={tabPanelId("library", "downloads")} aria-labelledby={tabId("library", "downloads")}>
+          <QuasarrDownloadsSection />
+        </div>
+      )}
     </>
+  );
+}
+
+type OverviewFilter = "all" | "incomplete" | "duplicates" | "wrong" | "ignored";
+
+function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onOpenCheck: () => void }) {
+  const [filter, setFilter] = useState<OverviewFilter>("all");
+  const filtered = titles.filter((t) => {
+    if (filter === "incomplete") return !t.ignored && t.missingCount > 0;
+    if (filter === "duplicates") return t.duplicateCount > 0;
+    if (filter === "wrong") return t.wrongNameCount > 0;
+    if (filter === "ignored") return t.ignored;
+    return !t.ignored;
+  });
+
+  if (titles.length === 0) {
+    return (
+      <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
+        <span className="flex-grow">{m.library_overviewEmpty()}</span>
+        <Button onClick={onOpenCheck}>{m.library_tabCheck()}</Button>
+      </Panel>
+    );
+  }
+
+  const filters: { id: OverviewFilter; label: string }[] = [
+    { id: "all", label: m.library_filterAll() },
+    { id: "incomplete", label: m.library_filterIncomplete() },
+    { id: "duplicates", label: m.library_filterDuplicates() },
+    { id: "wrong", label: m.library_filterWrong() },
+    { id: "ignored", label: m.library_filterIgnored() },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="group" aria-label={m.library_tabOverview()} className={cx(segmentGroupClass(), "self-start flex-wrap")}>
+        {filters.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={segmentClass(filter === f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {filtered.map((t) => (
+          <Link
+            key={t.id}
+            to="/library/$titleId"
+            params={{ titleId: String(t.id) }}
+            className="flex gap-3 rounded-xl border border-line-2 bg-panel p-3 text-ink no-underline transition hover:border-line-hover hover:bg-hover"
+          >
+            {t.poster ? (
+              <img src={t.poster} alt="" className="h-24 w-16 flex-shrink-0 rounded-md object-cover" loading="lazy" />
+            ) : (
+              <div className="poster-tile flex h-24 w-16 flex-shrink-0 items-center justify-center rounded-md font-mono text-lg font-semibold">
+                {t.title.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="flex min-w-0 flex-grow flex-col justify-between gap-1">
+              <div>
+                <div className="truncate font-semibold text-strong">{t.title}</div>
+                <div className="text-xs text-muted">
+                  {t.year ? `${t.year} · ` : ""}
+                  {t.kind === "series"
+                    ? m.library_episodesProgress({ have: t.haveEpisodes, total: t.totalEpisodes })
+                    : m.library_movieFiles({ n: t.fileCount })}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {t.missingCount > 0 && (
+                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-accent">{m.library_missingCount({ n: t.missingCount })}</span>
+                )}
+                {t.upcomingCount > 0 && (
+                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-info">{m.library_upcomingCount({ n: t.upcomingCount })}</span>
+                )}
+                {t.duplicateCount > 0 && (
+                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-danger">{m.library_duplicatesBadge({ n: t.duplicateCount })}</span>
+                )}
+                {t.wrongNameCount > 0 && (
+                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-muted">{m.library_wrongBadge({ n: t.wrongNameCount })}</span>
+                )}
+                {t.ignored && <span className="rounded bg-panel-2 px-1.5 py-0.5 text-dim">{m.library_ignoredBadge()}</span>}
+              </div>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function UpcomingSection({ upcoming }: { upcoming: UpcomingEpisode[] }) {
+  const fmt = new Intl.DateTimeFormat(localeOf(), { dateStyle: "medium" });
+  return (
+    <Panel className="flex flex-col">
+      <div className="border-b border-row px-4 py-3 text-[13px] text-muted sm:px-5">{m.library_upcomingHint()}</div>
+      {upcoming.length === 0 ? (
+        <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.library_upcomingEmpty()}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {upcoming.map((u) => (
+            <li
+              key={`${u.titleId}-${u.season}-${u.episode}`}
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-row px-4 py-3 text-sm sm:px-5"
+            >
+              <span className="w-28 flex-shrink-0 font-mono text-xs text-muted">{fmt.format(new Date(`${u.airDate}T00:00:00Z`))}</span>
+              <Link to="/library/$titleId" params={{ titleId: String(u.titleId) }} className="font-medium text-strong">
+                {u.seriesTitle}
+              </Link>
+              <span className="font-mono text-xs text-accent">
+                S{String(u.season).padStart(2, "0")}E{String(u.episode).padStart(2, "0")}
+              </span>
+              {u.episodeTitle && <span className="min-w-0 truncate text-muted">{u.episodeTitle}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function QuasarrDownloadsSection() {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: ["quasarr", "downloads"],
+    queryFn: () => getQuasarrDownloadsFn(),
+    refetchInterval: 10_000,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => removeQuasarrDownloadFn({ data: { id } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
+  });
+
+  const downloads = query.data?.downloads ?? [];
+  return (
+    <Panel className="flex flex-col">
+      {query.data && !query.data.downloaderConnected && (
+        <div role="status" className="border-b border-row bg-panel-2 px-4 py-3 text-[13px] text-accent sm:px-5">
+          {m.quasarr_downloaderOffline()}
+        </div>
+      )}
+      <ErrorNote error={query.error} />
+      {downloads.length === 0 ? (
+        <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.quasarr_downloadsEmpty()}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {downloads.map((d) => (
+            <li
+              key={d.id}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-b border-solid border-row px-4 py-3 text-sm sm:px-5"
+            >
+              <div className="flex min-w-0 flex-grow flex-col gap-0.5">
+                <span className="truncate font-mono text-xs text-strong">{d.title}</span>
+                <span className="text-xs text-muted">
+                  {d.state}
+                  {d.stage ? ` · ${d.stage}` : ""}
+                  {d.progressPercent !== null ? ` · ${Math.round(d.progressPercent)}%` : ""}
+                  {d.error ? ` · ${d.error}` : ""}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {d.state === "awaiting_interaction" && d.interactionUrl && (
+                  <a href={d.interactionUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "accent", size: "sm" })}>
+                    {m.quasarr_solveCaptcha()}
+                  </a>
+                )}
+                {d.importedJobId && (
+                  <Link to="/jobs/$jobId" params={{ jobId: String(d.importedJobId) }} className={buttonClass({ size: "sm" })}>
+                    {m.quasarr_openJob()}
+                  </Link>
+                )}
+                <Button size="sm" onClick={() => remove.mutate(d.id)} disabled={remove.isPending}>
+                  {m.quasarr_removeEntry()}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
