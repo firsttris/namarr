@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { inspectVideo, mapLimit, type ProbeVerdict, resolveInRoots, sidecarLanguages } from "@namarr/core";
+import { inspectVideo, MEDIA_VERSION, type MediaInfo, mapLimit, type ProbeVerdict, resolveInRoots, sidecarLanguages } from "@namarr/core";
 import {
   allowedRoots,
   type Db,
@@ -15,12 +15,24 @@ import {
   setFileMedia,
   setMovieDetails,
 } from "@namarr/db";
-import { episodesOf } from "~/lib/library-copies";
+import { episodesOf, isExtra, isSpare } from "~/lib/library-copies";
+import { estimatedSize } from "~/lib/library-savings";
 import type { EventBus } from "./events.server.ts";
 import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
 
 /** How many files have exactly these languages; `und` stands for tracks that name none. */
 export type LanguageSet = { languages: string[]; files: number };
+
+export type Saving = {
+  season: number | null;
+  files: number;
+  bytes: number;
+  /** What they would take afterwards. */
+  estimate: number;
+  seconds: number;
+  resolutions: string[];
+  codecs: string[];
+};
 
 /** What the files of a title hold, counted so that the page can filter without asking again. */
 export type LibraryHealth = {
@@ -32,6 +44,12 @@ export type LibraryHealth = {
   audio: LanguageSet[];
   subtitles: LanguageSet[];
   resolutions: { resolution: string; files: number; bytes: number }[];
+  /** What the seasons of a series take, all files; none for a movie. */
+  seasons: { season: number | null; files: number; bytes: number }[];
+  /** By video format; `codec` is empty where nobody knows it. */
+  formats: { codec: string; files: number; bytes: number }[];
+  /** Files that are worth converting, summed up per season (movies: null). */
+  savings: Saving[];
   /** Unreadable, cut off, or much shorter than they should be. */
   damaged: number;
 };
@@ -70,6 +88,57 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
 export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
   Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
 
+/**
+ * The files that can go as duplicates: damaged and cut ones first, then the smallest. Each only while the others left
+ * hold all of it, so that two never stand in for each other.
+ */
+export function spareFiles(files: LibraryFileRow[], expected: Map<LibraryFileRow, number>): Set<LibraryFileRow> {
+  const isWhole = (f: LibraryFileRow) => !f.media?.problem && !tooShort(f, expected.get(f));
+  // Only files that share an episode can stand in: a long series is not compared file by file
+  const holding = new Map<string, LibraryFileRow[]>();
+  for (const f of files) {
+    for (const e of episodesOf(f)) {
+      const list = holding.get(e);
+      if (list) list.push(f);
+      else holding.set(e, [f]);
+    }
+  }
+  const spare = new Set<LibraryFileRow>();
+  for (const f of [...files].sort((a, b) => Number(isWhole(a)) - Number(isWhole(b)) || a.size - b.size)) {
+    const others = episodesOf(f)
+      .flatMap((e) => holding.get(e)!)
+      // A part of a film does not replace a whole one
+      .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)));
+    if (isSpare(f, others)) spare.add(f);
+  }
+  return spare;
+}
+
+function savingsOf(
+  title: LibraryTitleRow,
+  files: LibraryFileRow[],
+  spare: Set<LibraryFileRow>,
+  expected: Map<LibraryFileRow, number>,
+): Saving[] {
+  // The spare copies are for cleaning up: counted there, their bytes must not be counted here again
+  const seasons = new Map<number | null, Saving>();
+  for (const f of files) {
+    if (spare.has(f) || tooShort(f, expected.get(f)) || (title.kind === "movie" && isExtra(f.path))) continue;
+    const estimate = estimatedSize(f);
+    if (estimate === undefined) continue;
+    const season = title.kind === "movie" ? null : f.season;
+    const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, estimate: 0, seconds: 0, resolutions: [], codecs: [] };
+    sum.files++;
+    sum.bytes += f.size;
+    sum.estimate += estimate;
+    sum.seconds += f.media!.duration!;
+    sum.resolutions = [...new Set([...sum.resolutions, f.media!.resolution!])];
+    sum.codecs = [...new Set([...sum.codecs, f.media!.videoCodec!])];
+    seasons.set(season, sum);
+  }
+  return [...seasons.values()];
+}
+
 function languageSets(perFile: string[][]): LanguageSet[] {
   const sets = new Map<string, LanguageSet>();
   for (const found of perFile) {
@@ -82,29 +151,45 @@ function languageSets(perFile: string[][]): LanguageSet[] {
   return [...sets.values()];
 }
 
-export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], duplicates: LibraryFileRow[][]): LibraryHealth {
+export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], spare: Set<LibraryFileRow>): LibraryHealth {
   const inspected = files.filter((f) => f.media);
   // A cut-off file may have lost the part that lists its tracks
   const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
   const expected = runningTimes(title, files);
   const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
+  const formats = new Map<string, LibraryHealth["formats"][number]>();
+  const seasons = new Map<number | null, LibraryHealth["seasons"][number]>();
   for (const f of files) {
+    if (title.kind === "series") {
+      const season = seasons.get(f.season) ?? { season: f.season, files: 0, bytes: 0 };
+      season.files++;
+      season.bytes += f.size;
+      seasons.set(f.season, season);
+    }
     const resolution = f.media?.resolution ?? f.quality ?? "";
     const entry = resolutions.get(resolution) ?? { resolution, files: 0, bytes: 0 };
     entry.files++;
     entry.bytes += f.size;
     resolutions.set(resolution, entry);
+    const codec = f.media?.videoCodec ?? "";
+    const format = formats.get(codec) ?? { codec, files: 0, bytes: 0 };
+    format.files++;
+    format.bytes += f.size;
+    formats.set(codec, format);
   }
   return {
     inspected: inspected.length,
     bytes: files.reduce((sum, f) => sum + f.size, 0),
-    duplicateBytes: duplicates.reduce((sum, g) => sum + g.reduce((s, f) => s + f.size, 0) - Math.max(...g.map((f) => f.size)), 0),
+    duplicateBytes: [...spare].reduce((sum, f) => sum + f.size, 0),
     audio: languageSets(readable.filter((f) => f.media!.audio.length).map((f) => f.media!.audio.map((a) => a.language ?? "und"))),
     subtitles: languageSets(
       // Forced ones only cover foreign parts: whoever needs subtitles is not helped
       readable.map((f) => [...f.media!.subtitles.filter((s) => !s.forced).map((s) => s.language ?? "und"), ...(f.sidecars ?? [])]),
     ),
     resolutions: [...resolutions.values()],
+    formats: [...formats.values()],
+    seasons: [...seasons.values()],
+    savings: savingsOf(title, files, spare, expected),
     damaged: inspected.filter((f) => f.media!.problem || tooShort(f, expected.get(f))).length,
   };
 }
@@ -142,7 +227,15 @@ const COLLECTION_DAYS = 7;
 /** So many errors in a row: the source is not there, and the next run asks again. */
 const GIVE_UP = 3;
 
-export type InspectionState = { running: boolean; done: number; total: number /** ffprobe is there. */; available: boolean };
+export type InspectionState = {
+  running: boolean;
+  done: number;
+  total: number;
+  /** Of these, how many wait for their first look. */
+  unread: number;
+  /** ffprobe is there. */
+  available: boolean;
+};
 
 type Deps = {
   db: Db;
@@ -153,16 +246,29 @@ type Deps = {
   log: { info: (o: object, m?: string) => void; warn: (o: object, m?: string) => void };
 };
 
+/** Reads a file again. Undefined: nobody could tell, so what is there stays for a later try. */
+async function reread(file: LibraryFileRow, unchanged: boolean, probe: Deps["probe"]): Promise<MediaInfo | undefined> {
+  const found = await inspectVideo(file.path, probe);
+  // Only more is wanted of an unchanged file. An answer without a video keeps what is there and is final
+  if (unchanged && found && !(found.videoCodec || found.resolution)) return { ...file.media!, version: MEDIA_VERSION };
+  return found;
+}
+
 /** Looks into the files of the library in the background, reading only what is new or changed. It never changes a file. */
 export class LibraryInspector {
-  readonly state: InspectionState = { running: false, done: 0, total: 0, available: true };
+  readonly state: InspectionState = { running: false, done: 0, total: 0, unread: 0, available: true };
   private waiting: Set<number> | "all" | undefined;
   private work: Promise<void> | undefined;
+  /** Files without an answer in this run. */
+  private readonly unanswered = new Set<number>();
+  /** Asked again during a run: there may be files that were never read. */
+  private arrived = false;
 
   constructor(private readonly deps: Deps) {}
 
   /** Titles to look into; unset: all. While a run is on, the next one takes them. */
   run(titleIds?: number[]): Promise<void> {
+    this.arrived = Boolean(this.work);
     if (!titleIds) this.waiting = "all";
     else if (this.waiting !== "all") this.waiting = new Set([...(this.waiting ?? []), ...titleIds]);
     this.work ??= this.loop();
@@ -182,6 +288,7 @@ export class LibraryInspector {
     } finally {
       // Together with the last look at `waiting`: a call right after it starts a new run
       this.work = undefined;
+      this.unanswered.clear();
       this.state.running = false;
     }
   }
@@ -190,8 +297,11 @@ export class LibraryInspector {
     const { db } = this.deps;
     this.state.available = await this.deps.hasProbe();
     if (!this.state.available) return;
-    const files = listLibraryFiles(db).filter((f) => titles === "all" || titles.has(f.titleId));
-    Object.assign(this.state, { done: 0, total: files.length });
+    // Never read first: they have nothing to show yet, and the old ones can take hours on a NAS
+    const files = listLibraryFiles(db)
+      .filter((f) => titles === "all" || titles.has(f.titleId))
+      .sort((a, b) => Number(Boolean(a.media)) - Number(Boolean(b.media)));
+    Object.assign(this.state, { done: 0, total: files.length, unread: files.filter((f) => !f.media).length });
     const folders = new Map<string, Promise<string[] | undefined>>();
     const namesIn = (dir: string) => {
       const known = folders.get(dir) ?? fs.readdir(dir).catch(() => undefined);
@@ -199,25 +309,48 @@ export class LibraryInspector {
       return known;
     };
     const roots = allowedRoots(getSettings(db));
+    const look = async (file: LibraryFileRow) => {
+      try {
+        // A folder taken out of the settings, or a link that leads out of them; also a drive that is gone
+        const inside = await resolveInRoots(file.path, roots).then(
+          () => true,
+          () => false,
+        );
+        if (!inside) return;
+        const names = await namesIn(path.dirname(file.path));
+        const sidecars = names ? sidecarLanguages(file.path, names) : file.sidecars;
+        const st = await fs.stat(file.path).catch(() => undefined);
+        const same = file.media && st && file.media.size === st.size && file.media.mtime === Math.round(st.mtimeMs);
+        let media = file.media;
+        if (st && !(same && file.media?.version === MEDIA_VERSION) && !this.unanswered.has(file.id)) {
+          const found = await reread(file, !!same, this.deps.probe);
+          if (found) media = found;
+          else this.unanswered.add(file.id);
+        }
+        if (media !== file.media || String(sidecars) !== String(file.sidecars)) setFileMedia(db, file, media, sidecars);
+      } finally {
+        this.state.done++;
+        if (!file.media) this.state.unread--;
+      }
+    };
+    /** Files this pass has read or is going to. */
+    const taken = new Set(files.map((f) => f.id));
+    // What a check or a rename brought meanwhile need not wait for the next pass
+    const newcomers = async () => {
+      if (!this.arrived) return;
+      this.arrived = false;
+      const fresh = listLibraryFiles(db).filter((f) => !f.media && !taken.has(f.id));
+      for (const f of fresh) taken.add(f.id);
+      // Their subtitles came with them
+      if (fresh.length) folders.clear();
+      this.state.total += fresh.length;
+      this.state.unread += fresh.length;
+      for (const file of fresh) await look(file);
+    };
     // Two at a time: more only makes the heads of a hard disk jump
     await mapLimit(files, 2, async (file) => {
-      // A folder taken out of the settings, or a link that leads out of them; also a drive that is gone
-      const inside = await resolveInRoots(file.path, roots).then(
-        () => true,
-        () => false,
-      );
-      if (!inside) {
-        this.state.done++;
-        return;
-      }
-      const names = await namesIn(path.dirname(file.path));
-      const sidecars = names ? sidecarLanguages(file.path, names) : file.sidecars;
-      const st = await fs.stat(file.path).catch(() => undefined);
-      const same = file.media && st && file.media.size === st.size && file.media.mtime === Math.round(st.mtimeMs);
-      // Without an answer the last one stays
-      const media = same || !st ? file.media : ((await inspectVideo(file.path, this.deps.probe)) ?? file.media);
-      if (media !== file.media || String(sidecars) !== String(file.sidecars)) setFileMedia(db, file, media, sidecars);
-      this.state.done++;
+      if (file.media) await newcomers();
+      await look(file);
     });
   }
 

@@ -113,7 +113,27 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(page.getByText("Ignoriert (1)")).toBeVisible();
 
   await page.getByRole("tab", { name: "Speicher" }).click();
-  await expect(page.getByRole("heading", { name: "Größte Titel" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Platz sparen" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lohnt sich am meisten" })).toBeVisible();
+  // Dark is there twice in one episode
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Duplikate/ })).toHaveAttribute("href", /filter=duplicates/);
+  // Into the series of the chart's list and back by the browser
+  const levels = page.getByRole("navigation", { name: "Ebenen" });
+  await page.getByRole("tabpanel").getByRole("button", { name: "Serien", exact: true }).click();
+  await expect(page).toHaveURL(/space=series/);
+  await expect(levels.getByRole("heading", { name: "Serien" })).toBeFocused();
+  await page.getByRole("tabpanel").getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(levels.getByRole("heading", { name: "Dark" })).toBeVisible();
+  await page.goBack();
+  await expect(levels.getByRole("heading", { name: "Serien" })).toBeVisible();
+  // A title opened from here leads back here
+  await page.getByRole("tabpanel").getByRole("button", { name: "Dark", exact: true }).click();
+  await page.getByRole("tabpanel").getByRole("link", { name: "Staffel 1" }).click();
+  await expect(page).toHaveURL(/\/library\/\d+\?.*season=1/);
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
+  await expect(page).toHaveURL(/tab=storage.*space=\d+|space=\d+.*tab=storage/);
+  await levels.getByRole("button", { name: "Mediathek", exact: true }).click();
+  await page.getByRole("tabpanel").getByRole("button", { name: "Filme", exact: true }).click();
   await page.getByRole("tabpanel").getByRole("link", { name: "Dune" }).click();
   await expect(page.getByRole("heading", { name: "Dune", exact: true })).toBeVisible();
 });

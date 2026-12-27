@@ -5,6 +5,8 @@ import { ConvertedPlayer } from "~/components/ConvertedPlayer";
 import { Button, cx, ErrorNote, inputClass, segmentClass, segmentGroupClass } from "~/components/ui";
 import { listTitleImagesFn, reassignTitleFn, searchReassignTitleFn, setTitleArtworkFn } from "~/functions/collection.functions";
 import { playbackFn } from "~/functions/playback.functions";
+import { localeOf } from "~/lib/i18n";
+import { audioText, trackNotes, videoDetails } from "~/lib/tracks";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -364,8 +366,6 @@ export function ReassignTitleDialog({
   );
 }
 
-const formatChannels = (n?: number) => (n === 8 ? "7.1" : n === 6 ? "5.1" : n === 2 ? "2.0" : n === 1 ? "1.0" : n ? `${n}ch` : undefined);
-
 export function ProbeTrackSummary({ state }: { state: { loading?: boolean; available?: boolean; info?: ProbeInfo; error?: string } }) {
   if (state.loading) {
     return <div className="rounded-lg bg-panel-2/60 px-3 py-2 text-xs text-muted">{m.library_tracksLoading()}</div>;
@@ -381,7 +381,7 @@ export function ProbeTrackSummary({ state }: { state: { loading?: boolean; avail
     return <div className="rounded-lg bg-panel-2/60 px-3 py-2 text-xs text-muted">{m.library_tracksEmpty()}</div>;
   }
 
-  const videoParts = [info.resolution, info.videoCodec, info.hdr].filter(Boolean);
+  const videoParts = [info.resolution, info.videoCodec, ...videoDetails(info, localeOf())].filter(Boolean);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-line-2/60 bg-panel-2/50 px-3 py-2 text-xs">
       {videoParts.length > 0 && (
@@ -394,9 +394,12 @@ export function ProbeTrackSummary({ state }: { state: { loading?: boolean; avail
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium text-muted">{m.library_tracksAudio()}:</span>
           {info.audio.map((a, idx) => {
-            const label = [a.language?.toUpperCase(), a.codec.toUpperCase(), formatChannels(a.channels)].filter(Boolean).join(" ");
+            const label = [[a.language?.toUpperCase(), audioText(a, localeOf())].filter(Boolean).join(" "), ...trackNotes(a)].join(" · ");
             return (
-              <span key={`${idx}-${label}`} className="rounded bg-panel px-1.5 py-0.5 font-mono text-[11px] text-ink">
+              <span
+                key={`${idx}-${label}`}
+                className="max-w-full rounded bg-panel px-1.5 py-0.5 font-mono text-[11px] text-ink [overflow-wrap:anywhere]"
+              >
                 {label}
               </span>
             );

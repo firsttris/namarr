@@ -3,7 +3,16 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { hasFfprobe, inspectVideo, isTruncated, type ProbeVerdict, probeVerdict, sidecarLanguages, trackLanguage } from "../src/index.ts";
+import {
+  hasFfprobe,
+  inspectVideo,
+  isTruncated,
+  MEDIA_VERSION,
+  type ProbeVerdict,
+  probeVerdict,
+  sidecarLanguages,
+  trackLanguage,
+} from "../src/index.ts";
 
 const probes = await hasFfprobe();
 let tmp: string;
@@ -86,6 +95,7 @@ describe("Ein Video untersuchen", () => {
     const { to, size } = await file("a.mkv", Buffer.from("x"));
     expect(await inspectVideo(to, async () => info)).toMatchObject({
       size,
+      version: MEDIA_VERSION,
       resolution: "1080p",
       audio: [{ language: "de" }, { language: undefined }],
       subtitles: [{ language: "en", forced: true }],

@@ -84,7 +84,14 @@ describe("Scanner", () => {
         ],
         format: { duration: "3600.5" },
       }),
-    ).toEqual({ resolution: "2160p", videoCodec: "H.265", audio: [{ codec: "eac3", channels: 6, language: "ger" }], duration: 3600.5 });
+    ).toEqual({
+      resolution: "2160p",
+      width: 3840,
+      height: 1600,
+      videoCodec: "H.265",
+      audio: [{ codec: "eac3", channels: 6, language: "ger" }],
+      duration: 3600.5,
+    });
   });
 });
 

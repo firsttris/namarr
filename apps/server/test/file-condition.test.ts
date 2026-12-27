@@ -5,7 +5,10 @@ import { FileCondition } from "../src/components/FileCondition.tsx";
 
 const condition = (health: "audio" | "subtitles") => {
   const file = { media: { size: 1, mtime: 1, audio: [{ codec: "aac", language: "de" }], subtitles: [] }, sidecars: [] } as never;
-  return renderToStaticMarkup(createElement(FileCondition, { file, language: "de", filtered: { health, language: "fr" } })).split("·");
+  // The row of the audio and the one of the subtitles
+  return renderToStaticMarkup(createElement(FileCondition, { file, language: "de", filtered: { health, language: "fr" } }))
+    .split("<dt")
+    .slice(1);
 };
 
 it("wer nach fehlenden Untertiteln filtert, bekommt nicht den vorhandenen Ton als fehlend gemeldet", () => {
