@@ -70,6 +70,9 @@ conversions run at once. A conversion ends when you close the preview; a paused 
 This needs `ffmpeg` and `ffprobe`; both come with the container and the AppImage (`NAMARR_FFMPEG` and `NAMARR_FFPROBE`,
 see [Installation](installation.md)). Without them the file is played as it is.
 
+If the converted preview does not play, **Play the original** shows the file as it is, possibly without sound. The
+converted preview was only tried in Chromium; Safari and iOS may refuse it, because it cannot be read in parts.
+
 ## Film series
 
 **Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from

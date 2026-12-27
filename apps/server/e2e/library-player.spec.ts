@@ -24,6 +24,7 @@ case "$*" in
   *framecrc*)
     while [ "$1" != -ss ]; do shift; done
     printf '#tb 0: 1/1\\n0, 0, %s, 1, 1, 0x0\\n' "$(echo "$2" | cut -d. -f1)" ;;
+  *truehd*) echo "codec not currently supported in container" >&2; exit 1 ;;
   *)
     echo $$ >> '${root}/pids'
     cat '${path.resolve("e2e/fixtures/converted.mp4")}'
@@ -38,6 +39,7 @@ esac
   for (const [codec, externalId] of [
     ["dts", "1"],
     ["aac", "2"],
+    ["truehd", "3"],
   ] as const) {
     const file = path.join(root, "movies", `${codec}.mp4`);
     fs.copyFileSync("e2e/fixtures/converted.mp4", file);
@@ -153,4 +155,26 @@ test("Vorschau: eine AAC-Spur läuft direkt mit den Bedienelementen des Browsers
   const video = page.getByRole("dialog").locator("video");
   await expect(video).toHaveAttribute("controls");
   await expect(video).toHaveAttribute("src", /\/stream$/);
+});
+
+test("Vorschau: scheitert die Umwandlung, lässt sich die Originaldatei abspielen", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+
+  await page.goto(`/library/${ids.truehd}`);
+  await page
+    .getByRole("button", { name: /Abspielen/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("Wiedergabe nicht möglich");
+  await dialog.getByRole("button", { name: "Original abspielen" }).click();
+  const video = dialog.locator("video");
+  await expect(video).toHaveAttribute("controls");
+  await expect(video).toHaveAttribute("src", /\/stream$/);
+  await expect(video).toBeFocused();
+  await expect(dialog.getByText("Die Originaldatei läuft unverändert; ihre Tonspur (TRUEHD)")).toBeVisible();
 });

@@ -48,7 +48,13 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const converted = plan.data?.convert && !playsItself(plan.data.codec, file.path) ? plan.data : undefined;
+  const [original, setOriginal] = useState(false);
+  const direct = useRef<HTMLVideoElement>(null);
+  // The button that led to the original is gone, the focus goes on to the player
+  useEffect(() => {
+    if (original) direct.current?.focus();
+  }, [original]);
+  const converted = !original && plan.data?.convert && !playsItself(plan.data.codec, file.path) ? plan.data : undefined;
   const silent = plan.data && !plan.data.convert ? plan.data.silent : undefined;
 
   return (
@@ -77,7 +83,7 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
         {plan.isPending ? (
           <p className="m-0 py-8 text-center text-sm text-muted">{m.common_loading()}</p>
         ) : converted ? (
-          <ConvertedPlayer key={file.id} fileId={file.id} duration={converted.duration} />
+          <ConvertedPlayer key={file.id} fileId={file.id} duration={converted.duration} onOriginal={() => setOriginal(true)} />
         ) : failed ? (
           <p role="alert" className="m-0 rounded-lg bg-panel-2 px-4 py-6 text-center text-sm text-accent">
             {m.library_playUnsupported()}
@@ -86,6 +92,7 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
           // biome-ignore lint/a11y/useMediaCaption: local user media preview without sidecar WebVTT tracks
           <video
             key={file.id}
+            ref={direct}
             controls
             autoPlay
             playsInline
@@ -100,7 +107,9 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
             ? m.library_playConverting({ codec: converted.codec.toUpperCase() })
             : silent
               ? m.library_playNoConvert({ codec: silent.toUpperCase() })
-              : m.library_playHint()}
+              : original && plan.data?.convert
+                ? m.library_playOriginalHint({ codec: plan.data.codec.toUpperCase() })
+                : m.library_playHint()}
         </p>
       </div>
     </dialog>

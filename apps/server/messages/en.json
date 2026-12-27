@@ -1384,6 +1384,8 @@
   "library_playBusy": "Too many conversions are running already. Close another preview and try again.",
   "library_playFailed": "Playback not possible: the conversion failed or the browser cannot play the picture format.",
   "library_playRetry": "Try again",
+  "library_playOriginal": "Play the original",
+  "library_playOriginalHint": "The original file plays as it is; its audio track ({codec}) stays silent in most browsers.",
   "library_playerPause": "Pause",
   "library_playerSeek": "Playback position",
   "library_playerPosition": "{position} of {duration}",

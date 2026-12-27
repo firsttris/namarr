@@ -21,9 +21,9 @@ type Source = { start: number; position: number; n: number };
 /**
  * The player for a file whose audio is converted live. Such a stream has no length and no byte ranges,
  * so it brings its own time line: a seek asks for a new stream from there, and the time shown is where
- * that stream began plus how long it has played.
+ * that stream began plus how long it has played. `onOriginal`: the way out when a browser refuses it.
  */
-export function ConvertedPlayer({ fileId, duration }: { fileId: number; duration: number }) {
+export function ConvertedPlayer({ fileId, duration, onOriginal }: { fileId: number; duration: number; onOriginal: () => void }) {
   const [viewer] = useState(() => Math.random().toString(36).slice(2, 12));
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -104,9 +104,14 @@ export function ConvertedPlayer({ fileId, duration }: { fileId: number; duration
       {error ? (
         <div role="alert" className="flex flex-col items-center gap-3 rounded-lg bg-panel-2 px-4 py-6 text-center text-sm text-accent">
           <p className="m-0">{error === "busy" ? m.library_playBusy() : m.library_playFailed()}</p>
-          <Button size="sm" onClick={() => void load(time)}>
-            {m.library_playRetry()}
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" onClick={() => void load(time)}>
+              {m.library_playRetry()}
+            </Button>
+            <Button size="sm" onClick={onOriginal}>
+              {m.library_playOriginal()}
+            </Button>
+          </div>
         </div>
       ) : (
         <video

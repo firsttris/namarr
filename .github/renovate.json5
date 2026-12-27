@@ -1,7 +1,7 @@
 // Renovate (GitHub App, https://github.com/apps/renovate): a pull request for each new release of
 // what namarr builds on, plus the "Dependency Dashboard" issue listing what is open. Their own pull
-// requests: Bun (image, packageManager, the docs and its types) and the static ffprobe the image
-// copies from mwader/static-ffmpeg (quality, HDR, audio tracks and tags come from its JSON).
+// requests: Bun (image, packageManager, the docs and its types) and the static ffmpeg and ffprobe
+// the image copies from mwader/static-ffmpeg (quality, HDR, audio tracks and tags come from ffprobe's JSON).
 // namarr's own image moves with its releases.
 // Everything else (the other packages, the actions, the images) comes with the shared settings of
 // firsttris/workflows (renovate/default.json5): minor and patch updates once a month in one pull

@@ -1387,6 +1387,8 @@
   "library_playBusy": "Es laufen schon zu viele Umwandlungen. Schließe eine andere Vorschau und versuche es erneut.",
   "library_playFailed": "Wiedergabe nicht möglich: Die Umwandlung ist fehlgeschlagen oder der Browser kann das Bildformat nicht abspielen.",
   "library_playRetry": "Erneut versuchen",
+  "library_playOriginal": "Original abspielen",
+  "library_playOriginalHint": "Die Originaldatei läuft unverändert; ihre Tonspur ({codec}) bleibt in den meisten Browsern stumm.",
   "library_playerPause": "Pause",
   "library_playerSeek": "Abspielposition",
   "library_playerPosition": "{position} von {duration}",
