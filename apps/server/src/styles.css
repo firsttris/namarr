@@ -130,8 +130,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .progress-indeterminate {
-    width: 100%;
-    opacity: 0.45;
+    width: 35%;
+    margin-inline: auto;
+    opacity: 1;
     animation: none;
   }
 }

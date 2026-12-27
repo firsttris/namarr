@@ -51,7 +51,6 @@ export const Route = createFileRoute("/library")({
   component: Library,
 });
 
-const BUSY = ["pending", "scanning", "matching", "previewing"];
 type Folder = Awaited<ReturnType<typeof getLibrary>>["folders"][number];
 type Report = NonNullable<Awaited<ReturnType<typeof getLibraryReport>>>;
 type OverviewTitle = Awaited<ReturnType<typeof getLibraryOverview>>["titles"][number];
@@ -65,7 +64,7 @@ function Library() {
     queryKey: ["library"],
     queryFn: () => getLibrary(),
     initialData: initial.check,
-    refetchInterval: (q) => (q.state.data?.folders.some((f) => BUSY.includes(f.check?.status ?? "")) ? 2000 : false),
+    refetchInterval: (q) => (q.state.data?.folders.some((f) => isAnalyzing(f.check?.status ?? "")) ? 2000 : false),
   });
   const overviewQuery = useQuery({
     queryKey: ["library", "overview"],

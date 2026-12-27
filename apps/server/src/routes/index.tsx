@@ -329,11 +329,18 @@ function Dashboard() {
                       {pickMsg(msgGroup.actions, job.config.action) ?? job.config.action}
                     </span>
                   </div>
-                  <div role="cell" className="max-md:col-span-2 max-md:row-start-3">
+                  <div role="cell" className="min-w-0 max-md:col-span-2 max-md:row-start-3">
                     {status === "executing" && transfers[job.id] ? (
                       <TransferProgress compact transfer={transfers[job.id]} done={done} total={total} />
                     ) : isAnalyzing(status) ? (
-                      <AnalysisProgress compact status={status} done={done} total={total} mode={job.config.mode} />
+                      <AnalysisProgress
+                        compact
+                        status={status}
+                        done={done}
+                        total={total}
+                        mode={job.config.mode}
+                        label={m.job_title({ id: job.id })}
+                      />
                     ) : status === "undone" ? (
                       <Chip tone="muted">{m.jobStatus_undone()}</Chip>
                     ) : (

@@ -52,7 +52,7 @@ function JobDetail({ jobId }: { jobId: number }) {
   const j = job.data?.job;
   const counts = job.data?.counts;
   const live = progress[jobId];
-  const status = live?.status ?? j?.status ?? "pending";
+  const status = live?.status ?? j?.status ?? "";
   const done = live?.done ?? j?.progressDone ?? 0;
   const total = live?.total ?? j?.progressTotal ?? 0;
   const undoAsk = async () => {

@@ -52,12 +52,14 @@ export function AnalysisProgress({
   done,
   total,
   mode,
+  label,
   compact = false,
 }: {
   status: string;
   done: number;
   total: number;
   mode?: "media" | "rules" | "both";
+  label?: string;
   compact?: boolean;
 }) {
   const { phase, counter, indeterminate, value } = analysisProgressState({ status, done, total, mode });
@@ -66,12 +68,12 @@ export function AnalysisProgress({
   return (
     <div className={cx("flex min-w-0 flex-grow flex-col", compact ? "gap-1" : "gap-2")}>
       <div className={cx("flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5", compact ? "text-xs" : "text-sm")}>
-        <span role="status" className={cx("min-w-0 truncate", compact ? "text-soft" : "font-medium text-strong")}>
+        <span role="status" title={phase} className={cx("min-w-0 truncate", compact ? "text-soft" : "font-medium text-strong")}>
           {phase}
         </span>
         {counter && <span className="font-mono text-xs whitespace-nowrap text-muted">{counter}</span>}
       </div>
-      <Progress indeterminate={indeterminate} value={value} tone="accent" label={phase} text={text} />
+      <Progress indeterminate={indeterminate} value={value} tone="accent" label={label ?? phase} text={text} />
     </div>
   );
 }

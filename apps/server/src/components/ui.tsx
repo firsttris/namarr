@@ -136,7 +136,10 @@ export function Progress({
       {indeterminate ? (
         <div className={cx("progress-indeterminate h-1.5 rounded-[3px]", fill)} />
       ) : (
-        <div className={cx("h-1.5 rounded-[3px] transition-[width] duration-150", fill)} style={{ width: `${percent}%` }} />
+        <div
+          className={cx("h-1.5 w-full origin-left rounded-[3px] transition-transform duration-150 motion-reduce:transition-none", fill)}
+          style={{ transform: `scaleX(${percent / 100})` }}
+        />
       )}
     </div>
   );
