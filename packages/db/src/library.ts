@@ -261,6 +261,10 @@ export function listLibraryFiles(db: AnyDb, titleId?: number): LibraryFileRow[] 
   return db.select().from(libraryFiles).orderBy(asc(libraryFiles.titleId), asc(libraryFiles.path)).all();
 }
 
+export function getLibraryFileById(db: AnyDb, id: number): LibraryFileRow | undefined {
+  return db.select().from(libraryFiles).where(eq(libraryFiles.id, id)).get();
+}
+
 export function setTitleIgnored(db: AnyDb, id: number, ignored: boolean): LibraryTitleRow | undefined {
   return db.update(libraryTitles).set({ ignored, updatedAt: new Date() }).where(eq(libraryTitles.id, id)).returning().get();
 }

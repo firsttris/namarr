@@ -67,5 +67,12 @@ test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async
   await panel.getByRole("link", { name: "In der Werkbank ansehen" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);
   await expect(page.getByRole("grid")).toBeVisible();
+
+  await page.goto("/library?tab=overview");
+  await page.getByRole("link", { name: /Dark/ }).click();
+  await expect(page).toHaveURL(/\/library\/\d+/);
+  await expect(page.getByRole("heading", { name: "Dark" })).toBeVisible();
+  await expect(page.getByText("Dark.S01E01.German.720p.WEB.mkv")).toBeVisible();
+  await expect(page.getByText("Dark.S01E01.German.1080p.WEB.mkv")).toBeVisible();
   expect(fs.readdirSync(tv)).toHaveLength(3);
 });

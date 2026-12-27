@@ -167,6 +167,10 @@ export type TitleDetails = {
   certification?: string;
   /** Series: the station or streaming service. */
   network?: string;
+  /** Short synopsis from the metadata source. */
+  overview?: string;
+  /** Widescreen backdrop artwork URL. */
+  backdrop?: string;
 };
 
 /** `full`: with {@link TitleDetails}, where the source has them. */
