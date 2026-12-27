@@ -26,12 +26,16 @@ import {
 import { localeOf } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
 import { type Filtered, filteredSearch } from "~/lib/library-health";
+import { type Space, searchSpace } from "~/lib/library-space";
 import { type Search, searchNumber } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/library_/$titleId")({
-  validateSearch: (s: Search): Filtered & { season?: SeasonView } => ({
+  validateSearch: (s: Search): Filtered & { season?: SeasonView; from?: "storage"; space?: Space } => ({
+    // Where the title was opened from, for the way back
+    from: s.from === "storage" ? "storage" : undefined,
+    space: searchSpace(s.space),
     ...filteredSearch(s),
     season: s.season === "issues" ? "issues" : searchNumber(s.season),
   }),
@@ -70,7 +74,7 @@ const subtitleLabel = (sub: SidecarSubtitle) =>
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
   const { titleId } = Route.useParams();
-  const { season: seasonView, ...filtered } = Route.useSearch();
+  const { season: seasonView, from, space, ...filtered } = Route.useSearch();
   const numericId = Number(titleId);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -269,7 +273,8 @@ function LibraryTitlePage() {
 
   const actions: FileActions = {
     root: title.rootFolder,
-    all: files,
+    // Files of a series without a number are no copies of each other, and the server removes none of them
+    all: title.kind === "series" ? files.filter((f) => f.episode !== null) : files,
     language,
     filtered,
     tooShort: detail.tooShort,
@@ -285,7 +290,11 @@ function LibraryTitlePage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
-        <Link to="/library" search={{ tab: "overview", ...filtered }} className={buttonClass({ variant: "ghost", size: "sm" })}>
+        <Link
+          to="/library"
+          search={from === "storage" ? { tab: "storage", space } : { tab: "overview", ...filtered }}
+          className={buttonClass({ variant: "ghost", size: "sm" })}
+        >
           ← {m.library_backToLibrary()}
         </Link>
       </div>
@@ -464,7 +473,7 @@ function LibraryTitlePage() {
             void navigate({
               to: "/library/$titleId",
               params: { titleId },
-              search: { ...filtered, season },
+              search: { ...filtered, from, space, season },
               replace: true,
               resetScroll: false,
             });

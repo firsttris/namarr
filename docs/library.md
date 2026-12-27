@@ -47,8 +47,26 @@ a series you do not want to complete.
 
 ## Storage
 
-**Storage** shows how much space the library takes, by resolution and by title, and how much of it is spent on the smaller
-copies of duplicates.
+**Storage** shows what takes the space and where some can be won back. It changes no file.
+
+- **Save space:** a total, made of two parts that never count the same bytes: the smaller copies of duplicates (no loss
+  of quality), and an estimate for converting large files to H.265. namarr does not convert files yet.
+- **Worth it most:** films and seasons sorted by the estimated saving, with resolution, format, bit rate and the size
+  now and afterwards.
+- **Where the space is:** rings for films and series, their titles and the seasons of the series, next to a list of the
+  same level, largest first. A slice or an entry leads into it, the middle and the path above lead back, and so does the
+  browser's back button. A film or a season opens its title page. What is too small to see is one slice with its number;
+  the list has all of it, and does everything the chart does, by keyboard too.
+- **By resolution** and **by format:** a format leads to the titles that have files in it, ignored ones included. The
+  overview can filter by format too, and a series then lists its episodes in that format.
+
+The estimate compares the bit rate of a file (size by running time) with what H.265 usually needs for its resolution:
+about 17 Mbit/s for 2160p, 6 for 1080p, 3 for 720p, 1.8 for 576p and 1.5 for 480p, plus the sound tracks, which would
+stay as they are. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
+(told by the name only), DivX, XviD and VVC, damaged or too short files, extras of movies, files without a running time
+or resolution (or with one that cannot be right), and the spare copies of duplicates. A copy is spare only if the files
+that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
+on the picture: grain needs more space, calm cartoons less.
 
 ## Backups of replaced files
 

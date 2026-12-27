@@ -7,6 +7,7 @@ import type { getTitleDetailFn } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
 import { bestFirst, hasCopies } from "~/lib/library-copies";
 import { fileMatches, lacks, languageName } from "~/lib/library-health";
+import { formatName } from "~/lib/library-savings";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -46,10 +47,12 @@ export function LibrarySeasons(props: {
   const { health } = filtered;
   const isWorse = (f: TitleFile) => needsBetter(f, wantedAudio(language, filtered), tooShort[f.id]);
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const bad = (f: TitleFile) =>
-    isWorse(f) || Boolean(health && fileMatches(f, health, filtered.language ?? language, Boolean(tooShort[f.id])));
+  const { format } = filtered;
+  const meets = (f: TitleFile) => Boolean(health && fileMatches(f, health, filtered.language ?? language, Boolean(tooShort[f.id])));
+  // A chosen format asks for its files, not for what is wrong
+  const bad = (f: TitleFile) => (format ? f.media?.videoCodec === format && (!health || meets(f)) : isWorse(f) || meets(f));
   // A wrong name is no reason of its own: often all of them have one, and one button at the top fixes them together
-  const needsLook = (ep: Episode) => ep.status === "missing" || hasCopies(ep.files) || ep.files.some(bad);
+  const needsLook = (ep: Episode) => (!format && (ep.status === "missing" || hasCopies(ep.files))) || ep.files.some(bad);
   const issues = new Map(seasons.map((s) => [s.season, s.episodes.filter(needsLook)]));
   // What was ignored here stays in sight, so that it can be taken back
   const [touched, setTouched] = useState<Set<string>>(new Set());
@@ -63,10 +66,10 @@ export function LibrarySeasons(props: {
     byEpisode.set(key, [...(byEpisode.get(key) ?? []), f]);
   }
   const groups = [...byEpisode.values()];
-  const badGroups = groups.filter((g) => hasCopies(g) || g.some(bad));
+  const badGroups = groups.filter((g) => (!format && hasCopies(g)) || g.some(bad));
   const count = badGroups.length + [...issues.values()].reduce((n, eps) => n + eps.length, 0);
   // When most of it needs a look (another language, just begun), a season says more than one long list
-  const isAsked = Boolean(health) || filtered.filter === "incomplete" || filtered.filter === "duplicates";
+  const isAsked = Boolean(health || format) || filtered.filter === "incomplete" || filtered.filter === "duplicates";
   const isException = count > 0 && (isAsked || count * 2 <= seasons.reduce((n, s) => n + s.episodes.length, groups.length));
   // Chosen once: the page must not jump to a season when the last problem is solved
   const [start] = useState<SeasonView>(() =>
@@ -94,6 +97,7 @@ export function LibrarySeasons(props: {
       if (!next.delete(code)) next.add(code);
       return next;
     });
+  const counted = (n: number) => (format ? m.library_matchesLabel({ n }) : m.library_issuesLabel({ n }));
   const many = seasons.length > 4;
   const chip = (id: SeasonView, name: string, about: string, n: number, season?: Season) => (
     <button
@@ -131,13 +135,13 @@ export function LibrarySeasons(props: {
           aria-label={m.library_seasons()}
           className="relative flex items-center gap-1.5 overflow-x-auto p-0.5 sm:flex-wrap"
         >
-          {chip("issues", m.library_issues(), count ? m.library_issuesLabel({ n: count }) : "", count)}
+          {chip("issues", format ? m.library_matches() : m.library_issues(), count ? counted(count) : "", count)}
           <span aria-hidden="true" className="mx-1 flex-shrink-0 text-xs text-muted">
             {many && m.library_seasons()}
           </span>
           {seasons.map((s) => {
             const n = issues.get(s.season)!.length;
-            const about = [m.library_episodesProgress({ have: s.haveCount, total: s.totalAiredCount }), n && m.library_issuesLabel({ n })];
+            const about = [m.library_episodesProgress({ have: s.haveCount, total: s.totalAiredCount }), n && counted(n)];
             return chip(s.season, many ? String(s.season) : m.library_season({ n: s.season }), about.filter(Boolean).join(", "), n, s);
           })}
         </div>
@@ -145,11 +149,15 @@ export function LibrarySeasons(props: {
       </div>
       {view === "issues" && count > 0 && (
         <p className="m-0 text-xs text-muted">
-          {m.library_issuesHint({ language: languageName(wantedAudio(language, filtered), localeOf()) })}
+          {format
+            ? m.library_matchesHint({ format: formatName(format) })
+            : m.library_issuesHint({ language: languageName(wantedAudio(language, filtered), localeOf()) })}
         </p>
       )}
       {!shown.length && seasons.length > 0 && !badGroups.length && (
-        <Panel className="px-5 py-5 text-sm text-ok">{m.library_issuesNone()}</Panel>
+        <Panel className={cx("px-5 py-5 text-sm", format ? "text-muted" : "text-ok")}>
+          {format ? m.library_matchesNone({ format: formatName(format) }) : m.library_issuesNone()}
+        </Panel>
       )}
       {shown.map((s) => (
         <Panel key={s.season} className="@container flex flex-col overflow-hidden">
@@ -192,7 +200,11 @@ export function LibrarySeasons(props: {
                         <EpisodeName ep={ep} />
                         <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 pl-12 @3xl:w-auto @3xl:max-w-[70%] @3xl:justify-end @3xl:pl-0">
                           <Badges ep={ep} actions={actions} />
-                          <FileFacts file={bestFirst(ep.files, wantedAudio(language, filtered), tooShort).files[0]!} />
+                          <FileFacts
+                            file={bestFirst(ep.files, wantedAudio(language, filtered), tooShort).files.find((f) => !format || bad(f))}
+                            fallback={ep.files[0]!}
+                            format={Boolean(format)}
+                          />
                         </span>
                         <span className="absolute top-1/2 right-2 -translate-y-1/2 text-muted">
                           <ChevronIcon direction={open.has(code) ? "up" : "down"} />
@@ -255,7 +267,7 @@ export function LibrarySeasons(props: {
       ))}
       {others.length > 0 && (
         <Panel>
-          <details open={badGroups.length > 0 || !seasons.length}>
+          <details open={badGroups.length > 0 || !seasons.length || others.some((f) => f.season === props.view)}>
             <summary className="cursor-pointer px-4 py-3 text-base font-semibold text-strong sm:px-5">
               {m.library_otherFiles({ n: others.length })}
             </summary>
@@ -336,10 +348,13 @@ function Badges({ ep, actions }: { ep: Episode; actions: FileActions }) {
   );
 }
 
-function FileFacts({ file }: { file: TitleFile }) {
+/** With `format`, the file of that format is shown and says which one it has. */
+function FileFacts({ file: asked, fallback, format }: { file?: TitleFile; fallback: TitleFile; format: boolean }) {
+  const file = asked ?? fallback;
   const languages = languagesOf(file).filter((l) => l !== "und");
   return (
     <span className="flex flex-shrink-0 items-center gap-3 font-mono text-xs text-muted">
+      {format && file.media?.videoCodec && <span>{formatName(file.media.videoCodec)}</span>}
       <span className="@3xl:w-12 @3xl:text-right">{file.media?.resolution ?? file.quality ?? ""}</span>
       <span className="truncate @3xl:w-16">{languages.slice(0, 3).join(" ").toUpperCase()}</span>
       <span className="@3xl:w-18 @3xl:text-right">{formatBytes(file.size)}</span>

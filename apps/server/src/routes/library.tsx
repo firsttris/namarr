@@ -43,6 +43,8 @@ import {
   languageName,
   type OverviewFilter,
 } from "~/lib/library-health";
+import { formatName } from "~/lib/library-savings";
+import { type Space, searchSpace } from "~/lib/library-space";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -52,7 +54,8 @@ type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab } => ({
+  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab; space?: Space } => ({
+    space: searchSpace(s.space),
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
     ...filteredSearch(s),
@@ -135,7 +138,13 @@ function Library() {
       )}
       {tab === "storage" && (
         <div role="tabpanel" id={tabPanelId("library", "storage")} aria-labelledby={tabId("library", "storage")}>
-          <LibraryStorage titles={overviewQuery.data.titles} />
+          <LibraryStorage
+            titles={overviewQuery.data.titles}
+            inspection={overviewQuery.data.inspection}
+            space={search.space}
+            // A step of its own, so that the browser's back button leads up again
+            onSpace={(space) => navigate({ search: { ...search, tab: "storage", space }, resetScroll: false })}
+          />
         </div>
       )}
       {tab === "check" && (
@@ -255,7 +264,7 @@ function OverviewSection({
   // In the address, so that they are still there after a look at one of the titles
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { filter = "all", health, language = titleLanguage } = search;
+  const { filter = "all", health, language = titleLanguage, format } = search;
   const change = (next: Partial<typeof search>) =>
     void navigate({ search: { ...search, tab: "overview", ...next }, replace: true, resetScroll: false });
   const setFilter = (id: OverviewFilter) => change({ filter: id === "all" ? undefined : id });
@@ -330,6 +339,11 @@ function OverviewSection({
         {health && health !== "damaged" && t.fileCount > 1 && (
           <span className={cx(badge, "px-1.5 py-0.5 font-medium text-ink")}>{label[health]}</span>
         )}
+        {format && t.fileCount > 1 && (
+          <span className={cx(badge, "px-1.5 py-0.5 font-medium text-ink")}>
+            {inFormat(t)} × {formatName(format)}
+          </span>
+        )}
         {t.health.damaged > 0 && (
           <span className={cx(badge, "px-1.5 py-0.5 font-medium text-danger")}>{m.library_damagedBadge({ n: t.health.damaged })}</span>
         )}
@@ -337,10 +351,17 @@ function OverviewSection({
     );
   };
 
-  // The other filters count within the chosen condition
-  const byKind = titles.filter((t) => (kind === "all" || t.kind === kind) && (!health || affected(t.health, health, language) > 0));
+  const inFormat = (t: OverviewTitle) => t.health.formats.find((f) => f.codec === format)?.files ?? 0;
+  const formats = [...new Set([...titles.flatMap((t) => t.health.formats.map((f) => f.codec)), ...(format ? [format] : [])])]
+    .filter(Boolean)
+    .sort((a, b) => formatName(a).localeCompare(formatName(b), locale));
+  // The other filters count within the chosen condition and format
+  const byKind = titles.filter(
+    (t) => (kind === "all" || t.kind === kind) && (!health || affected(t.health, health, language) > 0) && (!format || inFormat(t) > 0),
+  );
   const counts: Record<OverviewFilter, number> = {
-    all: byKind.filter((t) => !t.ignored).length,
+    // What holds a format is listed, ignored or not: the storage page counts it too
+    all: byKind.filter((t) => format || !t.ignored).length,
     incomplete: byKind.filter((t) => !t.ignored && t.missingCount > 0).length,
     duplicates: byKind.filter((t) => t.duplicateCount > 0).length,
     wrong: byKind.filter((t) => t.wrongNameCount > 0).length,
@@ -354,7 +375,7 @@ function OverviewSection({
       if (filter === "duplicates") return t.duplicateCount > 0;
       if (filter === "wrong") return t.wrongNameCount > 0;
       if (filter === "ignored") return t.ignored;
-      return !t.ignored;
+      return Boolean(format) || !t.ignored;
     })
     .slice()
     .sort((a, b) => {
@@ -496,6 +517,20 @@ function OverviewSection({
             </option>
           ))}
         </Select>
+        {formats.length > 0 && (
+          <Select
+            aria-label={m.library_filterFormat()}
+            value={format ?? ""}
+            onChange={(e) => change({ format: e.target.value || undefined })}
+          >
+            <option value="">{m.library_formatAny()}</option>
+            {formats.map((f) => (
+              <option key={f} value={f}>
+                {formatName(f)}
+              </option>
+            ))}
+          </Select>
+        )}
         {(health === "audio" || health === "subtitles") && (
           <Select aria-label={m.library_healthLanguage()} value={language} onChange={(e) => change({ language: e.target.value })}>
             {languages.map((l) => (
@@ -577,7 +612,7 @@ function OverviewSection({
                       id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                       to="/library/$titleId"
                       params={{ titleId: String(t.id) }}
-                      search={{ filter: search.filter, health, language: search.language }}
+                      search={{ filter: search.filter, health, language: search.language, format }}
                       className="group flex scroll-mt-4 flex-col overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition duration-150 hover:-translate-y-0.5 hover:border-line-hover hover:shadow-md"
                     >
                       <div className="relative aspect-[2/3] w-full overflow-hidden bg-panel-2">
@@ -663,7 +698,7 @@ function OverviewSection({
                       id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                       to="/library/$titleId"
                       params={{ titleId: String(t.id) }}
-                      search={{ filter: search.filter, health, language: search.language }}
+                      search={{ filter: search.filter, health, language: search.language, format }}
                       className="group flex scroll-mt-4 overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition duration-150 hover:-translate-y-0.5 hover:border-line-hover hover:shadow-sm"
                     >
                       <div className="relative aspect-[2/3] w-20 flex-shrink-0 overflow-hidden bg-panel-2 sm:w-24">
@@ -768,7 +803,7 @@ function OverviewSection({
                         <Link
                           to="/library/$titleId"
                           params={{ titleId: String(t.id) }}
-                          search={{ filter: search.filter, health, language: search.language }}
+                          search={{ filter: search.filter, health, language: search.language, format }}
                           className="group grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm text-ink no-underline transition hover:bg-hover sm:grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_8.5rem_minmax(7rem,auto)_1rem] sm:px-5"
                         >
                           <div className="flex min-w-0 items-center gap-3">
