@@ -39,6 +39,21 @@ The page of a title marks the episodes with a problem. *Needs a look* gathers th
 missing and the duplicate ones; unfold an episode to see its files, languages and what is wrong. With [Quasarr](https://github.com/rix1337/Quasarr)
 connected, you can look for another version there. It is put next to the old file, which stays until you remove it.
 
+## Video preview
+
+**Play** on the page of a title shows a video file in the browser, as it is. Browsers cannot play some audio codecs,
+above all AC3, E-AC3, DTS and TrueHD. If the first audio track of a file has a codec other than AAC, MP3, Opus, FLAC or
+Vorbis, namarr converts that track with `ffmpeg` to stereo AAC while you watch. The picture is copied unchanged; video is
+never re-encoded, so a picture format your browser does not know (e.g. HEVC in Firefox) still does not play. A browser
+that plays AC3 or E-AC3 in MP4 itself, such as Safari, gets the file as it is.
+
+The converted preview has its own controls. A jump starts a new conversion at a keyframe, the nearest one before the
+chosen time (after it when jumping forward a short way), and the time shown is where it really starts. At most three
+conversions run at once. A conversion ends when you close the preview; a paused one still counts.
+
+This needs `ffmpeg` and `ffprobe`; both come with the container and the AppImage (`NAMARR_FFMPEG` and `NAMARR_FFPROBE`,
+see [Installation](installation.md)). Without them the file is played as it is.
+
 ## Film series
 
 **Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from

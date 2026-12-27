@@ -29,6 +29,7 @@ import { afterUndo } from "./notify.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
+import { Transcoder } from "./transcode.server.ts";
 import { WatchService } from "./watch.server.ts";
 
 export type Runtime = {
@@ -47,6 +48,8 @@ export type Runtime = {
   subtitles: SubtitleService;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
+  /** Running audio conversions of the video preview. */
+  transcoder: Transcoder;
   /** The metadata provider for the current settings; `series` picks another series source. */
   provider: (choice?: ProviderChoice) => MetadataProvider | undefined;
   log: pino.Logger;
@@ -262,6 +265,7 @@ export function runtime(): Runtime {
     subtitles,
     subtitleSource: source,
     unpacker,
+    transcoder: new Transcoder(env.ffmpeg, log),
     provider: (choice) => provider(getSettings(db), choice),
     log,
     startedAt: new Date(),

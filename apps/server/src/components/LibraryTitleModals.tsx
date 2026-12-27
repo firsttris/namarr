@@ -1,8 +1,10 @@
 import type { ProbeInfo } from "@namarr/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { ConvertedPlayer } from "~/components/ConvertedPlayer";
 import { Button, cx, ErrorNote, inputClass, segmentClass, segmentGroupClass } from "~/components/ui";
 import { listTitleImagesFn, reassignTitleFn, searchReassignTitleFn, setTitleArtworkFn } from "~/functions/collection.functions";
+import { playbackFn } from "~/functions/playback.functions";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -24,9 +26,28 @@ function useModalDialog(onClose: () => void) {
   return { dialog, handleBackdropClick, onClose };
 }
 
+/** Codecs some browsers play themselves in an MP4 (Safari, Edge), by their name for `canPlayType`. */
+const NATIVE_AUDIO: Record<string, string> = { ac3: "ac-3", eac3: "ec-3" };
+
+function playsItself(codec: string, file: string): boolean {
+  const name = NATIVE_AUDIO[codec];
+  if (!name || !/\.(?:mp4|m4v|mov)$/i.test(file)) return false;
+  return document.createElement("video").canPlayType(`audio/mp4; codecs="${name}"`) === "probably";
+}
+
 export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClose: () => void }) {
   const { dialog, handleBackdropClick } = useModalDialog(onClose);
   const [failed, setFailed] = useState(false);
+  // Asked anew at every opening: ffmpeg may have been installed, the file may have changed
+  const plan = useQuery({
+    queryKey: ["library", "playback", file.id],
+    queryFn: () => playbackFn({ data: { fileId: file.id } }),
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const converted = plan.data?.convert && !playsItself(plan.data.codec, file.path) ? plan.data : undefined;
+  const silent = plan.data && !plan.data.convert ? plan.data.silent : undefined;
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: native <dialog showModal> handles Escape keyboard dismissal
@@ -51,7 +72,11 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
             {m.common_close()}
           </Button>
         </div>
-        {failed ? (
+        {plan.isPending ? (
+          <p className="m-0 py-8 text-center text-sm text-muted">{m.common_loading()}</p>
+        ) : converted ? (
+          <ConvertedPlayer key={file.id} fileId={file.id} duration={converted.duration} />
+        ) : failed ? (
           <p role="alert" className="m-0 rounded-lg bg-panel-2 px-4 py-6 text-center text-sm text-accent">
             {m.library_playUnsupported()}
           </p>
@@ -68,7 +93,13 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
             className="max-h-[70vh] w-full rounded-lg bg-black"
           />
         )}
-        <p className="m-0 text-xs text-muted">{m.library_playHint()}</p>
+        <p className="m-0 text-xs text-muted">
+          {converted
+            ? m.library_playConverting({ codec: converted.codec.toUpperCase() })
+            : silent
+              ? m.library_playNoConvert({ codec: silent.toUpperCase() })
+              : m.library_playHint()}
+        </p>
       </div>
     </dialog>
   );

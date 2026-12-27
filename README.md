@@ -121,7 +121,7 @@ example AniDB for an anime folder. Details: [Metadata sources](https://firsttris
 ## Quick start
 
 namarr runs as one container (`tristanteu/namarr` or `ghcr.io/firsttris/namarr`, amd64 and arm64) with a SQLite
-database and a static `ffprobe` inside. You need a server with Docker or Podman and, for media, an API key for one of
+database and static builds of `ffmpeg` and `ffprobe` inside. You need a server with Docker or Podman and, for media, an API key for one of
 the [metadata sources](https://firsttris.github.io/namarr/metadata.html) (TVmaze needs none).
 
 ```bash

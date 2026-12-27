@@ -5,7 +5,7 @@
 #   packaging/appimage/build.sh x86_64 [aarch64]
 #
 # Needs an x86_64 Linux host with curl, unzip, sha256sum, appstreamcli, desktop-file-validate, zsyncmake
-# and Docker or Podman (to copy ffprobe out of the same image the Dockerfile uses).
+# and Docker or Podman (to copy ffmpeg and ffprobe out of the same image the Dockerfile uses).
 #
 # The AppImage holds the Bun runtime and the built server (usr/lib/namarr), not a `bun build --compile`
 # binary: the server loads its SSR bundle, the client assets and the database migrations from files
@@ -34,7 +34,7 @@ RUNTIME_AARCH64_SHA256=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a7866
 # SHASUMS256.txt. x86_64 takes the baseline build, which also runs on CPUs without AVX2.
 BUN_VERSION="$(sed -n 's/.*"packageManager": *"bun@\([^"]*\)".*/\1/p' "$ROOT/package.json")"
 BUN_RELEASE="https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION"
-# ffprobe from the image the Dockerfile copies it from (static, no shared libraries)
+# ffmpeg and ffprobe from the image the Dockerfile copies them from (static, no shared libraries)
 FFMPEG_IMAGE="$(sed -n 's/^FROM \(docker.io\/mwader\/static-ffmpeg:[^ ]*\) AS ffmpeg$/\1/p' "$ROOT/docker/Dockerfile")"
 VERSION="${VERSION:-$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$ROOT/package.json")}"
 DATE="${DATE:-$(date -u +%Y-%m-%d)}"
@@ -43,7 +43,7 @@ DATE="${DATE:-$(date -u +%Y-%m-%d)}"
 [ -f "$DIST/entry.js" ] || { echo "No server build in $DIST: run 'bun run build' first" >&2; exit 1; }
 [ -n "$BUN_VERSION" ] && [ -n "$FFMPEG_IMAGE" ] && [ -n "$VERSION" ] || { echo "Versions not found" >&2; exit 1; }
 ENGINE="${CONTAINER_ENGINE:-$(command -v docker || command -v podman || true)}"
-[ -n "$ENGINE" ] || { echo "Docker or Podman needed for ffprobe" >&2; exit 1; }
+[ -n "$ENGINE" ] || { echo "Docker or Podman needed for ffmpeg and ffprobe" >&2; exit 1; }
 
 mkdir -p "$WORK" "$OUT"
 cd "$WORK"
@@ -74,13 +74,15 @@ for arch in "$@"; do
   unzip -q "bun-$arch.zip" -d "bun-$arch"
   install -Dm755 "bun-$arch/$bun_zip/bun" "$dir/usr/bin/bun"
 
-  # ffprobe (copied out of the image, not run: works for both architectures on one host)
-  rm -f "ffprobe-$arch"
+  # ffmpeg and ffprobe (copied out of the image, not run: works for both architectures on one host)
   "$ENGINE" pull -q --platform "$platform" "$FFMPEG_IMAGE" >/dev/null
   cid="$("$ENGINE" create --platform "$platform" "$FFMPEG_IMAGE" /ffprobe)"
-  "$ENGINE" cp "$cid:/ffprobe" "ffprobe-$arch"
+  for tool in ffmpeg ffprobe; do
+    rm -f "$tool-$arch"
+    "$ENGINE" cp "$cid:/$tool" "$tool-$arch"
+    install -Dm755 "$tool-$arch" "$dir/usr/bin/$tool"
+  done
   "$ENGINE" rm "$cid" >/dev/null
-  install -Dm755 "ffprobe-$arch" "$dir/usr/bin/ffprobe"
 
   # The server as in the Docker image: entry.js, SSR bundle, client assets, migrations
   mkdir -p "$dir/usr/lib/namarr"
@@ -91,7 +93,7 @@ for arch in "$@"; do
 # Programs inside this AppImage
 
 - Bun $BUN_VERSION (usr/bin/bun), MIT license: https://github.com/oven-sh/bun/blob/main/LICENSE.md
-- ffprobe from FFmpeg (usr/bin/ffprobe), static build $FFMPEG_IMAGE, GPL:
+- ffmpeg and ffprobe from FFmpeg (usr/bin/ffmpeg, usr/bin/ffprobe), static build $FFMPEG_IMAGE, GPL:
   https://github.com/wader/static-ffmpeg (build scripts and the versions of every library),
   https://ffmpeg.org/legal.html
 EOF
