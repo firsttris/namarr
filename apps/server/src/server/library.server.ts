@@ -136,7 +136,9 @@ export function duplicateGroups(title: LibraryTitleRow, files: LibraryFileRow[])
 
 /** The spare copies of a title, and how many movies or episodes have one: what the filter for duplicates is about. */
 function duplicatesOf(title: LibraryTitleRow, files: LibraryFileRow[]) {
-  const spare = spareFiles(files, runningTimes(title, files));
+  // Without a number nobody knows whether two files of a series are the same, and none of them can be removed as a copy
+  const known = title.kind === "movie" ? files : files.filter((f) => f.episode !== null);
+  const spare = spareFiles(known, runningTimes(title, files));
   const groups = duplicateGroups(title, files);
   const grouped = new Set(groups.flat());
   // An episode next to a double one that holds it is in no group of its own

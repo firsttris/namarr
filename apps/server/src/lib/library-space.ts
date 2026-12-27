@@ -101,8 +101,9 @@ export function sunburst(level: SpaceNode): Arc[] {
     const turn = (bytes: number) => (bytes / parent.bytes) * span;
     let shown = parent.children.findIndex((c) => turn(c.bytes) < MIN_TURN);
     if (shown < 0) shown = parent.children.length;
+    // The largest one always stays, even if that leaves only a sliver for the rest
     let rest = parent.children.slice(shown).reduce((n, c) => n + c.bytes, 0);
-    while (shown > 0 && rest > 0 && turn(rest) < MIN_TURN) rest += parent.children[--shown]!.bytes;
+    while (shown > 1 && rest > 0 && turn(rest) < MIN_TURN) rest += parent.children[--shown]!.bytes;
     let from = start;
     for (const node of parent.children.slice(0, shown)) {
       const to = from + turn(node.bytes);
@@ -122,9 +123,11 @@ export function sunburst(level: SpaceNode): Arc[] {
 const point = (r: number, turn: number) =>
   `${(r * Math.sin(2 * Math.PI * turn)).toFixed(2)} ${(-r * Math.cos(2 * Math.PI * turn)).toFixed(2)}`;
 
-/** The outline of a slice around 0,0. A full circle is two halves: one arc cannot end where it starts. */
+const circle = (r: number) => `M 0 ${-r} A ${r} ${r} 0 1 1 0 ${r} A ${r} ${r} 0 1 1 0 ${-r} Z`;
+
+/** The outline of a slice around 0,0, to be filled by the even-odd rule: a full ring is two circles. */
 export function arcPath(inner: number, outer: number, from: number, to: number): string {
-  if (to - from > 0.9999) return `${arcPath(inner, outer, 0, 0.5)} ${arcPath(inner, outer, 0.5, 0.9999999)}`;
+  if (to - from > 0.9999) return `${circle(outer)} ${circle(inner)}`;
   const large = to - from > 0.5 ? 1 : 0;
   return `M ${point(outer, from)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, to)} L ${point(inner, to)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, from)} Z`;
 }

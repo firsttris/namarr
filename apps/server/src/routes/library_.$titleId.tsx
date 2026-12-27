@@ -273,7 +273,8 @@ function LibraryTitlePage() {
 
   const actions: FileActions = {
     root: title.rootFolder,
-    all: files,
+    // Files of a series without a number are no copies of each other, and the server removes none of them
+    all: title.kind === "series" ? files.filter((f) => f.episode !== null) : files,
     language,
     filtered,
     tooShort: detail.tooShort,

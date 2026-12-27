@@ -28,7 +28,7 @@ const EDGE = 178;
 const HUE = { movie: "var(--color-accent-fill)", series: "var(--color-info)", root: "var(--color-muted)" };
 const tint = (color: string, share: number) => `color-mix(in srgb, ${color} ${share}%, var(--color-panel))`;
 const OTHER = tint("var(--color-muted)", 25);
-/** Black or white, whichever reads on that fill: the browser knows how light it is in the theme. */
+/** Black or white, whichever reads on that fill: the browser knows how light it is in the theme. An old one that does not shows no labels. */
 const textOn = (fill: string) => `oklch(from ${fill} clamp(0, (0.57 - l) * 1000, 1) 0 0)`;
 const LINK = "max-w-full [overflow-wrap:anywhere] text-left font-medium text-strong pointer-coarse:py-3";
 const BUTTON = cx(LINK, "cursor-pointer border-0 bg-transparent p-0 underline underline-offset-[0.18em] hover:text-accent");
@@ -253,6 +253,7 @@ export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; spac
                         d={arcPath(inner, inner + width, a.from, a.to)}
                         style={{
                           fill,
+                          fillRule: "evenodd",
                           stroke: a.key === lit ? "var(--color-strong)" : "var(--color-panel)",
                           strokeWidth: a.key === lit ? 2 : 1.5,
                         }}
@@ -260,7 +261,7 @@ export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; spac
                       {label && (
                         <text
                           transform={`translate(${label.x} ${label.y}) rotate(${label.rotate})`}
-                          className="hidden text-[11px] font-medium min-[360px]:inline"
+                          className="hidden text-[11px] font-medium supports-[color:oklch(from_red_l_c_h)]:min-[360px]:inline"
                           // As styles: the build writes the camel-cased attributes out as they are
                           style={{ fill: textOn(fill), textAnchor: "middle", dominantBaseline: "central" }}
                         >

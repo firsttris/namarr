@@ -128,6 +128,13 @@ describe("Was sich beim Umwandeln lohnt", () => {
 
   const double = { season: 1, episode: 1, episodeEnd: 2, episodes: ["1x1", "1x2"] };
 
+  it("hält Dateien einer Serie ohne Folgennummer nicht für Kopien voneinander", () => {
+    const { id } = title("series", "Serie");
+    for (const name of ["Making of", "Interview", "Pressekonferenz"])
+      add(id, `/m/${name}.mkv`, 5 * GB, {}, { season: null, episode: null });
+    expect(health(id).duplicateBytes).toBe(0);
+  });
+
   it("nimmt keine Doppelfolge als übrig, deren zweite Folge es sonst nicht gibt", () => {
     const { id } = title("series", "Serie");
     add(id, "/m/S01E01.mkv", 20 * GB, { duration: 2700 }, { season: 1, episode: 1 });

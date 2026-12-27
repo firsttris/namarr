@@ -76,13 +76,20 @@ describe("Speicher als Ringe", () => {
     ]);
   });
 
+  it("behält die größte Scheibe, auch wenn der Rest zu klein zum Sehen ist", () => {
+    const films = Array.from({ length: 10 }, (_, i) => movie(i + 1, 500));
+    const inner = sunburst(spaceTree([...films, series(20, 40)], names)).filter((a) => a.depth === 0);
+    expect(inner.map((a) => a.node?.name ?? a.other!.nodes.map((n) => n.name))).toEqual(["Filme", ["Serien"]]);
+  });
+
   it("zeichnet auch eine Bibliothek mit nur einem Film und eine leere", () => {
     const arcs = sunburst(spaceTree([movie(1, 10)], names));
     expect(arcs.map((a) => [a.from, a.to])).toEqual([
       [0, 1],
       [0, 1],
     ]);
-    expect(arcPath(60, 90, 0, 1).match(/M/g)).toHaveLength(2);
+    // Two whole circles: no line runs through the ring
+    expect(arcPath(60, 90, 0, 1)).not.toContain("L");
     expect(sunburst(spaceTree([], names))).toEqual([]);
   });
 
