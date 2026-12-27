@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { openDatabase, setFileMedia, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 const root = path.resolve("e2e/.tmp/player");
 const base = "http://127.0.0.1:8469";
@@ -22,9 +22,13 @@ test.beforeAll(async () => {
 case "$*" in
   -version) exit 0 ;;
   *framecrc*)
+    case "$*" in *truehd*) sleep 1 ;; esac
     while [ "$1" != -ss ]; do shift; done
     printf '#tb 0: 1/1\\n0, 0, %s, 1, 1, 0x0\\n' "$(echo "$2" | cut -d. -f1)" ;;
-  *truehd*) echo "codec not currently supported in container" >&2; exit 1 ;;
+  # Only the start of this film is broken
+  *"-ss 0.000 "*truehd*) echo "codec not currently supported in container" >&2; exit 1 ;;
+  *eac3*) cat '${path.resolve("e2e/fixtures/converted-hevc.mp4")}' ;;
+  *ac3*) cat '${path.resolve("e2e/fixtures/converted.mp4")}' ;;
   *)
     echo $$ >> '${root}/pids'
     cat '${path.resolve("e2e/fixtures/converted.mp4")}'
@@ -40,9 +44,13 @@ esac
     ["dts", "1"],
     ["aac", "2"],
     ["truehd", "3"],
+    // HEVC, which the test browser does not decode
+    ["eac3", "4"],
+    // The conversion ends with the tiny film
+    ["ac3", "5"],
   ] as const) {
-    const file = path.join(root, "movies", `${codec}.mp4`);
-    fs.copyFileSync("e2e/fixtures/converted.mp4", file);
+    const file = path.join(root, "movies", `${codec}.mkv`);
+    fs.copyFileSync(codec === "eac3" ? "e2e/fixtures/converted-hevc.mp4" : "e2e/fixtures/converted.mp4", file);
     const stat = fs.statSync(file);
     const title = upsertLibraryTitle(db, {
       provider: "tmdb",
@@ -98,13 +106,26 @@ const running = () =>
     },
   ).length;
 
-test("Vorschau: eine DTS-Spur wird umgewandelt, mit eigener Zeitleiste und Tastaturbedienung", async ({ page }) => {
+async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");
   await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
+}
 
+async function open(page: Page, codec: string) {
+  await login(page);
+  await page.goto(`/library/${ids[codec]}`);
+  await page
+    .getByRole("button", { name: /Abspielen/ })
+    .first()
+    .click();
+  return page.getByRole("dialog");
+}
+
+test("Vorschau: eine DTS-Spur wird umgewandelt, mit eigener Zeitleiste und Tastaturbedienung", async ({ page }) => {
+  await login(page);
   await page.goto(`/library/${ids.dts}`);
   const streams: string[] = [];
   page.on("request", (r) => r.url().includes("/stream") && streams.push(new URL(r.url()).search));
@@ -141,12 +162,7 @@ test("Vorschau: eine DTS-Spur wird umgewandelt, mit eigener Zeitleiste und Tasta
 });
 
 test("Vorschau: eine AAC-Spur läuft direkt mit den Bedienelementen des Browsers", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Benutzername").fill("mediathek");
-  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page.getByText("Heute umbenannt")).toBeVisible();
-
+  await login(page);
   await page.goto(`/library/${ids.aac}`);
   await page
     .getByRole("button", { name: /Abspielen/ })
@@ -158,12 +174,7 @@ test("Vorschau: eine AAC-Spur läuft direkt mit den Bedienelementen des Browsers
 });
 
 test("Vorschau: scheitert die Umwandlung, lässt sich die Originaldatei abspielen", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Benutzername").fill("mediathek");
-  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page.getByText("Heute umbenannt")).toBeVisible();
-
+  await login(page);
   await page.goto(`/library/${ids.truehd}`);
   await page
     .getByRole("button", { name: /Abspielen/ })
@@ -177,4 +188,110 @@ test("Vorschau: scheitert die Umwandlung, lässt sich die Originaldatei abspiele
   await expect(video).toHaveAttribute("src", /\/stream$/);
   await expect(video).toBeFocused();
   await expect(dialog.getByText("Die Originaldatei läuft unverändert; ihre Tonspur (TRUEHD)")).toBeVisible();
+});
+
+test("Vorschau: nach einem Fehler spielt ein Sprung an eine heile Stelle weiter", async ({ page }) => {
+  const dialog = await open(page, "truehd");
+  await expect(dialog.getByRole("alert")).toContainText("Wiedergabe nicht möglich");
+  const streams: string[] = [];
+  page.on("request", (r) => r.url().includes("/stream") && streams.push(new URL(r.url()).search));
+  await dialog.getByRole("slider", { name: "Abspielposition" }).press("ArrowRight");
+  // Only the new place is asked for, not the broken one again
+  await expect.poll(() => streams).toEqual([expect.stringMatching(/start=1\d(\.\d+)?&/)]);
+  await expect(dialog.getByRole("button", { name: /Pause/ })).toBeVisible();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.locator("video")).toBeVisible();
+});
+
+test("Vorschau: Erneut versuchen verliert den Fokus nicht", async ({ page }) => {
+  const dialog = await open(page, "truehd");
+  await dialog.getByRole("button", { name: "Erneut versuchen" }).press("Enter");
+  await expect(dialog.getByRole("slider", { name: "Abspielposition" })).toBeFocused();
+});
+
+test("Vorschau: eine neue Zielstelle bleibt stehen, wenn der vorige Sprung fertig wird", async ({ page }) => {
+  const dialog = await open(page, "dts");
+  await expect.poll(() => dialog.locator("video").evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1);
+  const streams: string[] = [];
+  page.on("request", (r) => r.url().includes("/stream") && streams.push(new URL(r.url()).search));
+  // Holds back the answer to the first jump until the second one is on its way
+  const held = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<void>();
+  await page.route(
+    "**/_serverFn/**",
+    async (route) => {
+      const response = await route.fetch();
+      answered.resolve();
+      await held.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const line = dialog.getByRole("slider", { name: "Abspielposition" });
+  await line.press("ArrowRight");
+  await answered.promise;
+  await line.press("End");
+  held.resolve();
+  await expect.poll(() => streams.length).toBe(1);
+  // From the end (1:29) ten seconds back
+  await line.press("ArrowLeft");
+  await expect.poll(() => streams.length).toBe(2);
+  expect(streams[1]).toMatch(/start=(79|80)(\.\d+)?&/);
+});
+
+test("Vorschau: beim Laden steht es da, Pause gilt schon, und der Dialog behält seine Höhe", async ({ page }) => {
+  const dialog = await open(page, "dts");
+  const video = dialog.locator("video");
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+  await expect(dialog.getByRole("status")).toBeEmpty();
+  const height = async () => (await dialog.boundingBox())?.height;
+  const before = await height();
+
+  const held = Promise.withResolvers<void>();
+  await page.route("**/stream?**", async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await dialog.getByRole("slider", { name: "Abspielposition" }).press("End");
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBe(0);
+  await expect(dialog.getByRole("status")).toHaveText("Lädt …");
+  expect(await height()).toBe(before);
+  await dialog.getByRole("button", { name: /Pause/ }).click();
+  held.resolve();
+  await expect(dialog.getByRole("status")).toBeEmpty();
+  await expect(dialog.getByRole("button", { name: /Abspielen/ })).toBeVisible();
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+});
+
+test("Vorschau: ein Bild, das der Browser nicht kennt, wird gemeldet statt schwarz zu bleiben", async ({ page }) => {
+  const dialog = await open(page, "eac3");
+  await expect(dialog.getByRole("alert")).toContainText("Dieser Browser kennt das Bildformat dieser Datei nicht");
+  await expect(dialog.locator("video")).toHaveCount(0);
+  await expect(dialog.getByText("umgewandelt, das Bild bleibt unverändert")).toHaveCount(0);
+});
+
+test("Vorschau: nach dem Ende beginnt Abspielen von vorn", async ({ page }) => {
+  const dialog = await open(page, "ac3");
+  const streams: string[] = [];
+  await expect(dialog.getByRole("button", { name: /Abspielen/ })).toBeVisible({ timeout: 15_000 });
+  await dialog.getByRole("slider", { name: "Abspielposition" }).press("End");
+  page.on("request", (r) => r.url().includes("/stream") && streams.push(new URL(r.url()).search));
+  await expect.poll(() => streams.at(-1)).toMatch(/start=89&/);
+  await expect(dialog.getByRole("button", { name: /Abspielen/ })).toBeVisible({ timeout: 15_000 });
+  await dialog.getByRole("button", { name: /Abspielen/ }).click();
+  await expect.poll(() => streams.at(-1)).toMatch(/start=0&/);
+});
+
+test("Vorschau: auf schmalen Bildschirmen passt die Fehlermeldung in ihren Kasten", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const dialog = await open(page, "truehd");
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toBeVisible();
+  const [box, text, button] = await Promise.all(
+    [alert, alert.locator("p"), alert.getByRole("button").last()].map(async (l) => (await l.boundingBox())!),
+  );
+  expect(text!.y).toBeGreaterThanOrEqual(box!.y);
+  expect(text!.x).toBeGreaterThanOrEqual(box!.x);
+  expect(text!.x + text!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  expect(button!.y + button!.height).toBeLessThanOrEqual(box!.y + box!.height);
 });

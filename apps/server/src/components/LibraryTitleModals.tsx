@@ -54,6 +54,11 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
   useEffect(() => {
     if (original) direct.current?.focus();
   }, [original]);
+  const alert = useRef<HTMLParagraphElement>(null);
+  // And from the player that had it to the message in its place
+  useEffect(() => {
+    if (failed && document.activeElement === document.body) alert.current?.focus();
+  }, [failed]);
   const converted = !original && plan.data?.convert && !playsItself(plan.data.codec, file.path) ? plan.data : undefined;
   const silent = plan.data && !plan.data.convert ? plan.data.silent : undefined;
 
@@ -83,9 +88,15 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
         {plan.isPending ? (
           <p className="m-0 py-8 text-center text-sm text-muted">{m.common_loading()}</p>
         ) : converted ? (
-          <ConvertedPlayer key={file.id} fileId={file.id} duration={converted.duration} onOriginal={() => setOriginal(true)} />
+          <ConvertedPlayer
+            key={file.id}
+            fileId={file.id}
+            duration={converted.duration}
+            codec={converted.codec}
+            onOriginal={() => setOriginal(true)}
+          />
         ) : failed ? (
-          <p role="alert" className="m-0 rounded-lg bg-panel-2 px-4 py-6 text-center text-sm text-accent">
+          <p ref={alert} role="alert" tabIndex={-1} className="m-0 rounded-lg bg-panel-2 px-4 py-6 text-center text-sm text-accent">
             {m.library_playUnsupported()}
           </p>
         ) : (
@@ -102,15 +113,15 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
             className="max-h-[70vh] w-full rounded-lg bg-black"
           />
         )}
-        <p className="m-0 text-xs text-muted">
-          {converted
-            ? m.library_playConverting({ codec: converted.codec.toUpperCase() })
-            : silent
+        {!plan.isPending && !converted && !failed && (
+          <p className="m-0 text-xs text-muted">
+            {silent
               ? m.library_playNoConvert({ codec: silent.toUpperCase() })
               : original && plan.data?.convert
                 ? m.library_playOriginalHint({ codec: plan.data.codec.toUpperCase() })
                 : m.library_playHint()}
-        </p>
+          </p>
+        )}
       </div>
     </dialog>
   );
