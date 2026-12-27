@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { type Db, insertOperation, listJobs, listLibraryFiles, listOperations, openDatabase, setSettings } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isSpare } from "~/lib/library-copies";
 import { ranges } from "~/routes/library";
 import { deleteBackups, listBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
@@ -82,8 +83,29 @@ describe("Mediathek prüfen", () => {
         .getTitleDetail(title!.id)!
         .seasons[0]!.episodes.slice(0, 3)
         .map((e) => e.status);
-    expect(listLibraryFiles(db)).toMatchObject([{ episode: 1, episodeEnd: 3, episodes: [1, 3] }]);
+    expect(listLibraryFiles(db)).toMatchObject([{ episode: 1, episodeEnd: 3, episodes: ["1x1", "1x3"] }]);
     expect(status()).toEqual(["have", "missing", "have"]);
+  });
+
+  it("eine Doppelfolge über die Staffelgrenze zählt zu beiden Staffeln und macht keine andere Datei übrig", async () => {
+    const library = new LibraryService({ ...rt(), bus: new EventBus(), log: { info() {}, warn() {}, error() {} } });
+    const spare = async () => {
+      const job = await startCheck(rt(), tv());
+      await jobs.idle();
+      await library.syncFromCheckJob(job.id);
+      const files = listLibraryFiles(db);
+      return files.filter((f) => isSpare(f, files)).map((f) => path.basename(f.path));
+    };
+    const both = "[Grp] Severance - 9-10.mkv";
+    await put(tv("Severance", both));
+    await put(tv("Severance/Severance.S01E01.mkv"));
+    await put(tv("Severance/Severance.S01E09.mkv"));
+    expect(await spare()).toEqual(["Severance.S01E09.mkv"]);
+    const [title] = library.listOverview();
+    const second = library.getTitleDetail(title!.id)!.seasons.find((s) => s.season === 2)!;
+    expect(second.episodes[0]!.files.map((f) => path.basename(f.path))).toEqual([both]);
+    await put(tv("Severance/Severance.S02E01.mkv"));
+    expect((await spare()).sort()).toEqual([both, "Severance.S01E09.mkv", "Severance.S02E01.mkv"].sort());
   });
 
   it("die Hälften einer Folge heißen richtig und sind keine doppelten Dateien", async () => {

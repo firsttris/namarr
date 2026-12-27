@@ -12,26 +12,29 @@ type Copy = {
   season: number | null;
   episode: number | null;
   episodeEnd: number | null;
-  episodes: number[] | null;
+  episodes: string[] | null;
   part: number | null;
   edition: string | null;
   media: { problem?: string } | null;
 };
 
-/** `S01E01E02` → 1, 2; a movie is its own only one. */
-export function episodesOf(f: Pick<Copy, "episode" | "episodeEnd" | "episodes">): number[] {
-  if (f.episode === null) return [0];
+export const episodeKey = (season: number | null, episode: number | null) => `${season ?? ""}x${episode ?? ""}`;
+
+/** `S01E01E02` → 1x1, 1x2; a movie is its own only one. */
+export function episodesOf(f: Pick<Copy, "season" | "episode" | "episodeEnd" | "episodes">): string[] {
   if (f.episodes) return f.episodes;
-  return Array.from({ length: Math.max(1, (f.episodeEnd ?? f.episode) - f.episode + 1) }, (_, i) => f.episode! + i);
+  const first = f.episode;
+  if (first === null) return [episodeKey(f.season, null)];
+  return Array.from({ length: Math.max(1, (f.episodeEnd ?? first) - first + 1) }, (_, i) => episodeKey(f.season, first + i));
 }
 
 /** Those that are in it for sure: of a file stored without its list, what is between the first and the last may be missing. */
-const sureOf = (f: Copy) => (f.episode === null || f.episodes ? episodesOf(f) : [f.episode, f.episodeEnd ?? f.episode]);
+const sureOf = (f: Copy) =>
+  f.episodes ?? [episodeKey(f.season, f.episode), ...(f.episodeEnd === null ? [] : [episodeKey(f.season, f.episodeEnd)])];
 
 /** Parts and editions are no copies of each other, and a trailer is none of the movie. */
 const isSame = (a: Copy, b: Copy) =>
   a.id !== b.id &&
-  a.season === b.season &&
   (a.episode === null) === (b.episode === null) &&
   (a.part ?? null) === (b.part ?? null) &&
   (a.edition ?? null) === (b.edition ?? null) &&

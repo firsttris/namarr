@@ -29,7 +29,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { episodesOf, isExtra } from "~/lib/library-copies";
+import { episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
@@ -130,7 +130,7 @@ function coveredEpisodeKeys(files: LibraryFileRow[]): Set<string> {
   const have = new Set<string>();
   for (const f of files) {
     if (f.season === null || f.episode === null) continue;
-    for (const ep of episodesOf(f)) have.add(`${f.season}x${ep}`);
+    for (const ep of episodesOf(f)) have.add(ep);
   }
   return have;
 }
@@ -205,7 +205,7 @@ export class LibraryService {
           season,
           episode: firstEp?.episode ?? null,
           episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
-          episodes: eps.length > 1 ? eps.map((e) => e.episode) : null,
+          episodes: eps.length > 1 ? eps.map((e) => episodeKey(best.seasonsAsEntries ? season : e.season, e.episode)) : null,
           quality: parsed?.release.resolution ?? null,
           edition: editionOf(currentPath, parsed),
           part: parsed?.part ?? null,
@@ -299,7 +299,7 @@ export class LibraryService {
           season,
           episode: firstEp?.episode ?? null,
           episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
-          episodes: eps.length > 1 ? eps.map((e) => e.episode) : null,
+          episodes: eps.length > 1 ? eps.map((e) => episodeKey(best.seasonsAsEntries ? season : e.season, e.episode)) : null,
           quality: parsed?.release.resolution ?? null,
           edition: editionOf(item.targetPath, parsed),
           part: parsed?.part ?? null,
@@ -558,8 +558,7 @@ export class LibraryService {
     const filesByEp = new Map<string, LibraryFileRow[]>();
     for (const f of files) {
       if (f.season === null || f.episode === null) continue;
-      for (const ep of episodesOf(f)) {
-        const key = `${f.season}x${ep}`;
+      for (const key of episodesOf(f)) {
         const list = filesByEp.get(key) ?? [];
         list.push(f);
         filesByEp.set(key, list);

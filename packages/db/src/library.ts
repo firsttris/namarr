@@ -43,7 +43,7 @@ export type UpsertLibraryFileInput = {
   season?: number | null;
   episode?: number | null;
   episodeEnd?: number | null;
-  episodes?: number[] | null;
+  episodes?: string[] | null;
   quality?: string | null;
   edition?: string | null;
   part?: number | null;

@@ -443,8 +443,8 @@ export const libraryFiles = sqliteTable(
     episode: integer("episode"),
     /** End episode number for multi-episode files (e.g. S01E01E02). */
     episodeEnd: integer("episode_end"),
-    /** Every episode of a multi-episode file: S01E01E03 has no 2. Null: only one, or stored before this column. */
-    episodes: text("episodes_json", { mode: "json" }).$type<number[]>(),
+    /** Every episode of a multi-episode file, as "1x9", "2x1": it can have gaps and cross a season. Null: only one, or stored before this column. */
+    episodes: text("episodes_json", { mode: "json" }).$type<string[]>(),
     quality: text("quality"),
     edition: text("edition"),
     part: integer("part"),
