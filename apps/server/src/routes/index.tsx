@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { DayBars, Shares, type Tone } from "~/components/charts";
 import { FirstSteps } from "~/components/FirstSteps";
@@ -297,7 +298,7 @@ function Dashboard() {
               const status = live?.status ?? job.status;
               const done = live?.done ?? job.progressDone;
               const total = live?.total ?? job.progressTotal;
-              const running = ["scanning", "matching", "executing", "pending"].includes(status);
+              const running = isAnalyzing(status) || status === "executing";
               return (
                 <div key={job.id} role="row" className={cx(JOB_ROW, "py-3 text-[13px]", i < data.jobs.length - 1 && "border-b border-row")}>
                   <div role="cell">
@@ -331,6 +332,8 @@ function Dashboard() {
                   <div role="cell" className="max-md:col-span-2 max-md:row-start-3">
                     {status === "executing" && transfers[job.id] ? (
                       <TransferProgress compact transfer={transfers[job.id]} done={done} total={total} />
+                    ) : isAnalyzing(status) ? (
+                      <AnalysisProgress compact status={status} done={done} total={total} mode={job.config.mode} />
                     ) : status === "undone" ? (
                       <Chip tone="muted">{m.jobStatus_undone()}</Chip>
                     ) : (

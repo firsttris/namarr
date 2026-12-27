@@ -29,7 +29,7 @@ export class Refresher {
     switch (e.type) {
       case "job.progress":
         this.add(["job", e.jobId], ["dashboard"]);
-        if (!["scanning", "matching", "executing"].includes(e.status)) this.add(["library"]);
+        if (!["scanning", "matching", "previewing", "executing"].includes(e.status)) this.add(["library"]);
         if (["ready", "done", "failed", "cancelled", "undone"].includes(e.status)) this.add(["items", e.jobId]);
         break;
       case "item.updated":

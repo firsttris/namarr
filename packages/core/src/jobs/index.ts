@@ -85,11 +85,16 @@ export function buildPreview(inputs: PreviewInput[], config: PreviewConfig): Pre
 }
 
 /** {@link buildPreview} for thousands of files: other requests get their turn in between. */
-export async function buildPreviewPaced(inputs: PreviewInput[], config: PreviewConfig): Promise<PreviewItem[]> {
+export async function buildPreviewPaced(
+  inputs: PreviewInput[],
+  config: PreviewConfig,
+  onProgress?: (done: number, total: number) => void,
+): Promise<PreviewItem[]> {
   const breathe = pacer();
   const items: PreviewItem[] = [];
   for (const input of inputs) {
     items.push(previewItem(input, config));
+    if (onProgress && (items.length % 100 === 0 || items.length === inputs.length)) onProgress(items.length, inputs.length);
     await breathe();
   }
   return finishPreview(items, inputs, config);

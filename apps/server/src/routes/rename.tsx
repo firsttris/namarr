@@ -7,6 +7,7 @@ import { formatsOf, type JobItem, jobTargetRoots, type NameFormat, newFormatId, 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnalysisProgress } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { FolderBrowser } from "~/components/FolderBrowser";
 import { SearchIcon } from "~/components/icons";
@@ -26,7 +27,6 @@ import {
   inputClass,
   Panel,
   Poster,
-  Progress,
   Select,
   StatusNote,
   segmentClass,
@@ -220,7 +220,7 @@ type Config = {
   rules: Rule[];
 };
 
-const BUSY = ["pending", "scanning", "matching", "executing"];
+const BUSY = ["pending", "scanning", "matching", "previewing", "executing"];
 
 /** Settings that give no names, from a version that saved them all the same. */
 function isBroken({ mode, template, rules }: Config): boolean {
@@ -772,7 +772,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         >
           {status === "executing" && (
             <div className="flex items-center border-b border-line px-4 py-3">
-              <TransferProgress transfer={transfers[jobId]} done={live?.done ?? 0} total={live?.total ?? 0} />
+              <TransferProgress
+                transfer={transfers[jobId]}
+                done={live?.done ?? j?.progressDone ?? 0}
+                total={live?.total ?? j?.progressTotal ?? 0}
+              />
             </div>
           )}
           {(list.length > FILTER_FROM || filtering) && (
@@ -826,11 +830,13 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
           )}
           <div className="flex h-[65vh] min-h-[320px] flex-col xl:h-auto xl:min-h-0 xl:flex-grow">
             {busy && status !== "executing" ? (
-              <div className="flex flex-col gap-3 p-6">
-                <div role="status" className="text-sm">
-                  {pickMsg(msgGroup.jobStatus, status)}…
-                </div>
-                <Progress value={live?.total ? live.done / live.total : 0.05} label={pickMsg(msgGroup.jobStatus, status) ?? status} />
+              <div className="p-6">
+                <AnalysisProgress
+                  status={status}
+                  done={live?.done ?? j?.progressDone ?? 0}
+                  total={live?.total ?? j?.progressTotal ?? 0}
+                  mode={j?.config.mode}
+                />
               </div>
             ) : filtering && !shown.length ? (
               <p className="m-0 p-6 text-sm text-muted">{m.workbench_filterNone()}</p>

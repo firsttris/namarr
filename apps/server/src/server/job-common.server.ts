@@ -94,7 +94,7 @@ export const titleOf = ({ title, year }: { title: string; year?: number }) => (y
 export const isNote = (item: Pick<JobItem, "parsedJson">): boolean => !item.parsedJson;
 
 /** The job is being analysed or run: nothing about it may change. */
-export const BUSY: Job["status"][] = ["pending", "scanning", "matching", "executing"];
+export const BUSY: Job["status"][] = ["pending", "scanning", "matching", "previewing", "executing"];
 
 /** File system calls at once over all items: 50 000 at the same time would choke NFS and SMB. */
 export const FS_CONCURRENCY = 32;

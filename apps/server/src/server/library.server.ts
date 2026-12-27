@@ -149,7 +149,7 @@ export class LibraryService {
     const { db } = this.deps;
     const job = getJob(db, jobId);
     if (!job?.config.check) return;
-    if (["pending", "scanning", "matching"].includes(job.status)) return;
+    if (["pending", "scanning", "matching", "previewing"].includes(job.status)) return;
     const root = job.sourcePaths[0];
     if (!root) return;
 
@@ -443,7 +443,7 @@ export class LibraryService {
     let started = 0;
     for (const folder of folders) {
       const last = lastCheck(this.deps.db, folder.path);
-      if (last && ["pending", "scanning", "matching"].includes(last.status)) continue;
+      if (last && ["pending", "scanning", "matching", "previewing"].includes(last.status)) continue;
       if (last && (last.finishedAt ?? last.createdAt).getTime() > cutoff) continue;
       try {
         await startCheck({ db: this.deps.db, jobs: this.deps.jobs as JobService }, folder.path);

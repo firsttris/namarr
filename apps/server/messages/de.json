@@ -95,12 +95,26 @@
   "jobStatus_pending": "Wartet",
   "jobStatus_scanning": "Scannt",
   "jobStatus_matching": "Ordnet zu",
+  "jobStatus_previewing": "Berechnet Namen",
   "jobStatus_ready": "Vorschau bereit",
   "jobStatus_executing": "Läuft",
   "jobStatus_done": "Fertig",
   "jobStatus_failed": "Fehlgeschlagen",
   "jobStatus_cancelled": "Abgebrochen",
   "jobStatus_undone": "Rückgängig gemacht",
+  "analysis_stepScanning": "Schritt 1 von {steps}: Dateien werden gelesen",
+  "analysis_stepMatching": "Schritt 2 von 3: Titel werden zugeordnet",
+  "analysis_stepPreviewing": "Schritt {step} von {steps}: Namen werden berechnet",
+  "analysis_files": [
+    {
+      "declarations": ["input done", "input total", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{done} / {total} Datei",
+        "countPlural=other": "{done} / {total} Dateien"
+      }
+    }
+  ],
   "titleLanguages_de_DE": "Deutsch",
   "titleLanguages_en_US": "Englisch",
   "titleLanguages_fr_FR": "Französisch",
@@ -263,7 +277,6 @@
   "library_checkAgain": "Neu prüfen",
   "library_checkFolder": "{name} prüfen",
   "library_showResult": "Ergebnis zeigen",
-  "library_checking": "Dateien werden erkannt …",
   "library_reading": "Folgen werden verglichen …",
   "library_empty": "In diesem Ordner sind keine Videos.",
   "library_allFine": [
@@ -273,6 +286,26 @@
       "match": {
         "countPlural=one": "Alles in Ordnung: {n} Datei richtig benannt, nichts fehlt, nichts doppelt.",
         "countPlural=other": "Alles in Ordnung: {n} Dateien richtig benannt, nichts fehlt, nichts doppelt."
+      }
+    }
+  ],
+  "library_doneReview": [
+    {
+      "declarations": ["input files", "input review", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Fertig: {files} Datei, {review} zu prüfen",
+        "countPlural=other": "Fertig: {files} Dateien, {review} zu prüfen"
+      }
+    }
+  ],
+  "library_doneFiles": [
+    {
+      "declarations": ["input files", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Fertig: {files} Datei",
+        "countPlural=other": "Fertig: {files} Dateien"
       }
     }
   ],

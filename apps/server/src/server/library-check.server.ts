@@ -7,7 +7,7 @@ import type { Runtime } from "./runtime.server.ts";
 
 /** Files or titles sent to the page per list; the counts are always complete. */
 const SHOWN = 200;
-const BUSY = ["pending", "scanning", "matching"];
+const BUSY = ["pending", "scanning", "matching", "previewing"];
 
 export type CheckFile = { itemId: number; path: string; size: number; quality?: string };
 export type MissingSeason = { season: number; episodes: number[] /** Nothing of this season is there. */; whole: boolean };

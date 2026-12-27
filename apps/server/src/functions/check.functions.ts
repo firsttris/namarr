@@ -19,7 +19,18 @@ export const getLibrary = createServerFn({ method: "GET" })
     return {
       folders: [...paths].map(([path, name]) => {
         const job = lastCheck(rt.db, path);
-        return { path, name, check: job && { jobId: job.id, status: job.status, at: job.createdAt, error: job.error } };
+        return {
+          path,
+          name,
+          check: job && {
+            jobId: job.id,
+            status: job.status,
+            at: job.createdAt,
+            error: job.error,
+            progressDone: job.progressDone,
+            progressTotal: job.progressTotal,
+          },
+        };
       }),
     };
   });
