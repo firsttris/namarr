@@ -300,20 +300,7 @@ export const listTitleImagesFn = createServerFn({ method: "GET" })
     if (!title) throw new Error("Title not found");
     const settings = getSettings(rt.db);
     const provider = rt.provider(title.kind === "movie" ? { movies: title.provider } : { series: title.provider });
-    const withImages = provider as
-      | (typeof provider & {
-          images?: (
-            kind: "movie" | "series",
-            extId: string,
-            opts?: { language?: string },
-          ) => Promise<{
-            posters: { url: string; preview: string; language: string | null; width: number; height: number }[];
-            backdrops: { url: string; preview: string; language: string | null; width: number; height: number }[];
-          }>;
-        })
-      | undefined;
-    if (!withImages?.images) return { posters: [], backdrops: [] };
-    return withImages.images(title.kind, title.externalId, { language: settings.language });
+    return (await provider?.images?.(title.kind, title.externalId, { language: settings.language })) ?? { posters: [], backdrops: [] };
   });
 
 /** Saves a user-chosen poster or backdrop URL on a library title. */

@@ -1,4 +1,4 @@
-import type { AnswerListener, DetailsOptions, EpisodeOrder, ExternalIds, MetadataProvider, SearchOptions } from "@namarr/core";
+import type { AnswerListener, DetailsOptions, EpisodeOrder, ExternalIds, MetadataProvider, SearchOptions, TitleImages } from "@namarr/core";
 
 /** Movies from one source, series from another: TMDB for films, TheTVDB or AniDB for shows. */
 export class RoutedProvider implements MetadataProvider {
@@ -44,6 +44,10 @@ export class RoutedProvider implements MetadataProvider {
 
   get collection(): MetadataProvider["collection"] {
     return this.movies.collection?.bind(this.movies);
+  }
+
+  async images(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<TitleImages> {
+    return (await this.for(kind).images?.(kind, id, opts)) ?? { posters: [], backdrops: [] };
   }
 
   async findById(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }) {

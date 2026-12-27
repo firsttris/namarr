@@ -8,6 +8,7 @@ import {
   type MediaCandidate,
   type MetadataProvider,
   type SearchOptions,
+  type TitleImages,
   titleSimilarity,
 } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
@@ -330,14 +331,7 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   /** Lists available posters and backdrops for a movie or series (for the artwork picker). */
-  async images(
-    kind: "movie" | "series",
-    id: string,
-    opts?: { language?: string },
-  ): Promise<{
-    posters: { url: string; preview: string; language: string | null; width: number; height: number }[];
-    backdrops: { url: string; preview: string; language: string | null; width: number; height: number }[];
-  }> {
+  async images(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<TitleImages> {
     const lang = (this.language(opts) ?? "en").slice(0, 2).toLowerCase();
     const include = [...new Set([lang, "en", "null"])].join(",");
     type TmdbImg = { file_path: string; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number };

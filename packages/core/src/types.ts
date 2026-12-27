@@ -229,6 +229,20 @@ export type SearchOptions = {
 
 export type AnswerListener = (waitMs: number) => void;
 
+export interface TitleImage {
+  url: string;
+  preview: string;
+  language: string | null;
+  width: number;
+  height: number;
+}
+
+/** What the artwork picker offers for a title. */
+export interface TitleImages {
+  posters: TitleImage[];
+  backdrops: TitleImage[];
+}
+
 export interface MetadataProvider {
   readonly name: string;
   /** Albums; absent when the provider has no music source. */
@@ -246,6 +260,8 @@ export interface MetadataProvider {
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;
   /** A series of films (`TitleDetails.collectionId`); absent where the source has none. */
   collection?(id: string, opts?: { language?: string }): Promise<FilmCollection>;
+  /** Posters and backdrops to choose from; absent where the source has none. */
+  images?(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<TitleImages>;
   /** The source per kind, for providers that route movies and series to different ones. */
   nameFor?(kind: "movie" | "series"): string;
 }
