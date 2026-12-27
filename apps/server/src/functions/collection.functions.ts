@@ -1,14 +1,17 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { resolveInRoots, type TitleDetails } from "@namarr/core";
+import { hasFfprobe, type ProbeInfo, probe, resolveInRoots, type TitleDetails } from "@namarr/core";
 import {
   allowedRoots,
   getLibraryTitle,
   getSettings,
   insertOperation,
   listLibraryFiles,
+  listOperationsForPaths,
+  reassignLibraryTitle,
   removeLibraryFileByPath,
   resolveFormats,
+  setTitleArtwork,
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -16,27 +19,78 @@ import { authed } from "./middleware";
 
 const id = z.number().int().positive();
 const SUB_EXT = /\.(?:srt|ass|ssa|sub|vtt)$/i;
+const EXTRA_EXT = /\.(?:nfo|jpg|jpeg|png|webp)$/i;
+const TMDB_IMG_URL = /^https:\/\/image\.tmdb\.org\/t\/p\/(?:w185|w342|w500|w780|w1280|original)\/[\w.-]+$/;
 
-/** Checks which library files already have a sidecar subtitle in their directory (one readdir per folder). */
-async function detectSubtitleFileIds(files: { id: number; path: string }[]): Promise<number[]> {
+export type SidecarSubtitle = {
+  path: string;
+  name: string;
+  language?: string;
+  forced: boolean;
+  ext: string;
+};
+
+export type TitleSidecarSummary = {
+  subtitlesByFileId: Record<number, SidecarSubtitle[]>;
+  extras: { path: string; name: string; kind: "nfo" | "image" }[];
+};
+
+function parseSubtitleName(stem: string, filename: string): { language?: string; forced: boolean; ext: string } {
+  const ext = path.extname(filename).slice(1).toLowerCase();
+  const rest = filename.slice(stem.length, filename.length - ext.length - 1);
+  const tokens = rest
+    .split(/[._-]+/)
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  const forced = tokens.includes("forced");
+  const lang = tokens.find((t) => t !== "forced" && t !== "sdh" && t !== "hi" && t !== "default" && /^[a-z]{2,3}$/.test(t));
+  return { language: lang?.toUpperCase(), forced, ext };
+}
+
+/** Reads each directory of a title's files once and collects matching sidecar subtitles plus folder NFO/artwork files. */
+async function scanTitleSidecars(files: { id: number; path: string }[]): Promise<TitleSidecarSummary> {
   const byDir = new Map<string, { id: number; stem: string }[]>();
   for (const f of files) {
     const dir = path.dirname(f.path);
-    const stem = path.parse(f.path).name.toLowerCase();
+    const stem = path.parse(f.path).name;
     const list = byDir.get(dir) ?? [];
     list.push({ id: f.id, stem });
     byDir.set(dir, list);
   }
-  const found: number[] = [];
+  const subtitlesByFileId: Record<number, SidecarSubtitle[]> = {};
+  const extras: { path: string; name: string; kind: "nfo" | "image" }[] = [];
+  const seenExtras = new Set<string>();
+
   for (const [dir, entries] of byDir) {
     const names = await fs.readdir(dir).catch(() => []);
-    const subs = names.filter((n) => SUB_EXT.test(n)).map((n) => n.toLowerCase());
-    if (!subs.length) continue;
-    for (const e of entries) {
-      if (subs.some((s) => s.startsWith(`${e.stem}.`))) found.push(e.id);
+    for (const name of names) {
+      const lower = name.toLowerCase();
+      if (SUB_EXT.test(lower)) {
+        for (const e of entries) {
+          if (lower.startsWith(`${e.stem.toLowerCase()}.`)) {
+            const parsed = parseSubtitleName(e.stem, name);
+            const list = subtitlesByFileId[e.id] ?? [];
+            list.push({ path: path.join(dir, name), name, ...parsed });
+            subtitlesByFileId[e.id] = list;
+          }
+        }
+      } else if (EXTRA_EXT.test(lower)) {
+        const isGeneric = /^(?:movie|tvshow|poster|fanart|backdrop|folder|banner|clearlogo|season\d+-poster)\./i.test(name);
+        const matchesStem = entries.some(
+          (e) => lower.startsWith(`${e.stem.toLowerCase()}.`) || lower.startsWith(`${e.stem.toLowerCase()}-`),
+        );
+        if (isGeneric || matchesStem) {
+          const full = path.join(dir, name);
+          if (!seenExtras.has(full)) {
+            seenExtras.add(full);
+            extras.push({ path: full, name, kind: lower.endsWith(".nfo") ? "nfo" : "image" });
+          }
+        }
+      }
     }
   }
-  return found;
+  extras.sort((a, b) => a.name.localeCompare(b.name));
+  return { subtitlesByFileId, extras };
 }
 
 export const getLibraryOverview = createServerFn({ method: "GET" })
@@ -55,7 +109,8 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
     const settings = getSettings(rt.db);
     const subtitlesEnabled = Boolean(settings.subtitles.enabled && settings.subtitles.apiKey);
     let meta: TitleDetails | undefined;
-    let subtitleFileIds: number[] = [];
+    let sidecars: TitleSidecarSummary = { subtitlesByFileId: {}, extras: [] };
+    let history: { id: number; action: string; fromPath: string; toPath: string; undoneAt: Date | null; createdAt: Date }[] = [];
 
     if (detail) {
       const provider = rt.provider(detail.title.kind === "movie" ? { movies: detail.title.provider } : { series: detail.title.provider });
@@ -65,16 +120,37 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
           .catch(() => undefined);
         meta = full?.details;
       }
-      if (subtitlesEnabled && detail.files.length) {
-        subtitleFileIds = await detectSubtitleFileIds(detail.files);
+      if (detail.title.backdrop) {
+        meta = { ...meta, backdrop: detail.title.backdrop };
+      }
+      if (detail.files.length) {
+        sidecars = await scanTitleSidecars(detail.files);
+        history = listOperationsForPaths(
+          rt.db,
+          detail.files.map((f) => f.path),
+          15,
+        ).map((op) => ({
+          id: op.id,
+          action: op.action,
+          fromPath: op.fromPath,
+          toPath: op.toPath,
+          undoneAt: op.undoneAt,
+          createdAt: op.executedAt,
+        }));
       }
     }
+
+    const subtitleFileIds = Object.entries(sidecars.subtitlesByFileId)
+      .filter(([, list]) => list.length > 0)
+      .map(([fileId]) => Number(fileId));
 
     return {
       detail,
       meta,
       subtitlesEnabled,
       subtitleFileIds,
+      sidecars,
+      history,
       quasarrConfigured: rt.quasarr.isConfigured(),
     };
   });
@@ -161,6 +237,43 @@ export const archiveDuplicateFileFn = createServerFn({ method: "POST" })
     });
   });
 
+/** Safely moves a sidecar subtitle file aside as `.namarr-bak-<ts>` and records it in History for Undo. */
+export const archiveSidecarFileFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id, sidecarPath: z.string().min(1).max(2000) }))
+  .handler(async ({ data, context: { rt } }) => {
+    return rt.jobs.inFileQueue(async () => {
+      if (!SUB_EXT.test(data.sidecarPath)) throw new Error("Only subtitle sidecars can be archived here");
+      const title = getLibraryTitle(rt.db, data.titleId);
+      if (!title) throw new Error("Title not found");
+      const files = listLibraryFiles(rt.db, title.id);
+      const dirs = new Set(files.map((f) => path.dirname(f.path)));
+      if (!dirs.has(path.dirname(data.sidecarPath))) throw new Error("Subtitle does not belong to this title");
+
+      const settings = getSettings(rt.db);
+      const resolved = await resolveInRoots(data.sidecarPath, allowedRoots(settings));
+      const st = await fs.lstat(resolved);
+      if (!st.isFile()) throw new Error("Not a regular file");
+
+      const backupPath = `${resolved}.namarr-bak-${Date.now()}`;
+      await fs.rename(resolved, backupPath);
+      insertOperation(rt.db, {
+        jobId: null,
+        jobItemId: null,
+        action: "move",
+        fromPath: resolved,
+        toPath: backupPath,
+        size: st.size,
+        inode: st.ino,
+        mtime: Math.round(st.mtimeMs),
+        backupPath: null,
+        createdDirs: [],
+      });
+      rt.log.info({ from: resolved, to: backupPath }, "Sidecar subtitle moved to backup");
+      return { ok: true, backupPath };
+    });
+  });
+
 /** Triggers OpenSubtitles lookup for a specific library file's job item. */
 export const fetchFileSubtitlesFn = createServerFn({ method: "POST" })
   .middleware([authed])
@@ -169,6 +282,118 @@ export const fetchFileSubtitlesFn = createServerFn({ method: "POST" })
     rt.subtitles.want([data.jobItemId]);
     void rt.subtitles.run();
     return { ok: true };
+  });
+
+/** Lists selectable TMDB posters and backdrops for a library title. */
+export const listTitleImagesFn = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id }))
+  .handler(async ({ data, context: { rt } }) => {
+    const title = getLibraryTitle(rt.db, data.titleId);
+    if (!title) throw new Error("Title not found");
+    const settings = getSettings(rt.db);
+    const provider = rt.provider(title.kind === "movie" ? { movies: title.provider } : { series: title.provider });
+    const withImages = provider as
+      | (typeof provider & {
+          images?: (
+            kind: "movie" | "series",
+            extId: string,
+            opts?: { language?: string },
+          ) => Promise<{
+            posters: { url: string; preview: string; language: string | null; width: number; height: number }[];
+            backdrops: { url: string; preview: string; language: string | null; width: number; height: number }[];
+          }>;
+        })
+      | undefined;
+    if (!withImages?.images) return { posters: [], backdrops: [] };
+    return withImages.images(title.kind, title.externalId, { language: settings.language });
+  });
+
+/** Saves a user-chosen poster or backdrop URL on a library title. */
+export const setTitleArtworkFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(
+    z.object({
+      titleId: id,
+      poster: z.string().regex(TMDB_IMG_URL).nullable().optional(),
+      backdrop: z.string().regex(TMDB_IMG_URL).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data, context: { rt } }) => {
+    const updated = setTitleArtwork(rt.db, data.titleId, { poster: data.poster, backdrop: data.backdrop });
+    if (!updated) throw new Error("Title not found");
+    rt.bus.emit({ type: "library.updated" });
+    return { ok: true };
+  });
+
+/** Searches the title's metadata source for alternative matches (used by "Reassign title"). */
+export const searchReassignTitleFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id, query: z.string().min(1).max(300), year: z.number().int().min(1880).max(2100).optional() }))
+  .handler(async ({ data, context: { rt } }) => {
+    const title = getLibraryTitle(rt.db, data.titleId);
+    if (!title) throw new Error("Title not found");
+    const settings = getSettings(rt.db);
+    const provider = rt.provider(title.kind === "movie" ? { movies: title.provider } : { series: title.provider });
+    if (!provider) return [];
+    const results =
+      title.kind === "movie"
+        ? await provider.searchMovie(data.query, { year: data.year, language: settings.language })
+        : await provider.searchSeries(data.query, { year: data.year, language: settings.language });
+    return results.slice(0, 12).map((r) => ({
+      id: r.id,
+      title: r.title,
+      originalTitle: r.originalTitle,
+      year: r.year,
+      poster: r.poster,
+    }));
+  });
+
+/** Reassigns a library title to another metadata ID from its provider and refreshes episodes for series. */
+export const reassignTitleFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id, externalId: z.string().min(1).max(100) }))
+  .handler(async ({ data, context: { rt } }) => {
+    const title = getLibraryTitle(rt.db, data.titleId);
+    if (!title) throw new Error("Title not found");
+    const settings = getSettings(rt.db);
+    const provider = rt.provider(title.kind === "movie" ? { movies: title.provider } : { series: title.provider });
+    if (!provider) throw new Error("Metadata provider not configured");
+    const full = await provider.details(title.kind, data.externalId, { language: settings.language, full: true });
+    const updated = reassignLibraryTitle(rt.db, title.id, {
+      provider: title.provider,
+      externalId: full.id,
+      title: full.title,
+      year: full.year ?? null,
+      poster: full.poster ?? null,
+      backdrop: full.details?.backdrop ?? null,
+      imdbId: full.ids?.imdb ?? null,
+      tmdbId: full.ids?.tmdb ?? (title.provider === "tmdb" ? full.id : null),
+      tvdbId: full.ids?.tvdb ?? (title.provider === "tvdb" ? full.id : null),
+    });
+    if (!updated) throw new Error("Title not found");
+    if (updated.kind === "series") {
+      await rt.library.refreshSeries(updated.id).catch(() => {});
+    }
+    rt.bus.emit({ type: "library.updated" });
+    return { titleId: updated.id };
+  });
+
+/** Probes a library file on demand with ffprobe to inspect video, audio tracks, and embedded subtitles. */
+export const probeLibraryFileFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id, fileId: id }))
+  .handler(async ({ data, context: { rt } }): Promise<{ available: boolean; info?: ProbeInfo }> => {
+    const title = getLibraryTitle(rt.db, data.titleId);
+    if (!title) throw new Error("Title not found");
+    const files = listLibraryFiles(rt.db, title.id);
+    const target = files.find((f) => f.id === data.fileId);
+    if (!target) throw new Error("File not found");
+    const settings = getSettings(rt.db);
+    const resolved = await resolveInRoots(target.path, allowedRoots(settings));
+    if (!(await hasFfprobe())) return { available: false };
+    const info = await probe(resolved);
+    return { available: true, info };
   });
 
 export const setTitleIgnoredFn = createServerFn({ method: "POST" })

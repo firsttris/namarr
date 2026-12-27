@@ -379,6 +379,7 @@ export const libraryTitles = sqliteTable(
     title: text("title").notNull(),
     year: integer("year"),
     poster: text("poster"),
+    backdrop: text("backdrop"),
     imdbId: text("imdb_id"),
     tmdbId: text("tmdb_id"),
     tvdbId: text("tvdb_id"),

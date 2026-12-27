@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
-import { libraryEpisodes, libraryFiles, libraryTitles, quasarrDownloads, type SeriesProvider } from "./schema.ts";
+import { libraryEpisodes, libraryFiles, libraryTitles, operations, quasarrDownloads, type SeriesProvider } from "./schema.ts";
 
 type AnyDb = BunSQLiteDatabase<typeof schema>;
 
@@ -9,6 +9,7 @@ export type LibraryTitleRow = typeof libraryTitles.$inferSelect;
 export type LibraryEpisodeRow = typeof libraryEpisodes.$inferSelect;
 export type LibraryFileRow = typeof libraryFiles.$inferSelect;
 export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect;
+export type TitleOperationRow = typeof operations.$inferSelect;
 
 export type UpsertLibraryTitleInput = {
   provider: SeriesProvider;
@@ -289,6 +290,99 @@ export function setEpisodeIgnored(db: AnyDb, titleId: number, season: number, ep
     .set({ ignored })
     .where(and(eq(libraryEpisodes.titleId, titleId), eq(libraryEpisodes.season, season), eq(libraryEpisodes.episode, episode)))
     .run();
+}
+
+export function setTitleArtwork(
+  db: AnyDb,
+  id: number,
+  patch: { poster?: string | null; backdrop?: string | null },
+): LibraryTitleRow | undefined {
+  const values: Partial<typeof libraryTitles.$inferInsert> = { updatedAt: new Date() };
+  if (patch.poster !== undefined) values.poster = patch.poster;
+  if (patch.backdrop !== undefined) values.backdrop = patch.backdrop;
+  return db.update(libraryTitles).set(values).where(eq(libraryTitles.id, id)).returning().get();
+}
+
+export type ReassignLibraryTitleInput = {
+  provider: SeriesProvider;
+  externalId: string;
+  title: string;
+  year?: number | null;
+  poster?: string | null;
+  backdrop?: string | null;
+  imdbId?: string | null;
+  tmdbId?: string | null;
+  tvdbId?: string | null;
+};
+
+/**
+ * Reassigns a library title to another metadata match. If a title row for the target
+ * `(provider, kind, externalId)` already exists, merges the files into that row and removes the old one.
+ */
+export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibraryTitleInput): LibraryTitleRow | undefined {
+  return db.transaction((tx) => {
+    const current = tx.select().from(libraryTitles).where(eq(libraryTitles.id, id)).get();
+    if (!current) return undefined;
+    const collision = tx
+      .select()
+      .from(libraryTitles)
+      .where(
+        and(eq(libraryTitles.provider, next.provider), eq(libraryTitles.kind, current.kind), eq(libraryTitles.externalId, next.externalId)),
+      )
+      .get();
+
+    if (collision && collision.id !== current.id) {
+      tx.update(libraryFiles).set({ titleId: collision.id, updatedAt: new Date() }).where(eq(libraryFiles.titleId, current.id)).run();
+      tx.delete(libraryTitles).where(eq(libraryTitles.id, current.id)).run();
+      return tx
+        .update(libraryTitles)
+        .set({
+          title: next.title,
+          year: next.year ?? collision.year,
+          poster: next.poster ?? collision.poster,
+          backdrop: next.backdrop ?? collision.backdrop,
+          imdbId: next.imdbId ?? collision.imdbId,
+          tmdbId: next.tmdbId ?? collision.tmdbId,
+          tvdbId: next.tvdbId ?? collision.tvdbId,
+          updatedAt: new Date(),
+        })
+        .where(eq(libraryTitles.id, collision.id))
+        .returning()
+        .get();
+    }
+
+    tx.delete(libraryEpisodes).where(eq(libraryEpisodes.titleId, current.id)).run();
+    return tx
+      .update(libraryTitles)
+      .set({
+        provider: next.provider,
+        externalId: next.externalId,
+        title: next.title,
+        year: next.year ?? null,
+        poster: next.poster ?? null,
+        backdrop: next.backdrop ?? null,
+        imdbId: next.imdbId ?? null,
+        tmdbId: next.tmdbId ?? null,
+        tvdbId: next.tvdbId ?? null,
+        episodesRefreshedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(libraryTitles.id, current.id))
+      .returning()
+      .get();
+  });
+}
+
+/** Recent file operations whose fromPath or toPath matches one of the given paths. */
+export function listOperationsForPaths(db: AnyDb, paths: string[], limit = 25): TitleOperationRow[] {
+  if (paths.length === 0) return [];
+  return db
+    .select()
+    .from(operations)
+    .where(or(inArray(operations.fromPath, paths), inArray(operations.toPath, paths)))
+    .orderBy(desc(operations.executedAt), desc(operations.id))
+    .limit(limit)
+    .all();
 }
 
 export type UpcomingEpisodeRow = {
