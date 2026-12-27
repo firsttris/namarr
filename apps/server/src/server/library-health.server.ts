@@ -15,6 +15,7 @@ import {
   setFileMedia,
   setMovieDetails,
 } from "@namarr/db";
+import { episodesOf } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
 
@@ -51,7 +52,7 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
     return out;
   }
   // Two episodes in one file run twice as long; per episode they compare
-  const count = (f: LibraryFileRow) => (f.episodeEnd && f.episode !== null ? f.episodeEnd - f.episode + 1 : 1);
+  const count = (f: LibraryFileRow) => episodesOf(f).length;
   const seasons = new Map<number, LibraryFileRow[]>();
   for (const f of files) {
     if (f.season === null || f.season < 1 || f.part !== null || !f.media?.duration) continue;

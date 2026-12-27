@@ -269,6 +269,7 @@ function LibraryTitlePage() {
 
   const actions: FileActions = {
     root: title.rootFolder,
+    all: files,
     language,
     filtered,
     tooShort: detail.tooShort,

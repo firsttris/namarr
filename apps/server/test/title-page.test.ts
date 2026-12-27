@@ -48,6 +48,7 @@ const page = (view?: number | "issues", filtered: Filtered = {}) => {
       resultsAt: () => false,
       actions: {
         root: "/m",
+        all: d.files,
         language: "de",
         filtered,
         tooShort: d.tooShort,
@@ -169,4 +170,29 @@ it("verlangt bei zwei Teilen mit demselben neuen Namen nicht, einen zu entfernen
   for (const part of [1, 2]) file(`/m/pt${part}.mkv`, "1080p", { season: 0, part, wrongTarget: "/m/S00E01.mkv" });
   expect(page()).toContain("the format does not tell them apart");
   expect(page()).not.toMatch(/remove one/);
+});
+
+it("eine Folge zwischen zwei anderen in einer Datei gilt nicht als mit dabei: S01E01E03", () => {
+  file("/m/S01E01E03.mkv", "1080p", { episodeEnd: 3, episodes: [1, 3] });
+  file("/m/S01E02.mkv", "1080p", { episode: 2 });
+  expect(verdict().spare).toEqual([]);
+  file("/m/S01E03.mkv", "1080p", { episode: 3 });
+  expect(verdict().spare).toEqual(["/m/S01E03.mkv"]);
+});
+it("traut einer Datei von früher ohne Folgenliste nur die erste und die letzte Folge zu", () => {
+  file("/m/S01E01E03.mkv", "1080p", { episodeEnd: 3 });
+  file("/m/S01E02.mkv", "1080p", { episode: 2 });
+  expect(verdict().spare).toEqual([]);
+});
+it("eine beschädigte Datei ersetzt keine ganze", () => {
+  file("/m/ganz.mkv", "720p");
+  file("/m/kaputt.mkv", "1080p", {}, { problem: "truncated" });
+  expect(verdict()).toEqual({ spare: ["/m/kaputt.mkv"], best: ["/m/ganz.mkv"] });
+});
+it("eine Doppelfolge lässt sich entfernen, wenn es beide Folgen einzeln gibt", () => {
+  syncLibraryEpisodes(db, id, [{ season: 1, episode: 1, title: "Pilot", airDate: "2020-01-01" }]);
+  file("/m/doppelt.mkv", "480p", { season: 0, episodeEnd: 2, episodes: [1, 2] });
+  file("/m/eins.mkv", "1080p", { season: 0 });
+  file("/m/zwei.mkv", "1080p", { season: 0, episode: 2 });
+  expect(page()).toContain("remove: doppelt.mkv");
 });

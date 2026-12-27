@@ -12,15 +12,21 @@ type Copy = {
   season: number | null;
   episode: number | null;
   episodeEnd: number | null;
+  episodes: number[] | null;
   part: number | null;
   edition: string | null;
+  media: { problem?: string } | null;
 };
 
 /** `S01E01E02` → 1, 2; a movie is its own only one. */
-function episodesOf(f: Copy): number[] {
+export function episodesOf(f: Pick<Copy, "episode" | "episodeEnd" | "episodes">): number[] {
   if (f.episode === null) return [0];
+  if (f.episodes) return f.episodes;
   return Array.from({ length: Math.max(1, (f.episodeEnd ?? f.episode) - f.episode + 1) }, (_, i) => f.episode! + i);
 }
+
+/** Those that are in it for sure: of a file stored without its list, what is between the first and the last may be missing. */
+const sureOf = (f: Copy) => (f.episode === null || f.episodes ? episodesOf(f) : [f.episode, f.episodeEnd ?? f.episode]);
 
 /** Parts and editions are no copies of each other, and a trailer is none of the movie. */
 const isSame = (a: Copy, b: Copy) =>
@@ -31,11 +37,18 @@ const isSame = (a: Copy, b: Copy) =>
   (a.edition ?? null) === (b.edition ?? null) &&
   !(a.season === null && (isExtra(a.path) || isExtra(b.path)));
 
-/** Whether everything in it is in other files too, so that it can go. */
-export function isSpare(f: Copy, files: Copy[]): boolean {
-  const others = files.filter((o) => isSame(f, o)).flatMap(episodesOf);
-  return episodesOf(f).every((e) => others.includes(e));
-}
+/** Whether everything in it is in other files too. */
+const isCovered = (f: Copy, others: Copy[]) => {
+  const there = others.filter((o) => isSame(f, o)).flatMap(sureOf);
+  return episodesOf(f).every((e) => there.includes(e));
+};
+
+/** Whether it can go: a damaged file does not stand in for a whole one. */
+export const isSpare = (f: Copy, files: Copy[]): boolean =>
+  isCovered(
+    f,
+    files.filter((o) => !o.media?.problem || f.media?.problem),
+  );
 
 export const hasCopies = (files: Copy[]) => files.some((f) => isSpare(f, files));
 
@@ -62,7 +75,7 @@ export function bestFirst<F extends Rated>(files: F[], language: string, tooShor
     return (
       copies.length > 0 &&
       isWhole(f) &&
-      [f, ...copies].every((o) => o.media && isSpare(o, files) && (lines(o) > 0 || !isWhole(o))) &&
+      [f, ...copies].every((o) => o.media && isCovered(o, files) && (lines(o) > 0 || !isWhole(o))) &&
       (audioOf(f).includes(language) || copies.every((o) => audioOf(o).join() === audioOf(f).join())) &&
       copies.every((o) => compare(f, o) < 0)
     );

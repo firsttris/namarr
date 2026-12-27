@@ -1,13 +1,14 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type Db, insertOperation, listJobs, listOperations, openDatabase, setSettings } from "@namarr/db";
+import { type Db, insertOperation, listJobs, listLibraryFiles, listOperations, openDatabase, setSettings } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ranges } from "~/routes/library";
 import { deleteBackups, listBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
+import { LibraryService } from "~/server/library.server";
 import { libraryReport, missingEpisodes, startCheck } from "~/server/library-check.server";
 
 let tmp: string;
@@ -67,6 +68,22 @@ describe("Mediathek prüfen", () => {
     expect(report.duplicates.shown).toMatchObject([{ title: "Dark", episode: "S01E04", files: [{}, {}] }]);
     expect(report.missing.shown).toMatchObject([{ title: "Dark", seasons: [{ season: 1, episodes: [3, 5, 6], whole: false }] }]);
     expect((await fs.readdir(tv(), { recursive: true })).sort()).toEqual(before);
+  });
+
+  it("eine Datei mit den Folgen 1 und 3 zählt nicht als Folge 2: deren einzige Datei ist nicht übrig", async () => {
+    await put(tv("Dark (2017)/Season 01/Dark.S01E01E03.German.1080p.WEB.mkv"));
+    const job = await startCheck(rt(), tv());
+    await jobs.idle();
+    const library = new LibraryService({ ...rt(), bus: new EventBus(), log: { info() {}, warn() {}, error() {} } });
+    await library.syncFromCheckJob(job.id);
+    const [title] = library.listOverview();
+    const status = () =>
+      library
+        .getTitleDetail(title!.id)!
+        .seasons[0]!.episodes.slice(0, 3)
+        .map((e) => e.status);
+    expect(listLibraryFiles(db)).toMatchObject([{ episode: 1, episodeEnd: 3, episodes: [1, 3] }]);
+    expect(status()).toEqual(["have", "missing", "have"]);
   });
 
   it("die Hälften einer Folge heißen richtig und sind keine doppelten Dateien", async () => {

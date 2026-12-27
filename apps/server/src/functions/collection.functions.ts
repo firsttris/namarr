@@ -206,9 +206,19 @@ export const archiveDuplicateFileFn = createServerFn({ method: "POST" })
     return rt.jobs.inFileQueue(async () => {
       const title = getLibraryTitle(rt.db, data.titleId);
       if (!title) throw new Error("Title not found");
-      const files = listLibraryFiles(rt.db, title.id);
-      const target = files.find((f) => f.id === data.fileId);
+      const known = listLibraryFiles(rt.db, title.id);
+      const target = known.find((f) => f.id === data.fileId);
       if (!target) throw new Error("File not found");
+      // Deleted since the last check: then this one may be the last
+      const isThere = await Promise.all(
+        known.map((f) =>
+          fs.stat(f.path).then(
+            (s) => s.isFile(),
+            () => false,
+          ),
+        ),
+      );
+      const files = known.filter((_, i) => isThere[i]);
 
       if ((title.kind === "series" && target.episode === null) || !isSpare(target, files)) {
         throw new Error("Cannot remove the last remaining copy");

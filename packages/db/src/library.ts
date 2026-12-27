@@ -43,6 +43,7 @@ export type UpsertLibraryFileInput = {
   season?: number | null;
   episode?: number | null;
   episodeEnd?: number | null;
+  episodes?: number[] | null;
   quality?: string | null;
   edition?: string | null;
   part?: number | null;
@@ -159,6 +160,7 @@ export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now 
       season: input.season ?? null,
       episode: input.episode ?? null,
       episodeEnd: input.episodeEnd ?? null,
+      episodes: input.episodes ?? null,
       quality: input.quality ?? null,
       edition: input.edition ?? null,
       part: input.part ?? null,
@@ -174,6 +176,7 @@ export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now 
         season: input.season ?? null,
         episode: input.episode ?? null,
         episodeEnd: input.episodeEnd ?? null,
+        episodes: input.episodes ?? null,
         quality: input.quality ?? null,
         edition: input.edition ?? null,
         part: input.part ?? null,

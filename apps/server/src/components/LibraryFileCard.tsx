@@ -14,6 +14,8 @@ export type TitleFile = NonNullable<Awaited<ReturnType<typeof getTitleDetailFn>>
 export type FileActions = {
   /** The folder of the title: paths are shown from there on. */
   root: string;
+  /** All files of the title: a double episode can go when others have both. */
+  all: TitleFile[];
   language: string;
   filtered: Filtered;
   tooShort: Record<number, number>;
@@ -41,11 +43,11 @@ export function LibraryFiles(props: { files: TitleFile[]; label: string; actions
           <LibraryFileCard
             file={f}
             label={props.label}
-            spare={isSpare(f, files)}
+            spare={isSpare(f, actions.all)}
             best={isBest(f)}
             blocked={
               sameName(f).length
-                ? [f, ...sameName(f)].some((o) => isSpare(o, files))
+                ? [f, ...sameName(f)].some((o) => isSpare(o, actions.all))
                   ? m.library_sameName()
                   : m.library_sameNameFormat()
                 : undefined
