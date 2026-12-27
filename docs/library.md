@@ -39,6 +39,22 @@ The page of a title marks the episodes with a problem. *Needs a look* gathers th
 missing and the duplicate ones; unfold an episode to see its files, languages and what is wrong. With [Quasarr](https://github.com/rix1337/Quasarr)
 connected, you can look for another version there. It is put next to the old file, which stays until you remove it.
 
+### What is in a file
+
+The page of a title shows for each file what `ffprobe` found, for a series once the episode is unfolded:
+
+- **Video:** the exact width and height, the kind of HDR (Dolby Vision, HDR10, HLG), bit depth, frame rate and bit
+  rate. Where the file names no bit rate for the video, that of the whole file is shown and marked *total*.
+- **Audio:** one entry per track with language, format (Dolby Digital, TrueHD, DTS-HD MA …), channels (2.0, 5.1,
+  7.1) and, if the file names it, the bit rate. A track the file marks as commentary, audio description or for the
+  hearing impaired says so, and its title is shown where it says more than the rest. Atmos and DTS:X only show as the
+  format where ffprobe reports them, which needs a recent ffmpeg. With many tracks, the rest unfolds on request.
+- **Subtitles:** the languages in the file and next to it; forced ones are marked.
+
+What the file does not say is left out. Files that were never read come first. Those read before namarr kept these
+details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
+the next time. Until a file has all of it, **Tracks** reads it on the spot.
+
 ## Film series
 
 **Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from

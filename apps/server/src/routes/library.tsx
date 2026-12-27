@@ -36,6 +36,7 @@ import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import {
   affected,
+  countsAreTelling,
   type Filtered,
   filteredSearch,
   HEALTH_FILTERS,
@@ -318,7 +319,7 @@ function OverviewSection({
     damaged: m.library_healthDamaged(),
   };
   // Before the files were looked into a number, above all a 0, would say too much. The resolution is in the name, too.
-  const checked = inspection.available && !inspection.running && titles.some((t) => t.health.inspected > 0);
+  const checked = countsAreTelling(inspection, titles);
   const partly = !inspection.running && titles.some((t) => t.health.inspected < t.fileCount);
   const healthLabel = (id: HealthFilter): string => {
     if (!checked && id !== "lowres") return HEALTH_NAMES[id];

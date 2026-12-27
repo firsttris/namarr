@@ -1,3 +1,4 @@
+import { MEDIA_VERSION } from "@namarr/core/types";
 import type { ReactNode } from "react";
 import { FileCondition, wantedAudio } from "~/components/FileCondition";
 import { type PlayTarget, ProbeTrackSummary } from "~/components/LibraryTitleModals";
@@ -79,7 +80,9 @@ function LibraryFileCard(props: {
   const item = file.jobItemId;
   const queued = Boolean(item && subtitles?.queued.has(item));
   const resolution = file.media?.resolution ?? file.quality;
-  const probe = actions.probes[file.id];
+  // With everything read, the card says all that reading it again would
+  const complete = file.media?.version === MEDIA_VERSION;
+  const probe = complete ? undefined : actions.probes[file.id];
   return (
     <div className="flex flex-col gap-2 text-xs">
       <div className="flex flex-col gap-0.5">
@@ -110,14 +113,16 @@ function LibraryFileCard(props: {
         >
           ▶ {m.library_play()}
         </Button>
-        <Button
-          size="sm"
-          aria-label={`${m.library_tracks()}: ${name}`}
-          aria-expanded={Boolean(probe)}
-          onClick={() => actions.toggleProbe(file.id)}
-        >
-          {m.library_tracks()}
-        </Button>
+        {!complete && (
+          <Button
+            size="sm"
+            aria-label={`${m.library_tracks()}: ${name}`}
+            aria-expanded={Boolean(probe)}
+            onClick={() => actions.toggleProbe(file.id)}
+          >
+            {m.library_tracks()}
+          </Button>
+        )}
         {subtitles && item && (
           <Button size="sm" disabled={queued || subtitles.pending} onClick={() => subtitles.fetch(item)}>
             {queued ? m.library_subtitleQueued() : m.library_subtitleFetch()}

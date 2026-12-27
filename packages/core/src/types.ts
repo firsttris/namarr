@@ -265,3 +265,6 @@ export interface MetadataProvider {
   /** The source per kind, for providers that route movies and series to different ones. */
   nameFor?(kind: "movie" | "series"): string;
 }
+
+/** What the library reads from a video file; raise it when that is more, and rows of an earlier one are read once more. */
+export const MEDIA_VERSION = 1;

@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { MediaInfo, MetadataProvider, ProbeVerdict } from "@namarr/core";
+import { MEDIA_VERSION, type MediaInfo, type MetadataProvider, type ProbeVerdict } from "@namarr/core";
 import {
   type Db,
   getLibraryTitle,
@@ -131,6 +131,136 @@ describe("Zustand der Dateien", () => {
           language,
           affected(health(id), filter, language),
         ]);
+  });
+
+  describe("Dateien, die vor den Angaben zu Bild und Ton gelesen wurden", () => {
+    /** A file on disk with the row an earlier version left: same size and time, no version. */
+    async function old(media: Partial<MediaInfo> = {}) {
+      const { id } = movie("1", "Film");
+      const at = path.join(tmp, "Film.mkv");
+      await fs.writeFile(at, "x");
+      const file = upsertLibraryFile(db, { titleId: id, path: at, size: 1 });
+      const audio = [{ codec: "ac3", language: "en" }];
+      const before = { size: 1, mtime: Math.round((await fs.stat(at)).mtimeMs), videoCodec: "H.264", audio, subtitles: [], ...media };
+      setFileMedia(db, file, before, []);
+      return { before, media: () => listLibraryFiles(db, id)[0]!.media };
+    }
+
+    it("werden einmal neu gelesen, danach nicht mehr", async () => {
+      const file = await old();
+      await inspector().run();
+      await inspector().run();
+      expect(probed).toEqual(["Film.mkv"]);
+      expect(file.media()).toMatchObject({ version: MEDIA_VERSION, audio: [{ codec: "aac", language: "de" }] });
+    });
+
+    it.each([
+      ["nicht lesbar", { unreadable: true } as const],
+      ["ohne Bild", { info: { audio: [] } }],
+    ])("behalten, was sie hatten, wenn ffprobe kein Video findet, und werden nicht wieder versucht: %s", async (_, answer) => {
+      const file = await old();
+      await inspector({ answer }).run();
+      await inspector({ answer }).run();
+      expect(probed).toEqual(["Film.mkv"]);
+      expect(file.media()).toEqual({ ...file.before, version: MEDIA_VERSION });
+    });
+
+    it("werden ohne Antwort beim nächsten Mal wieder versucht, je Lauf aber nur einmal", async () => {
+      const file = await old();
+      const silent = inspector({ answer: undefined });
+      // Asked again while the run is on: the same run takes it
+      await Promise.all([silent.run(), silent.run()]);
+      expect(probed).toEqual(["Film.mkv"]);
+      expect(file.media()).toEqual(file.before);
+      await silent.run();
+      expect(probed).toEqual(["Film.mkv", "Film.mkv"]);
+      await inspector().run();
+      expect(file.media()?.version).toBe(MEDIA_VERSION);
+    });
+
+    it("lassen noch nie gelesene Dateien vor, auch die, die während des Laufs dazukommen", async () => {
+      const { id } = movie("1", "Film");
+      const add = async (name: string, media?: Partial<MediaInfo>) => {
+        const at = path.join(tmp, name);
+        await fs.writeFile(at, "x");
+        const file = upsertLibraryFile(db, { titleId: id, path: at, size: 1 });
+        const mtime = Math.round((await fs.stat(at)).mtimeMs);
+        if (media) setFileMedia(db, file, { size: 1, mtime, videoCodec: "H.264", audio: [], subtitles: [], ...media }, []);
+      };
+      for (const n of [1, 2, 3, 4, 5]) await add(`alt${n}.mkv`, {});
+      await add("neu.mkv");
+      const unread: Record<string, number> = {};
+      let later: Promise<void> | undefined;
+      const running: LibraryInspector = new LibraryInspector({
+        db,
+        bus: new EventBus(),
+        provider: () => undefined,
+        probe: async (f) => {
+          const name = path.basename(f);
+          probed.push(name);
+          unread[name] = running.state.unread;
+          if (name === "alt1.mkv") {
+            await add("spaeter.mkv");
+            later = running.run([id]);
+          }
+          return verdict(["ger"]);
+        },
+        hasProbe: async () => true,
+        log,
+      });
+      await running.run();
+      await later;
+      // Two are read at a time
+      expect(probed.slice(0, 2)).toContain("neu.mkv");
+      for (const old of ["alt4.mkv", "alt5.mkv"]) expect(probed.indexOf("spaeter.mkv")).toBeLessThan(probed.indexOf(old));
+      expect(probed.toSorted()).toEqual(["alt1.mkv", "alt2.mkv", "alt3.mkv", "alt4.mkv", "alt5.mkv", "neu.mkv", "spaeter.mkv"]);
+      expect([unread["neu.mkv"]! > 0, unread["spaeter.mkv"]! > 0, unread["alt5.mkv"]]).toEqual([true, true, 0]);
+    });
+
+    it("liest Neuzugänge einmal, mit ihren Untertiteln, auch wenn während des Laufs mehrmals gefragt wird", async () => {
+      const { id } = movie("1", "Film");
+      const add = async (name: string, media?: Partial<MediaInfo>) => {
+        const at = path.join(tmp, name);
+        await fs.writeFile(at, "x");
+        const file = upsertLibraryFile(db, { titleId: id, path: at, size: 1 });
+        if (media) setFileMedia(db, file, { size: 1, mtime: 0, videoCodec: "H.264", audio: [], subtitles: [], ...media }, []);
+      };
+      for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) await add(`alt${n}.mkv`, {});
+      // Never read and not there
+      upsertLibraryFile(db, { titleId: id, path: path.join(tmp, "weg.mkv"), size: 1 });
+      const totals = new Set<number>();
+      const running: LibraryInspector = new LibraryInspector({
+        db,
+        bus: new EventBus(),
+        provider: () => undefined,
+        probe: async (f) => {
+          const name = path.basename(f);
+          probed.push(name);
+          await new Promise((r) => setTimeout(r, 5));
+          if (name === "alt1.mkv") {
+            for (const n of [1, 2, 3, 4, 5, 6]) await add(`neu${n}.mkv`);
+            await fs.writeFile(path.join(tmp, "neu1.de.srt"), "1");
+            void running.run([id]);
+          }
+          if (name === "neu1.mkv") void running.run([id]);
+          totals.add(running.state.total);
+          return verdict(["ger"]);
+        },
+        hasProbe: async () => true,
+        log,
+      });
+      await running.run();
+      expect(probed.filter((n) => n.startsWith("neu")).toSorted()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `neu${n}.mkv`));
+      expect(Math.max(...totals)).toBe(15);
+      expect(listLibraryFiles(db, id).find((f) => f.path.endsWith("neu1.mkv"))!.sidecars).toEqual(["de"]);
+    });
+
+    it("warten, solange die Datei nicht da ist", async () => {
+      const file = await old();
+      await fs.rm(path.join(tmp, "Film.mkv"));
+      await inspector().run();
+      expect(file.media()).toEqual(file.before);
+    });
   });
 
   it("nennt Sprachen beim Namen, Unbekanntes beim Kürzel", () => {
