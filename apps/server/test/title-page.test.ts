@@ -196,3 +196,24 @@ it("eine Doppelfolge lässt sich entfernen, wenn es beide Folgen einzeln gibt", 
   file("/m/zwei.mkv", "1080p", { season: 0, episode: 2 });
   expect(page()).toContain("remove: doppelt.mkv");
 });
+
+it("zeigt die Specials, wenn die Adresse Staffel 0 nennt", () => {
+  syncLibraryEpisodes(db, id, [{ season: 1, episode: 1, title: "Pilot", airDate: "2020-01-01" }]);
+  upsertLibraryFile(db, { titleId: id, path: "/m/S01E01.mkv", size: 1, season: 1, episode: 1 });
+  upsertLibraryFile(db, { titleId: id, path: "/m/S00E01.mkv", size: 1, season: 0, episode: 1 });
+  expect(page(0)).toContain("<details open");
+});
+
+it("zeigt bei gewähltem Format nur dessen Folgen als Treffer, mit dem Format in der Zeile", () => {
+  syncLibraryEpisodes(db, id, [
+    { season: 1, episode: 1, title: "Fehlende", airDate: "2020-01-01" },
+    { season: 1, episode: 2, title: "Gesuchte", airDate: "2020-01-01" },
+  ]);
+  const f = upsertLibraryFile(db, { titleId: id, path: "/m/S01E02.mkv", size: 1, season: 1, episode: 2 });
+  setFileMedia(db, f, { size: 1, mtime: 1, audio: [], subtitles: [], videoCodec: "H.264" }, []);
+  const html = page(undefined, { format: "H.264" });
+  expect(html).toContain("Gesuchte");
+  expect(html).not.toContain("Fehlende");
+  expect(html).toMatch(/1 (match|Treffer)/);
+  expect(html).toContain(">H.264</span>");
+});

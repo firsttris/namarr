@@ -15,7 +15,7 @@ import {
   setFileMedia,
   setMovieDetails,
 } from "@namarr/db";
-import { episodesOf, isExtra } from "~/lib/library-copies";
+import { episodesOf, isExtra, isSpare } from "~/lib/library-copies";
 import { estimatedSize } from "~/lib/library-savings";
 import type { EventBus } from "./events.server.ts";
 import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
@@ -44,6 +44,8 @@ export type LibraryHealth = {
   audio: LanguageSet[];
   subtitles: LanguageSet[];
   resolutions: { resolution: string; files: number; bytes: number }[];
+  /** What the seasons of a series take, all files; none for a movie. */
+  seasons: { season: number | null; files: number; bytes: number }[];
   /** By video format; `codec` is empty where nobody knows it. */
   formats: { codec: string; files: number; bytes: number }[];
   /** Files that are worth converting, summed up per season (movies: null). */
@@ -86,14 +88,39 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
 export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
   Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
 
+/**
+ * The files that can go as duplicates: damaged and cut ones first, then the smallest. Each only while the others left
+ * hold all of it, so that two never stand in for each other.
+ */
+export function spareFiles(files: LibraryFileRow[], expected: Map<LibraryFileRow, number>): Set<LibraryFileRow> {
+  const isWhole = (f: LibraryFileRow) => !f.media?.problem && !tooShort(f, expected.get(f));
+  // Only files that share an episode can stand in: a long series is not compared file by file
+  const holding = new Map<string, LibraryFileRow[]>();
+  for (const f of files) {
+    for (const e of episodesOf(f)) {
+      const list = holding.get(e);
+      if (list) list.push(f);
+      else holding.set(e, [f]);
+    }
+  }
+  const spare = new Set<LibraryFileRow>();
+  for (const f of [...files].sort((a, b) => Number(isWhole(a)) - Number(isWhole(b)) || a.size - b.size)) {
+    const others = episodesOf(f)
+      .flatMap((e) => holding.get(e)!)
+      // A part of a film does not replace a whole one
+      .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)));
+    if (isSpare(f, others)) spare.add(f);
+  }
+  return spare;
+}
+
 function savingsOf(
   title: LibraryTitleRow,
   files: LibraryFileRow[],
-  duplicates: LibraryFileRow[][],
+  spare: Set<LibraryFileRow>,
   expected: Map<LibraryFileRow, number>,
 ): Saving[] {
-  // The smaller copies are for cleaning up: counted there, their bytes must not be counted here again
-  const spare = new Set(duplicates.flatMap((g) => [...g].sort((a, b) => b.size - a.size).slice(1)));
+  // The spare copies are for cleaning up: counted there, their bytes must not be counted here again
   const seasons = new Map<number | null, Saving>();
   for (const f of files) {
     if (spare.has(f) || tooShort(f, expected.get(f)) || (title.kind === "movie" && isExtra(f.path))) continue;
@@ -124,14 +151,21 @@ function languageSets(perFile: string[][]): LanguageSet[] {
   return [...sets.values()];
 }
 
-export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], duplicates: LibraryFileRow[][]): LibraryHealth {
+export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], spare: Set<LibraryFileRow>): LibraryHealth {
   const inspected = files.filter((f) => f.media);
   // A cut-off file may have lost the part that lists its tracks
   const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
   const expected = runningTimes(title, files);
   const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
   const formats = new Map<string, LibraryHealth["formats"][number]>();
+  const seasons = new Map<number | null, LibraryHealth["seasons"][number]>();
   for (const f of files) {
+    if (title.kind === "series") {
+      const season = seasons.get(f.season) ?? { season: f.season, files: 0, bytes: 0 };
+      season.files++;
+      season.bytes += f.size;
+      seasons.set(f.season, season);
+    }
     const resolution = f.media?.resolution ?? f.quality ?? "";
     const entry = resolutions.get(resolution) ?? { resolution, files: 0, bytes: 0 };
     entry.files++;
@@ -146,7 +180,7 @@ export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], d
   return {
     inspected: inspected.length,
     bytes: files.reduce((sum, f) => sum + f.size, 0),
-    duplicateBytes: duplicates.reduce((sum, g) => sum + g.reduce((s, f) => s + f.size, 0) - Math.max(...g.map((f) => f.size)), 0),
+    duplicateBytes: [...spare].reduce((sum, f) => sum + f.size, 0),
     audio: languageSets(readable.filter((f) => f.media!.audio.length).map((f) => f.media!.audio.map((a) => a.language ?? "und"))),
     subtitles: languageSets(
       // Forced ones only cover foreign parts: whoever needs subtitles is not helped
@@ -154,7 +188,8 @@ export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], d
     ),
     resolutions: [...resolutions.values()],
     formats: [...formats.values()],
-    savings: savingsOf(title, files, duplicates, expected),
+    seasons: [...seasons.values()],
+    savings: savingsOf(title, files, spare, expected),
     damaged: inspected.filter((f) => f.media!.problem || tooShort(f, expected.get(f))).length,
   };
 }

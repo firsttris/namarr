@@ -44,6 +44,7 @@ import {
   type OverviewFilter,
 } from "~/lib/library-health";
 import { formatName } from "~/lib/library-savings";
+import { type Space, searchSpace } from "~/lib/library-space";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -53,7 +54,8 @@ type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab } => ({
+  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab; space?: Space } => ({
+    space: searchSpace(s.space),
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
     ...filteredSearch(s),
@@ -136,7 +138,13 @@ function Library() {
       )}
       {tab === "storage" && (
         <div role="tabpanel" id={tabPanelId("library", "storage")} aria-labelledby={tabId("library", "storage")}>
-          <LibraryStorage titles={overviewQuery.data.titles} inspection={overviewQuery.data.inspection} />
+          <LibraryStorage
+            titles={overviewQuery.data.titles}
+            inspection={overviewQuery.data.inspection}
+            space={search.space}
+            // A step of its own, so that the browser's back button leads up again
+            onSpace={(space) => navigate({ search: { ...search, tab: "storage", space }, resetScroll: false })}
+          />
         </div>
       )}
       {tab === "check" && (
@@ -352,7 +360,8 @@ function OverviewSection({
     (t) => (kind === "all" || t.kind === kind) && (!health || affected(t.health, health, language) > 0) && (!format || inFormat(t) > 0),
   );
   const counts: Record<OverviewFilter, number> = {
-    all: byKind.filter((t) => !t.ignored).length,
+    // What holds a format is listed, ignored or not: the storage page counts it too
+    all: byKind.filter((t) => format || !t.ignored).length,
     incomplete: byKind.filter((t) => !t.ignored && t.missingCount > 0).length,
     duplicates: byKind.filter((t) => t.duplicateCount > 0).length,
     wrong: byKind.filter((t) => t.wrongNameCount > 0).length,
@@ -366,7 +375,7 @@ function OverviewSection({
       if (filter === "duplicates") return t.duplicateCount > 0;
       if (filter === "wrong") return t.wrongNameCount > 0;
       if (filter === "ignored") return t.ignored;
-      return !t.ignored;
+      return Boolean(format) || !t.ignored;
     })
     .slice()
     .sort((a, b) => {

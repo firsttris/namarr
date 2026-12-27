@@ -33,7 +33,15 @@ import { episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
-import { type FilmSeries, filmSeries, type LibraryHealth, libraryHealth, runningTimes, tooShort } from "./library-health.server.ts";
+import {
+  type FilmSeries,
+  filmSeries,
+  type LibraryHealth,
+  libraryHealth,
+  runningTimes,
+  spareFiles,
+  tooShort,
+} from "./library-health.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
 
 const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
@@ -124,6 +132,16 @@ export function duplicateGroups(title: LibraryTitleRow, files: LibraryFileRow[])
     groups.set(key, [...(groups.get(key) ?? []), f]);
   }
   return [...groups.values()].filter((g) => g.length > 1);
+}
+
+/** The spare copies of a title, and how many movies or episodes have one: what the filter for duplicates is about. */
+function duplicatesOf(title: LibraryTitleRow, files: LibraryFileRow[]) {
+  const spare = spareFiles(files, runningTimes(title, files));
+  const groups = duplicateGroups(title, files);
+  const grouped = new Set(groups.flat());
+  // An episode next to a double one that holds it is in no group of its own
+  const count = groups.filter((g) => g.some((f) => spare.has(f))).length + [...spare].filter((f) => !grouped.has(f)).length;
+  return { spare, count };
 }
 
 function coveredEpisodeKeys(files: LibraryFileRow[]): Set<string> {
@@ -512,7 +530,7 @@ export class LibraryService {
       }
 
       const missingCount = t.ignored ? 0 : Math.max(0, totalEpisodes - haveEpisodes);
-      const duplicates = duplicateGroups(t, files);
+      const duplicates = duplicatesOf(t, files);
       const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
 
       return {
@@ -533,9 +551,9 @@ export class LibraryService {
         totalEpisodes,
         missingCount,
         upcomingCount,
-        duplicateCount: duplicates.length,
+        duplicateCount: duplicates.count,
         wrongNameCount,
-        health: libraryHealth(t, files, duplicates),
+        health: libraryHealth(t, files, duplicates.spare),
       };
     });
   }
@@ -608,7 +626,7 @@ export class LibraryService {
       title,
       files,
       seasons,
-      duplicateCount: duplicateGroups(title, files).length,
+      duplicateCount: duplicatesOf(title, files).count,
       wrongNameCount: files.filter((f) => Boolean(f.wrongTarget)).length,
       tooShort: Object.fromEntries(
         [...runningTimes(title, files)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),

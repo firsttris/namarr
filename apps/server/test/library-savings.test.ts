@@ -58,6 +58,14 @@ describe("Schätzung beim Umwandeln", () => {
     expect(estimatedSize({ size: big, path: "/m/Film.mkv", media: null })).toBeUndefined();
   });
 
+  it("schlägt keine Formate vor, die kaum schrumpfen oder neuer sind", () => {
+    for (const videoCodec of ["VVC", "XviD", "MSMPEG4V3"]) expect(estimatedSize(file(20 * GB, { videoCodec }))).toBeUndefined();
+  });
+
+  it("glaubt keiner Laufzeit, mit der die Bitrate unmöglich wäre", () => {
+    expect(estimatedSize(file(20 * GB, { duration: 1 }))).toBeUndefined();
+  });
+
   it("nennt die Formate so, wie man sie kennt", () => {
     expect(["MPEG2VIDEO", "VC1", "MSMPEG4V3", "H.264"].map(formatName)).toEqual(["MPEG-2", "VC-1", "DivX", "H.264"]);
   });
@@ -101,6 +109,46 @@ describe("Was sich beim Umwandeln lohnt", () => {
     ]);
     expect(savings[0]).toMatchObject({ resolutions: ["1080p"], codecs: ["H.264"], seconds: 5400 });
     expect(savings[0]!.estimate).toBeLessThan(savings[0]!.bytes);
+  });
+
+  it("behält von zwei Kopien die ganze, auch wenn die abgeschnittene größer ist", () => {
+    const { id } = title("movie", "Film");
+    add(id, "/m/kaputt.mkv", 20 * GB, { problem: "truncated" });
+    add(id, "/m/ganz.mkv", 15 * GB);
+    expect(health(id)).toMatchObject({ duplicateBytes: 20 * GB, savings: [{ files: 1, bytes: 15 * GB }] });
+  });
+
+  it("behält von zwei Kopien die ganze, auch wenn die zu kurze größer ist", () => {
+    const row = title("movie", "Film");
+    setMovieDetails(db, row, { runtime: 90, collectionId: null, tmdbId: null });
+    add(row.id, "/m/kurz.mkv", 20 * GB, { duration: 1000 });
+    add(row.id, "/m/ganz.mkv", 15 * GB);
+    expect(health(row.id)).toMatchObject({ duplicateBytes: 20 * GB, savings: [{ files: 1, bytes: 15 * GB }] });
+  });
+
+  const double = { season: 1, episode: 1, episodeEnd: 2, episodes: ["1x1", "1x2"] };
+
+  it("nimmt keine Doppelfolge als übrig, deren zweite Folge es sonst nicht gibt", () => {
+    const { id } = title("series", "Serie");
+    add(id, "/m/S01E01.mkv", 20 * GB, { duration: 2700 }, { season: 1, episode: 1 });
+    add(id, "/m/S01E01E02.mkv", 15 * GB, { duration: 5400 }, double);
+    expect(health(id)).toMatchObject({ duplicateBytes: 20 * GB, savings: [{ files: 1, bytes: 15 * GB }] });
+  });
+
+  it("zählt eine zweite Folge neben der Doppelfolge als Duplikat, auch im Filter", () => {
+    const { id } = title("series", "Serie");
+    add(id, "/m/S01E02.mkv", 4 * GB, { duration: 2700 }, { season: 1, episode: 2 });
+    add(id, "/m/S01E01E02.mkv", 15 * GB, { duration: 5400 }, double);
+    expect(health(id).duplicateBytes).toBe(4 * GB);
+    expect(library.listOverview()[0]!.duplicateCount).toBe(1);
+  });
+
+  it("zählt Dateien, von denen keine entfallen kann, nicht als Duplikat", () => {
+    const { id } = title("series", "Serie");
+    add(id, "/m/S01E01E02.mkv", 4 * GB, {}, double);
+    add(id, "/m/S01E01E03.mkv", 4 * GB, {}, { season: 1, episode: 1, episodeEnd: 3, episodes: ["1x1", "1x3"] });
+    expect(health(id).duplicateBytes).toBe(0);
+    expect(library.listOverview()[0]!.duplicateCount).toBe(0);
   });
 
   it("zählt bei mehrfach Vorhandenem nur die größte Datei, die anderen gehören zu den Duplikaten", () => {

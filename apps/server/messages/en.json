@@ -1511,8 +1511,6 @@
   "library_storageDuplicatesHint": "No loss of quality: the smaller files where a movie or episode is there more than once.",
   "library_storageByResolution": "By resolution",
   "library_storageUnknown": "Unknown",
-  "library_storageLargest": "Largest titles",
-  "library_storagePerFile": "{size} per file",
   "library_saveTitle": "Save space",
   "library_saveAbout": "about {size}",
   "library_saveConvert": "Convert large files",
@@ -1529,13 +1527,36 @@
   ],
   "library_saveWorth": "Worth it most",
   "library_saveNothing": "Nothing worth it: no file that was looked into is much larger than it needs to be.",
-  "library_saveSort": "Sort by",
-  "library_saveSortSaving": "Saving",
-  "library_saveSortSize": "Size",
   "library_saveLess": "about {size} less",
   "library_storageByFormat": "By format",
   "library_filterFormat": "Format",
   "library_formatAny": "Any format",
-  "library_issuesFormat": "Plus all files in {format}.",
-  "library_saveShowDuplicates": "Show duplicates"
+  "library_saveShowDuplicates": "Show duplicates",
+  "library_spaceTitle": "Where the space is",
+  "library_spaceLevels": "Levels",
+  "library_spaceUp": "Up to {name}",
+  "library_spaceNoSeason": "No season",
+  "library_spaceOther": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} more", "nPlural=other": "{n} more" }
+    }
+  ],
+  "library_spaceOpen": "Open title page",
+  "library_spaceMore": "Show more",
+  "library_spaceShown": "{shown} of {total}",
+  "library_saveUnknown": "Not known yet",
+  "library_saveNotInspected": "No file has been looked into yet: what is worth it shows only afterwards.",
+  "library_matches": "Matches",
+  "library_matchesLabel": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} match", "nPlural=other": "{n} matches" }
+    }
+  ],
+  "library_matchesHint": "Episodes and files in {format}.",
+  "library_matchesNone": "No file in {format}.",
+  "library_spaceLargest": "Largest titles"
 }

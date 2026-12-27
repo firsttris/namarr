@@ -1514,8 +1514,6 @@
   "library_storageDuplicatesHint": "Ohne Qualitätsverlust: die kleineren Dateien, wenn ein Film oder eine Folge mehrfach da ist.",
   "library_storageByResolution": "Nach Auflösung",
   "library_storageUnknown": "Unbekannt",
-  "library_storageLargest": "Größte Titel",
-  "library_storagePerFile": "{size} pro Datei",
   "library_saveTitle": "Platz sparen",
   "library_saveAbout": "ca. {size}",
   "library_saveConvert": "Große Dateien umwandeln",
@@ -1532,13 +1530,36 @@
   ],
   "library_saveWorth": "Lohnt sich am meisten",
   "library_saveNothing": "Nichts, was sich lohnt: Keine untersuchte Datei ist deutlich größer als nötig.",
-  "library_saveSort": "Sortierung",
-  "library_saveSortSaving": "Ersparnis",
-  "library_saveSortSize": "Größe",
   "library_saveLess": "ca. {size} weniger",
   "library_storageByFormat": "Nach Format",
   "library_filterFormat": "Format",
   "library_formatAny": "Alle Formate",
-  "library_issuesFormat": "Dazu alle Dateien in {format}.",
-  "library_saveShowDuplicates": "Duplikate ansehen"
+  "library_saveShowDuplicates": "Duplikate ansehen",
+  "library_spaceTitle": "Wo der Platz ist",
+  "library_spaceLevels": "Ebenen",
+  "library_spaceUp": "Zurück zu {name}",
+  "library_spaceNoSeason": "Ohne Staffel",
+  "library_spaceOther": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} weiterer", "nPlural=other": "{n} weitere" }
+    }
+  ],
+  "library_spaceOpen": "Titelseite öffnen",
+  "library_spaceMore": "Mehr anzeigen",
+  "library_spaceShown": "{shown} von {total}",
+  "library_saveUnknown": "Noch nicht bekannt",
+  "library_saveNotInspected": "Noch ist keine Datei untersucht: Was sich lohnt, zeigt sich erst danach.",
+  "library_matches": "Treffer",
+  "library_matchesLabel": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Treffer", "nPlural=other": "{n} Treffer" }
+    }
+  ],
+  "library_matchesHint": "Folgen und Dateien im Format {format}.",
+  "library_matchesNone": "Keine Datei im Format {format}.",
+  "library_spaceLargest": "Größte Titel"
 }

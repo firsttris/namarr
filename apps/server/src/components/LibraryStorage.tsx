@@ -1,24 +1,35 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
-import { cx, Panel, segmentClass, segmentGroupClass } from "~/components/ui";
+import type { ReactNode } from "react";
+import { LibrarySpace } from "~/components/LibrarySpace";
+import { cx, Panel } from "~/components/ui";
 import type { getLibraryOverview } from "~/functions/collection.functions";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
 import { formatName } from "~/lib/library-savings";
+import type { Space } from "~/lib/library-space";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 type Overview = Awaited<ReturnType<typeof getLibraryOverview>>;
 type Title = Overview["titles"][number];
-type Sort = "saving" | "size";
 
 const SHOWN = 25;
-const LINK = "inline-block font-medium text-strong pointer-coarse:py-3";
+const LINK = "inline-block max-w-full [overflow-wrap:anywhere] font-medium text-strong pointer-coarse:py-3";
 
 /** What takes the space and where to get some back. Nothing here changes a file. */
-export function LibraryStorage({ titles, inspection }: { titles: Title[]; inspection: Overview["inspection"] }) {
+export function LibraryStorage({
+  titles,
+  inspection,
+  space,
+  onSpace,
+}: {
+  titles: Title[];
+  inspection: Overview["inspection"];
+  /** The level of the chart, as the address says. */
+  space?: Space;
+  onSpace: (space?: Space) => void;
+}) {
   const locale = localeOf();
-  const [sort, setSort] = useState<Sort>("saving");
   if (!titles.length) return <Panel className="px-5 py-5 text-sm text-muted">{m.library_overviewEmpty()}</Panel>;
   const size = (bytes: number) => formatBytes(bytes, locale);
   const about = (bytes: number) => m.library_saveAbout({ size: size(bytes) });
@@ -30,13 +41,17 @@ export function LibraryStorage({ titles, inspection }: { titles: Title[]; inspec
     .flatMap((title) => title.health.savings.map((s) => ({ ...s, title, saved: s.bytes - s.estimate })))
     .sort((a, b) => b.saved - a.saved);
   const convert = worth.reduce((n, s) => n + s.saved, 0);
+  // Before a single file was looked into, "0 B" would claim that there is nothing to gain
+  const known = files > missing;
 
   return (
     <div className="flex flex-col gap-5">
       <Panel className="flex flex-col">
         <div className="flex flex-col gap-1 px-4 py-4 sm:px-5">
           <h2 className="m-0 text-base font-semibold">{m.library_saveTitle()}</h2>
-          <span className="text-3xl font-semibold text-strong">{convert ? about(duplicates + convert) : size(duplicates)}</span>
+          <span className="text-3xl font-semibold text-strong">
+            {!known ? m.library_saveUnknown() : convert ? about(duplicates + convert) : size(duplicates)}
+          </span>
           <span className="text-[13px] text-muted">
             {m.library_storageTotal({ size: size(total) })} {m.library_storageFiles({ n: files, shown: num(files, locale) })}
           </span>
@@ -49,7 +64,11 @@ export function LibraryStorage({ titles, inspection }: { titles: Title[]; inspec
               </Link>
             )}
           </Way>
-          <Way name={m.library_saveConvert()} value={convert ? about(convert) : size(0)} note={m.library_saveConvertHint()} />
+          <Way
+            name={m.library_saveConvert()}
+            value={!known ? m.library_saveUnknown() : convert ? about(convert) : size(0)}
+            note={m.library_saveConvertHint()}
+          />
         </div>
         {(missing > 0 || !inspection.available) && (
           <div role="status" className="flex flex-col gap-1 border-t border-row px-4 py-3 text-[13px] text-accent sm:px-5">
@@ -66,26 +85,11 @@ export function LibraryStorage({ titles, inspection }: { titles: Title[]; inspec
         )}
       </Panel>
 
-      <Section
-        title={sort === "saving" ? m.library_saveWorth() : m.library_storageLargest()}
-        actions={
-          <div role="group" aria-label={m.library_saveSort()} className={segmentGroupClass("sm")}>
-            {(["saving", "size"] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={sort === id}
-                onClick={() => setSort(id)}
-                className={cx(segmentClass(sort === id, "sm"), "px-3")}
-              >
-                {id === "saving" ? m.library_saveSortSaving() : m.library_saveSortSize()}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        {sort === "size" ? <Largest titles={titles} /> : <Worth rows={worth} inspected={files > missing} />}
+      <Section title={m.library_saveWorth()}>
+        <Worth rows={worth} inspected={known} space={space} />
       </Section>
+
+      <LibrarySpace titles={titles} space={space} onSpace={onSpace} />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Shares title={m.library_storageByResolution()} total={total} rows={titles.flatMap((t) => t.health.resolutions)} by="resolution" />
@@ -97,12 +101,14 @@ export function LibraryStorage({ titles, inspection }: { titles: Title[]; inspec
 
 type WorthRow = Title["health"]["savings"][number] & { title: Title; saved: number };
 
-function Worth({ rows, inspected }: { rows: WorthRow[]; inspected: boolean }) {
+function Worth({ rows, inspected, space }: { rows: WorthRow[]; inspected: boolean; space?: Space }) {
   const locale = localeOf();
   const size = (bytes: number) => formatBytes(bytes, locale);
   const rate = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-  // Without a single file looked into, the note above says why the list is empty
-  if (!rows.length) return inspected ? <li className="px-4 py-4 text-[13px] text-muted sm:px-5">{m.library_saveNothing()}</li> : null;
+  if (!rows.length)
+    return (
+      <li className="px-4 py-4 text-[13px] text-muted sm:px-5">{inspected ? m.library_saveNothing() : m.library_saveNotInspected()}</li>
+    );
   const top = rows[0]!.saved;
   return (
     <>
@@ -136,7 +142,7 @@ function Worth({ rows, inspected }: { rows: WorthRow[]; inspected: boolean }) {
           <Link
             to="/library/$titleId"
             params={{ titleId: String(r.title.id) }}
-            search={r.season === null ? {} : { season: r.season }}
+            search={{ from: "storage", space, ...(r.season === null ? {} : { season: r.season }) }}
             className={LINK}
           >
             {r.title.title}
@@ -145,29 +151,6 @@ function Worth({ rows, inspected }: { rows: WorthRow[]; inspected: boolean }) {
         </Row>
       ))}
       <More of={rows.length} />
-    </>
-  );
-}
-
-function Largest({ titles }: { titles: Title[] }) {
-  const locale = localeOf();
-  const largest = [...titles].sort((a, b) => b.health.bytes - a.health.bytes);
-  const top = largest[0]?.health.bytes ?? 0;
-  return (
-    <>
-      {largest.slice(0, SHOWN).map((t) => (
-        <Row key={t.id} share={top ? t.health.bytes / top : 0} value={formatBytes(t.health.bytes, locale)}>
-          <Link to="/library/$titleId" params={{ titleId: String(t.id) }} className={LINK}>
-            {t.title}
-          </Link>{" "}
-          {t.fileCount > 1 && (
-            <span className="text-xs text-muted">
-              {m.library_storagePerFile({ size: formatBytes(Math.round(t.health.bytes / t.fileCount), locale) })}
-            </span>
-          )}
-        </Row>
-      ))}
-      <More of={largest.length} />
     </>
   );
 }

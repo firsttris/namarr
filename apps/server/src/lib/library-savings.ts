@@ -20,11 +20,16 @@ const isLossless = (a: MediaInfo["audio"][number]) => /^(?:truehd|flac|pcm_)/.te
 /** Converting always costs some quality: not for less than this share of a file, nor for less than this many bytes. */
 const MIN_SHARE = 0.3;
 const MIN_BYTES = 500 * 1024 ** 2;
+/** Scarcely smaller as H.265 (XviD also stands for DivX 4 and later), or newer than it. */
+const SKIPPED = new Set(["AV1", "VVC", "XviD", "MSMPEG4V3"]);
+/** No video has more, not even from a 4K disc: the running time of such a file is wrong. */
+const MAX_MBIT = 200;
 
 /** What a file would take as H.265; undefined where converting it is not to be suggested. */
 export function estimatedSize(file: { size: number; path: string; media: MediaInfo | null }): number | undefined {
   const { media } = file;
-  if (!media?.duration || media.problem || !media.videoCodec || media.videoCodec === "AV1") return undefined;
+  if (!media?.duration || media.problem || !media.videoCodec || SKIPPED.has(media.videoCodec)) return undefined;
+  if ((file.size * 8) / media.duration > MAX_MBIT * 1e6) return undefined;
   // Their extra picture data would get lost. ffprobe reads HDR10+ as HDR10, only the name tells them apart
   if (media.hdr === "DV" || /hdr10(?:\+|plus)/i.test(file.path)) return undefined;
   const video = VIDEO_MBIT[media.resolution ?? ""];
