@@ -6,6 +6,7 @@ import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
 import { LibraryStorage } from "~/components/LibraryStorage";
+import { LibraryUpcoming } from "~/components/LibraryUpcoming";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import {
   Button,
@@ -30,6 +31,7 @@ import {
   removeQuasarrDownloadFn,
   retryQuasarrDownloadFn,
 } from "~/functions/collection.functions";
+import { type UpcomingSearch, upcomingSearch } from "~/lib/calendar";
 import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
@@ -55,11 +57,12 @@ type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab; space?: Space } => ({
+  validateSearch: (s: Search): Filtered & UpcomingSearch & { folder?: string; tab?: LibraryTab; space?: Space } => ({
     space: searchSpace(s.space),
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
     ...filteredSearch(s),
+    ...upcomingSearch(s),
   }),
   loader: async () => {
     const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
@@ -71,7 +74,6 @@ export const Route = createFileRoute("/library")({
 type Folder = Awaited<ReturnType<typeof getLibrary>>["folders"][number];
 type Report = NonNullable<Awaited<ReturnType<typeof getLibraryReport>>>;
 type OverviewTitle = Awaited<ReturnType<typeof getLibraryOverview>>["titles"][number];
-type UpcomingEpisode = Awaited<ReturnType<typeof getLibraryOverview>>["upcoming"][number];
 
 function Library() {
   const initial = Route.useLoaderData();
@@ -129,7 +131,7 @@ function Library() {
       )}
       {tab === "upcoming" && (
         <div role="tabpanel" id={tabPanelId("library", "upcoming")} aria-labelledby={tabId("library", "upcoming")}>
-          <UpcomingSection upcoming={overviewQuery.data.upcoming} />
+          <LibraryUpcoming upcoming={overviewQuery.data.upcoming} />
         </div>
       )}
       {tab === "series" && (
@@ -919,36 +921,6 @@ function OverviewSection({
         </div>
       )}
     </div>
-  );
-}
-
-function UpcomingSection({ upcoming }: { upcoming: UpcomingEpisode[] }) {
-  const fmt = new Intl.DateTimeFormat(localeOf(), { dateStyle: "medium" });
-  return (
-    <Panel className="flex flex-col">
-      <div className="border-b border-row px-4 py-3 text-[13px] text-muted sm:px-5">{m.library_upcomingHint()}</div>
-      {upcoming.length === 0 ? (
-        <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.library_upcomingEmpty()}</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {upcoming.map((u) => (
-            <li
-              key={`${u.titleId}-${u.season}-${u.episode}`}
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-row px-4 py-3 text-sm sm:px-5"
-            >
-              <span className="w-28 flex-shrink-0 font-mono text-xs text-muted">{fmt.format(new Date(`${u.airDate}T00:00:00Z`))}</span>
-              <Link to="/library/$titleId" params={{ titleId: String(u.titleId) }} className="font-medium text-strong">
-                {u.seriesTitle}
-              </Link>
-              <span className="font-mono text-xs text-accent">
-                S{String(u.season).padStart(2, "0")}E{String(u.episode).padStart(2, "0")}
-              </span>
-              {u.episodeTitle && <span className="min-w-0 truncate text-muted">{u.episodeTitle}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
   );
 }
 

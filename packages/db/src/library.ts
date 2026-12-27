@@ -1,5 +1,5 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, notInArray, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
 import {
@@ -458,8 +458,8 @@ export type UpcomingEpisodeRow = {
   airDate: string;
 };
 
-/** Upcoming episodes of non-ignored series/seasons/episodes strictly after `todayIso` (`YYYY-MM-DD`). */
-export function listUpcomingEpisodes(db: AnyDb, todayIso: string, limit = 100): UpcomingEpisodeRow[] {
+/** Episodes of non-ignored series/seasons/episodes strictly after `todayIso` (`YYYY-MM-DD`), up to and including `until`. */
+export function listUpcomingEpisodes(db: AnyDb, todayIso: string, limit = 100, until?: string): UpcomingEpisodeRow[] {
   const rows = db
     .select({
       titleId: libraryTitles.id,
@@ -481,6 +481,7 @@ export function listUpcomingEpisodes(db: AnyDb, todayIso: string, limit = 100): 
         eq(libraryEpisodes.ignored, false),
         gt(libraryEpisodes.season, 0),
         gt(libraryEpisodes.airDate, todayIso),
+        until ? lte(libraryEpisodes.airDate, until) : undefined,
       ),
     )
     .orderBy(asc(libraryEpisodes.airDate), asc(libraryTitles.title), asc(libraryEpisodes.season), asc(libraryEpisodes.episode))
