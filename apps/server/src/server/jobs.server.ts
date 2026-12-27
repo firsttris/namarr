@@ -179,6 +179,11 @@ const stateOf = (file: string): Promise<string | undefined> =>
     () => undefined,
   );
 
+/** Nothing of a download is still needed where it was: skipped, failed and waiting files are, samples are not. */
+const isAllPlaced = (items: JobItem[]) =>
+  items.some((i) => i.state === "done") &&
+  items.every((i) => (i.state === "done" && !i.error) || (i.state === "skipped" && (i.parsedJson as Parsed | null)?.sample));
+
 /**
  * Runs the job pipeline (scan → parse → match → preview → execute → undo) in the server process.
  * Long work never runs inside a server function: functions enqueue and return the job id.
@@ -1409,7 +1414,7 @@ export class JobService {
       this.inBackground(notify(settings, summary));
       this.wantSubtitles(renamed);
       const quasarrId = rest.quasarrDownloadId ?? rest.hint?.quasarrDownloadId;
-      if (status === "done" && quasarrId) {
+      if (status === "done" && quasarrId && isAllPlaced(allItems(db, jobId))) {
         this.deps.onQuasarrJobDone?.(quasarrId);
       }
     }

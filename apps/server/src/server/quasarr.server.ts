@@ -8,6 +8,7 @@ import {
   getQuasarrDownload,
   getSettings,
   listActiveQuasarrDownloads,
+  listLibraryFiles,
   listQuasarrDownloads,
   markQuasarrDownloadImported,
   type QuasarrDownloadRow,
@@ -581,6 +582,17 @@ export class QuasarrService {
     }
   }
 
+  /** Looked for although the library has that movie or episode: it goes next to it, and the user picks the one to keep. */
+  private isOtherVersion(dl: QuasarrDownloadRow): boolean {
+    const title = dl.titleId ? getLibraryTitle(this.deps.db, dl.titleId) : undefined;
+    if (!title) return false;
+    const files = listLibraryFiles(this.deps.db, title.id);
+    if (title.kind === "movie") return files.length > 0;
+    const { season, episode } = dl;
+    if (season === null || episode === null) return false;
+    return files.some((f) => f.season === season && f.episode !== null && f.episode <= episode && episode <= (f.episodeEnd ?? f.episode));
+  }
+
   /** Stage 4: starts an import job for `output_path` with the searched title/episode as a hint. */
   async importDownload(dl: QuasarrDownloadRow): Promise<number | undefined> {
     if (!dl.outputPath || dl.importedJobId || this.importing.has(dl.id)) return dl.importedJobId ?? undefined;
@@ -632,6 +644,7 @@ export class QuasarrService {
         ...automaticConfig(settings, undefined, { targets, autoThreshold: 0.9, media: "video", unpack: true }),
         quasarrDownloadId: dl.id,
         ...(hint ? { hint } : {}),
+        ...(this.isOtherVersion(dl) ? { conflictPolicy: "suffix" as const } : {}),
       };
 
       const job = await this.deps.jobs.create({
