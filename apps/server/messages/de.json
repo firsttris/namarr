@@ -1373,8 +1373,6 @@
   "library_subtitlePresent": "Untertitel",
   "library_subtitleFetch": "Untertitel suchen",
   "library_subtitleQueued": "Suche gestartet",
-  "library_filesHeading": "Dateien & Benennung",
-  "library_allNamedCorrectly": "Alle richtig benannt",
   "library_fileCount": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],

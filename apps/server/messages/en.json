@@ -1370,8 +1370,6 @@
   "library_subtitlePresent": "Subtitles",
   "library_subtitleFetch": "Fetch subtitles",
   "library_subtitleQueued": "Search started",
-  "library_filesHeading": "Files & naming",
-  "library_allNamedCorrectly": "All named correctly",
   "library_fileCount": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
