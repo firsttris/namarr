@@ -145,6 +145,18 @@ describe("Stufen 3 & 4: Quasarr-Suche, Polling mit ETag und Import", () => {
           { status: 200, headers: { "content-type": "application/json", etag: '"v2"' } },
         );
       }
+      if (url.endsWith("/retry") && init?.method === "POST") {
+        return Response.json({
+          download: {
+            id: "Quasarr_tv_abc123",
+            title: "Breaking.Bad.S01E02.1080p",
+            category: "tv",
+            state: "queued",
+            stage: "link_collection",
+            import_ready: false,
+          },
+        });
+      }
       if (init?.method === "DELETE") {
         deletedUrls.push(url);
         return new Response(null, { status: 204 });
@@ -192,19 +204,25 @@ describe("Stufen 3 & 4: Quasarr-Suche, Polling mit ETag und Import", () => {
     await service.poll();
     expect(seenIfNoneMatch[1]).toBe('"v1"');
 
-    // 4. Third poll: import_ready true -> creates quasarr job with mapped path and hint
+    // 4. Third poll: import_ready true -> creates quasarr job with mapped path, unpack: true, and hint
     const p3 = await service.poll();
     expect(p3.downloaderConnected).toBe(true);
     expect(createdJobs).toHaveLength(1);
     expect(createdJobs[0]!.kind).toBe("quasarr");
     expect(createdJobs[0]!.paths).toEqual([dlDir]);
-    expect((createdJobs[0]!.config as { hint?: { externalId: string; season: number; episode: number } }).hint).toMatchObject({
+    const jobCfg = createdJobs[0]!.config as { unpack?: boolean; hint?: { externalId: string; season: number; episode: number } };
+    expect(jobCfg.unpack).toBe(true);
+    expect(jobCfg.hint).toMatchObject({
       externalId: "1396",
       season: 1,
       episode: 2,
     });
 
-    // 5. After import with afterImport: "remove" -> calls DELETE with delete_data=false
+    // 5. Retry failed download via POST /api/v1/downloads/{id}/retry
+    const retried = await service.retry("Quasarr_tv_abc123");
+    expect(retried.state).toBe("queued");
+
+    // 6. After import with afterImport: "remove" -> calls DELETE with delete_data=false
     await service.onJobCompleted("Quasarr_tv_abc123");
     expect(deletedUrls).toEqual(["http://quasarr.local:8080/api/v1/downloads/Quasarr_tv_abc123?delete_data=false"]);
 

@@ -385,6 +385,19 @@ export class QuasarrClient {
       throw new Error(`Quasarr delete HTTP ${res.status}`);
     }
   }
+
+  async retryDownload(id: string): Promise<QuasarrApiDownload> {
+    const res = await this.request(`/api/v1/downloads/${encodeURIComponent(id)}/retry`, {
+      method: "POST",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+      throw new Error(body.error?.message ?? body.error?.code ?? `Quasarr retry HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as { download: QuasarrApiDownload };
+    return data.download;
+  }
 }
 
 type ServiceDeps = {
@@ -588,7 +601,7 @@ export class QuasarrService {
       : undefined;
 
     const config = {
-      ...automaticConfig(settings, undefined, { targets, autoThreshold: 0.9, media: "video" }),
+      ...automaticConfig(settings, undefined, { targets, autoThreshold: 0.9, media: "video", unpack: true }),
       ...(hint ? { hint } : {}),
     };
 
@@ -601,6 +614,32 @@ export class QuasarrService {
     this.deps.log.info({ downloadId: dl.id, jobId: job.id, path: mapped }, "Quasarr download queued for import");
     this.deps.bus.emit({ type: "quasarr.updated" });
     return job.id;
+  }
+
+  /** Retries a failed Quasarr download via `POST /api/v1/downloads/{id}/retry`. */
+  async retry(id: string): Promise<QuasarrDownloadRow> {
+    const existing = getQuasarrDownload(this.deps.db, id);
+    if (!existing) throw new Error("Download not found");
+    const dl = await this.client().retryDownload(id);
+    const updated = upsertQuasarrDownload(this.deps.db, {
+      id: existing.id,
+      releaseId: existing.releaseId,
+      title: dl.title || existing.title,
+      category: dl.category || existing.category,
+      titleId: existing.titleId,
+      season: existing.season,
+      episode: existing.episode,
+      state: dl.state,
+      stage: dl.stage ?? null,
+      progressPercent: dl.progress?.percent ?? null,
+      interactionUrl: dl.interaction?.url ?? null,
+      outputPath: dl.output_path ?? existing.outputPath,
+      importReady: Boolean(dl.import_ready),
+      error: dl.error ? `${dl.error.code ?? "error"}: ${dl.error.message ?? ""}`.trim() : null,
+    });
+    this.lastEtag = undefined;
+    this.deps.bus.emit({ type: "quasarr.updated" });
+    return updated;
   }
 
   /** Called when a `quasarr` job completes: applies `afterImport` setting (`keep` | `remove` | `delete`). */

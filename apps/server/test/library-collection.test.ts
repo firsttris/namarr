@@ -150,4 +150,72 @@ describe("Stufen 1 & 2: Persistente Bibliothek, Ignorieren und Demnächst", () =
     expect(detail?.seasons).toHaveLength(1);
     expect(detail?.seasons[0]?.episodes.map((e) => e.status)).toEqual(["missing", "upcoming"]);
   });
+
+  it("schlägt fehlende IMDb-IDs bei AniDB-Serien per Fallback über TMDB nach", async () => {
+    const db = openDatabase(":memory:");
+    const anidbProvider: MetadataProvider = {
+      name: "anidb",
+      async searchMovie() {
+        return [];
+      },
+      async searchSeries() {
+        return [];
+      },
+      async details(_kind, id) {
+        return { provider: "anidb", id, kind: "series", title: "Frieren", year: 2023 };
+      },
+      async episodes() {
+        return [{ season: 1, episode: 1, absolute: 1, title: "The Journey's End", airDate: "2023-09-29" }];
+      },
+    };
+    const tmdbProvider: MetadataProvider = {
+      name: "tmdb",
+      async searchMovie() {
+        return [];
+      },
+      async searchSeries() {
+        return [{ provider: "tmdb", id: "209867", kind: "series", title: "Frieren", year: 2023 }];
+      },
+      async details(_kind, id) {
+        return {
+          provider: "tmdb",
+          id,
+          kind: "series",
+          title: "Frieren",
+          year: 2023,
+          ids: { tmdb: "209867", imdb: "tt22248376" },
+        };
+      },
+      async episodes() {
+        return [];
+      },
+    };
+
+    const service = new LibraryService({
+      db,
+      bus: new EventBus(),
+      jobs: {
+        create: async () => {
+          throw new Error("unused");
+        },
+      },
+      provider: (choice) => (choice?.series === "tmdb" ? tmdbProvider : anidbProvider),
+      log: silentLog,
+    });
+
+    const row = upsertLibraryTitle(db, {
+      provider: "anidb",
+      externalId: "17617",
+      kind: "series",
+      title: "Frieren",
+      year: 2023,
+      order: "absolute",
+      rootFolder: "/media/anime",
+    });
+
+    await service.refreshSeries(row.id);
+    const detail = service.getTitleDetail(row.id);
+    expect(detail?.title.imdbId).toBe("tt22248376");
+    expect(detail?.title.tmdbId).toBe("209867");
+  });
 });

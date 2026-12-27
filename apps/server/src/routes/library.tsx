@@ -21,7 +21,12 @@ import {
   splitPath,
 } from "~/components/ui";
 import { checkLibrary, deleteBackupsFn, getBackups, getLibrary, getLibraryReport, keepBackups } from "~/functions/check.functions";
-import { getLibraryOverview, getQuasarrDownloadsFn, removeQuasarrDownloadFn } from "~/functions/collection.functions";
+import {
+  getLibraryOverview,
+  getQuasarrDownloadsFn,
+  removeQuasarrDownloadFn,
+  retryQuasarrDownloadFn,
+} from "~/functions/collection.functions";
 import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
@@ -340,6 +345,10 @@ function QuasarrDownloadsSection() {
     queryFn: () => getQuasarrDownloadsFn(),
     refetchInterval: 10_000,
   });
+  const retry = useMutation({
+    mutationFn: (id: string) => retryQuasarrDownloadFn({ data: { id } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
+  });
   const remove = useMutation({
     mutationFn: (id: string) => removeQuasarrDownloadFn({ data: { id } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
@@ -353,7 +362,7 @@ function QuasarrDownloadsSection() {
           {m.quasarr_downloaderOffline()}
         </div>
       )}
-      <ErrorNote error={query.error} />
+      <ErrorNote error={query.error ?? retry.error} />
       {downloads.length === 0 ? (
         <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.quasarr_downloadsEmpty()}</p>
       ) : (
@@ -377,6 +386,11 @@ function QuasarrDownloadsSection() {
                   <a href={d.interactionUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "accent", size: "sm" })}>
                     {m.quasarr_solveCaptcha()}
                   </a>
+                )}
+                {d.state === "failed" && (
+                  <Button size="sm" variant="accent" onClick={() => retry.mutate(d.id)} disabled={retry.isPending}>
+                    {m.quasarr_retry()}
+                  </Button>
                 )}
                 {d.importedJobId && (
                   <Link to="/jobs/$jobId" params={{ jobId: String(d.importedJobId) }} className={buttonClass({ size: "sm" })}>

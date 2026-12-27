@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { type MatchResult, mapLimit, type Parsed } from "@namarr/core";
+import { type MatchResult, mapLimit, type Parsed, titleSimilarity } from "@namarr/core";
 import {
   allItems,
   type Db,
@@ -333,24 +333,60 @@ export class LibraryService {
     if (!provider) return;
 
     // Enrich missing IMDb/TMDB/TVDB IDs via details()
-    if (!title.imdbId || !title.poster) {
+    let imdbId = title.imdbId;
+    let tmdbId = title.tmdbId;
+    let tvdbId = title.tvdbId;
+    let resolvedTitle = title.title;
+    let resolvedYear = title.year;
+    let resolvedPoster = title.poster;
+
+    if (!imdbId || !resolvedPoster) {
       const details = await provider.details("series", title.externalId, { language }).catch(() => undefined);
       if (details) {
-        upsertLibraryTitle(db, {
-          provider: title.provider,
-          externalId: title.externalId,
-          kind: "series",
-          title: details.title || title.title,
-          year: details.year ?? title.year,
-          poster: details.poster ?? title.poster,
-          imdbId: details.ids?.imdb ?? title.imdbId,
-          tmdbId: details.ids?.tmdb ?? title.tmdbId,
-          tvdbId: details.ids?.tvdb ?? title.tvdbId,
-          order: title.order,
-          seasonsAsEntries: title.seasonsAsEntries,
-          rootFolder: title.rootFolder,
-        });
+        resolvedTitle = details.title || resolvedTitle;
+        resolvedYear = details.year ?? resolvedYear;
+        resolvedPoster = details.poster ?? resolvedPoster;
+        imdbId = details.ids?.imdb ?? imdbId;
+        tmdbId = details.ids?.tmdb ?? tmdbId;
+        tvdbId = details.ids?.tvdb ?? tvdbId;
       }
+    }
+
+    // Fallback for sources without IMDb IDs (e.g. AniDB): look up a sure match on TMDB.
+    if (!imdbId && title.provider !== "tmdb") {
+      const tmdb = this.deps.provider({ series: "tmdb" });
+      if (tmdb && tmdb.name === "tmdb") {
+        const candidates = await tmdb.searchSeries(resolvedTitle, { year: resolvedYear ?? undefined, language: "en-US" }).catch(() => []);
+        const best = candidates.find(
+          (c) => titleSimilarity(c.title, resolvedTitle) >= 0.85 && (!resolvedYear || !c.year || Math.abs(c.year - resolvedYear) <= 1),
+        );
+        if (best) {
+          const tmdbDetails = await tmdb.details("series", best.id, { language: "en-US" }).catch(() => undefined);
+          if (tmdbDetails?.ids?.imdb) {
+            imdbId = tmdbDetails.ids.imdb;
+            tmdbId = tmdbDetails.ids.tmdb ?? best.id;
+            tvdbId = tmdbDetails.ids.tvdb ?? tvdbId;
+            resolvedPoster = resolvedPoster ?? tmdbDetails.poster ?? null;
+          }
+        }
+      }
+    }
+
+    if (imdbId !== title.imdbId || tmdbId !== title.tmdbId || tvdbId !== title.tvdbId || resolvedPoster !== title.poster) {
+      upsertLibraryTitle(db, {
+        provider: title.provider,
+        externalId: title.externalId,
+        kind: "series",
+        title: resolvedTitle,
+        year: resolvedYear,
+        poster: resolvedPoster,
+        imdbId,
+        tmdbId,
+        tvdbId,
+        order: title.order,
+        seasonsAsEntries: title.seasonsAsEntries,
+        rootFolder: title.rootFolder,
+      });
     }
 
     const episodes = await provider.episodes(title.externalId, { language, order: title.order });

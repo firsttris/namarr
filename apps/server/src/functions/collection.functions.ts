@@ -110,3 +110,8 @@ export const removeQuasarrDownloadFn = createServerFn({ method: "POST" })
     await rt.quasarr.removeTracked(data.id, data.alsoDeleteInQuasarr, data.deleteData);
     return { ok: true };
   });
+
+export const retryQuasarrDownloadFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1).max(200) }))
+  .handler(async ({ data, context: { rt } }) => rt.quasarr.retry(data.id));

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/library/$titleId")({
   component: LibraryTitlePage,
 });
 
-type SearchTarget = { label: string; season?: number; episode?: number };
+type SearchTarget = { label: string; season?: number; episode?: number; absoluteEpisode?: number };
 
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
@@ -68,6 +68,7 @@ function LibraryTitlePage() {
           titleId: numericId,
           season: target.season,
           episode: target.episode,
+          absoluteEpisode: target.absoluteEpisode,
         },
       }),
   });
@@ -303,11 +304,18 @@ function LibraryTitlePage() {
                         size="sm"
                         variant="accent"
                         onClick={() =>
-                          startSearch({
-                            label: `${title.title} ${code}`,
-                            season: ep.season,
-                            episode: ep.episode,
-                          })
+                          startSearch(
+                            title.order === "absolute" && ep.absolute
+                              ? {
+                                  label: `${title.title} #${ep.absolute}`,
+                                  absoluteEpisode: ep.absolute,
+                                }
+                              : {
+                                  label: `${title.title} ${code}`,
+                                  season: ep.season,
+                                  episode: ep.episode,
+                                },
+                          )
                         }
                         disabled={search.isPending}
                       >
