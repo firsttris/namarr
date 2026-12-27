@@ -75,6 +75,11 @@ test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async
   await page.getByRole("link", { name: /Dark/ }).click();
   await expect(page).toHaveURL(/\/library\/\d+/);
   await expect(page.getByRole("heading", { name: "Dark" })).toBeVisible();
+  // One line per episode, its files show on request
+  const episode = page.getByRole("button", { name: /E01.*Geheimnisse/ });
+  await expect(page.getByText("Dark.S01E01.German.720p.WEB.mkv")).toHaveCount(0);
+  await episode.click();
+  await expect(episode).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Dark.S01E01.German.720p.WEB.mkv")).toBeVisible();
   await expect(page.getByText("Dark.S01E01.German.1080p.WEB.mkv")).toBeVisible();
   expect(fs.readdirSync(tv)).toHaveLength(3);
@@ -124,7 +129,7 @@ test("Mediathek: der Zustandsfilter bleibt nach einem Blick auf einen Titel steh
   await condition.selectOption("lowres");
   await expect(page).toHaveURL(/health=lowres/);
   await page.getByRole("link", { name: /Dune/ }).first().click();
-  await page.getByRole("link", { name: /Zurück zur Bibliothek/ }).click();
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
   await expect(condition).toHaveValue("lowres");
 });
 
@@ -136,7 +141,7 @@ test("Mediathek: auch der Filter für Duplikate bleibt nach einem Blick auf eine
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/library?tab=overview&filter=duplicates");
   await page.getByRole("link", { name: /Dark/ }).first().click();
-  await page.getByRole("link", { name: /Zurück zur Bibliothek/ }).click();
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
   await expect(page).toHaveURL(/tab=overview/);
   await expect(page).toHaveURL(/filter=duplicates/);
 });
@@ -153,4 +158,24 @@ test("Mediathek: ohne Filter gilt auf der Seite des Titels wieder die Sprache de
   await page.getByRole("link", { name: /Dark/ }).first().click();
   await expect(page).toHaveURL(/\/library\/\d+/);
   await expect(page).not.toHaveURL(/language=fr/);
+});
+
+test("Titelseite einer Serie: Auffälliges sammeln und die Staffel wechseln", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  await page.getByRole("link", { name: /Dark/ }).first().click();
+
+  const seasons = page.getByRole("group", { name: "Staffeln" });
+  await expect(seasons.getByRole("button", { name: /^Staffel 1/ })).toHaveAttribute("aria-pressed", "true");
+  await seasons.getByRole("button", { name: /^Auffällig \(\d/ }).click();
+  await expect(page).toHaveURL(/season=issues/);
+  // S01E02 is missing
+  await expect(page.getByText("Lügen")).toBeVisible();
+  await expect(page.getByText("Fehlt", { exact: true }).first()).toBeVisible();
+  await seasons.getByRole("button", { name: /^Staffel 1/ }).click();
+  await expect(page).toHaveURL(/season=1/);
 });

@@ -1,0 +1,111 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as http from "node:http";
+import * as path from "node:path";
+import { openDatabase, setSettings, syncLibraryEpisodes, upsertLibraryTitle } from "@namarr/db";
+import { expect, test } from "@playwright/test";
+
+const root = path.resolve("e2e/.tmp/title-review");
+const base = "http://127.0.0.1:8467";
+let proc: ChildProcess, q: http.Server, id: number;
+/** How long the search takes to answer. */
+let delay = 0;
+test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
+test.beforeAll(async () => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(path.join(root, "tv"), { recursive: true });
+  fs.mkdirSync(path.join(root, "config"), { recursive: true });
+  q = http
+    .createServer((req, res) => {
+      res.setHeader("content-type", "application/json");
+      const answer =
+        req.method === "POST"
+          ? { download: { id: "d1", title: "Dark.S01E01", category: "tv", state: "queued" } }
+          : { items: [{ id: "r1", title: "Dark.S01E01.German.1080p.WEB.h264-GRP" }], complete: true };
+      setTimeout(() => res.end(JSON.stringify(answer)), delay);
+    })
+    .listen(8468);
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  setSettings(db, { quasarr: { url: "http://127.0.0.1:8468", apiKey: "k", afterImport: "keep" } } as never);
+  id = upsertLibraryTitle(db, {
+    provider: "tmdb",
+    externalId: "70523",
+    kind: "series",
+    title: "Dark",
+    imdbId: "tt5753856",
+    rootFolder: path.join(root, "tv"),
+  }).id;
+  syncLibraryEpisodes(
+    db,
+    id,
+    [1, 2].map((season) => ({ season, episode: 1, title: `Folge ${season}`, airDate: "2020-01-01" })),
+  );
+  proc = spawn("bun", ["run", "server.ts"], {
+    env: {
+      ...process.env,
+      NAMARR_PORT: "8467",
+      NAMARR_CONFIG_DIR: path.join(root, "config"),
+      NAMARR_USER: "mediathek",
+      NAMARR_PASSWORD: "e2e-geheim",
+      NAMARR_DEMO: "1",
+      NAMARR_ROOTS: path.join(root, "tv"),
+    },
+    stdio: "inherit",
+  });
+  await expect
+    .poll(
+      () =>
+        fetch(`${base}/api/health`).then(
+          (r) => r.ok,
+          () => false,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+});
+test.afterAll(() => {
+  proc.kill("SIGTERM");
+  q.close();
+});
+test("Suchtreffer: nach einem Staffelwechsel bleibt geladen geladen und der Fokus auf der Staffel", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto(`/library/${id}`);
+  await page
+    .getByRole("button", { name: /: S01E01$/ })
+    .first()
+    .click();
+  const result = page.getByRole("listitem").filter({ hasText: "Dark.S01E01.German.1080p" }).last().getByRole("button");
+  await result.click();
+  await expect(result).toBeDisabled();
+  const seasons = page.getByRole("group", { name: "Staffeln" });
+  await seasons.getByRole("button", { name: /^Staffel 2/ }).click();
+  await expect(page.getByText("Folge 2", { exact: true })).toBeVisible();
+  await seasons.getByRole("button", { name: /^Staffel 1/ }).click();
+  await expect(page.getByText("Folge 1", { exact: true })).toBeVisible();
+  await expect.soft(seasons.getByRole("button", { name: /^Staffel 1/ })).toBeFocused({ timeout: 3000 });
+  if (await result.count()) await expect.soft(result).toBeDisabled({ timeout: 3000 });
+});
+
+test("Suche: nach einem Staffelwechsel sucht der nächste Klick, auch wenn die erste Suche noch läuft", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  delay = 3000;
+  await page.goto(`/library/${id}?season=1`);
+  await page.getByRole("button", { name: "Suchen: S01E01" }).click();
+  await expect(page.getByRole("heading", { name: "Quasarr: Dark S01E01" })).toBeVisible();
+  await page
+    .getByRole("group", { name: "Staffeln" })
+    .getByRole("button", { name: /^Staffel 2/ })
+    .click();
+  await page.getByRole("button", { name: "Suchen: S02E01" }).click();
+  await expect(page.getByRole("heading", { name: "Quasarr: Dark S02E01" })).toBeVisible();
+  await expect(page.getByText("1 Treffer")).toBeVisible();
+  delay = 0;
+});

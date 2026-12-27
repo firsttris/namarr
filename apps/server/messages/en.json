@@ -1439,6 +1439,51 @@
   "library_problemShort": "Runs only {actual} of about {expected} minutes",
   "library_betterVersion": "Find another version",
   "library_damagedBadge": "{n} damaged",
+  "library_fixNames": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Fix {n} name", "nPlural=other": "Fix {n} names" }
+    }
+  ],
+  "library_issuesLabel": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} episode needs a look", "nPlural=other": "{n} episodes need a look" }
+    }
+  ],
+  "library_issues": "Needs a look",
+  "library_seasonCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} season", "nPlural=other": "{n} seasons" }
+    }
+  ],
+  "library_namesDiffer": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} different name", "nPlural=other": "{n} different names" }
+    }
+  ],
+  "library_issuesHint": "What is missing, duplicated or damaged, or has no {language} audio",
+  "library_bestVersion": "Best version",
+  "library_seasonWord": "Season",
+  "library_sameNameFormat": "Several files get the same name: the format does not tell them apart",
+  "library_sameName": "Two files for the same name: remove one of them first",
+  "library_otherFiles": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} other file", "nPlural=other": "{n} other files" }
+    }
+  ],
+  "library_issuesNone": "No episode is missing, duplicated or damaged.",
+  "library_seasons": "Seasons",
+  "library_damagedOne": "Damaged",
+  "library_newName": "New name",
   "library_noLanguage": "not named",
   "library_noSubtitles": "none",
   "library_filmSeriesHint": "Film series of which you have at least one film, according to TMDB. Announced films do not count.",

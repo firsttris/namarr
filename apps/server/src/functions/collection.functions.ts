@@ -18,6 +18,7 @@ import {
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { isSpare } from "~/lib/library-copies";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -209,12 +210,7 @@ export const archiveDuplicateFileFn = createServerFn({ method: "POST" })
       const target = files.find((f) => f.id === data.fileId);
       if (!target) throw new Error("File not found");
 
-      const siblings = files.filter((f) =>
-        title.kind === "movie"
-          ? (f.part ?? null) === (target.part ?? null) && (f.edition ?? null) === (target.edition ?? null)
-          : f.season === target.season && f.episode === target.episode && (f.part ?? null) === (target.part ?? null),
-      );
-      if (siblings.length < 2) {
+      if ((title.kind === "series" && target.episode === null) || !isSpare(target, files)) {
         throw new Error("Cannot remove the last remaining copy");
       }
 

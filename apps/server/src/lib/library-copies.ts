@@ -1,0 +1,71 @@
+import { type Health, lacks } from "~/lib/library-health";
+
+/** Trailers and other extras next to a movie, as Plex and Jellyfin name them. */
+const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)\.[^.]+$/i;
+const EXTRA_DIR =
+  /(?:^|\/)(?:trailers|samples|scenes|clips|interviews|behind the scenes|deleted scenes|featurettes|shorts|extras)\/[^/]+$/i;
+export const isExtra = (file: string) => EXTRA.test(file) || EXTRA_DIR.test(file);
+
+type Copy = {
+  id: number;
+  path: string;
+  season: number | null;
+  episode: number | null;
+  episodeEnd: number | null;
+  part: number | null;
+  edition: string | null;
+};
+
+/** `S01E01E02` → 1, 2; a movie is its own only one. */
+function episodesOf(f: Copy): number[] {
+  if (f.episode === null) return [0];
+  return Array.from({ length: Math.max(1, (f.episodeEnd ?? f.episode) - f.episode + 1) }, (_, i) => f.episode! + i);
+}
+
+/** Parts and editions are no copies of each other, and a trailer is none of the movie. */
+const isSame = (a: Copy, b: Copy) =>
+  a.id !== b.id &&
+  a.season === b.season &&
+  (a.episode === null) === (b.episode === null) &&
+  (a.part ?? null) === (b.part ?? null) &&
+  (a.edition ?? null) === (b.edition ?? null) &&
+  !(a.season === null && (isExtra(a.path) || isExtra(b.path)));
+
+/** Whether everything in it is in other files too, so that it can go. */
+export function isSpare(f: Copy, files: Copy[]): boolean {
+  const others = files.filter((o) => isSame(f, o)).flatMap(episodesOf);
+  return episodesOf(f).every((e) => others.includes(e));
+}
+
+export const hasCopies = (files: Copy[]) => files.some((f) => isSpare(f, files));
+
+type Rated = Copy & Health & { size: number };
+const audioOf = (f: Rated) => [...new Set(f.media?.audio.map((a) => a.language ?? "und"))].sort();
+const lines = (f: Rated) => Number.parseInt(f.media?.resolution ?? f.quality ?? "0", 10) || 0;
+
+/** Of several files for the same thing the one to keep first: whole, in the language, the most lines, the largest. */
+export function bestFirst<F extends Rated>(files: F[], language: string, tooShort: Record<number, number>) {
+  const isWhole = (f: F) => !f.media?.problem && !tooShort[f.id];
+  const rank = (f: F) => [
+    f.season === null && isExtra(f.path) ? 0 : 1,
+    isWhole(f) ? 1 : 0,
+    audioOf(f).length && lacks(audioOf(f), language) ? 0 : 1,
+    lines(f),
+  ];
+  const compare = (a: F, b: F) => {
+    const [x, y] = [rank(a), rank(b)];
+    return x.map((n, i) => y[i]! - n).find((n) => n !== 0) ?? 0;
+  };
+  /** The one to keep for sure: any of its copies could go, all were looked into, and more than the size speaks for it. */
+  const isBest = (f: F) => {
+    const copies = files.filter((o) => isSame(f, o) && episodesOf(o).some((e) => episodesOf(f).includes(e)));
+    return (
+      copies.length > 0 &&
+      isWhole(f) &&
+      [f, ...copies].every((o) => o.media && isSpare(o, files) && (lines(o) > 0 || !isWhole(o))) &&
+      (audioOf(f).includes(language) || copies.every((o) => audioOf(o).join() === audioOf(f).join())) &&
+      copies.every((o) => compare(f, o) < 0)
+    );
+  };
+  return { files: [...files].sort((a, b) => compare(a, b) || b.size - a.size), isBest };
+}

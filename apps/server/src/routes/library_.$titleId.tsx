@@ -3,16 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
-import { FileCondition, needsBetter, wantedAudio } from "~/components/FileCondition";
-import {
-  ArtworkPickerDialog,
-  type PlayTarget,
-  ProbeTrackSummary,
-  ReassignTitleDialog,
-  VideoPreviewDialog,
-} from "~/components/LibraryTitleModals";
+import { needsBetter, wantedAudio } from "~/components/FileCondition";
+import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
+import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
+import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
 import { QuasarrResults } from "~/components/QuasarrResults";
-import { Button, buttonClass, cx, ErrorNote, Panel } from "~/components/ui";
+import { Button, buttonClass, ErrorNote, Panel, tileStyle } from "~/components/ui";
 import {
   archiveDuplicateFileFn,
   archiveSidecarFileFn,
@@ -28,15 +24,27 @@ import {
   setTitleIgnoredFn,
 } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
-import { filteredSearch } from "~/lib/library-health";
+import { bestFirst } from "~/lib/library-copies";
+import { type Filtered, filteredSearch } from "~/lib/library-health";
+import { type Search, searchNumber } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/library_/$titleId")({
-  validateSearch: filteredSearch,
+  validateSearch: (s: Search): Filtered & { season?: SeasonView } => ({
+    ...filteredSearch(s),
+    season: s.season === "issues" ? "issues" : searchNumber(s.season),
+  }),
   loader: ({ params }) => getTitleDetailFn({ data: { titleId: Number(params.titleId) } }),
   component: LibraryTitlePage,
 });
+
+const source =
+  "inline-flex items-center text-muted underline-offset-2 hover:text-strong hover:underline pointer-coarse:min-h-11 pointer-coarse:px-1";
+
+/** The seldom needed actions of a title. */
+const quiet =
+  "cursor-pointer rounded-md border-0 bg-transparent px-2 py-1.5 text-[13px] text-muted no-underline hover:bg-hover hover:text-strong disabled:opacity-60 pointer-coarse:py-3";
 
 /** `at`: where on the page the results open, next to the button. */
 type SearchTarget = { at: string; label: string; season?: number; episode?: number; absoluteEpisode?: number };
@@ -62,7 +70,7 @@ const subtitleLabel = (sub: SidecarSubtitle) =>
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
   const { titleId } = Route.useParams();
-  const filtered = Route.useSearch();
+  const { season: seasonView, ...filtered } = Route.useSearch();
   const numericId = Number(titleId);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -168,17 +176,15 @@ function LibraryTitlePage() {
 
   const { title, seasons, files } = detail;
   const canSearch = quasarrConfigured && Boolean(title.imdbId);
-  const fmtDate = new Intl.DateTimeFormat(localeOf(), { dateStyle: "medium" });
   const fmtDateTime = new Intl.DateTimeFormat(localeOf(), { dateStyle: "short", timeStyle: "short" });
   const tmdbUrl =
     title.provider === "tmdb" && /^\d+$/.test(title.externalId)
       ? `https://www.themoviedb.org/${title.kind === "movie" ? "movie" : "tv"}/${title.externalId}`
       : undefined;
   const imdbUrl = title.imdbId && /^tt\d+$/.test(title.imdbId) ? `https://www.imdb.com/title/${title.imdbId}/` : undefined;
-  const primaryMovieFile = title.kind === "movie" ? files[0] : undefined;
 
   const startSearch = (target: SearchTarget) => {
-    if (search.isPending) return;
+    if (search.isPending && searchTarget?.at === target.at) return;
     setSearchTarget(target);
     search.mutate(target);
   };
@@ -191,9 +197,26 @@ function LibraryTitlePage() {
         category={title.kind === "movie" ? "movies" : "tv"}
         about={{ titleId: numericId, season: searchTarget.season, episode: searchTarget.episode }}
         onClose={() => setSearchTarget(null)}
+        plain={at !== "title"}
       />
     );
   const wanted = wantedAudio(language, filtered);
+  const primaryMovieFile = title.kind === "movie" ? bestFirst(files, wanted, detail.tooShort).files[0] : undefined;
+  /** Which of several it is: `2160p DE` */
+  const primaryKind =
+    files.length > 1 &&
+    [
+      primaryMovieFile?.media?.resolution ?? primaryMovieFile?.quality,
+      ...new Set(primaryMovieFile?.media?.audio.flatMap((a) => a.language?.toUpperCase() ?? [])),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  const counted = seasons.filter((s) => !s.ignored);
+  const sum = (key: "haveCount" | "totalAiredCount") => counted.reduce((n, s) => n + s[key], 0);
+  // Only what the last click led to
+  const rowError = [toggleSeason, toggleEpisode, archiveDuplicate, archiveSidecar, fetchSubs].reduce((a, b) =>
+    b.submittedAt > a.submittedAt ? b : a,
+  ).error;
   /** Every file of it is damaged or lacks the language; next to a good one, a bad one can just go. */
   const wantsBetter = (some: typeof files) => some.length > 0 && some.every((f) => needsBetter(f, wanted, detail.tooShort[f.id]));
 
@@ -234,7 +257,7 @@ function LibraryTitlePage() {
               aria-label={`${m.library_archiveDuplicate()}: ${sub.name}`}
               disabled={archiveSidecar.isPending}
               onClick={() => void confirmArchiveSidecar(sub)}
-              className="ml-0.5 cursor-pointer border-0 bg-transparent p-0 text-xs leading-none text-muted hover:text-danger"
+              className="-my-0.5 -mr-1.5 min-h-6 min-w-6 cursor-pointer border-0 bg-transparent p-0 text-xs leading-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-muted hover:text-danger"
             >
               ×
             </button>
@@ -242,6 +265,20 @@ function LibraryTitlePage() {
         ))}
       </div>
     );
+  };
+
+  const actions: FileActions = {
+    root: title.rootFolder,
+    language,
+    filtered,
+    tooShort: detail.tooShort,
+    probes,
+    toggleProbe: (id) => void toggleProbe(id),
+    play: setPlayingFile,
+    archive: (id, file) => void confirmArchive(id, file),
+    archiving: archiveDuplicate.isPending,
+    subtitles: subtitlesEnabled ? { queued: queuedSubs, fetch: fetchSubs.mutate, pending: fetchSubs.isPending } : undefined,
+    sidecars: renderSubtitleChips,
   };
 
   return (
@@ -261,20 +298,23 @@ function LibraryTitlePage() {
             <div className="absolute inset-0 bg-gradient-to-r from-panel/95 via-panel/70 to-transparent" />
           </div>
         )}
-        <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-end sm:p-7">
+        <div className="relative grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 gap-y-4 p-4 sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[1fr_auto] sm:gap-x-6 sm:gap-y-3 sm:p-7">
           {title.poster ? (
             <img
               src={title.poster.replace("/t/p/w185/", "/t/p/w500/")}
               alt=""
-              className="aspect-[2/3] w-32 flex-shrink-0 rounded-xl border border-line-2 object-cover shadow-lg sm:w-44"
+              className="aspect-[2/3] w-full self-end rounded-xl border border-line-2 object-cover shadow-lg sm:row-span-2"
             />
           ) : (
-            <div className="poster-tile flex aspect-[2/3] w-32 flex-shrink-0 items-center justify-center rounded-xl font-mono text-3xl font-bold shadow-lg sm:w-44">
+            <div
+              style={tileStyle(title.title)}
+              className="poster-tile flex aspect-[2/3] w-full items-center justify-center self-end rounded-xl font-mono text-xl font-bold shadow-lg sm:row-span-2 sm:text-3xl"
+            >
               {title.title.slice(0, 2).toUpperCase()}
             </div>
           )}
 
-          <div className="flex min-w-0 flex-grow flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-2 self-center sm:gap-3 sm:self-end">
             <div className="flex flex-col gap-1">
               <h1 className="m-0 text-2xl font-bold tracking-tight text-strong sm:text-3xl">{title.title}</h1>
               {meta?.tagline && <p className="m-0 text-sm italic text-muted">{meta.tagline}</p>}
@@ -293,8 +333,31 @@ function LibraryTitlePage() {
               )}
               {meta?.network && <span className="rounded bg-panel-2/90 px-2 py-0.5 text-ink">{meta.network}</span>}
               {meta?.directors?.length ? <span>· {meta.directors.join(", ")}</span> : null}
+              {imdbUrl && (
+                <a href={imdbUrl} target="_blank" rel="noopener noreferrer" className={source}>
+                  IMDb ↗
+                </a>
+              )}
+              {tmdbUrl && (
+                <a href={tmdbUrl} target="_blank" rel="noopener noreferrer" className={source}>
+                  TMDB ↗
+                </a>
+              )}
             </div>
+            {files.length > 0 && (
+              <p className="m-0 text-xs text-ink">
+                {[
+                  counted.length > 0 && m.library_seasonCount({ n: counted.length }),
+                  counted.length > 0 && m.library_episodesProgress({ have: sum("haveCount"), total: sum("totalAiredCount") }),
+                  formatBytes(files.reduce((n, f) => n + f.size, 0)),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+          </div>
 
+          <div className="col-span-2 flex min-w-0 flex-col gap-3 sm:col-span-1">
             {meta?.genres && meta.genres.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {meta.genres.map((g) => (
@@ -325,7 +388,7 @@ function LibraryTitlePage() {
                     })
                   }
                 >
-                  ▶ {m.library_play()}
+                  ▶ {[m.library_play(), primaryKind].filter(Boolean).join(" · ")}
                 </Button>
               )}
               {meta?.trailerUrl && (
@@ -333,19 +396,14 @@ function LibraryTitlePage() {
                   ▶ {m.library_trailer()}
                 </a>
               )}
-              {title.kind === "series" && (
-                <Button size="sm" onClick={() => refreshSeries.mutate()} disabled={refreshSeries.isPending}>
-                  {m.library_refreshEpisodes()}
-                </Button>
-              )}
-              {title.kind === "series" && files.length > 0 && (
+              {files.length > 0 && (
                 <Button
                   size="sm"
-                  variant={detail.wrongNameCount > 0 ? "accent" : undefined}
+                  variant={detail.wrongNameCount > 0 && !primaryMovieFile ? "accent" : undefined}
                   onClick={() => openWorkbench.mutate()}
                   disabled={openWorkbench.isPending}
                 >
-                  {m.library_openTitleWorkbench()}
+                  {detail.wrongNameCount > 0 ? m.library_fixNames({ n: detail.wrongNameCount }) : m.library_openTitleWorkbench()}
                 </Button>
               )}
               {title.kind === "movie" && canSearch && (
@@ -353,39 +411,28 @@ function LibraryTitlePage() {
                   {wantsBetter(files) ? m.library_betterVersion() : m.quasarr_search()}
                 </Button>
               )}
+            </div>
+            {/* Seldom needed: there, but quieter than what the page is for */}
+            <div className="-ml-2 flex flex-wrap items-center gap-x-1">
+              {title.kind === "series" && (
+                <button type="button" className={quiet} onClick={() => refreshSeries.mutate()} disabled={refreshSeries.isPending}>
+                  {m.library_refreshEpisodes()}
+                </button>
+              )}
               {title.provider === "tmdb" && (
-                <Button size="sm" variant="ghost" onClick={() => setArtworkOpen(true)}>
+                <button type="button" className={quiet} onClick={() => setArtworkOpen(true)}>
                   {m.library_changeArtwork()}
-                </Button>
+                </button>
               )}
-              <Button size="sm" variant="ghost" onClick={() => setReassignOpen(true)}>
+              <button type="button" className={quiet} onClick={() => setReassignOpen(true)}>
                 {m.library_reassign()}
-              </Button>
-              {imdbUrl && (
-                <a href={imdbUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>
-                  IMDb ↗
-                </a>
-              )}
-              {tmdbUrl && (
-                <a href={tmdbUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>
-                  TMDB ↗
-                </a>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => toggleTitle.mutate(!title.ignored)} disabled={toggleTitle.isPending}>
+              </button>
+              <button type="button" className={quiet} onClick={() => toggleTitle.mutate(!title.ignored)} disabled={toggleTitle.isPending}>
                 {title.ignored ? m.library_unignoreTitle() : m.library_ignoreTitle()}
-              </Button>
+              </button>
             </div>
 
-            <ErrorNote
-              error={
-                toggleTitle.error ??
-                refreshSeries.error ??
-                openWorkbench.error ??
-                archiveDuplicate.error ??
-                archiveSidecar.error ??
-                fetchSubs.error
-              }
-            />
+            <ErrorNote error={toggleTitle.error ?? refreshSeries.error ?? openWorkbench.error} />
           </div>
         </div>
       </Panel>
@@ -393,268 +440,52 @@ function LibraryTitlePage() {
       {resultsAt("title")}
 
       {title.kind === "movie" ? (
-        <Panel className="flex flex-col overflow-hidden">
-          <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
-            {files.map((f) => {
-              const { dir, name } = splitPath(f.path);
-              const subQueued = Boolean(f.jobItemId && queuedSubs.has(f.jobItemId));
-              const probeState = probes[f.id];
-              return (
-                <li key={f.id} className="flex flex-col gap-2.5 px-4 py-3.5 sm:px-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-grow flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-all font-mono text-sm font-medium text-strong">{name}</span>
-                        {f.wrongTarget ? (
-                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-accent">
-                            {m.library_filterWrong()}
-                          </span>
-                        ) : (
-                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-ok">
-                            ✓ {m.library_namedCorrectly()}
-                          </span>
-                        )}
-                        {files.length > 1 && (
-                          <span className="rounded-md bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-danger">
-                            {m.library_filterDuplicates()}
-                          </span>
-                        )}
-                      </div>
-                      {dir && <span className="break-all font-mono text-xs text-dim">{dir}</span>}
-                      {f.wrongTarget && <span className="break-all font-mono text-xs text-accent">→ {f.wrongTarget}</span>}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(f.media?.resolution ?? f.quality) && (
-                        <span className="rounded-md border border-line-2 bg-panel-2 px-2 py-0.5 font-mono text-xs text-muted">
-                          {f.media?.resolution ?? f.quality}
-                        </span>
-                      )}
-                      <span className="font-mono text-xs text-muted">{formatBytes(f.size)}</span>
-                      <Button size="sm" variant="ghost" onClick={() => void toggleProbe(f.id)}>
-                        {m.library_tracks()}
-                      </Button>
-                      {subtitlesEnabled && f.jobItemId && (
-                        <Button size="sm" disabled={subQueued || fetchSubs.isPending} onClick={() => fetchSubs.mutate(f.jobItemId!)}>
-                          {subQueued ? m.library_subtitleQueued() : m.library_subtitleFetch()}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        onClick={() => setPlayingFile({ id: f.id, label: title.title, path: f.path, quality: f.quality, size: f.size })}
-                      >
-                        ▶ {m.library_play()}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={f.wrongTarget ? "accent" : undefined}
-                        onClick={() => openWorkbench.mutate()}
-                        disabled={openWorkbench.isPending}
-                      >
-                        {m.library_openTitleWorkbench()}
-                      </Button>
-                      {files.length > 1 && (
-                        <Button size="sm" disabled={archiveDuplicate.isPending} onClick={() => void confirmArchive(f.id, f.path)}>
-                          {m.library_archiveDuplicate()}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  <FileCondition file={f} expected={detail.tooShort[f.id]} language={language} filtered={filtered} />
-                  {renderSubtitleChips(f.id)}
-                  {probeState && <ProbeTrackSummary state={probeState} />}
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
+        <>
+          <ErrorNote error={rowError} />
+          {files.length > 0 && (
+            <Panel className="px-4 py-3.5 sm:px-5">
+              <LibraryFiles files={files} label={title.title} actions={actions} />
+            </Panel>
+          )}
+        </>
       ) : (
-        seasons.map((s) => (
-          <Panel key={s.season} className="flex flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center gap-3 border-b border-row bg-panel-2/40 px-4 py-3 sm:px-5">
-              <h2 className="m-0 flex-grow text-base font-semibold">
-                {m.library_season({ n: s.season })}{" "}
-                <span className="text-xs font-normal text-muted">
-                  ({m.library_episodesProgress({ have: s.haveCount, total: s.totalAiredCount })})
-                </span>
-              </h2>
-              {canSearch && s.missingCount > 0 && !s.ignored && (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    startSearch({
-                      at: `S${s.season}`,
-                      label: `${title.title} S${String(s.season).padStart(2, "0")}`,
-                      season: s.season,
-                    })
-                  }
-                >
-                  {m.quasarr_searchSeason()}
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => toggleSeason.mutate({ season: s.season, ignored: !s.ignored })}
-                disabled={toggleSeason.isPending}
-              >
-                {s.ignored ? m.library_unignoreSeason() : m.library_ignoreSeason()}
-              </Button>
-            </div>
-            {resultsAt(`S${s.season}`)}
-            <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
-              {s.episodes.map((ep) => {
-                const code = `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}`;
-                const statusColor =
-                  ep.status === "have"
-                    ? "text-ok"
-                    : ep.status === "missing"
-                      ? "text-accent"
-                      : ep.status === "upcoming"
-                        ? "text-info"
-                        : "text-dim";
-                const statusLabel =
-                  ep.status === "have"
-                    ? m.library_statusHave()
-                    : ep.status === "missing"
-                      ? m.library_statusMissing()
-                      : ep.status === "upcoming"
-                        ? m.library_statusUpcoming()
-                        : m.library_statusIgnored();
-                const isDupe = ep.files.length > 1;
-                const firstFile = ep.files[0];
-                const epSubItemId = firstFile?.jobItemId;
-                const epSubQueued = Boolean(epSubItemId && queuedSubs.has(epSubItemId));
-                const epPlayLabel = `${title.title} ${code}${ep.title ? ` – ${ep.title}` : ""}`;
-                return (
-                  <li key={code} className="flex flex-col gap-2 px-4 py-3 text-sm sm:px-5">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="w-16 flex-shrink-0 font-mono text-xs font-medium text-muted">{code}</span>
-                      <span className="min-w-0 flex-grow truncate font-medium text-strong">{ep.title ?? "—"}</span>
-                      {ep.airDate && (
-                        <span className="font-mono text-xs text-dim">{fmtDate.format(new Date(`${ep.airDate}T00:00:00Z`))}</span>
-                      )}
-                      {isDupe && (
-                        <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-danger">
-                          {m.library_duplicatesBadge({ n: ep.files.length })}
-                        </span>
-                      )}
-                      {subtitlesEnabled && ep.status === "have" && epSubItemId && (
-                        <Button size="sm" disabled={epSubQueued || fetchSubs.isPending} onClick={() => fetchSubs.mutate(epSubItemId)}>
-                          {epSubQueued ? m.library_subtitleQueued() : m.library_subtitleFetch()}
-                        </Button>
-                      )}
-                      <span className={cx("text-xs font-medium", statusColor)}>{statusLabel}</span>
-                      {canSearch && (ep.status === "missing" || wantsBetter(ep.files)) && (
-                        <Button
-                          size="sm"
-                          variant={ep.status === "missing" ? "accent" : undefined}
-                          aria-label={`${ep.status === "missing" ? m.quasarr_search() : m.library_betterVersion()}: ${code}`}
-                          onClick={() =>
-                            startSearch(
-                              title.order === "absolute" && ep.absolute
-                                ? {
-                                    at: code,
-                                    label: `${title.title} #${ep.absolute}`,
-                                    absoluteEpisode: ep.absolute,
-                                  }
-                                : {
-                                    at: code,
-                                    label: `${title.title} ${code}`,
-                                    season: ep.season,
-                                    episode: ep.episode,
-                                  },
-                            )
-                          }
-                        >
-                          {ep.status === "missing" ? m.quasarr_search() : m.library_betterVersion()}
-                        </Button>
-                      )}
-                      {ep.status !== "have" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
-                          disabled={toggleEpisode.isPending}
-                        >
-                          {ep.ignored ? m.library_unignoreEpisode() : m.library_ignoreEpisode()}
-                        </Button>
-                      )}
-                    </div>
-                    {resultsAt(code)}
-                    {ep.files.length > 0 && (
-                      <ul className="m-0 flex list-none flex-col gap-1.5 pl-0 text-xs sm:pl-[4.75rem]">
-                        {ep.files.map((f) => {
-                          const { dir, name } = splitPath(f.path);
-                          const needsAttention = isDupe || Boolean(f.wrongTarget);
-                          const probeState = probes[f.id];
-                          return (
-                            <li
-                              key={f.id}
-                              className={cx(
-                                "flex flex-col gap-1.5 rounded-lg px-3 py-2",
-                                needsAttention ? "border border-line-2 bg-panel-2" : "bg-panel-2/40",
-                              )}
-                            >
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                <span className="min-w-0 flex-grow break-all font-mono text-ink" title={f.path}>
-                                  {name}
-                                </span>
-                                {f.wrongTarget ? (
-                                  <span className="rounded bg-panel px-1.5 py-0.5 text-[11px] font-medium text-accent">
-                                    {m.library_filterWrong()}
-                                  </span>
-                                ) : (
-                                  <span className="text-[11px] text-ok">✓</span>
-                                )}
-                                {(f.media?.resolution ?? f.quality) && (
-                                  <span className="font-mono text-muted">{f.media?.resolution ?? f.quality}</span>
-                                )}
-                                <span className="font-mono text-muted">{formatBytes(f.size)}</span>
-                                <Button size="sm" variant="ghost" onClick={() => void toggleProbe(f.id)}>
-                                  {m.library_tracks()}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() =>
-                                    setPlayingFile({ id: f.id, label: epPlayLabel, path: f.path, quality: f.quality, size: f.size })
-                                  }
-                                >
-                                  ▶ {m.library_play()}
-                                </Button>
-                                {f.wrongTarget && (
-                                  <Button
-                                    size="sm"
-                                    variant="accent"
-                                    onClick={() => openWorkbench.mutate()}
-                                    disabled={openWorkbench.isPending}
-                                  >
-                                    {m.library_openTitleWorkbench()}
-                                  </Button>
-                                )}
-                                {isDupe && (
-                                  <Button size="sm" disabled={archiveDuplicate.isPending} onClick={() => void confirmArchive(f.id, f.path)}>
-                                    {m.library_archiveDuplicate()}
-                                  </Button>
-                                )}
-                              </div>
-                              {dir && <span className="truncate font-mono text-[11px] text-dim">{dir}</span>}
-                              {f.wrongTarget && <span className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</span>}
-                              <FileCondition file={f} expected={detail.tooShort[f.id]} language={language} filtered={filtered} />
-                              {renderSubtitleChips(f.id)}
-                              {probeState && <ProbeTrackSummary state={probeState} />}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
-        ))
+        <LibrarySeasons
+          key={titleId}
+          error={rowError}
+          seasons={seasons}
+          files={files}
+          title={title.title}
+          view={seasonView}
+          onView={(season) => {
+            // What was found would come up again with the season, and take the focus
+            setSearchTarget(null);
+            search.reset();
+            void navigate({
+              to: "/library/$titleId",
+              params: { titleId },
+              search: { ...filtered, season },
+              replace: true,
+              resetScroll: false,
+            });
+          }}
+          actions={actions}
+          canSearch={canSearch}
+          onSearchSeason={(s) =>
+            startSearch({ at: `S${s.season}`, label: `${title.title} S${String(s.season).padStart(2, "0")}`, season: s.season })
+          }
+          onSearchEpisode={(ep) => {
+            const at = episodeCode(ep);
+            startSearch(
+              title.order === "absolute" && ep.absolute
+                ? { at, label: `${title.title} #${ep.absolute}`, absoluteEpisode: ep.absolute }
+                : { at, label: `${title.title} ${at}`, season: ep.season, episode: ep.episode },
+            );
+          }}
+          onIgnoreSeason={(s) => toggleSeason.mutate({ season: s.season, ignored: !s.ignored })}
+          onIgnoreEpisode={(ep) => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
+          ignoring={toggleSeason.isPending || toggleEpisode.isPending}
+          resultsAt={resultsAt}
+        />
       )}
 
       {sidecars.extras.length > 0 && (
