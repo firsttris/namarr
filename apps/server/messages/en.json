@@ -1316,5 +1316,10 @@
   "quasarr_downloaderOffline": "Quasarr's downloader is currently unreachable. Showing the last known state.",
   "quasarr_solveCaptcha": "Solve CAPTCHA in Quasarr",
   "quasarr_openJob": "Open job",
-  "quasarr_removeEntry": "Remove from list"
+  "quasarr_removeEntry": "Remove from list",
+  "library_kindAll": "All",
+  "library_kindSeries": "Series",
+  "library_kindMovies": "Movies",
+  "library_filterSearch": "Filter titles…",
+  "library_noMatches": "No titles match this filter."
 }

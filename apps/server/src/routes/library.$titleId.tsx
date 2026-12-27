@@ -118,11 +118,15 @@ function LibraryTitlePage() {
         subtitle={[title.year ? String(title.year) : undefined, title.imdbId, title.rootFolder].filter(Boolean).join(" · ")}
       />
 
-      <Panel className="flex flex-wrap items-center gap-4 p-4 sm:p-5">
+      <Panel className="flex flex-wrap items-center gap-5 p-4 sm:p-5">
         {title.poster ? (
-          <img src={title.poster} alt="" className="h-28 w-20 flex-shrink-0 rounded-md object-cover" />
+          <img
+            src={title.poster.replace("/t/p/w185/", "/t/p/w500/")}
+            alt=""
+            className="aspect-[2/3] w-24 flex-shrink-0 rounded-lg border border-line-2 object-cover sm:w-32"
+          />
         ) : (
-          <div className="poster-tile flex h-28 w-20 flex-shrink-0 items-center justify-center rounded-md font-mono text-xl font-semibold">
+          <div className="poster-tile flex aspect-[2/3] w-24 flex-shrink-0 items-center justify-center rounded-lg font-mono text-2xl font-bold sm:w-32">
             {title.title.slice(0, 2).toUpperCase()}
           </div>
         )}

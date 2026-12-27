@@ -1319,5 +1319,10 @@
   "quasarr_downloaderOffline": "Der Downloader in Quasarr ist derzeit nicht erreichbar. Angezeigt wird der letzte bekannte Stand.",
   "quasarr_solveCaptcha": "CAPTCHA in Quasarr lösen",
   "quasarr_openJob": "Job öffnen",
-  "quasarr_removeEntry": "Aus Liste entfernen"
+  "quasarr_removeEntry": "Aus Liste entfernen",
+  "library_kindAll": "Alle",
+  "library_kindSeries": "Serien",
+  "library_kindMovies": "Filme",
+  "library_filterSearch": "Titel filtern…",
+  "library_noMatches": "Keine Titel für diesen Filter."
 }

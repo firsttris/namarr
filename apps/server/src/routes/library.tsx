@@ -9,6 +9,7 @@ import {
   buttonClass,
   cx,
   ErrorNote,
+  inputClass,
   PageHeader,
   Panel,
   PathName,
@@ -131,15 +132,15 @@ function Library() {
 
 type OverviewFilter = "all" | "incomplete" | "duplicates" | "wrong" | "ignored";
 
+type KindFilter = "all" | "series" | "movie";
+
+/** Upgrades TMDB w185 thumbnails to crisp w342 cover art for the poster grid; leaves other sources untouched. */
+const posterUrl = (url: string | null) => (url ? url.replace("/t/p/w185/", "/t/p/w342/") : null);
+
 function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onOpenCheck: () => void }) {
   const [filter, setFilter] = useState<OverviewFilter>("all");
-  const filtered = titles.filter((t) => {
-    if (filter === "incomplete") return !t.ignored && t.missingCount > 0;
-    if (filter === "duplicates") return t.duplicateCount > 0;
-    if (filter === "wrong") return t.wrongNameCount > 0;
-    if (filter === "ignored") return t.ignored;
-    return !t.ignored;
-  });
+  const [kind, setKind] = useState<KindFilter>("all");
+  const [query, setQuery] = useState("");
 
   if (titles.length === 0) {
     return (
@@ -150,6 +151,25 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
     );
   }
 
+  const needle = query.trim().toLowerCase();
+  const byKind = titles.filter((t) => kind === "all" || t.kind === kind);
+  const counts: Record<OverviewFilter, number> = {
+    all: byKind.filter((t) => !t.ignored).length,
+    incomplete: byKind.filter((t) => !t.ignored && t.missingCount > 0).length,
+    duplicates: byKind.filter((t) => t.duplicateCount > 0).length,
+    wrong: byKind.filter((t) => t.wrongNameCount > 0).length,
+    ignored: byKind.filter((t) => t.ignored).length,
+  };
+
+  const filtered = byKind.filter((t) => {
+    if (needle && !t.title.toLowerCase().includes(needle)) return false;
+    if (filter === "incomplete") return !t.ignored && t.missingCount > 0;
+    if (filter === "duplicates") return t.duplicateCount > 0;
+    if (filter === "wrong") return t.wrongNameCount > 0;
+    if (filter === "ignored") return t.ignored;
+    return !t.ignored;
+  });
+
   const filters: { id: OverviewFilter; label: string }[] = [
     { id: "all", label: m.library_filterAll() },
     { id: "incomplete", label: m.library_filterIncomplete() },
@@ -158,65 +178,127 @@ function OverviewSection({ titles, onOpenCheck }: { titles: OverviewTitle[]; onO
     { id: "ignored", label: m.library_filterIgnored() },
   ];
 
+  const kinds: { id: KindFilter; label: string }[] = [
+    { id: "all", label: m.library_kindAll() },
+    { id: "series", label: m.library_kindSeries() },
+    { id: "movie", label: m.library_kindMovies() },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
-      <div role="group" aria-label={m.library_tabOverview()} className={cx(segmentGroupClass(), "self-start flex-wrap")}>
-        {filters.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={segmentClass(filter === f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label={m.library_tabOverview()} className={cx(segmentGroupClass(), "flex-wrap")}>
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={segmentClass(filter === f.id)}
+            >
+              {f.label}
+              {counts[f.id] > 0 && <span className="ml-1.5 font-mono text-[11px] opacity-75">{counts[f.id]}</span>}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label={m.library_kindAll()} className={segmentGroupClass()}>
+          {kinds.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              aria-pressed={kind === k.id}
+              onClick={() => setKind(k.id)}
+              className={segmentClass(kind === k.id)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          aria-label={m.library_filterSearch()}
+          placeholder={m.library_filterSearch()}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className={cx(inputClass, "min-w-44 flex-grow sm:ml-auto sm:max-w-64")}
+        />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((t) => (
-          <Link
-            key={t.id}
-            to="/library/$titleId"
-            params={{ titleId: String(t.id) }}
-            className="flex gap-3 rounded-xl border border-line-2 bg-panel p-3 text-ink no-underline transition hover:border-line-hover hover:bg-hover"
-          >
-            {t.poster ? (
-              <img src={t.poster} alt="" className="h-24 w-16 flex-shrink-0 rounded-md object-cover" loading="lazy" />
-            ) : (
-              <div className="poster-tile flex h-24 w-16 flex-shrink-0 items-center justify-center rounded-md font-mono text-lg font-semibold">
-                {t.title.slice(0, 2).toUpperCase()}
-              </div>
-            )}
-            <div className="flex min-w-0 flex-grow flex-col justify-between gap-1">
-              <div>
-                <div className="truncate font-semibold text-strong">{t.title}</div>
-                <div className="text-xs text-muted">
-                  {t.year ? `${t.year} · ` : ""}
-                  {t.kind === "series"
-                    ? m.library_episodesProgress({ have: t.haveEpisodes, total: t.totalEpisodes })
-                    : m.library_movieFiles({ n: t.fileCount })}
+
+      {filtered.length === 0 ? (
+        <Panel className="px-5 py-6 text-center text-sm text-muted">{m.library_noMatches()}</Panel>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          {filtered.map((t) => {
+            const cover = posterUrl(t.poster);
+            const pct =
+              t.kind === "series" && t.totalEpisodes > 0 ? Math.min(100, Math.round((t.haveEpisodes / t.totalEpisodes) * 100)) : 100;
+            const complete = t.kind === "series" && t.totalEpisodes > 0 && t.missingCount === 0 && !t.ignored;
+            return (
+              <Link
+                key={t.id}
+                to="/library/$titleId"
+                params={{ titleId: String(t.id) }}
+                className="group flex flex-col overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition hover:border-line-hover"
+              >
+                <div className="relative aspect-[2/3] w-full overflow-hidden bg-panel-2">
+                  {cover ? (
+                    <img
+                      src={cover}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="poster-tile flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center">
+                      <span className="font-mono text-2xl font-bold tracking-tight">{t.title.slice(0, 2).toUpperCase()}</span>
+                      <span className="line-clamp-2 text-[11px] opacity-75">{t.title}</span>
+                    </div>
+                  )}
+                  <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+                    {t.missingCount > 0 && (
+                      <span className="rounded-md bg-accent-fill px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-ink shadow-sm">
+                        {m.library_missingCount({ n: t.missingCount })}
+                      </span>
+                    )}
+                    {t.duplicateCount > 0 && (
+                      <span className="rounded-md border border-line-2 bg-bg/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-danger backdrop-blur-xs">
+                        {m.library_duplicatesBadge({ n: t.duplicateCount })}
+                      </span>
+                    )}
+                    {t.wrongNameCount > 0 && (
+                      <span className="rounded-md border border-line-2 bg-bg/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink backdrop-blur-xs">
+                        {m.library_wrongBadge({ n: t.wrongNameCount })}
+                      </span>
+                    )}
+                    {t.ignored && (
+                      <span className="rounded-md border border-line-2 bg-bg/90 px-1.5 py-0.5 text-[11px] font-medium text-muted backdrop-blur-xs">
+                        {m.library_ignoredBadge()}
+                      </span>
+                    )}
+                  </div>
+                  {t.kind === "series" && t.totalEpisodes > 0 && (
+                    <div className="absolute right-0 bottom-0 left-0 h-1 bg-bg/60">
+                      <div className={cx("h-full transition-all", complete ? "bg-ok" : "bg-accent-fill")} style={{ width: `${pct}%` }} />
+                    </div>
+                  )}
                 </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                {t.missingCount > 0 && (
-                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-accent">{m.library_missingCount({ n: t.missingCount })}</span>
-                )}
-                {t.upcomingCount > 0 && (
-                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-info">{m.library_upcomingCount({ n: t.upcomingCount })}</span>
-                )}
-                {t.duplicateCount > 0 && (
-                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-danger">{m.library_duplicatesBadge({ n: t.duplicateCount })}</span>
-                )}
-                {t.wrongNameCount > 0 && (
-                  <span className="rounded bg-panel-2 px-1.5 py-0.5 text-muted">{m.library_wrongBadge({ n: t.wrongNameCount })}</span>
-                )}
-                {t.ignored && <span className="rounded bg-panel-2 px-1.5 py-0.5 text-dim">{m.library_ignoredBadge()}</span>}
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
+                <div className="flex flex-col gap-0.5 p-2.5">
+                  <div className="truncate text-sm font-semibold text-strong" title={t.title}>
+                    {t.title}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                    <span className="font-mono">{t.year ?? "—"}</span>
+                    <span className="truncate font-mono">
+                      {t.kind === "series" ? `${t.haveEpisodes}/${t.totalEpisodes}` : m.library_movieFiles({ n: t.fileCount })}
+                    </span>
+                  </div>
+                  {t.upcomingCount > 0 && <div className="text-[11px] text-info">{m.library_upcomingCount({ n: t.upcomingCount })}</div>}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
