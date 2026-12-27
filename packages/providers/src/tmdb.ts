@@ -30,6 +30,7 @@ const BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
 const yearOf = (date?: string | null) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);
 
 type TmdbExternalIds = { imdb_id?: string | null; tvdb_id?: number | null };
+type TmdbVideo = { site?: string; type?: string; key?: string; official?: boolean };
 type TmdbMovie = {
   id: number;
   title: string;
@@ -38,6 +39,8 @@ type TmdbMovie = {
   poster_path?: string | null;
   backdrop_path?: string | null;
   overview?: string | null;
+  tagline?: string | null;
+  runtime?: number | null;
   vote_average?: number;
   vote_count?: number;
   imdb_id?: string | null;
@@ -46,6 +49,7 @@ type TmdbMovie = {
   belongs_to_collection?: { name?: string } | null;
   credits?: { crew?: { job?: string; name: string }[] };
   release_dates?: { results?: { iso_3166_1: string; release_dates: { certification?: string }[] }[] };
+  videos?: { results?: TmdbVideo[] };
 };
 type TmdbTv = {
   id: number;
@@ -55,6 +59,8 @@ type TmdbTv = {
   poster_path?: string | null;
   backdrop_path?: string | null;
   overview?: string | null;
+  tagline?: string | null;
+  episode_run_time?: number[];
   vote_average?: number;
   vote_count?: number;
   external_ids?: TmdbExternalIds;
@@ -65,6 +71,7 @@ type TmdbTv = {
   genres?: { name: string }[];
   networks?: { name: string }[];
   content_ratings?: { results?: { iso_3166_1: string; rating?: string }[] };
+  videos?: { results?: TmdbVideo[] };
 };
 
 /**
@@ -252,10 +259,19 @@ export class TmdbProvider implements MetadataProvider {
 
   /** With the IDs in other databases (`external_ids`), for `{imdb}` and `{tvdb}`; `full` also with collection, genres … */
   async details(kind: "movie" | "series", id: string, opts?: DetailsOptions) {
-    const extra = opts?.full ? (kind === "movie" ? ",credits,release_dates" : ",content_ratings") : "";
+    const extra = opts?.full ? (kind === "movie" ? ",credits,release_dates,videos" : ",content_ratings,videos") : "";
     const params = { language: this.language(opts), append_to_response: `external_ids${extra}` };
     const region = regionOf(this.language(opts));
     const names = (list?: { name: string }[]) => list?.map((x) => x.name).filter(Boolean);
+    const pickTrailer = (videos?: TmdbVideo[]) => {
+      const yt = (videos ?? []).filter((v) => v.site === "YouTube" && v.key && /^[\w-]+$/.test(v.key));
+      const hit =
+        yt.find((v) => v.type === "Trailer" && v.official) ??
+        yt.find((v) => v.type === "Trailer") ??
+        yt.find((v) => v.type === "Teaser" && v.official) ??
+        yt.find((v) => v.type === "Teaser");
+      return hit?.key ? `https://www.youtube.com/watch?v=${hit.key}` : undefined;
+    };
     const withIds = (c: MediaCandidate, external?: TmdbExternalIds, imdb?: string | null): MediaCandidate => ({
       ...c,
       ids: {
@@ -275,7 +291,11 @@ export class TmdbProvider implements MetadataProvider {
         directors: names(m.credits?.crew),
         certification: releases?.find((r) => r.certification)?.certification,
         overview: m.overview?.trim() || undefined,
+        tagline: m.tagline?.trim() || undefined,
+        runtime: m.runtime && m.runtime > 0 ? m.runtime : undefined,
+        rating: m.vote_average && m.vote_average > 0 ? m.vote_average : undefined,
         backdrop: m.backdrop_path ? BACKDROP_BASE + m.backdrop_path : undefined,
+        trailerUrl: pickTrailer(m.videos?.results),
       };
       return movie;
     }
@@ -287,7 +307,11 @@ export class TmdbProvider implements MetadataProvider {
       network: t.networks?.[0]?.name || undefined,
       certification: t.content_ratings?.results?.find((r) => r.iso_3166_1 === region)?.rating || undefined,
       overview: t.overview?.trim() || undefined,
+      tagline: t.tagline?.trim() || undefined,
+      runtime: t.episode_run_time?.[0] && t.episode_run_time[0] > 0 ? t.episode_run_time[0] : undefined,
+      rating: t.vote_average && t.vote_average > 0 ? t.vote_average : undefined,
       backdrop: t.backdrop_path ? BACKDROP_BASE + t.backdrop_path : undefined,
+      trailerUrl: pickTrailer(t.videos?.results),
     };
     return series;
   }
