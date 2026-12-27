@@ -127,3 +127,30 @@ test("Mediathek: der Zustandsfilter bleibt nach einem Blick auf einen Titel steh
   await page.getByRole("link", { name: /Zurück zur Bibliothek/ }).click();
   await expect(condition).toHaveValue("lowres");
 });
+
+test("Mediathek: auch der Filter für Duplikate bleibt nach einem Blick auf einen Titel stehen", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview&filter=duplicates");
+  await page.getByRole("link", { name: /Dark/ }).first().click();
+  await page.getByRole("link", { name: /Zurück zur Bibliothek/ }).click();
+  await expect(page).toHaveURL(/tab=overview/);
+  await expect(page).toHaveURL(/filter=duplicates/);
+});
+
+test("Mediathek: ohne Filter gilt auf der Seite des Titels wieder die Sprache der Titel", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview&health=audio&language=fr");
+  await page.getByLabel("Zustand der Dateien").selectOption("");
+  await expect(page).not.toHaveURL(/health=/);
+  await page.getByRole("link", { name: /Dark/ }).first().click();
+  await expect(page).toHaveURL(/\/library\/\d+/);
+  await expect(page).not.toHaveURL(/language=fr/);
+});

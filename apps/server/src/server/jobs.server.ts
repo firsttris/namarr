@@ -23,6 +23,7 @@ import {
   type OperationRecord,
   type OperationResult,
   type OperationStep,
+  onDisk,
   orderMoves,
   overridePattern,
   type Parsed,
@@ -182,13 +183,19 @@ const stateOf = (file: string): Promise<string | undefined> =>
   );
 
 /** Nothing of a download is still needed where it was: skipped, failed and waiting files are, samples are not. */
-const isAllPlaced = (items: JobItem[]) =>
-  items.some((i) => i.state === "done") &&
-  items.every((i) => (i.state === "done" && !i.error) || (i.state === "skipped" && (i.parsedJson as Parsed | null)?.sample));
+const isAllPlaced = (items: JobItem[]) => {
+  const isPlaced = (i: JobItem) => i.state === "done" && !i.error;
+  const sizes = new Set(items.filter(isPlaced).map((i) => i.size));
+  // An archive whose video lay unpacked next to it. The size tells that this one was taken, and complete
+  const isTaken = (i: JobItem) => i.reasons.includes(msg("unpack_reason_present")) && sizes.has(i.size);
+  return (
+    sizes.size > 0 && items.every((i) => isPlaced(i) || (i.state === "skipped" && ((i.parsedJson as Parsed | null)?.sample || isTaken(i))))
+  );
+};
 
 /** Whether a finished file still lies in the download, renamed where it was: it would go when the download is deleted. */
 async function isResultInside(sources: string[], items: JobItem[]): Promise<boolean> {
-  const files = new Set(items.flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)]));
+  const files = new Set(items.flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)].map(onDisk)));
   // A download that is a single file: whatever is next to it may belong to it
   const folders = await Promise.all(sources.map((s) => realpathOrName(files.has(s) ? path.dirname(s) : s)));
   const done = items.filter((i) => i.state === "done");

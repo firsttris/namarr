@@ -5,11 +5,16 @@ export const HEALTH_FILTERS = ["audio", "subtitles", "untagged", "lowres", "dama
 export type HealthFilter = (typeof HEALTH_FILTERS)[number];
 
 const searchHealth = searchEnum(HEALTH_FILTERS);
-/** The condition that was filtered for, in the address of the library and of a title opened from there. */
-export const healthSearch = (s: Search): { health?: HealthFilter; language?: string } => ({
-  health: searchHealth(s.health),
-  language: searchString(s.language),
-});
+export const OVERVIEW_FILTERS = ["all", "incomplete", "duplicates", "wrong", "ignored"] as const;
+export type OverviewFilter = (typeof OVERVIEW_FILTERS)[number];
+const searchFilter = searchEnum(OVERVIEW_FILTERS);
+
+export type Filtered = { filter?: OverviewFilter; health?: HealthFilter; language?: string };
+/** What was filtered for, in the address of the library and of a title opened from there. A language belongs to a condition. */
+export const filteredSearch = (s: Search): Filtered => {
+  const health = searchHealth(s.health);
+  return { filter: searchFilter(s.filter), health, language: health && searchString(s.language) };
+};
 
 const LOW = new Set(["720p", "576p", "480p", "360p"]);
 

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
-import { FileCondition, needsBetter } from "~/components/FileCondition";
+import { FileCondition, needsBetter, wantedAudio } from "~/components/FileCondition";
 import {
   ArtworkPickerDialog,
   type PlayTarget,
@@ -28,12 +28,12 @@ import {
   setTitleIgnoredFn,
 } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
-import { healthSearch } from "~/lib/library-health";
+import { filteredSearch } from "~/lib/library-health";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/library_/$titleId")({
-  validateSearch: healthSearch,
+  validateSearch: filteredSearch,
   loader: ({ params }) => getTitleDetailFn({ data: { titleId: Number(params.titleId) } }),
   component: LibraryTitlePage,
 });
@@ -193,7 +193,7 @@ function LibraryTitlePage() {
         onClose={() => setSearchTarget(null)}
       />
     );
-  const wanted = filtered.language ?? language;
+  const wanted = wantedAudio(language, filtered);
   /** Every file of it is damaged or lacks the language; next to a good one, a bad one can just go. */
   const wantsBetter = (some: typeof files) => some.length > 0 && some.every((f) => needsBetter(f, wanted, detail.tooShort[f.id]));
 
@@ -460,7 +460,7 @@ function LibraryTitlePage() {
                       )}
                     </div>
                   </div>
-                  <FileCondition file={f} expected={detail.tooShort[f.id]} language={wanted} filter={filtered.health} />
+                  <FileCondition file={f} expected={detail.tooShort[f.id]} language={language} filtered={filtered} />
                   {renderSubtitleChips(f.id)}
                   {probeState && <ProbeTrackSummary state={probeState} />}
                 </li>
@@ -641,7 +641,7 @@ function LibraryTitlePage() {
                               </div>
                               {dir && <span className="truncate font-mono text-[11px] text-dim">{dir}</span>}
                               {f.wrongTarget && <span className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</span>}
-                              <FileCondition file={f} expected={detail.tooShort[f.id]} language={wanted} filter={filtered.health} />
+                              <FileCondition file={f} expected={detail.tooShort[f.id]} language={language} filtered={filtered} />
                               {renderSubtitleChips(f.id)}
                               {probeState && <ProbeTrackSummary state={probeState} />}
                             </li>

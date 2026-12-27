@@ -34,26 +34,28 @@ import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
-import { affected, HEALTH_FILTERS, type HealthFilter, healthSearch, languageName } from "~/lib/library-health";
+import {
+  affected,
+  type Filtered,
+  filteredSearch,
+  HEALTH_FILTERS,
+  type HealthFilter,
+  languageName,
+  type OverviewFilter,
+} from "~/lib/library-health";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 const LIBRARY_TABS = ["overview", "upcoming", "series", "storage", "check", "downloads"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
-const OVERVIEW_FILTERS = ["all", "incomplete", "duplicates", "wrong", "ignored"] as const;
-type OverviewFilter = (typeof OVERVIEW_FILTERS)[number];
-const searchFilter = searchEnum(OVERVIEW_FILTERS);
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (
-    s: Search,
-  ): { folder?: string; tab?: LibraryTab; filter?: OverviewFilter; health?: HealthFilter; language?: string } => ({
+  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab } => ({
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
-    filter: searchFilter(s.filter),
-    ...healthSearch(s),
+    ...filteredSearch(s),
   }),
   loader: async () => {
     const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
@@ -575,7 +577,7 @@ function OverviewSection({
                       id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                       to="/library/$titleId"
                       params={{ titleId: String(t.id) }}
-                      search={{ health, language: search.language }}
+                      search={{ filter: search.filter, health, language: search.language }}
                       className="group flex scroll-mt-4 flex-col overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition duration-150 hover:-translate-y-0.5 hover:border-line-hover hover:shadow-md"
                     >
                       <div className="relative aspect-[2/3] w-full overflow-hidden bg-panel-2">
@@ -661,7 +663,7 @@ function OverviewSection({
                       id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                       to="/library/$titleId"
                       params={{ titleId: String(t.id) }}
-                      search={{ health, language: search.language }}
+                      search={{ filter: search.filter, health, language: search.language }}
                       className="group flex scroll-mt-4 overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition duration-150 hover:-translate-y-0.5 hover:border-line-hover hover:shadow-sm"
                     >
                       <div className="relative aspect-[2/3] w-20 flex-shrink-0 overflow-hidden bg-panel-2 sm:w-24">
@@ -766,7 +768,7 @@ function OverviewSection({
                         <Link
                           to="/library/$titleId"
                           params={{ titleId: String(t.id) }}
-                          search={{ health, language: search.language }}
+                          search={{ filter: search.filter, health, language: search.language }}
                           className="group grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm text-ink no-underline transition hover:bg-hover sm:grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_8.5rem_minmax(7rem,auto)_1rem] sm:px-5"
                         >
                           <div className="flex min-w-0 items-center gap-3">
