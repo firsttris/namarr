@@ -1,6 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { hasFfprobe, type ProbeInfo, probe, resolveInRoots, type TitleDetails } from "@namarr/core";
+import { msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
   getLibraryTitle,
@@ -440,7 +441,7 @@ export const searchQuasarrFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context: { rt } }) => {
     const title = getLibraryTitle(rt.db, data.titleId);
     if (!title) throw new Error("Title not found in library");
-    if (!title.imdbId) throw new Error("Title has no IMDb ID");
+    if (!title.imdbId) throw new Error(msg("quasarr_error_noImdb"));
     return rt.quasarr.search({
       kind: title.kind,
       title: title.title,
@@ -471,7 +472,7 @@ export const searchFilmFn = createServerFn({ method: "POST" })
       .find((p) => p.id === data.filmId);
     if (!film) throw new Error("Film not found");
     const found = await rt.provider({ movies: "tmdb" })?.details("movie", film.id, { language: getSettings(rt.db).language });
-    if (!found?.ids?.imdb) throw new Error("Title has no IMDb ID");
+    if (!found?.ids?.imdb) throw new Error(msg("quasarr_error_noImdb"));
     return rt.quasarr.search({ kind: "movie", title: film.title, imdbId: found.ids.imdb });
   });
 

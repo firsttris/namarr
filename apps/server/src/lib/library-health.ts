@@ -1,7 +1,15 @@
+import { type Search, searchEnum, searchString } from "~/lib/search";
 import type { LibraryHealth } from "~/server/library-health.server";
 
 export const HEALTH_FILTERS = ["audio", "subtitles", "untagged", "lowres", "damaged"] as const;
 export type HealthFilter = (typeof HEALTH_FILTERS)[number];
+
+const searchHealth = searchEnum(HEALTH_FILTERS);
+/** The condition that was filtered for, in the address of the library and of a title opened from there. */
+export const healthSearch = (s: Search): { health?: HealthFilter; language?: string } => ({
+  health: searchHealth(s.health),
+  language: searchString(s.language),
+});
 
 const LOW = new Set(["720p", "576p", "480p", "360p"]);
 

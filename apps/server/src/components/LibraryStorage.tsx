@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { Panel } from "~/components/ui";
+import { cx, Panel } from "~/components/ui";
 import type { getLibraryOverview } from "~/functions/collection.functions";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
@@ -33,22 +33,32 @@ export function LibraryStorage({ titles }: { titles: Title[] }) {
         <Figure
           name={m.library_storageTotal()}
           value={formatBytes(total, locale)}
-          note={m.library_storageFiles({ n: num(files, locale) })}
+          note={m.library_storageFiles({ n: files, shown: num(files, locale) })}
         />
-        <Figure name={m.library_storageDuplicates()} value={formatBytes(duplicates, locale)} note={m.library_storageDuplicatesHint()} />
+        <Figure name={m.library_storageDuplicates()} value={formatBytes(duplicates, locale)} note={m.library_storageDuplicatesHint()}>
+          {duplicates > 0 && (
+            <Link to="/library" search={{ tab: "overview", filter: "duplicates" }} className="text-[13px] pointer-coarse:py-3">
+              {m.library_filterDuplicates()} →
+            </Link>
+          )}
+        </Figure>
       </div>
       <Section title={m.library_storageByResolution()}>
         {resolutions.map(([resolution, r]) => (
           <Row key={resolution} share={total ? r.bytes / total : 0} value={formatBytes(r.bytes, locale)}>
-            <span className="font-mono font-medium">{resolution || m.library_storageUnknown()}</span>{" "}
-            <span className="text-xs text-muted">{m.library_storageFiles({ n: num(r.files, locale) })}</span>
+            <span className={cx("font-medium", resolution && "font-mono")}>{resolution || m.library_storageUnknown()}</span>{" "}
+            <span className="text-xs text-muted">{m.library_storageFiles({ n: r.files, shown: num(r.files, locale) })}</span>
           </Row>
         ))}
       </Section>
       <Section title={m.library_storageLargest()}>
         {largest.map((t) => (
           <Row key={t.id} share={top ? t.health.bytes / top : 0} value={formatBytes(t.health.bytes, locale)}>
-            <Link to="/library/$titleId" params={{ titleId: String(t.id) }} className="font-medium text-strong">
+            <Link
+              to="/library/$titleId"
+              params={{ titleId: String(t.id) }}
+              className="inline-block font-medium text-strong pointer-coarse:py-3"
+            >
               {t.title}
             </Link>{" "}
             {t.fileCount > 1 && (
@@ -63,12 +73,13 @@ export function LibraryStorage({ titles }: { titles: Title[] }) {
   );
 }
 
-function Figure({ name, value, note }: { name: string; value: string; note: string }) {
+function Figure({ name, value, note, children }: { name: string; value: string; note: string; children?: ReactNode }) {
   return (
     <Panel className="flex flex-col gap-1 px-5 py-4">
       <span className="text-[13px] text-muted">{name}</span>
       <span className="text-2xl font-semibold text-strong">{value}</span>
       <span className="text-[13px] text-muted">{note}</span>
+      {children}
     </Panel>
   );
 }

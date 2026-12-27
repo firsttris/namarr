@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { QuasarrResults } from "~/components/QuasarrResults";
-import { Button, cx, ErrorNote, Panel } from "~/components/ui";
+import { Button, cx, ErrorNote, Panel, StatusNote, tileStyle } from "~/components/ui";
 import { type getLibraryOverview, searchFilmFn, setFilmSeriesIgnoredFn } from "~/functions/collection.functions";
 import * as m from "~/paraglide/messages";
 
@@ -15,9 +15,15 @@ export function LibraryFilmSeries({ series, canSearch }: { series: Series[]; can
   const [target, setTarget] = useState<Film | null>(null);
   const search = useMutation({ mutationFn: (film: Film) => searchFilmFn({ data: { filmId: film.id } }) });
   const ignore = useMutation({
-    mutationFn: (data: { id: string; ignored: boolean }) => setFilmSeriesIgnoredFn({ data }),
+    mutationFn: ({ id, ignored }: { id: string; name: string; ignored: boolean }) => setFilmSeriesIgnoredFn({ data: { id, ignored } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["library", "overview"] }),
   });
+  // The button that was pressed moves away with its series
+  const note = useRef<HTMLDivElement>(null);
+  const done = ignore.isSuccess ? ignore.variables : undefined;
+  useEffect(() => {
+    if (done) note.current?.focus();
+  }, [done]);
   if (!series.length) return <Panel className="px-5 py-5 text-sm text-muted">{m.library_filmSeriesEmpty()}</Panel>;
 
   const gaps = series.filter((s) => !s.ignored && s.missing > 0);
@@ -28,17 +34,19 @@ export function LibraryFilmSeries({ series, canSearch }: { series: Series[]; can
       {some.map((s) => (
         <li key={s.id}>
           <Panel className="flex flex-col gap-3 px-4 py-4 sm:px-5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="m-0 text-base font-semibold">{s.name}</h2>
-              <span className="flex-grow font-mono text-xs text-muted">
-                {m.library_filmSeriesProgress({ have: s.films.length - s.missing, total: s.films.length })}
-              </span>
+            <div className="flex items-start gap-3">
+              <div className="flex min-w-0 flex-grow flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 className="m-0 text-base font-semibold">{s.name}</h2>
+                <span className="font-mono text-xs text-muted">
+                  {m.library_filmSeriesProgress({ have: s.films.length - s.missing, total: s.films.length })}
+                </span>
+              </div>
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={ignore.isPending}
                 aria-label={s.ignored ? m.library_filmSeriesUnignore({ name: s.name }) : m.library_filmSeriesIgnore({ name: s.name })}
-                onClick={() => ignore.mutate({ id: s.id, ignored: !s.ignored })}
+                onClick={() => ignore.mutate({ id: s.id, name: s.name, ignored: !s.ignored })}
               >
                 {s.ignored ? m.library_unignoreEpisode() : m.library_ignoreEpisode()}
               </Button>
@@ -65,7 +73,6 @@ export function LibraryFilmSeries({ series, canSearch }: { series: Series[]; can
                         <Button
                           size="sm"
                           aria-label={m.library_filmSearch({ title: film.title })}
-                          disabled={search.isPending}
                           onClick={() => {
                             setTarget(film);
                             search.mutate(film);
@@ -82,7 +89,7 @@ export function LibraryFilmSeries({ series, canSearch }: { series: Series[]; can
           </Panel>
           {target && s.films.some((f) => f.id === target.id) && (
             <div className="mt-3">
-              <QuasarrResults label={target.title} search={search} category="movies" onClose={() => setTarget(null)} />
+              <QuasarrResults key={target.id} label={target.title} search={search} category="movies" onClose={() => setTarget(null)} />
             </div>
           )}
         </li>
@@ -93,7 +100,18 @@ export function LibraryFilmSeries({ series, canSearch }: { series: Series[]; can
     <div className="flex flex-col gap-4">
       <p className="m-0 text-[13px] text-muted">{m.library_filmSeriesHint()}</p>
       <ErrorNote error={ignore.error} />
-      {gaps.length ? list(gaps) : <Panel className="px-5 py-5 text-sm text-ok">{m.library_filmSeriesAllComplete()}</Panel>}
+      {done && (
+        <StatusNote ref={note}>
+          {done.ignored ? m.library_filmSeriesNowIgnored({ name: done.name }) : m.library_filmSeriesNowWatched({ name: done.name })}
+        </StatusNote>
+      )}
+      {gaps.length ? (
+        list(gaps)
+      ) : (
+        <Panel className="px-5 py-5 text-sm text-ok">
+          {ignored.length ? m.library_filmSeriesNoGaps() : m.library_filmSeriesAllComplete()}
+        </Panel>
+      )}
       {complete.length > 0 && <Folded title={m.library_filmSeriesComplete({ n: complete.length })}>{list(complete)}</Folded>}
       {ignored.length > 0 && <Folded title={m.library_filmSeriesIgnored({ n: ignored.length })}>{list(ignored)}</Folded>}
     </div>
@@ -103,18 +121,22 @@ export function LibraryFilmSeries({ series, canSearch }: { series: Series[]; can
 function Folded({ title, children }: { title: string; children: ReactNode }) {
   return (
     <details>
-      <summary className="cursor-pointer py-2 text-sm font-semibold">{title}</summary>
+      <summary className="cursor-pointer py-2 text-sm pointer-coarse:py-3 font-semibold">{title}</summary>
       <div className="pt-2">{children}</div>
     </details>
   );
 }
 
 function Poster({ film, missing }: { film: Film; missing?: boolean }) {
-  const shape = cx("aspect-[2/3] w-full rounded-lg border border-line-2", missing && "opacity-45 grayscale");
+  const shape = cx("aspect-[2/3] w-full rounded-lg border border-line-2", missing && "opacity-60 grayscale");
   return film.poster ? (
     <img src={film.poster} alt="" loading="lazy" className={cx(shape, "object-cover")} />
   ) : (
-    <div aria-hidden="true" className={cx(shape, "poster-tile flex items-center justify-center font-mono text-xl font-bold")}>
+    <div
+      aria-hidden="true"
+      style={tileStyle(film.title)}
+      className={cx(shape, "poster-tile flex items-center justify-center font-mono text-xl font-bold")}
+    >
       {film.title.slice(0, 2).toUpperCase()}
     </div>
   );

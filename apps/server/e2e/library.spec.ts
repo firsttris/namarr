@@ -17,7 +17,7 @@ test.beforeAll(async () => {
   for (const f of ["Dark.S01E01.German.720p.WEB.mkv", "Dark.S01E01.German.1080p.WEB.mkv", "Dark.S01E03.German.1080p.WEB.mkv"])
     fs.writeFileSync(path.join(tv, f), f);
   fs.mkdirSync(movies, { recursive: true });
-  fs.writeFileSync(path.join(movies, "Dune.2021.German.1080p.WEB.mkv"), "dune");
+  fs.writeFileSync(path.join(movies, "Dune.2021.German.720p.WEB.mkv"), "dune");
   proc = spawn("bun", ["run", "server.ts"], {
     env: {
       ...process.env,
@@ -111,4 +111,19 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Größte Titel" })).toBeVisible();
   await page.getByRole("tabpanel").getByRole("link", { name: "Dune" }).click();
   await expect(page.getByRole("heading", { name: "Dune", exact: true })).toBeVisible();
+});
+
+test("Mediathek: der Zustandsfilter bleibt nach einem Blick auf einen Titel stehen", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  const condition = page.getByLabel("Zustand der Dateien");
+  await condition.selectOption("lowres");
+  await expect(page).toHaveURL(/health=lowres/);
+  await page.getByRole("link", { name: /Dune/ }).first().click();
+  await page.getByRole("link", { name: /Zurück zur Bibliothek/ }).click();
+  await expect(condition).toHaveValue("lowres");
 });

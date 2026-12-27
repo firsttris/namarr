@@ -28,15 +28,18 @@ import {
   setTitleIgnoredFn,
 } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
+import { healthSearch } from "~/lib/library-health";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/library_/$titleId")({
+  validateSearch: healthSearch,
   loader: ({ params }) => getTitleDetailFn({ data: { titleId: Number(params.titleId) } }),
   component: LibraryTitlePage,
 });
 
-type SearchTarget = { label: string; season?: number; episode?: number; absoluteEpisode?: number };
+/** `at`: where on the page the results open, next to the button. */
+type SearchTarget = { at: string; label: string; season?: number; episode?: number; absoluteEpisode?: number };
 type ProbeState = { loading?: boolean; available?: boolean; info?: ProbeInfo; error?: string };
 
 const splitPath = (fullPath: string): { dir: string; name: string } => {
@@ -59,6 +62,7 @@ const subtitleLabel = (sub: SidecarSubtitle) =>
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
   const { titleId } = Route.useParams();
+  const filtered = Route.useSearch();
   const numericId = Number(titleId);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -174,9 +178,24 @@ function LibraryTitlePage() {
   const primaryMovieFile = title.kind === "movie" ? files[0] : undefined;
 
   const startSearch = (target: SearchTarget) => {
+    if (search.isPending) return;
     setSearchTarget(target);
     search.mutate(target);
   };
+  const resultsAt = (at: string) =>
+    searchTarget?.at === at && (
+      <QuasarrResults
+        key={searchTarget.label}
+        label={searchTarget.label}
+        search={search}
+        category={title.kind === "movie" ? "movies" : "tv"}
+        about={{ titleId: numericId, season: searchTarget.season, episode: searchTarget.episode }}
+        onClose={() => setSearchTarget(null)}
+      />
+    );
+  const wanted = filtered.language ?? language;
+  /** Every file of it is damaged or lacks the language; next to a good one, a bad one can just go. */
+  const wantsBetter = (some: typeof files) => some.length > 0 && some.every((f) => needsBetter(f, wanted, detail.tooShort[f.id]));
 
   const confirmArchive = async (fileId: number, filePath: string) => {
     const ok = await ask({
@@ -228,7 +247,7 @@ function LibraryTitlePage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
-        <Link to="/library" search={{ tab: "overview" }} className={buttonClass({ variant: "ghost", size: "sm" })}>
+        <Link to="/library" search={{ tab: "overview", ...filtered }} className={buttonClass({ variant: "ghost", size: "sm" })}>
           ← {m.library_backToLibrary()}
         </Link>
       </div>
@@ -330,8 +349,8 @@ function LibraryTitlePage() {
                 </Button>
               )}
               {title.kind === "movie" && canSearch && (
-                <Button size="sm" onClick={() => startSearch({ label: title.title })} disabled={search.isPending}>
-                  {m.quasarr_search()}
+                <Button size="sm" onClick={() => startSearch({ at: "title", label: title.title })}>
+                  {wantsBetter(files) ? m.library_betterVersion() : m.quasarr_search()}
                 </Button>
               )}
               {title.provider === "tmdb" && (
@@ -371,15 +390,7 @@ function LibraryTitlePage() {
         </div>
       </Panel>
 
-      {searchTarget && (
-        <QuasarrResults
-          label={searchTarget.label}
-          search={search}
-          category={title.kind === "movie" ? "movies" : "tv"}
-          about={{ titleId: numericId, season: searchTarget.season, episode: searchTarget.episode }}
-          onClose={() => setSearchTarget(null)}
-        />
-      )}
+      {resultsAt("title")}
 
       {title.kind === "movie" ? (
         <Panel className="flex flex-col overflow-hidden">
@@ -449,7 +460,7 @@ function LibraryTitlePage() {
                       )}
                     </div>
                   </div>
-                  <FileCondition file={f} expected={detail.tooShort[f.id]} />
+                  <FileCondition file={f} expected={detail.tooShort[f.id]} language={wanted} filter={filtered.health} />
                   {renderSubtitleChips(f.id)}
                   {probeState && <ProbeTrackSummary state={probeState} />}
                 </li>
@@ -472,11 +483,11 @@ function LibraryTitlePage() {
                   size="sm"
                   onClick={() =>
                     startSearch({
+                      at: `S${s.season}`,
                       label: `${title.title} S${String(s.season).padStart(2, "0")}`,
                       season: s.season,
                     })
                   }
-                  disabled={search.isPending}
                 >
                   {m.quasarr_searchSeason()}
                 </Button>
@@ -490,6 +501,7 @@ function LibraryTitlePage() {
                 {s.ignored ? m.library_unignoreSeason() : m.library_ignoreSeason()}
               </Button>
             </div>
+            {resultsAt(`S${s.season}`)}
             <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
               {s.episodes.map((ep) => {
                 const code = `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}`;
@@ -533,25 +545,27 @@ function LibraryTitlePage() {
                         </Button>
                       )}
                       <span className={cx("text-xs font-medium", statusColor)}>{statusLabel}</span>
-                      {canSearch && (ep.status === "missing" || ep.files.some((f) => needsBetter(f, language, detail.tooShort[f.id]))) && (
+                      {canSearch && (ep.status === "missing" || wantsBetter(ep.files)) && (
                         <Button
                           size="sm"
                           variant={ep.status === "missing" ? "accent" : undefined}
+                          aria-label={`${ep.status === "missing" ? m.quasarr_search() : m.library_betterVersion()}: ${code}`}
                           onClick={() =>
                             startSearch(
                               title.order === "absolute" && ep.absolute
                                 ? {
+                                    at: code,
                                     label: `${title.title} #${ep.absolute}`,
                                     absoluteEpisode: ep.absolute,
                                   }
                                 : {
+                                    at: code,
                                     label: `${title.title} ${code}`,
                                     season: ep.season,
                                     episode: ep.episode,
                                   },
                             )
                           }
-                          disabled={search.isPending}
                         >
                           {ep.status === "missing" ? m.quasarr_search() : m.library_betterVersion()}
                         </Button>
@@ -567,6 +581,7 @@ function LibraryTitlePage() {
                         </Button>
                       )}
                     </div>
+                    {resultsAt(code)}
                     {ep.files.length > 0 && (
                       <ul className="m-0 flex list-none flex-col gap-1.5 pl-0 text-xs sm:pl-[4.75rem]">
                         {ep.files.map((f) => {
@@ -626,7 +641,7 @@ function LibraryTitlePage() {
                               </div>
                               {dir && <span className="truncate font-mono text-[11px] text-dim">{dir}</span>}
                               {f.wrongTarget && <span className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</span>}
-                              <FileCondition file={f} expected={detail.tooShort[f.id]} />
+                              <FileCondition file={f} expected={detail.tooShort[f.id]} language={wanted} filter={filtered.health} />
                               {renderSubtitleChips(f.id)}
                               {probeState && <ProbeTrackSummary state={probeState} />}
                             </li>
