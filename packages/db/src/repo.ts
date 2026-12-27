@@ -88,6 +88,19 @@ export type Settings = {
   firstStepsHidden?: boolean;
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
+  /** Automatic rescan interval for library folders in hours; 0 or unset = manual only. */
+  libraryScanHours?: number;
+  /** Optional Quasarr connection for searching and grabbing missing episodes/movies; unset = off. */
+  quasarr?: QuasarrSettings;
+};
+
+export type QuasarrSettings = {
+  url: string;
+  apiKey: string;
+  /** Path mappings from Quasarr's downloader path to namarr's path (`[from, to]`). */
+  pathMap?: [string, string][];
+  /** What to do with a finished Quasarr entry after import: keep it, remove entry only (`delete_data=false`), or remove with files. */
+  afterImport?: "keep" | "remove" | "delete";
 };
 
 /** `languages`: as OpenSubtitles writes them (`de`, `pt-br`), the most wanted first. */

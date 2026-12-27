@@ -13,7 +13,7 @@ import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { authStatus, changePassword } from "~/functions/auth.functions";
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
-import { getSettingsFn, saveSettings, testLibraryRefresh, testNotification } from "~/functions/library.functions";
+import { getSettingsFn, saveSettings, testLibraryRefresh, testNotification, testQuasarrFn } from "~/functions/library.functions";
 import { LANGS, type Lang, pickMsg, useLang, useLocalize } from "~/lib/i18n";
 import { useListKeys } from "~/lib/keys";
 import { msgGroup } from "~/lib/msg-groups";
@@ -31,7 +31,7 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
-const TABS = ["metadata", "folders", "subtitles", "refresh", "notifications", "account", "api", "desktop"] as const;
+const TABS = ["metadata", "folders", "subtitles", "quasarr", "refresh", "notifications", "account", "api", "desktop"] as const;
 type Tab = (typeof TABS)[number];
 const searchTab = searchEnum(TABS);
 
@@ -66,6 +66,7 @@ function SettingsPage() {
     { id: "metadata", label: m.settings_metadata() },
     { id: "folders", label: m.settings_folders() },
     { id: "subtitles", label: m.subtitles_title() },
+    { id: "quasarr", label: m.settings_quasarr() },
     { id: "refresh", label: m.settings_refresh() },
     { id: "notifications", label: m.settings_notifications() },
     // The account of a server installation; the desktop app and a proxy-only login have none
@@ -91,6 +92,12 @@ function SettingsPage() {
   const [publicUrl, setPublicUrl] = useState(initial.publicUrl ?? "");
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
   const [subtitles, setSubtitles] = useState<Settings["subtitles"]>(initial.subtitles);
+  const [libraryScanHours, setLibraryScanHours] = useState<number>(initial.libraryScanHours ?? 0);
+  const [quasarrUrl, setQuasarrUrl] = useState(initial.quasarr?.url ?? "");
+  const [quasarrApiKey, setQuasarrApiKey] = useState("");
+  const [quasarrPathMap, setQuasarrPathMap] = useState<[string, string][]>(initial.quasarr?.pathMap ?? []);
+  const [quasarrAfterImport, setQuasarrAfterImport] = useState<"keep" | "remove" | "delete">(initial.quasarr?.afterImport ?? "keep");
+  const [quasarrTest, setQuasarrTest] = useState<Awaited<ReturnType<typeof testQuasarrFn>> | "pending">();
   const localize = useLocalize();
   const [ask, confirmDialog] = useConfirm();
   const refreshKeys = useListKeys(refresh.length);
@@ -106,6 +113,11 @@ function SettingsPage() {
     publicUrl,
     refresh,
     subtitles,
+    libraryScanHours,
+    quasarrUrl,
+    quasarrApiKey,
+    quasarrPathMap,
+    quasarrAfterImport,
   });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const invalidSeen = useRef(false);
@@ -121,6 +133,15 @@ function SettingsPage() {
     setChecks((c) => ({ ...c, [i]: "pending" }));
     const result = await testLibraryRefresh({ data: refresh[i]! }).catch((e: Error) => ({ ok: false as const, reason: e.message }));
     setChecks((c) => ({ ...c, [i]: result }));
+  };
+
+  const runQuasarrTest = async () => {
+    setQuasarrTest("pending");
+    const result = await testQuasarrFn({ data: { url: quasarrUrl.trim(), apiKey: quasarrApiKey.trim() } }).catch((e: Error) => ({
+      ok: false as const,
+      error: e.message,
+    }));
+    setQuasarrTest(result);
   };
 
   // The same for a test message, per notification row
@@ -162,11 +183,19 @@ function SettingsPage() {
           publicUrl: publicUrl.trim(),
           libraryRefresh: refresh,
           subtitles,
+          libraryScanHours,
+          quasarr: {
+            url: quasarrUrl.trim(),
+            apiKey: quasarrApiKey.trim(),
+            pathMap: quasarrPathMap.filter(([a, b]) => a.trim() && b.trim()).map(([a, b]) => [a.trim(), b.trim()] as [string, string]),
+            afterImport: quasarrAfterImport,
+          },
         },
       }),
     onSuccess: () => {
       setAccess({ ...access, ...NO_SECRETS });
-      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), access: { ...access, ...NO_SECRETS } }));
+      setQuasarrApiKey("");
+      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), access: { ...access, ...NO_SECRETS }, quasarrApiKey: "" }));
       qc.invalidateQueries();
       router.invalidate();
     },
@@ -274,11 +303,121 @@ function SettingsPage() {
           <h2 className="m-0 text-base font-semibold">{m.settings_folders()}</h2>
           <p className="m-0 text-[13px] text-muted">{m.settings_foldersIntro()}</p>
           <FolderList folders={folders} onChange={setFolders} />
+          <Field label={m.settings_libraryScanHours()} htmlFor="s-scan-hours" hint={m.settings_libraryScanHoursHint()}>
+            <Select id="s-scan-hours" value={String(libraryScanHours)} onChange={(e) => setLibraryScanHours(Number(e.target.value))}>
+              <option value="0">{m.settings_libraryScanOff()}</option>
+              <option value="6">{m.settings_libraryScanEvery({ hours: 6 })}</option>
+              <option value="12">{m.settings_libraryScanEvery({ hours: 12 })}</option>
+              <option value="24">{m.settings_libraryScanEvery({ hours: 24 })}</option>
+              <option value="72">{m.settings_libraryScanEvery({ hours: 72 })}</option>
+              <option value="168">{m.settings_libraryScanEvery({ hours: 168 })}</option>
+            </Select>
+          </Field>
         </Panel>
 
         <Panel className="flex flex-col gap-4 p-5" {...tabPanel("subtitles", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.subtitles_title()}</h2>
           <SubtitleSettings value={subtitles} titleLanguage={language} onChange={setSubtitles} />
+        </Panel>
+
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("quasarr", tab)}>
+          <h2 className="m-0 text-base font-semibold">{m.settings_quasarr()}</h2>
+          <p className="m-0 text-[13px] text-muted">{m.settings_quasarrHint()}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={m.settings_quasarrUrl()} htmlFor="s-quasarr-url">
+              <input
+                id="s-quasarr-url"
+                type="url"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                className={inputClass}
+                placeholder="http://quasarr:8080"
+                value={quasarrUrl}
+                onChange={(e) => {
+                  setQuasarrUrl(e.target.value);
+                  setQuasarrTest(undefined);
+                }}
+              />
+            </Field>
+            <Field label={m.settings_quasarrKey()} htmlFor="s-quasarr-key" hint={m.settings_quasarrKeyHint()}>
+              <input
+                id="s-quasarr-key"
+                type="password"
+                autoComplete="off"
+                className={inputClass}
+                placeholder={initial.hasQuasarrKey ? "••••••••" : ""}
+                value={quasarrApiKey}
+                onChange={(e) => {
+                  setQuasarrApiKey(e.target.value);
+                  setQuasarrTest(undefined);
+                }}
+              />
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={runQuasarrTest} disabled={!quasarrUrl.trim() || quasarrTest === "pending"}>
+              {m.settings_quasarrTest()}
+            </Button>
+            {quasarrTest && quasarrTest !== "pending" && (
+              <span role="status" className={cx("text-[13px]", quasarrTest.ok ? "text-ok" : "text-danger")}>
+                {quasarrTest.ok
+                  ? m.settings_quasarrTestOk({
+                      server: quasarrTest.serverName ?? "Quasarr",
+                      version: quasarrTest.apiVersion ?? "1",
+                    })
+                  : m.settings_quasarrTestFailed({ error: quasarrTest.error ?? "" })}
+              </span>
+            )}
+          </div>
+          <Field label={m.settings_quasarrAfterImport()} htmlFor="s-quasarr-after">
+            <Select
+              id="s-quasarr-after"
+              value={quasarrAfterImport}
+              onChange={(e) => setQuasarrAfterImport(e.target.value as "keep" | "remove" | "delete")}
+            >
+              <option value="keep">{m.settings_quasarrAfterKeep()}</option>
+              <option value="remove">{m.settings_quasarrAfterRemove()}</option>
+              <option value="delete">{m.settings_quasarrAfterDelete()}</option>
+            </Select>
+          </Field>
+          <div className="flex flex-col gap-2">
+            <div className="text-sm font-medium">{m.settings_quasarrPathMap()}</div>
+            <p className="m-0 text-[13px] text-muted">{m.settings_quasarrPathMapHint()}</p>
+            {quasarrPathMap.map(([from, to], idx) => (
+              <div key={`${idx}-${from}`} className="flex flex-wrap items-center gap-2">
+                <input
+                  aria-label={m.settings_quasarrPathFrom()}
+                  className={cx(inputClass, "flex-grow basis-48 font-mono text-xs")}
+                  placeholder="/downloads"
+                  value={from}
+                  onChange={(e) => setQuasarrPathMap(quasarrPathMap.map((pair, k) => (k === idx ? [e.target.value, pair[1]] : pair)))}
+                />
+                <span aria-hidden="true" className="text-muted">
+                  →
+                </span>
+                <input
+                  aria-label={m.settings_quasarrPathTo()}
+                  className={cx(inputClass, "flex-grow basis-48 font-mono text-xs")}
+                  placeholder="/data/downloads"
+                  value={to}
+                  onChange={(e) => setQuasarrPathMap(quasarrPathMap.map((pair, k) => (k === idx ? [pair[0], e.target.value] : pair)))}
+                />
+                <Button
+                  size="sm"
+                  aria-label={m.common_remove()}
+                  onClick={() => setQuasarrPathMap(quasarrPathMap.filter((_, k) => k !== idx))}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            ))}
+            <div>
+              <Button size="sm" onClick={() => setQuasarrPathMap([...quasarrPathMap, ["", ""]])}>
+                {m.settings_quasarrAddMap()}
+              </Button>
+            </div>
+          </div>
         </Panel>
 
         <Panel className="flex flex-col gap-3 p-5" {...tabPanel("refresh", tab)}>

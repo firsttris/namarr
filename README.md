@@ -115,7 +115,7 @@ example AniDB for an anime folder. Details: [Metadata sources](https://firsttris
 |---|---|---|
 | FileBot | Desktop and command-line renamer with matching against online databases | The same idea as a web UI on your server, with preview, undo history, watch folders and an inbox |
 | ReNamer | Rule-based batch renamer for the Windows desktop | The rule stack is built in, without a database or combined with one (*Both* mode) |
-| Sonarr · Radarr | Download managers that rename what they import themselves | No downloading, just naming: for files they never saw, old collections and anime; their IDs in folder names are read directly |
+| Sonarr · Radarr | Download managers that rename what they import themselves | No automatic downloading or quality profiles — focused on naming, with optional manual search for missing episodes through [Quasarr](https://github.com/rix1337/Quasarr); their IDs in folder names are read directly |
 
 ## Quick start
 

@@ -12,7 +12,7 @@ const KEY = ["api-tokens"];
 export function ApiTokens() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
-  const [scope, setScope] = useState<"all" | "jobs">("jobs");
+  const [scope, setScope] = useState<"all" | "jobs" | "lookup">("jobs");
   const [copied, setCopied] = useState<number>();
   const [confirm, confirmDialog] = useConfirm();
   const tokens = useQuery({ queryKey: KEY, queryFn: () => getApiTokens() });
@@ -33,6 +33,9 @@ export function ApiTokens() {
     },
   });
 
+  const scopeLabel = (s: string) =>
+    s === "jobs" ? m.settings_apiScopeJobs() : s === "lookup" ? m.settings_apiScopeLookup() : m.settings_apiScopeAll();
+
   return (
     <>
       <h2 className="m-0 text-base font-semibold">{m.settings_api()}</h2>
@@ -43,7 +46,7 @@ export function ApiTokens() {
           {tokens.data!.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-row py-2">
               <span className="min-w-0 flex-grow basis-40 text-sm [overflow-wrap:anywhere]">{t.name}</span>
-              <span className="text-xs text-muted">{t.scope === "jobs" ? m.settings_apiScopeJobs() : m.settings_apiScopeAll()}</span>
+              <span className="text-xs text-muted">{scopeLabel(t.scope)}</span>
               <span className="font-mono text-xs text-muted">{t.display}…</span>
               <span className="text-xs text-muted">
                 {t.lastUsedAt ? m.settings_apiLastUsed({ ago: ago(t.lastUsedAt) }) : m.settings_apiNeverUsed()}
@@ -109,8 +112,9 @@ export function ApiTokens() {
           />
         </Field>
         <Field label={m.settings_apiScope()} htmlFor="s-api-scope" hint={m.settings_apiScopeHint()}>
-          <Select id="s-api-scope" value={scope} onChange={(e) => setScope(e.target.value as "jobs")}>
+          <Select id="s-api-scope" value={scope} onChange={(e) => setScope(e.target.value as "all" | "jobs" | "lookup")}>
             <option value="jobs">{m.settings_apiScopeJobs()}</option>
+            <option value="lookup">{m.settings_apiScopeLookup()}</option>
             <option value="all">{m.settings_apiScopeAll()}</option>
           </Select>
         </Field>

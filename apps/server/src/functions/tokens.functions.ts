@@ -21,7 +21,7 @@ export const getApiTokens = createServerFn({ method: "GET" })
 /** The answer is the only place the token itself appears. */
 export const addApiToken = createServerFn({ method: "POST" })
   .middleware([person])
-  .validator(z.object({ name: z.string().trim().min(1).max(60), scope: z.enum(["all", "jobs"]).default("all") }))
+  .validator(z.object({ name: z.string().trim().min(1).max(60), scope: z.enum(["all", "jobs", "lookup"]).default("all") }))
   .handler(async ({ data, context: { rt } }) => {
     // Not kept by a cache, and not compressed (compressAnswer)
     setResponseHeader("cache-control", "no-store");

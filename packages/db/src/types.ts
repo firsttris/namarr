@@ -4,6 +4,13 @@ export type { DashboardStats } from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
 export type {
+  LibraryEpisodeRow,
+  LibraryFileRow,
+  LibraryTitleRow,
+  QuasarrDownloadRow,
+  UpcomingEpisodeRow,
+} from "./library.ts";
+export type {
   ItemStateName,
   Job,
   JobItem,
@@ -11,9 +18,10 @@ export type {
   NotificationEvent,
   NotificationTarget,
   Operation,
+  QuasarrSettings,
   Settings,
   WatchFolder,
 } from "./repo.ts";
 export * from "./rule-sets.ts";
-export type { JobConfig, MovieProvider, SeriesProvider, SubtitleState, Targets } from "./schema.ts";
+export type { JobConfig, MovieProvider, SeriesProvider, SubtitleState, Targets, TokenScope } from "./schema.ts";
 export type { SubtitleWish } from "./subtitles.ts";

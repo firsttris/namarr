@@ -22,8 +22,10 @@ import { setupGuard } from "./auth.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
+import { LibraryService } from "./library.server.ts";
 import { afterUndo } from "./notify.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
+import { QuasarrService } from "./quasarr.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
 import { WatchService } from "./watch.server.ts";
 
@@ -36,6 +38,8 @@ export type Runtime = {
   /** Answers of the metadata sources. */
   cache: ProviderCache;
   jobs: JobService;
+  library: LibraryService;
+  quasarr: QuasarrService;
   watch: WatchService;
   subtitles: SubtitleService;
   subtitleSource: SubtitleSource;
@@ -127,6 +131,9 @@ function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, n
 }
 
 const SUBTITLES_EVERY_MS = 5 * 60_000;
+const QUASARR_POLL_MS = 30_000;
+const LIBRARY_RESCAN_CHECK_MS = 30 * 60_000;
+const EPISODES_REFRESH_MS = 6 * 3600_000;
 
 /** Interrupted jobs whose drive is not there yet: again every half minute. Some find that out only later. */
 function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[]) {
@@ -165,7 +172,44 @@ export function runtime(): Runtime {
   const unpacker = new Unpacker(env.sevenZip ? [env.sevenZip] : undefined);
   const probe = prober(env.ffprobe);
   const source = subtitleSource(env.demo);
-  const jobs = new JobService({ db, bus, provider, log, probe, identify: source, unpacker, renamed: (ids) => subtitles.want(ids) });
+  let library!: LibraryService;
+  let quasarr!: QuasarrService;
+  const jobs = new JobService({
+    db,
+    bus,
+    provider,
+    log,
+    probe,
+    identify: source,
+    unpacker,
+    renamed: (ids) => {
+      subtitles.want(ids);
+      void library.syncRenamedItems(ids).catch((err) => log.error({ err }, "Library sync after rename failed"));
+    },
+    onCheckDone: (jobId) => {
+      void library.syncFromCheckJob(jobId).catch((err) => log.error({ err }, "Library sync after check failed"));
+    },
+    onUndone: (ops) => {
+      library.syncUndoneOperations(ops);
+    },
+    onQuasarrJobDone: (downloadId) => {
+      void quasarr.onJobCompleted(downloadId);
+    },
+  });
+  library = new LibraryService({
+    db,
+    bus,
+    jobs,
+    provider: (choice) => provider(getSettings(db), choice),
+    log,
+  });
+  quasarr = new QuasarrService({
+    db,
+    bus,
+    jobs,
+    envPathMap: env.pathMap,
+    log,
+  });
   const subtitles = new SubtitleService({
     db,
     bus,
@@ -176,7 +220,14 @@ export function runtime(): Runtime {
     inFileQueue: (work) => jobs.inFileQueue(work),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
-  const watch = new WatchService({ db, bus, jobs, log, unpacker });
+  const watch = new WatchService({
+    db,
+    bus,
+    jobs,
+    log,
+    unpacker,
+    mapQuasarrPath: (p) => quasarr.mapOutputPath(p),
+  });
   const setupCode = announceSetupCode(db, env);
   const rt: Runtime = {
     env,
@@ -185,6 +236,8 @@ export function runtime(): Runtime {
     bus,
     cache,
     jobs,
+    library,
+    quasarr,
     watch,
     subtitles,
     subtitleSource: source,
@@ -198,6 +251,9 @@ export function runtime(): Runtime {
   retryLoop(jobs, log);
   // Asks nobody unless something is due
   setInterval(() => void subtitles.run(), SUBTITLES_EVERY_MS).unref();
+  setInterval(() => void quasarr.poll(), QUASARR_POLL_MS).unref();
+  setInterval(() => void library.runScheduledRescan(), LIBRARY_RESCAN_CHECK_MS).unref();
+  setInterval(() => void library.refreshDueSeries(), EPISODES_REFRESH_MS).unref();
   // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
   // though: a drive that hangs must not keep the other folders from being watched.
   const resumed = jobs

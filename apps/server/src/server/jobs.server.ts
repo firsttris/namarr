@@ -137,6 +137,7 @@ import {
 } from "./job-recovery.server.ts";
 import { EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
+import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 
 export {
@@ -545,8 +546,9 @@ export class JobService {
       const counts = countItemsByState(db, jobId);
       this.progress(job, "ready", files.length, files.length);
       this.deps.log.info({ jobId, files: files.length, counts }, "Job analysed");
+      if (job.config.check) this.deps.onCheckDone?.(jobId);
 
-      // Watch folders and download-client hooks run on their own: sure matches go through.
+      // Watch folders, download-client hooks and Quasarr imports run on their own: sure matches go through.
       if (job.kind !== "manual") this.autoProcess(jobId);
     } catch (e) {
       updateJob(db, jobId, { status: "failed", error: (e as Error).message, finishedAt: new Date() });
@@ -564,13 +566,57 @@ export class JobService {
     onProgress?: (done: number, total: number) => void,
   ) {
     const settings = this.settings();
-    const provider = this.deps.provider(settings, { series: job.config.provider, media: job.config.media });
+    const hint = job.config.hint;
+    const provider = this.deps.provider(settings, {
+      series: hint?.kind === "series" ? hint.provider : job.config.provider,
+      movies: hint?.kind === "movie" ? hint.provider : undefined,
+      media: job.config.media,
+    });
     if (!provider) {
       if (job.kind === "manual") throw new JobError(NO_PROVIDER);
       // Nobody is looking at a watch job: its files wait in the inbox until a key is set.
       const none: MatchResult = { episodes: [], alternatives: [], confidence: 0, reasons: [NO_PROVIDER], sourceFailed: true };
       return { results: new Map(inputs.map((i) => [i.key, { ...none }])), error: undefined };
     }
+
+    // Stage 4: Quasarr import jobs carry the searched title/episode so matching does not depend on the filename.
+    // If the filename clearly contradicts the hint, the file is routed to the inbox (low confidence).
+    if (hint) {
+      const language = job.config.language ?? settings.language;
+      const hintedCandidate = await provider.details(hint.kind, hint.externalId, { language }).catch(() => undefined);
+      if (hintedCandidate) {
+        const allEpisodes =
+          hint.kind === "series" ? await provider.episodes(hint.externalId, { language, order: job.config.order }).catch(() => []) : [];
+        const results = new Map<string, MatchResult>();
+        for (const input of inputs) {
+          const contradicts = fileContradictsHint(input.file, hint);
+          let matchedEpisodes: import("@namarr/core").EpisodeInfo[] = [];
+          if (hint.kind === "series") {
+            const season = input.parsed.season ?? hint.season;
+            const epNums = input.parsed.episodes.length ? input.parsed.episodes : hint.episode !== undefined ? [hint.episode] : [];
+            if (season !== undefined && epNums.length) {
+              matchedEpisodes = epNums.map(
+                (ep) =>
+                  allEpisodes.find((e) => e.season === season && e.episode === ep) ?? {
+                    season,
+                    episode: ep,
+                  },
+              );
+            }
+          }
+          results.set(input.key, {
+            best: hintedCandidate,
+            episodes: matchedEpisodes,
+            alternatives: [],
+            confidence: contradicts ? 0.4 : 0.95,
+            reasons: contradicts ? ["Filename contradicts expected Quasarr download"] : [],
+          });
+        }
+        onProgress?.(inputs.length, inputs.length);
+        return { results, error: undefined };
+      }
+    }
+
     let error: unknown;
     const results = await matchAll(inputs, provider, {
       language: job.config.language ?? settings.language,
@@ -1335,6 +1381,10 @@ export class JobService {
       const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, this.notifyLog));
       this.inBackground(notify(settings, summary));
       this.wantSubtitles(renamed);
+      const quasarrId = rest.quasarrDownloadId ?? rest.hint?.quasarrDownloadId;
+      if (status === "done" && quasarrId) {
+        this.deps.onQuasarrJobDone?.(quasarrId);
+      }
     }
     return summary;
   }
@@ -1469,7 +1519,10 @@ export class JobService {
       if (left.every((o) => o.jobItemId !== null && back.has(o.jobItemId))) updateJob(db, jobId, { status: "undone" });
       bus.emit({ type: "item.updated", jobId, itemIds });
     }
-    if (undone.length) this.inBackground(afterUndo(this.settings(), this.notifyLog));
+    if (undone.length) {
+      this.inBackground(afterUndo(this.settings(), this.notifyLog));
+      this.deps.onUndone?.(touched.filter((o) => done.has(o.id)).map((o) => ({ fromPath: o.fromPath, toPath: o.toPath })));
+    }
     return { undone: undone.length, failed };
   }
 

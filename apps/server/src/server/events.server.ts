@@ -4,7 +4,9 @@ export type NamarrEvent =
   | { type: "job.bytes"; jobId: number; file: string; done: number; total: number }
   | { type: "item.updated"; jobId: number; itemIds: number[] }
   | { type: "inbox.added"; itemIds: number[] }
-  | { type: "watch.detected"; watchFolderId: number; path: string };
+  | { type: "watch.detected"; watchFolderId: number; path: string }
+  | { type: "library.updated" }
+  | { type: "quasarr.updated" };
 
 type Listener = (event: NamarrEvent) => void;
 
