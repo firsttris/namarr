@@ -160,6 +160,8 @@ export type MediaCandidate = {
 export type TitleDetails = {
   /** Movies: the series of films it belongs to ("Matrix Filmreihe"). */
   collection?: string;
+  /** The ID of that series, for `MetadataProvider.collection`. */
+  collectionId?: string;
   genres?: string[];
   /** Movies. */
   directors?: string[];
@@ -179,6 +181,14 @@ export type TitleDetails = {
   backdrop?: string;
   /** External trailer URL (e.g. YouTube watch link). */
   trailerUrl?: string;
+};
+
+/** A series of films with every film the source knows, also those that are only announced. */
+export type FilmCollection = {
+  id: string;
+  name: string;
+  poster?: string;
+  parts: { id: string; title: string; year?: number /** `YYYY-MM-DD` */; releaseDate?: string; poster?: string }[];
 };
 
 /** `full`: with {@link TitleDetails}, where the source has them. */
@@ -219,6 +229,20 @@ export type SearchOptions = {
 
 export type AnswerListener = (waitMs: number) => void;
 
+export interface TitleImage {
+  url: string;
+  preview: string;
+  language: string | null;
+  width: number;
+  height: number;
+}
+
+/** What the artwork picker offers for a title. */
+export interface TitleImages {
+  posters: TitleImage[];
+  backdrops: TitleImage[];
+}
+
 export interface MetadataProvider {
   readonly name: string;
   /** Albums; absent when the provider has no music source. */
@@ -234,6 +258,10 @@ export interface MetadataProvider {
   details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;
+  /** A series of films (`TitleDetails.collectionId`); absent where the source has none. */
+  collection?(id: string, opts?: { language?: string }): Promise<FilmCollection>;
+  /** Posters and backdrops to choose from; absent where the source has none. */
+  images?(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<TitleImages>;
   /** The source per kind, for providers that route movies and series to different ones. */
   nameFor?(kind: "movie" | "series"): string;
 }

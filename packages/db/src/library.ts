@@ -1,13 +1,23 @@
+import type { FilmCollection, MediaInfo } from "@namarr/core";
 import { and, asc, desc, eq, gt, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
-import { libraryEpisodes, libraryFiles, libraryTitles, operations, quasarrDownloads, type SeriesProvider } from "./schema.ts";
+import {
+  libraryCollections,
+  libraryEpisodes,
+  libraryFiles,
+  libraryTitles,
+  operations,
+  quasarrDownloads,
+  type SeriesProvider,
+} from "./schema.ts";
 
 type AnyDb = BunSQLiteDatabase<typeof schema>;
 
 export type LibraryTitleRow = typeof libraryTitles.$inferSelect;
 export type LibraryEpisodeRow = typeof libraryEpisodes.$inferSelect;
 export type LibraryFileRow = typeof libraryFiles.$inferSelect;
+export type LibraryCollectionRow = typeof libraryCollections.$inferSelect;
 export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect;
 export type TitleOperationRow = typeof operations.$inferSelect;
 
@@ -266,6 +276,52 @@ export function getLibraryFileById(db: AnyDb, id: number): LibraryFileRow | unde
   return db.select().from(libraryFiles).where(eq(libraryFiles.id, id)).get();
 }
 
+export function getLibraryFileByJobItem(db: AnyDb, jobItemId: number): LibraryFileRow | undefined {
+  return db.select().from(libraryFiles).where(eq(libraryFiles.jobItemId, jobItemId)).get();
+}
+
+/** Notes what a file holds, unless it was moved or replaced in the library meanwhile. */
+export function setFileMedia(
+  db: AnyDb,
+  file: Pick<LibraryFileRow, "id" | "path">,
+  media: MediaInfo | null,
+  sidecars: string[] | null,
+): void {
+  db.update(libraryFiles)
+    .set({ media, sidecars })
+    .where(and(eq(libraryFiles.id, file.id), eq(libraryFiles.path, file.path)))
+    .run();
+}
+
+/** Notes what the source says about a movie, unless it was given another title meanwhile. */
+export function setMovieDetails(
+  db: AnyDb,
+  title: Pick<LibraryTitleRow, "id" | "externalId">,
+  { imdbId, ...details }: { runtime: number | null; collectionId: string | null; tmdbId: string | null; imdbId?: string },
+  now = new Date(),
+): void {
+  db.update(libraryTitles)
+    .set({ ...details, ...(imdbId ? { imdbId } : {}), detailsRefreshedAt: now })
+    .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
+    .run();
+}
+
+export function saveCollection(db: AnyDb, c: FilmCollection, now = new Date()): void {
+  const values = { name: c.name, poster: c.poster ?? null, parts: c.parts, refreshedAt: now };
+  db.insert(libraryCollections)
+    .values({ id: c.id, ...values })
+    .onConflictDoUpdate({ target: libraryCollections.id, set: values })
+    .run();
+}
+
+export function listCollections(db: AnyDb): LibraryCollectionRow[] {
+  return db.select().from(libraryCollections).orderBy(asc(libraryCollections.name)).all();
+}
+
+export function setCollectionIgnored(db: AnyDb, id: string, ignored: boolean): void {
+  db.update(libraryCollections).set({ ignored }).where(eq(libraryCollections.id, id)).run();
+}
+
 export function setTitleIgnored(db: AnyDb, id: number, ignored: boolean): LibraryTitleRow | undefined {
   return db.update(libraryTitles).set({ ignored, updatedAt: new Date() }).where(eq(libraryTitles.id, id)).returning().get();
 }
@@ -365,6 +421,9 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
         tmdbId: next.tmdbId ?? null,
         tvdbId: next.tvdbId ?? null,
         episodesRefreshedAt: null,
+        runtime: null,
+        collectionId: null,
+        detailsRefreshedAt: null,
         updatedAt: new Date(),
       })
       .where(eq(libraryTitles.id, current.id))

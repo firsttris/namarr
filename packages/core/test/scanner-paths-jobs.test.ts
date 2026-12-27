@@ -211,6 +211,11 @@ describe("Wurzelpfad-Prüfung", () => {
     expect(isInside("/data/a", "/data")).toBe(true);
     expect(isInside("/data", "/data")).toBe(true);
     expect(isInside("/database", "/data")).toBe(false);
+    // A name may begin with dots without leading out
+    expect(isInside("/data/...denn sie wissen nicht, was sie tun (1955)/a.mkv", "/data")).toBe(true);
+    expect(isInside("/data/..a", "/data")).toBe(true);
+    expect(isInside("/data/../a", "/data")).toBe(false);
+    expect(isInside("/", "/data")).toBe(false);
   });
 });
 

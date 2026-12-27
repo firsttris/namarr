@@ -1,6 +1,6 @@
 # Library
 
-The page **Library** looks at what is already there. It moves nothing.
+The page **Library** shows what is already there and what is wrong with it. Looking at it moves nothing.
 
 ## Check a folder
 
@@ -16,6 +16,38 @@ recognizes every video in it, like the preview in the workbench. Then it shows:
 
 Files without a sure match are left out of all three and counted below. The result stays until the next
 check. If the source did not answer for a series, the page names it instead of guessing.
+
+## Condition of the files
+
+After a check and after every rename, namarr looks into the videos in the background, with the `ffprobe` that comes with
+the container. It reads each file once and again only when it changed. In the **Overview**, the list next to the other
+filters then shows the titles where at least one file
+
+- has **no audio** or **no subtitles** in a language. It starts with the language of your titles; pick another one next
+  to it. Subtitle files next to the video count, forced subtitles do not. A track that names no language does not count as
+  missing: it may be the one.
+- has an **audio track without a language**, which players cannot choose on their own,
+- is **below 1080p**,
+- is **damaged or too short**:
+    - *not readable:* ffprobe finds no video in it,
+    - *cut off:* the file ends before its container says it does, as after a stopped download or copy (MKV, WebM, MP4, MOV,
+      AVI),
+    - *too short:* a movie runs less than 70 % of what TMDB says, an episode less than 70 % of the others of its season
+      (from four files on). That is a hint: a sample, a wrong match or a very different cut.
+
+The page of a title shows the languages and the problem for each file. With [Quasarr](https://github.com/rix1337/Quasarr)
+connected, you can look for another version there. It is put next to the old file, which stays until you remove it.
+
+## Film series
+
+**Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from
+TMDB, so this needs a TMDB key, also when your movies come from another source. Announced films do not count. *Ignore* hides
+a series you do not want to complete.
+
+## Storage
+
+**Storage** shows how much space the library takes, by resolution and by title, and how much of it is spent on the smaller
+copies of duplicates.
 
 ## Backups of replaced files
 

@@ -69,6 +69,8 @@ export type SubtitleDeps = Pick<JobServiceDeps, "db" | "bus" | "log" | "probe" |
   inFileQueue: <T>(work: () => Promise<T>) => Promise<T>;
   /** Tells the media servers about new files. */
   refresh: () => Promise<void>;
+  /** A subtitle now lies next to the video of this job item. */
+  saved?: (jobItemId: number) => void;
   now?: () => number;
 };
 
@@ -379,6 +381,7 @@ export class SubtitleService {
       recordOperation(this.deps, item.jobId, item.id, record);
       dropWishes(this.deps.db, item.id, [language]);
     });
+    this.deps.saved?.(item.id);
   }
 
   /** A crash right after a file was written: the history gets it now, or it goes when its video went back meanwhile. */

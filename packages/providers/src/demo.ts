@@ -3,6 +3,7 @@ import type {
   DetailsOptions,
   EpisodeInfo,
   ExternalIds,
+  FilmCollection,
   MediaCandidate,
   MetadataProvider,
   MusicProvider,
@@ -75,6 +76,7 @@ const IMDB: Record<string, string> = {
 
 const DUNE = {
   collection: "Dune Filmreihe",
+  collectionId: "726871",
   genres: ["Science Fiction", "Abenteuer"],
   directors: ["Denis Villeneuve"],
   certification: "12",
@@ -87,11 +89,33 @@ const DETAILS: Record<string, TitleDetails> = {
   "438631": DUNE,
   "603": {
     collection: "Matrix Filmreihe",
+    collectionId: "2344",
     genres: ["Action", "Science Fiction"],
     directors: ["Lana Wachowski", "Lilly Wachowski"],
     certification: "16",
   },
 };
+
+const COLLECTIONS: FilmCollection[] = [
+  {
+    id: "726871",
+    name: "Dune Filmreihe",
+    parts: [
+      { id: "438631", title: "Dune", year: 2021, releaseDate: "2021-09-15" },
+      { id: "693134", title: "Dune: Part Two", year: 2024, releaseDate: "2024-02-27" },
+      { id: "1170608", title: "Dune: Part Three", year: 2099, releaseDate: "2099-12-18" },
+    ],
+  },
+  {
+    id: "2344",
+    name: "Matrix Filmreihe",
+    parts: [
+      { id: "603", title: "The Matrix", year: 1999, releaseDate: "1999-03-31" },
+      { id: "604", title: "The Matrix Reloaded", year: 2003, releaseDate: "2003-05-15" },
+      { id: "605", title: "The Matrix Revolutions", year: 2003, releaseDate: "2003-11-05" },
+    ],
+  },
+];
 
 const words = (s: string) =>
   s
@@ -120,6 +144,12 @@ export class DemoProvider implements MetadataProvider {
   async episodes(seriesId: string, opts?: { season?: number }) {
     const all = CATALOG.find((e) => e.id === seriesId)?.episodes ?? [];
     return opts?.season === undefined ? all : all.filter((e) => e.season === opts.season);
+  }
+
+  async collection(id: string) {
+    const found = COLLECTIONS.find((c) => c.id === id);
+    if (!found) throw new Error(msg("providers_demo_unknownId", { id }));
+    return found;
   }
 
   async findById(kind: "movie" | "series", ids: ExternalIds) {

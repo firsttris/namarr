@@ -156,6 +156,12 @@ const POSTER_TONES = [
 
 const POSTER_SIZES = { sm: [22, 32, "h-8 w-[22px]"], md: [44, 64, "h-16 w-11"], lg: [56, 84, "h-[84px] w-14"] } as const;
 
+/** The colours of a `poster-tile`, always the same for a title. */
+export function tileStyle(title: string): React.CSSProperties {
+  const [bg, fg] = POSTER_TONES[[...title].reduce((a, c) => a + c.charCodeAt(0), 0) % POSTER_TONES.length]!;
+  return { "--tile-dark": bg, "--tile-light": fg } as React.CSSProperties;
+}
+
 /** Poster image, or a colored tile with initials like in the design. */
 export function Poster({ title, src, size = "md" }: { title?: string; src?: string; size?: "sm" | "md" | "lg" }) {
   const [width, height, dims] = POSTER_SIZES[size];
@@ -172,11 +178,10 @@ export function Poster({ title, src, size = "md" }: { title?: string; src?: stri
       .slice(0, 2)
       .map((w) => w[0]!.toUpperCase())
       .join("") || "?";
-  const [bg, fg] = POSTER_TONES[[...t].reduce((a, c) => a + c.charCodeAt(0), 0) % POSTER_TONES.length]!;
   return (
     <div
       className={cx(dims, "poster-tile flex flex-shrink-0 items-end rounded-md p-1.5 text-[10px] font-semibold")}
-      style={{ "--tile-dark": bg, "--tile-light": fg } as React.CSSProperties}
+      style={tileStyle(t)}
       aria-hidden="true"
     >
       {size !== "sm" && initials}

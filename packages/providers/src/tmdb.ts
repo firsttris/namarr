@@ -4,9 +4,11 @@ import {
   type EpisodeInfo,
   type EpisodeOrder,
   type ExternalIds,
+  type FilmCollection,
   type MediaCandidate,
   type MetadataProvider,
   type SearchOptions,
+  type TitleImages,
   titleSimilarity,
 } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
@@ -46,7 +48,7 @@ type TmdbMovie = {
   imdb_id?: string | null;
   external_ids?: TmdbExternalIds;
   genres?: { name: string }[];
-  belongs_to_collection?: { name?: string } | null;
+  belongs_to_collection?: { id?: number; name?: string } | null;
   credits?: { crew?: { job?: string; name: string }[] };
   release_dates?: { results?: { iso_3166_1: string; release_dates: { certification?: string }[] }[] };
   videos?: { results?: TmdbVideo[] };
@@ -287,6 +289,7 @@ export class TmdbProvider implements MetadataProvider {
       const releases = m.release_dates?.results?.find((r) => r.iso_3166_1 === region)?.release_dates;
       movie.details = {
         collection: m.belongs_to_collection?.name || undefined,
+        collectionId: m.belongs_to_collection?.id ? String(m.belongs_to_collection.id) : undefined,
         genres: names(m.genres),
         directors: names(m.credits?.crew),
         certification: releases?.find((r) => r.certification)?.certification,
@@ -316,15 +319,19 @@ export class TmdbProvider implements MetadataProvider {
     return series;
   }
 
+  /** https://developer.themoviedb.org/reference/collection-details */
+  async collection(id: string, opts?: { language?: string }): Promise<FilmCollection> {
+    type Answer = { id: number; name: string; poster_path?: string | null; parts?: TmdbMovie[] };
+    const c = await this.get<Answer>(`/collection/${encodeURIComponent(id)}`, { language: this.language(opts) }, this.ttl.details);
+    const parts = (c.parts ?? []).map((m) => {
+      const { id, title, year, poster } = this.movie(m);
+      return { id, title, year, poster, releaseDate: m.release_date || undefined };
+    });
+    return { id: String(c.id), name: c.name, poster: c.poster_path ? IMAGE_BASE + c.poster_path : undefined, parts };
+  }
+
   /** Lists available posters and backdrops for a movie or series (for the artwork picker). */
-  async images(
-    kind: "movie" | "series",
-    id: string,
-    opts?: { language?: string },
-  ): Promise<{
-    posters: { url: string; preview: string; language: string | null; width: number; height: number }[];
-    backdrops: { url: string; preview: string; language: string | null; width: number; height: number }[];
-  }> {
+  async images(kind: "movie" | "series", id: string, opts?: { language?: string }): Promise<TitleImages> {
     const lang = (this.language(opts) ?? "en").slice(0, 2).toLowerCase();
     const include = [...new Set([lang, "en", "null"])].join(",");
     type TmdbImg = { file_path: string; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number };

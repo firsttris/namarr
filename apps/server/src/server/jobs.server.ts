@@ -13,6 +13,7 @@ import {
   exists,
   type FileMeta,
   folderOf,
+  isInside,
   type MatchResult,
   type MetadataProvider,
   mapLimit,
@@ -22,6 +23,7 @@ import {
   type OperationRecord,
   type OperationResult,
   type OperationStep,
+  onDisk,
   orderMoves,
   overridePattern,
   type Parsed,
@@ -31,6 +33,7 @@ import {
   parseTrack,
   pathKey,
   putBack,
+  realpathOrName,
   resolveEpisodes,
   resolveInRoots,
   type ScannedFile,
@@ -135,7 +138,7 @@ import {
   tidyUp,
   watchOff,
 } from "./job-recovery.server.ts";
-import { EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
+import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -178,6 +181,40 @@ const stateOf = (file: string): Promise<string | undefined> =>
     (st) => [st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs].join(),
     () => undefined,
   );
+
+/** Nothing of a download is still needed where it was: skipped, failed and waiting files are, samples are not. */
+const isAllPlaced = (items: JobItem[]) => {
+  const isPlaced = (i: JobItem) => i.state === "done" && !i.error;
+  const nameOf = (file: string) => path.basename(file).normalize("NFC").toLowerCase();
+  const placed = items.filter(isPlaced);
+  // An archive that lay unpacked next to it: this very video was taken, complete, and with it what belongs to it
+  const isTaken = (i: JobItem) =>
+    i.reasons.includes(msg("unpack_reason_present")) &&
+    placed.some(
+      (p) =>
+        p.size === i.size &&
+        nameOf(p.sourcePath) === nameOf(i.sourcePath) &&
+        i.companions.every((c) => p.companions.some((own) => own.to && nameOf(own.from) === nameOf(c.from))),
+    );
+  return (
+    placed.length > 0 &&
+    items.every((i) => isPlaced(i) || (i.state === "skipped" && ((i.parsedJson as Parsed | null)?.sample || isTaken(i))))
+  );
+};
+
+/** Whether a finished file still lies in the download, renamed where it was: it would go when the download is deleted. */
+async function isResultInside(sources: string[], items: JobItem[]): Promise<boolean> {
+  const files = new Set(items.flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)].map(onDisk)));
+  // A download that is a single file: whatever is next to it may belong to it
+  const folders = await Promise.all(sources.map((s) => realpathOrName(files.has(s) ? path.dirname(s) : s)));
+  const done = items.filter((i) => i.state === "done");
+  for (const to of done.flatMap((i) => [i.targetPath, ...i.companions.map((c) => c.to)])) {
+    if (!to) continue;
+    const real = await realpathOrName(to);
+    if (folders.some((f) => isInside(real, f))) return true;
+  }
+  return false;
+}
 
 /**
  * Runs the job pipeline (scan → parse → match → preview → execute → undo) in the server process.
@@ -435,7 +472,7 @@ export class JobService {
       const probe = probeOnce(this.deps.probe);
       const parsed: Parsed[] = [];
       const loose = new Set<string>();
-      const notes: { sourcePath: string; size: number; state: "needs_review" | "skipped"; reasons: string[] }[] = [];
+      const notes: ArchiveNote[] = [];
       const only = job.config.files && new Set(job.config.files);
       const breathe = pacer();
       for (const root of job.sourcePaths) {
@@ -1409,9 +1446,8 @@ export class JobService {
       this.inBackground(notify(settings, summary));
       this.wantSubtitles(renamed);
       const quasarrId = rest.quasarrDownloadId ?? rest.hint?.quasarrDownloadId;
-      if (status === "done" && quasarrId) {
-        this.deps.onQuasarrJobDone?.(quasarrId);
-      }
+      const all = quasarrId && status === "done" ? allItems(db, jobId) : [];
+      if (quasarrId && isAllPlaced(all) && !(await isResultInside(job.sourcePaths, all))) this.deps.onQuasarrJobDone?.(quasarrId);
     }
     return summary;
   }

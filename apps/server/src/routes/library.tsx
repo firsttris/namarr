@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
+import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
+import { LibraryStorage } from "~/components/LibraryStorage";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import {
   Button,
@@ -19,6 +21,7 @@ import {
   segmentClass,
   segmentGroupClass,
   splitPath,
+  tileStyle,
 } from "~/components/ui";
 import { checkLibrary, deleteBackupsFn, getBackups, getLibrary, getLibraryReport, keepBackups } from "~/functions/check.functions";
 import {
@@ -31,18 +34,28 @@ import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
+import {
+  affected,
+  type Filtered,
+  filteredSearch,
+  HEALTH_FILTERS,
+  type HealthFilter,
+  languageName,
+  type OverviewFilter,
+} from "~/lib/library-health";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upcoming", "check", "downloads"] as const;
+const LIBRARY_TABS = ["overview", "upcoming", "series", "storage", "check", "downloads"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): { folder?: string; tab?: LibraryTab } => ({
+  validateSearch: (s: Search): Filtered & { folder?: string; tab?: LibraryTab } => ({
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
+    ...filteredSearch(s),
   }),
   loader: async () => {
     const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
@@ -71,13 +84,15 @@ function Library() {
     queryKey: ["library", "overview"],
     queryFn: () => getLibraryOverview(),
     initialData: initial.overview,
-    refetchInterval: scanning ? 3000 : false,
+    refetchInterval: (q) => (scanning || q.state.data?.inspection.running ? 3000 : false),
   });
 
   const quasarrConfigured = overviewQuery.data.quasarrConfigured;
   const tabs: { id: LibraryTab; label: string }[] = [
     { id: "overview", label: m.library_tabOverview() },
     { id: "upcoming", label: m.library_tabUpcoming() },
+    { id: "series", label: m.library_tabFilmSeries() },
+    { id: "storage", label: m.library_tabStorage() },
     { id: "check", label: m.library_tabCheck() },
     ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
   ];
@@ -99,6 +114,8 @@ function Library() {
         <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
           <OverviewSection
             titles={overviewQuery.data.titles}
+            inspection={overviewQuery.data.inspection}
+            titleLanguage={overviewQuery.data.language}
             folders={data.folders}
             scanning={scanning}
             checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}
@@ -109,6 +126,16 @@ function Library() {
       {tab === "upcoming" && (
         <div role="tabpanel" id={tabPanelId("library", "upcoming")} aria-labelledby={tabId("library", "upcoming")}>
           <UpcomingSection upcoming={overviewQuery.data.upcoming} />
+        </div>
+      )}
+      {tab === "series" && (
+        <div role="tabpanel" id={tabPanelId("library", "series")} aria-labelledby={tabId("library", "series")}>
+          <LibraryFilmSeries series={overviewQuery.data.filmSeries} canSearch={quasarrConfigured} />
+        </div>
+      )}
+      {tab === "storage" && (
+        <div role="tabpanel" id={tabPanelId("library", "storage")} aria-labelledby={tabId("library", "storage")}>
+          <LibraryStorage titles={overviewQuery.data.titles} />
         </div>
       )}
       {tab === "check" && (
@@ -142,8 +169,6 @@ function Library() {
   );
 }
 
-type OverviewFilter = "all" | "incomplete" | "duplicates" | "wrong" | "ignored";
-
 type KindFilter = "all" | "series" | "movie";
 type ViewMode = "poster" | "compact" | "list";
 type SortMode = "alpha" | "year" | "issues";
@@ -174,7 +199,7 @@ const letterOf = (title: string): string => {
 /** Upgrades TMDB w185 thumbnails to crisp w342 cover art for the poster grid; leaves other sources untouched. */
 const posterUrl = (url: string | null) => (url ? url.replace("/t/p/w185/", "/t/p/w342/") : null);
 
-const issueScore = (t: OverviewTitle) => t.wrongNameCount * 4 + t.duplicateCount * 3 + t.missingCount;
+const issueScore = (t: OverviewTitle) => t.health.damaged * 5 + t.wrongNameCount * 4 + t.duplicateCount * 3 + t.missingCount;
 
 function ViewIcon({ mode }: { mode: ViewMode }) {
   if (mode === "poster") {
@@ -210,19 +235,30 @@ function ViewIcon({ mode }: { mode: ViewMode }) {
 
 function OverviewSection({
   titles,
+  inspection,
+  titleLanguage,
   folders,
   scanning,
   checkJobId,
   onOpenCheck,
 }: {
   titles: OverviewTitle[];
+  inspection: Awaited<ReturnType<typeof getLibraryOverview>>["inspection"];
+  /** What the titles are in: the language looked for first. */
+  titleLanguage: string;
   folders: Folder[];
   scanning: boolean;
   checkJobId?: number;
   onOpenCheck: () => void;
 }) {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<OverviewFilter>("all");
+  // In the address, so that they are still there after a look at one of the titles
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const { filter = "all", health, language = titleLanguage } = search;
+  const change = (next: Partial<typeof search>) =>
+    void navigate({ search: { ...search, tab: "overview", ...next }, replace: true, resetScroll: false });
+  const setFilter = (id: OverviewFilter) => change({ filter: id === "all" ? undefined : id });
   const [kind, setKind] = useState<KindFilter>("all");
   const [view, setView] = useState<ViewMode>(readViewMode);
   const [sort, setSort] = useState<SortMode>("alpha");
@@ -258,7 +294,51 @@ function OverviewSection({
   }
 
   const needle = query.trim().toLowerCase();
-  const byKind = titles.filter((t) => kind === "all" || t.kind === kind);
+  const locale = localeOf();
+  const nameOf = (code: string) => languageName(code, locale);
+  const languages = [
+    ...new Set([titleLanguage, language, ...titles.flatMap((t) => [...t.health.audio, ...t.health.subtitles]).flatMap((s) => s.languages)]),
+  ]
+    .filter((l) => l !== "und")
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b), locale));
+  const HEALTH_NAMES: Record<HealthFilter, string> = {
+    audio: m.library_healthAudio({ language: nameOf(language) }),
+    subtitles: m.library_healthSubtitles({ language: nameOf(language) }),
+    untagged: m.library_healthUntagged(),
+    lowres: m.library_healthLowRes(),
+    damaged: m.library_healthDamaged(),
+  };
+  // Before the files were looked into a number, above all a 0, would say too much. The resolution is in the name, too.
+  const checked = inspection.available && !inspection.running && titles.some((t) => t.health.inspected > 0);
+  const partly = !inspection.running && titles.some((t) => t.health.inspected < t.fileCount);
+  const healthLabel = (id: HealthFilter): string => {
+    if (!checked && id !== "lowres") return HEALTH_NAMES[id];
+    const own = titles.filter((t) => t.ignored === (filter === "ignored") && (kind === "all" || t.kind === kind));
+    return `${HEALTH_NAMES[id]} (${own.filter((t) => affected(t.health, id, language) > 0).length})`;
+  };
+  const conditionBadge = (t: OverviewTitle, style: "poster" | "flat") => {
+    const badge = style === "poster" ? "rounded-md border border-line-2 bg-bg/90 font-mono text-[11px]" : "rounded bg-panel-2";
+    const n = health ? affected(t.health, health, language) : 0;
+    const label = {
+      audio: m.library_badgeAudio({ n, language: nameOf(language) }),
+      subtitles: m.library_badgeSubtitles({ n }),
+      untagged: m.library_badgeUntagged({ n }),
+      lowres: m.library_badgeLowRes({ n }),
+    };
+    return (
+      <>
+        {health && health !== "damaged" && t.fileCount > 1 && (
+          <span className={cx(badge, "px-1.5 py-0.5 font-medium text-ink")}>{label[health]}</span>
+        )}
+        {t.health.damaged > 0 && (
+          <span className={cx(badge, "px-1.5 py-0.5 font-medium text-danger")}>{m.library_damagedBadge({ n: t.health.damaged })}</span>
+        )}
+      </>
+    );
+  };
+
+  // The other filters count within the chosen condition
+  const byKind = titles.filter((t) => (kind === "all" || t.kind === kind) && (!health || affected(t.health, health, language) > 0));
   const counts: Record<OverviewFilter, number> = {
     all: byKind.filter((t) => !t.ignored).length,
     incomplete: byKind.filter((t) => !t.ignored && t.missingCount > 0).length,
@@ -322,7 +402,7 @@ function OverviewSection({
     { id: "issues", label: m.library_sortIssues() },
   ];
 
-  const hasIssues = (t: OverviewTitle) => t.missingCount > 0 || t.duplicateCount > 0 || t.wrongNameCount > 0;
+  const hasIssues = (t: OverviewTitle) => t.missingCount > 0 || t.duplicateCount > 0 || t.wrongNameCount > 0 || t.health.damaged > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -403,6 +483,43 @@ function OverviewSection({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Select
+          aria-label={m.library_healthFilter()}
+          value={health ?? ""}
+          onChange={(e) => change({ health: (e.target.value || undefined) as HealthFilter | undefined })}
+        >
+          <option value="">{m.library_healthAny()}</option>
+          {HEALTH_FILTERS.map((id) => (
+            <option key={id} value={id}>
+              {healthLabel(id)}
+            </option>
+          ))}
+        </Select>
+        {(health === "audio" || health === "subtitles") && (
+          <Select aria-label={m.library_healthLanguage()} value={language} onChange={(e) => change({ language: e.target.value })}>
+            {languages.map((l) => (
+              <option key={l} value={l}>
+                {nameOf(l)}
+              </option>
+            ))}
+          </Select>
+        )}
+        {health && (
+          <span className="text-[13px] text-muted">
+            {m.library_healthHint()}
+            {(health === "audio" || health === "subtitles") && ` ${m.library_healthHintLanguage()}`}
+            {inspection.available && partly && ` ${m.library_healthUnchecked()}`}
+          </span>
+        )}
+        {inspection.running && inspection.total > 0 && (
+          <span className="text-[13px] text-muted">
+            {m.library_inspecting({ done: num(inspection.done, locale), total: num(inspection.total, locale) })}
+          </span>
+        )}
+        {!inspection.available && <span className="text-[13px] text-accent">{m.library_inspectNoProbe()}</span>}
+      </div>
+
       <ErrorNote error={rescan.error} />
 
       {filter === "wrong" && counts.wrong > 0 && checkJobId && (
@@ -460,6 +577,7 @@ function OverviewSection({
                       id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                       to="/library/$titleId"
                       params={{ titleId: String(t.id) }}
+                      search={{ filter: search.filter, health, language: search.language }}
                       className="group flex scroll-mt-4 flex-col overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition duration-150 hover:-translate-y-0.5 hover:border-line-hover hover:shadow-md"
                     >
                       <div className="relative aspect-[2/3] w-full overflow-hidden bg-panel-2">
@@ -471,13 +589,17 @@ function OverviewSection({
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
                           />
                         ) : (
-                          <div className="poster-tile flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center">
+                          <div
+                            style={tileStyle(t.title)}
+                            className="poster-tile flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center"
+                          >
                             <span className="font-mono text-2xl font-bold tracking-tight">{t.title.slice(0, 2).toUpperCase()}</span>
                             <span className="line-clamp-2 text-[11px] opacity-75">{t.title}</span>
                           </div>
                         )}
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/50 to-transparent" />
                         <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+                          {conditionBadge(t, "poster")}
                           {t.missingCount > 0 && (
                             <span className="rounded-md bg-accent-fill px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-ink shadow-sm">
                               {m.library_missingCount({ n: t.missingCount })}
@@ -541,6 +663,7 @@ function OverviewSection({
                       id={isFirstOfLetter ? `lib-letter-${letter}` : undefined}
                       to="/library/$titleId"
                       params={{ titleId: String(t.id) }}
+                      search={{ filter: search.filter, health, language: search.language }}
                       className="group flex scroll-mt-4 overflow-hidden rounded-xl border border-line-2 bg-panel text-ink no-underline transition duration-150 hover:-translate-y-0.5 hover:border-line-hover hover:shadow-sm"
                     >
                       <div className="relative aspect-[2/3] w-20 flex-shrink-0 overflow-hidden bg-panel-2 sm:w-24">
@@ -552,7 +675,10 @@ function OverviewSection({
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
                           />
                         ) : (
-                          <div className="poster-tile flex h-full w-full items-center justify-center font-mono text-lg font-bold">
+                          <div
+                            style={tileStyle(t.title)}
+                            className="poster-tile flex h-full w-full items-center justify-center font-mono text-lg font-bold"
+                          >
                             {t.title.slice(0, 2).toUpperCase()}
                           </div>
                         )}
@@ -586,6 +712,7 @@ function OverviewSection({
                             </div>
                           )}
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            {conditionBadge(t, "flat")}
                             {!hasIssues(t) && !t.ignored && (
                               <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-ok">✓ {m.library_statusOk()}</span>
                             )}
@@ -619,12 +746,12 @@ function OverviewSection({
               </div>
             ) : (
               <Panel className="overflow-hidden">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-row bg-panel-2/70 px-4 py-2 text-[11px] font-semibold tracking-wider text-muted uppercase sm:grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_8.5rem_minmax(7rem,auto)_1rem] sm:px-5">
+                <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 border-b border-row bg-panel-2/70 px-4 py-2 text-[11px] font-semibold tracking-wider text-muted uppercase sm:grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_8.5rem_minmax(7rem,auto)_1rem] sm:px-5">
                   <span>{m.library_colTitle()}</span>
                   <span className="hidden sm:inline">{m.library_colKind()}</span>
                   <span className="hidden text-right sm:inline">{m.library_colYear()}</span>
                   <span className="hidden sm:inline">{m.library_colProgress()}</span>
-                  <span className="text-right">{m.library_colStatus()}</span>
+                  <span className="hidden text-right sm:inline">{m.library_colStatus()}</span>
                   <span className="hidden sm:inline" aria-hidden="true" />
                 </div>
                 <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
@@ -641,7 +768,8 @@ function OverviewSection({
                         <Link
                           to="/library/$titleId"
                           params={{ titleId: String(t.id) }}
-                          className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-sm text-ink no-underline transition hover:bg-hover sm:grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_8.5rem_minmax(7rem,auto)_1rem] sm:px-5"
+                          search={{ filter: search.filter, health, language: search.language }}
+                          className="group grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm text-ink no-underline transition hover:bg-hover sm:grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_8.5rem_minmax(7rem,auto)_1rem] sm:px-5"
                         >
                           <div className="flex min-w-0 items-center gap-3">
                             {t.poster ? (
@@ -652,7 +780,10 @@ function OverviewSection({
                                 loading="lazy"
                               />
                             ) : (
-                              <div className="poster-tile flex h-11 w-7.5 flex-shrink-0 items-center justify-center rounded font-mono text-[10px] font-semibold">
+                              <div
+                                style={tileStyle(t.title)}
+                                className="poster-tile flex h-11 w-7.5 flex-shrink-0 items-center justify-center rounded font-mono text-[10px] font-semibold"
+                              >
                                 {t.title.slice(0, 2).toUpperCase()}
                               </div>
                             )}
@@ -687,7 +818,8 @@ function OverviewSection({
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-end gap-1 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1 pl-10.5 text-[11px] sm:justify-end sm:pl-0">
+                            {conditionBadge(t, "flat")}
                             {!hasIssues(t) && !t.ignored && (
                               <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-ok">✓ {m.library_statusOk()}</span>
                             )}

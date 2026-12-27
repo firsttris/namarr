@@ -15,6 +15,7 @@ export * from "./parser/index.ts";
 export * from "./paths.ts";
 export * from "./rules/index.ts";
 export * from "./scanner/index.ts";
+export * from "./scanner/inspect.ts";
 export * from "./scanner/subtitles.ts";
 export * from "./types.ts";
 export * from "./unpack/index.ts";

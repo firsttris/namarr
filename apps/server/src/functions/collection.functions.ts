@@ -1,16 +1,19 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { hasFfprobe, type ProbeInfo, probe, resolveInRoots, type TitleDetails } from "@namarr/core";
+import { msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
   getLibraryTitle,
   getSettings,
   insertOperation,
+  listCollections,
   listLibraryFiles,
   listOperationsForPaths,
   reassignLibraryTitle,
   removeLibraryFileByPath,
   resolveFormats,
+  setCollectionIgnored,
   setTitleArtwork,
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
@@ -98,6 +101,9 @@ export const getLibraryOverview = createServerFn({ method: "GET" })
   .handler(async ({ context: { rt } }) => ({
     titles: rt.library.listOverview(),
     upcoming: rt.library.listUpcoming(),
+    filmSeries: rt.library.listFilmSeries(),
+    inspection: { ...rt.inspector.state },
+    language: getSettings(rt.db).language.slice(0, 2).toLowerCase(),
     quasarrConfigured: rt.quasarr.isConfigured(),
   }));
 
@@ -151,6 +157,7 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       subtitleFileIds,
       sidecars,
       history,
+      language: settings.language.slice(0, 2).toLowerCase(),
       quasarrConfigured: rt.quasarr.isConfigured(),
     };
   });
@@ -270,6 +277,7 @@ export const archiveSidecarFileFn = createServerFn({ method: "POST" })
         createdDirs: [],
       });
       rt.log.info({ from: resolved, to: backupPath }, "Sidecar subtitle moved to backup");
+      void rt.inspector.run([title.id]);
       return { ok: true, backupPath };
     });
   });
@@ -293,20 +301,7 @@ export const listTitleImagesFn = createServerFn({ method: "GET" })
     if (!title) throw new Error("Title not found");
     const settings = getSettings(rt.db);
     const provider = rt.provider(title.kind === "movie" ? { movies: title.provider } : { series: title.provider });
-    const withImages = provider as
-      | (typeof provider & {
-          images?: (
-            kind: "movie" | "series",
-            extId: string,
-            opts?: { language?: string },
-          ) => Promise<{
-            posters: { url: string; preview: string; language: string | null; width: number; height: number }[];
-            backdrops: { url: string; preview: string; language: string | null; width: number; height: number }[];
-          }>;
-        })
-      | undefined;
-    if (!withImages?.images) return { posters: [], backdrops: [] };
-    return withImages.images(title.kind, title.externalId, { language: settings.language });
+    return (await provider?.images?.(title.kind, title.externalId, { language: settings.language })) ?? { posters: [], backdrops: [] };
   });
 
 /** Saves a user-chosen poster or backdrop URL on a library title. */
@@ -375,6 +370,7 @@ export const reassignTitleFn = createServerFn({ method: "POST" })
     if (updated.kind === "series") {
       await rt.library.refreshSeries(updated.id).catch(() => {});
     }
+    void rt.inspector.run([updated.id]);
     rt.bus.emit({ type: "library.updated" });
     return { titleId: updated.id };
   });
@@ -445,7 +441,7 @@ export const searchQuasarrFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context: { rt } }) => {
     const title = getLibraryTitle(rt.db, data.titleId);
     if (!title) throw new Error("Title not found in library");
-    if (!title.imdbId) throw new Error("Title has no IMDb ID");
+    if (!title.imdbId) throw new Error(msg("quasarr_error_noImdb"));
     return rt.quasarr.search({
       kind: title.kind,
       title: title.title,
@@ -455,6 +451,29 @@ export const searchQuasarrFn = createServerFn({ method: "POST" })
       absoluteEpisode: data.absoluteEpisode,
       airDate: data.airDate,
     });
+  });
+
+export const setFilmSeriesIgnoredFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1).max(100), ignored: z.boolean() }))
+  .handler(async ({ data, context: { rt } }) => {
+    setCollectionIgnored(rt.db, data.id, data.ignored);
+    rt.bus.emit({ type: "library.updated" });
+    return { ok: true };
+  });
+
+/** Looks for a film the library does not have yet: one of a series of films (`listFilmSeries`), nothing else. */
+export const searchFilmFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ filmId: z.string().regex(/^\d{1,12}$/) }))
+  .handler(async ({ data, context: { rt } }) => {
+    const film = listCollections(rt.db)
+      .flatMap((c) => c.parts)
+      .find((p) => p.id === data.filmId);
+    if (!film) throw new Error("Film not found");
+    const found = await rt.provider({ movies: "tmdb" })?.details("movie", film.id, { language: getSettings(rt.db).language });
+    if (!found?.ids?.imdb) throw new Error(msg("quasarr_error_noImdb"));
+    return rt.quasarr.search({ kind: "movie", title: film.title, imdbId: found.ids.imdb });
   });
 
 export const grabQuasarrFn = createServerFn({ method: "POST" })

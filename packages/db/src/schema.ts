@@ -1,3 +1,4 @@
+import type { FilmCollection, MediaInfo } from "@namarr/core";
 import {
   ACTIONS,
   type Action,
@@ -392,6 +393,12 @@ export const libraryTitles = sqliteTable(
     ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
     ignoredSeasons: text("ignored_seasons_json", { mode: "json" }).$type<number[]>().notNull().default([]),
     episodesRefreshedAt: integer("episodes_refreshed_at", { mode: "timestamp_ms" }),
+    /** Movies: how long the source says it runs, in minutes. */
+    runtime: integer("runtime"),
+    /** Movies: the series of films it belongs to (`library_collections`). */
+    collectionId: text("collection_id"),
+    /** When `runtime` and `collectionId` were looked up; null: not yet. */
+    detailsRefreshedAt: integer("details_refreshed_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [
@@ -442,10 +449,24 @@ export const libraryFiles = sqliteTable(
     /** Expected path when the file's current name does not match the naming format. */
     wrongTarget: text("wrong_target"),
     jobItemId: integer("job_item_id"),
+    /** What ffprobe and the container say; null: not looked at yet. */
+    media: text("media_json", { mode: "json" }).$type<MediaInfo>(),
+    /** Languages of the subtitle files next to it (`und`: names none). */
+    sidecars: text("sidecars_json", { mode: "json" }).$type<string[]>(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [index("library_files_title_idx").on(t.titleId)],
 );
+
+/** Series of films that a movie of the library belongs to, with every film in them. The IDs are TMDB's. */
+export const libraryCollections = sqliteTable("library_collections", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  poster: text("poster"),
+  parts: text("parts_json", { mode: "json" }).$type<FilmCollection["parts"]>().notNull(),
+  ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
+  refreshedAt: integer("refreshed_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 /** Downloads handed over to Quasarr, tracked until imported or removed. */
 export const quasarrDownloads = sqliteTable(
