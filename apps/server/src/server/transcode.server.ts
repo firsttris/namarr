@@ -95,17 +95,19 @@ export function conversionArgs(file: string, start: number, hevc: boolean): stri
   ];
 }
 
-/** The first frame the conversion would start with, with its time in the file. */
+/**
+ * Where picture and sound of the conversion would start, with their times in the file. Both count: a
+ * jump in MPEG-TS lands between keyframes, so the sound sets in before the copied picture does.
+ */
 export function positionArgs(file: string, start: number): string[] {
-  return ["-copyts", "-start_at_zero", ...input(file, start), "-c:v", "copy", "-frames:v", "1", "-f", "framecrc", "pipe:1"];
+  return ["-copyts", "-start_at_zero", ...input(file, start), "-map", "0:a:0", "-c", "copy", "-frames:v", "1", "-f", "framecrc", "pipe:1"];
 }
 
-/** Time of the first frame in `framecrc` output (`#tb 0: 1/1000`, then `stream, dts, pts, …`). */
+/** The earliest time in `framecrc` output (`#tb 0: 1/1000`, then `stream, dts, pts, …`): the zero of the converted stream. */
 export function parsePosition(output: string): number | undefined {
-  const tb = /^#tb 0: (\d+)\/(\d+)/m.exec(output);
-  const frame = /^0,\s*-?\d+,\s*(-?\d+),/m.exec(output);
-  if (!tb || !frame) return undefined;
-  return Math.max(0, (Number(frame[1]) * Number(tb[1])) / Number(tb[2]));
+  const bases = new Map([...output.matchAll(/^#tb (\d+): (\d+)\/(\d+)/gm)].map((m) => [m[1], Number(m[2]) / Number(m[3])]));
+  const times = [...output.matchAll(/^(\d+),\s*-?\d+,\s*(-?\d+),/gm)].map((m) => Number(m[2]) * (bases.get(m[1]) ?? Number.NaN));
+  return times.length && times.every(Number.isFinite) ? Math.max(0, Math.min(...times)) : undefined;
 }
 
 type Running = { viewer?: string; stop: () => void };

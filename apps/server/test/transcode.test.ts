@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type Db, openDatabase, setFileMedia, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
+import { type Db, getLibraryFileById, openDatabase, setFileMedia, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Route } from "~/routes/api/library.files.$fileId.stream";
 import { readEnv } from "~/server/env.server";
@@ -113,7 +113,37 @@ describe.skipIf(!hasFfmpeg)("Speicher der Umwandlung", () => {
   }, 60_000);
 });
 
+describe.skipIf(!hasFfmpeg)("Zeitanzeige nach einem Sprung", () => {
+  it.each(["mkv", "mp4", "ts"])("zeigt die Zeit im Film, an der das umgewandelte Bild wirklich steht (%s)", async (ext) => {
+    const film = path.join(dir, `Film.${ext}`);
+    // Keyframes only every two seconds
+    const source =
+      "-v error -f lavfi -i testsrc2=s=160x90:r=25:d=20 -f lavfi -i sine=d=20 -c:v libx264 -g 50 -sc_threshold 0 -bf 0 -c:a ac3";
+    execFileSync("ffmpeg", [...source.split(" "), film]);
+    const t = new Transcoder("ffmpeg", log);
+    const { start, position } = await t.position(film, 7.1);
+    const res = await t.stream(film, { start, hevc: false, signal: new AbortController().signal });
+    const out = path.join(dir, "out.mp4");
+    await fs.writeFile(out, Buffer.from(await res.arrayBuffer()));
+    // The last picture of the film stands at 19.96; the player shows `position` + the time in the stream
+    const args = ["-v", "error", "-copyts", "-i", out, "-map", "0:v:0", "-c", "copy", "-f", "framecrc", "-"];
+    const lines = execFileSync("ffmpeg", args).toString();
+    const [, num, den] = /^#tb 0: (\d+)\/(\d+)/m.exec(lines)!;
+    const last = Math.max(...[...lines.matchAll(/^0,\s*-?\d+,\s*(-?\d+),/gm)].map((m) => (Number(m[1]) * Number(num)) / Number(den)));
+    expect(Math.abs(position + last - 19.96)).toBeLessThan(0.25);
+  });
+});
+
 describe("Aufruf von ffmpeg", () => {
+  it("nimmt die erste Bild- und die erste Tonspur", () => {
+    const args = conversionArgs("/media/a.mkv", 0, false);
+    expect(args.filter((_, i) => args[i - 1] === "-map")).toEqual(["0:V:0", "0:a:0"]);
+  });
+
+  it("liest den Beginn aus der Spur, die zuerst einsetzt", () => {
+    expect(parsePosition("#tb 0: 1/1000\n#tb 1: 1/90000\n1, 540000, 540000, 3134, 418, 0x1\n0, 8000, 8000, 40, 89, 0x2\n")).toBe(6);
+  });
+
   it("begrenzt, was ffmpeg im Speicher sammelt, auch ohne Schlüsselbilder und ohne Ton", () => {
     const args = conversionArgs("/media/a.mkv", 0, false);
     expect(Number(args[args.indexOf("-frag_size") + 1])).toBeLessThanOrEqual(16_000_000);
@@ -174,6 +204,21 @@ describe("Aufruf von ffmpeg", () => {
 });
 
 describe("Umwandlung als Prozess", () => {
+  it("bleibt beim letzten Schlüsselbild, wenn dahinter keines mehr kommt", async () => {
+    // Nothing from 40 s on
+    const body =
+      'while [ "$1" != -ss ]; do shift; done\n[ "$(echo "$2" | cut -d. -f1)" -lt 40 ] && printf "#tb 0: 1/1\\n0, 0, 20, 1, 1, 0x0\\n"; exit 0';
+    const t = new Transcoder(await fakeFfmpeg(body), log);
+    expect(await t.position("/media/a.mkv", 30, 25)).toEqual({ start: 35, position: 20 });
+  });
+
+  it("startet kein ffmpeg für eine Anfrage, die schon abgebrochen ist", async () => {
+    const t = new Transcoder(await fakeFfmpeg("printf MP4DATA"), log);
+    await request(t, { signal: AbortSignal.abort() });
+    expect(t.active).toBe(0);
+    expect(await pids()).toEqual([]);
+  });
+
   it("reicht die Ausgabe von ffmpeg durch und gibt den Platz danach frei", async () => {
     const t = new Transcoder(await fakeFfmpeg("printf MP4DATA"), log, 1);
     const res = await request(t);
@@ -359,6 +404,13 @@ describe("Route des Video-Streams", () => {
     expect(await pids()).toHaveLength(1);
   });
 
+  it("kennzeichnet HEVC aus der Bibliothek beim Umwandeln als hvc1", async () => {
+    const row = getLibraryFileById(db, id)!;
+    setFileMedia(db, row, { ...row.media!, videoCodec: "H.265" }, []);
+    await fakeFfmpeg('echo "$*"');
+    expect(await (await call("?audio=aac")).text()).toContain("-tag:v hvc1");
+  });
+
   it("startet bei HEAD kein ffmpeg", async () => {
     const res = await call("?audio=aac", { method: "HEAD" });
     expect(res.status).toBe(200);
@@ -387,5 +439,12 @@ describe("Route des Video-Streams", () => {
     const mtime = Math.round((await fs.stat(file)).mtimeMs);
     expect(await mediaOf({ path: file, media: { ...stored, mtime } }, async () => fresh)).toEqual({ ...stored, mtime });
     expect(await mediaOf({ path: file, media: stored }, async () => fresh)).toBe(fresh);
+  });
+
+  it("sieht neu in eine Datei, die bei gleicher Zeit eine andere Größe hat", async () => {
+    const file = path.join(dir, "Film.mkv");
+    await fs.writeFile(file, "0123456789");
+    const fresh = { size: 10, mtime: Math.round((await fs.stat(file)).mtimeMs), audio: [], subtitles: [] };
+    expect(await mediaOf({ path: file, media: { ...fresh, size: 9 } }, async () => fresh)).toBe(fresh);
   });
 });
