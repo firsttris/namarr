@@ -67,10 +67,12 @@ function Library() {
     initialData: initial.check,
     refetchInterval: (q) => (q.state.data?.folders.some((f) => BUSY.includes(f.check?.status ?? "")) ? 2000 : false),
   });
+  const scanning = data.folders.some((f) => BUSY.includes(f.check?.status ?? ""));
   const overviewQuery = useQuery({
     queryKey: ["library", "overview"],
     queryFn: () => getLibraryOverview(),
     initialData: initial.overview,
+    refetchInterval: scanning ? 3000 : false,
   });
 
   const quasarrConfigured = overviewQuery.data.quasarrConfigured;
@@ -98,6 +100,8 @@ function Library() {
         <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
           <OverviewSection
             titles={overviewQuery.data.titles}
+            folders={data.folders}
+            scanning={scanning}
             checkJobId={data.folders.find((f) => f.check && !BUSY.includes(f.check.status))?.check?.jobId}
             onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })}
           />
@@ -170,11 +174,35 @@ const letterOf = (title: string): string => {
 /** Upgrades TMDB w185 thumbnails to crisp w342 cover art for the poster grid; leaves other sources untouched. */
 const posterUrl = (url: string | null) => (url ? url.replace("/t/p/w185/", "/t/p/w342/") : null);
 
-function OverviewSection({ titles, checkJobId, onOpenCheck }: { titles: OverviewTitle[]; checkJobId?: number; onOpenCheck: () => void }) {
+function OverviewSection({
+  titles,
+  folders,
+  scanning,
+  checkJobId,
+  onOpenCheck,
+}: {
+  titles: OverviewTitle[];
+  folders: Folder[];
+  scanning: boolean;
+  checkJobId?: number;
+  onOpenCheck: () => void;
+}) {
+  const qc = useQueryClient();
   const [filter, setFilter] = useState<OverviewFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
   const [view, setView] = useState<ViewMode>(readViewMode);
   const [query, setQuery] = useState("");
+
+  const rescan = useMutation({
+    mutationFn: async () => {
+      const idle = folders.filter((f) => !BUSY.includes(f.check?.status ?? ""));
+      for (const f of idle) await checkLibrary({ data: { path: f.path } });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["library", "overview"] });
+    },
+  });
 
   const changeView = (next: ViewMode) => {
     setView(next);
@@ -290,7 +318,14 @@ function OverviewSection({ titles, checkJobId, onOpenCheck }: { titles: Overview
           onChange={(e) => setQuery(e.target.value)}
           className={cx(inputClass, "min-w-44 flex-grow sm:ml-auto sm:max-w-64")}
         />
+        {folders.length > 0 && (
+          <Button variant="ghost" size="sm" disabled={scanning || rescan.isPending} onClick={() => rescan.mutate()}>
+            {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
+          </Button>
+        )}
       </div>
+
+      <ErrorNote error={rescan.error} />
 
       {filter === "wrong" && counts.wrong > 0 && checkJobId && (
         <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">

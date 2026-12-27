@@ -26,6 +26,7 @@ export type TmdbOptions = {
 };
 
 const IMAGE_BASE = "https://image.tmdb.org/t/p/w185";
+const BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
 const yearOf = (date?: string | null) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);
 
 type TmdbExternalIds = { imdb_id?: string | null; tvdb_id?: number | null };
@@ -35,6 +36,8 @@ type TmdbMovie = {
   original_title?: string;
   release_date?: string;
   poster_path?: string | null;
+  backdrop_path?: string | null;
+  overview?: string | null;
   vote_average?: number;
   vote_count?: number;
   imdb_id?: string | null;
@@ -50,6 +53,8 @@ type TmdbTv = {
   original_name?: string;
   first_air_date?: string;
   poster_path?: string | null;
+  backdrop_path?: string | null;
+  overview?: string | null;
   vote_average?: number;
   vote_count?: number;
   external_ids?: TmdbExternalIds;
@@ -269,6 +274,8 @@ export class TmdbProvider implements MetadataProvider {
         genres: names(m.genres),
         directors: names(m.credits?.crew),
         certification: releases?.find((r) => r.certification)?.certification,
+        overview: m.overview?.trim() || undefined,
+        backdrop: m.backdrop_path ? BACKDROP_BASE + m.backdrop_path : undefined,
       };
       return movie;
     }
@@ -279,6 +286,8 @@ export class TmdbProvider implements MetadataProvider {
       genres: names(t.genres),
       network: t.networks?.[0]?.name || undefined,
       certification: t.content_ratings?.results?.find((r) => r.iso_3166_1 === region)?.rating || undefined,
+      overview: t.overview?.trim() || undefined,
+      backdrop: t.backdrop_path ? BACKDROP_BASE + t.backdrop_path : undefined,
     };
     return series;
   }

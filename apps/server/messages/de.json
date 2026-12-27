@@ -1330,5 +1330,26 @@
   "library_viewPoster": "Poster",
   "library_viewCompact": "Karten",
   "library_viewList": "Liste",
-  "library_fixWrongNames": "Alle in der Werkbank korrigieren"
+  "library_fixWrongNames": "Alle in der Werkbank korrigieren",
+  "library_openTitleWorkbench": "In der Werkbank öffnen",
+  "library_rescan": "Neu scannen",
+  "library_rescanning": "Scannt…",
+  "library_archiveDuplicate": "Sichern & entfernen",
+  "library_archiveDuplicateTitle": "Duplikat sichern und entfernen?",
+  "library_archiveDuplicateBody": "Die Datei wird als Backup (.namarr-bak) beiseitegelegt und lässt sich in der Historie jederzeit wiederherstellen.",
+  "library_subtitlePresent": "Untertitel",
+  "library_subtitleFetch": "Untertitel suchen",
+  "library_subtitleQueued": "Suche gestartet",
+  "library_filesHeading": "Dateien & Benennung",
+  "library_allNamedCorrectly": "Alle richtig benannt",
+  "library_fileCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Datei", "nPlural=other": "{n} Dateien" }
+    }
+  ],
+  "library_play": "Abspielen",
+  "library_playHint": "Browser-Vorschau ohne Transcoding — manche Tonspuren (z. B. DTS/AC3) bleiben je nach Browser stumm.",
+  "library_playUnsupported": "Dieser Browser kann dieses Format nicht direkt abspielen."
 }

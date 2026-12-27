@@ -29,6 +29,7 @@ import { Route as ApiV3MovieLookupRouteImport } from './routes/api/v3.movie.look
 import { Route as ApiV3SeriesLookupRouteImport } from './routes/api/v3.series.lookup'
 import { Route as ApiV3WantedCutoffRouteImport } from './routes/api/v3.wanted.cutoff'
 import { Route as ApiV3WantedMissingRouteImport } from './routes/api/v3.wanted.missing'
+import { Route as ApiLibraryFilesFileIdStreamRouteImport } from './routes/api/library.files.$fileId.stream'
 import { Route as ApiV3MovieLookupImdbRouteImport } from './routes/api/v3.movie.lookup.imdb'
 
 const IndexRoute = IndexRouteImport.update({
@@ -131,6 +132,12 @@ const ApiV3WantedMissingRoute = ApiV3WantedMissingRouteImport.update({
   path: '/api/v3/wanted/missing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLibraryFilesFileIdStreamRoute =
+  ApiLibraryFilesFileIdStreamRouteImport.update({
+    id: '/api/library/files/$fileId/stream',
+    path: '/api/library/files/$fileId/stream',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV3MovieLookupImdbRoute = ApiV3MovieLookupImdbRouteImport.update({
   id: '/imdb',
   path: '/imdb',
@@ -158,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
   '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRoutesByTo {
@@ -181,6 +189,7 @@ export interface FileRoutesByTo {
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
   '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRoutesById {
@@ -205,6 +214,7 @@ export interface FileRoutesById {
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
   '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRouteTypes {
@@ -230,6 +240,7 @@ export interface FileRouteTypes {
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
     | '/api/v3/wanted/missing'
+    | '/api/library/files/$fileId/stream'
     | '/api/v3/movie/lookup/imdb'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -253,6 +264,7 @@ export interface FileRouteTypes {
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
     | '/api/v3/wanted/missing'
+    | '/api/library/files/$fileId/stream'
     | '/api/v3/movie/lookup/imdb'
   id:
     | '__root__'
@@ -276,6 +288,7 @@ export interface FileRouteTypes {
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
     | '/api/v3/wanted/missing'
+    | '/api/library/files/$fileId/stream'
     | '/api/v3/movie/lookup/imdb'
   fileRoutesById: FileRoutesById
 }
@@ -299,6 +312,7 @@ export interface RootRouteChildren {
   ApiV3SeriesLookupRoute: typeof ApiV3SeriesLookupRoute
   ApiV3WantedCutoffRoute: typeof ApiV3WantedCutoffRoute
   ApiV3WantedMissingRoute: typeof ApiV3WantedMissingRoute
+  ApiLibraryFilesFileIdStreamRoute: typeof ApiLibraryFilesFileIdStreamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -443,6 +457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV3WantedMissingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/library/files/$fileId/stream': {
+      id: '/api/library/files/$fileId/stream'
+      path: '/api/library/files/$fileId/stream'
+      fullPath: '/api/library/files/$fileId/stream'
+      preLoaderRoute: typeof ApiLibraryFilesFileIdStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v3/movie/lookup/imdb': {
       id: '/api/v3/movie/lookup/imdb'
       path: '/imdb'
@@ -495,6 +516,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV3SeriesLookupRoute: ApiV3SeriesLookupRoute,
   ApiV3WantedCutoffRoute: ApiV3WantedCutoffRoute,
   ApiV3WantedMissingRoute: ApiV3WantedMissingRoute,
+  ApiLibraryFilesFileIdStreamRoute: ApiLibraryFilesFileIdStreamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
