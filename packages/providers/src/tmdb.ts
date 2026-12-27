@@ -316,6 +316,52 @@ export class TmdbProvider implements MetadataProvider {
     return series;
   }
 
+  /** Lists available posters and backdrops for a movie or series (for the artwork picker). */
+  async images(
+    kind: "movie" | "series",
+    id: string,
+    opts?: { language?: string },
+  ): Promise<{
+    posters: { url: string; preview: string; language: string | null; width: number; height: number }[];
+    backdrops: { url: string; preview: string; language: string | null; width: number; height: number }[];
+  }> {
+    const lang = (this.language(opts) ?? "en").slice(0, 2).toLowerCase();
+    const include = [...new Set([lang, "en", "null"])].join(",");
+    type TmdbImg = { file_path: string; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number };
+    const res = await this.get<{ posters?: TmdbImg[]; backdrops?: TmdbImg[] }>(
+      `/${kind === "movie" ? "movie" : "tv"}/${id}/images`,
+      { include_image_language: include },
+      this.ttl.details,
+    );
+    const rank = (img: TmdbImg) => (img.iso_639_1 === lang ? 3 : img.iso_639_1 === null ? 2 : img.iso_639_1 === "en" ? 1 : 0);
+    const sortImgs = (list?: TmdbImg[]) =>
+      (list ?? [])
+        .filter((i) => i.file_path?.startsWith("/"))
+        .slice()
+        .sort((a, b) => rank(b) - rank(a) || (b.vote_average ?? 0) - (a.vote_average ?? 0));
+
+    return {
+      posters: sortImgs(res.posters)
+        .slice(0, 24)
+        .map((p) => ({
+          url: `${IMAGE_BASE}${p.file_path}`,
+          preview: `https://image.tmdb.org/t/p/w342${p.file_path}`,
+          language: p.iso_639_1 ?? null,
+          width: p.width ?? 0,
+          height: p.height ?? 0,
+        })),
+      backdrops: sortImgs(res.backdrops)
+        .slice(0, 16)
+        .map((b) => ({
+          url: `${BACKDROP_BASE}${b.file_path}`,
+          preview: `https://image.tmdb.org/t/p/w780${b.file_path}`,
+          language: b.iso_639_1 ?? null,
+          width: b.width ?? 0,
+          height: b.height ?? 0,
+        })),
+    };
+  }
+
   /** TMDB's own ID, else TVDB or IMDb IDs through `/find`. */
   async findById(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }) {
     const orNothing = (e: Error) => {
