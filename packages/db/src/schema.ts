@@ -135,6 +135,8 @@ export type JobConfig = {
   retried?: number;
   /** The server stopped at this job again and again: watch folders leave its files alone, too. */
   abandoned?: boolean;
+  /** Quasarr download ID for after-import cleanup, even when no library title hint was attached. */
+  quasarrDownloadId?: string;
   /** Known title/episode from a Quasarr search; contradicting filenames go to the inbox. */
   hint?: {
     kind: "movie" | "series";

@@ -16,6 +16,7 @@ import {
   listLibraryTitles,
   listSeriesDueForRefresh,
   listUpcomingEpisodes,
+  moveLibraryFilePath,
   pruneLibraryFolder,
   removeLibraryFileByPath,
   type SeriesProvider,
@@ -218,7 +219,9 @@ export class LibraryService {
       }
     }
 
-    pruneLibraryFolder(db, root, presentPaths);
+    if (job.status !== "cancelled" && job.status !== "failed") {
+      pruneLibraryFolder(db, root, presentPaths);
+    }
 
     // Fetch episode lists and missing external IDs (e.g. IMDb ID) for series in this check
     await mapLimit([...seriesToSync.values()], 4, async (series) => {
@@ -248,13 +251,11 @@ export class LibraryService {
       const best = item.matchJson.best;
       if (best.kind !== "movie" && best.kind !== "series") continue;
 
-      // Remove old location if it moved inside the library
-      if (item.sourcePath !== item.targetPath) {
-        removeLibraryFileByPath(db, item.sourcePath);
-      }
-
       const root = owningRoot(db, item.targetPath);
-      if (!root) continue;
+      if (!root) {
+        if (item.sourcePath !== item.targetPath) removeLibraryFileByPath(db, item.sourcePath);
+        continue;
+      }
 
       const parsed = item.parsedJson as Parsed | null;
       const titleRow = upsertLibraryTitle(
@@ -280,6 +281,7 @@ export class LibraryService {
       const lastEp = eps[eps.length - 1];
       const season = best.kind === "series" ? (best.seasonsAsEntries ? (parsed?.season ?? 1) : (firstEp?.season ?? null)) : null;
 
+      // Upsert the new path BEFORE removing the old path so single-file titles are never deleted & cascaded.
       upsertLibraryFile(
         db,
         {
@@ -297,6 +299,10 @@ export class LibraryService {
         },
         now,
       );
+
+      if (item.sourcePath !== item.targetPath) {
+        removeLibraryFileByPath(db, item.sourcePath);
+      }
 
       if (titleRow.kind === "series" && !titleRow.episodesRefreshedAt) {
         touchedSeries.add(titleRow.id);
@@ -316,7 +322,13 @@ export class LibraryService {
   syncUndoneOperations(ops: { fromPath: string; toPath: string }[]): void {
     if (!ops.length) return;
     for (const op of ops) {
-      removeLibraryFileByPath(this.deps.db, op.toPath);
+      if (op.fromPath !== op.toPath && owningRoot(this.deps.db, op.fromPath)) {
+        if (!moveLibraryFilePath(this.deps.db, op.toPath, op.fromPath, op.toPath)) {
+          removeLibraryFileByPath(this.deps.db, op.toPath);
+        }
+      } else {
+        removeLibraryFileByPath(this.deps.db, op.toPath);
+      }
     }
     this.deps.bus.emit({ type: "library.updated" });
   }

@@ -135,7 +135,12 @@ export function evaluateRelease(item: QuasarrReleaseItem, ctx: SearchContext): P
     if (sim < 0.65) mismatch = "wrong_title";
   }
   if (!mismatch && ctx.kind === "series") {
-    if (ctx.season !== undefined && parsed.season !== undefined && parsed.season !== ctx.season) {
+    if (ctx.absoluteEpisode !== undefined) {
+      const found = [...parsed.episodes, ...(parsed.absolute !== undefined ? [parsed.absolute] : [])];
+      if (found.length > 0 && !found.includes(ctx.absoluteEpisode)) {
+        mismatch = "wrong_episode";
+      }
+    } else if (ctx.season !== undefined && parsed.season !== undefined && parsed.season !== ctx.season) {
       mismatch = "wrong_season";
     } else if (ctx.episode !== undefined && parsed.episodes.length > 0 && !parsed.episodes.includes(ctx.episode)) {
       mismatch = "wrong_episode";
@@ -413,6 +418,8 @@ export class QuasarrService {
   private lastEtag?: string;
   private lastIdsKey = "";
   private downloaderConnected = true;
+  private polling?: Promise<QuasarrPollStatus>;
+  private readonly importing = new Set<string>();
 
   constructor(private readonly deps: ServiceDeps) {}
 
@@ -488,7 +495,16 @@ export class QuasarrService {
   }
 
   /** Polls tracked Quasarr downloads using `ids` and `ETag`, and triggers Stage 4 import when `import_ready`. */
-  async poll(): Promise<QuasarrPollStatus> {
+  poll(): Promise<QuasarrPollStatus> {
+    if (this.polling) return this.polling;
+    const run = this.pollNow().finally(() => {
+      if (this.polling === run) this.polling = undefined;
+    });
+    this.polling = run;
+    return run;
+  }
+
+  private async pollNow(): Promise<QuasarrPollStatus> {
     const cfg = this.config();
     if (!cfg) return { downloads: [], downloaderConnected: true };
 
@@ -510,7 +526,14 @@ export class QuasarrService {
       const res = await this.client(cfg).listDownloads(ids, this.lastEtag);
       this.lastEtag = res.etag;
 
-      if (!res.notModified) {
+      if (res.notModified) {
+        // Even on 304 Not Modified, retry importing any already-ready download whose path may have appeared on disk.
+        for (const tracked of active) {
+          if (tracked.importReady && tracked.outputPath && !tracked.importedJobId) {
+            await this.importDownload(tracked);
+          }
+        }
+      } else {
         this.downloaderConnected = res.downloaderConnected;
         const byId = new Map(res.items.map((i) => [i.id, i]));
 
@@ -560,60 +583,69 @@ export class QuasarrService {
 
   /** Stage 4: starts an import job for `output_path` with the searched title/episode as a hint. */
   async importDownload(dl: QuasarrDownloadRow): Promise<number | undefined> {
-    if (!dl.outputPath || dl.importedJobId) return dl.importedJobId ?? undefined;
-    const settings = getSettings(this.deps.db);
-    const mapped = this.mapOutputPath(dl.outputPath);
+    if (!dl.outputPath || dl.importedJobId || this.importing.has(dl.id)) return dl.importedJobId ?? undefined;
+    this.importing.add(dl.id);
+    try {
+      const fresh = getQuasarrDownload(this.deps.db, dl.id);
+      if (fresh?.importedJobId) return fresh.importedJobId;
 
-    if (!(await insideRoots(mapped, allowedRoots(settings)))) {
-      upsertQuasarrDownload(this.deps.db, {
-        ...dl,
-        error: `Path is outside configured folders: ${mapped}`,
+      const settings = getSettings(this.deps.db);
+      const mapped = this.mapOutputPath(dl.outputPath);
+
+      if (!(await insideRoots(mapped, allowedRoots(settings)))) {
+        upsertQuasarrDownload(this.deps.db, {
+          ...dl,
+          error: `Path is outside configured folders: ${mapped}`,
+        });
+        return undefined;
+      }
+
+      if (!(await fs.stat(mapped).catch(() => undefined))) {
+        return undefined;
+      }
+
+      const targets = resolveTargets(settings);
+      if (!targets.movie && !targets.series) {
+        upsertQuasarrDownload(this.deps.db, {
+          ...dl,
+          error: "No movie or series target folder configured",
+        });
+        return undefined;
+      }
+
+      const libTitle = dl.titleId ? getLibraryTitle(this.deps.db, dl.titleId) : undefined;
+      const hint = libTitle
+        ? {
+            kind: libTitle.kind,
+            provider: libTitle.provider,
+            externalId: libTitle.externalId,
+            title: libTitle.title,
+            year: libTitle.year ?? undefined,
+            imdbId: libTitle.imdbId ?? undefined,
+            season: dl.season ?? undefined,
+            episode: dl.episode ?? undefined,
+            quasarrDownloadId: dl.id,
+          }
+        : undefined;
+
+      const config = {
+        ...automaticConfig(settings, undefined, { targets, autoThreshold: 0.9, media: "video", unpack: true }),
+        quasarrDownloadId: dl.id,
+        ...(hint ? { hint } : {}),
+      };
+
+      const job = await this.deps.jobs.create({
+        paths: [mapped],
+        kind: "quasarr",
+        config,
       });
-      return undefined;
+      markQuasarrDownloadImported(this.deps.db, dl.id, job.id);
+      this.deps.log.info({ downloadId: dl.id, jobId: job.id, path: mapped }, "Quasarr download queued for import");
+      this.deps.bus.emit({ type: "quasarr.updated" });
+      return job.id;
+    } finally {
+      this.importing.delete(dl.id);
     }
-
-    if (!(await fs.stat(mapped).catch(() => undefined))) {
-      return undefined;
-    }
-
-    const targets = resolveTargets(settings);
-    if (!targets.movie && !targets.series) {
-      upsertQuasarrDownload(this.deps.db, {
-        ...dl,
-        error: "No movie or series target folder configured",
-      });
-      return undefined;
-    }
-
-    const libTitle = dl.titleId ? getLibraryTitle(this.deps.db, dl.titleId) : undefined;
-    const hint = libTitle
-      ? {
-          kind: libTitle.kind,
-          provider: libTitle.provider,
-          externalId: libTitle.externalId,
-          title: libTitle.title,
-          year: libTitle.year ?? undefined,
-          imdbId: libTitle.imdbId ?? undefined,
-          season: dl.season ?? undefined,
-          episode: dl.episode ?? undefined,
-          quasarrDownloadId: dl.id,
-        }
-      : undefined;
-
-    const config = {
-      ...automaticConfig(settings, undefined, { targets, autoThreshold: 0.9, media: "video", unpack: true }),
-      ...(hint ? { hint } : {}),
-    };
-
-    const job = await this.deps.jobs.create({
-      paths: [mapped],
-      kind: "quasarr",
-      config,
-    });
-    markQuasarrDownloadImported(this.deps.db, dl.id, job.id);
-    this.deps.log.info({ downloadId: dl.id, jobId: job.id, path: mapped }, "Quasarr download queued for import");
-    this.deps.bus.emit({ type: "quasarr.updated" });
-    return job.id;
   }
 
   /** Retries a failed Quasarr download via `POST /api/v1/downloads/{id}/retry`. */
@@ -635,6 +667,7 @@ export class QuasarrService {
       interactionUrl: dl.interaction?.url ?? null,
       outputPath: dl.output_path ?? existing.outputPath,
       importReady: Boolean(dl.import_ready),
+      importedJobId: null,
       error: dl.error ? `${dl.error.code ?? "error"}: ${dl.error.message ?? ""}`.trim() : null,
     });
     this.lastEtag = undefined;

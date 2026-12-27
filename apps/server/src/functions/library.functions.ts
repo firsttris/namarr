@@ -351,13 +351,15 @@ const quasarrInput = z.object({
   afterImport: z.enum(["keep", "remove", "delete"]).optional(),
 });
 
+const sameQuasarrUrl = (a?: string, b?: string) => Boolean(a && b && a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, ""));
+
 /** Tests a Quasarr connection as entered (not saved yet). */
 export const testQuasarrFn = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ url: z.string().max(2000), apiKey: z.string().max(500) }))
+  .validator(z.object({ url: httpUrl, apiKey: z.string().max(500) }))
   .handler(async ({ data, context: { rt } }) => {
     const stored = getSettings(rt.db).quasarr;
-    const apiKey = data.apiKey.trim() || stored?.apiKey || "";
+    const apiKey = data.apiKey.trim() || (sameQuasarrUrl(data.url, stored?.url) ? stored?.apiKey || "" : "");
     return rt.quasarr.testConnection({ url: data.url, apiKey });
   });
 
@@ -449,7 +451,8 @@ export const saveSettings = createServerFn({ method: "POST" })
     let quasarr = stored.quasarr;
     if (data.quasarr !== undefined) {
       const url = data.quasarr.url.trim();
-      const apiKey = data.quasarr.apiKey === "-" ? "" : data.quasarr.apiKey || stored.quasarr?.apiKey || "";
+      const keptKey = sameQuasarrUrl(url, stored.quasarr?.url) ? stored.quasarr?.apiKey || "" : "";
+      const apiKey = data.quasarr.apiKey === "-" ? "" : data.quasarr.apiKey || keptKey;
       quasarr = url
         ? {
             url,

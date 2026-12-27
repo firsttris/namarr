@@ -188,28 +188,44 @@ export function removeLibraryFileByPath(db: AnyDb, filePath: string): void {
   });
 }
 
+/** Moves a tracked library file back to another path inside the library (e.g. on undo), preserving the title. */
+export function moveLibraryFilePath(db: AnyDb, oldPath: string, newPath: string, wrongTarget: string | null = null): boolean {
+  const existing = db.select().from(libraryFiles).where(eq(libraryFiles.path, oldPath)).get();
+  if (!existing) return false;
+  db.update(libraryFiles).set({ path: newPath, wrongTarget, updatedAt: new Date() }).where(eq(libraryFiles.id, existing.id)).run();
+  return true;
+}
+
 /**
- * Removes files under `rootFolder` that are no longer in `presentPaths`, and drops titles under
- * `rootFolder` that have no remaining files.
+ * Removes files whose path lies under `rootFolder` that are no longer in `presentPaths`, and drops
+ * any titles that have no remaining files. Files of the same title in other library folders stay untouched.
  */
 export function pruneLibraryFolder(db: AnyDb, rootFolder: string, presentPaths: Set<string>): void {
+  const root = rootFolder.replace(/\/+$/, "");
   db.transaction((tx) => {
-    const titles = tx.select().from(libraryTitles).where(eq(libraryTitles.rootFolder, rootFolder)).all();
-    const titleIds = titles.map((t) => t.id);
-    if (!titleIds.length) return;
-    const files = tx.select().from(libraryFiles).where(inArray(libraryFiles.titleId, titleIds)).all();
-    const gone = files.filter((f) => !presentPaths.has(f.path)).map((f) => f.id);
-    if (gone.length) tx.delete(libraryFiles).where(inArray(libraryFiles.id, gone)).run();
+    const allFiles = tx.select().from(libraryFiles).all();
+    const inRoot = allFiles.filter((f) => f.path === root || f.path.startsWith(`${root}/`));
+    const gone = inRoot.filter((f) => !presentPaths.has(f.path));
+    if (!gone.length) return;
+    const affectedTitleIds = [...new Set(gone.map((f) => f.titleId))];
+    tx.delete(libraryFiles)
+      .where(
+        inArray(
+          libraryFiles.id,
+          gone.map((f) => f.id),
+        ),
+      )
+      .run();
 
     const remainingTitleIds = new Set(
       tx
         .select({ titleId: libraryFiles.titleId })
         .from(libraryFiles)
-        .where(inArray(libraryFiles.titleId, titleIds))
+        .where(inArray(libraryFiles.titleId, affectedTitleIds))
         .all()
         .map((r) => r.titleId),
     );
-    const emptyTitles = titleIds.filter((id) => !remainingTitleIds.has(id));
+    const emptyTitles = affectedTitleIds.filter((id) => !remainingTitleIds.has(id));
     if (emptyTitles.length) tx.delete(libraryTitles).where(inArray(libraryTitles.id, emptyTitles)).run();
   });
 }
@@ -432,7 +448,7 @@ export function isQuasarrManagedPath(db: AnyDb, filePath: string, mapFn: (p: str
   const rows = db
     .select({ outputPath: quasarrDownloads.outputPath })
     .from(quasarrDownloads)
-    .where(and(notInArray(quasarrDownloads.state, ["failed", "removed"])))
+    .where(and(isNull(quasarrDownloads.importedJobId), notInArray(quasarrDownloads.state, ["failed", "removed"])))
     .all();
   for (const r of rows) {
     if (!r.outputPath) continue;

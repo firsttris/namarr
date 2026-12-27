@@ -1381,8 +1381,9 @@ export class JobService {
       const notify = this.deps.notify ?? ((s, sum) => afterExecution(s, sum, this.notifyLog));
       this.inBackground(notify(settings, summary));
       this.wantSubtitles(renamed);
-      if (status === "done" && rest.hint?.quasarrDownloadId) {
-        this.deps.onQuasarrJobDone?.(rest.hint.quasarrDownloadId);
+      const quasarrId = rest.quasarrDownloadId ?? rest.hint?.quasarrDownloadId;
+      if (status === "done" && quasarrId) {
+        this.deps.onQuasarrJobDone?.(quasarrId);
       }
     }
     return summary;
