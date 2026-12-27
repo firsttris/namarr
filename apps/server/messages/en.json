@@ -1499,7 +1499,7 @@
   "library_filmSeriesUnignore": "Watch series again: {name}",
   "library_filmSearch": "Search {title}",
   "library_filmOwned": "in the library",
-  "library_storageTotal": "Used",
+  "library_storageTotal": "{size} used",
   "library_storageFiles": [
     {
       "declarations": ["input n", "input shown", "local nPlural = n: plural"],
@@ -1507,10 +1507,35 @@
       "match": { "nPlural=one": "in {shown} file", "nPlural=other": "in {shown} files" }
     }
   ],
-  "library_storageDuplicates": "By duplicates",
-  "library_storageDuplicatesHint": "The smaller files where a movie or episode is there more than once.",
+  "library_storageDuplicates": "Clean up duplicates",
+  "library_storageDuplicatesHint": "No loss of quality: the smaller files where a movie or episode is there more than once.",
   "library_storageByResolution": "By resolution",
   "library_storageUnknown": "Unknown",
   "library_storageLargest": "Largest titles",
-  "library_storagePerFile": "{size} per file"
+  "library_storagePerFile": "{size} per file",
+  "library_saveTitle": "Save space",
+  "library_saveAbout": "about {size}",
+  "library_saveConvert": "Convert large files",
+  "library_saveConvertHint": "Estimated for H.265. Converting costs some quality, and namarr cannot do it yet.",
+  "library_saveMissing": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} file has not been looked into yet and is missing from the estimate.",
+        "nPlural=other": "{shown} files have not been looked into yet and are missing from the estimate."
+      }
+    }
+  ],
+  "library_saveWorth": "Worth it most",
+  "library_saveNothing": "Nothing worth it: no file that was looked into is much larger than it needs to be.",
+  "library_saveSort": "Sort by",
+  "library_saveSortSaving": "Saving",
+  "library_saveSortSize": "Size",
+  "library_saveLess": "about {size} less",
+  "library_storageByFormat": "By format",
+  "library_filterFormat": "Format",
+  "library_formatAny": "Any format",
+  "library_issuesFormat": "Plus all files in {format}.",
+  "library_saveShowDuplicates": "Show duplicates"
 }

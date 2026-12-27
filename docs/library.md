@@ -47,8 +47,21 @@ a series you do not want to complete.
 
 ## Storage
 
-**Storage** shows how much space the library takes, by resolution and by title, and how much of it is spent on the smaller
-copies of duplicates.
+**Storage** shows what takes the space and where some can be won back. It changes no file.
+
+- **Save space:** a total, made of two parts that never count the same bytes: the smaller copies of duplicates (no loss
+  of quality), and an estimate for converting large files to H.265. namarr does not convert files yet.
+- **Worth it most:** films and seasons sorted by the estimated saving, with resolution, format, bit rate and the size
+  now and afterwards. *Size* sorts all titles by the space they take instead.
+- **By resolution** and **by format:** a format leads to the titles that have files in it. The overview can filter by
+  format too.
+
+The estimate compares the bit rate of a file (size by running time) with what H.265 usually needs for its resolution:
+about 17 Mbit/s for 2160p, 6 for 1080p, 3 for 720p, 1.8 for 576p and 1.5 for 480p, plus the sound tracks, which would
+stay as they are. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
+(told by the name only), damaged or too short files, extras of movies, files without a running time or resolution, and
+of duplicates all but the largest. Files that were not looked into yet are missing from the estimate. Real sizes depend
+on the picture: grain needs more space, calm cartoons less.
 
 ## Backups of replaced files
 

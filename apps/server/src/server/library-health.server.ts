@@ -15,12 +15,24 @@ import {
   setFileMedia,
   setMovieDetails,
 } from "@namarr/db";
-import { episodesOf } from "~/lib/library-copies";
+import { episodesOf, isExtra } from "~/lib/library-copies";
+import { estimatedSize } from "~/lib/library-savings";
 import type { EventBus } from "./events.server.ts";
 import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
 
 /** How many files have exactly these languages; `und` stands for tracks that name none. */
 export type LanguageSet = { languages: string[]; files: number };
+
+export type Saving = {
+  season: number | null;
+  files: number;
+  bytes: number;
+  /** What they would take afterwards. */
+  estimate: number;
+  seconds: number;
+  resolutions: string[];
+  codecs: string[];
+};
 
 /** What the files of a title hold, counted so that the page can filter without asking again. */
 export type LibraryHealth = {
@@ -32,6 +44,10 @@ export type LibraryHealth = {
   audio: LanguageSet[];
   subtitles: LanguageSet[];
   resolutions: { resolution: string; files: number; bytes: number }[];
+  /** By video format; `codec` is empty where nobody knows it. */
+  formats: { codec: string; files: number; bytes: number }[];
+  /** Files that are worth converting, summed up per season (movies: null). */
+  savings: Saving[];
   /** Unreadable, cut off, or much shorter than they should be. */
   damaged: number;
 };
@@ -70,6 +86,32 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
 export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
   Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
 
+function savingsOf(
+  title: LibraryTitleRow,
+  files: LibraryFileRow[],
+  duplicates: LibraryFileRow[][],
+  expected: Map<LibraryFileRow, number>,
+): Saving[] {
+  // The smaller copies are for cleaning up: counted there, their bytes must not be counted here again
+  const spare = new Set(duplicates.flatMap((g) => [...g].sort((a, b) => b.size - a.size).slice(1)));
+  const seasons = new Map<number | null, Saving>();
+  for (const f of files) {
+    if (spare.has(f) || tooShort(f, expected.get(f)) || (title.kind === "movie" && isExtra(f.path))) continue;
+    const estimate = estimatedSize(f);
+    if (estimate === undefined) continue;
+    const season = title.kind === "movie" ? null : f.season;
+    const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, estimate: 0, seconds: 0, resolutions: [], codecs: [] };
+    sum.files++;
+    sum.bytes += f.size;
+    sum.estimate += estimate;
+    sum.seconds += f.media!.duration!;
+    sum.resolutions = [...new Set([...sum.resolutions, f.media!.resolution!])];
+    sum.codecs = [...new Set([...sum.codecs, f.media!.videoCodec!])];
+    seasons.set(season, sum);
+  }
+  return [...seasons.values()];
+}
+
 function languageSets(perFile: string[][]): LanguageSet[] {
   const sets = new Map<string, LanguageSet>();
   for (const found of perFile) {
@@ -88,12 +130,18 @@ export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], d
   const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
   const expected = runningTimes(title, files);
   const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
+  const formats = new Map<string, LibraryHealth["formats"][number]>();
   for (const f of files) {
     const resolution = f.media?.resolution ?? f.quality ?? "";
     const entry = resolutions.get(resolution) ?? { resolution, files: 0, bytes: 0 };
     entry.files++;
     entry.bytes += f.size;
     resolutions.set(resolution, entry);
+    const codec = f.media?.videoCodec ?? "";
+    const format = formats.get(codec) ?? { codec, files: 0, bytes: 0 };
+    format.files++;
+    format.bytes += f.size;
+    formats.set(codec, format);
   }
   return {
     inspected: inspected.length,
@@ -105,6 +153,8 @@ export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], d
       readable.map((f) => [...f.media!.subtitles.filter((s) => !s.forced).map((s) => s.language ?? "und"), ...(f.sidecars ?? [])]),
     ),
     resolutions: [...resolutions.values()],
+    formats: [...formats.values()],
+    savings: savingsOf(title, files, duplicates, expected),
     damaged: inspected.filter((f) => f.media!.problem || tooShort(f, expected.get(f))).length,
   };
 }

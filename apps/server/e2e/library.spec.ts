@@ -113,6 +113,11 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(page.getByText("Ignoriert (1)")).toBeVisible();
 
   await page.getByRole("tab", { name: "Speicher" }).click();
+  await expect(page.getByRole("heading", { name: "Platz sparen" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lohnt sich am meisten" })).toBeVisible();
+  // Dark is there twice in one episode
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Duplikate/ })).toHaveAttribute("href", /filter=duplicates/);
+  await page.getByRole("group", { name: "Sortierung" }).getByRole("button", { name: "Größe" }).click();
   await expect(page.getByRole("heading", { name: "Größte Titel" })).toBeVisible();
   await page.getByRole("tabpanel").getByRole("link", { name: "Dune" }).click();
   await expect(page.getByRole("heading", { name: "Dune", exact: true })).toBeVisible();

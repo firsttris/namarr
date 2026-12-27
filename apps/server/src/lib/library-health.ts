@@ -9,11 +9,11 @@ export const OVERVIEW_FILTERS = ["all", "incomplete", "duplicates", "wrong", "ig
 export type OverviewFilter = (typeof OVERVIEW_FILTERS)[number];
 const searchFilter = searchEnum(OVERVIEW_FILTERS);
 
-export type Filtered = { filter?: OverviewFilter; health?: HealthFilter; language?: string };
+export type Filtered = { filter?: OverviewFilter; health?: HealthFilter; language?: string; format?: string };
 /** What was filtered for, in the address of the library and of a title opened from there. A language belongs to a condition. */
 export const filteredSearch = (s: Search): Filtered => {
   const health = searchHealth(s.health);
-  return { filter: searchFilter(s.filter), health, language: health && searchString(s.language) };
+  return { filter: searchFilter(s.filter), health, language: health && searchString(s.language), format: searchString(s.format) };
 };
 
 const LOW = new Set(["720p", "576p", "480p", "360p"]);

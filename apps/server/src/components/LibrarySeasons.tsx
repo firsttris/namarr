@@ -7,6 +7,7 @@ import type { getTitleDetailFn } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
 import { bestFirst, hasCopies } from "~/lib/library-copies";
 import { fileMatches, lacks, languageName } from "~/lib/library-health";
+import { formatName } from "~/lib/library-savings";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -47,7 +48,9 @@ export function LibrarySeasons(props: {
   const isWorse = (f: TitleFile) => needsBetter(f, wantedAudio(language, filtered), tooShort[f.id]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const bad = (f: TitleFile) =>
-    isWorse(f) || Boolean(health && fileMatches(f, health, filtered.language ?? language, Boolean(tooShort[f.id])));
+    isWorse(f) ||
+    Boolean(health && fileMatches(f, health, filtered.language ?? language, Boolean(tooShort[f.id]))) ||
+    Boolean(filtered.format && f.media?.videoCodec === filtered.format);
   // A wrong name is no reason of its own: often all of them have one, and one button at the top fixes them together
   const needsLook = (ep: Episode) => ep.status === "missing" || hasCopies(ep.files) || ep.files.some(bad);
   const issues = new Map(seasons.map((s) => [s.season, s.episodes.filter(needsLook)]));
@@ -66,7 +69,7 @@ export function LibrarySeasons(props: {
   const badGroups = groups.filter((g) => hasCopies(g) || g.some(bad));
   const count = badGroups.length + [...issues.values()].reduce((n, eps) => n + eps.length, 0);
   // When most of it needs a look (another language, just begun), a season says more than one long list
-  const isAsked = Boolean(health) || filtered.filter === "incomplete" || filtered.filter === "duplicates";
+  const isAsked = Boolean(health || filtered.format) || filtered.filter === "incomplete" || filtered.filter === "duplicates";
   const isException = count > 0 && (isAsked || count * 2 <= seasons.reduce((n, s) => n + s.episodes.length, groups.length));
   // Chosen once: the page must not jump to a season when the last problem is solved
   const [start] = useState<SeasonView>(() =>
@@ -146,6 +149,7 @@ export function LibrarySeasons(props: {
       {view === "issues" && count > 0 && (
         <p className="m-0 text-xs text-muted">
           {m.library_issuesHint({ language: languageName(wantedAudio(language, filtered), localeOf()) })}
+          {filtered.format && ` ${m.library_issuesFormat({ format: formatName(filtered.format) })}`}
         </p>
       )}
       {!shown.length && seasons.length > 0 && !badGroups.length && (
