@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { classify, matchAll, parse } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { describe, expect, it } from "vitest";
-import { isPlaceholderTitle, MemoryCache, ProviderError, TmdbProvider } from "../src/index.ts";
+import { isPlaceholderTitle, MemoryCache, ProviderError, RoutedProvider, TmdbProvider, TvmazeProvider } from "../src/index.ts";
 import { fakeFetch } from "./fake-fetch.ts";
 
 /** Replays recorded TMDB responses; no live API in CI. */
@@ -326,6 +326,7 @@ describe("TMDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
     const { tmdb, calls } = source();
     expect((await tmdb.details("movie", "603", { full: true })).details).toEqual({
       collection: "Matrix Filmreihe",
+      collectionId: "2344",
       genres: ["Action", "Science Fiction"],
       directors: ["Lana Wachowski", "Lilly Wachowski"],
       certification: "16",
@@ -363,5 +364,48 @@ describe("TMDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
     await tmdb.details("movie", "603", { full: true });
     expect(stored).toContain("Lana Wachowski");
     expect(stored).not.toMatch(/Keanu Reeves|Joel Silver/);
+  });
+});
+
+describe("Filmreihen", () => {
+  // https://developer.themoviedb.org/reference/collection-details
+  const answers: Record<string, unknown> = {
+    "/3/movie/603": { id: 603, title: "Matrix", belongs_to_collection: { id: 2344, name: "Matrix Filmreihe", poster_path: null } },
+    "/3/collection/2344": {
+      id: 2344,
+      name: "Matrix Filmreihe",
+      poster_path: "/reihe.jpg",
+      parts: [
+        { id: 603, title: "Matrix", release_date: "1999-03-31", poster_path: "/1.jpg" },
+        { id: 9, title: "Angekündigt", release_date: "" },
+      ],
+    },
+  };
+  const tmdb = new TmdbProvider({
+    apiKey: "k",
+    language: "de-DE",
+    baseUrl: "https://api.test/3",
+    fetch: (async (input: string) => Response.json(answers[new URL(input).pathname] ?? {})) as unknown as typeof fetch,
+  });
+
+  it("nennt zum Film die ID seiner Reihe und zur Reihe alle Filme, auch angekündigte ohne Datum", async () => {
+    const found = await tmdb.details("movie", "603", { full: true });
+    expect(found.details?.collectionId).toBe("2344");
+    const image = "https://image.tmdb.org/t/p/w185";
+    expect(await tmdb.collection("2344")).toEqual({
+      id: "2344",
+      name: "Matrix Filmreihe",
+      poster: `${image}/reihe.jpg`,
+      parts: [
+        { id: "603", title: "Matrix", year: 1999, releaseDate: "1999-03-31", poster: `${image}/1.jpg` },
+        { id: "9", title: "Angekündigt", year: undefined, releaseDate: undefined, poster: undefined },
+      ],
+    });
+  });
+
+  it("gibt es auch, wenn Serien aus einer anderen Quelle kommen", async () => {
+    const routed = new RoutedProvider(tmdb, new TvmazeProvider());
+    expect((await routed.collection?.("2344"))?.name).toBe("Matrix Filmreihe");
+    expect(new RoutedProvider(new TvmazeProvider(), tmdb).collection).toBeUndefined();
   });
 });

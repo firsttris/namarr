@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
+import { FileCondition, needsBetter } from "~/components/FileCondition";
 import {
   ArtworkPickerDialog,
   type PlayTarget,
@@ -10,13 +11,13 @@ import {
   ReassignTitleDialog,
   VideoPreviewDialog,
 } from "~/components/LibraryTitleModals";
+import { QuasarrResults } from "~/components/QuasarrResults";
 import { Button, buttonClass, cx, ErrorNote, Panel } from "~/components/ui";
 import {
   archiveDuplicateFileFn,
   archiveSidecarFileFn,
   fetchFileSubtitlesFn,
   getTitleDetailFn,
-  grabQuasarrFn,
   probeLibraryFileFn,
   refreshSeriesFn,
   renameTitleFn,
@@ -134,7 +135,6 @@ function LibraryTitlePage() {
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
-  const [grabbedIds, setGrabbedIds] = useState<Set<string>>(new Set());
 
   const search = useMutation({
     mutationFn: (target: SearchTarget) =>
@@ -148,16 +148,7 @@ function LibraryTitlePage() {
       }),
   });
 
-  const grab = useMutation({
-    mutationFn: (input: { releaseId: string; title: string; category: "tv" | "movies"; season?: number; episode?: number }) =>
-      grabQuasarrFn({ data: { ...input, titleId: numericId } }),
-    onSuccess: (_, vars) => {
-      setGrabbedIds((prev) => new Set([...prev, vars.releaseId]));
-      void qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] });
-    },
-  });
-
-  const { detail, meta, subtitlesEnabled, sidecars, history, quasarrConfigured } = query.data;
+  const { detail, meta, subtitlesEnabled, sidecars, history, language, quasarrConfigured } = query.data;
   if (!detail) {
     return (
       <Panel className="flex flex-col gap-3 p-5">
@@ -381,74 +372,13 @@ function LibraryTitlePage() {
       </Panel>
 
       {searchTarget && (
-        <Panel className="flex flex-col gap-3 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="m-0 text-base font-semibold">
-              {m.settings_quasarr()}: {searchTarget.label}
-            </h2>
-            <Button size="sm" onClick={() => setSearchTarget(null)}>
-              {m.common_close()}
-            </Button>
-          </div>
-          {search.isPending && <p className="m-0 text-sm text-muted">{m.quasarr_searching()}</p>}
-          <ErrorNote error={search.error ?? grab.error} />
-          {search.data && !search.data.complete && (
-            <p role="status" className="m-0 rounded-lg bg-panel-2 px-3 py-2 text-xs text-accent">
-              {m.quasarr_partialResults()}
-            </p>
-          )}
-          {search.data && search.data.items.length === 0 && <p className="m-0 text-sm text-muted">{m.quasarr_noResults()}</p>}
-          {search.data && search.data.items.length > 0 && (
-            <ul className="m-0 flex list-none flex-col p-0">
-              {search.data.items.map((rel) => {
-                const grabbed = grabbedIds.has(rel.id);
-                const mismatchText =
-                  rel.mismatch === "wrong_title"
-                    ? m.quasarr_mismatchTitle()
-                    : rel.mismatch === "wrong_season"
-                      ? m.quasarr_mismatchSeason()
-                      : rel.mismatch === "wrong_episode"
-                        ? m.quasarr_mismatchEpisode()
-                        : undefined;
-                return (
-                  <li
-                    key={rel.id}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-b border-solid border-row py-2.5 text-sm"
-                  >
-                    <div className="flex min-w-0 flex-grow flex-col gap-0.5">
-                      <span className="break-all font-mono text-xs text-strong">{rel.title}</span>
-                      <div className="flex flex-wrap gap-2 text-xs text-muted">
-                        {rel.resolution && <span>{rel.resolution}</span>}
-                        {rel.source && <span>{rel.source}</span>}
-                        {rel.videoCodec && <span>{rel.videoCodec}</span>}
-                        {rel.languages.length > 0 && <span>{rel.languages.join(", ").toUpperCase()}</span>}
-                        {rel.sizeBytes !== null && <span>{formatBytes(rel.sizeBytes)}</span>}
-                        {rel.sourceKey && <span className="font-mono">[{rel.sourceKey}]</span>}
-                        {mismatchText && <span className="text-danger">{mismatchText}</span>}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant={grabbed ? undefined : "accent"}
-                      disabled={grabbed || grab.isPending}
-                      onClick={() =>
-                        grab.mutate({
-                          releaseId: rel.id,
-                          title: rel.title,
-                          category: title.kind === "movie" ? "movies" : "tv",
-                          season: searchTarget.season,
-                          episode: searchTarget.episode,
-                        })
-                      }
-                    >
-                      {grabbed ? m.quasarr_downloaded() : m.quasarr_download()}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Panel>
+        <QuasarrResults
+          label={searchTarget.label}
+          search={search}
+          category={title.kind === "movie" ? "movies" : "tv"}
+          about={{ titleId: numericId, season: searchTarget.season, episode: searchTarget.episode }}
+          onClose={() => setSearchTarget(null)}
+        />
       )}
 
       {title.kind === "movie" ? (
@@ -484,9 +414,9 @@ function LibraryTitlePage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {f.quality && (
+                      {(f.media?.resolution ?? f.quality) && (
                         <span className="rounded-md border border-line-2 bg-panel-2 px-2 py-0.5 font-mono text-xs text-muted">
-                          {f.quality}
+                          {f.media?.resolution ?? f.quality}
                         </span>
                       )}
                       <span className="font-mono text-xs text-muted">{formatBytes(f.size)}</span>
@@ -519,6 +449,7 @@ function LibraryTitlePage() {
                       )}
                     </div>
                   </div>
+                  <FileCondition file={f} expected={detail.tooShort[f.id]} />
                   {renderSubtitleChips(f.id)}
                   {probeState && <ProbeTrackSummary state={probeState} />}
                 </li>
@@ -602,10 +533,10 @@ function LibraryTitlePage() {
                         </Button>
                       )}
                       <span className={cx("text-xs font-medium", statusColor)}>{statusLabel}</span>
-                      {ep.status === "missing" && canSearch && (
+                      {canSearch && (ep.status === "missing" || ep.files.some((f) => needsBetter(f, language, detail.tooShort[f.id]))) && (
                         <Button
                           size="sm"
-                          variant="accent"
+                          variant={ep.status === "missing" ? "accent" : undefined}
                           onClick={() =>
                             startSearch(
                               title.order === "absolute" && ep.absolute
@@ -622,7 +553,7 @@ function LibraryTitlePage() {
                           }
                           disabled={search.isPending}
                         >
-                          {m.quasarr_search()}
+                          {ep.status === "missing" ? m.quasarr_search() : m.library_betterVersion()}
                         </Button>
                       )}
                       {ep.status !== "have" && (
@@ -661,7 +592,9 @@ function LibraryTitlePage() {
                                 ) : (
                                   <span className="text-[11px] text-ok">✓</span>
                                 )}
-                                {f.quality && <span className="font-mono text-muted">{f.quality}</span>}
+                                {(f.media?.resolution ?? f.quality) && (
+                                  <span className="font-mono text-muted">{f.media?.resolution ?? f.quality}</span>
+                                )}
                                 <span className="font-mono text-muted">{formatBytes(f.size)}</span>
                                 <Button size="sm" variant="ghost" onClick={() => void toggleProbe(f.id)}>
                                   {m.library_tracks()}
@@ -693,6 +626,7 @@ function LibraryTitlePage() {
                               </div>
                               {dir && <span className="truncate font-mono text-[11px] text-dim">{dir}</span>}
                               {f.wrongTarget && <span className="break-all font-mono text-[11px] text-accent">→ {f.wrongTarget}</span>}
+                              <FileCondition file={f} expected={detail.tooShort[f.id]} />
                               {renderSubtitleChips(f.id)}
                               {probeState && <ProbeTrackSummary state={probeState} />}
                             </li>

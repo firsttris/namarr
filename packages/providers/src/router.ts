@@ -42,6 +42,10 @@ export class RoutedProvider implements MetadataProvider {
     return this.for(kind).details(kind, id, opts);
   }
 
+  get collection(): MetadataProvider["collection"] {
+    return this.movies.collection?.bind(this.movies);
+  }
+
   async findById(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }) {
     return this.for(kind).findById?.(kind, ids, opts);
   }

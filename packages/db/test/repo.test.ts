@@ -58,6 +58,7 @@ describe("Migrationen", () => {
       "inbox",
       "job_items",
       "jobs",
+      "library_collections",
       "library_episodes",
       "library_files",
       "library_titles",

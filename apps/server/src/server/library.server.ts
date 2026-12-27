@@ -11,6 +11,7 @@ import {
   type LibraryFileRow,
   type LibraryTitleRow,
   lastCheck,
+  listCollections,
   listLibraryEpisodes,
   listLibraryFiles,
   listLibraryTitles,
@@ -32,6 +33,7 @@ import { AUTO_APPROVE } from "~/lib/constants";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
+import { type FilmSeries, filmSeries, type LibraryHealth, libraryHealth, runningTimes, tooShort } from "./library-health.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
 
 const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
@@ -59,6 +61,7 @@ export type LibraryTitleSummary = {
   upcomingCount: number;
   duplicateCount: number;
   wrongNameCount: number;
+  health: LibraryHealth;
 };
 
 export type EpisodeDetail = {
@@ -87,6 +90,8 @@ export type LibraryTitleDetail = {
   seasons: SeasonDetail[];
   duplicateCount: number;
   wrongNameCount: number;
+  /** Files (ids) that run much shorter than they should, with the seconds expected. */
+  tooShort: Record<number, number>;
 };
 
 type Deps = {
@@ -95,6 +100,8 @@ type Deps = {
   jobs: Pick<JobService, "create">;
   provider: (choice?: ProviderChoice) => ReturnType<import("./providers.server.ts").ProviderFactory>;
   log: { info: (o: object, m?: string) => void; warn: (o: object, m?: string) => void; error: (o: object, m?: string) => void };
+  /** Titles whose files changed; unset: any. They are looked into in the background. */
+  changed?: (titleIds?: number[]) => void;
 };
 
 const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)$/i;
@@ -111,17 +118,16 @@ const isSure = (i: JobItem) => {
 
 const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);
 
-function countDuplicates(title: LibraryTitleRow, files: LibraryFileRow[]): number {
-  const groups = new Map<string, number>();
+/** The same movie or episode in several files; parts and editions are no copies of each other. */
+export function duplicateGroups(title: LibraryTitleRow, files: LibraryFileRow[]): LibraryFileRow[][] {
+  const groups = new Map<string, LibraryFileRow[]>();
   for (const f of files) {
     if (title.kind === "movie" && isExtra(f.path)) continue;
     const epKey = f.season !== null && f.episode !== null ? `${f.season}x${f.episode}` : "";
     const key = [epKey, f.part ?? "", f.edition ?? ""].join("|");
-    groups.set(key, (groups.get(key) ?? 0) + 1);
+    groups.set(key, [...(groups.get(key) ?? []), f]);
   }
-  let dupes = 0;
-  for (const n of groups.values()) if (n > 1) dupes++;
-  return dupes;
+  return [...groups.values()].filter((g) => g.length > 1);
 }
 
 function coveredEpisodeKeys(files: LibraryFileRow[]): Set<string> {
@@ -223,6 +229,9 @@ export class LibraryService {
       pruneLibraryFolder(db, root, presentPaths);
     }
 
+    // Not after the episode lists: those can take a while
+    this.deps.changed?.();
+
     // Fetch episode lists and missing external IDs (e.g. IMDb ID) for series in this check
     await mapLimit([...seriesToSync.values()], 4, async (series) => {
       await this.refreshSeries(series.id, job.config.language).catch((err) => {
@@ -239,6 +248,7 @@ export class LibraryService {
     const { db } = this.deps;
     const now = new Date();
     const touchedSeries = new Set<number>();
+    const touched = new Set<number>();
 
     const allByJob = new Map<number, JobItem[]>();
     // Look up items via DB directly
@@ -281,6 +291,8 @@ export class LibraryService {
       const lastEp = eps[eps.length - 1];
       const season = best.kind === "series" ? (best.seasonsAsEntries ? (parsed?.season ?? 1) : (firstEp?.season ?? null)) : null;
 
+      touched.add(titleRow.id);
+
       // Upsert the new path BEFORE removing the old path so single-file titles are never deleted & cascaded.
       upsertLibraryFile(
         db,
@@ -308,6 +320,8 @@ export class LibraryService {
         touchedSeries.add(titleRow.id);
       }
     }
+
+    if (touched.size) this.deps.changed?.([...touched]);
 
     for (const titleId of touchedSeries) {
       await this.refreshSeries(titleId).catch((err) => {
@@ -501,7 +515,7 @@ export class LibraryService {
       }
 
       const missingCount = t.ignored ? 0 : Math.max(0, totalEpisodes - haveEpisodes);
-      const duplicateCount = countDuplicates(t, files);
+      const duplicates = duplicateGroups(t, files);
       const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
 
       return {
@@ -522,10 +536,16 @@ export class LibraryService {
         totalEpisodes,
         missingCount,
         upcomingCount,
-        duplicateCount,
+        duplicateCount: duplicates.length,
         wrongNameCount,
+        health: libraryHealth(t, files, duplicates),
       };
     });
+  }
+
+  /** Series of films of which the library has at least one. */
+  listFilmSeries(today = new Date()): FilmSeries[] {
+    return filmSeries(listCollections(this.deps.db), listLibraryTitles(this.deps.db), todayIsoOf(today));
   }
 
   /** Detailed view for a single movie or series, with seasons and episodes grouped. */
@@ -593,8 +613,11 @@ export class LibraryService {
       title,
       files,
       seasons,
-      duplicateCount: countDuplicates(title, files),
+      duplicateCount: duplicateGroups(title, files).length,
       wrongNameCount: files.filter((f) => Boolean(f.wrongTarget)).length,
+      tooShort: Object.fromEntries(
+        [...runningTimes(title, files)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),
+      ),
     };
   }
 

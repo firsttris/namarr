@@ -1,0 +1,247 @@
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { inspectVideo, mapLimit, type ProbeVerdict, sidecarLanguages } from "@namarr/core";
+import {
+  type Db,
+  getSettings,
+  type LibraryCollectionRow,
+  type LibraryFileRow,
+  type LibraryTitleRow,
+  listCollections,
+  listLibraryFiles,
+  listLibraryTitles,
+  saveCollection,
+  setFileMedia,
+  setMovieDetails,
+} from "@namarr/db";
+import type { EventBus } from "./events.server.ts";
+import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
+
+/** How many files have exactly these languages; `und` stands for tracks that name none. */
+export type LanguageSet = { languages: string[]; files: number };
+
+/** What the files of a title hold, counted so that the page can filter without asking again. */
+export type LibraryHealth = {
+  /** Files that were looked into. */
+  inspected: number;
+  bytes: number;
+  /** What the smaller copies of duplicates take. */
+  duplicateBytes: number;
+  audio: LanguageSet[];
+  subtitles: LanguageSet[];
+  resolutions: { resolution: string; files: number; bytes: number }[];
+  /** Unreadable, cut off, or much shorter than they should be. */
+  damaged: number;
+};
+
+/** Shorter than this share of the expected time: no other cut of the film, but a part of it or another video. */
+const SHORT = 0.7;
+/** From so many files on, a season's own median tells how long an episode runs. */
+const SEASON_FILES = 4;
+
+/**
+ * How long each file should run, in seconds: a movie as the source says, an episode like the others of its season. Only
+ * for files where that can be told.
+ */
+export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, files: LibraryFileRow[]): Map<LibraryFileRow, number> {
+  const out = new Map<LibraryFileRow, number>();
+  if (title.kind === "movie") {
+    for (const f of files) if (title.runtime && f.part === null) out.set(f, title.runtime * 60);
+    return out;
+  }
+  // Two episodes in one file run twice as long; per episode they compare
+  const count = (f: LibraryFileRow) => (f.episodeEnd && f.episode !== null ? f.episodeEnd - f.episode + 1 : 1);
+  const seasons = new Map<number, LibraryFileRow[]>();
+  for (const f of files) {
+    if (f.season === null || f.season < 1 || f.part !== null || !f.media?.duration) continue;
+    seasons.set(f.season, [...(seasons.get(f.season) ?? []), f]);
+  }
+  for (const own of seasons.values()) {
+    if (own.length < SEASON_FILES) continue;
+    const times = own.map((f) => f.media!.duration! / count(f)).sort((a, b) => a - b);
+    const median = times[Math.floor(times.length / 2)]!;
+    for (const f of own) out.set(f, median * count(f));
+  }
+  return out;
+}
+
+export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
+  Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
+
+function languageSets(perFile: string[][]): LanguageSet[] {
+  const sets = new Map<string, LanguageSet>();
+  for (const found of perFile) {
+    const languages = [...new Set(found)].sort();
+    const key = languages.join();
+    const set = sets.get(key) ?? { languages, files: 0 };
+    set.files++;
+    sets.set(key, set);
+  }
+  return [...sets.values()];
+}
+
+export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], duplicates: LibraryFileRow[][]): LibraryHealth {
+  const inspected = files.filter((f) => f.media);
+  const readable = inspected.filter((f) => f.media!.problem !== "unreadable");
+  const expected = runningTimes(title, files);
+  const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
+  for (const f of files) {
+    const resolution = f.media?.resolution ?? f.quality ?? "";
+    const entry = resolutions.get(resolution) ?? { resolution, files: 0, bytes: 0 };
+    entry.files++;
+    entry.bytes += f.size;
+    resolutions.set(resolution, entry);
+  }
+  return {
+    inspected: inspected.length,
+    bytes: files.reduce((sum, f) => sum + f.size, 0),
+    duplicateBytes: duplicates.reduce((sum, g) => sum + g.reduce((s, f) => s + f.size, 0) - Math.max(...g.map((f) => f.size)), 0),
+    audio: languageSets(readable.filter((f) => f.media!.audio.length).map((f) => f.media!.audio.map((a) => a.language ?? "und"))),
+    subtitles: languageSets(
+      // Forced ones only cover foreign parts: whoever needs subtitles is not helped
+      readable.map((f) => [...f.media!.subtitles.filter((s) => !s.forced).map((s) => s.language ?? "und"), ...(f.sidecars ?? [])]),
+    ),
+    resolutions: [...resolutions.values()],
+    damaged: inspected.filter((f) => f.media!.problem || tooShort(f, expected.get(f))).length,
+  };
+}
+
+export type FilmSeries = {
+  id: string;
+  name: string;
+  poster: string | null;
+  ignored: boolean;
+  /** Released films, oldest first; `titleId` where the library has it. */
+  films: { id: string; title: string; year?: number; poster?: string; titleId?: number }[];
+  missing: number;
+};
+
+const tmdbIdOf = (t: LibraryTitleRow) => (t.provider === "tmdb" ? t.externalId : t.tmdbId);
+
+export function filmSeries(collections: LibraryCollectionRow[], titles: LibraryTitleRow[], today: string): FilmSeries[] {
+  const movies = titles.filter((t) => t.kind === "movie");
+  const owned = new Map(movies.map((t) => [tmdbIdOf(t), t.id]));
+  // An ignored movie does not ask for the rest of its series either
+  const wanted = new Set(movies.filter((t) => !t.ignored).map((t) => t.collectionId));
+  return collections.flatMap((c) => {
+    const films = c.parts
+      .filter((p) => p.releaseDate && p.releaseDate <= today)
+      .sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))
+      .map(({ id, title, year, poster }) => ({ id, title, year, poster, titleId: owned.get(id) }));
+    if (!wanted.has(c.id) || films.length < 2) return [];
+    return [{ id: c.id, name: c.name, poster: c.poster, ignored: c.ignored, films, missing: films.filter((f) => !f.titleId).length }];
+  });
+}
+
+const DAY = 86_400_000;
+const DETAILS_DAYS = 30;
+const COLLECTION_DAYS = 7;
+/** So many errors in a row: the source is not there, and the next run asks again. */
+const GIVE_UP = 3;
+
+export type InspectionState = { running: boolean; done: number; total: number /** ffprobe is there. */; available: boolean };
+
+type Deps = {
+  db: Db;
+  bus: EventBus;
+  provider: (choice?: ProviderChoice) => ReturnType<ProviderFactory>;
+  probe: (file: string) => Promise<ProbeVerdict>;
+  hasProbe: () => Promise<boolean>;
+  log: { info: (o: object, m?: string) => void; warn: (o: object, m?: string) => void };
+};
+
+/** Looks into the files of the library in the background, reading only what is new or changed. It never changes a file. */
+export class LibraryInspector {
+  readonly state: InspectionState = { running: false, done: 0, total: 0, available: true };
+  private waiting: Set<number> | "all" | undefined;
+  private work: Promise<void> | undefined;
+
+  constructor(private readonly deps: Deps) {}
+
+  /** Titles to look into; unset: all. While a run is on, the next one takes them. */
+  run(titleIds?: number[]): Promise<void> {
+    if (!titleIds) this.waiting = "all";
+    else if (this.waiting !== "all") this.waiting = new Set([...(this.waiting ?? []), ...titleIds]);
+    this.work ??= this.loop();
+    return this.work;
+  }
+
+  private async loop(): Promise<void> {
+    this.state.running = true;
+    try {
+      while (this.waiting) {
+        const titles = this.waiting;
+        this.waiting = undefined;
+        await this.files(titles);
+        await this.films(titles).catch((err) => this.deps.log.warn({ err }, "Series of films could not be looked up"));
+        this.deps.bus.emit({ type: "library.updated" });
+      }
+    } finally {
+      // Together with the last look at `waiting`: a call right after it starts a new run
+      this.work = undefined;
+      this.state.running = false;
+    }
+  }
+
+  private async files(titles: Set<number> | "all"): Promise<void> {
+    const { db } = this.deps;
+    this.state.available = await this.deps.hasProbe();
+    if (!this.state.available) return;
+    const files = listLibraryFiles(db).filter((f) => titles === "all" || titles.has(f.titleId));
+    Object.assign(this.state, { done: 0, total: files.length });
+    const folders = new Map<string, Promise<string[] | undefined>>();
+    const namesIn = (dir: string) => {
+      const known = folders.get(dir) ?? fs.readdir(dir).catch(() => undefined);
+      folders.set(dir, known);
+      return known;
+    };
+    // Two at a time: more only makes the heads of a hard disk jump
+    await mapLimit(files, 2, async (file) => {
+      const names = await namesIn(path.dirname(file.path));
+      const sidecars = names ? sidecarLanguages(file.path, names) : file.sidecars;
+      const st = await fs.stat(file.path).catch(() => undefined);
+      const same = file.media && st && file.media.size === st.size && file.media.mtime === Math.round(st.mtimeMs);
+      // Without an answer the last one stays
+      const media = same || !st ? file.media : ((await inspectVideo(file.path, this.deps.probe)) ?? file.media);
+      if (media !== file.media || String(sidecars) !== String(file.sidecars)) setFileMedia(db, file, media, sidecars);
+      this.state.done++;
+    });
+  }
+
+  /** Running time and series of films for the movies, then the films of these series. From TMDB: no other source has both. */
+  private async films(only: Set<number> | "all"): Promise<void> {
+    const { db, log } = this.deps;
+    const tmdb = this.deps.provider({ movies: "tmdb" });
+    if (!tmdb?.collection) return;
+    const { language } = getSettings(db);
+    const age = (d: Date | null | undefined) => (d ? Date.now() - d.getTime() : Number.POSITIVE_INFINITY);
+    let failed = 0;
+    const attempt = async (about: string, ask: () => Promise<void>) => {
+      if (failed >= GIVE_UP) return;
+      try {
+        await ask();
+        failed = 0;
+      } catch (err) {
+        if (++failed === GIVE_UP) log.warn({ err, about }, "TMDB does not answer, series of films wait for the next check");
+      }
+    };
+
+    const movies = listLibraryTitles(db).filter((t) => t.kind === "movie" && (only === "all" || only.has(t.id)));
+    for (const title of movies.filter((t) => age(t.detailsRefreshedAt) > DETAILS_DAYS * DAY)) {
+      await attempt(title.title, async () => {
+        const id =
+          tmdbIdOf(title) ?? (title.imdbId ? (await tmdb.findById?.("movie", { imdb: title.imdbId }, { language }))?.id : undefined);
+        const details = id ? (await tmdb.details("movie", id, { language, full: true })).details : undefined;
+        const { runtime = null, collectionId = null } = details ?? {};
+        setMovieDetails(db, title, { runtime, collectionId, tmdbId: id ?? null });
+      });
+    }
+
+    const known = new Map(listCollections(db).map((c) => [c.id, c]));
+    const wanted = new Set(listLibraryTitles(db).flatMap((t) => (t.collectionId ? [t.collectionId] : [])));
+    for (const id of wanted) {
+      if (age(known.get(id)?.refreshedAt) <= COLLECTION_DAYS * DAY) continue;
+      await attempt(id, async () => saveCollection(db, await tmdb.collection!(id, { language })));
+    }
+  }
+}

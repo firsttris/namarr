@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
+import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
+import { LibraryStorage } from "~/components/LibraryStorage";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import {
   Button,
@@ -31,11 +33,12 @@ import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
+import { affected, HEALTH_FILTERS, type HealthFilter, languageName } from "~/lib/library-health";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upcoming", "check", "downloads"] as const;
+const LIBRARY_TABS = ["overview", "upcoming", "series", "storage", "check", "downloads"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
@@ -71,13 +74,15 @@ function Library() {
     queryKey: ["library", "overview"],
     queryFn: () => getLibraryOverview(),
     initialData: initial.overview,
-    refetchInterval: scanning ? 3000 : false,
+    refetchInterval: (q) => (scanning || q.state.data?.inspection.running ? 3000 : false),
   });
 
   const quasarrConfigured = overviewQuery.data.quasarrConfigured;
   const tabs: { id: LibraryTab; label: string }[] = [
     { id: "overview", label: m.library_tabOverview() },
     { id: "upcoming", label: m.library_tabUpcoming() },
+    { id: "series", label: m.library_tabFilmSeries() },
+    { id: "storage", label: m.library_tabStorage() },
     { id: "check", label: m.library_tabCheck() },
     ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
   ];
@@ -99,6 +104,8 @@ function Library() {
         <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
           <OverviewSection
             titles={overviewQuery.data.titles}
+            inspection={overviewQuery.data.inspection}
+            titleLanguage={overviewQuery.data.language}
             folders={data.folders}
             scanning={scanning}
             checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}
@@ -109,6 +116,16 @@ function Library() {
       {tab === "upcoming" && (
         <div role="tabpanel" id={tabPanelId("library", "upcoming")} aria-labelledby={tabId("library", "upcoming")}>
           <UpcomingSection upcoming={overviewQuery.data.upcoming} />
+        </div>
+      )}
+      {tab === "series" && (
+        <div role="tabpanel" id={tabPanelId("library", "series")} aria-labelledby={tabId("library", "series")}>
+          <LibraryFilmSeries series={overviewQuery.data.filmSeries} canSearch={quasarrConfigured} />
+        </div>
+      )}
+      {tab === "storage" && (
+        <div role="tabpanel" id={tabPanelId("library", "storage")} aria-labelledby={tabId("library", "storage")}>
+          <LibraryStorage titles={overviewQuery.data.titles} />
         </div>
       )}
       {tab === "check" && (
@@ -174,7 +191,7 @@ const letterOf = (title: string): string => {
 /** Upgrades TMDB w185 thumbnails to crisp w342 cover art for the poster grid; leaves other sources untouched. */
 const posterUrl = (url: string | null) => (url ? url.replace("/t/p/w185/", "/t/p/w342/") : null);
 
-const issueScore = (t: OverviewTitle) => t.wrongNameCount * 4 + t.duplicateCount * 3 + t.missingCount;
+const issueScore = (t: OverviewTitle) => t.health.damaged * 5 + t.wrongNameCount * 4 + t.duplicateCount * 3 + t.missingCount;
 
 function ViewIcon({ mode }: { mode: ViewMode }) {
   if (mode === "poster") {
@@ -210,12 +227,17 @@ function ViewIcon({ mode }: { mode: ViewMode }) {
 
 function OverviewSection({
   titles,
+  inspection,
+  titleLanguage,
   folders,
   scanning,
   checkJobId,
   onOpenCheck,
 }: {
   titles: OverviewTitle[];
+  inspection: Awaited<ReturnType<typeof getLibraryOverview>>["inspection"];
+  /** What the titles are in: the language looked for first. */
+  titleLanguage: string;
   folders: Folder[];
   scanning: boolean;
   checkJobId?: number;
@@ -227,6 +249,8 @@ function OverviewSection({
   const [view, setView] = useState<ViewMode>(readViewMode);
   const [sort, setSort] = useState<SortMode>("alpha");
   const [query, setQuery] = useState("");
+  const [health, setHealth] = useState<HealthFilter | "">("");
+  const [language, setLanguage] = useState(titleLanguage);
 
   const rescan = useMutation({
     mutationFn: async () => {
@@ -258,7 +282,31 @@ function OverviewSection({
   }
 
   const needle = query.trim().toLowerCase();
-  const byKind = titles.filter((t) => kind === "all" || t.kind === kind);
+  const locale = localeOf();
+  const nameOf = (code: string) => languageName(code, locale);
+  const languages = [
+    ...new Set([titleLanguage, language, ...titles.flatMap((t) => [...t.health.audio, ...t.health.subtitles]).flatMap((s) => s.languages)]),
+  ]
+    .filter((l) => l !== "und")
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b), locale));
+  const healthLabel = (id: HealthFilter): string => {
+    const n = titles.filter((t) => (kind === "all" || t.kind === kind) && affected(t.health, id, language) > 0).length;
+    if (id === "audio") return m.library_healthAudio({ language: nameOf(language), n });
+    if (id === "subtitles") return m.library_healthSubtitles({ language: nameOf(language), n });
+    return { untagged: m.library_healthUntagged, lowres: m.library_healthLowRes, damaged: m.library_healthDamaged }[id]({ n });
+  };
+  const badge = "rounded-md border border-line-2 bg-bg/90 px-1.5 py-0.5 font-mono text-[11px] font-medium";
+  const conditionBadge = (t: OverviewTitle) => (
+    <>
+      {health && health !== "damaged" && (
+        <span className={cx(badge, "text-ink")}>{m.library_healthFiles({ n: affected(t.health, health, language) })}</span>
+      )}
+      {t.health.damaged > 0 && <span className={cx(badge, "text-danger")}>{m.library_damagedBadge({ n: t.health.damaged })}</span>}
+    </>
+  );
+
+  // The other filters count within the chosen condition
+  const byKind = titles.filter((t) => (kind === "all" || t.kind === kind) && (!health || affected(t.health, health, language) > 0));
   const counts: Record<OverviewFilter, number> = {
     all: byKind.filter((t) => !t.ignored).length,
     incomplete: byKind.filter((t) => !t.ignored && t.missingCount > 0).length,
@@ -322,7 +370,7 @@ function OverviewSection({
     { id: "issues", label: m.library_sortIssues() },
   ];
 
-  const hasIssues = (t: OverviewTitle) => t.missingCount > 0 || t.duplicateCount > 0 || t.wrongNameCount > 0;
+  const hasIssues = (t: OverviewTitle) => t.missingCount > 0 || t.duplicateCount > 0 || t.wrongNameCount > 0 || t.health.damaged > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -403,6 +451,33 @@ function OverviewSection({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Select aria-label={m.library_healthFilter()} value={health} onChange={(e) => setHealth(e.target.value as HealthFilter | "")}>
+          <option value="">{m.library_healthAny()}</option>
+          {HEALTH_FILTERS.map((id) => (
+            <option key={id} value={id}>
+              {healthLabel(id)}
+            </option>
+          ))}
+        </Select>
+        {(health === "audio" || health === "subtitles") && (
+          <Select aria-label={m.library_healthLanguage()} value={language} onChange={(e) => setLanguage(e.target.value)}>
+            {languages.map((l) => (
+              <option key={l} value={l}>
+                {nameOf(l)}
+              </option>
+            ))}
+          </Select>
+        )}
+        {health && <span className="text-[13px] text-muted">{m.library_healthHint()}</span>}
+        {inspection.running && inspection.total > 0 && (
+          <span role="status" className="text-[13px] text-muted">
+            {m.library_inspecting({ done: num(inspection.done, locale), total: num(inspection.total, locale) })}
+          </span>
+        )}
+        {!inspection.available && <span className="text-[13px] text-accent">{m.library_inspectNoProbe()}</span>}
+      </div>
+
       <ErrorNote error={rescan.error} />
 
       {filter === "wrong" && counts.wrong > 0 && checkJobId && (
@@ -478,6 +553,7 @@ function OverviewSection({
                         )}
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/50 to-transparent" />
                         <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
+                          {conditionBadge(t)}
                           {t.missingCount > 0 && (
                             <span className="rounded-md bg-accent-fill px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-ink shadow-sm">
                               {m.library_missingCount({ n: t.missingCount })}
@@ -586,6 +662,7 @@ function OverviewSection({
                             </div>
                           )}
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            {conditionBadge(t)}
                             {!hasIssues(t) && !t.ignored && (
                               <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-ok">✓ {m.library_statusOk()}</span>
                             )}
@@ -688,6 +765,7 @@ function OverviewSection({
                           </div>
 
                           <div className="flex flex-wrap items-center justify-end gap-1 text-[11px]">
+                            {conditionBadge(t)}
                             {!hasIssues(t) && !t.ignored && (
                               <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-ok">✓ {m.library_statusOk()}</span>
                             )}

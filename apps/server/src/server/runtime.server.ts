@@ -1,11 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type MetadataProvider, prober, Unpacker } from "@namarr/core";
+import { hasFfprobe, type MetadataProvider, prober, probeVerdict, Unpacker } from "@namarr/core";
 import {
   createUser,
   type Db,
   dailyBackup,
   failInterruptedJobs,
+  getLibraryFileByJobItem,
   getSettings,
   getUser,
   type InterruptedJob,
@@ -23,6 +24,7 @@ import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
+import { LibraryInspector } from "./library-health.server.ts";
 import { afterUndo } from "./notify.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
@@ -39,6 +41,7 @@ export type Runtime = {
   cache: ProviderCache;
   jobs: JobService;
   library: LibraryService;
+  inspector: LibraryInspector;
   quasarr: QuasarrService;
   watch: WatchService;
   subtitles: SubtitleService;
@@ -133,6 +136,7 @@ function retryLoop(jobs: JobService, log: pino.Logger, delay = RETRY_FIRST_MS, n
 const SUBTITLES_EVERY_MS = 5 * 60_000;
 const QUASARR_POLL_MS = 30_000;
 const LIBRARY_RESCAN_CHECK_MS = 30 * 60_000;
+const INSPECT_FIRST_MS = 60_000;
 const EPISODES_REFRESH_MS = 6 * 3600_000;
 
 /** Interrupted jobs whose drive is not there yet: again every half minute. Some find that out only later. */
@@ -196,12 +200,23 @@ export function runtime(): Runtime {
       void quasarr.onJobCompleted(downloadId);
     },
   });
+  const inspector = new LibraryInspector({
+    db,
+    bus,
+    provider: (choice) => provider(getSettings(db), choice),
+    probe: (file) => probeVerdict(file, env.ffprobe),
+    hasProbe: () => hasFfprobe(env.ffprobe),
+    log,
+  });
+  const inspect = (titleIds?: number[]) =>
+    void inspector.run(titleIds).catch((err) => log.error({ err }, "The library files could not be looked into"));
   library = new LibraryService({
     db,
     bus,
     jobs,
     provider: (choice) => provider(getSettings(db), choice),
     log,
+    changed: inspect,
   });
   quasarr = new QuasarrService({
     db,
@@ -218,6 +233,10 @@ export function runtime(): Runtime {
     probe,
     client: source,
     inFileQueue: (work) => jobs.inFileQueue(work),
+    saved: (jobItemId) => {
+      const file = getLibraryFileByJobItem(db, jobItemId);
+      if (file) inspect([file.titleId]);
+    },
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
   const watch = new WatchService({
@@ -237,6 +256,7 @@ export function runtime(): Runtime {
     cache,
     jobs,
     library,
+    inspector,
     quasarr,
     watch,
     subtitles,
@@ -254,6 +274,8 @@ export function runtime(): Runtime {
   setInterval(() => void quasarr.poll(), QUASARR_POLL_MS).unref();
   setInterval(() => void library.runScheduledRescan(), LIBRARY_RESCAN_CHECK_MS).unref();
   setInterval(() => void library.refreshDueSeries(), EPISODES_REFRESH_MS).unref();
+  // A library from before an update, or files changed while namarr was off; not at once, a drive may still be mounting
+  setTimeout(inspect, INSPECT_FIRST_MS).unref();
   // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
   // though: a drive that hangs must not keep the other folders from being watched.
   const resumed = jobs

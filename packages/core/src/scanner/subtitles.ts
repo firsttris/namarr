@@ -19,6 +19,25 @@ function normal(language: string): string | undefined {
   return /^(?:pt|zh)-/.test(code) ? code : code.slice(0, 2);
 }
 
+/** The language of a track inside a video; undefined when it names none. One without a short code stays as it is (`hin`). */
+export function trackLanguage(language: string | undefined): string | undefined {
+  const tag = language?.trim().toLowerCase();
+  return !tag || /^(?:und|unk|mis|mul|zxx|qaa)$/.test(tag) ? undefined : (normal(tag) ?? tag);
+}
+
+/** The languages of the subtitle files next to a video, `und` for one that names none; forced ones do not count. */
+export function sidecarLanguages(video: string, names: string[]): string[] {
+  const stem = `${fold(path.parse(video).name)}.`;
+  const found = names.flatMap((n) => {
+    const name = fold(n);
+    if (!name.startsWith(stem)) return [];
+    const tags = name.slice(stem.length).split(".");
+    if (!SUBTITLE_EXTENSIONS.includes(tags.at(-1)!) || tags.includes("forced")) return [];
+    return [subtitleLanguage(name.slice(stem.length - 1)) ?? "und"];
+  });
+  return [...new Set(found)];
+}
+
 /** The language a subtitle's suffix names (`.de.sdh.srt` → `de`); undefined without one, for a forced one and for any other file. */
 export function subtitleLanguage(suffix: string): string | undefined {
   const tags = suffix.split(".").filter(Boolean);

@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 /** Its own process: another library folder in the shared one would change what the other specs see. */
 const root = path.resolve("e2e/.tmp/library");
 const tv = path.join(root, "tv");
+const movies = path.join(root, "movies");
 const base = "http://127.0.0.1:8453";
 let proc: ChildProcess;
 test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
@@ -15,6 +16,8 @@ test.beforeAll(async () => {
   fs.mkdirSync(tv, { recursive: true });
   for (const f of ["Dark.S01E01.German.720p.WEB.mkv", "Dark.S01E01.German.1080p.WEB.mkv", "Dark.S01E03.German.1080p.WEB.mkv"])
     fs.writeFileSync(path.join(tv, f), f);
+  fs.mkdirSync(movies, { recursive: true });
+  fs.writeFileSync(path.join(movies, "Dune.2021.German.1080p.WEB.mkv"), "dune");
   proc = spawn("bun", ["run", "server.ts"], {
     env: {
       ...process.env,
@@ -24,7 +27,7 @@ test.beforeAll(async () => {
       NAMARR_USER: "mediathek",
       NAMARR_PASSWORD: "e2e-geheim",
       NAMARR_DEMO: "1",
-      NAMARR_ROOTS: tv,
+      NAMARR_ROOTS: [tv, movies].join(","),
     },
     stdio: "ignore",
   });
@@ -50,7 +53,7 @@ test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/settings?tab=folders");
-  await page.getByLabel("Typ").selectOption("series");
+  await page.getByLabel("Typ").first().selectOption("series");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText(`Serien landen in ${tv}`)).toBeVisible();
   await expect(page.getByText("Gespeichert")).toBeVisible();
@@ -75,4 +78,37 @@ test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async
   await expect(page.getByText("Dark.S01E01.German.720p.WEB.mkv")).toBeVisible();
   await expect(page.getByText("Dark.S01E01.German.1080p.WEB.mkv")).toBeVisible();
   expect(fs.readdirSync(tv)).toHaveLength(3);
+});
+
+test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/settings?tab=folders");
+  await page.getByLabel("Typ").nth(1).selectOption("movies");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Gespeichert")).toBeVisible();
+
+  await page.goto("/library?tab=check");
+  await page.getByRole("button", { name: "movies prüfen" }).click();
+  await expect(page.getByRole("region", { name: "movies" }).getByText(/Zuletzt geprüft/)).toBeVisible();
+  // Looked up in the background after the check
+  await expect
+    .poll(async () => {
+      await page.goto("/library?tab=series");
+      return page.getByRole("heading", { name: "Dune Filmreihe" }).count();
+    })
+    .toBe(1);
+  await expect(page.getByText("1 von 2 Filmen")).toBeVisible();
+  await expect(page.getByText("Dune: Part Two")).toBeVisible();
+  await expect(page.getByText("Dune: Part Three")).toHaveCount(0);
+  await page.getByRole("button", { name: "Reihe ignorieren: Dune Filmreihe" }).click();
+  await expect(page.getByText("Ignoriert (1)")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Speicher" }).click();
+  await expect(page.getByRole("heading", { name: "Größte Titel" })).toBeVisible();
+  await page.getByRole("tabpanel").getByRole("link", { name: "Dune" }).click();
+  await expect(page.getByRole("heading", { name: "Dune", exact: true })).toBeVisible();
 });

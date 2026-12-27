@@ -99,6 +99,13 @@
       "when": 1798372861173,
       "tag": "0013_equal_captain_universe",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798374490286,
+      "tag": "0014_sparkling_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }
