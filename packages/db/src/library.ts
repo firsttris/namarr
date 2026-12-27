@@ -436,7 +436,7 @@ export function getQuasarrDownload(db: AnyDb, id: string): QuasarrDownloadRow | 
 }
 
 export function markQuasarrDownloadImported(db: AnyDb, id: string, jobId: number): void {
-  db.update(quasarrDownloads).set({ importedJobId: jobId, updatedAt: new Date() }).where(eq(quasarrDownloads.id, id)).run();
+  db.update(quasarrDownloads).set({ importedJobId: jobId, error: null, updatedAt: new Date() }).where(eq(quasarrDownloads.id, id)).run();
 }
 
 export function deleteQuasarrDownloadRow(db: AnyDb, id: string): void {

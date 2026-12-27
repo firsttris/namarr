@@ -85,12 +85,15 @@ describe("TDD-Review-Regressionstests für Bibliothek und Quasarr", () => {
     await service.grab({ releaseId: "r1", title: "Show.S01E01", category: "tv" });
     await service.poll();
     expect(createdJobs).toHaveLength(0);
+    db.$client.query("UPDATE quasarr_downloads SET error = 'stale error' WHERE id = 'dl-1'").run();
 
     await fs.mkdir(dlDir, { recursive: true });
     await fs.writeFile(path.join(dlDir, "Show.S01E01.mkv"), "video");
 
     await service.poll();
     expect(createdJobs).toHaveLength(1);
+    const saved = db.$client.query("SELECT error FROM quasarr_downloads WHERE id = 'dl-1'").get() as { error: string | null };
+    expect(saved.error).toBeNull();
     await fs.rm(tmp, { recursive: true, force: true });
   });
 
