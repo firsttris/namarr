@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -198,4 +198,80 @@ test("Titelseite einer Serie: Auffälliges sammeln und die Staffel wechseln", as
   await expect(page.getByText("Fehlt", { exact: true }).first()).toBeVisible();
   await seasons.getByRole("button", { name: /^Staffel 1/ }).click();
   await expect(page).toHaveURL(/season=1/);
+});
+
+test("Demnächst als Kalender: Monat wechseln, Eintrag öffnen und zurück", async ({ page }) => {
+  execFileSync("bun", ["run", "e2e/calendar-seed.ts", path.join(root, "config", "namarr.sqlite")]);
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=upcoming");
+  await page.getByRole("button", { name: "Kalender", exact: true }).click();
+  await expect(page).toHaveURL(/view=calendar/);
+  // Nothing this month: on to where the next episode is
+  await page.getByRole("button", { name: "Weiter zu Mai 2090" }).click();
+  await expect(page.getByRole("heading", { name: "Mai 2090" })).toBeVisible();
+  await page.getByRole("button", { name: "Nächster Monat" }).click();
+  await expect(page.getByRole("heading", { name: "Juni 2090" })).toBeVisible();
+  await page.getByRole("button", { name: "Vorheriger Monat" }).click();
+  await expect(page).toHaveURL(/month=2090-05/);
+  await page
+    .getByRole("table", { name: "Mai 2090" })
+    .getByRole("link", { name: /Leuchtfeuer.*S01E01–02/ })
+    .click();
+  await expect(page).toHaveURL(/\/library\/\d+\?season=1/);
+  await expect(page.getByRole("heading", { name: "Leuchtfeuer" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Mai 2090" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Mai 2090" })).toBeVisible();
+});
+
+test("Kalender: Fokus, Grenzen, Heute, schmale Ansicht und ein gescheitertes Laden", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2090, 2, 15, 12));
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=upcoming&view=calendar");
+  await page.getByRole("button", { name: "Weiter zu Mai 2090" }).click();
+  await expect(page.getByRole("heading", { name: "Mai 2090" })).toBeFocused();
+
+  // The number is read once: the name starts with the day in words
+  const third = page.getByRole("button", { name: /^Mittwoch, 3\. Mai: 1 Eintrag/ });
+  await third.click();
+  await expect(third).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("heading", { name: "Mittwoch, 3. Mai" })).toBeFocused();
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    document.addEventListener("focusin", (e) => (e.target as Element).tagName === "H3" && seen.push((e.target as Element).textContent!));
+  });
+  await page.getByRole("button", { name: /^Mittwoch, 10\. Mai/ }).click();
+  await expect(page.getByRole("heading", { name: "Mittwoch, 10. Mai" })).toBeFocused();
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(["Mittwoch, 10. Mai"]);
+  await expect(third).toHaveAttribute("aria-expanded", "false");
+
+  // The page stayed open into another month
+  await page.clock.setFixedTime(new Date(2090, 6, 1, 12));
+  await page.getByRole("button", { name: "Heute", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Juli 2090" })).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/library?tab=upcoming&view=calendar&month=2090-05");
+  await page.getByRole("button", { name: /^Mittwoch, 3\. Mai/ }).click();
+  await expect(page.getByRole("heading", { name: "Mittwoch, 3. Mai" })).toBeInViewport();
+
+  await page.goto("/library?tab=upcoming&view=calendar&month=2999-12");
+  await expect(page.getByRole("button", { name: "Nächster Monat" })).toBeDisabled();
+
+  await page.route("**/_serverFn/**", (r) => r.abort());
+  await page.getByRole("button", { name: "Vorheriger Monat" }).click();
+  await expect(page.getByRole("heading", { name: "November 2999" })).toBeVisible();
+  await expect(page.getByText("An diesem Tag erscheint nichts.")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("An diesem Tag erscheint nichts.")).toHaveCount(0);
 });

@@ -61,6 +61,17 @@ the next time. Until a file has all of it, **Tracks** reads it on the spot.
 TMDB, so this needs a TMDB key, also when your movies come from another source. Announced films do not count. *Ignore* hides
 a series you do not want to complete.
 
+## Upcoming
+
+**Upcoming** shows the episodes that have not aired yet, as a list or as a calendar. Ignored titles, seasons and episodes
+are left out, and so are specials and episodes without a date. The list holds the next 100.
+
+The **calendar** shows a month. Several episodes of a series on one day are one entry (`S02E01–08`); open a day to see
+their names. Past days stay, each marked as in the library or missing, so you can see whether last week's episode arrived.
+Films appear only when they belong to a [film series](#film-series) whose release dates TMDB has named; that date is often
+the cinema release. On a narrow screen the month shows a small poster per day, and the chosen day is listed below it. The
+view and the month are part of the address.
+
 ## Storage
 
 **Storage** shows what takes the space and where some can be won back. It changes no file.
