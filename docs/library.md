@@ -35,7 +35,8 @@ filters then shows the titles where at least one file
     - *too short:* a movie runs less than 70 % of what TMDB says, an episode less than 70 % of the others of its season
       (from four files on). That is a hint: a sample, a wrong match or a very different cut.
 
-The page of a title shows the languages and the problem for each file. With [Quasarr](https://github.com/rix1337/Quasarr)
+The page of a title marks the episodes with a problem. *Needs a look* gathers them from all seasons, together with the
+missing and the duplicate ones; unfold an episode to see its files, languages and what is wrong. With [Quasarr](https://github.com/rix1337/Quasarr)
 connected, you can look for another version there. It is put next to the old file, which stays until you remove it.
 
 ## Film series

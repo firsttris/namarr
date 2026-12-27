@@ -38,6 +38,31 @@ export function affected(health: LibraryHealth, filter: HealthFilter, language: 
   }
 }
 
+export type Health = {
+  quality: string | null;
+  sidecars: string[] | null;
+  media: {
+    problem?: string;
+    resolution?: string;
+    videoCodec?: string;
+    audio: { language?: string }[];
+    subtitles: { language?: string; forced?: boolean }[];
+  } | null;
+};
+
+/** Whether the filter is about this file; the counts of a title (`affected`) follow the same rules. */
+export function fileMatches(f: Health, filter: HealthFilter, language: string, short: boolean): boolean {
+  if (filter === "lowres") return LOW.has(f.media?.resolution ?? f.quality ?? "");
+  if (!f.media) return false;
+  if (filter === "damaged") return Boolean(f.media.problem) || short;
+  const audio = f.media.audio.map((a) => a.language ?? "und");
+  if (filter === "subtitles") {
+    if (f.media.problem && !audio.length && !f.media.videoCodec) return false;
+    return lacks([...f.media.subtitles.filter((s) => !s.forced).map((s) => s.language ?? "und"), ...(f.sidecars ?? [])], language);
+  }
+  return audio.length > 0 && (filter === "untagged" ? audio.includes("und") : lacks(audio, language));
+}
+
 /** `de` → "Deutsch"; a code nobody knows stays as it is. */
 export function languageName(code: string, locale: string): string {
   try {

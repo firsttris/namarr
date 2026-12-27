@@ -1325,7 +1325,7 @@
   "library_ignoredBadge": "Ignoriert",
   "library_upcomingEmpty": "Keine kommenden Folgen bekannt.",
   "library_upcomingHint": "Nur zur Anzeige: erschienene Folgen wandern automatisch zu den fehlenden Folgen.",
-  "library_backToLibrary": "Zurück zur Bibliothek",
+  "library_backToLibrary": "Zurück zur Mediathek",
   "library_refreshEpisodes": "Folgen aktualisieren",
   "library_ignoreTitle": "Titel ignorieren",
   "library_unignoreTitle": "Nicht mehr ignorieren",
@@ -1334,7 +1334,6 @@
   "library_ignoreEpisode": "Ignorieren",
   "library_unignoreEpisode": "Beachten",
   "library_season": "Staffel {n}",
-  "library_statusHave": "Vorhanden",
   "library_statusMissing": "Fehlt",
   "library_statusUpcoming": "Demnächst",
   "library_statusIgnored": "Ignoriert",
@@ -1384,7 +1383,6 @@
   "library_playHint": "Browser-Vorschau ohne Transcoding — manche Tonspuren (z. B. DTS/AC3) bleiben je nach Browser stumm.",
   "library_playUnsupported": "Dieser Browser kann dieses Format nicht direkt abspielen.",
   "library_trailer": "Trailer",
-  "library_namedCorrectly": "Richtig benannt",
   "library_sortAlpha": "A–Z",
   "library_sortYear": "Jahr",
   "library_sortIssues": "Probleme zuerst",
@@ -1442,6 +1440,51 @@
   "library_problemShort": "Läuft nur {actual} von etwa {expected} Minuten",
   "library_betterVersion": "Andere Version suchen",
   "library_damagedBadge": "{n} defekt",
+  "library_fixNames": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Namen korrigieren", "nPlural=other": "{n} Namen korrigieren" }
+    }
+  ],
+  "library_issuesLabel": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Folge braucht einen Blick", "nPlural=other": "{n} Folgen brauchen einen Blick" }
+    }
+  ],
+  "library_issues": "Auffällig",
+  "library_seasonCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Staffel", "nPlural=other": "{n} Staffeln" }
+    }
+  ],
+  "library_namesDiffer": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} abweichender Name", "nPlural=other": "{n} abweichende Namen" }
+    }
+  ],
+  "library_issuesHint": "Was fehlt, doppelt oder defekt ist oder keinen Ton auf {language} hat",
+  "library_bestVersion": "Beste Version",
+  "library_seasonWord": "Staffel",
+  "library_sameNameFormat": "Mehrere Dateien bekommen denselben Namen: Das Format unterscheidet sie nicht",
+  "library_sameName": "Zwei Dateien für denselben Namen: erst eine davon entfernen",
+  "library_otherFiles": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} weitere Datei", "nPlural=other": "{n} weitere Dateien" }
+    }
+  ],
+  "library_issuesNone": "Keine Folge fehlt, ist doppelt oder defekt.",
+  "library_seasons": "Staffeln",
+  "library_damagedOne": "Defekt",
+  "library_newName": "Neuer Name",
   "library_noLanguage": "ohne Angabe",
   "library_noSubtitles": "keine",
   "library_filmSeriesHint": "Filmreihen, von denen du mindestens einen Film hast, laut TMDB. Angekündigte Filme zählen nicht.",

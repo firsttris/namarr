@@ -1,4 +1,3 @@
-import * as path from "node:path";
 import { type MatchResult, mapLimit, type Parsed, titleSimilarity } from "@namarr/core";
 import {
   allItems,
@@ -30,6 +29,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
+import { episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
@@ -104,10 +104,6 @@ type Deps = {
   changed?: (titleIds?: number[]) => void;
 };
 
-const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)$/i;
-const EXTRA_DIR = /^(?:trailers|samples|scenes|clips|interviews|behind the scenes|deleted scenes|featurettes|shorts|extras)$/i;
-const isExtra = (file: string) => EXTRA.test(path.parse(file).name) || EXTRA_DIR.test(path.basename(path.dirname(file)));
-
 const editionOf = (sourcePath: string, parsed: Parsed | null) =>
   (/\{edition-([^}]+)\}/i.exec(sourcePath)?.[1] ?? parsed?.edition)?.toLowerCase() ?? null;
 
@@ -134,8 +130,7 @@ function coveredEpisodeKeys(files: LibraryFileRow[]): Set<string> {
   const have = new Set<string>();
   for (const f of files) {
     if (f.season === null || f.episode === null) continue;
-    const end = f.episodeEnd && f.episodeEnd >= f.episode ? f.episodeEnd : f.episode;
-    for (let ep = f.episode; ep <= end; ep++) have.add(`${f.season}x${ep}`);
+    for (const ep of episodesOf(f)) have.add(ep);
   }
   return have;
 }
@@ -210,6 +205,7 @@ export class LibraryService {
           season,
           episode: firstEp?.episode ?? null,
           episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
+          episodes: eps.length > 1 ? eps.map((e) => episodeKey(best.seasonsAsEntries ? season : e.season, e.episode)) : null,
           quality: parsed?.release.resolution ?? null,
           edition: editionOf(currentPath, parsed),
           part: parsed?.part ?? null,
@@ -303,6 +299,7 @@ export class LibraryService {
           season,
           episode: firstEp?.episode ?? null,
           episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
+          episodes: eps.length > 1 ? eps.map((e) => episodeKey(best.seasonsAsEntries ? season : e.season, e.episode)) : null,
           quality: parsed?.release.resolution ?? null,
           edition: editionOf(item.targetPath, parsed),
           part: parsed?.part ?? null,
@@ -561,9 +558,7 @@ export class LibraryService {
     const filesByEp = new Map<string, LibraryFileRow[]>();
     for (const f of files) {
       if (f.season === null || f.episode === null) continue;
-      const end = f.episodeEnd && f.episodeEnd >= f.episode ? f.episodeEnd : f.episode;
-      for (let ep = f.episode; ep <= end; ep++) {
-        const key = `${f.season}x${ep}`;
+      for (const key of episodesOf(f)) {
         const list = filesByEp.get(key) ?? [];
         list.push(f);
         filesByEp.set(key, list);

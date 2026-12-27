@@ -1,8 +1,8 @@
-import * as path from "node:path";
 import { type EpisodeInfo, type MatchResult, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { allItems, allowedRoots, getJob, getSettings, type JobItem, lastCheck, resolveFormats, type SeriesProvider } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
+import { isExtra } from "~/lib/library-copies";
 import type { Runtime } from "./runtime.server.ts";
 
 /** Files or titles sent to the page per list; the counts are always complete. */
@@ -138,11 +138,6 @@ const isThere = (i: JobItem) => {
   const parsed = i.parsedJson as Parsed | null;
   return i.state !== "skipped" || !(parsed?.sample || parsed?.extra || i.reasons.includes(TAKEN));
 };
-
-/** Trailers and other extras next to a movie, as Plex and Jellyfin name them. */
-const EXTRA = /-(?:trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short)$/i;
-const EXTRA_DIR = /^(?:trailers|samples|scenes|clips|interviews|behind the scenes|deleted scenes|featurettes|shorts|extras)$/i;
-const isExtra = (file: string) => EXTRA.test(path.parse(file).name) || EXTRA_DIR.test(path.basename(path.dirname(file)));
 
 /** Plex allows any text as an edition: `{edition-Fan Edit}`. */
 const editionOf = (i: JobItem) =>

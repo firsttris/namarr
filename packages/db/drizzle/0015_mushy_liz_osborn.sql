@@ -1,0 +1,1 @@
+ALTER TABLE `library_files` ADD `episodes_json` text;

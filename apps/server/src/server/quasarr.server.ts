@@ -16,6 +16,7 @@ import {
   resolveTargets,
   upsertQuasarrDownload,
 } from "@namarr/db";
+import { episodeKey, episodesOf } from "~/lib/library-copies";
 import { APP_VERSION } from "~/lib/version";
 import { automaticConfig } from "./automation.server.ts";
 import type { EventBus } from "./events.server.ts";
@@ -590,7 +591,7 @@ export class QuasarrService {
     if (title.kind === "movie") return files.length > 0;
     const { season, episode } = dl;
     if (season === null || episode === null) return false;
-    return files.some((f) => f.season === season && f.episode !== null && f.episode <= episode && episode <= (f.episodeEnd ?? f.episode));
+    return files.some((f) => episodesOf(f).includes(episodeKey(season, episode)));
   }
 
   /** Stage 4: starts an import job for `output_path` with the searched title/episode as a hint. */

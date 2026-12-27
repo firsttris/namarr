@@ -17,7 +17,7 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { affected, languageName } from "../src/lib/library-health.ts";
+import { affected, fileMatches, HEALTH_FILTERS, languageName } from "../src/lib/library-health.ts";
 import { EventBus } from "../src/server/events.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
 import { LibraryInspector } from "../src/server/library-health.server.ts";
@@ -114,6 +114,23 @@ describe("Zustand der Dateien", () => {
     known(id, { resolution: "720p" }, { size: 700 });
     expect(health(id)).toMatchObject({ bytes: 5700, duplicateBytes: 700 });
     expect(affected(health(id), "lowres", "de")).toBe(1);
+  });
+
+  it("markiert auf der Titelseite genau die Dateien, die der Filter der Übersicht zählt", () => {
+    const { id } = series();
+    known(id, { resolution: "720p", audio: [{ codec: "aac", language: "en" }] });
+    known(id, { audio: [{ codec: "aac" }], subtitles: [{ language: "de", forced: false }] });
+    known(id, { audio: [{ codec: "aac", language: "de" }], subtitles: [{ language: "de", forced: true }] }, { sidecars: ["en"] });
+    known(id, { problem: "truncated" });
+    known(id, { problem: "unreadable" });
+    const files = listLibraryFiles(db, id);
+    for (const filter of HEALTH_FILTERS)
+      for (const language of ["de", "en", "fr"])
+        expect([filter, language, files.filter((f) => fileMatches(f, filter, language, false)).length]).toEqual([
+          filter,
+          language,
+          affected(health(id), filter, language),
+        ]);
   });
 
   it("nennt Sprachen beim Namen, Unbekanntes beim Kürzel", () => {

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button, ErrorNote, Panel } from "~/components/ui";
+import { Button, cx, ErrorNote, Panel } from "~/components/ui";
 import { grabQuasarrFn, type searchQuasarrFn } from "~/functions/collection.functions";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -19,6 +19,8 @@ export function QuasarrResults(props: {
   category: "tv" | "movies";
   about?: { titleId?: number; season?: number; episode?: number };
   onClose: () => void;
+  /** Inside of a panel already. */
+  plain?: boolean;
 }) {
   const { search } = props;
   const qc = useQueryClient();
@@ -42,8 +44,9 @@ export function QuasarrResults(props: {
       void qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] });
     },
   });
+  const Frame = props.plain ? "div" : Panel;
   return (
-    <Panel className="flex flex-col gap-3 p-4 sm:p-5">
+    <Frame className={cx("flex flex-col gap-3", props.plain ? "border-t border-row px-4 py-3 sm:px-5" : "p-4 sm:p-5")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 ref={heading} tabIndex={-1} className="m-0 scroll-my-24 text-base font-semibold outline-none">
           {m.settings_quasarr()}: {props.label}
@@ -84,7 +87,7 @@ export function QuasarrResults(props: {
               </div>
               <Button
                 size="sm"
-                variant={grabbed.has(rel.id) ? undefined : "accent"}
+                variant={grabbed.has(rel.id) || rel.mismatch ? undefined : "accent"}
                 disabled={grabbed.has(rel.id) || grab.isPending}
                 onClick={() => grab.mutate(rel)}
               >
@@ -94,6 +97,6 @@ export function QuasarrResults(props: {
           ))}
         </ul>
       )}
-    </Panel>
+    </Frame>
   );
 }
