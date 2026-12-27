@@ -86,3 +86,42 @@ describe("Andere Version über Quasarr", () => {
     expect(cleaned).toEqual([]);
   });
 });
+
+describe("Aufräumen nach dem Import: Grenzfälle", () => {
+  it("behält den Download, wenn sein Untertitel nicht mitkam", async () => {
+    await fs.writeFile(path.join(path.dirname(path.join(tmp, "tv", OLD)), "Dark (2017) - S01E02 - Lügen.de.srt"), "vorhanden");
+    await importIt(["Dark.S01E02.German.1080p.WEB.h264-GRP.mkv", "Dark.S01E02.German.1080p.WEB.h264-GRP.de.srt"]);
+    expect(await fs.readdir(path.join(tmp, "dl"))).toEqual(["Dark.S01E02.German.1080p.WEB.h264-GRP.de.srt"]);
+    expect(cleaned).toEqual([]);
+  });
+
+  it("ein übersprungenes Sample hält den Download nicht auf", async () => {
+    await importIt(["Dark.S01E02.German.1080p.WEB.h264-GRP.mkv", "Dark.S01E02.German.1080p.WEB.h264-GRP.sample.mkv"]);
+    expect(await fs.readdir(path.join(tmp, "dl"))).toEqual(["Dark.S01E02.German.1080p.WEB.h264-GRP.sample.mkv"]);
+    expect(cleaned).toEqual(["d1"]);
+  });
+
+  it("legt eine andere Version eines Films neben die vorhandene", async () => {
+    const old = path.join(tmp, "mv/Dune (2021)/Dune (2021).mkv");
+    await fs.mkdir(path.dirname(old), { recursive: true });
+    await fs.writeFile(old, "alt");
+    setSettings(db, {
+      folders: [
+        { path: path.join(tmp, "dl"), name: "dl", kind: "folder" },
+        { path: path.join(tmp, "mv"), name: "mv", kind: "movies", default: true },
+      ],
+    });
+    const { id } = upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: "438631",
+      kind: "movie",
+      title: "Dune",
+      year: 2021,
+      rootFolder: path.join(tmp, "mv"),
+    });
+    upsertLibraryFile(db, { titleId: id, path: old, size: 3 });
+    await importIt(["Dune.2021.German.1080p.WEB.h264-GRP.mkv"], { titleId: id });
+    expect(await fs.readdir(path.dirname(old))).toHaveLength(2);
+    expect(await fs.readFile(old, "utf8")).toBe("alt");
+  });
+});

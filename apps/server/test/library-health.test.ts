@@ -10,6 +10,7 @@ import {
   openDatabase,
   setCollectionIgnored,
   setFileMedia,
+  setSettings,
   setTitleIgnored,
   upsertLibraryFile,
   upsertLibraryTitle,
@@ -28,15 +29,16 @@ let library: LibraryService;
 let probed: string[];
 
 beforeEach(async () => {
-  tmp = await fs.mkdtemp(path.join(os.tmpdir(), "namarr-health-"));
+  tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-health-")));
   db = openDatabase(":memory:");
+  setSettings(db, { folders: [{ path: tmp, name: "m", kind: "movies" }] });
   probed = [];
   library = new LibraryService({ db, bus: new EventBus(), jobs: { create: async () => Promise.reject() }, provider: () => undefined, log });
 });
 afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
 
 const verdict = (audio: string[]): ProbeVerdict => ({
-  info: { audio: audio.map((language) => ({ codec: "aac", language })), duration: 60 },
+  info: { videoCodec: "H.264", audio: audio.map((language) => ({ codec: "aac", language })), duration: 60 },
 });
 const inspector = (more: { provider?: MetadataProvider; available?: boolean; answer?: ProbeVerdict } = {}) =>
   new LibraryInspector({
@@ -162,6 +164,18 @@ describe("Untersuchen im Hintergrund", () => {
     expect(mediaOf(id)).toEqual(["de"]);
   });
 
+  it("liest nichts außerhalb der eingerichteten Ordner, auch nicht über eine Verknüpfung", async () => {
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), "namarr-outside-"));
+    const { id } = movie("1", "Film");
+    await fs.writeFile(path.join(outside, "privat.mkv"), "x");
+    await fs.symlink(path.join(outside, "privat.mkv"), path.join(tmp, "Film.mkv"));
+    upsertLibraryFile(db, { titleId: id, path: path.join(tmp, "Film.mkv"), size: 1 });
+    upsertLibraryFile(db, { titleId: id, path: path.join(outside, "privat.mkv"), size: 1 });
+    await inspector().run();
+    await fs.rm(outside, { recursive: true });
+    expect(probed).toEqual([]);
+  });
+
   it("sagt, dass ffprobe fehlt, statt alles für defekt zu halten", async () => {
     const { id } = movie("1", "Film");
     await onDisk(id, "Film.mkv");
@@ -217,6 +231,12 @@ describe("Filmreihen", () => {
     await it.run();
     expect(asked).toBe(1);
     expect(library.listFilmSeries()[0]!.ignored).toBe(true);
+  });
+
+  it("merkt sich die IMDb-ID eines Films, ohne die sich keine andere Version suchen lässt", async () => {
+    const own = movie("603", "The Matrix");
+    await inspector({ provider: new DemoProvider() }).run();
+    expect(getLibraryTitle(db, own.id)!.imdbId).toBe("tt0133093");
   });
 
   it("ein Titel, den die Quelle nicht kennt, hält die anderen nicht auf und wird später wieder gefragt", async () => {

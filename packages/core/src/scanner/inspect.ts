@@ -45,6 +45,9 @@ export function probeVerdict(file: string, ffprobe = "ffprobe"): Promise<ProbeVe
   });
 }
 
+/** More tracks than any real video has; the result is kept in the database. */
+const MAX_TRACKS = 100;
+
 /**
  * Reads what a video holds. Undefined when that says nothing about the file: it is gone, its drive does not answer, it
  * is still being written, or there is no ffprobe.
@@ -62,7 +65,9 @@ export async function inspectVideo(
     const after = await fs.stat(file);
     if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) return undefined;
     const base = { size: after.size, mtime: Math.round(after.mtimeMs) };
-    if ("unreadable" in found) return { ...base, problem: cut ? "truncated" : "unreadable", audio: [], subtitles: [] };
+    // Sound or subtitles alone are no video, though ffprobe reads them
+    if ("unreadable" in found || !(found.info.videoCodec || found.info.resolution))
+      return { ...base, problem: cut ? "truncated" : "unreadable", audio: [], subtitles: [] };
     const { info } = found;
     return {
       ...base,
@@ -70,8 +75,8 @@ export async function inspectVideo(
       resolution: info.resolution,
       videoCodec: info.videoCodec,
       hdr: info.hdr,
-      audio: info.audio.map((a) => ({ ...a, language: trackLanguage(a.language) })),
-      subtitles: (info.subtitles ?? []).map((s) => ({ ...s, language: trackLanguage(s.language) })),
+      audio: info.audio.slice(0, MAX_TRACKS).map((a) => ({ ...a, language: trackLanguage(a.language) })),
+      subtitles: (info.subtitles ?? []).slice(0, MAX_TRACKS).map((s) => ({ ...s, language: trackLanguage(s.language) })),
       duration: Number.isFinite(info.duration) ? info.duration : undefined,
     };
   } catch {

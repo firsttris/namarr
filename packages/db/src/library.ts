@@ -297,11 +297,11 @@ export function setFileMedia(
 export function setMovieDetails(
   db: AnyDb,
   title: Pick<LibraryTitleRow, "id" | "externalId">,
-  details: { runtime: number | null; collectionId: string | null; tmdbId: string | null },
+  { imdbId, ...details }: { runtime: number | null; collectionId: string | null; tmdbId: string | null; imdbId?: string },
   now = new Date(),
 ): void {
   db.update(libraryTitles)
-    .set({ ...details, detailsRefreshedAt: now })
+    .set({ ...details, ...(imdbId ? { imdbId } : {}), detailsRefreshedAt: now })
     .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();
 }

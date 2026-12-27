@@ -1,9 +1,11 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { inspectVideo, isTruncated, type ProbeVerdict, probeVerdict, sidecarLanguages, trackLanguage } from "../src/index.ts";
+import { hasFfprobe, inspectVideo, isTruncated, type ProbeVerdict, probeVerdict, sidecarLanguages, trackLanguage } from "../src/index.ts";
 
+const probes = await hasFfprobe();
 let tmp: string;
 beforeAll(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), "namarr-inspect-"));
@@ -98,6 +100,12 @@ describe("Ein Video untersuchen", () => {
     expect(await probeVerdict(to, "/gibt/es/nicht")).toBeUndefined();
   });
 
+  it.skipIf(!probes)("eine Datei ohne Bild ist nicht lesbar", async () => {
+    const { to } = await file("nur-ton.mkv");
+    execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", to]);
+    expect(await inspectVideo(to)).toMatchObject({ problem: "unreadable" });
+  });
+
   it("urteilt nicht über eine Datei, die verschwindet oder noch geschrieben wird", async () => {
     const { to } = await file("c.mkv", Buffer.from("x"));
     const grows = async (): Promise<ProbeVerdict> => {
@@ -114,6 +122,13 @@ describe("Ein Video untersuchen", () => {
   });
 });
 
+it("eine Sprachangabe, die keine ist, wird nicht gespeichert, und Spuren gibt es nicht beliebig viele", async () => {
+  expect(["x".repeat(3_000_000), "<b>", "a b!"].map(trackLanguage)).toEqual([undefined, undefined, undefined]);
+  const { to } = await file("viele.mkv", Buffer.from("x"));
+  const audio = Array.from({ length: 3000 }, () => ({ codec: "aac" }));
+  expect((await inspectVideo(to, async () => ({ info: { videoCodec: "H.264", audio } })))?.audio).toHaveLength(100);
+});
+
 it("Sprachen von Spuren und Untertiteldateien", () => {
   expect(["ger", "deu", "de-DE", "GER", "hin", "und", "", undefined].map(trackLanguage)).toEqual([
     "de",
@@ -127,4 +142,13 @@ it("Sprachen von Spuren und Untertiteldateien", () => {
   ]);
   const names = ["Film.mkv", "Film.de.srt", "Film.en.forced.srt", "Film.srt", "Film 2.fr.srt", "Film.nfo"];
   expect(sidecarLanguages("/x/Film.mkv", names)).toEqual(["de", "und"]);
+});
+
+it("Hebräisch und andere Sprachen sind dieselben, ob im Video (ISO 639-2) oder als Datei daneben (ISO 639-1)", () => {
+  for (const [track, sidecar] of [
+    ["heb", "he"],
+    ["tha", "th"],
+    ["hrv", "hr"],
+  ])
+    expect(trackLanguage(track)).toBe(sidecarLanguages("/x/Film.mkv", [`Film.${sidecar}.srt`])[0]);
 });

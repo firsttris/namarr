@@ -390,7 +390,8 @@ export function parseFfprobe(json: {
   const video = streams.find((s) => s.codec_type === "video");
   let resolution: string | undefined;
   if (video?.width && video.height) {
-    const w = video.width;
+    // 4:3 is as wide as its height would be in 16:9: 1440×1080 is 1080p
+    const w = Math.max(video.width, (video.height * 16) / 9);
     resolution = w >= 3200 ? "2160p" : w >= 1800 ? "1080p" : w >= 1200 ? "720p" : w >= 900 ? "576p" : "480p";
   }
   const hdr = video?.side_data_list?.some((d) => /dovi|dolby vision/i.test(d.side_data_type ?? ""))

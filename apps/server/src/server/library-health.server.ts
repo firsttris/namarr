@@ -1,7 +1,8 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { inspectVideo, mapLimit, type ProbeVerdict, sidecarLanguages } from "@namarr/core";
+import { inspectVideo, mapLimit, type ProbeVerdict, resolveInRoots, sidecarLanguages } from "@namarr/core";
 import {
+  allowedRoots,
   type Db,
   getSettings,
   type LibraryCollectionRow,
@@ -82,7 +83,8 @@ function languageSets(perFile: string[][]): LanguageSet[] {
 
 export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], duplicates: LibraryFileRow[][]): LibraryHealth {
   const inspected = files.filter((f) => f.media);
-  const readable = inspected.filter((f) => f.media!.problem !== "unreadable");
+  // A cut-off file may have lost the part that lists its tracks
+  const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
   const expected = runningTimes(title, files);
   const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
   for (const f of files) {
@@ -195,8 +197,18 @@ export class LibraryInspector {
       folders.set(dir, known);
       return known;
     };
+    const roots = allowedRoots(getSettings(db));
     // Two at a time: more only makes the heads of a hard disk jump
     await mapLimit(files, 2, async (file) => {
+      // A folder taken out of the settings, or a link that leads out of them; also a drive that is gone
+      const inside = await resolveInRoots(file.path, roots).then(
+        () => true,
+        () => false,
+      );
+      if (!inside) {
+        this.state.done++;
+        return;
+      }
       const names = await namesIn(path.dirname(file.path));
       const sidecars = names ? sidecarLanguages(file.path, names) : file.sidecars;
       const st = await fs.stat(file.path).catch(() => undefined);
@@ -222,6 +234,8 @@ export class LibraryInspector {
         await ask();
         failed = 0;
       } catch (err) {
+        // The source is there, it only does not have this one
+        if ((err as { status?: number }).status === 404) return;
         if (++failed === GIVE_UP) log.warn({ err, about }, "TMDB does not answer, series of films wait for the next check");
       }
     };
@@ -231,9 +245,9 @@ export class LibraryInspector {
       await attempt(title.title, async () => {
         const id =
           tmdbIdOf(title) ?? (title.imdbId ? (await tmdb.findById?.("movie", { imdb: title.imdbId }, { language }))?.id : undefined);
-        const details = id ? (await tmdb.details("movie", id, { language, full: true })).details : undefined;
-        const { runtime = null, collectionId = null } = details ?? {};
-        setMovieDetails(db, title, { runtime, collectionId, tmdbId: id ?? null });
+        const found = id ? await tmdb.details("movie", id, { language, full: true }) : undefined;
+        const { runtime = null, collectionId = null } = found?.details ?? {};
+        setMovieDetails(db, title, { runtime, collectionId, tmdbId: id ?? null, imdbId: title.imdbId ?? found?.ids?.imdb });
       });
     }
 
