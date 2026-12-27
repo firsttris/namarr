@@ -19,7 +19,8 @@ import type { JobServiceDeps } from "./job-common.server.ts";
 
 export const EMPTY_ARCHIVE = msg("unpack_error_empty");
 
-export type ArchiveNote = Pick<JobItem, "sourcePath" | "size" | "reasons"> & { state: "needs_review" | "skipped" };
+export type ArchiveNote = Pick<JobItem, "sourcePath" | "size" | "reasons"> &
+  Partial<Pick<JobItem, "companions">> & { state: "needs_review" | "skipped" };
 
 function noteSignatures({ db, bus }: JobServiceDeps, { id, kind }: Job, signatures: Record<string, string>) {
   const { config } = getJob(db, id)!;
@@ -71,7 +72,13 @@ export async function packedFiles(
   }
   // In the workbench the video next to the archive is in the list itself
   if (job.kind !== "manual")
-    for (const { path: sourcePath, size } of present)
-      notes.push({ sourcePath, size, state: "skipped", reasons: [msg("unpack_reason_present")] });
+    for (const { path: sourcePath, size, companions } of present)
+      notes.push({
+        sourcePath,
+        size,
+        companions: companions.map((c) => ({ from: c.path, to: "", suffix: c.suffix })),
+        state: "skipped",
+        reasons: [msg("unpack_reason_present")],
+      });
   return { files, notes };
 }

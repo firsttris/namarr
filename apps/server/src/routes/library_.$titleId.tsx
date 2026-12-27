@@ -715,7 +715,7 @@ function LibraryTitlePage() {
           onReassigned={(nextId) => {
             void qc.invalidateQueries({ queryKey: ["library"] });
             if (nextId !== numericId) {
-              void navigate({ to: "/library/$titleId", params: { titleId: String(nextId) }, replace: true });
+              void navigate({ to: "/library/$titleId", params: { titleId: String(nextId) }, search: filtered, replace: true });
             } else {
               refresh();
             }

@@ -115,6 +115,51 @@ it("ein Archiv, das schon entpackt danebenlag, hält den Download nicht für imm
   expect(cleaned).toEqual(["d1"]);
 });
 
+const [REL1, REL3] = [REL.replace("E02", "E01"), REL.replace("E02", "E03")];
+const listing = async (list: { name: string; size: number }[]) => void (await fake7z(p("bin"), { list }));
+
+it("zwei gleich große Folgen im Archiv, nur eine entpackt: die andere gibt es nur dort", async () => {
+  await listing([
+    { name: `${REL}.mkv`, size: 5 },
+    { name: `${REL3}.mkv`, size: 5 },
+  ]);
+  await fs.writeFile(p("dl/Release/Dark.S01.rar"), RAR_MAGIC);
+  await fs.writeFile(p(`dl/Release/${REL}.mkv`), "video");
+  await importIt(p("dl/Release"));
+  expect(cleaned).toEqual([]);
+});
+
+it("unvollständig entpackt, eine andere Folge ist zufällig so groß wie die ganze Datei", async () => {
+  await fs.writeFile(p(`dl/Release/${REL}.rar`), RAR_MAGIC);
+  await fs.writeFile(p(`dl/Release/${REL}.mkv`), "vid");
+  await fs.writeFile(p(`dl/Release/${REL1}.mkv`), "video");
+  await importIt(p("dl/Release"));
+  expect(cleaned).toEqual([]);
+});
+
+it("der Untertitel liegt nur im Archiv, das Video auch daneben: erst mit beiden ist der Download erledigt", async () => {
+  await listing([
+    { name: `${REL}.mkv`, size: 5 },
+    { name: `${REL}.de.srt`, size: 3 },
+  ]);
+  await fs.writeFile(p(`dl/Release/${REL}.rar`), RAR_MAGIC);
+  await fs.writeFile(p(`dl/Release/${REL}.mkv`), "video");
+  await importIt(p("dl/Release"));
+  expect(cleaned).toEqual([]);
+});
+
+it("Video und Untertitel lagen beide schon entpackt daneben: der Download ist erledigt", async () => {
+  await listing([
+    { name: `${REL}.mkv`, size: 5 },
+    { name: `${REL}.de.srt`, size: 3 },
+  ]);
+  await fs.writeFile(p(`dl/Release/${REL}.rar`), RAR_MAGIC);
+  await fs.writeFile(p(`dl/Release/${REL}.mkv`), "video");
+  await fs.writeFile(p(`dl/Release/${REL}.de.srt`), "sub");
+  await importIt(p("dl/Release"));
+  expect(cleaned).toEqual(["d1"]);
+});
+
 it("untersucht auch Filme, deren Ordner mit Punkten beginnt", async () => {
   const file = p(`mv/${DOTS} (1955)/${DOTS} (1955).mkv`);
   await fs.mkdir(path.dirname(file), { recursive: true });

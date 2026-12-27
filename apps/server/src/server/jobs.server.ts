@@ -138,7 +138,7 @@ import {
   tidyUp,
   watchOff,
 } from "./job-recovery.server.ts";
-import { EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
+import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -185,11 +185,18 @@ const stateOf = (file: string): Promise<string | undefined> =>
 /** Nothing of a download is still needed where it was: skipped, failed and waiting files are, samples are not. */
 const isAllPlaced = (items: JobItem[]) => {
   const isPlaced = (i: JobItem) => i.state === "done" && !i.error;
-  const sizes = new Set(items.filter(isPlaced).map((i) => i.size));
-  // An archive whose video lay unpacked next to it. The size tells that this one was taken, and complete
-  const isTaken = (i: JobItem) => i.reasons.includes(msg("unpack_reason_present")) && sizes.has(i.size);
+  const nameOf = (file: string) => path.basename(file).normalize("NFC").toLowerCase();
+  const placed = items.filter(isPlaced);
+  const videos = new Set(placed.map((i) => `${i.size} ${nameOf(i.sourcePath)}`));
+  const companions = new Set(placed.flatMap((i) => i.companions.map((c) => nameOf(c.from))));
+  // An archive that lay unpacked next to it: this very video was taken, complete, and so was what belongs to it
+  const isTaken = (i: JobItem) =>
+    i.reasons.includes(msg("unpack_reason_present")) &&
+    videos.has(`${i.size} ${nameOf(i.sourcePath)}`) &&
+    i.companions.every((c) => companions.has(nameOf(c.from)));
   return (
-    sizes.size > 0 && items.every((i) => isPlaced(i) || (i.state === "skipped" && ((i.parsedJson as Parsed | null)?.sample || isTaken(i))))
+    placed.length > 0 &&
+    items.every((i) => isPlaced(i) || (i.state === "skipped" && ((i.parsedJson as Parsed | null)?.sample || isTaken(i))))
   );
 };
 
@@ -463,7 +470,7 @@ export class JobService {
       const probe = probeOnce(this.deps.probe);
       const parsed: Parsed[] = [];
       const loose = new Set<string>();
-      const notes: { sourcePath: string; size: number; state: "needs_review" | "skipped"; reasons: string[] }[] = [];
+      const notes: ArchiveNote[] = [];
       const only = job.config.files && new Set(job.config.files);
       const breathe = pacer();
       for (const root of job.sourcePaths) {
