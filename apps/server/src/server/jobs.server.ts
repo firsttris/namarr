@@ -113,6 +113,7 @@ import {
   BUSY,
   CHOSEN,
   cleanupStop,
+  driveThere,
   FS_CONCURRENCY,
   fetchedFor,
   hasTwin,
@@ -1638,10 +1639,7 @@ export class JobService {
   private settleDeps(): SettleDeps {
     return {
       db: this.deps.db,
-      driveThere: async (file) => {
-        const root = allowedRoots(this.settings()).find((r) => isInside(r, file)) ?? path.dirname(file);
-        return (await fs.readdir(root).catch(() => [])).length > 0;
-      },
+      driveThere: (file) => driveThere(this.settings(), file),
       renamed: (ids) => this.wantSubtitles(ids),
     };
   }
