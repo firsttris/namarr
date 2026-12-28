@@ -414,7 +414,9 @@ export class TitleChecks {
         const neighbour = ours ? undefined : asNeighbour(item, title, f.root.real, library);
         // The same size as the one file of this title that is missing: this one, under a name that says nothing
         const mine = sameSize.filter((g) => g.titleId === title.id);
-        if (!sure && !neighbour && mine.length === 1 && (await this.stillGone(mine[0]!))) {
+        // Unless the new name says another episode: the old number would stay with the file
+        const other = parsed.episodes.length > 0 && mine[0]?.episode != null && !parsed.episodes.includes(mine[0].episode);
+        if (!sure && !neighbour && !other && mine.length === 1 && (await this.stillGone(mine[0]!))) {
           moveLibraryFilePath(db, mine[0]!.path, item.sourcePath, null);
           gone.delete(mine[0]!.id);
           outcome.renamed++;

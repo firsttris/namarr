@@ -395,3 +395,17 @@ describe("Dateien neu einlesen: was dazwischenkommen kann", () => {
     expect(await library.reloadEpisodes(id)).toMatchObject({ added: 1 });
   });
 });
+
+describe("Dateien neu einlesen: ein Name, der nichts sagt außer einer anderen Folge", () => {
+  it("behält nicht die alte Nummer", async () => {
+    await put(dark("Dark.S01E01.mkv"));
+    await put(dark("Dark.S01E02.mkv"));
+    await fullCheck(tv());
+    await fs.rename(dark("Dark.S01E02.mkv"), dark("Zzqx.S01E05.mkv"));
+    await outcomeOf("Dark");
+    const file = listLibraryFiles(db).find((f) => f.path.includes("S01E05"));
+    expect(file?.episode ?? 5).toBe(5);
+    await fullCheck(tv());
+    expect(listLibraryFiles(db).find((f) => f.path.includes("S01E05"))?.episode ?? 5).toBe(5);
+  });
+});
