@@ -28,6 +28,7 @@ import { episodesOfFile, seasonsOfFile } from "./library.ts";
 import type { RuleSet } from "./rule-sets.ts";
 import type * as schema from "./schema.ts";
 import {
+  type FileVersion,
   ITEM_STATES,
   inbox,
   type JobConfig,
@@ -165,6 +166,8 @@ export type QuasarrSettings = {
 
 /** `languages`: as OpenSubtitles writes them (`de`, `pt-br`), the most wanted first. */
 export type SubtitleSettings = {
+  /** Check the times of a downloaded subtitle and correct them when that is sure; off unless set. */
+  adjust?: boolean;
   enabled: boolean;
   languages: string[];
   apiKey: string;
@@ -787,11 +790,55 @@ export const isSetAside = (db: AnyDb, file: string, afterId: number): boolean =>
     where o.along_json is not null and o.undone_at is null and o.id > ${afterId}
       and substr(a.value, 1, ${file.length + 12}) = ${`${file}.namarr-bak-`} limit 1`).length > 0;
 
+/** Whether these are one file in one state. */
+export const isSameState = (a: FileVersion, b: FileVersion): boolean =>
+  a.size === b.size &&
+  a.inode === b.inode &&
+  (a.mtime === null || b.mtime === null || a.mtime === b.mtime) &&
+  (!a.digest || !b.digest || a.digest === b.digest);
+
+/** Whether this change of times was made on the file that operation left behind. */
+const madeOn = (retime: Operation, of: FileVersion) => Boolean(retime.shift?.before && isSameState(retime.shift.before, of));
+
 /** The download that brought a file, also when it moved along with its video since. */
 export function downloadOf(db: AnyDb, file: string): Operation | undefined {
   let op = broughtBy(db, file);
-  while (op?.action === "move" || op?.action === "rename") op = broughtBy(db, op.fromPath, op.id);
-  return op?.action === "download" ? op : undefined;
+  // With its times changed it is still that download, with another content since
+  let digest: string | null = null;
+  while (op?.action === "move" || op?.action === "rename" || op?.action === "retime") {
+    const older = broughtBy(db, op.fromPath, op.id);
+    if (op.action === "retime") {
+      digest ??= op.digest;
+      // Of another file of that name: put there by hand
+      if (older && !madeOn(op, older)) return undefined;
+    }
+    op = older;
+  }
+  return op?.action === "download" ? { ...op, digest: digest ?? op.digest } : undefined;
+}
+
+/** Later changes of the times of this file that are still in place, the last first. */
+export const retimesOf = (db: AnyDb, file: string, afterId: number): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), eq(operations.action, "retime"), gt(operations.id, afterId), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .all();
+
+/**
+ * The changes of times made one on the other to the file this operation left behind, the first first. Those of another
+ * file that had the name later are not among them.
+ */
+export function retimesSince(db: AnyDb, op: Operation): Operation[] {
+  let now: FileVersion = op;
+  return retimesOf(db, op.toPath, op.id)
+    .reverse()
+    .filter((r) => {
+      if (!madeOn(r, now)) return false;
+      now = r;
+      return true;
+    });
 }
 
 /** Downloads in the history that were not undone. */
@@ -965,7 +1012,7 @@ export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" |
   db
     .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
     .from(operations)
-    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks"])))
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "retime"])))
     .orderBy(asc(operations.id))
     .all();
 

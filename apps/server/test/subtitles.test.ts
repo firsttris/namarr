@@ -1,18 +1,21 @@
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ProbeInfo } from "@namarr/core";
+import { type ProbeInfo, partialOf, replaceFile } from "@namarr/core";
 import {
-  allItems, type Db, getJob, getSettings, type JobConfig, jobWishes, listOperations, openDatabase, type SubtitleSettings, setSettings, updateItem, updateWishes,
+  allItems, type Db, getJob, getSettings, insertOperation, type JobConfig, jobWishes, listOperations, openDatabase, type SubtitleSettings, setSettings, updateItem, updateWishes,
 } from "@namarr/db"; // biome-ignore format: short
 import { DemoProvider, type Subtitle, SubtitleError, type SubtitleTitle } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localizeIn } from "~/lib/i18n";
 import { deleteBackups, listBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
+import { fetchedFor } from "~/server/job-common.server";
 import { JobService } from "~/server/jobs.server";
 import { hideAccess, restoreAccess, STORED } from "~/server/secrets.server";
 import { type SubtitleDeps, SubtitleService, testSubtitles } from "~/server/subtitles.server";
+import { recordNewVersion } from "~/server/tracks.server";
 
 const SRT = new TextEncoder().encode("1\n00:00:01,000 --> 00:00:02,000\nHallo\n");
 const DAY = 86_400_000;
@@ -33,6 +36,7 @@ let byId: (title: SubtitleTitle, language: string) => Subtitle[];
 let answer: (fileId: number) => { bytes: Uint8Array; remaining?: number; resetAt?: number };
 let search: () => void;
 let refresh: () => Promise<void>;
+let adjust: (video: string, data: Uint8Array) => Promise<{ bytes: Uint8Array; shift: { offsetMs: number; scale: number } } | undefined>;
 let known: SubtitleTitle | undefined;
 let embedded: ProbeInfo["subtitles"];
 
@@ -85,6 +89,7 @@ beforeEach(async () => {
   embedded = undefined;
   known = undefined;
   refresh = async () => void refreshed++;
+  adjust = async () => undefined;
   const bus = new EventBus();
   const log = { info: () => {}, error: (o: object | string, text?: string) => void logged.push(`${JSON.stringify(o)} ${text}`) };
   const provider = () => new DemoProvider();
@@ -97,6 +102,7 @@ beforeEach(async () => {
     client: () => client,
     inFileQueue: (work) => jobs.inFileQueue(work),
     refresh: () => refresh(),
+    adjust: (video, data) => adjust(video, data),
     now: () => now,
   }); // biome-ignore format: short
 });
@@ -129,6 +135,17 @@ const run = async (config: Partial<JobConfig> = {}, dir = "dl") => {
   await subtitles.idle();
   return job.id;
 };
+/** As `SubsyncService.write` does it. */
+/** A name of its own for every backup, also for two in one millisecond. */
+let stamp = Date.now();
+const retimeFile = async (file: string, next: string) => {
+  await fs.writeFile(partialOf(file), next);
+  const digest = createHash("sha256").update(next).digest("hex");
+  const retimed = { digest, shift: { offsetMs: 1000, scale: 1 } };
+  const record = await replaceFile(file, partialOf(file), { retimed, now: () => ++stamp });
+  recordNewVersion(db, record);
+  return record;
+};
 const film = async (config?: Partial<JobConfig>) => {
   await put("dl/Das.Boot.1981.1080p.BluRay.mkv");
   return run(config);
@@ -156,6 +173,28 @@ describe("nach dem Umbenennen", () => {
     expect(await there("movies/Das Boot (1981)")).toBe(false);
     expect(await there("dl/Das.Boot.1981.1080p.BluRay.mkv")).toBe(true);
     expect(getJob(db, id)!.status).toBe("undone");
+  });
+
+  it("mit angepassten Zeiten nur, wenn es eingeschaltet ist; der Verlauf sagt, um wie viel", async () => {
+    const fixed = Buffer.from("1\n00:00:00,500 --> 00:00:01,000\nneu\n");
+    adjust = async () => ({ bytes: fixed, shift: { offsetMs: -2400, scale: 1 } });
+    await film();
+    expect(await fs.readFile(at(`movies/${FILM}.de.srt`))).toEqual(Buffer.from(SRT));
+    setSettings(db, { subtitles: { ...ACCESS, adjust: true } });
+    await put("dl/The.Matrix.1999.1080p.mkv");
+    const id = await run();
+    const [op] = listOperations(db, { jobId: id });
+    expect(op).toMatchObject({ action: "download", shift: { offsetMs: -2400, scale: 1 } });
+    expect(await fs.readFile(op!.toPath)).toEqual(fixed);
+    expect(await jobs.undo({ jobId: id })).toMatchObject({ failed: [] });
+    expect(await fs.access(op!.toPath).catch(() => "weg")).toBe("weg");
+  });
+
+  it("scheitert das Prüfen der Zeiten, bleibt der Untertitel, wie er kam", async () => {
+    setSettings(db, { subtitles: { ...ACCESS, adjust: true } });
+    adjust = async () => Promise.reject(new Error("kaputt"));
+    await film();
+    expect(await fs.readFile(at(`movies/${FILM}.de.srt`))).toEqual(Buffer.from(SRT));
   });
 
   it("nur den Untertitel zurück: er kommt nicht von selbst wieder", async () => {
@@ -940,6 +979,80 @@ describe("mehrere Läufe nacheinander", () => {
     expect(await there(V)).toBe(true);
     expect(await there(S)).toBe(true);
   });
+  it("angepasste Zeiten ziehen mit zurück und lassen sich danach noch zurücknehmen", async () => {
+    await version(1, false);
+    byId = () => [sub(1)];
+    const b = await run(OTHER, "movies");
+    await retimeFile(at("movies/Das Boot/Das Boot.de.srt"), "1\n00:00:02,000 --> 00:00:03,000\nHallo\n");
+    await jobs.undo({ jobId: b });
+    expect(await read(S)).toContain("00:00:02,000 --> 00:00:03,000");
+    const retimed = listOperations(db, {}).find((o) => o.action === "retime")!;
+    expect((await jobs.undo({ operationIds: [retimed.id] })).failed).toEqual([]);
+    expect(await read(S)).toBe("1\n00:00:01,000 --> 00:00:02,000\ns1\n");
+  });
+  it("angepasst, Sicherung aufgeräumt: das Umbenennen lässt sich noch zurücknehmen", async () => {
+    await put("dl1/Das.Boot.1981.720p.WEB.de.srt", "mine");
+    const a = await version(1);
+    await retimeFile(at(S), `1\n00:00:02,000 --> 00:00:03,000\n${"Hallo ".repeat(300)}\n`);
+    const [backup] = await listBackups(db);
+    expect(await deleteBackups(db, { operationIds: [backup!.operationId] })).toMatchObject({ deleted: 1 });
+    const r = await jobs.undo({ jobId: a });
+    expect(r.failed).toEqual([]);
+    expect(await library()).toEqual([]);
+  });
+  const LONG = `1\n00:00:02,000 --> 00:00:03,000\nHallo, etwas laenger als vorher\n`;
+  /** A file namarr moved there, in the history. */
+  const movedTo = async (from: string, to: string) => {
+    await fs.rename(at(from), at(to));
+    const st = await fs.stat(at(to));
+    return insertOperation(db, { action: "move", fromPath: at(from), toPath: at(to), size: st.size, inode: st.ino, mtime: Math.floor(st.mtimeMs), createdDirs: [], executedAt: new Date() }); // biome-ignore format: short
+  };
+  it("ein früheres Umbenennen zurück: eine andere Datei, die jetzt so heißt, bleibt, wo sie ist (ohne Sicherung)", async () => {
+    await put("a.srt", "first");
+    await put(S, "");
+    const first = await movedTo("a.srt", S);
+    await movedTo(S, "movies/elsewhere.srt");
+    await put("b.srt", "second");
+    await movedTo("b.srt", S);
+    await retimeFile(at(S), LONG);
+    await deleteBackups(db, { olderThanDays: 0 }, Date.now() + 1000);
+    await jobs.undo({ operationIds: [first.id] });
+    expect(await read(S)).toBe(LONG);
+    expect(await there("a.srt")).toBe(false);
+  });
+  it("ein früheres Umbenennen zurück: eine andere Datei, die jetzt so heißt, behält ihre angepassten Zeiten", async () => {
+    await put("a.srt", "first");
+    await put(S, "");
+    const first = await movedTo("a.srt", S);
+    await movedTo(S, "movies/elsewhere.srt");
+    await put("b.srt", "second");
+    await movedTo("b.srt", S);
+    await retimeFile(at(S), LONG);
+    await jobs.undo({ operationIds: [first.id] });
+    expect(await read(S)).toBe(LONG);
+  });
+  it("einen früheren Download zurück: ein später geladener, angepasster ohne Sicherung wird nicht gelöscht", async () => {
+    const id = await version(1);
+    const [first] = listOperations(db, { jobId: id }).filter((o) => o.action === "download");
+    await fs.rm(at(S));
+    await put("b.srt", "mine");
+    await movedTo("b.srt", S);
+    await retimeFile(at(S), LONG);
+    await deleteBackups(db, { olderThanDays: 0 }, Date.now() + 1000);
+    await jobs.undo({ operationIds: [first!.id] });
+    expect(await read(S)).toBe(LONG);
+  });
+  it("den geladenen Untertitel durch einen eigenen ersetzt, angepasst, Sicherung aufgeräumt: das Umbenennen zurück löscht ihn nicht", async () => {
+    const a = await version(1);
+    // The user's own file, put there by hand
+    await fs.rm(at(S));
+    await put(S, "my own subtitle");
+    await retimeFile(at(S), LONG);
+    await deleteBackups(db, { olderThanDays: 0 }, Date.now() + 1000);
+    const result = await jobs.undo({ jobId: a });
+    const left = await Promise.all((await fs.readdir(tmp, { recursive: true })).filter((f) => f.endsWith(".srt")).map((f) => read(f)));
+    expect(left, JSON.stringify(result)).toEqual([LONG]);
+  });
   it("zurückgenommen und noch einmal umbenannt: einmal da, und wieder zurückzunehmen", async () => {
     const a = await version(1);
     await fs.writeFile(at(S), "edited");
@@ -1305,5 +1418,90 @@ describe("Zugang", () => {
     setSettings(db, { subtitles: { ...ACCESS, languages: [] } });
     expect(() => subtitles.lookAgain(id)).toThrow();
     expect(getSettings(db).subtitles.languages).toEqual([]);
+  });
+});
+
+describe("Angepasste Zeiten in beliebiger Reihenfolge", () => {
+  /** Another time, the same words: what `SubsyncService` does to a file. */
+  const later = (text: string) => text.replace(/:(\d\d),/g, (_, s) => `:${String((Number(s) + 1) % 60).padStart(2, "0")},`);
+  const srt = (word: string) => `1\n00:00:01,000 --> 00:00:02,000\n${word}\n`;
+  const files = async () =>
+    (await fs.readdir(tmp, { recursive: true, withFileTypes: true }))
+      .filter((e) => e.isFile() && e.name.includes(".srt"))
+      .map((e) => path.relative(tmp, path.join(e.parentPath, e.name)))
+      .sort();
+  /** The words that are somewhere on disk, backups included. */
+  const words = async () => new Set(await Promise.all((await files()).map(async (f) => (await read(f)).split("\n")[2]!)));
+  const OTHER = { template: { movie: "{n}/{n}", episode: "{n}" } };
+
+  /** `SUBSYNC_SEEDS=2000` for a long run. */
+  const SEEDS = Number(process.env.SUBSYNC_SEEDS) || 60;
+  it.each(Array.from({ length: SEEDS }, (_, i) => i + 1))(
+    "verschwindet kein Text von der Platte, außer die Sicherung wird gelöscht (%i)",
+    async (seed) => {
+      let state = seed * 2654435761;
+      const pick = (n: number) => {
+        state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+        return (state >>> 16) % n;
+      };
+      await fs.rm(at("movies"), { recursive: true, force: true });
+      await fs.mkdir(at("movies"));
+      const jobIds: number[] = [];
+      const done: string[] = [];
+      let next = 0;
+      let kept = new Set<string>();
+      for (let step = 0; step < 14; step++) {
+        const present = (await files()).filter((f) => f.startsWith("movies") && f.endsWith(".srt"));
+        const action = step === 0 ? "download" : (["download", "hand", "adjust", "adjust", "clean", "rename", "undoJob", "undoOne"] as const)[pick(8)]!; // biome-ignore format: short
+        done.push(action);
+        if (action === "download") {
+          const n = pick(3) + 1;
+          if (await there(`dl${n}/${NAMES[n - 1]}`)) continue;
+          byId = () => [sub(++next)];
+          answer = () => ({ bytes: new TextEncoder().encode(srt(`namarr${next}`)), remaining: 10 });
+          await put(`dl${n}/${NAMES[n - 1]}`, `video ${n}${"x".repeat(n * 10 + step)}`);
+          jobIds.push(await run({ conflictPolicy: "keep-better" }, `dl${n}`));
+        } else if (action === "hand" && present.length) {
+          const file = present[pick(present.length)]!;
+          await fs.rm(at(file));
+          await put(file, srt(`user${++next}`));
+          // What the user removed is gone on purpose
+          kept = await words();
+        } else if (action === "adjust" && present.length) {
+          const file = present[pick(present.length)]!;
+          await retimeFile(at(file), later(await read(file)));
+        } else if (action === "clean") {
+          await deleteBackups(db, { olderThanDays: 0 }, Date.now() + 1000);
+          kept = await words();
+        } else if (action === "rename" && (await library()).some((f) => f.endsWith(".mkv"))) {
+          jobIds.push(await run(pick(2) ? OTHER : {}, "movies"));
+        } else if (action === "undoJob" && jobIds.length) {
+          await jobs.undo({ jobId: jobIds[pick(jobIds.length)]! });
+        } else if (action === "undoOne") {
+          const open = listOperations(db, {}).filter((o) => !o.undoneAt);
+          if (open.length) await jobs.undo({ operationIds: [open[pick(open.length)]!.id] });
+        }
+        await subtitles.idle();
+        const now = await words();
+        // A download that is undone may go: it can be had again. What the user wrote never does
+        const lost = [...kept].filter((w) => !now.has(w) && !(action.startsWith("undo") && w.startsWith("namarr")));
+        expect(lost, `seed ${seed}: ${done.join(" ")}`).toEqual([]);
+        kept = now;
+      }
+    },
+    60_000,
+  );
+});
+
+describe("Ein neuer Wunsch ersetzt das Video eines angepassten Untertitels", () => {
+  it("der von namarr zählt weiter als seiner, ein eigener unter dem Namen nicht", async () => {
+    await version(1);
+    await retimeFile(at(S), "1\n00:00:02,000 --> 00:00:03,000\ns1\n");
+    expect(await fetchedFor(db, at(V))).toEqual([at(S)]);
+    await fs.rm(at(S));
+    await put(S, "my own subtitle");
+    expect(await fetchedFor(db, at(V))).toEqual([]);
+    await retimeFile(at(S), "my own subtitle, later");
+    expect(await fetchedFor(db, at(V))).toEqual([]);
   });
 });

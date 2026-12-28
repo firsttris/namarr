@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { FileIdentity, ProbeInfo } from "@namarr/core";
+import { type FileIdentity, type ProbeInfo, partialOf, replaceFile } from "@namarr/core";
 import {
   allItems,
   createJob,
@@ -23,6 +24,7 @@ import { ContentCheckService, type ContentRow } from "~/server/content-check.ser
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
+import { recordNewVersion } from "~/server/tracks.server";
 
 /** Moving exactly this file fails, as on a drive that hiccups. */
 const broken = vi.hoisted(() => ({
@@ -186,6 +188,62 @@ describe("Umbenennen aus dem Ergebnis", () => {
     expect(await onDisk()).toEqual(before);
     expect(rowsOf()).toHaveLength(2);
     expect(listOperations(db, { jobId }).every((o) => o.undoneAt)).toBe(true);
+  });
+
+  it("Untertitel nach dem Tausch angepasst: der Tausch lässt sich trotzdem im Ganzen zurücknehmen", async () => {
+    await put(1, 1, "two", sure(1, 2));
+    await put(1, 2, "one", sure(1, 1));
+    await fs.writeFile(at(rel(1, 1).replace(".mkv", ".de.srt")), "sub of two");
+    await fs.writeFile(at(rel(1, 2).replace(".mkv", ".de.srt")), "sub of one");
+    const before = await onDisk();
+    const { jobId } = await preview(await check(1));
+    await run(jobId);
+    // As `SubsyncService.write` does it
+    const file = at(rel(1, 2).replace(".mkv", ".de.srt"));
+    const next = "sub of two, later";
+    await fs.writeFile(partialOf(file), next);
+    const digest = createHash("sha256").update(next).digest("hex");
+    recordNewVersion(db, await replaceFile(file, partialOf(file), { retimed: { digest, shift: { offsetMs: 1000, scale: 1 } } }));
+
+    expect((await jobs.undo({ jobId })).failed).toEqual([]);
+    expect(await onDisk()).toEqual(before);
+  });
+
+  const retimeOf = async (file: string, next: string) => {
+    await fs.writeFile(partialOf(file), next);
+    const digest = createHash("sha256").update(next).digest("hex");
+    recordNewVersion(db, await replaceFile(file, partialOf(file), { retimed: { digest, shift: { offsetMs: 1000, scale: 1 } } }));
+  };
+  const srt = (season: number, episode: number) => at(rel(season, episode).replace(".mkv", ".de.srt"));
+  it("kann der Tausch nicht zurück, behält der Untertitel seine angepassten Zeiten", async () => {
+    await put(1, 1, "two", sure(1, 2));
+    await put(1, 2, "one", sure(1, 1));
+    await fs.writeFile(srt(1, 1), "sub of two");
+    await fs.writeFile(srt(1, 2), "sub of one");
+    const { jobId } = await preview(await check(1));
+    await run(jobId);
+    await retimeOf(srt(1, 2), "sub of two, later");
+    // Replaced by hand since: the circle cannot go back
+    await fs.rm(at(rel(1, 1)));
+    await fs.writeFile(at(rel(1, 1)), "new one");
+    expect((await jobs.undo({ jobId })).failed.length).toBeGreaterThan(0);
+    expect(await fs.readFile(srt(1, 2), "utf8")).toBe("sub of two, later");
+  });
+  it("Tausch mit zwei angepassten Untertiteln, eine Sicherung gelöscht: es bleibt alles, wie es ist", async () => {
+    await put(1, 1, "two", sure(1, 2));
+    await put(1, 2, "one", sure(1, 1));
+    await fs.writeFile(srt(1, 1), "sub of two");
+    await fs.writeFile(srt(1, 2), "sub of one");
+    const { jobId } = await preview(await check(1));
+    await run(jobId);
+    await retimeOf(srt(1, 1), "sub of one, later");
+    await retimeOf(srt(1, 2), "sub of two, later");
+    const dir = path.dirname(srt(1, 1));
+    for (const n of await fs.readdir(dir))
+      if (n.startsWith(path.basename(srt(1, 1))) && n.includes("namarr-bak")) await fs.rm(path.join(dir, n));
+    await jobs.undo({ jobId });
+    expect(await fs.readFile(srt(1, 1), "utf8")).toBe("sub of one, later");
+    expect(await fs.readFile(srt(1, 2), "utf8")).toBe("sub of two, later");
   });
 
   it("nur eine Datei eines Tausches rückgängig nimmt beide zurück", async () => {

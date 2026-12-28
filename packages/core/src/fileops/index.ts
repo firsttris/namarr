@@ -23,8 +23,9 @@ export type WatchAction = (typeof WATCH_ACTIONS)[number];
  * `delete`: the file was moved aside (`to` is its backup); undo gives it its name back.
  * `unpack`: the file came out of an archive, which stays where it is, whatever the job's action was.
  * Earlier versions also linked files; those operations can still be undone. `download`: see `saveDownload`.
+ * `retime`: a subtitle file with other times (`replaceFile`), the old one kept as backup.
  */
-export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks" | "delete";
+export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks" | "delete" | "retime";
 export type ConflictPolicy = (typeof CONFLICT_POLICIES)[number];
 
 /** Skip reason when the target exists. */
@@ -48,8 +49,14 @@ export type OperationRecord = {
   along?: string[];
   /** Folders this operation created, removed again on undo when empty. */
   createdDirs: string[];
-  /** SHA-256 of a downloaded file: a text edited in place can keep its size and inode. */
+  /** SHA-256 of a downloaded or rewritten subtitle: a text edited in place can keep its size and inode. */
   digest?: string;
+  /** How the times of a subtitle were changed (`retime`, or a download corrected before it was written). */
+  shift?: {
+    offsetMs: number;
+    scale: number;
+    before?: { size: number; inode: number | null; mtime: number | null; digest?: string | null };
+  };
 };
 
 export type OperationResult =
@@ -345,7 +352,9 @@ export async function flushed(file: string): Promise<void> {
 export type RemovedTracks = { audio: number; subtitles: number; size?: number };
 
 /** What `replaceFile` is about to do, noted before it does it (`recoverReplace`). */
-export type ReplaceStep = { file: string; part: string; backup: string; size: number };
+export type ReplaceStep = { file: string; part: string; backup: string; size: number; retimed?: Retimed };
+/** What makes the new version a subtitle with other times. */
+export type Retimed = Pick<OperationRecord, "digest" | "shift">;
 
 /**
  * Size and time too: inode numbers above 2^53 are rounded, and two files could seem to be one.
@@ -363,16 +372,27 @@ export const backupNameOf = (file: string, now: number) => `${file}${BACKUP_MARK
 export async function replaceFile(
   file: string,
   part: string,
-  { now = Date.now, onStep, expected }: { now?: () => number; onStep?: (step: ReplaceStep) => void; expected?: Stats } = {},
+  {
+    now = Date.now,
+    onStep,
+    expected,
+    retimed,
+    changedMessage = msg("tracks_refused_changed"),
+  }: { now?: () => number; onStep?: (step: ReplaceStep) => void; expected?: Stats; retimed?: Retimed; changedMessage?: string } = {},
 ): Promise<OperationRecord> {
   const backup = backupNameOf(file, now());
   if (await exists(backup)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: backup }));
   // The version the new one was made from: writing that to the disk took a while
   const was = expected ?? (await fs.lstat(file));
   const asExpected = async (at: string) => sameFile(await lstatOrUndefined(at), was);
-  const changed = () => new FileOpError(msg("tracks_refused_changed"));
+  const changed = () => new FileOpError(changedMessage);
   const { size } = await fs.stat(part);
-  onStep?.({ file, part, backup, size });
+  // New times are made on this very file: the history says which, so that no other of the name is ever taken for it
+  if (retimed?.shift) {
+    const before = { size: was.size, inode: was.ino, mtime: Math.floor(was.mtimeMs), digest: digestOf(await fs.readFile(file)) };
+    retimed = { ...retimed, shift: { ...retimed.shift, before } };
+  }
+  onStep?.({ file, part, backup, size, ...(retimed ? { retimed } : {}) });
   // No hard links (exFAT, some SMB and FUSE mounts): aside first
   const linked = await fs.link(file, backup).then(
     () => true,
@@ -395,7 +415,8 @@ export async function replaceFile(
   }
   await syncDir(path.dirname(file));
   const after = await fs.lstat(file);
-  return { action: "tracks", from: file, to: file, size, inode: after.ino, mtime: after.mtimeMs, backup, createdDirs: [] };
+  const action = retimed ? "retime" : "tracks";
+  return { action, ...retimed, from: file, to: file, size, inode: after.ino, mtime: after.mtimeMs, backup, createdDirs: [] };
 }
 
 /** The new names on the disk; not every file system can. */
@@ -418,6 +439,7 @@ export async function recoverReplace({
   part,
   backup,
   size,
+  retimed,
 }: Omit<ReplaceStep, "backup" | "size"> & Partial<ReplaceStep>): Promise<{ done: boolean; record?: OperationRecord }> {
   const [there, half] = [await lstatOrUndefined(file), await lstatOrUndefined(part)];
   const aside = backup ? await lstatOrUndefined(backup) : undefined;
@@ -441,8 +463,11 @@ export async function recoverReplace({
   }
   // Another file of that name by now: the backup stays where it is
   if (half || there.size !== size) return { done: true };
-  const record = {
-    action: "tracks" as const,
+  // A text rewritten by hand meanwhile can have the same size
+  if (retimed?.digest && !(await isUnchanged(file, retimed.digest))) return { done: true };
+  const record: OperationRecord = {
+    action: retimed ? "retime" : "tracks",
+    ...retimed,
     from: file,
     to: file,
     size: there.size,
@@ -693,7 +718,7 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
 }
 
 /** What `saveDownload` is about to write, for `recoverDownload`. */
-export type DownloadStep = { from: string; to: string; digest: string };
+export type DownloadStep = { from: string; to: string; digest: string; shift?: OperationRecord["shift"] };
 
 const digestOf = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
@@ -737,11 +762,21 @@ const isContent = async (file: string, digest?: string) => digestOf(await fs.rea
 export const isUnchanged = (file: string, digest: string): Promise<boolean> => isContent(file, digest).catch(() => false);
 
 /** After a crash inside `saveDownload`: the record the history misses, if the file got its name. */
-export async function recoverDownload({ from, to, digest }: DownloadStep): Promise<OperationRecord | undefined> {
+export async function recoverDownload({ from, to, digest, shift }: DownloadStep): Promise<OperationRecord | undefined> {
   await fs.rm(partialOf(to), { force: true });
   const st = await lstatOrUndefined(to);
   if (!st?.isFile() || !(await isUnchanged(to, digest))) return undefined;
-  return { action: "download", from, to, size: st.size, inode: st.ino, mtime: st.mtimeMs, createdDirs: [], digest };
+  return {
+    action: "download",
+    from,
+    to,
+    size: st.size,
+    inode: st.ino,
+    mtime: st.mtimeMs,
+    createdDirs: [],
+    digest,
+    ...(shift ? { shift } : {}),
+  };
 }
 
 /** Moves files to their names in the backup. One that cannot go stays: it must not stop the others. */
@@ -811,6 +846,10 @@ export async function undoOperation(
         if (await exists(record.from)) return { status: "failed", reason: msg("fileops_undo_sourceExists", { path: record.from }) };
         await ensureDir(path.dirname(record.from));
         await moveFile(record.to, record.from);
+      } else if (record.action === "retime") {
+        if (!record.backup || !(await exists(record.backup))) return { status: "failed", reason: msg("fileops_undo_noBackup") };
+        if (!(await isContent(record.to, record.digest))) return { status: "failed", reason: msg("fileops_undo_targetChanged") };
+        await fs.rename(record.backup, record.to);
       } else if (record.action === "tracks") {
         // Without the old version there is nothing to go back to: the new one must not be deleted
         if (!record.backup || !(await exists(record.backup))) return { status: "failed", reason: msg("fileops_undo_noBackup") };

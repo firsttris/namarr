@@ -1,7 +1,7 @@
 import type { ProbeInfo } from "@namarr/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ConvertedPlayer } from "~/components/ConvertedPlayer";
+import { ConvertedPlayer, type PreviewSubtitle, SubtitleLine } from "~/components/ConvertedPlayer";
 import { Button, cx, ErrorNote, inputClass, segmentClass, segmentGroupClass } from "~/components/ui";
 import { playingFn } from "~/functions/checksums.functions";
 import { listTitleImagesFn, reassignTitleFn, searchReassignTitleFn, setTitleArtworkFn } from "~/functions/collection.functions";
@@ -38,7 +38,19 @@ function playsItself(codec: string, file: string): boolean {
   return document.createElement("video").canPlayType(`audio/mp4; codecs="${name}"`) === "probably";
 }
 
-export function VideoPreviewDialog({ file, onClose, onExternal }: { file: PlayTarget; onClose: () => void; onExternal: () => void }) {
+export function VideoPreviewDialog({
+  file,
+  subtitle,
+  onClose,
+  onExternal,
+}: {
+  file: PlayTarget;
+  /** Shown over the picture, as it would be after a change. */
+  subtitle?: PreviewSubtitle;
+  onClose: () => void;
+  /** Unset where another player would not show what is being looked at. */
+  onExternal?: () => void;
+}) {
   const { dialog, handleBackdropClick } = useModalDialog(onClose);
   const [failed, setFailed] = useState(false);
   // Asked anew at every opening: ffmpeg may have been installed, the file may have changed
@@ -107,6 +119,7 @@ export function VideoPreviewDialog({ file, onClose, onExternal }: { file: PlayTa
             fileId={file.id}
             duration={converted.duration}
             codec={converted.codec}
+            subtitle={subtitle}
             onOriginal={() => setOriginal(true)}
           />
         ) : failed ? (
@@ -125,7 +138,9 @@ export function VideoPreviewDialog({ file, onClose, onExternal }: { file: PlayTa
             src={`/api/library/files/${file.id}/stream`}
             onError={() => setFailed(true)}
             className="max-h-[70vh] w-full rounded-lg bg-black"
-          />
+          >
+            {subtitle && <SubtitleLine subtitle={subtitle} from={0} />}
+          </video>
         )}
         {!plan.isPending && !converted && !failed && (
           <p className="m-0 text-xs text-muted">
@@ -136,7 +151,7 @@ export function VideoPreviewDialog({ file, onClose, onExternal }: { file: PlayTa
                 : m.library_playHint()}
           </p>
         )}
-        {!plan.isPending && (
+        {onExternal && !plan.isPending && (
           <Button size="sm" variant={failed ? "accent" : "ghost"} className="self-start" onClick={onExternal}>
             {m.player_title()}
           </Button>

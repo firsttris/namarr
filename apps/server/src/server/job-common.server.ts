@@ -194,6 +194,7 @@ export const toRecord = (o: Operation): OperationRecord => ({
   createdDirs: o.createdDirs,
   digest: o.digest ?? undefined,
   along: o.along ?? undefined,
+  shift: o.shift ?? undefined,
 });
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */
@@ -264,6 +265,7 @@ export function recordOperation(deps: JobServiceDeps, jobId: number, jobItemId: 
       createdDirs: r.createdDirs,
       digest: r.digest ?? null,
       along: r.along ?? null,
+      shift: r.shift ?? null,
       // The default of the column knows only whole seconds
       executedAt: new Date(),
     });

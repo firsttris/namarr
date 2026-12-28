@@ -33,8 +33,10 @@ function renamedByDay(db: AnyDb, now: Date, days: number) {
   const rows = db
     .select({ id: operations.id, item: operations.jobItemId, at: operations.executedAt })
     .from(operations)
-    // A removed track or a deletion renames nothing
-    .where(and(gte(operations.executedAt, first), isNull(operations.undoneAt), notInArray(operations.action, ["tracks", "delete"])))
+    // A removed track, new subtitle times or a deletion rename nothing
+    .where(
+      and(gte(operations.executedAt, first), isNull(operations.undoneAt), notInArray(operations.action, ["tracks", "delete", "retime"])),
+    )
     .all();
   const files = new Map<string, Set<number>>();
   for (const r of rows) {

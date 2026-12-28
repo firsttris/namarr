@@ -8,6 +8,7 @@ import {
   type OperationRecord,
   recoverDownload,
   resolveInRoots,
+  type Shift,
   saveDownload,
   undoOperation,
 } from "@namarr/core";
@@ -69,6 +70,8 @@ export type SubtitleDeps = Pick<JobServiceDeps, "db" | "bus" | "log" | "probe" |
   inFileQueue: <T>(work: () => Promise<T>) => Promise<T>;
   /** Tells the media servers about new files. */
   refresh: () => Promise<void>;
+  /** A downloaded subtitle with corrected times, only when that is sure; see the setting `adjust`. */
+  adjust?: (video: string, data: Uint8Array, language: string) => Promise<{ bytes: Uint8Array; shift: Shift } | undefined>;
   /** A subtitle now lies next to the video of this job item. */
   saved?: (jobItemId: number) => void;
   now?: () => number;
@@ -300,7 +303,8 @@ export class SubtitleService {
           } else {
             this.broken = 0;
             const { found, bytes, remaining, resetAt } = got;
-            const saved = await this.save(itemId, language, found, bytes);
+            const fixed = subtitles.adjust ? await this.corrected(itemId, file, bytes, language) : undefined;
+            const saved = await this.save(itemId, language, found, fixed?.bytes ?? bytes, fixed?.shift);
             if (saved === "saved") this.fetched++;
             if (saved === "gone") updateWishes(db, itemId, [language], gone);
             else dropWishes(db, itemId, [language]);
@@ -348,12 +352,28 @@ export class SubtitleService {
     }
   }
 
+  /** Never a reason not to keep the download. */
+  private async corrected(itemId: number, file: string, bytes: Uint8Array, language: string) {
+    try {
+      return await this.deps.adjust?.(file, bytes, language);
+    } catch (e) {
+      this.deps.log.error({ reason: localizeIn((e as Error).message, "en"), itemId }, "Subtitle times could not be checked");
+      return undefined;
+    }
+  }
+
   private logFailure(itemId: number, message: string) {
     this.deps.log.error({ reason: localizeIn(message, "en"), itemId }, "Subtitles could not be fetched");
   }
 
   /** Next to the video, wherever it is by now, unless somebody else put one there or its rename was undone. */
-  private save(itemId: number, language: string, found: Subtitle, bytes: Uint8Array): Promise<"saved" | "gone" | "not needed"> {
+  private save(
+    itemId: number,
+    language: string,
+    found: Subtitle,
+    bytes: Uint8Array,
+    shift?: Shift,
+  ): Promise<"saved" | "gone" | "not needed"> {
     return this.deps.inFileQueue(async () => {
       const { db } = this.deps;
       const video = this.current(itemId);
@@ -361,12 +381,12 @@ export class SubtitleService {
       if (!(await exists(video.file))) return "gone";
       const { dir, name } = path.parse(video.file);
       const to = await resolveInRoots(path.join(dir, name + suffixOf(language, found.hearingImpaired)), allowedRoots(getSettings(db)));
-      const note = (saving: DownloadStep) => updateWishes(db, itemId, [language], { saving });
+      const note = (saving: DownloadStep) => updateWishes(db, itemId, [language], { saving: { ...saving, ...(shift ? { shift } : {}) } });
       const result = await saveDownload(`opensubtitles.com/${found.fileId}`, to, bytes, note);
       if (result.status === "failed") throw new Error(result.error);
       if (result.status !== "done") return "not needed";
       try {
-        this.record(video.item, language, result.record);
+        this.record(video.item, language, { ...result.record, ...(shift ? { shift } : {}) });
       } catch (e) {
         // Nothing lies in the library that the history does not know
         await undoOperation(result.record);

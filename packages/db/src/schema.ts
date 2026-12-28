@@ -304,6 +304,9 @@ export type LibraryRestore = {
   >;
 };
 
+/** What tells one file from another of the same name. */
+export type FileVersion = { size: number; inode: number | null; mtime: number | null; digest?: string | null };
+
 /** History, basis for undo. One row per file touched, companions included. */
 export const operations = sqliteTable(
   "operations",
@@ -327,6 +330,9 @@ export const operations = sqliteTable(
     /** Tracks a new version of a video (`tracks`) left out. */
     /** `size`: of the old file, known after its backup is deleted. */
     removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number }>(),
+    /** How the times of a subtitle were changed: rewritten (`retime`) or corrected while it was downloaded. */
+    /** `before`: the file a `retime` was made on. Only that file's history takes it back. */
+    shift: text("shift_json", { mode: "json" }).$type<{ offsetMs: number; scale: number; before?: FileVersion }>(),
     /** A deleted video (`delete`): the library entry to put back on undo. */
     restore: text("restore_json", { mode: "json" }).$type<LibraryRestore>(),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),
