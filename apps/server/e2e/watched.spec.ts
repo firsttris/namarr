@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import { openDatabase, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
+import { openDatabase, replaceImdbRatings, setFilmInfo, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, type Page, test } from "@playwright/test";
 import { FakeJellyfin, type Watch } from "../test/fake-media";
 
@@ -26,6 +26,8 @@ function file(name: string, size: number) {
   fs.mkdirSync(path.dirname(name), { recursive: true });
   fs.writeFileSync(name, "");
   fs.truncateSync(name, size);
+  // A file made just now would count as new and be protected
+  fs.utimesSync(name, new Date("2020-01-01"), new Date("2020-01-01"));
   return name;
 }
 
@@ -37,7 +39,14 @@ function seed() {
       { path: tv, name: "Serien", kind: "series" },
     ],
     libraryRefresh: [{ kind: "jellyfin", url: `http://127.0.0.1:${jellyfinPort}`, token: "e2e" }],
+    // Checked just now: the test downloads nothing
+    imdb: { enabled: true, at: Date.now(), checkedAt: Date.now() },
   });
+  replaceImdbRatings(db, [
+    { imdbId: "tt1", rating: 7.9, votes: 120_000 },
+    { imdbId: "tt2", rating: 4.3, votes: 21_000 },
+    { imdbId: "tt3", rating: 6.1, votes: 40 },
+  ]);
   const films: [string, number, number, typeof both | undefined][] = [
     ["Der lange Weg nach Norden", 2014, 38e9, both],
     ["Sommer in Grünberg", 2019, 8e9, both],
@@ -54,9 +63,14 @@ function seed() {
       kind: "movie",
       title: name,
       year,
+      imdbId: `tt${n + 1}`,
       rootFolder: movies,
     });
     upsertLibraryFile(db, { titleId: title.id, path: video, size });
+    setFilmInfo(db, title, {
+      genres: [n === 1 ? "Komödie" : "Drama"],
+      overview: "Eine Familie erbt ein Haus am Meer und merkt zu spät, dass niemand darin wohnen will, der schlafen möchte.",
+    });
     jellyfin.items.push({ id: `m${n}`, type: "Movie", path: video, ids: { Tmdb: String(n + 1) }, watch });
   });
   const series = upsertLibraryTitle(db, {
@@ -126,70 +140,117 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(`${base}/`);
 }
 
-test("ohne Medienserver sagt „Kann weg“, was einzurichten ist", async ({ page }) => {
+const shots = process.env.SHOTS;
+async function shot(page: Page, name: string, fullPage = true) {
+  if (!shots) return;
+  // A picture taken right after the theme changed would show the colours half way
+  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important }" });
+  await page.screenshot({ path: path.join(shots, `sortout-${name}.png`), fullPage });
+}
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+const go = (page: Page, name: RegExp) => page.getByRole("checkbox", { name });
+
+test("ohne Medienserver sagt „Aussortieren“, was unbekannt bleibt", async ({ page }) => {
   await signIn(page);
   await page.goto("/library?tab=gone");
-  await expect(page.getByText(/Richte in den Einstellungen/)).toBeVisible();
+  await expect(page.getByText(/Ohne Medienserver weiß namarr nicht/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "IMDb-Wertungen einschalten" })).toBeVisible();
 });
 
-test("„Kann weg“ zeigt Gesehenes, löscht nach Vorschau und Rückfrage und holt es zurück", async ({ page }) => {
+test("„Aussortieren“ zeigt Gründe, löscht nach Übersicht, Vorschau und Rückfrage und holt es zurück", async ({ page }) => {
   seed();
-  const shots = process.env.SHOTS;
-  const shot = async (name: string) => {
-    if (!shots) return;
-    // A picture taken right after the theme changed would show the colours half way
-    await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important }" });
-    await page.screenshot({ path: path.join(shots, `watched-${name}.png`), fullPage: true });
-  };
   await signIn(page);
   await page.goto("/library?tab=gone");
-  await expect(page.getByRole("heading", { name: /3 Einträge/ })).toBeVisible();
-  await expect(page.getByText("Die Uhrmacherin")).toBeHidden();
-  const tick = page.getByRole("checkbox", { name: /Der lange Weg/ });
+  await expect(page.getByRole("heading", { name: /4 Einträge/ })).toBeVisible();
+  await expect(page.getByText(/IMDb 4,3 bei 21\.000 Stimmen · zuletzt gesehen/)).toBeVisible();
+  await expect(page.getByText(/nie gesehen, da seit/)).toBeVisible();
+  const tick = go(page, /Der lange Weg/);
   await expect(tick).not.toBeChecked();
   await tick.check();
-  await page.getByRole("checkbox", { name: /Hafenwache/ }).check();
-  await shot("desktop-light");
+  await go(page, /Hafenwache/).check();
+  await shot(page, "desktop-light");
   await page.emulateMedia({ colorScheme: "dark" });
-  await shot("desktop-dark");
+  await shot(page, "desktop-dark");
   await page.setViewportSize({ width: 390, height: 844 });
-  await shot("phone-dark");
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByText("Gründe und Schwellen").click();
+  await shot(page, "phone-dark");
+  await fits(page);
   await page.emulateMedia({ colorScheme: "light" });
-  await shot("phone-light");
-  await page.getByRole("button", { name: "Dateien ansehen" }).click();
+  await shot(page, "phone-light");
+  await page.getByRole("button", { name: "Auswahl ansehen" }).click();
+  const overview = page.getByRole("dialog", { name: "Das kann weg" });
+  await expect(overview.getByRole("button", { name: /herausnehmen/ })).toHaveCount(2);
+  await shot(page, "overview-phone", false);
+  await overview.getByRole("button", { name: "Dateien ansehen" }).click();
   const dialog = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
-  await expect(page.getByRole("dialog")).toContainText("bis du die Sicherung löschst");
+  await expect(dialog).toContainText("bis du die Sicherung löschst");
   await expect(dialog.getByText("Der lange Weg nach Norden (2014).de.srt")).toBeVisible();
-  await shot("preview-phone");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await shot("preview-desktop");
   const move = "In die Sicherung verschieben";
   await dialog.getByRole("button", { name: move, exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "2 Einträge in die Sicherung verschieben?" });
-  await shot("confirm");
   await confirm.getByRole("button", { name: move, exact: true }).click();
   await expect(page.getByText("2 Einträge in die Sicherung verschoben.")).toBeVisible();
   const film = path.join(movies, "Der lange Weg nach Norden (2014)");
   expect(fs.readdirSync(film).every((f) => f.includes(".namarr-bak-"))).toBe(true);
-  await shot("deleted");
+  await shot(page, "deleted");
 
   await page.getByRole("button", { name: "Rückgängig" }).click();
   await expect(page.getByText("Zurückgeholt.")).toBeVisible();
   expect(fs.readdirSync(film).sort()).toHaveLength(3);
-  await expect(page.getByRole("heading", { name: /3 Einträge/ })).toBeVisible();
-
-  await page.getByRole("button", { name: /Sommer in Grünberg \(2019\) behalten/ }).click();
-  await expect(page.getByRole("heading", { name: /2 Einträge/ })).toBeVisible();
-  await page.getByText("Behalten (1)").click();
-  await page.getByRole("button", { name: /wieder vorschlagen/ }).click();
-  await expect(page.getByRole("heading", { name: /3 Einträge/ })).toBeVisible();
-  await page.getByRole("button", { name: "Nie gesehen" }).click();
-  await expect(page.getByText("Die Uhrmacherin (2021)")).toBeVisible();
-  await shot("never");
+  await expect(page.getByRole("heading", { name: /4 Einträge/ })).toBeVisible();
+  await expect(go(page, /Der lange Weg/)).not.toBeChecked();
   await page.goto("/library?tab=check#backups");
   await expect(page.getByRole("heading", { name: "Sicherungen ersetzter und gelöschter Dateien" })).toBeVisible();
+});
+
+test("der Durchgang geht mit Tasten, Knöpfen und Wischen, merkt sich alles und nimmt den letzten Schritt zurück", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page);
+  await page.goto("/library?tab=gone");
+  await page.getByRole("button", { name: /Einzeln durchgehen \(3 offen\)/ }).click();
+  const pass = page.getByRole("dialog", { name: "Durchgang" });
+  const title = pass.getByRole("heading", { level: 3 });
+  const progress = pass.getByText(/von 3 ·/);
+  await expect(progress).toHaveText(/0 von 3 · 0 B würden frei/);
+  const first = (await title.textContent())!;
+  await expect(pass).toContainText("Eine Familie erbt");
+  await shot(page, "pass-desktop-light", false);
+  await page.keyboard.press("ArrowLeft");
+  await expect(progress).toHaveText(/1 von 3/);
+  await expect(title).not.toHaveText(first);
+  const second = (await title.textContent())!;
+  await page.keyboard.press("ArrowDown");
+  await expect(title).not.toHaveText(second);
+  const third = (await title.textContent())!;
+  await pass.getByRole("button", { name: "Behalten" }).click();
+  await expect(title).toHaveText(second);
+  await expect(progress).toHaveText(/2 von 3/);
+  await page.keyboard.press("Backspace");
+  await expect(title).toHaveText(third);
+  await pass.getByRole("button", { name: "Anhalten" }).click();
+
+  // Taken up again, here on a phone: the choice and what was put off are still there
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: "dark" });
+  const small = await phone.newPage();
+  await signIn(small);
+  await small.goto("/library?tab=gone");
+  await small.getByRole("button", { name: /Einzeln durchgehen \(2 offen\)/ }).click();
+  const card = small.getByRole("dialog", { name: "Durchgang" });
+  await expect(card.getByRole("heading", { level: 3 })).toHaveText(third);
+  await shot(small, "pass-phone-dark", false);
+  await fits(small);
+  const box = (await card.getByRole("article").boundingBox())!;
+  const cdp = await phone.newCDPSession(small);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y: box.y + 100 }] });
+  await touch("touchStart", 100);
+  for (let x = 120; x <= 320; x += 40) await touch("touchMove", x);
+  await touch("touchEnd");
+  await expect(card.getByRole("heading", { level: 3 })).toHaveText(second);
+  await phone.close();
 });
 
 test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgültig weg sind", async ({ page }) => {
@@ -198,25 +259,24 @@ test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgü
   db.$client.close();
   await signIn(page);
   await page.goto("/library?tab=gone");
-  await page.getByRole("checkbox", { name: /Der lange Weg/ }).check();
-  await page.getByRole("button", { name: "Dateien ansehen" }).click();
+  await page.getByRole("button", { name: "Auswahl ansehen" }).click();
+  await page.getByRole("dialog", { name: "Das kann weg" }).getByRole("button", { name: "Dateien ansehen" }).click();
   const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
   await expect(preview).toContainText("30 Tage lang zurückholen");
   await preview.getByRole("button", { name: "In die Sicherung verschieben", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "1 Eintrag in die Sicherung verschieben?" })).toContainText("30 Tage");
-  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "watched-confirm-days.png") });
+  await expect(page.getByRole("dialog", { name: /in die Sicherung verschieben\?/ })).toContainText("30 Tage");
 });
 
 test("„Neu abfragen“ fragt einmal neu, danach fragt „Behalten“ den Medienserver nicht jedes Mal", async ({ page }) => {
   await signIn(page);
   await page.goto("/library?tab=gone");
-  await expect(page.getByRole("heading", { name: /Einträge/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Einträge|Eintrag/ })).toBeVisible();
   await page.getByRole("button", { name: "Neu abfragen" }).click();
   await expect(page.getByRole("button", { name: "Neu abfragen" })).toBeEnabled();
   await page.waitForTimeout(500);
   const before = reads;
-  await page.getByRole("button", { name: /Sommer in Grünberg \(2019\) behalten/ }).click();
-  await expect(page.getByText("Behalten (1)")).toBeVisible();
+  await page.getByRole("button", { name: /Hafenwache · Staffel 1 behalten/ }).click();
+  await expect(page.getByText(/Behalten \(\d\)/)).toBeVisible();
   await page.waitForTimeout(500);
   expect(reads).toBe(before);
 });

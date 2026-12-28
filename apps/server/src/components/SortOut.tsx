@@ -2,16 +2,17 @@
  * The tab "Sort out": the reasons per film and season, filters, the pass through the films and the overview of what was
  * chosen. Choosing changes no file; deleting goes through the preview.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { Deleted, Kept, MAX, nameOf, People, ROW } from "~/components/LibraryGone";
 import { SortPass } from "~/components/SortPass";
 import { SortRules } from "~/components/SortRules";
 import { Button, buttonClass, cx, ErrorNote, Panel, Poster, Select, segmentClass, segmentGroupClass } from "~/components/ui";
-import { chooseSort, getSortOut, undoSort } from "~/functions/sortout.functions";
+import { getSortOut } from "~/functions/sortout.functions";
 import { localeOf } from "~/lib/i18n";
 import { compareItems, FILTERS, type Filter, isClear, type Reason, SORTS, type Sort } from "~/lib/sortout";
+import { useChoices } from "~/lib/sortout-choices";
 import { sizeText, useReasonText } from "~/lib/sortout-text";
 import * as m from "~/paraglide/messages";
 import type { SortItem, SortOverview } from "~/server/sortout.server";
@@ -36,7 +37,7 @@ export function SortOut({ filter, onFilter }: { filter: Filter; onFilter: (next:
     refetchOnWindowFocus: false,
     refetchInterval: (q) => {
       const d = q.state.data;
-      return d && !("error" in d) && (d.info.busy || d.ratings.busy) ? 4000 : false;
+      return d && !("error" in d) && (d.info.busy || d.ratings.busy) ? 10_000 : false;
     },
   });
   const ask = () => {
@@ -48,31 +49,6 @@ export function SortOut({ filter, onFilter }: { filter: Filter; onFilter: (next:
   if (!data) return <p className="m-0 text-sm text-muted">{m.gone_asking()}</p>;
   if ("error" in data) return <ErrorNote error={data.error} onRetry={ask} />;
   return <Loaded data={data} filter={filter} onFilter={onFilter} onAsk={ask} asking={isFetching} />;
-}
-
-/** Keep, can go, later or nothing, shown at once; the server's answer to a failure puts it back. */
-export function useChoices() {
-  const qc = useQueryClient();
-  const patch = (key: string, choice: SortItem["choice"]) =>
-    qc.setQueryData<SortOverview>(["sortout"], (d) => {
-      if (!d || !("items" in d)) return d;
-      const chosenAt = Math.max(0, ...d.items.map((i) => i.chosenAt ?? 0)) + 1;
-      return { ...d, items: d.items.map((i) => (i.key === key ? { ...i, choice, chosenAt: choice && chosenAt } : i)) };
-    });
-  const choose = useMutation({
-    mutationFn: (v: { key: string; choice: NonNullable<SortItem["choice"]> | null }) => chooseSort({ data: v }),
-    onMutate: (v) => patch(v.key, v.choice ?? undefined),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["kept"] }),
-    onError: () => qc.invalidateQueries({ queryKey: ["sortout"] }),
-  });
-  const undo = useMutation({
-    mutationFn: () => undoSort(),
-    onSuccess: (key) => {
-      if (key) patch(key, undefined);
-      return qc.invalidateQueries({ queryKey: ["kept"] });
-    },
-  });
-  return { choose, undo, busy: choose.isPending || undo.isPending, error: choose.error ?? undo.error };
 }
 
 function Loaded({

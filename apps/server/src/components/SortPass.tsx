@@ -5,9 +5,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import { nameOf } from "~/components/LibraryGone";
-import { useChoices } from "~/components/SortOut";
 import { Button, cx, ErrorNote, Progress, tileStyle } from "~/components/ui";
 import { getPlot } from "~/functions/sortout.functions";
+import { useChoices } from "~/lib/sortout-choices";
 import { sizeText, useReasonText } from "~/lib/sortout-text";
 import * as m from "~/paraglide/messages";
 import type { SortItem, SortOverview } from "~/server/sortout.server";
@@ -18,7 +18,7 @@ const SWIPE_PX = 80;
 export function SortPass({ data, films, onClose }: { data: SortOverview; films: SortItem[]; onClose: () => void }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const { choose, undo, busy, error } = useChoices();
+  const { choose, undo, error } = useChoices();
   const reasonText = useReasonText();
   const [drag, setDrag] = useState(0);
   const start = useRef<{ x: number; y: number }>(undefined);
@@ -40,11 +40,13 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
   });
 
   const decide = (choice: "keep" | "go" | "later") => {
-    if (film && !busy) choose.mutate({ key: film.key, choice });
+    if (film) choose.mutate({ key: film.key, choice });
   };
-  const back = () => {
-    if (!busy) undo.mutate();
-  };
+  const back = () => undo.mutate();
+  // The buttons of a film are gone with the last one; the keys still have to arrive
+  useEffect(() => {
+    if (!film) dialog.current?.focus();
+  }, [film]);
   const keys = (e: KeyboardEvent) => {
     const action =
       e.key === "ArrowLeft"
@@ -158,18 +160,18 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
       </div>
       <div className="flex flex-col gap-2 border-t border-row px-4 py-3 sm:px-5">
         <div className="grid grid-cols-3 gap-2">
-          <Button size="lg" className={cx("px-2", "border-danger/50 text-danger")} disabled={!film || busy} onClick={() => decide("go")}>
+          <Button size="lg" className={cx("px-2", "border-danger/50 text-danger")} disabled={!film} onClick={() => decide("go")}>
             {m.sort_go()}
           </Button>
-          <Button size="lg" className="px-2" disabled={!film || busy} onClick={() => decide("later")}>
+          <Button size="lg" className="px-2" disabled={!film} onClick={() => decide("later")}>
             {m.sort_later()}
           </Button>
-          <Button size="lg" variant="accent" className="px-2" disabled={!film || busy} onClick={() => decide("keep")}>
+          <Button size="lg" variant="accent" className="px-2" disabled={!film} onClick={() => decide("keep")}>
             {m.gone_keep()}
           </Button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-          <Button size="sm" disabled={busy || !data.items.some((i) => i.choice)} onClick={back}>
+          <Button size="sm" onClick={back}>
             {m.sort_undoStep()}
           </Button>
           <span className="pointer-coarse:hidden">{m.sort_passKeys()}</span>

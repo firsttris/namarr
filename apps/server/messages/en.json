@@ -341,7 +341,7 @@
   "library_showUnsure": "View",
   "library_unanswered": "No episode list from the source for: {titles}",
   "backups_title": "Backups of replaced and deleted files",
-  "backups_text": "When namarr replaces a file with a better one, or you delete under “Can go”, the old one stays next to it so you can undo it.",
+  "backups_text": "When namarr replaces a file with a better one, or you delete under “Sort out”, the old one stays next to it so you can undo it.",
   "backups_none": "None at the moment.",
   "backups_total": [
     {
@@ -2078,7 +2078,7 @@
   "sort_undoStep": "Undo last step",
   "sort_reasons": "Reasons",
   "sort_noPlot": "No description known.",
-  "sort_chosen": "{n} can go · {size}",
+  "sort_chosen": "{n} chosen · {size}",
   "sort_overview": "Show the chosen",
   "sort_overviewTitle": "What can go",
   "sort_takeOut": "Take out",

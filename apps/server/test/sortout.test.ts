@@ -174,6 +174,7 @@ describe("Aussortieren: die Gründe", () => {
     // Recently watched is protected, whatever the rating
     expect(await listed()).not.toContain("Schwach");
     await film("Alt", { rating: 4.3, votes: 21_000, watch: seen() });
+    replaceImdbRatings(db, [...ratings].map(([imdbId, r]) => ({ imdbId, ...r })).concat({ imdbId: "tt3", rating: null!, votes: null! }));
     const o = await overview();
     const alt = o.items.find((i) => i.title === "Alt")!;
     expect(alt.reasons.find((r) => r.kind === "rating")).toMatchObject({ rating: 4.3, votes: 21_000 });
@@ -190,6 +191,13 @@ describe("Aussortieren: die Gründe", () => {
     const o = await overview();
     expect(o.items).toEqual([]);
     expect(o.cannotTell.map((c) => [c.title, c.why])).toEqual([["Wenige", "fewVotes"]]);
+  });
+
+  it("sagt nicht „keine Wertung“, solange nicht nachgesehen wurde", async () => {
+    await film("Neu dabei", { watch: seen(SOME_TIME_AGO) });
+    expect((await overview()).cannotTell).toEqual([]);
+    replaceImdbRatings(db, [{ imdbId: "tt1", rating: null, votes: null }]);
+    expect((await overview()).cannotTell.map((c) => c.why)).toEqual(["noRating"]);
   });
 
   it("vergleicht mit dem Genre: üblich für Horror ist ein schwacher Grund", async () => {
@@ -373,5 +381,39 @@ describe("Aussortieren: wählen und löschen", () => {
     expect(await sortOut.remove([{ key: a.key, signature: chosen.signature }])).toMatchObject([{ status: "skipped" }]);
     await expect(fs.stat(a.file)).resolves.toBeDefined();
     expect((await overview()).items).toEqual([]);
+  });
+
+  it("löscht keine gewählte Staffel, die inzwischen wieder gesehen wurde", async () => {
+    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: "900", kind: "series", title: "Serie", rootFolder: tv });
+    const file = path.join(tv, "Serie", "Staffel 1", "Serie S01E01.mkv");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "x");
+    upsertLibraryFile(db, { titleId: title.id, path: file, size: 1, season: 1, episode: 1 });
+    jellyfin.items.push(
+      { id: "s", type: "Series", ids: { Tmdb: "900" }, status: "Ended" },
+      { id: "e", type: "Episode", path: file, seriesId: "s", season: 1, episode: 1, watch: seen() },
+    );
+    const key = `${title.id}:1`;
+    await sortOut.choose(key, "go");
+    const [chosen] = await sortOut.preview([key]);
+    if (!chosen || "refused" in chosen) throw new Error("no preview");
+    jellyfin.items.at(-1)!.watch = seen(RECENT);
+    expect(await sortOut.remove([{ key, signature: chosen.signature }])).toMatchObject([{ status: "skipped" }]);
+    await expect(fs.stat(file)).resolves.toBeDefined();
+    const o = await overview();
+    expect(o.items).toEqual([]);
+    expect(o.heldBack).toBe(1);
+  });
+
+  it("überspringt, was es nicht mehr gibt, statt ganz abzubrechen", async () => {
+    const a = await film("A", { rating: 3 });
+    await sortOut.choose(a.key, "go");
+    const [chosen] = await sortOut.preview([a.key]);
+    if (!chosen || "refused" in chosen) throw new Error("no preview");
+    const results = await sortOut.remove([
+      { key: "999:m", signature: "x" },
+      { key: a.key, signature: chosen.signature },
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["skipped", "deleted"]);
   });
 });

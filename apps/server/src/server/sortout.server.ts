@@ -1,6 +1,6 @@
 /**
  * "Sort out": films with the reasons why they might go, and seasons watched long ago or never. The user says keep,
- * can go or later; deleting is the one of "Can go" (preview, backup, history, undo). Nothing is chosen on its own.
+ * can go or later; deleting is `WatchedService`'s (preview, backup, history, undo). Nothing is chosen on its own.
  */
 import { isParked } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
@@ -189,8 +189,19 @@ export class SortOutService {
       const reasons = reasonsOf(film, settings, bars, this.now());
       const size = own.reduce((n, f) => n + f.size, 0);
       if (!reasons.length && !choice) {
-        const why = !title.imdbId ? "noId" : !film.rating ? "noRating" : film.rating.votes < settings.minVotes ? "fewVotes" : undefined;
-        if (all.imdb?.enabled && why) cannotTell.push({ key, title: title.title, year: title.year, size, why });
+        // Only what was looked up: not before the source was asked for the ID, or the file for the rating
+        const why = !title.imdbId
+          ? title.infoAt
+            ? "noId"
+            : undefined
+          : !ratings.has(title.imdbId)
+            ? undefined
+            : !film.rating
+              ? "noRating"
+              : film.rating.votes < settings.minVotes
+                ? "fewVotes"
+                : undefined;
+        if (why) cannotTell.push({ key, title: title.title, year: title.year, size, why });
         continue;
       }
       const parts = title.collectionId ? collections.get(title.collectionId) : undefined;
@@ -227,10 +238,11 @@ export class SortOutService {
       if (unit.kind !== "series") continue;
       const listed = isListed(unit, unit.state, unit.state === "seen" ? settings.seenYears : settings.neverYears, this.now());
       const kind: ReasonKind = unit.state === "seen" ? "long" : "never";
-      const reasons: Reason[] =
-        !listed || settings.off.includes(kind)
-          ? []
-          : [unit.state === "seen" ? { kind: "long", date: unit.lastSeen! } : { kind: "never", since: unit.since! }];
+      // Watched again or fetched again: a choice made before does not stand
+      if (!listed) continue;
+      const reasons: Reason[] = settings.off.includes(kind)
+        ? []
+        : [unit.state === "seen" ? { kind: "long", date: unit.lastSeen! } : { kind: "never", since: unit.since! }];
       const choice = choices.get(keyText(identityOf(unit.row, unit.season!)));
       if (!reasons.length && !choice) continue;
       const item: SortItem = {
@@ -299,16 +311,18 @@ export class SortOutService {
     return listLibraryTitles(this.deps.db).find((t) => t.id === titleId)?.overview ?? null;
   }
 
-  private identity(key: string): LibraryKeepKey & { title: string } {
+  /** Undefined: the title is gone. */
+  private identity(key: string): (LibraryKeepKey & { title: string }) | undefined {
     const [id, season] = key.split(":");
     const title = listLibraryTitles(this.deps.db).find((t) => t.id === Number(id));
-    if (!title) throw new Error(msg("gone_skip_changed"));
+    if (!title) return undefined;
     return { ...identityOf(title, season === "m" ? -1 : Number(season)), title: title.title };
   }
 
   /** `null`: not chosen any more. */
   async choose(key: string, choice: LibraryChoice | null): Promise<void> {
     const identity = this.identity(key);
+    if (!identity) throw new Error(msg("gone_skip_changed"));
     if (choice) setChoice(this.deps.db, identity, choice);
     else dropChoice(this.deps.db, identity);
   }

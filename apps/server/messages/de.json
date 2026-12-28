@@ -341,7 +341,7 @@
   "library_showUnsure": "Ansehen",
   "library_unanswered": "Keine Folgenliste von der Quelle für: {titles}",
   "backups_title": "Sicherungen ersetzter und gelöschter Dateien",
-  "backups_text": "Ersetzt namarr eine Datei durch eine bessere oder löschst du unter „Kann weg“, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
+  "backups_text": "Ersetzt namarr eine Datei durch eine bessere oder löschst du unter „Aussortieren“, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
   "backups_none": "Zurzeit keine.",
   "backups_total": [
     {
@@ -2084,7 +2084,7 @@
   "sort_undoStep": "Letzten Schritt zurück",
   "sort_reasons": "Gründe",
   "sort_noPlot": "Keine Beschreibung bekannt.",
-  "sort_chosen": "{n} kann weg · {size}",
+  "sort_chosen": "{n} ausgewählt · {size}",
   "sort_overview": "Auswahl ansehen",
   "sort_overviewTitle": "Das kann weg",
   "sort_takeOut": "Herausnehmen",
