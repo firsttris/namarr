@@ -4,6 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
+import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
@@ -154,6 +155,7 @@ function LibraryTitlePage() {
 
   const checking = useTitleCheck(numericId);
   const [playingFile, setPlayingFile] = useState<PlayTarget | null>(null);
+  const [external, setExternal] = useState<PlayTarget | null>(null);
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [removing, setRemoving] = useState<{ fileIds: number[]; name: string } | null>(null);
@@ -213,6 +215,13 @@ function LibraryTitlePage() {
     );
   const wanted = wantedAudio(language, filtered);
   const primaryMovieFile = title.kind === "movie" ? bestFirst(files, wanted, detail.tooShort).files[0] : undefined;
+  const primaryTarget: PlayTarget | undefined = primaryMovieFile && {
+    id: primaryMovieFile.id,
+    label: title.title,
+    path: primaryMovieFile.path,
+    quality: primaryMovieFile.quality,
+    size: primaryMovieFile.size,
+  };
   /** Which of several it is: `2160p DE` */
   const primaryKind =
     files.length > 1 &&
@@ -288,6 +297,7 @@ function LibraryTitlePage() {
     probes,
     toggleProbe: (id) => void toggleProbe(id),
     play: setPlayingFile,
+    external: setExternal,
     archive: (id, file) => void confirmArchive(id, file),
     archiving: archiveDuplicate.isPending,
     subtitles: subtitlesEnabled ? { queued: queuedSubs, fetch: fetchSubs.mutate, pending: fetchSubs.isPending } : undefined,
@@ -405,22 +415,15 @@ function LibraryTitlePage() {
             {meta?.overview && <p className="m-0 max-w-2xl text-sm leading-relaxed text-ink">{meta.overview}</p>}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {primaryMovieFile && (
-                <Button
-                  size="sm"
-                  variant="accent"
-                  onClick={() =>
-                    setPlayingFile({
-                      id: primaryMovieFile.id,
-                      label: title.title,
-                      path: primaryMovieFile.path,
-                      quality: primaryMovieFile.quality,
-                      size: primaryMovieFile.size,
-                    })
-                  }
-                >
-                  ▶ {[m.library_play(), primaryKind].filter(Boolean).join(" · ")}
-                </Button>
+              {primaryTarget && (
+                <>
+                  <Button size="sm" variant="accent" onClick={() => setPlayingFile(primaryTarget)}>
+                    ▶ {[m.library_play(), primaryKind].filter(Boolean).join(" · ")}
+                  </Button>
+                  <Button size="sm" onClick={() => setExternal(primaryTarget)}>
+                    {m.player_short()}
+                  </Button>
+                </>
               )}
               {meta?.trailerUrl && (
                 <a href={meta.trailerUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ size: "sm" })}>
@@ -585,7 +588,17 @@ function LibraryTitlePage() {
         </Panel>
       )}
 
-      {playingFile && <VideoPreviewDialog file={playingFile} onClose={() => setPlayingFile(null)} />}
+      {playingFile && (
+        <VideoPreviewDialog
+          file={playingFile}
+          onClose={() => setPlayingFile(null)}
+          onExternal={() => {
+            setPlayingFile(null);
+            setExternal(playingFile);
+          }}
+        />
+      )}
+      {external && <ExternalPlayerDialog file={external} onClose={() => setExternal(null)} />}
       {artworkOpen && (
         <ArtworkPickerDialog
           titleId={numericId}

@@ -55,6 +55,7 @@ const page = (view?: number | "issues", filtered: Filtered = {}) => {
         probes: {},
         toggleProbe: no,
         play: no,
+        external: no,
         archive: no,
         archiving: false,
         sidecars: () => null,

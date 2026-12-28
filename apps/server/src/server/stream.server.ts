@@ -27,9 +27,17 @@ export async function streamMediaFile(filePath: string, request: Request): Promi
   }
   if (!stat.isFile()) return new Response("Not found", { status: 404 });
 
-  const size = stat.size;
-  const ext = path.extname(filePath).toLowerCase();
-  const contentType = VIDEO_MIME[ext] ?? "application/octet-stream";
+  return rangeResponse(request, filePath, stat.size, (start, end) =>
+    start === 0 && end === stat.size - 1 ? Bun.file(filePath) : Bun.file(filePath).slice(start, end + 1),
+  );
+}
+
+/**
+ * The answer for a file of `size` bytes, whole or the asked range. `body` gives the bytes from `start` to `end`
+ * (both included) and is only called when some are sent. `name` decides the content type.
+ */
+export function rangeResponse(request: Request, name: string, size: number, body: (start: number, end: number) => BodyInit): Response {
+  const contentType = VIDEO_MIME[path.extname(name).toLowerCase()] ?? "application/octet-stream";
   const baseHeaders: Record<string, string> = {
     "content-type": contentType,
     "accept-ranges": "bytes",
@@ -40,7 +48,7 @@ export async function streamMediaFile(filePath: string, request: Request): Promi
   if (!rangeHeader) {
     const headers = new Headers({ ...baseHeaders, "content-length": String(size) });
     if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-    return new Response(Bun.file(filePath), { status: 200, headers });
+    return new Response(body(0, size - 1), { status: 200, headers });
   }
 
   const parsed = parseByteRange(rangeHeader, size);
@@ -59,7 +67,7 @@ export async function streamMediaFile(filePath: string, request: Request): Promi
     "content-length": String(chunkLength),
   });
   if (request.method === "HEAD") return new Response(null, { status: 206, headers });
-  return new Response(Bun.file(filePath).slice(start, end + 1), { status: 206, headers });
+  return new Response(body(start, end), { status: 206, headers });
 }
 
 function parseByteRange(header: string, size: number): { start: number; end: number } | null {

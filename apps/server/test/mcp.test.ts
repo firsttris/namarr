@@ -9,6 +9,7 @@ import { readEnv } from "~/server/env.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { handleMcp, serveMcp } from "~/server/mcp.server";
+import { PlayLinks } from "~/server/play-links.server";
 import type { Runtime } from "~/server/runtime.server";
 
 let tmp: string;
@@ -44,6 +45,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     watched: undefined as never,
     quasarr: undefined as never,
     unpacker: new Unpacker(),
+    links: new PlayLinks(),
     transcoder: {} as Runtime["transcoder"],
     watch: undefined as never,
     subtitles: undefined as never,

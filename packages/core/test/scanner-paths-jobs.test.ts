@@ -206,6 +206,17 @@ describe("Wurzelpfad-Prüfung", () => {
     await expect(resolveInRoots("x", [])).rejects.toBeInstanceOf(PathOutsideRootError);
   });
 
+  it("übergeht eine Wurzel, die sich nicht auflösen lässt, statt an ihr zu scheitern", async () => {
+    await touch("data/a.mkv", "other/b.mkv");
+    // Stands for a dead mount (ENOTCONN, EIO): realpath fails with something other than ENOENT
+    const dead = path.join(tmp, "dead");
+    await fs.symlink(dead, dead);
+    const root = path.join(tmp, "data");
+    expect(await resolveInRoots(path.join(root, "a.mkv"), [dead, root])).toBe(path.join(root, "a.mkv"));
+    await expect(resolveInRoots(path.join(tmp, "other/b.mkv"), [dead, root])).rejects.toBeInstanceOf(PathOutsideRootError);
+    await expect(resolveInRoots(path.join(dead, "x"), [dead, root])).rejects.toThrow();
+  });
+
   it("blockiert Ausbruch über Symlinks", async () => {
     const root = path.join(tmp, "data");
     await fs.mkdir(root);

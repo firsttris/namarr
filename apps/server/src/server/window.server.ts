@@ -212,3 +212,8 @@ export async function openWindow(url: string, data: string, log: Log): Promise<O
   process.stderr.write(`\n${text}\n\n`);
   return "none";
 }
+
+/** Opens a file with the program the desktop has for it (no shell). False when there is none. */
+export async function openFile(file: string): Promise<boolean> {
+  return onPath("xdg-open") !== undefined && (await launch("xdg-open", [file], true)) === 0;
+}
