@@ -1908,7 +1908,9 @@ export class JobService {
     if (undone.length) {
       this.inBackground(afterUndo(this.settings(), this.notifyLog));
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
-      this.deps.onUndone?.(back.filter((o) => o.action !== "tracks").map((o) => ({ fromPath: o.fromPath, toPath: o.toPath })));
+      this.deps.onUndone?.(
+        back.filter((o) => o.action !== "tracks").map((o) => ({ fromPath: o.fromPath, toPath: o.toPath, restore: o.restore })),
+      );
       const versions = back.filter((o) => o.action === "tracks").map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
     }

@@ -2,12 +2,14 @@ import { isParked, type MatchResult, mapLimit, type Parsed, titleSimilarity } fr
 import {
   allItems,
   type Db,
+  deletedOnPurpose,
   getJob,
   getLibraryTitle,
   getSettings,
   type JobItem,
   type LibraryEpisodeRow,
   type LibraryFileRow,
+  type LibraryRestore,
   type LibraryTitleRow,
   lastCheck,
   listCollections,
@@ -29,7 +31,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
+import { deletedEpisode, episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
@@ -353,11 +355,27 @@ export class LibraryService {
   }
 
   /** Updates the persistent library immediately after an undo restores files. */
-  syncUndoneOperations(ops: { fromPath: string; toPath: string }[]): void {
+  syncUndoneOperations(ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null }[]): void {
     if (!ops.length) return;
+    // Deleted videos are back: their entries too, and the episode list of a series that had gone with them
+    const series = new Set<number>();
+    for (const { restore } of ops) {
+      if (!restore) continue;
+      const gone = !listLibraryTitles(this.deps.db).some(
+        (t) => t.provider === restore.title.provider && t.kind === restore.title.kind && t.externalId === restore.title.externalId,
+      );
+      const title = upsertLibraryTitle(this.deps.db, restore.title);
+      // What the user had ignored of a title that had gone with its last file
+      if (gone && restore.title.ignored) setTitleIgnored(this.deps.db, title.id, true);
+      if (gone) for (const s of restore.title.ignoredSeasons) setSeasonIgnored(this.deps.db, title.id, s, true);
+      upsertLibraryFile(this.deps.db, { ...restore.file, titleId: title.id });
+      if (title.kind === "series" && !title.episodesRefreshedAt) series.add(title.id);
+    }
+    for (const id of series) void this.refreshSeries(id).catch((err) => this.deps.log.warn({ err }, "Library episode refresh failed"));
     // Where a file was before it was parked for a swap: a parked name is nothing a file should be called
     const before = new Map<string, string>();
     for (const op of ops) {
+      if (op.restore) continue;
       if (isParked(op.fromPath)) before.set(op.fromPath, op.toPath);
       const expected = (isParked(op.toPath) && before.get(op.toPath)) || op.toPath;
       if (op.fromPath !== op.toPath && owningRoot(this.deps.db, op.fromPath)) {
@@ -501,6 +519,7 @@ export class LibraryService {
     const allEpisodes = listLibraryEpisodes(db);
     const todayIso = todayIsoOf(today);
     const keep = getSettings(db).keepLanguages ?? [];
+    const gone = deletedOnPurpose(db).seasons;
 
     const filesByTitle = new Map<number, LibraryFileRow[]>();
     for (const f of allFiles) {
@@ -519,8 +538,8 @@ export class LibraryService {
     return titles.map((t) => {
       const files = filesByTitle.get(t.id) ?? [];
       const eps = epsByTitle.get(t.id) ?? [];
-      const ignoredSeasons = new Set(t.ignoredSeasons ?? []);
       const haveKeys = coveredEpisodeKeys(files);
+      const ignoredSeasons = new Set(t.ignoredSeasons ?? []);
 
       let totalEpisodes = 0;
       let haveEpisodes = 0;
@@ -530,6 +549,7 @@ export class LibraryService {
         for (const ep of eps) {
           if (ep.season <= 0) continue;
           if (ep.ignored || ignoredSeasons.has(ep.season)) continue;
+          if (!haveKeys.has(`${ep.season}x${ep.episode}`) && deletedEpisode(gone, t, ep)) continue;
           if (ep.airDate && ep.airDate > todayIso) {
             upcomingCount++;
             continue;
@@ -570,7 +590,8 @@ export class LibraryService {
 
   /** Series of films of which the library has at least one. */
   listFilmSeries(today = new Date()): FilmSeries[] {
-    return filmSeries(listCollections(this.deps.db), listLibraryTitles(this.deps.db), todayIsoOf(today));
+    const { db } = this.deps;
+    return filmSeries(listCollections(db), listLibraryTitles(db), todayIsoOf(today), deletedOnPurpose(db).films);
   }
 
   /** Detailed view for a single movie or series, with seasons and episodes grouped. */
@@ -582,6 +603,7 @@ export class LibraryService {
     const episodes = listLibraryEpisodes(db, titleId);
     const todayIso = todayIsoOf(today);
     const ignoredSeasons = new Set(title.ignoredSeasons ?? []);
+    const gone = deletedOnPurpose(db).seasons;
 
     const filesByEp = new Map<string, LibraryFileRow[]>();
     for (const f of files) {
@@ -597,7 +619,7 @@ export class LibraryService {
     for (const ep of episodes) {
       if (ep.season <= 0) continue;
       const epFiles = filesByEp.get(`${ep.season}x${ep.episode}`) ?? [];
-      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || ep.ignored;
+      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || ep.ignored || deletedEpisode(gone, title, ep);
       const isUpcoming = Boolean(ep.airDate && ep.airDate > todayIso);
       const status: EpisodeDetail["status"] = epFiles.length ? "have" : isIgnored ? "ignored" : isUpcoming ? "upcoming" : "missing";
 

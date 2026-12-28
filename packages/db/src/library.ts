@@ -1,5 +1,5 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
@@ -7,6 +7,7 @@ import {
   libraryCollections,
   libraryEpisodes,
   libraryFiles,
+  libraryKeeps,
   libraryTitles,
   operations,
   quasarrDownloads,
@@ -150,8 +151,50 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
   });
 }
 
+type Numbered = { season?: number | null; episode?: number | null; episodeEnd?: number | null; episodes?: string[] | null };
+
+export const episodesOfFile = (f: Numbered): string[] => {
+  if (f.episodes) return f.episodes;
+  if (f.season == null || f.episode == null) return [];
+  const out: string[] = [];
+  for (let e = f.episode; e <= (f.episodeEnd ?? f.episode); e++) out.push(`${f.season}x${e}`);
+  return out;
+};
+
+export const seasonsOfFile = (f: Numbered): number[] => [
+  ...new Set(f.episodes?.map((e) => Number(e.split("x")[0])) ?? (f.season == null ? [] : [f.season])),
+];
+
+/**
+ * A file of a film or a season that had been deleted on purpose is there again: it is wanted, and missed when it
+ * goes another way.
+ */
+function wantedAgain(db: AnyDb, titleId: number, file: Numbered): void {
+  const deletions = db
+    .select({ id: operations.id, restore: operations.restore })
+    .from(operations)
+    .where(and(eq(operations.action, "delete"), isNull(operations.undoneAt)))
+    .all();
+  if (!deletions.length) return;
+  const title = db.select().from(libraryTitles).where(eq(libraryTitles.id, titleId)).get();
+  if (!title) return;
+  const seasons = new Set(seasonsOfFile(file));
+  for (const { id, restore } of deletions) {
+    if (!restore || restore.wanted || restore.title.kind !== title.kind) continue;
+    const same =
+      (restore.title.provider === title.provider && restore.title.externalId === title.externalId) ||
+      (title.kind === "movie" && Boolean(title.tmdbId) && restore.title.tmdbId === title.tmdbId);
+    if (!same || (title.kind === "series" && !seasonsOfFile(restore.file).some((s) => seasons.has(s)))) continue;
+    db.update(operations)
+      .set({ restore: { ...restore, wanted: true } })
+      .where(eq(operations.id, id))
+      .run();
+  }
+}
+
 /** Upserts a file in the persistent library (keyed by path). */
 export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now = new Date()): LibraryFileRow {
+  if (!getLibraryFileByPath(db, input.path)) wantedAgain(db, input.titleId, input);
   return db
     .insert(libraryFiles)
     .values({
@@ -189,6 +232,10 @@ export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now 
     .returning()
     .get();
 }
+
+/** The entry of a file that was taken out a moment ago, as it was; its title is still there. */
+export const putBackLibraryFile = (db: AnyDb, row: LibraryFileRow): void =>
+  void db.insert(libraryFiles).values(row).onConflictDoNothing().run();
 
 /** Removes a file from the persistent library by path and drops its title if no files remain. */
 export function removeLibraryFileByPath(db: AnyDb, filePath: string): void {
@@ -391,6 +438,18 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
   return db.transaction((tx) => {
     const current = tx.select().from(libraryTitles).where(eq(libraryTitles.id, id)).get();
     if (!current) return undefined;
+    // What is kept goes with the title
+    tx.update(libraryKeeps)
+      .set({ provider: next.provider, externalId: next.externalId, title: next.title })
+      .where(
+        and(
+          eq(libraryKeeps.provider, current.provider),
+          eq(libraryKeeps.kind, current.kind),
+          eq(libraryKeeps.externalId, current.externalId),
+          sql`not exists (select 1 from ${libraryKeeps} k where k.provider = ${next.provider} and k.kind = ${current.kind} and k.external_id = ${next.externalId} and k.season = ${libraryKeeps.season})`,
+        ),
+      )
+      .run();
     const collision = tx
       .select()
       .from(libraryTitles)
@@ -461,6 +520,38 @@ export function listOperationsForPaths(db: AnyDb, paths: string[], limit = 25): 
     .limit(limit)
     .all();
 }
+
+/** Series with an episode that airs after `day`: more will come. */
+export const titlesWithEpisodesAfter = (db: AnyDb, day: string): Set<number> =>
+  new Set(
+    db
+      .selectDistinct({ id: libraryEpisodes.titleId })
+      .from(libraryEpisodes)
+      .where(gt(libraryEpisodes.airDate, day))
+      .all()
+      .map((r) => r.id),
+  );
+
+export type LibraryKeepRow = typeof libraryKeeps.$inferSelect;
+export type LibraryKeepKey = Pick<LibraryKeepRow, "provider" | "kind" | "externalId" | "season">;
+
+export const listKeeps = (db: AnyDb): LibraryKeepRow[] => db.select().from(libraryKeeps).orderBy(asc(libraryKeeps.title)).all();
+
+export const addKeep = (db: AnyDb, keep: LibraryKeepKey & { title: string }): void =>
+  void db.insert(libraryKeeps).values(keep).onConflictDoNothing().run();
+
+export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
+  void db
+    .delete(libraryKeeps)
+    .where(
+      and(
+        eq(libraryKeeps.provider, k.provider),
+        eq(libraryKeeps.kind, k.kind),
+        eq(libraryKeeps.externalId, k.externalId),
+        eq(libraryKeeps.season, k.season),
+      ),
+    )
+    .run();
 
 export type UpcomingEpisodeRow = {
   titleId: number;
