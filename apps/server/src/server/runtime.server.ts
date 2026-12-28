@@ -30,7 +30,8 @@ import { IntroService } from "./intro.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
-import { afterDamage, afterUndo } from "./notify.server.ts";
+import { afterDamage, afterUndo, errorCode } from "./notify.server.ts";
+import { OmdbRatings } from "./omdb.server.ts";
 import { pageCacheDropper } from "./pagecache.server.ts";
 import { PlayLinks } from "./play-links.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
@@ -66,6 +67,7 @@ export type Runtime = {
   subsync: SubsyncService;
   watched: WatchedService;
   sortOut: SortOutService;
+  omdb: OmdbRatings;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
@@ -317,7 +319,8 @@ export function runtime(): Runtime {
   });
   const filmInfo = new FilmInfo({ db, provider: (movies) => provider(getSettings(db), { movies }), log });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
-  const sortOut = new SortOutService({ db, watched, ratings, info: filmInfo });
+  const omdb = new OmdbRatings({ db, log });
+  const sortOut = new SortOutService({ db, watched, ratings, omdb, info: filmInfo });
   const watch = new WatchService({
     db,
     bus,
@@ -356,6 +359,7 @@ export function runtime(): Runtime {
     subsync,
     watched,
     sortOut,
+    omdb,
     subtitleSource: source,
     unpacker,
     transcoder,
@@ -394,6 +398,8 @@ export function runtime(): Runtime {
     void watched.recover().catch((err) => log.error({ err }, "Interrupted deletion could not be tidied up"));
     // Downloads only when turned on, and at most once a day
     void ratings.refresh();
+    // Only with critics' ratings on and a key; what the day's limit left over goes on here
+    void sortOut.loadCritics().catch((err) => log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded"));
     try {
       const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
       if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");

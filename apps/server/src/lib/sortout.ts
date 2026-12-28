@@ -3,13 +3,13 @@
  * there is no score. What is unknown is never a reason.
  */
 
-export const REASONS = ["rating", "givenUp", "language", "never", "long", "quality"] as const;
+export const REASONS = ["rating", "critics", "givenUp", "language", "never", "long", "quality"] as const;
 export type ReasonKind = (typeof REASONS)[number];
 
 export const SORTS = ["reasons", "rating", "size"] as const;
 export type Sort = (typeof SORTS)[number];
 
-export const FILTERS = ["all", "rating", "never", "long", "givenUp"] as const;
+export const FILTERS = ["all", "rating", "never", "long", "givenUp", "differ"] as const;
 export type Filter = (typeof FILTERS)[number];
 
 export type SortSettings = {
@@ -18,11 +18,28 @@ export type SortSettings = {
   seenYears: number;
   neverYears: number;
   off: ReasonKind[];
+  /** Critics find a film weak below these: the share of positive reviews in percent, and the Metascore. */
+  criticBelow: number;
+  metaBelow: number;
+  /** From this IMDb rating on, critics alone never list a film. */
+  goodRating: number;
+  /** Opinions differ when IMDb times ten and every critics' value are this far apart. */
+  apart: number;
   /** Audio and subtitle languages the user understands; unset: nobody said, so language is no reason. */
   languages?: string[];
 };
 
-export const DEFAULT_SORT: SortSettings = { minRating: 5.5, minVotes: 1000, seenYears: 1, neverYears: 2, off: [] };
+export const DEFAULT_SORT: SortSettings = {
+  minRating: 5.5,
+  minVotes: 1000,
+  criticBelow: 40,
+  metaBelow: 40,
+  goodRating: 6.5,
+  apart: 30,
+  seenYears: 1,
+  neverYears: 2,
+  off: [],
+};
 
 const YEAR_MS = 365.25 * 24 * 3600_000;
 /** What was started, watched or added within this time stays; a film given up is one started longer ago. */
@@ -49,6 +66,8 @@ export type Watch = {
   plays?: number;
   /** Everybody who saw it played it exactly once, as far as the server says. */
   once: boolean;
+  /** A server's critics' rating; it says nothing about watching, and no choice rests on it. */
+  critic?: { percent: number; server: "plex" | "jellyfin" | "emby" };
   /** A file of it has no date on a server. */
   dateless: boolean;
   /** Whoever played it surely never finished it. */
@@ -62,8 +81,13 @@ export type Watch = {
 };
 
 export type Reason =
-  /** `genre` and `usual`: whether such a rating is common for that genre among the user's films. */
-  | { kind: "rating"; rating: number; votes: number; genre?: string; usual?: boolean }
+  /**
+   * `genre` and `usual`: whether such a rating is common for that genre among the user's films. `critics`: they find
+   * it weak too.
+   */
+  | { kind: "rating"; rating: number; votes: number; genre?: string; usual?: boolean; critics?: boolean }
+  /** Critics find it weak, the users' rating is not good: a hint. */
+  | { kind: "critics" }
   | { kind: "givenUp"; date: number }
   | { kind: "language"; audio: string[] }
   /** `added`: since when the file is there; `since`: from when on it counts as never watched. */
@@ -83,11 +107,19 @@ export type FilmFile = {
   } | null;
 };
 
+/** `percent`: share of positive reviews. `metascore`: 0 to 100. */
+export type Critics = { percent?: number; metascore?: number };
+
+/** Both sides find it weak, or they are far apart. */
+export type Opinion = "weak" | "differ";
+
 export type Film = {
   rating?: { rating: number; votes: number };
   genres: string[];
   files: FilmFile[];
   watch?: Watch;
+  /** Critics' ratings, only when they are turned on. */
+  critics?: Critics;
   /** When namarr put it into the library, from its history. */
   placed?: number;
 };
@@ -124,12 +156,45 @@ export function isProtected(film: Film, now: number): boolean {
   return watch.touched && watch.lastPlayed !== undefined && watch.lastPlayed >= recent;
 }
 
+const usersRating = (film: Film, settings: SortSettings) =>
+  film.rating && film.rating.votes >= settings.minVotes ? film.rating.rating : undefined;
+
+/** Every critics' value there is lies below its threshold. */
+function criticsWeak({ critics }: Film, settings: SortSettings): boolean {
+  const { percent, metascore } = critics ?? {};
+  if (percent === undefined && metascore === undefined) return false;
+  return (percent ?? 0) < settings.criticBelow && (metascore ?? 0) < settings.metaBelow;
+}
+
+export function opinionOf(film: Film, settings: SortSettings): Opinion | undefined {
+  const users = usersRating(film, settings);
+  const values = [film.critics?.percent, film.critics?.metascore].filter((v): v is number => v !== undefined);
+  if (users === undefined || !values.length) return undefined;
+  if (users < settings.minRating && criticsWeak(film, settings)) return "weak";
+  const gaps = values.map((v) => Math.round(users * 10) - v);
+  return gaps.every((g) => g >= settings.apart) || gaps.every((g) => g <= -settings.apart) ? "differ" : undefined;
+}
+
+/** Only with a users' rating that is known and not good, and not beside "badly rated". */
+function criticsReason(film: Film, settings: SortSettings): Reason | undefined {
+  const users = usersRating(film, settings);
+  if (users === undefined || users >= settings.goodRating || !criticsWeak(film, settings)) return undefined;
+  if (users < settings.minRating && !settings.off.includes("rating")) return undefined;
+  return { kind: "critics" };
+}
+
 function ratingReason(film: Film, settings: SortSettings, bars: Map<string, number>): Reason | undefined {
   const r = film.rating;
   if (!r || r.votes < settings.minVotes || r.rating >= settings.minRating) return undefined;
   // The most forgiving of its genres counts
   const [genre] = film.genres.filter((g) => bars.has(g)).sort((a, b) => bars.get(a)! - bars.get(b)!);
-  return { kind: "rating", rating: r.rating, votes: r.votes, ...(genre ? { genre, usual: r.rating >= bars.get(genre)! } : {}) };
+  return {
+    kind: "rating",
+    rating: r.rating,
+    votes: r.votes,
+    ...(genre ? { genre, usual: r.rating >= bars.get(genre)! } : {}),
+    ...(criticsWeak(film, settings) && !settings.off.includes("critics") ? { critics: true } : {}),
+  };
 }
 
 /** No track and no subtitle in a language the user understands, and every one of them says its language. */
@@ -179,6 +244,7 @@ function watchReason(film: Film, settings: SortSettings, now: number): Reason | 
 export function reasonsOf(film: Film, settings: SortSettings, bars: Map<string, number>, now: number): Reason[] {
   const found = [
     ratingReason(film, settings, bars),
+    criticsReason(film, settings),
     watchReason(film, settings, now),
     settings.languages?.length ? languageReason(film, settings.languages) : undefined,
     qualityReason(film),
@@ -198,17 +264,24 @@ export type Doubt = { unsure?: boolean; undated?: boolean };
 
 const doubted = (d: Doubt | undefined) => Boolean(d?.unsure || d?.undated);
 
-/** One weak reason is a hint, not a clear case. */
-export const isClear = (reasons: Reason[], doubt?: Doubt) => !doubted(doubt) && (reasons.length > 1 || reasons.some(isStrong));
+/** One weak reason is a hint, not a clear case; neither is critics with nothing but poor picture beside them. */
+export const isClear = (reasons: Reason[], doubt?: Doubt) =>
+  !doubted(doubt) &&
+  (reasons.some(isStrong) || (reasons.length > 1 && !reasons.every((r) => r.kind === "critics" || r.kind === "quality")));
 
 type Ordered = Doubt & { key: string; title: string; size: number; reasons: Reason[]; rating?: number };
 
-export function compareItems(sort: Sort) {
+const agreed = (o: Ordered) => Number(o.reasons.some((r) => r.kind === "rating" && r.critics));
+
+/** `ratingCases`: only ratings are looked at, so those where users and critics agree come first. */
+export function compareItems(sort: Sort, ratingCases = false) {
   const byName = (a: Ordered, b: Ordered) => (a.title < b.title ? -1 : a.title > b.title ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const byReasons = (a: Ordered, b: Ordered) =>
     Number(doubted(a)) - Number(doubted(b)) ||
+    (ratingCases ? agreed(b) - agreed(a) : 0) ||
     b.reasons.filter(isStrong).length - a.reasons.filter(isStrong).length ||
     b.reasons.length - a.reasons.length ||
+    agreed(b) - agreed(a) ||
     b.size - a.size;
   return (a: Ordered, b: Ordered): number =>
     (sort === "size" ? b.size - a.size : sort === "rating" ? (a.rating ?? 11) - (b.rating ?? 11) : 0) || byReasons(a, b) || byName(a, b);

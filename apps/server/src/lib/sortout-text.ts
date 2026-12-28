@@ -21,7 +21,10 @@ export function useReasonText() {
         return [
           rating(r.rating, r.votes),
           ...(r.genre ? [r.usual ? m.sort_usualFor({ genre: r.genre }) : m.sort_weakFor({ genre: r.genre })] : []),
+          ...(r.critics ? [m.sort_criticsBoth()] : []),
         ];
+      case "critics":
+        return [m.sort_criticsWeak()];
       case "givenUp":
         return [m.sort_givenUp({ date: date.format(r.date) })];
       case "language":
@@ -38,6 +41,30 @@ export function useReasonText() {
       case "quality":
         return [m.sort_quality({ resolution: r.resolution })];
     }
+  };
+
+  /** "Critics: 23% positive (Jellyfin), Metascore 31 (OMDb)": each value with where it is from. */
+  const critics = ({ critics: c }: SortItem) => {
+    if (!c) return "";
+    const source = {
+      omdb: m.sort_criticsVia({ via: "OMDb" }),
+      plex: m.sort_criticsVia({ via: "Plex" }),
+      jellyfin: "Jellyfin",
+      emby: "Emby",
+    };
+    const values = [
+      // Only OMDb and Plex say that it is the share of positive reviews
+      ...(c.percent
+        ? [
+            (c.percent.from === "omdb" || c.percent.from === "plex" ? m.sort_criticsPercent : m.sort_criticsNumber)({
+              n: c.percent.value,
+              source: source[c.percent.from],
+            }),
+          ]
+        : []),
+      ...(c.metascore === undefined ? [] : [m.sort_criticsMetascore({ n: c.metascore })]),
+    ];
+    return m.sort_criticsLine({ values: values.join(", ") });
   };
 
   /** Whether a film was seen, as far as anybody knows. */
@@ -60,6 +87,7 @@ export function useReasonText() {
       // Before the file of IMDb was read nothing is said
       if (!i.reasons.some((r) => r.kind === "rating") && data.ratings.enabled && data.ratings.at)
         parts.push(i.rating === undefined ? m.sort_ratingUnknown() : rating(i.rating, i.votes!));
+      if (i.critics) parts.push(critics(i));
       if (i.plays) parts.push(plays(i));
       if (i.addedUnknown) parts.push(m.sort_addedUnknown());
       if (i.part) parts.push(m.sort_part(i.part));
@@ -68,5 +96,5 @@ export function useReasonText() {
     return parts.join(" · ");
   };
 
-  return { one, rating, watch, plays, line };
+  return { one, rating, critics, watch, plays, line };
 }

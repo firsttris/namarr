@@ -71,6 +71,7 @@ describe("Migrationen", () => {
       "library_kept",
       "library_titles",
       "match_overrides",
+      "omdb_ratings",
       "operations",
       "profiles",
       "provider_cache",
@@ -490,7 +491,8 @@ it("nimmt eine Datenbank mit dem letzten Stand davor beim Aktualisieren mit", ()
 
     const db = openDatabase(file);
     expect(listOverrides(db)).toMatchObject([{ pattern: "Dark" }]);
-    for (const table of ["library_choices", "imdb_ratings"]) expect(db.$client.query(`SELECT * FROM ${table}`).all()).toEqual([]);
+    for (const table of ["library_choices", "imdb_ratings", "omdb_ratings"])
+      expect(db.$client.query(`SELECT * FROM ${table}`).all()).toEqual([]);
     expect(db.$client.query("SELECT genres_json, overview, info_at, info_language FROM library_titles").all()).toEqual([]);
     db.$client.close();
   } finally {

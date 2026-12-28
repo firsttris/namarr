@@ -22,7 +22,9 @@ import {
   listKeeps,
   listLibraryFiles,
   listLibraryTitles,
+  listOmdbRatings,
   listQuasarrDownloads,
+  type OmdbRating,
   replaceImdbRatings,
   setChoice,
   setSettings,
@@ -31,11 +33,14 @@ import {
 import { isExtra } from "~/lib/library-copies";
 import {
   addedOf,
+  type Critics,
   compareItems,
   DEFAULT_SORT,
   type Film,
   genreBars,
   isProtected,
+  type Opinion,
+  opinionOf,
   REASONS,
   type Reason,
   type ReasonKind,
@@ -44,6 +49,7 @@ import {
   type Watch,
 } from "~/lib/sortout";
 import { isListed, type WatchedMode } from "~/lib/watched";
+import type { CriticsFilm, OmdbRatings, OmdbStatus } from "./omdb.server.ts";
 import type { DeleteResult, PreviewUnit, WatchedService, WatchedState } from "./watched.server.ts";
 import type { UnitFiles } from "./watched-match.server.ts";
 import { unitKey } from "./watched-match.server.ts";
@@ -61,6 +67,9 @@ export type SortItem = {
   genres: string[];
   rating?: number;
   votes?: number;
+  /** Set only when critics' ratings are turned on; each value with where it is from. */
+  critics?: CriticsShown;
+  opinion?: Opinion;
   watch: "seen" | "started" | "never" | "unknown";
   lastPlayed?: number;
   /** Set when it was watched, and played more than once. */
@@ -83,6 +92,26 @@ export type SortItem = {
   chosenAt?: number;
   part?: { name: string; index: number; owned: number; total: number };
 };
+
+export type CriticsShown = {
+  percent?: { value: number; from: "omdb" | "plex" | "jellyfin" | "emby" };
+  /** Only OMDb has it. */
+  metascore?: number;
+};
+
+/** What OMDb says, else what the media server has stored. */
+function criticsShown(watch: Watch | undefined, omdb: OmdbRating | undefined): CriticsShown | undefined {
+  const percent =
+    omdb?.tomatoes != null
+      ? { value: omdb.tomatoes, from: "omdb" as const }
+      : watch?.critic && { value: watch.critic.percent, from: watch.critic.server };
+  const metascore = omdb?.metascore ?? undefined;
+  return percent || metascore !== undefined
+    ? { ...(percent ? { percent } : {}), ...(metascore !== undefined ? { metascore } : {}) }
+    : undefined;
+}
+
+const numbers = (c: CriticsShown | undefined): Critics | undefined => c && { percent: c.percent?.value, metascore: c.metascore };
 
 export type CannotTell = { key: string; title: string; year: number | null; size: number; why: "noId" | "noRating" | "fewVotes" };
 
@@ -108,6 +137,8 @@ export type SortOverview = {
   languages: string[];
   ratings: { enabled: boolean; at?: number; error?: string; busy: boolean };
   info: { done: number; total: number; busy: boolean };
+  /** Set only when critics' ratings are turned on. */
+  critics?: OmdbStatus;
   items: SortItem[];
   /** Films without another reason whose rating cannot be told. */
   cannotTell: CannotTell[];
@@ -122,6 +153,7 @@ type Deps = {
   db: Db;
   watched: WatchedService;
   ratings?: { busy: boolean; refresh: (now?: boolean) => Promise<void> };
+  omdb?: Pick<OmdbRatings, "load" | "status" | "cancel" | "forget">;
   info?: { busy: boolean; state: { done: number; total: number }; fill: () => Promise<void> };
   now?: () => number;
 };
@@ -162,6 +194,23 @@ export class SortOutService {
     if (enabled) void this.deps.ratings?.refresh(true);
   }
 
+  setCritics(enabled: boolean): void {
+    const { critics } = getSettings(this.deps.db);
+    setSettings(this.deps.db, { critics: { ...critics, enabled } });
+    // Turned on again is "try again"
+    if (enabled) this.deps.omdb?.forget();
+    else this.deps.omdb?.cancel();
+  }
+
+  /** Asks OMDb for what is missing, without the page being open; the day's requests go on the next day. */
+  async loadCritics(): Promise<void> {
+    const { critics, omdbApiKey } = getSettings(this.deps.db);
+    // All answered last time: what is new since is asked for when the page is opened
+    if (!critics?.enabled || !omdbApiKey || critics.pending === false) return;
+    const state = await this.deps.watched.read(false);
+    await this.deps.omdb?.load(this.collect(state).wanted);
+  }
+
   /**
    * The films and seasons that are listed now or may be: nothing protected, nothing kept without a choice. A choice to
    * go or to wait that no longer holds counts as none; `forget` also removes it.
@@ -179,6 +228,10 @@ export class SortOutService {
     const choices = new Map(listChoices(db).map((c) => [keyText(c), c]));
     const kept = new Set(listKeeps(db).map(keyText));
     const ratings = new Map(all.imdb?.enabled ? listImdbRatings(db).map((r) => [r.imdbId, r]) : []);
+    const critics = Boolean(all.critics?.enabled);
+    const omdb = new Map(critics ? listOmdbRatings(db).map((r) => [r.imdbId, r]) : []);
+    /** Films OMDb is worth asking about: listed, or near enough that critics could list them. */
+    const wanted: (CriticsFilm & { rating?: number })[] = [];
     const collections = new Map(listCollections(db).map((c) => [c.id, c]));
     const owned = groupBy(
       titles.filter((t) => t.kind === "movie" && t.collectionId),
@@ -206,7 +259,9 @@ export class SortOutService {
         files: own,
         watch: watches.get(titleId),
       };
-      return { title, own, film };
+      const shown = critics ? criticsShown(film.watch, title.imdbId ? omdb.get(title.imdbId) : undefined) : undefined;
+      film.critics = numbers(shown);
+      return { title, own, film, shown };
     });
     const placed = placedBy(db, all.folders);
     for (const f of films) f.film.placed = latest(f.own.map((file) => placed(file.path)));
@@ -236,7 +291,7 @@ export class SortOutService {
     let heldBack = 0;
 
     const today = new Date(this.now()).toISOString().slice(0, 10);
-    for (const { title, own, film } of films) {
+    for (const { title, own, film, shown } of films) {
       const key = unitKey(title.id, null);
       const identity = identityOf(title, -1);
       // Nothing is known that may be acted on, nor a choice judged
@@ -248,6 +303,9 @@ export class SortOutService {
       if (protectedNow) continue;
       marks.set(key, mark);
       const reasons = reasonsOf(film, settings, bars, this.now());
+      const near = film.rating && film.rating.votes >= settings.minVotes && film.rating.rating < settings.goodRating;
+      if (critics && title.imdbId && (near || reasons.length || choice))
+        wanted.push({ imdbId: title.imdbId, year: title.year, rating: film.rating?.rating });
       const size = own.reduce((n, f) => n + f.size, 0);
       if (!reasons.length && !choice) {
         // Only what was looked up: not before the source was asked for the ID, or the file for the rating
@@ -283,6 +341,8 @@ export class SortOutService {
         poster: title.poster,
         genres: film.genres,
         ...film.rating,
+        critics: shown,
+        opinion: critics ? opinionOf(film, settings) : undefined,
         watch:
           !watch || watch.unsure
             ? "unknown"
@@ -358,7 +418,10 @@ export class SortOutService {
     }
     // A season that is on no list by now (a favourite, started, unknown to the server) ends its choice as well
     if (!blind) for (const c of choices.values()) if (c.season >= 0 && !judged.has(keyText(c))) holding(c, undefined);
-    return { out, marks, cannotTell, heldBack, unmatched: matched.unmatched, films, settings };
+    // The weakest first: the day's requests may not reach them all
+    wanted.sort((a, b) => (a.rating ?? 11) - (b.rating ?? 11));
+    const once = [...new Map(wanted.map(({ imdbId, year }) => [imdbId, { imdbId, year }])).values()];
+    return { out, marks, cannotTell, heldBack, unmatched: matched.unmatched, films, settings, wanted: once };
   }
 
   async overview(fresh = false): Promise<SortOverview> {
@@ -368,7 +431,9 @@ export class SortOutService {
     void ratings?.refresh();
     const state = await watched.read(fresh);
     const all = getSettings(db);
-    const { out, cannotTell, heldBack, unmatched, films, settings } = this.collect(state, true);
+    const { out, cannotTell, heldBack, unmatched, films, settings, wanted } = this.collect(state, true);
+    const critics = all.critics?.enabled;
+    if (critics) void this.deps.omdb?.load(wanted);
     const found = films.flatMap((f) => f.own.flatMap((file) => file.media?.audio.flatMap((a) => a.language ?? []) ?? []));
     return {
       configured: all.libraryRefresh.length > 0,
@@ -390,6 +455,7 @@ export class SortOutService {
       languages: [...new Set(found)].filter((l) => l !== "und").sort(),
       ratings: { enabled: Boolean(all.imdb?.enabled), at: all.imdb?.at, error: all.imdb?.error, busy: Boolean(ratings?.busy) },
       info: { ...(info?.state ?? { done: 0, total: 0 }), busy: Boolean(info?.busy) },
+      ...(critics && this.deps.omdb ? { critics: this.deps.omdb.status(wanted) } : {}),
       items: [...out.values()].map((c) => c.item).sort(compareItems("reasons")),
       cannotTell,
       rated: films.flatMap((f): [number, number][] => (f.film.rating ? [[f.film.rating.rating, f.film.rating.votes]] : [])),

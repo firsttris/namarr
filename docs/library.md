@@ -375,6 +375,7 @@ deleted except through the preview below.
 | Never watched | Nobody you chose has started it, for 2 years (1 to 5). |
 | Not watched for long | Watched once, more than a year ago (6 months to 5 years), and the file is at least that old. |
 | Poor picture | Every file below 720p. Only together with another reason. |
+| Weak with critics | Only with [critics' ratings](#critics-ratings) turned on: critics find it weak and its IMDb rating is below 6.5. |
 
 Size is never a reason; it only orders the list. Films with strong or several reasons come first, then the larger ones;
 you can also sort by rating or size. Strong are: badly rated, given up, no language you understand. A film with only
@@ -469,6 +470,39 @@ real one.
 
 Genre and plot come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the
 background when you open the tab, again after half a year and after you change the language of the titles.
+
+### Critics' ratings
+
+Optional, and off until you turn them on in the settings of the tab; everything above works without them. There are two:
+the **share of positive reviews** in percent (Rotten Tomatoes calls it the Tomatometer; it is not a mark) and the
+**Metascore** (0 to 100). Each is shown with its source, in the list and one by one.
+
+- **Your media server, without a key.** namarr uses what it has stored. Jellyfin and Emby have one number in percent
+  (`CriticRating`) and do not say where it is from: Jellyfin's OMDb plugin fills it from Rotten Tomatoes, an NFO file
+  may fill it with something else, also out of 10. So namarr calls it a rating out of 100 and names the server, not
+  Rotten Tomatoes, and takes only whole numbers above 10; anything else counts as unknown. Plex is used only where it
+  says the rating is from Rotten Tomatoes.
+- **[OMDb](https://www.omdbapi.com), with your own key** (*Settings → Metadata*), for the Metascore and for films the
+  server has no rating of. Where OMDb has a share of positive reviews, it goes before the server's. namarr asks over
+  https by IMDb ID, so it needs the IDs of your films; only the ID and your key are sent, and the key is never shown
+  again or logged. It asks only about films that are in the list or could get there through critics, the weakest first,
+  at most 900 a day (the free key is said to allow 1,000; namarr keeps a margin). What was loaded is kept for 90 days,
+  for films older than ten years for a year. The page says how many are loaded; the rest follows on the next days, also
+  without the page open. A film OMDb gives no usable answer for is left out for a day. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning
+  critics' ratings off stops a running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
+
+What they change:
+
+| When | What the page says |
+|---|---|
+| Badly rated at IMDb, and every critics' rating there is lies below 40 % positive or Metascore 40 | *Viewers and critics both find it weak*; under *Badly rated* these come first. |
+| Only the critics find it weak, IMDb below 6.5 | The film is listed as **only a hint**, never a clear case on its own. |
+| IMDb times ten and every critics' rating are 30 points or more apart | *Opinions differ*, with the filter *Divided* over the listed films. It alone lists no film. |
+
+A film with an IMDb rating of 6.5 or more is never listed because of critics. Neither is one whose IMDb rating is unknown
+or has too few votes, so without IMDb ratings turned on the critics list nothing. All four numbers can be changed beside
+the IMDb ones. Critics never protect, tick or delete anything, and a rating that arrives or changes does not undo what
+you chose.
 
 ## Backups of replaced and deleted files
 

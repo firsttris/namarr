@@ -16,6 +16,8 @@ export type FakeItem = {
   episodeEnd?: number;
   added?: string;
   status?: "Ended" | "Continuing";
+  /** The server's critics' rating, in percent. */
+  critic?: number;
   /** By user id; a user without an entry has not watched it. */
   watch?: Record<string, Watch>;
 };
@@ -65,6 +67,7 @@ export class FakeJellyfin {
       IndexNumberEnd: i.episodeEnd,
       DateCreated: i.added ?? "2015-01-01T00:00:00.0000000Z",
       Status: i.status,
+      CriticRating: i.critic,
       UserData: {
         Played: Boolean(w.seen),
         PlayCount: w.plays ?? (w.seen ? 1 : 0),
@@ -88,6 +91,9 @@ export type PlexEntry = {
   viewCount?: number;
   lastViewedAt?: number;
   viewOffset?: number;
+  /** The critics' rating as Plex has it: 0 to 10, and the image says from where. */
+  rating?: number;
+  ratingImage?: string;
 };
 
 export class FakePlex {

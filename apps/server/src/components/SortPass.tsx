@@ -172,6 +172,7 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
                 {[
                   film.genres.join(", "),
                   film.rating === undefined ? "" : reasonText.rating(film.rating, film.votes!),
+                  reasonText.critics(film),
                   sizeText(film.size),
                   film.unsure || film.undated ? "" : reasonText.watch(film),
                   reasonText.plays(film),

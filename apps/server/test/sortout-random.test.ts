@@ -82,6 +82,12 @@ const filmOf = (r: Random): Film => ({
       : null,
   })),
   watch: watchOf(r),
+  critics: r.chance(0.6)
+    ? {
+        percent: r.chance(0.8) ? r.pick([5, 30, 39, 40, 55, 90]) : undefined,
+        metascore: r.chance(0.4) ? r.pick([10, 39, 40, 75]) : undefined,
+      }
+    : undefined,
 });
 
 // The reference: every rule spelled out again, without anything of the module under test
@@ -112,14 +118,27 @@ function lowerQuarter(films: Film[], genre: string, minVotes: number): number | 
   return all[i];
 }
 
-function reasonsByRules(film: Film, all: Film[], s: SortSettings): { kind: ReasonKind; strong: boolean }[] {
-  const out: { kind: ReasonKind; strong: boolean }[] = [];
+function criticsWeakByRules(film: Film, s: SortSettings) {
+  const c = film.critics;
+  if (c?.percent === undefined && c?.metascore === undefined) return false;
+  return !(c.percent !== undefined && c.percent >= s.criticBelow) && !(c.metascore !== undefined && c.metascore >= s.metaBelow);
+}
+
+function reasonsByRules(film: Film, all: Film[], s: SortSettings): { kind: ReasonKind; strong: boolean; agreed?: boolean }[] {
+  const out: { kind: ReasonKind; strong: boolean; agreed?: boolean }[] = [];
   const on = (kind: ReasonKind) => !s.off.includes(kind);
   const r = film.rating;
   if (on("rating") && r && r.votes >= s.minVotes && r.rating < s.minRating) {
     const bars = film.genres.map((g) => lowerQuarter(all, g, s.minVotes)).filter((b): b is number => b !== undefined);
-    out.push({ kind: "rating", strong: !bars.length || r.rating < Math.min(...bars) });
+    out.push({
+      kind: "rating",
+      strong: !bars.length || r.rating < Math.min(...bars),
+      agreed: on("critics") && criticsWeakByRules(film, s),
+    });
   }
+  const badlyRated = out.length > 0;
+  if (on("critics") && !badlyRated && r && r.votes >= s.minVotes && r.rating < s.goodRating && criticsWeakByRules(film, s))
+    out.push({ kind: "critics", strong: false });
   const w = film.watch;
   const added = newest(film);
   if (w && !w.unsure) {
@@ -152,9 +171,12 @@ const settingsOf = (r: Random): SortSettings => ({
   ...DEFAULT_SORT,
   minRating: r.pick([4, 5.5, 7]),
   minVotes: r.pick([0, 1000, 5000]),
+  criticBelow: r.pick([30, 40, 60]),
+  metaBelow: r.pick([40, 60]),
+  goodRating: r.pick([5, 6.5, 8]),
   seenYears: r.pick([0.5, 1, 3]),
   neverYears: r.pick([1, 2, 5]),
-  off: r.chance(0.3) ? [r.pick(["rating", "never", "long", "givenUp", "language", "quality"] as const)] : [],
+  off: r.chance(0.3) ? [r.pick(["rating", "critics", "never", "long", "givenUp", "language", "quality"] as const)] : [],
   languages: r.chance(0.8) ? ["de", ...(r.chance(0.5) ? ["en"] : [])] : undefined,
 });
 
@@ -171,11 +193,13 @@ describe("Aussortieren gegen eine Nachrechnung", () => {
         const got = reasonsOf(film, s, bars, NOW).map((x) => x.kind);
         const want = reasonsByRules(film, films, s).map((x) => x.kind);
         expect([...got].sort(), `seed ${seed} film ${n}`).toEqual([...want].sort());
+        const agreed = reasonsOf(film, s, bars, NOW).some((x) => x.kind === "rating" && x.critics);
+        expect(agreed, `seed ${seed} film ${n}`).toBe(reasonsByRules(film, films, s).some((x) => x.agreed));
         for (const kind of got) seen.add(kind);
       }
     }
     // Every reason came up, so none was agreed on only by saying nothing
-    expect(seen.size).toBe(6);
+    expect(seen.size).toBe(7);
   });
 
   it("ordnet wie die Nachrechnung: starke und mehrere Gründe, dann Größe, oder nach Wertung oder Größe", () => {
@@ -195,7 +219,7 @@ describe("Aussortieren gegen eine Nachrechnung", () => {
       const weight = new Map(
         films.map((f, i) => {
           const want = reasonsByRules(f, films, s);
-          return [items[i]!.key, [want.filter((x) => x.strong).length, want.length]] as const;
+          return [items[i]!.key, [want.filter((x) => x.strong).length, want.length, Number(want.some((x) => x.agreed))]] as const;
         }),
       );
       for (const sort of ["reasons", "rating", "size"] as const) {
@@ -204,7 +228,7 @@ describe("Aussortieren gegen eine Nachrechnung", () => {
           const [a, b] = [sorted[i - 1]!, sorted[i]!];
           const [x, y] = [weight.get(a.key)!, weight.get(b.key)!];
           const first = sort === "size" ? [b.size, a.size] : sort === "rating" ? [a.rating ?? 11, b.rating ?? 11] : ([0, 0] as number[]);
-          const rank = [first, [Number(a.unsure), Number(b.unsure)], [y[0]!, x[0]!], [y[1]!, x[1]!], [b.size, a.size]];
+          const rank = [first, [Number(a.unsure), Number(b.unsure)], [y[0]!, x[0]!], [y[1]!, x[1]!], [y[2]!, x[2]!], [b.size, a.size]];
           // The first difference says which comes first
           const decided = rank.find(([p, q]) => p !== q);
           if (decided) expect(decided[0]! < decided[1]!, `seed ${seed} ${sort} ${a.key} ${b.key}`).toBe(true);

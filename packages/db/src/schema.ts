@@ -692,3 +692,12 @@ export const imdbRatings = sqliteTable("imdb_ratings", {
   rating: real("rating"),
   votes: integer("votes"),
 });
+
+/** What OMDb said about a film's critics; both null: it has nothing. Kept, so it is not asked again soon. */
+export const omdbRatings = sqliteTable("omdb_ratings", {
+  imdbId: text("imdb_id").primaryKey(),
+  /** Rotten Tomatoes' share of positive reviews in percent. */
+  tomatoes: integer("tomatoes"),
+  metascore: integer("metascore"),
+  fetchedAt: integer("fetched_at").notNull(),
+});

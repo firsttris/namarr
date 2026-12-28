@@ -101,7 +101,27 @@ export type Settings = {
     neverYears?: number;
     off?: string[];
     languages?: string[];
+    criticBelow?: number;
+    metaBelow?: number;
+    goodRating?: number;
+    apart?: number;
   };
+  /** Critics' ratings in "Sort out", off unless turned on; and what namarr asked OMDb. */
+  critics?: {
+    enabled: boolean;
+    /** The day (UTC) of `used`, and how many requests went to OMDb on it. */
+    day?: string;
+    used?: number;
+    error?: string;
+    /** OMDb turned the key down: nothing is asked until it changes or somebody says to try again. */
+    rejected?: boolean;
+    /** Films were left without an answer: worth looking again without the page being open. */
+    pending?: boolean;
+    /** When OMDb last failed to answer. */
+    failedAt?: number;
+  };
+  /** The user's own key for OMDb; only for critics' ratings. */
+  omdbApiKey?: string;
   /** IMDb's daily dataset, downloaded only when turned on. */
   imdb?: {
     enabled: boolean;

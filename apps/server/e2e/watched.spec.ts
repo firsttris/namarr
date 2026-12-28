@@ -2,7 +2,15 @@ import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import { openDatabase, replaceImdbRatings, setFilmInfo, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
+import {
+  openDatabase,
+  replaceImdbRatings,
+  saveOmdbRating,
+  setFilmInfo,
+  setSettings,
+  upsertLibraryFile,
+  upsertLibraryTitle,
+} from "@namarr/db";
 import { expect, type Page, test } from "@playwright/test";
 import { FakeJellyfin, type Watch } from "../test/fake-media";
 
@@ -71,7 +79,8 @@ function seed() {
       genres: [n === 1 ? "Komödie" : "Drama"],
       overview: "Eine Familie erbt ein Haus am Meer und merkt zu spät, dass niemand darin wohnen will, der schlafen möchte.",
     });
-    jellyfin.items.push({ id: `m${n}`, type: "Movie", path: video, ids: { Tmdb: String(n + 1) }, watch });
+    // The critics' ratings the media server has stored; shown only once they are turned on
+    jellyfin.items.push({ id: `m${n}`, type: "Movie", path: video, ids: { Tmdb: String(n + 1) }, watch, critic: [30, 12][n] });
   });
   const series = upsertLibraryTitle(db, {
     provider: "tmdb",
@@ -310,6 +319,73 @@ test("„Neu abfragen“ fragt einmal neu, danach fragt „Behalten“ den Medie
   await expect(page.getByText(/Behalten \(\d\)/)).toBeVisible();
   await page.waitForTimeout(500);
   expect(reads).toBe(before);
+});
+
+test("Kritikerwertungen kommen erst nach dem Einschalten dazu, mit Quelle, und der Schlüssel kommt nie zurück", async ({ page }) => {
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  db.$client.exec("DELETE FROM library_choices; DELETE FROM library_keeps;");
+  // Answers for every film: with them, a key asks OMDb for nothing
+  for (const [n, metascore] of [null, 31, 40].entries())
+    saveOmdbRating(db, { imdbId: `tt${n + 1}`, tomatoes: null, metascore, fetchedAt: Date.now() });
+  db.$client.close();
+  await signIn(page);
+  await page.goto("/library?tab=gone");
+  await expect(page.getByRole("heading", { name: /Einträge/ })).toBeVisible();
+  await expect(page.getByText(/Kritik: /)).toHaveCount(0);
+  const setup = page.getByText("Wer zählt, IMDb und Gründe");
+  await setup.click();
+  await page.getByRole("button", { name: "Kritikerwertungen einschalten" }).click();
+  await expect(page.getByText("Kritik: Wertung 12 (Jellyfin), Metascore 31 (OMDb)", { exact: false })).toBeVisible();
+  await expect(page.getByText("Publikum und Kritik finden ihn schwach", { exact: false })).toBeVisible();
+  await expect(page.getByText("Die Meinungen gehen auseinander").last()).toBeVisible();
+
+  await page.getByRole("link", { name: "Schlüssel eintragen" }).click();
+  await page.getByLabel("OMDb-Schlüssel (Kritikerwertungen)").fill("e2esecret");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText(/Gespeichert. Leer lassen zum Behalten/)).toBeVisible();
+  await expect(page.getByLabel("OMDb-Schlüssel (Kritikerwertungen)")).toHaveValue("");
+  await shot(page, "critics-key", false);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("OMDb-Schlüssel (Kritikerwertungen)").scrollIntoViewIfNeeded();
+  await fits(page);
+  await shot(page, "critics-key-phone-dark", false);
+  await page.emulateMedia({ colorScheme: "light" });
+  await shot(page, "critics-key-phone-light", false);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.reload();
+  expect(await page.content()).not.toContain("e2esecret");
+
+  await page.goto("/library?tab=gone");
+  await setup.click();
+  await expect(page.getByText(/OMDb: (\d+) von \1 Filmen geladen\./)).toBeVisible();
+  await page.getByText("Gründe und Schwellen").click();
+  await shot(page, "critics-desktop-light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot(page, "critics-desktop-dark");
+  await page.getByRole("button", { name: /Uneinig/ }).click();
+  await expect(page.getByRole("heading", { name: /1 Eintrag/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Alle \d/ }).click();
+  await page.getByRole("button", { name: /Einzeln durchgehen/ }).click();
+  const pass = page.getByRole("dialog", { name: "Einzeln durchgehen" });
+  await expect(pass).toContainText("Kritik: ");
+  await shot(page, "critics-pass-desktop-dark", false);
+  await page.emulateMedia({ colorScheme: "light" });
+  await shot(page, "critics-pass-desktop-light", false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
+  await shot(page, "critics-pass-phone-light", false);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot(page, "critics-pass-phone-dark", false);
+  await pass.getByRole("button", { name: "Anhalten" }).click();
+  await shot(page, "critics-phone-dark");
+  await fits(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await shot(page, "critics-phone-light");
+  // Off again: no trace but the offer
+  await page.getByRole("button", { name: "Ausschalten" }).last().click();
+  await expect(page.getByRole("button", { name: "Kritikerwertungen einschalten" })).toBeVisible();
+  await expect(page.getByText(/Kritik: |Metascore \d|Meinungen/)).toHaveCount(0);
 });
 
 test.describe("Review", () => {
