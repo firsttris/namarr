@@ -31,7 +31,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { episodeKey, episodesOf, goneSeasons, isExtra } from "~/lib/library-copies";
+import { deletedEpisode, episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
@@ -539,7 +539,7 @@ export class LibraryService {
       const files = filesByTitle.get(t.id) ?? [];
       const eps = epsByTitle.get(t.id) ?? [];
       const haveKeys = coveredEpisodeKeys(files);
-      const ignoredSeasons = new Set([...(t.ignoredSeasons ?? []), ...goneSeasons(gone, t, haveKeys)]);
+      const ignoredSeasons = new Set(t.ignoredSeasons ?? []);
 
       let totalEpisodes = 0;
       let haveEpisodes = 0;
@@ -549,6 +549,7 @@ export class LibraryService {
         for (const ep of eps) {
           if (ep.season <= 0) continue;
           if (ep.ignored || ignoredSeasons.has(ep.season)) continue;
+          if (!haveKeys.has(`${ep.season}x${ep.episode}`) && deletedEpisode(gone, t, ep)) continue;
           if (ep.airDate && ep.airDate > todayIso) {
             upcomingCount++;
             continue;
@@ -602,7 +603,7 @@ export class LibraryService {
     const episodes = listLibraryEpisodes(db, titleId);
     const todayIso = todayIsoOf(today);
     const ignoredSeasons = new Set(title.ignoredSeasons ?? []);
-    const gone = goneSeasons(deletedOnPurpose(db).seasons, title, coveredEpisodeKeys(files));
+    const gone = deletedOnPurpose(db).seasons;
 
     const filesByEp = new Map<string, LibraryFileRow[]>();
     for (const f of files) {
@@ -618,7 +619,7 @@ export class LibraryService {
     for (const ep of episodes) {
       if (ep.season <= 0) continue;
       const epFiles = filesByEp.get(`${ep.season}x${ep.episode}`) ?? [];
-      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || gone.has(ep.season) || ep.ignored;
+      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || ep.ignored || deletedEpisode(gone, title, ep);
       const isUpcoming = Boolean(ep.airDate && ep.airDate > todayIso);
       const status: EpisodeDetail["status"] = epFiles.length ? "have" : isIgnored ? "ignored" : isUpcoming ? "upcoming" : "missing";
 

@@ -68,6 +68,8 @@ export type SortOverview = {
   configured: boolean;
   users: { key: string; name: string; server: string; chosen: boolean }[];
   mode: WatchedMode;
+  /** Nobody has said yet whose watching counts: nothing is listed. */
+  unchosen: boolean;
   stale: boolean;
   newUsers: string[];
   neverOff: boolean;
@@ -139,7 +141,7 @@ export class SortOutService {
     const settings = this.settings();
     const configured = all.libraryRefresh.length > 0;
     // Without the people whose watching counts, a favourite could look like nobody's
-    const blind = configured && (state.stale || !state.chosen.size);
+    const blind = configured && (state.unchosen || state.stale || !state.chosen.size);
     const titles = listLibraryTitles(db);
     const files = listLibraryFiles(db);
     const titleById = new Map(titles.map((t) => [t.id, t]));
@@ -288,10 +290,12 @@ export class SortOutService {
         s.users.map((u) => ({ key: u.key, name: u.name, server: s.name, chosen: state.chosen.has(u.key) })),
       ),
       mode: all.watched?.mode ?? "all",
+      unchosen: state.unchosen,
       stale: state.stale,
       newUsers: state.newUsers,
       neverOff: state.neverOff,
-      plex: all.libraryRefresh.some((t) => t.kind === "plex"),
+      // What Plex cannot tell matters only while its people count
+      plex: state.servers.some((s) => s.target.kind === "plex" && s.users.some((u) => state.chosen.has(u.key))),
       unmatched,
       backupDays: all.backupDays,
       settings,
@@ -345,10 +349,10 @@ export class SortOutService {
     return this.deps.watched.previewOf(keys, this.eligible);
   }
 
-  async remove(chosen: { key: string; signature: string }[]): Promise<DeleteResult[]> {
+  async remove(chosen: { key: string; signature: string }[], backupDays?: number): Promise<DeleteResult[]> {
     // Read before: the library forgets the files of what is deleted
     const identities = new Map(chosen.map(({ key }) => [key, this.identity(key)]));
-    const results = await this.deps.watched.removeOf(chosen, this.eligible);
+    const results = await this.deps.watched.removeOf(chosen, this.eligible, backupDays);
     for (const r of results) if (r.status === "deleted") dropChoice(this.deps.db, identities.get(r.key)!);
     return results;
   }

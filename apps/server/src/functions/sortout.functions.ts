@@ -68,6 +68,7 @@ export const deleteSort = createServerFn({ method: "POST" })
         .array(z.object({ key, signature: z.string().max(64) }))
         .min(1)
         .max(MAX_DELETE),
+      backupDays: z.number().optional(),
     }),
   )
-  .handler(async ({ data, context: { rt } }) => rt.sortOut.remove(data.units));
+  .handler(async ({ data, context: { rt } }) => rt.sortOut.remove(data.units, data.backupDays));

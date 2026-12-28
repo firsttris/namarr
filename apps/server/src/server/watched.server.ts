@@ -33,7 +33,7 @@ import {
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
 import { type Category, isListed, type Unit, type WatchedMode } from "~/lib/watched";
-import { listBackups } from "./backups.server.ts";
+import { olderBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
 import { type FetchLike, type MediaServer, readItems, readUsers, serverName } from "./media-state.server.ts";
@@ -54,6 +54,8 @@ export type WatchedOverview = {
   plex: boolean;
   /** A Plex server cannot tell what was never watched. */
   neverOff: boolean;
+  /** Nobody has said yet whose state counts: the people are preselected, and nothing is listed. */
+  unchosen: boolean;
   /** A chosen person is not on the servers any more: nothing is listed until the choice is made again. */
   stale: boolean;
   /** People the servers have and the choice does not know yet; they do not count. */
@@ -66,7 +68,17 @@ export type WatchedOverview = {
 export type PreviewFile = { path: string; kind: UnitFile["kind"]; size: number; linked: boolean };
 export type PreviewUnit = Pick<Unit, "key" | "title" | "year" | "season"> &
   /** `older`: backups of earlier versions of these files, which stay. */
-  ({ signature: string; files: PreviewFile[]; frees: number; older: { path: string; size: number }[] } | { refused: string });
+  (
+    | {
+        signature: string;
+        files: PreviewFile[];
+        frees: number;
+        older: { path: string; size: number; goes: boolean }[];
+        /** As said before the click; deleting is refused if it is another by then. */
+        backupDays?: number;
+      }
+    | { refused: string }
+  );
 
 export type DeleteResult = {
   key: string;
@@ -95,11 +107,14 @@ type Deps = {
 };
 
 export type WatchedState = {
+  /** When the answer was complete. */
+  readAt: number;
   at: number;
   for: string;
   servers: MediaServer[];
   data: ServerData[];
   chosen: Set<string>;
+  unchosen: boolean;
   stale: boolean;
   newUsers: string[];
   neverOff: boolean;
@@ -126,7 +141,7 @@ export class WatchedService {
   /** What the media servers say, asked again when older than a few minutes, the settings changed, or `fresh`. */
   async read(fresh: boolean): Promise<WatchedState> {
     const signature = this.signature();
-    if (!fresh && this.state?.for === signature && this.now() - this.state.at < KEEP_STATE_MS) return this.state;
+    if (!fresh && this.state?.for === signature && this.now() - this.state.readAt < KEEP_STATE_MS) return this.state;
     if (!fresh && this.loading?.for === signature) return this.loading.state;
     const state = this.ask(signature);
     this.loading = { for: signature, state };
@@ -148,20 +163,22 @@ export class WatchedService {
     const saved = settings.watched?.users;
     // Nothing chosen yet: everybody, which leaves the fewest to delete
     const chosen = new Set(servers.flatMap((s) => s.users.filter((u) => (saved ? saved.includes(u.key) : !u.disabled)).map((u) => u.key)));
+    // Without a media server there is nobody to choose
+    const unchosen = !saved && servers.length > 0;
     // A person or a server that is gone, or that goes by another address now: what they watched would not count
-    const stale = Boolean(saved?.some((key) => !present.has(key)));
+    const stale = servers.length > 0 && Boolean(saved?.some((key) => !present.has(key)));
     const known = settings.watched?.known;
     const newUsers = known ? servers.flatMap((s) => s.users.filter((u) => !known.includes(u.key)).map((u) => u.name)) : [];
     const data: ServerData[] = [];
     let neverOff = false;
     for (const s of servers) {
       const users = s.users.filter((u) => chosen.has(u.key)).map((u) => u.id);
-      if (stale || !users.length) continue;
+      if (unchosen || stale || !users.length) continue;
       const { items, since, lostHistory } = await readItems(s.target, users, fetchImpl);
       neverOff ||= Boolean(lostHistory);
       data.push({ users, items, since: lostHistory ? undefined : since });
     }
-    this.state = { at, for: signature, servers, data, chosen, stale, newUsers, neverOff };
+    this.state = { readAt: this.now(), at, for: signature, servers, data, chosen, unchosen, stale, newUsers, neverOff };
     return this.state;
   }
 
@@ -202,6 +219,7 @@ export class WatchedService {
       unmatched: 0,
       plex: false,
       neverOff: false,
+      unchosen: false,
       stale: false,
       newUsers: [],
       at: this.now(),
@@ -218,8 +236,10 @@ export class WatchedService {
       // Only titles, sizes and dates
       units: units.map(({ fileRows: _, row: __, ...unit }) => unit),
       unmatched,
-      plex: settings.libraryRefresh.some((t) => t.kind === "plex"),
+      // What Plex cannot tell matters only while its people count
+      plex: state.servers.some((s) => s.target.kind === "plex" && s.users.some((u) => state.chosen.has(u.key))),
       neverOff: state.neverOff,
+      unchosen: state.unchosen,
       stale: state.stale,
       newUsers: state.newUsers,
       backupDays: settings.backupDays,
@@ -227,10 +247,20 @@ export class WatchedService {
     };
   }
 
-  choose(users: string[], mode: WatchedMode): void {
-    // Everybody the page showed has been seen by the one who chose
-    const known = this.state?.servers.flatMap((s) => s.users.map((u) => u.key)) ?? getSettings(this.deps.db).watched?.known;
+  /** Saved at once; who is on the servers is noted with it, asked first if namarr does not know since its start. */
+  async choose(users: string[], mode: WatchedMode): Promise<void> {
+    const everybody = () => this.state?.servers.flatMap((s) => s.users.map((u) => u.key));
+    const known = everybody() ?? getSettings(this.deps.db).watched?.known;
     setSettings(this.deps.db, { watched: { users, mode, known } });
+    if (this.state) return;
+    try {
+      await this.read(false);
+    } catch {
+      // Without an answer nobody is noted; the page says what is wrong
+      return;
+    }
+    const current = getSettings(this.deps.db).watched!;
+    setSettings(this.deps.db, { watched: { ...current, known: everybody() } });
   }
 
   private keyOf(unit: UnitFiles): LibraryKeepKey {
@@ -307,21 +337,23 @@ export class WatchedService {
     const state = await this.read(false);
     const units = eligible(state);
     const all = await this.realFiles();
-    const backups = (await listBackups(this.deps.db)).filter((b) => !b.deleted);
+    const { backupDays } = getSettings(this.deps.db);
     return mapLimit(keys, 4, async (key): Promise<PreviewUnit> => {
       const unit = units.get(key);
       const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season ?? null };
       try {
         if (!unit) throw new Error(msg("gone_skip_changed"));
-        const { files } = await this.collect(unit, all);
+        const { files, rows } = await this.collect(unit, all);
         const held = linked(files);
-        const paths = new Set(files.map((f) => f.path));
+        const going = new Map(files.map((f) => [f.path, { inode: f.inode, size: f.size, title: this.restoreOf(unit, rows.get(f.path)) }]));
+        const older = await olderBackups(this.deps.db, going);
         return {
           ...named,
           signature: signatureOf(files),
           files: files.map((f) => ({ path: f.path, kind: f.kind, size: f.size, linked: held.has(f.path) })),
           frees: freedBytes(files),
-          older: backups.filter((b) => paths.has(b.now)).map((b) => ({ path: b.path, size: b.size })),
+          older: older.map(({ path: p, size, goes }) => ({ path: p, size, goes })),
+          backupDays,
         };
       } catch (e) {
         return { ...named, refused: this.describe(e) };
@@ -333,23 +365,32 @@ export class WatchedService {
    * Moves the files of these aside. The media servers are asked again first; what is not on the list any more, or
    * whose files are not as the preview showed them, is skipped. A film or season goes as a whole or not at all.
    */
-  remove(chosen: { key: string; signature: string }[], category: Category, years: number): Promise<DeleteResult[]> {
-    return this.removeOf(chosen, this.listed(category, years));
+  remove(
+    chosen: { key: string; signature: string }[],
+    category: Category,
+    years: number,
+    /** As the preview said it. */
+    backupDays?: number,
+  ): Promise<DeleteResult[]> {
+    return this.removeOf(chosen, this.listed(category, years), backupDays);
   }
 
-  async removeOf(chosen: { key: string; signature: string }[], eligible: Eligible): Promise<DeleteResult[]> {
+  async removeOf(chosen: { key: string; signature: string }[], eligible: Eligible, backupDays?: number): Promise<DeleteResult[]> {
     // Asked outside the file queue: a slow server holds up no rename. If one does not answer, nothing is deleted
     const state = await this.read(true);
     const results = await this.deps.inFileQueue(async () => {
       await this.tidy();
       await this.deps.settleFirst?.();
-      const refused = state.stale
-        ? msg("gone_skip_people")
-        : state.for !== this.signature()
-          ? msg("gone_skip_changed")
-          : this.now() - state.at > STALE_MS
-            ? msg("gone_skip_stale")
-            : undefined;
+      const refused =
+        state.stale || state.unchosen
+          ? msg("gone_skip_people")
+          : getSettings(this.deps.db).backupDays !== backupDays
+            ? msg("gone_skip_retention")
+            : state.for !== this.signature()
+              ? msg("gone_skip_changed")
+              : this.now() - state.readAt > STALE_MS
+                ? msg("gone_skip_stale")
+                : undefined;
       if (refused) return chosen.map(({ key }): DeleteResult => ({ key, title: "", season: null, status: "skipped", reason: refused }));
       const units = eligible(state);
       const all = await this.realFiles();

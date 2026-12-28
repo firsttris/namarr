@@ -198,21 +198,26 @@ good and can be taken back under *Kept*.
   film's or season's alone. At most 100 entries at once.
 - Right before, the media server is asked again. What was watched lately, made a favourite, kept or changed is
   skipped.
+- How long backups are kept is said before you confirm; if it was changed meanwhile, the deletion is refused.
 - The files are not deleted at once: they **move to the backup** as `*.namarr-bak-*` (see below), a name media servers
   do not read as a video. **Undo** here or in **History** brings them back, until the backup is deleted, by you or after
   the time set under *Keep*. **The space is free only then.** A file with a second name (hard link, a download still
   seeding) frees nothing even then.
 - What was deleted here is not reported as missing: not in the episode counts, the library check, the calendar or the
-  film series. Undo takes that back.
+  film series. Episodes that air after the day of the deletion are. Undo takes it back, and so does a file of that film
+  or season entering the library again: from then on it is missed like any other.
 
 ### What was watched
 
 This comes from the Jellyfin, Emby or Plex server set up under **Settings → Media server refresh**; namarr only reads
 there. Without one, only rating, language and picture can be reasons, and nothing is known about favourites.
 
-- **Whose state counts** are the people you choose: *all have watched it* (default) or *one person is enough*. When a
-  chosen person or a server is missing from the answer (also after its address changed), nothing is listed until you
-  confirm the choice again. People new on a server are named and do not count until you tick them.
+- **Whose state counts** are the people you choose, and nothing is listed until you have confirmed the choice once
+  (everybody is preselected). *All have watched it* (default) or *one person is enough*, which means one person has
+  watched the whole of it. With two servers, a film or season is only told as watched or not when it is found on each
+  one whose people are chosen; if their libraries differ, untick the people of one. When a chosen person or a server is
+  missing from the answer (also after its address changed), nothing is listed until you confirm the choice again. People
+  new on a server are named and do not count until you tick them.
 - Where the answer about a film is unknown or contradicts itself, watching is no reason, and the film says *watched:
   unknown*. Such a film can still be listed for another reason.
 - The media server's date of an item is mostly the file's own, so *never watched* counts from the later of that date
@@ -223,8 +228,8 @@ there. Without one, only rating, language and picture can be reasons, and nothin
   numbers count.
 - Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID with season and episode.
   Series in DVD or absolute order and AniDB titles are matched by path only.
-- **Plex** has no favourites and does not say whether a series has ended, so the newest season always stays. The token
-  has to be the owner's; what others only started or marked by hand is not visible to it. When its history names films
+- **Plex** has no favourites and does not say whether a series has ended, so while people of Plex are chosen the newest
+  season of every series stays, whatever another server says. The token has to be the owner's; what others only started or marked by hand is not visible to it. When its history names films
   or episodes it no longer has (a file matched anew), *never watched* says nothing for Plex.
 
 The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API
@@ -250,8 +255,9 @@ When *Overwrite* or *keep better* replaces a file, or *Sort out* deletes one, th
 
 - Delete a single one or all of them. After that, undo only moves the new file back.
 - **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.
-- When the new file is no longer there (and you did not delete it under *Sort out*), or was given another title since, the backup may be the last copy. namarr never deletes it, but shows
-  where it is.
+- When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never
+  deletes it, but shows where it is. The one exception: you deleted exactly that file under *Sort out*, under the title
+  the old one was replaced by. Then the older version goes with it, after the same time counted from that deletion.
 
 ## Remove tracks that are not needed
 

@@ -90,6 +90,8 @@ beforeEach(async () => {
   });
   jellyfin = new FakeJellyfin([SIGN]);
   services();
+  // Nothing is listed until the people were confirmed
+  await watched.choose(["jellyfin:media:8096:anna", "jellyfin:media:8096:ben"], "all");
 });
 afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
 
@@ -286,10 +288,30 @@ describe("Aussortieren: die Gründe", () => {
 
   it("listet nichts, solange niemand ausgewählt ist oder jemand Gewähltes fehlt", async () => {
     await film("Nie", { rating: 3 });
-    watched.choose(["jellyfin:media:8096:weg"], "all");
+    await watched.choose(["jellyfin:media:8096:weg"], "all");
     const o = await overview();
     expect(o.stale).toBe(true);
     expect(o.items).toEqual([]);
+  });
+
+  it("listet nichts, bevor die Personen bestätigt sind", async () => {
+    await film("Nie", { rating: 3 });
+    setSettings(db, { watched: undefined });
+    services();
+    const o = await overview();
+    expect(o.unchosen).toBe(true);
+    expect(o.items).toEqual([]);
+  });
+
+  it("löscht nicht, wenn sich die Aufbewahrung seit der Vorschau geändert hat", async () => {
+    const a = await film("A", { rating: 3 });
+    await sortOut.choose(a.key, "go");
+    const [chosen] = await sortOut.preview([a.key]);
+    if (!chosen || "refused" in chosen) throw new Error("no preview");
+    setSettings(db, { backupDays: 30 });
+    const results = await sortOut.remove([{ key: a.key, signature: chosen.signature }], chosen.backupDays);
+    expect(results).toMatchObject([{ status: "skipped" }]);
+    await expect(fs.stat(a.file)).resolves.toBeDefined();
   });
 
   it("nennt Staffeln von Serien wie bisher", async () => {

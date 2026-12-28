@@ -1255,7 +1255,8 @@ function Backups() {
   const keepId = useId();
   const [ask, dialog] = useConfirm();
   const { data, error } = useQuery({ queryKey: ["backups"], queryFn: () => getBackups() });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["backups"] });
+  // "Sort out" says how long backups are kept
+  const refresh = () => Promise.all(["backups", "sortout"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const remove = useMutation({
     mutationFn: (which: { operationIds: number[] } | { upTo: number }) => deleteBackupsFn({ data: which }),
     onSuccess: refresh,

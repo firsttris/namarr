@@ -173,7 +173,7 @@ function Loaded({
         </div>
       </div>
 
-      <Deleted backupDays={data.backupDays} reviewing={reviewing} onClose={() => setReviewing(undefined)} />
+      <Deleted reviewing={reviewing} onClose={() => setReviewing(undefined)} />
 
       <Panel className="flex flex-col">
         <div className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
@@ -185,6 +185,9 @@ function Loaded({
             {data.plex && <span className="text-[13px] text-muted">{m.gone_plex()}</span>}
             {data.neverOff && <span className="text-[13px] text-accent">{m.gone_neverOff()}</span>}
             {data.unmatched > 0 && <span className="text-[13px] text-accent">{m.gone_unmatched({ n: data.unmatched })}</span>}
+            {data.unmatched > 0 && new Set(data.users.filter((u) => u.chosen).map((u) => u.server)).size > 1 && (
+              <span className="text-[13px] text-accent">{m.gone_manyServers()}</span>
+            )}
             {data.heldBack > 0 && <span className="text-[13px] text-accent">{m.sort_heldBack({ n: data.heldBack })}</span>}
           </div>
           {films.length > 0 && (
@@ -196,7 +199,7 @@ function Loaded({
         <ErrorNote error={error} />
         {listed.length === 0 ? (
           <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">
-            {data.stale || (data.configured && !data.users.some((u) => u.chosen)) ? m.sort_needPeople() : m.sort_empty()}
+            {data.unchosen || data.stale || (data.configured && !data.users.some((u) => u.chosen)) ? m.sort_needPeople() : m.sort_empty()}
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col border-t border-row p-0">

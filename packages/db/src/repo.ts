@@ -23,6 +23,7 @@ import {
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
+import { episodesOfFile, seasonsOfFile } from "./library.ts";
 import type { RuleSet } from "./rule-sets.ts";
 import type * as schema from "./schema.ts";
 import {
@@ -663,31 +664,47 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
   }
 }
 
-/** Whether the file of this name was deleted on purpose after that operation ("Can go"), and not brought back. */
-export const wasDeleted = (db: AnyDb, file: string, afterId: number): boolean =>
-  Boolean(
-    db
-      .select({ id: operations.id })
-      .from(operations)
-      .where(and(eq(operations.fromPath, file), eq(operations.action, "delete"), gt(operations.id, afterId), isNull(operations.undoneAt)))
-      .limit(1)
-      .get(),
-  );
+/** The deletions ("Can go", not brought back) of a file of this name after that operation. */
+export const deletionsOf = (db: AnyDb, file: string, afterId: number): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(
+      and(
+        eq(operations.action, "delete"),
+        eq(operations.fromPath, file),
+        gt(operations.id, afterId),
+        isNull(operations.undoneAt),
+        // One that is only noted has not happened yet
+        gt(operations.executedAt, OPEN),
+      ),
+    )
+    .all();
+
+/** The later operation that set aside what lay there to put another file in its place. */
+export const replacedBy = (db: AnyDb, file: string, afterId: number): Operation | undefined =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), gt(operations.id, afterId), isNull(operations.undoneAt), isNotNull(operations.backupPath)))
+    .orderBy(operations.id)
+    .limit(1)
+    .get();
 
 /**
- * What was deleted on purpose ("Can go") and not brought back, so nobody reports it as missing: films by TMDB id,
- * seasons per title (`provider:externalId`).
+ * What was deleted on purpose ("Can go"), so nobody reports it as missing: films by TMDB id, seasons per title
+ * (`provider:externalId`). It ends with an undo, and for good once a file of it is in the library again.
  */
-export function deletedOnPurpose(db: AnyDb): { films: Set<string>; seasons: Map<string, Set<number>> } {
+export function deletedOnPurpose(db: AnyDb): { films: Set<string>; seasons: Map<string, Map<number, Deleted>> } {
   const films = new Set<string>();
-  const seasons = new Map<string, Set<number>>();
+  const seasons = new Map<string, Map<number, Deleted>>();
   const rows = db
-    .select({ restore: operations.restore })
+    .select({ restore: operations.restore, at: operations.executedAt })
     .from(operations)
     .where(and(eq(operations.action, "delete"), isNull(operations.undoneAt)))
     .all();
-  for (const { restore } of rows) {
-    if (!restore) continue;
+  for (const { restore, at } of rows) {
+    if (!restore || restore.wanted) continue;
     const { title, file } = restore;
     if (title.kind === "movie") {
       const id = title.provider === "tmdb" ? title.externalId : title.tmdbId;
@@ -695,12 +712,21 @@ export function deletedOnPurpose(db: AnyDb): { films: Set<string>; seasons: Map<
       continue;
     }
     const key = `${title.provider}:${title.externalId}`;
-    const of = seasons.get(key) ?? new Set<number>();
-    for (const n of file.episodes?.map((e) => Number(e.split("x")[0])) ?? (file.season == null ? [] : [file.season])) of.add(n);
+    const of = seasons.get(key) ?? new Map<number, Deleted>();
     seasons.set(key, of);
+    const day = at.toISOString().slice(0, 10);
+    for (const n of seasonsOfFile(file)) {
+      const season = of.get(n) ?? { until: day, episodes: new Set<string>() };
+      of.set(n, season);
+      if (day > season.until) season.until = day;
+      for (const e of episodesOfFile(file)) season.episodes.add(e);
+    }
   }
   return { films, seasons };
 }
+
+/** A season that was deleted: what had aired by then, and the episodes that were there. */
+export type Deleted = { until: string; episodes: Set<string> };
 
 export function forgetBackup(db: AnyDb, operationId: number) {
   db.update(operations).set({ backupPath: null, along: null }).where(eq(operations.id, operationId)).run();
