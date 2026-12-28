@@ -284,6 +284,8 @@ export class JobService {
   private readonly metaCache = new Map<string, FileMeta>();
   /** Work on files that runs or waits. */
   private changing = 0;
+  /** When the running time of a file could not be read, by item. */
+  private readonly unread = new Map<number, number>();
 
   constructor(private readonly deps: JobServiceDeps) {}
 
@@ -942,6 +944,8 @@ export class JobService {
     const job = getJob(this.deps.db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
+    // Asked for the preview as such, not for a change of it: what could not be read is read again
+    if (!patch) for (const { id } of allItems(this.deps.db, jobId)) this.unread.delete(id);
     return this.computePreview(jobId, patch && { ...patch, order: ++this.patches });
   }
 
@@ -1022,6 +1026,7 @@ export class JobService {
     let read = false;
     if (judged(job))
       await measureRunningTimes({ db, probe }, allItems(db, jobId), {
+        failed: this.unread,
         // The analysis that runs; there is none for a change by hand
         signal: this.aborts.get(jobId)?.signal,
         onProgress:

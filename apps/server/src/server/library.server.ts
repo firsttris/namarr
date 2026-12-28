@@ -37,7 +37,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra } from "~/lib/library-copies";
+import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra, isSpare } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
@@ -135,6 +135,16 @@ const isSure = (i: JobItem) => {
   const best = i.matchJson?.best;
   return Boolean(best && (best.kind === "movie" || best.kind === "series") && (i.approved || i.confidence >= AUTO_APPROVE));
 };
+
+/** Whether this file of a title can go as a copy of the others: what the button on its page asks. */
+export function isSpareCopy(db: Db, titleId: number, file: LibraryFileRow, files: LibraryFileRow[]): boolean {
+  const long = longFiles(files, listLibraryEpisodes(db, titleId));
+  return isSpare(
+    file,
+    files,
+    [...long].map((f) => f.id),
+  );
+}
 
 const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);
 

@@ -54,11 +54,11 @@ export function LibraryFiles(props: { files: TitleFile[]; label: string; actions
           <LibraryFileCard
             file={f}
             label={props.label}
-            spare={isSpare(f, actions.all)}
+            spare={isSpare(f, actions.all, actions.long)}
             best={isBest(f)}
             blocked={
               sameName(f).length
-                ? [f, ...sameName(f)].some((o) => isSpare(o, actions.all))
+                ? [f, ...sameName(f)].some((o) => isSpare(o, actions.all, actions.long))
                   ? m.library_sameName()
                   : m.library_sameNameFormat()
                 : undefined

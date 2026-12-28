@@ -51,12 +51,16 @@ const isCovered = (f: Copy, others: Copy[]) => {
 /** Damaged or unreadable for sure by the file check; a shaky read is not. */
 export const isBroken = (f: { check?: { state: string | null } | null }) => f.check?.state === "damaged" || f.check?.state === "unreadable";
 
-/** Whether it can go: a damaged file does not stand in for a whole one. */
-export const isSpare = (f: Copy, files: Copy[]): boolean => {
+/**
+ * Whether it can go: a damaged file does not stand in for a whole one. `long`: files that run a multiple of their
+ * episode's time and may hold something else; nothing goes because of such a doubt, so they and the others never stand
+ * in for each other.
+ */
+export const isSpare = (f: Copy, files: Copy[], long: number[] = []): boolean => {
   const bad = (o: Copy) => Boolean(o.media?.problem) || isBroken(o);
   return isCovered(
     f,
-    files.filter((o) => !bad(o) || bad(f)),
+    files.filter((o) => (!bad(o) || bad(f)) && long.includes(o.id) === long.includes(f.id)),
   );
 };
 

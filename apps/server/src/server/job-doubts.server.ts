@@ -79,6 +79,9 @@ function seasonFile(entry: SeasonItem): SeasonFile {
   };
 }
 
+/** After this long an unreadable file is worth another try: a drive may be back. */
+const RETRY_MS = 5 * 60_000;
+
 /** So many files in a row that could not be read, and no more are tried this time. */
 const MAX_MISSES = 3;
 
@@ -97,7 +100,12 @@ async function knownDuration(db: Db, file: string): Promise<number | undefined> 
 export async function measureRunningTimes(
   deps: Pick<JobServiceDeps, "db" | "probe">,
   items: JobItem[],
-  options: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (done: number, total: number) => void;
+    /** When a file could not be read, by item: it is not read again at every change of the preview. */
+    failed?: Map<number, number>;
+  } = {},
 ): Promise<void> {
   const { probe, db } = deps;
   if (!probe) return;
@@ -105,8 +113,8 @@ export async function measureRunningTimes(
   const seasons = seasonsOf(items);
   const total = seasons.reduce((sum, s) => sum + s.items.length, 0);
   let done = 0;
-  // A file that could not be read is tried again with the next preview, but not twice in this one
-  const failed = new Set<JobItem>();
+  const failed = options.failed ?? new Map<number, number>();
+  const justFailed = (id: number) => Date.now() - (failed.get(id) ?? Number.NEGATIVE_INFINITY) < RETRY_MS;
   // A drive that hangs answers none of them, each only after half a minute
   let misses = 0;
   for (const { items: entries } of seasons) {
@@ -115,7 +123,7 @@ export async function measureRunningTimes(
       const files = entries.map((e) => ({ size: e.item.size, ...seasonFile(e) }));
       const todo = runningTimeCandidates(files)
         .map((i) => entries[i]!)
-        .filter((e) => !e.parsed.duration && !failed.has(e.item));
+        .filter((e) => !e.parsed.duration && !justFailed(e.item.id));
       if (!todo.length || options.signal?.aborted || misses >= MAX_MISSES) break;
       await mapLimit(todo, TOGETHER, async ({ item, parsed }) => {
         if (options.signal?.aborted || misses >= MAX_MISSES) return;
@@ -129,8 +137,9 @@ export async function measureRunningTimes(
         }
         if (duration && duration > 0) {
           parsed.duration = duration;
+          failed.delete(item.id);
           changed.add(item);
-        } else failed.add(item);
+        } else failed.set(item.id, Date.now());
         options.onProgress?.(Math.min(++done, total), total);
       });
     }

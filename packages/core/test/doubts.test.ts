@@ -234,6 +234,17 @@ describe("Fehlalarme", () => {
       },
     ],
     [
+      "längere Staffel mit doppeltem Pilot und Finale und einem Mittelwert",
+      (r) => {
+        const n = between(r, 7, 13);
+        return of(
+          n,
+          (i) => (i === 0 || i === n - 1 ? between(r, 82, 90) : between(r, 40, 45)),
+          () => 43,
+        );
+      },
+    ],
+    [
       "Streaming mit 35 bis 140 Minuten und einem Mittelwert",
       (r) => {
         const n = between(r, 6, 10);

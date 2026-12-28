@@ -18,7 +18,10 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LibraryFiles } from "~/components/LibraryFileCard";
 import { buildRows } from "~/components/PreviewTable";
 import { AUTO_APPROVE } from "~/lib/constants";
 import { localizeIn } from "~/lib/i18n";
@@ -26,7 +29,7 @@ import { bestFirst } from "~/lib/library-copies";
 import { approveInbox } from "~/server/commands.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
-import { LibraryService } from "~/server/library.server";
+import { isSpareCopy, LibraryService } from "~/server/library.server";
 import { startCheck } from "~/server/library-check.server";
 import type { Runtime } from "~/server/runtime.server";
 
@@ -314,6 +317,20 @@ describe("aus der Prüfung", () => {
     expect(probed).toBeLessThan(10);
   });
 
+  it("liest eine unlesbare Datei nicht bei jeder kleinen Änderung wieder, erst auf Wunsch oder nach ein paar Minuten", async () => {
+    useHarbor(44);
+    minutes = () => undefined;
+    const { job } = await run(harborUpTo(5));
+    const first = probe.mock.calls.length;
+    await jobs.recompute(job.id, { preset: "plex" });
+    expect(probe).toHaveBeenCalledTimes(first);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 10 * 60_000);
+    await jobs.recompute(job.id, { preset: "kodi" });
+    clock.mockRestore();
+    expect(probe.mock.calls.length).toBeGreaterThan(first);
+  });
+
   it("ein Vorschlag zum Nummerieren steht auch in der Vorschauliste an der Gruppe", async () => {
     useHarbor(44);
     const { job, items } = await run(harborUpTo(13));
@@ -376,6 +393,32 @@ describe("Mediathek", () => {
     // Nothing is offered for deletion because of a doubt, neither the right one nor the double one
     expect(detail.duplicateCount).toBe(0);
     expect(library.listOverview()[0]!.duplicateCount).toBe(0);
+  });
+
+  it("bietet neben einer Doppelfolge nicht an, die richtige Datei wegzuräumen, auf der Seite wie auf dem Server", () => {
+    const { library, id } = shelf([44, 22, 22, 22, 22]);
+    const second = upsertLibraryFile(db, { titleId: id, path: "/m/1b.mkv", size: 10, season: 1, episode: 1 });
+    setFileMedia(db, second, { size: 10, mtime: 1, audio: [], subtitles: [], duration: 22 * 60 }, []);
+    const detail = library.getTitleDetail(id)!;
+    const files = detail.seasons[0]!.episodes[0]!.files;
+    const no = () => {};
+    const actions = {
+      root: "/m",
+      all: detail.files,
+      language: "de",
+      filtered: {},
+      tooShort: detail.tooShort,
+      long: detail.long,
+      probes: {},
+      toggleProbe: no,
+      play: no,
+      external: no,
+      archive: no,
+      archiving: false,
+      sidecars: () => null,
+    };
+    expect(renderToStaticMarkup(createElement(LibraryFiles, { files, label: "A", actions }))).not.toMatch(/Backup &amp; remove/);
+    for (const f of detail.files) expect(isSpareCopy(db, id, f, detail.files)).toBe(false);
   });
 
   it("findet die zu großzügigen Zeiten der Quelle, sobald die Staffel beisammen ist", () => {
