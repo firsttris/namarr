@@ -1,3 +1,4 @@
+import { isBroken } from "~/lib/library-copies";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import type { LibraryHealth } from "~/server/library-health.server";
 
@@ -40,6 +41,7 @@ export function affected(health: LibraryHealth, filter: HealthFilter, language: 
 
 export type Health = {
   quality: string | null;
+  check?: { state: string | null } | null;
   sidecars: string[] | null;
   media: {
     problem?: string;
@@ -53,8 +55,8 @@ export type Health = {
 /** Whether the filter is about this file; the counts of a title (`affected`) follow the same rules. */
 export function fileMatches(f: Health, filter: HealthFilter, language: string, short: boolean): boolean {
   if (filter === "lowres") return LOW.has(f.media?.resolution ?? f.quality ?? "");
+  if (filter === "damaged") return Boolean(f.media?.problem) || short || isBroken(f);
   if (!f.media) return false;
-  if (filter === "damaged") return Boolean(f.media.problem) || short;
   const audio = f.media.audio.map((a) => a.language ?? "und");
   if (filter === "subtitles") {
     if (f.media.problem && !audio.length && !f.media.videoCodec) return false;

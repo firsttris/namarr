@@ -1,5 +1,6 @@
 import { MEDIA_VERSION } from "@namarr/core/types";
 import type { ReactNode } from "react";
+import { type CheckActions, FileCheckNote } from "~/components/FileCheck";
 import { FileCondition, wantedAudio } from "~/components/FileCondition";
 import { type PlayTarget, ProbeTrackSummary } from "~/components/LibraryTitleModals";
 import { Button } from "~/components/ui";
@@ -28,6 +29,7 @@ export type FileActions = {
   /** Unset where no subtitles can be looked for. */
   subtitles?: { queued: Set<number>; fetch: (jobItemId: number) => void; pending: boolean };
   sidecars: (id: number) => ReactNode;
+  check?: CheckActions;
   /** Unset without ffprobe. */
   removeTracks?: (id: number, name: string) => void;
 };
@@ -104,6 +106,7 @@ function LibraryFileCard(props: {
         )}
         {[resolution, file.media?.videoCodec, formatBytes(file.size)].filter(Boolean).join(" · ")}
       </span>
+      {actions.check && <FileCheckNote file={file} actions={actions.check} />}
       <FileCondition file={file} expected={actions.tooShort[file.id]} language={actions.language} filtered={actions.filtered} />
       {actions.sidecars(file.id)}
       <div className="flex flex-wrap items-center gap-2">

@@ -21,6 +21,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { followOperation, followUndo } from "./checksums.ts";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
 import { episodesOfFile, seasonsOfFile } from "./library.ts";
@@ -93,10 +94,45 @@ export type Settings = {
   backupDays?: number;
   /** Audio and subtitle languages (`de`) that are never suggested for removal; unset or empty: nothing is suggested. */
   keepLanguages?: string[];
+  /** Reading a part of the library every night to notice files that changed on their own; unset: off. */
+  checksums?: ChecksumSettings;
   /** Automatic rescan interval for library folders in hours; 0 or unset = manual only. */
   libraryScanHours?: number;
   /** Optional Quasarr connection for searching and grabbing missing episodes/movies; unset = off. */
   quasarr?: QuasarrSettings;
+};
+
+/** `from` and `to` are the server's time (`HH:MM`); the same twice means the whole day. */
+export type ChecksumSettings = {
+  enabled: boolean;
+  from: string;
+  to: string;
+  /** How long one round through the library may take. */
+  days: number;
+  /** Reading speed of the nights in MB/s; unset: as fast as the disk. */
+  mbPerSec?: number;
+};
+
+/** The night that is on or was last, and what the service keeps across restarts. */
+export type ChecksumRun = {
+  /** When its window began (ms). */
+  night: number;
+  /** Bytes it may still begin files with; negative after a large file, then nights are left out. */
+  owed: number;
+  /** When the last file of it was read. */
+  lastAt?: number;
+  files: number;
+  bytes: number;
+  /** How many files the night found broken or shaky. */
+  findings: number;
+  /** Read errors in a row, by library folder. */
+  errors?: Record<string, number>;
+  /** Folders with so many of them that the night leaves them alone. */
+  stopped?: string[];
+  /** When the night tried to tell what it found. */
+  toldAt?: number;
+  /** Bytes per second the disk gave, measured. */
+  rate?: number;
 };
 
 export type QuasarrSettings = {
@@ -119,8 +155,8 @@ export type SubtitleSettings = {
   identify?: boolean;
 };
 
-/** job: summary after a job ran; inbox: files that wait for approval. */
-export const NOTIFICATION_EVENTS = ["job", "inbox"] as const;
+/** job: summary after a job ran; inbox: files that wait for approval; damage: what a night of the file check found. */
+export const NOTIFICATION_EVENTS = ["job", "inbox", "damage"] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export type NotificationTarget = {
@@ -155,6 +191,7 @@ export function getSettings(db: AnyDb): Settings {
     defaultTargetRoot,
     [PAUSE]: _,
     [TRACK_STEPS]: __,
+    [CHECKSUM_RUN]: ___,
     ...stored
   } = Object.fromEntries(rows.map((r) => [r.key, r.valueJson])) as Record<string, unknown>;
   const result = { ...DEFAULT_SETTINGS, ...stored } as Settings;
@@ -835,7 +872,12 @@ export function countItemsByState(db: AnyDb, jobId: number): Record<ItemStateNam
 
 // ---------- operations (history) ----------
 
-export const insertOperation = (db: AnyDb, values: NewOperation) => db.insert(operations).values(values).returning().get();
+export function insertOperation(db: AnyDb, values: NewOperation) {
+  const row = db.insert(operations).values(values).returning().get();
+  // One that is only noted has not happened yet (`setOperation`)
+  if (row.undoneAt?.getTime() !== OPEN.getTime()) followOperation(db, row);
+  return row;
+}
 
 export function listOperations(
   db: AnyDb,
@@ -862,7 +904,14 @@ export function listOperations(
 
 export function markUndone(db: AnyDb, ids: number[]): void {
   if (!ids.length) return;
+  // Newest first, as it is taken back: a file that moved twice goes the whole way
+  const rows = db.select().from(operations).where(inArray(operations.id, ids)).orderBy(desc(operations.id)).all();
   db.update(operations).set({ undoneAt: new Date() }).where(inArray(operations.id, ids)).run();
+  for (const row of rows) {
+    const undoneBefore = row.undoneAt && row.undoneAt.getTime() !== OPEN.getTime();
+    // Noted and never run: there is nothing to take back
+    if (!undoneBefore && row.executedAt.getTime() !== OPEN.getTime()) followUndo(db, row);
+  }
 }
 
 // ---------- moves noted before they happen ----------
@@ -884,6 +933,10 @@ export const openOperations = (db: AnyDb, jobId: number): Operation[] =>
 
 export function setOperation(db: AnyDb, id: number, values: Partial<NewOperation>): void {
   db.update(operations).set(values).where(eq(operations.id, id)).run();
+  // A noted move that turned out to have happened; `executedAt` is only set then, not for a refused undo
+  if (values.undoneAt !== null || !values.executedAt) return;
+  const row = db.select().from(operations).where(eq(operations.id, id)).get();
+  if (row) followOperation(db, row);
 }
 
 export const dropOperation = (db: AnyDb, id: number): void => void db.delete(operations).where(eq(operations.id, id)).run();
@@ -1247,4 +1300,18 @@ export function takenByOtherJob(db: AnyDb, item: Pick<JobItem, "jobId" | "source
   if (!archive) return others.length > 0;
   const signature = (id: number | null) => (id === null ? undefined : getJob(db, id)?.config.archives?.[archive]);
   return others.some((o) => signature(o.jobId) === signature(item.jobId));
+}
+
+// ---------- the nightly file check ----------
+
+const CHECKSUM_RUN = "checksumRun";
+
+export const getChecksumRun = (db: AnyDb): ChecksumRun | undefined =>
+  db.select().from(settings).where(eq(settings.key, CHECKSUM_RUN)).get()?.valueJson as ChecksumRun | undefined;
+
+export function setChecksumRun(db: AnyDb, run: ChecksumRun): void {
+  db.insert(settings)
+    .values({ key: CHECKSUM_RUN, valueJson: run })
+    .onConflictDoUpdate({ target: settings.key, set: { valueJson: run } })
+    .run();
 }
