@@ -19,6 +19,7 @@ import {
   removeLibraryFileByPath,
   setFileSize,
 } from "@namarr/db";
+import { episodesOf } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import { BUSY, driveThere, isFilledFolder } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
@@ -161,6 +162,14 @@ function asNeighbour(item: JobItem, title: LibraryTitleRow, root: string, all: L
       },
     },
   };
+}
+
+/** Whether a name reads episodes, and not the very ones of the entry. A name without a season agrees with any. */
+function namesOtherEpisodes(parsed: Parsed, file: LibraryFileRow): boolean {
+  const held = episodesOf(file);
+  if (!parsed.episodes.length || !held.length) return false;
+  const named = new Set(parsed.episodes.map((e) => `${parsed.season ?? file.season}x${e}`));
+  return named.size !== held.length || !held.every((key) => named.has(key));
 }
 
 const parsedUnder = (root: string, file: string) => parse(path.join(path.basename(root), path.relative(root, file)));
@@ -414,8 +423,8 @@ export class TitleChecks {
         const neighbour = ours ? undefined : asNeighbour(item, title, f.root.real, library);
         // The same size as the one file of this title that is missing: this one, under a name that says nothing
         const mine = sameSize.filter((g) => g.titleId === title.id);
-        // Unless the new name says another episode: the old number would stay with the file
-        const other = parsed.episodes.length > 0 && mine[0]?.episode != null && !parsed.episodes.includes(mine[0].episode);
+        // Unless the new name says other episodes: the old numbers would stay with the file
+        const other = mine[0] !== undefined && namesOtherEpisodes(parsed, mine[0]);
         if (!sure && !neighbour && !other && mine.length === 1 && (await this.stillGone(mine[0]!))) {
           moveLibraryFilePath(db, mine[0]!.path, item.sourcePath, null);
           gone.delete(mine[0]!.id);

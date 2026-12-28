@@ -408,4 +408,25 @@ describe("Dateien neu einlesen: ein Name, der nichts sagt außer einer anderen F
     await fullCheck(tv());
     expect(listLibraryFiles(db).find((f) => f.path.includes("S01E05"))?.episode ?? 5).toBe(5);
   });
+
+  it.each([
+    ["eine andere Staffel", "Dark.S01E02.mkv", "Zzqx.S02E02.mkv"],
+    ["nur die erste Hälfte einer Doppelfolge", "Dark.S01E02E03.mkv", "Zzqx.S01E02.mkv"],
+    ["eine Doppelfolge statt der einen", "Dark.S01E02.mkv", "Zzqx.S01E02E03.mkv"],
+  ])("behält die alten Nummern nicht, wenn der Name %s nennt", async (_, before, after) => {
+    await put(dark("Dark.S01E01.mkv"));
+    await put(dark(before));
+    await fullCheck(tv());
+    await fs.rename(dark(before), dark(after));
+    expect(await outcomeOf("Dark")).toMatchObject({ renamed: 0, removed: 1 });
+  });
+
+  it("behält den Eintrag, wenn der unlesbare Name dieselbe Doppelfolge nennt", async () => {
+    await put(dark("Dark.S01E01.mkv"));
+    await put(dark("Dark.S01E02E03.mkv"));
+    await fullCheck(tv());
+    await fs.rename(dark("Dark.S01E02E03.mkv"), dark("Zzqx.S01E02E03.mkv"));
+    expect(await outcomeOf("Dark")).toMatchObject({ renamed: 1, removed: 0 });
+    expect(listLibraryFiles(db).find((f) => f.path.includes("Zzqx"))).toMatchObject({ episode: 2, episodeEnd: 3 });
+  });
 });
