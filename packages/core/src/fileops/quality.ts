@@ -23,8 +23,20 @@ const RESOLUTION: Record<string, number> = { "2160p": 7, "1440p": 6, "1080p": 5,
 const SOURCE: Record<string, number> = { Remux: 7, BluRay: 6, "WEB-DL": 5, WEB: 4, WEBRip: 4, HDRip: 3, HDTV: 2, DVD: 1 };
 const HDR: Record<string, number> = { SDR: 0, HDR: 1, HDR10: 1, HLG: 1, "HDR10+": 2, DV: 2 };
 // Newer codecs need less space for the same picture, so they rank above a bigger old one.
-const CODEC: Record<string, number> = { AV1: 3, "H.265": 2, VP9: 2, "H.264": 1, XviD: 0 };
+const CODEC: Record<string, number> = { AV1: 4, "H.265": 3, VP9: 3, "H.264": 2, XviD: 1, msmpeg4v3: 1, vc1: 1, mpeg2video: 0 };
 const AUDIO: Record<string, number> = { TrueHD: 5, "DTS-HD": 5, FLAC: 4, "DD+": 3, DTS: 3, AC3: 2, AAC: 1, Opus: 1, MP3: 0 };
+
+const RANKS = { resolution: RESOLUTION, source: SOURCE, hdr: HDR, codec: CODEC };
+
+/** How high the sound of one track stands, by what ffprobe says; undefined: a codec not on the scale. */
+export const audioRank = (track: { codec: string; profile?: string }) => lookup(AUDIO, probedCodec(track));
+
+/** DTS-HD MA and DTS:X are "dts" with a profile. */
+const probedCodec = (t: { codec: string; profile?: string }) =>
+  t.codec === "dts" && /hd|x/i.test(t.profile ?? "") ? "DTS-HD" : (PROBE_AUDIO[t.codec.toLowerCase()] ?? t.codec);
+
+/** How high a value stands on its own scale; undefined: not known. */
+export const rankOf = (scale: keyof typeof RANKS, value: string | undefined) => lookup(RANKS[scale], value);
 
 type Criterion = {
   /** May be a message (msg()); it is localized inside the reason text. */
@@ -124,8 +136,7 @@ export function qualityOf(release: Partial<ReleaseInfo> | undefined, probe?: Pro
 function bestAudio(tracks: ProbeInfo["audio"]): { codec: string; channels?: string } {
   const audio = CRITERIA.find((c) => c.label === "Audio")!;
   const mapped = tracks.map((t) => ({
-    // DTS-HD MA and DTS:X are "dts" with a profile.
-    codec: t.codec === "dts" && /hd|x/i.test(t.profile ?? "") ? "DTS-HD" : (PROBE_AUDIO[t.codec.toLowerCase()] ?? t.codec),
+    codec: probedCodec(t),
     channels: t.channels ? (CHANNELS[t.channels] ?? `${t.channels}.0`) : undefined,
   }));
   const rank = (t: (typeof mapped)[number]) => audio.rank({ audioCodec: t.codec, audioChannels: t.channels }) ?? -1;

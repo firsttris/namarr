@@ -514,6 +514,7 @@ export const grabQuasarrFn = createServerFn({ method: "POST" })
       titleId: id.optional(),
       season: z.number().int().min(0).optional(),
       episode: z.number().int().min(0).optional(),
+      wish: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context: { rt } }) => rt.quasarr.grab(data));

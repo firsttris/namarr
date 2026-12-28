@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import { parse, titleSimilarity } from "@namarr/core";
+import { msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
   type Db,
@@ -14,6 +15,7 @@ import {
   type QuasarrDownloadRow,
   type QuasarrSettings,
   resolveTargets,
+  unlistQuasarrWish,
   upsertQuasarrDownload,
 } from "@namarr/db";
 import { episodeKey, episodesOf } from "~/lib/library-copies";
@@ -23,6 +25,7 @@ import type { EventBus } from "./events.server.ts";
 import { mapPath } from "./hook.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { insideRoots } from "./paths.server.ts";
+import { downloadHint } from "./wishes.server.ts";
 
 export type QuasarrConnectionTest = {
   ok: boolean;
@@ -459,6 +462,14 @@ export class QuasarrService {
     });
   }
 
+  /** Whether the library still has a file of that film, season or episode. */
+  private has({ titleId, season, episode }: { titleId?: number; season?: number; episode?: number }): boolean {
+    const files = titleId ? listLibraryFiles(this.deps.db, titleId) : [];
+    if (season === undefined) return files.length > 0;
+    if (episode === undefined) return files.some((f) => f.season === season);
+    return files.some((f) => episodesOf(f).includes(episodeKey(season, episode)));
+  }
+
   async grab(input: {
     releaseId: string;
     title: string;
@@ -466,7 +477,11 @@ export class QuasarrService {
     titleId?: number;
     season?: number;
     episode?: number;
+    /** To replace what the library has of it: compared first, nothing moves by itself. */
+    wish?: boolean;
   }): Promise<QuasarrDownloadRow> {
+    // A page left open: what was to be replaced may have been deleted meanwhile, and then nothing is loaded for it
+    if (input.wish && !this.has(input)) throw new Error(msg("upgrade_error_changed"));
     const dl = await this.client().grabRelease(input.releaseId, input.category);
     const saved = upsertQuasarrDownload(this.deps.db, {
       id: dl.id,
@@ -483,6 +498,8 @@ export class QuasarrService {
       outputPath: dl.output_path ?? null,
       importReady: Boolean(dl.import_ready),
       error: dl.error ? `${dl.error.code ?? "error"}: ${dl.error.message ?? ""}`.trim() : null,
+      // `false`: an ordinary click, which takes a remembered wish of the same download back onto the list
+      wish: Boolean(input.wish && input.titleId),
     });
     this.lastEtag = undefined;
     this.deps.bus.emit({ type: "quasarr.updated" });
@@ -626,26 +643,21 @@ export class QuasarrService {
         return undefined;
       }
 
+      // Whether it is a wish is asked of the row: a poll's copy may be older than the click. It holds although the
+      // library may have dropped the title meanwhile
+      const wished = fresh?.wish;
       const libTitle = dl.titleId ? getLibraryTitle(this.deps.db, dl.titleId) : undefined;
-      const hint = libTitle
-        ? {
-            kind: libTitle.kind,
-            provider: libTitle.provider,
-            externalId: libTitle.externalId,
-            title: libTitle.title,
-            year: libTitle.year ?? undefined,
-            imdbId: libTitle.imdbId ?? undefined,
-            season: dl.season ?? undefined,
-            episode: dl.episode ?? undefined,
-            quasarrDownloadId: dl.id,
-          }
-        : undefined;
+      const title = libTitle ?? wished;
+      const hint = title ? downloadHint(dl, title) : undefined;
 
+      const wish = wished ? { downloadId: dl.id } : undefined;
       const config = {
-        ...automaticConfig(settings, undefined, { targets, autoThreshold: 0.9, media: "video", unpack: true }),
+        ...automaticConfig(settings, undefined, { targets, autoThreshold: wish ? null : 0.9, media: "video", unpack: true }),
+        ...(wish ? { wish } : {}),
         quasarrDownloadId: dl.id,
         ...(hint ? { hint } : {}),
-        ...(this.isOtherVersion(dl) ? { conflictPolicy: "suffix" as const } : {}),
+        // Nothing of a wish takes another file's place without the comparison, whatever the settings say
+        ...(wish ? { conflictPolicy: "skip" as const } : this.isOtherVersion(dl) ? { conflictPolicy: "suffix" as const } : {}),
       };
 
       const job = await this.deps.jobs.create({
@@ -713,7 +725,9 @@ export class QuasarrService {
           this.deps.log.warn({ err, id }, "Quasarr remote delete failed");
         });
     }
-    deleteQuasarrDownloadRow(this.deps.db, id);
+    // A wish is remembered: a later report of its files must not file them like an ordinary download
+    if (row.wish) unlistQuasarrWish(this.deps.db, id);
+    else deleteQuasarrDownloadRow(this.deps.db, id);
     this.lastEtag = undefined;
     this.deps.bus.emit({ type: "quasarr.updated" });
   }
