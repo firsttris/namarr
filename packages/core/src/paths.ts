@@ -49,7 +49,9 @@ export async function resolveInRoots(requested: string, roots: string[]): Promis
   const absolute = path.isAbsolute(requested) ? requested : path.join(roots[0]!, requested);
   const real = await realpathLoose(absolute);
   for (const root of roots) {
-    if (isInside(real, await realpathLoose(root))) return real;
+    // A root that cannot be resolved (a dead mount) holds nothing, and must not fail the others
+    const folder = await realpathLoose(root).catch(() => undefined);
+    if (folder !== undefined && isInside(real, folder)) return real;
   }
   throw new PathOutsideRootError(requested);
 }

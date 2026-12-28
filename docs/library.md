@@ -168,6 +168,51 @@ see [Installation](installation.md)). Without them the file is played as it is.
 If the converted preview does not play, **Play the original** shows the file as it is, possibly without sound. The
 converted preview was only tried in Chromium; Safari and iOS may refuse it, because it cannot be read in parts.
 
+## In an external player
+
+**External player** (on the page of a title, and in the preview) hands a video to VLC, mpv or another player. The player
+gets the unchanged file over HTTP from namarr: no share to set up, nothing is converted.
+
+| Where | What opens it |
+|---|---|
+| Android | **Choose a player** offers the installed video players; **Open in VLC** starts [VLC](https://www.videolan.org/vlc/) directly. When nothing takes it, the browser goes to VLC in the Play Store. |
+| iPhone, iPad | **Open in VLC** (VLC for iOS has to be installed). |
+| Computer | **Download playlist** gives a small `.m3u` file; open it with VLC or mpv. |
+| Desktop app (AppImage) | **Open on this computer** starts the program your system has for videos (`xdg-open`). |
+
+**Copy link** works everywhere, for example for *Open network stream* in a player.
+
+**The link** needs no sign-in, because a player cannot sign in: whoever has it can watch this one file, and nothing
+else. It works for 12 hours from its last use, 24 hours at most. It ends earlier when you sign out of the browser that
+made it, change the password, restart namarr, or when the file is renamed, replaced or removed; signing out and a new
+password also break off what a player is just receiving. On a network drive that numbers its files anew after a
+reconnect, a link can end early; get a new one then. While a player reads, the nightly
+[file check](#silent-damage) waits. The file has to lie in
+one of your folders (**Settings → Folders**), also where it is a symbolic link. The address is the one your browser uses;
+only when that is `localhost`, the public address of the settings is taken instead. Over plain `http` the link and the
+film travel unencrypted, as the rest of namarr does.
+
+**Behind a proxy that asks for a sign-in** (Authelia and the like), let the path `/play/` through without it, for
+example in Authelia:
+
+```yaml
+access_control:
+  rules:
+    - domain: namarr.example.com
+      resources: ['^/play/']
+      policy: bypass
+```
+
+namarr itself checks the secret in the path. Such a proxy, like any web server in between, may write the path to its
+log.
+
+**Subtitle files** next to the video are not handed over: VLC on the computer refuses them from a playlist, mpv does not
+read VLC's options there, and VLC for Android takes only a file on the device. Subtitles inside the video are there as
+usual.
+
+Tried with VLC 3.0 and mpv 0.37 on Linux. The buttons for Android, iPhone and iPad follow the players' source code and
+were not tried on a device.
+
 ## Film series
 
 **Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from

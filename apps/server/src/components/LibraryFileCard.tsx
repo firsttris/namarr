@@ -24,6 +24,7 @@ export type FileActions = {
   probes: Record<number, Parameters<typeof ProbeTrackSummary>[0]["state"]>;
   toggleProbe: (id: number) => void;
   play: (target: PlayTarget) => void;
+  external: (target: PlayTarget) => void;
   archive: (id: number, path: string) => void;
   archiving: boolean;
   /** Unset where no subtitles can be looked for. */
@@ -117,6 +118,13 @@ function LibraryFileCard(props: {
           onClick={() => actions.play({ id: file.id, label, path: file.path, quality: file.quality, size: file.size })}
         >
           ▶ {m.library_play()}
+        </Button>
+        <Button
+          size="sm"
+          aria-label={`${m.player_short()}: ${name}`}
+          onClick={() => actions.external({ id: file.id, label, path: file.path, quality: file.quality, size: file.size })}
+        >
+          {m.player_short()}
         </Button>
         {!complete && (
           <Button

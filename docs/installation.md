@@ -131,7 +131,8 @@ A server installation has one account, as in haul:
   outlive a change of the password. `NAMARR_TOKEN` works next to them, as one token from
   the environment.
 - **Reverse proxy login** (`NAMARR_AUTH_HEADER`): unchanged, the proxy's header signs in without an
-  account. Without `NAMARR_TOKEN`, the setup only opens through the proxy.
+  account. Without `NAMARR_TOKEN`, the setup only opens through the proxy. For
+  [external players](library.md#in-an-external-player), let `/play/` through without the proxy's sign-in.
 
 ### Coming from 0.2.x (token login)
 

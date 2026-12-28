@@ -32,6 +32,7 @@ import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
 import { libraryHealth, spareFiles } from "~/server/library-health.server";
 import { afterDamage } from "~/server/notify.server";
+import { PlayLinks } from "~/server/play-links.server";
 
 const SEG = 64 * 1024;
 const MB = 1024 * 1024;
@@ -329,6 +330,21 @@ describe("Dateiprüfung in der Nacht", () => {
     expect(getChecksum(db, film())).toBeUndefined();
     busy = undefined;
     s.playing();
+    await Bun.sleep(30);
+    expect(s.live.paused).toBe("video");
+    s.stop();
+    await run;
+    expect(getChecksum(db, film())).toBeUndefined();
+  });
+
+  it("wartet, solange ein externer Player über seinen Link liest", async () => {
+    const row = await add();
+    const s = service();
+    const links = new PlayLinks(Date.now, () => s.playing());
+    const url = (await links.create(row, [lib]))!;
+    const res = await links.serve(new Request(`http://nas${url}`), () => row, [lib]);
+    await res.arrayBuffer();
+    const run = s.tick();
     await Bun.sleep(30);
     expect(s.live.paused).toBe("video");
     s.stop();

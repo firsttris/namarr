@@ -173,6 +173,7 @@ it("bietet „Spuren“ nur an, wo die Seite noch nicht alles zeigt", () => {
       probes: {},
       toggleProbe: no,
       play: no,
+      external: no,
       archive: no,
       archiving: false,
       sidecars: () => null,
