@@ -8,10 +8,10 @@ import { episodesOf, isExtra } from "~/lib/library-copies";
 import type { Watch } from "~/lib/sortout";
 import type { Unit, WatchedMode } from "~/lib/watched";
 import { mapPath } from "./hook.server.ts";
-import type { ServerItem } from "./media-state.server.ts";
+import type { ServerItem, Target } from "./media-state.server.ts";
 
 /** One server with the users on it whose state counts. */
-export type ServerData = { items: Map<string, ServerItem>; users: string[]; since?: number };
+export type ServerData = { kind: Target["kind"]; items: Map<string, ServerItem>; users: string[]; since?: number };
 
 export type UnitFiles = Unit & { fileRows: LibraryFileRow[]; row: LibraryTitleRow };
 
@@ -314,6 +314,10 @@ export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "server
       }
       // Whether it was seen is told by the items that are surely these files; other copies only protect
       const sureOwn = new Set(files.flatMap((f) => found.get(f.id)?.items[n] ?? []));
+      // Of several copies the kindest
+      for (const item of sureOwn)
+        if (item.critic && item.critic.percent > (watch.critic?.percent ?? -1))
+          watch.critic = { percent: item.critic.percent, server: server.kind };
       for (const user of server.users) people.push(sureOwn.size > 0 && [...sureOwn].every((i) => i.users.get(user)?.seen));
     }
     watch.seen = input.mode === "all" ? people.every(Boolean) : people.some(Boolean);

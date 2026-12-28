@@ -155,7 +155,7 @@ export class WatchedService {
       if (unchosen || stale || !users.length) continue;
       const { items, since, lostHistory } = await readItems(s.target, users, fetchImpl);
       neverOff ||= Boolean(lostHistory);
-      data.push({ users, items, since: lostHistory ? undefined : since });
+      data.push({ kind: s.target.kind, users, items, since: lostHistory ? undefined : since });
     }
     this.state = { readAt: this.now(), at, for: signature, servers, data, chosen, unchosen, stale, newUsers, neverOff };
     return this.state;

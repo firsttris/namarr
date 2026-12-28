@@ -13,6 +13,7 @@ import {
   libraryKeeps,
   libraryKept,
   libraryTitles,
+  omdbRatings,
   operations,
   quasarrDownloads,
   type SeriesProvider,
@@ -685,6 +686,14 @@ export function replaceImdbRatings(db: AnyDb, rows: ImdbRating[]): void {
         .onConflictDoNothing()
         .run();
   });
+}
+
+export type OmdbRating = typeof omdbRatings.$inferSelect;
+
+export const listOmdbRatings = (db: AnyDb): OmdbRating[] => db.select().from(omdbRatings).all();
+
+export function saveOmdbRating(db: AnyDb, row: OmdbRating): void {
+  db.insert(omdbRatings).values(row).onConflictDoUpdate({ target: omdbRatings.imdbId, set: row }).run();
 }
 
 export type UpcomingEpisodeRow = {

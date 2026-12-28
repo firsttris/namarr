@@ -14,6 +14,7 @@ import {
   removeLibraryFileByPath,
   replaceImdbRatings,
   saveCollection,
+  saveOmdbRating,
   setFileMedia,
   setFilmInfo,
   setMovieDetails,
@@ -28,6 +29,7 @@ import { isClear } from "~/lib/sortout";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
+import { OmdbRatings } from "~/server/omdb.server";
 import { SortOutService } from "~/server/sortout.server";
 import { WatchedService } from "~/server/watched.server";
 import { type FakeItem, FakeJellyfin, FakePlex, type Watch } from "./fake-media";
@@ -77,7 +79,8 @@ function services() {
     fetch: (url, init) => jellyfin.fetch(url, init),
     now: () => NOW,
   });
-  sortOut = new SortOutService({ db, watched, now: () => NOW });
+  const omdb = new OmdbRatings({ db, log: quiet, now: () => NOW, fetch: (url, init) => jellyfin.fetch(url, init) });
+  sortOut = new SortOutService({ db, watched, omdb, now: () => NOW });
 }
 
 beforeEach(async () => {
@@ -110,6 +113,8 @@ type Film = {
   genres?: string[];
   added?: string;
   drive?: number;
+  /** The media server's critics' rating. */
+  critic?: number;
   media?: { resolution?: string; audio?: (string | undefined)[]; subtitles?: string[] };
   server?: false;
 };
@@ -167,6 +172,7 @@ async function film(name: string, f: Film = {}) {
       ids: { Tmdb: String(n) },
       added: f.added ?? "2015-01-01T00:00:00.0000000Z",
       watch: f.watch,
+      critic: f.critic,
     });
   return { file, title, key: `${title.id}:m` };
 }
@@ -882,5 +888,87 @@ describe("Ein „Behalten“ und eine alte Seite", () => {
     await sortOut.choose(a.key, null);
     expect(listKeeps(db).map((k) => k.title)).toEqual(["A"]);
     expect((await overview()).items.map((i) => i.choice)).toEqual(["keep"]);
+  });
+});
+
+describe("Aussortieren: Kritikerwertungen", () => {
+  const on = () => setSettings(db, { critics: { enabled: true } });
+  const item = async (title: string) => (await overview()).items.find((i) => i.title === title);
+  const asked = () => jellyfin.calls.filter((c) => c.url.hostname.includes("omdb"));
+
+  it("zeigt ohne Einschalten keine Spur davon", async () => {
+    await film("Mau", { rating: 6, critic: 12, watch: seen(SOME_TIME_AGO) });
+    saveOmdbRating(db, { imdbId: "tt1", tomatoes: 3, metascore: 4, fetchedAt: NOW });
+    const o = await overview();
+    expect(o.items).toEqual([]);
+    expect(o.critics).toBeUndefined();
+    expect(JSON.stringify(o)).not.toContain("percent");
+    expect(asked()).toEqual([]);
+  });
+
+  it("nimmt, was der Medienserver gespeichert hat, ohne Schlüssel, und nennt die Quelle", async () => {
+    await film("Mau", { rating: 6, critic: 12, watch: seen(SOME_TIME_AGO) });
+    await film("Schwach", { rating: 4, critic: 20, watch: seen(SOME_TIME_AGO) });
+    await film("Gespalten", { rating: 7.4, critic: 30, watch: seen() });
+    on();
+    expect(await item("Mau")).toMatchObject({ reasons: [{ kind: "critics" }], critics: { percent: { value: 12, from: "jellyfin" } } });
+    expect(await item("Schwach")).toMatchObject({ opinion: "weak", reasons: [{ kind: "rating", critics: true }] });
+    expect(await item("Gespalten")).toMatchObject({ opinion: "differ", reasons: [{ kind: "long" }] });
+    expect((await overview()).critics).toMatchObject({ hasKey: false, loaded: 0 });
+  });
+
+  it("zieht OMDb dem Server vor und ergänzt den Metascore", async () => {
+    await film("Mau", { rating: 6, critic: 12, watch: seen(SOME_TIME_AGO) });
+    on();
+    saveOmdbRating(db, { imdbId: "tt1", tomatoes: 25, metascore: 31, fetchedAt: NOW });
+    expect((await item("Mau"))?.critics).toEqual({ percent: { value: 25, from: "omdb" }, metascore: 31 });
+    saveOmdbRating(db, { imdbId: "tt1", tomatoes: null, metascore: 31, fetchedAt: NOW });
+    expect((await item("Mau"))?.critics).toEqual({ percent: { value: 12, from: "jellyfin" }, metascore: 31 });
+  });
+
+  it("lässt eine Wahl stehen, wenn eine neue Kritikerwertung dazukommt oder sich ändert", async () => {
+    const a = await film("Schwach", { rating: 4, watch: seen(SOME_TIME_AGO) });
+    const mark = (await item("Schwach"))!.mark;
+    await sortOut.choose(a.key, "go", mark);
+    on();
+    jellyfin.items.find((i) => i.path === a.file)!.critic = 95;
+    expect(await item("Schwach")).toMatchObject({ choice: "go", mark, critics: { percent: { value: 95 } } });
+    expect((await sortOut.preview([a.key]))[0]).toHaveProperty("signature");
+  });
+
+  it("behält eine Wahl, auch wenn der Grund „Kritik“ wieder wegfällt, und wählt selbst nichts", async () => {
+    const a = await film("Mau", { rating: 6, critic: 12, watch: seen(SOME_TIME_AGO) });
+    on();
+    expect((await item("Mau"))?.choice).toBeUndefined();
+    await sortOut.choose(a.key, "go", (await item("Mau"))!.mark);
+    setSettings(db, { critics: { enabled: false } });
+    expect(await item("Mau")).toMatchObject({ choice: "go", reasons: [] });
+  });
+
+  it("fragt OMDb nur nach Filmen in der Liste und nahe daran, die schwächsten zuerst", async () => {
+    await film("Ohne Grund", { rating: 8, watch: seen(SOME_TIME_AGO) });
+    await film("Nahe", { rating: 6.2, watch: seen(SOME_TIME_AGO) });
+    await film("Schwach", { rating: 3, watch: seen(SOME_TIME_AGO) });
+    await film("Lange", { rating: 7, watch: seen() });
+    await film("Geschützt", { rating: 2, watch: seen(RECENT) });
+    on();
+    setSettings(db, { omdbApiKey: "k3ysecre" });
+    const ids: string[] = [];
+    const omdb = new OmdbRatings({
+      db,
+      log: quiet,
+      now: () => NOW,
+      fetch: async (url) => {
+        ids.push(new URL(url).searchParams.get("i")!);
+        return new Response(JSON.stringify({ Response: "False", Error: "Movie not found!" }));
+      },
+    });
+    const service = new SortOutService({ db, watched, omdb, now: () => NOW });
+    await service.loadCritics();
+    await omdb.load([]);
+    expect(ids).toEqual(["tt3", "tt2", "tt4"]);
+    const o = await service.overview(true);
+    expect(o.critics).toMatchObject({ hasKey: true, loaded: 3, wanted: 3 });
+    expect(JSON.stringify(o)).not.toContain("k3ysecre");
   });
 });

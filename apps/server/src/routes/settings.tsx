@@ -102,6 +102,7 @@ function SettingsPage() {
     anidbClientVersion: initial.anidbClientVersion ?? "1",
   });
   const editAccess = (patch: Partial<Access>) => setAccess((a) => ({ ...a, ...patch }));
+  const [omdbApiKey, setOmdbApiKey] = useState("");
   const [otherOpen, setOtherOpen] = useState(false);
   const [language, setLanguage] = useState(initial.language);
   const [folders, setFolders] = useState<LibraryFolder[]>(initial.folders);
@@ -124,6 +125,7 @@ function SettingsPage() {
   // What the form holds against what was saved last: leaving with changes asks first.
   const snapshot = JSON.stringify({
     access,
+    omdbApiKey,
     seriesProvider,
     movieProvider,
     language,
@@ -196,6 +198,7 @@ function SettingsPage() {
           tmdbApiKey: access.tmdbApiKey || undefined,
           tvdbApiKey: access.tvdbApiKey || undefined,
           tvdbPin: access.tvdbPin || undefined,
+          omdbApiKey: omdbApiKey.trim() || undefined,
           seriesProvider,
           movieProvider,
           language,
@@ -218,7 +221,9 @@ function SettingsPage() {
     onSuccess: () => {
       setAccess({ ...access, ...NO_SECRETS });
       setQuasarrApiKey("");
-      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), access: { ...access, ...NO_SECRETS }, quasarrApiKey: "" }));
+      setOmdbApiKey("");
+      const saved = { access: { ...access, ...NO_SECRETS }, omdbApiKey: "", quasarrApiKey: "" };
+      setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), ...saved }));
       qc.invalidateQueries();
       router.invalidate();
     },
@@ -302,6 +307,16 @@ function SettingsPage() {
               ))}
             </div>
           </details>
+          <Field label={m.settings_omdbKey()} htmlFor="s-omdb" hint={initial.hasOmdbKey ? m.settings_omdbStored() : m.settings_omdbHelp()}>
+            <input
+              id="s-omdb"
+              type="password"
+              autoComplete="off"
+              className={inputClass}
+              value={omdbApiKey}
+              onChange={(e) => setOmdbApiKey(e.target.value)}
+            />
+          </Field>
           <Field label={m.settings_titleLanguage()} htmlFor="s-lang">
             <Select id="s-lang" value={language} onChange={(e) => setLanguage(e.target.value)}>
               {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (

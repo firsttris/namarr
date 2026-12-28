@@ -384,6 +384,9 @@ export const getSettingsFn = createServerFn({ method: "GET" })
       tvdbApiKey: mask(s.tvdbApiKey),
       hasTvdbKey: Boolean(s.tvdbApiKey),
       tvdbPin: s.tvdbPin ? "••••" : undefined,
+      // No part of it: it is as short as what would be shown
+      omdbApiKey: undefined,
+      hasOmdbKey: Boolean(s.omdbApiKey),
       libraryRefresh: hideTokens(s.libraryRefresh),
       notifications: hideTokens(s.notifications),
       subtitles: hideAccess(s.subtitles),
@@ -400,6 +403,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       tmdbApiKey: z.string().max(500).optional(),
       tvdbApiKey: z.string().max(500).optional(),
       tvdbPin: z.string().max(100).optional(),
+      omdbApiKey: z.string().max(100).optional(),
       anidbClient: z
         .string()
         .max(50)
@@ -456,7 +460,8 @@ export const saveSettings = createServerFn({ method: "POST" })
     }
     // An empty secret field keeps what is stored; "-" removes it.
     const stored = getSettings(rt.db);
-    const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin") => (data[key] === "-" ? undefined : data[key] || stored[key]);
+    const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin" | "omdbApiKey") =>
+      data[key] === "-" ? undefined : data[key] || stored[key];
     const subtitles = restoreAccess(data.subtitles ?? stored.subtitles, stored.subtitles);
     if (subtitles.enabled && !isOn(subtitles)) throw new Error(msg("subtitles_error_access"));
     if (subtitles.identify && !subtitles.apiKey) throw new Error(msg("subtitles_error_identifyKey"));
@@ -484,12 +489,17 @@ export const saveSettings = createServerFn({ method: "POST" })
       tmdbApiKey: secret("tmdbApiKey"),
       tvdbApiKey: secret("tvdbApiKey"),
       tvdbPin: secret("tvdbPin"),
+      omdbApiKey: secret("omdbApiKey")?.trim() || undefined,
       anidbClient: data.anidbClient === undefined ? stored.anidbClient : data.anidbClient || undefined,
       anidbClientVersion: data.anidbClientVersion === undefined ? stored.anidbClientVersion : data.anidbClientVersion || undefined,
       publicUrl: data.publicUrl === undefined ? stored.publicUrl : data.publicUrl || undefined,
       keepLanguages: data.keepLanguages ? [...new Set(data.keepLanguages.flatMap((l) => trackLanguage(l) ?? []))] : stored.keepLanguages,
     };
     setSettings(rt.db, patch);
+    if (patch.omdbApiKey !== stored.omdbApiKey) {
+      rt.omdb.cancel();
+      rt.omdb.forget();
+    }
     if (JSON.stringify(subtitles) !== JSON.stringify(stored.subtitles)) rt.subtitles.accessChanged();
     // A new key or source may answer what waits in the inbox for it
     void rt.jobs.retryUnavailable().catch((err) => rt.log.error({ err }, "Retry of the metadata source failed"));

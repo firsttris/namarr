@@ -15,6 +15,8 @@ import {
   openDatabase,
   reassignLibraryTitle,
   removeLibraryFileByPath,
+  replaceImdbRatings,
+  saveOmdbRating,
   setSettings,
   upsertLibraryFile,
   upsertLibraryTitle,
@@ -58,7 +60,7 @@ type Film = {
   arrived?: number;
 };
 
-async function run(seed: number, tally: { ticked: number; deleted: number; seasons: number }) {
+async function run(seed: number, tally: { ticked: number; deleted: number; seasons: number; critics: number }) {
   const r = random(seed);
   const tmp = fsSync.realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-days-")));
   const root = path.join(tmp, "movies");
@@ -72,7 +74,7 @@ async function run(seed: number, tally: { ticked: number; deleted: number; seaso
     { path: shows, name: "TV", kind: "series" as const },
     { path: downloads, name: "Downloads", kind: "folder" as const },
   ];
-  setSettings(db, { folders, libraryRefresh: server });
+  setSettings(db, { folders, libraryRefresh: server, imdb: { enabled: true } });
   const jellyfin = new FakeJellyfin();
   jellyfin.users = [{ id: "anna", name: "Anna" }];
   // So that "never watched" can be told
@@ -100,7 +102,14 @@ async function run(seed: number, tally: { ticked: number; deleted: number; seaso
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, name);
     const tmdb = `${++ids}`;
-    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: tmdb, kind: "movie", title: name, rootFolder: root });
+    const title = upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: tmdb,
+      kind: "movie",
+      title: name,
+      imdbId: `tt${tmdb}`,
+      rootFolder: root,
+    });
     upsertLibraryFile(db, { titleId: title.id, path: file, size: name.length });
     jellyfin.items.push({ id: `m${tmdb}`, type: "Movie", path: file, ids: { Tmdb: tmdb } });
     films.push({ name, series: false, tmdb, titleId: title.id, file, arrivals: 1, copies: [`m${tmdb}`] });
@@ -134,6 +143,18 @@ async function run(seed: number, tally: { ticked: number; deleted: number; seaso
   const itemsOf = (f: Film) => jellyfin.items.filter((i) => f.copies.includes(i.id));
   /** Items the server does not have for now. */
   const lost = new Map<string, FakeJellyfin["items"]>();
+  /** New critics' ratings from either source, or the feature turned on or off, and users' ratings that move. */
+  const criticsChange = (f: Film) => {
+    const what = r.int(0, 3);
+    if (what === 0) setSettings(db, { critics: { enabled: r.chance(0.7) } });
+    else if (what === 1) {
+      const critic = r.chance(0.8) ? r.pick([5, 30, 90]) : undefined;
+      for (const i of jellyfin.items) if (f.copies.includes(i.id)) i.critic = critic;
+    } else if (what === 2) {
+      const [tomatoes, metascore] = [r.pick([null, 5, 95]), r.pick([null, 20, 80])];
+      saveOmdbRating(db, { imdbId: `tt${f.tmdb}`, tomatoes, metascore, fetchedAt: clock });
+    } else replaceImdbRatings(db, [{ imdbId: `tt${f.tmdb}`, rating: r.pick([3, 6, 8]), votes: 5000 }]);
+  };
   const known = () => watched.read(false).then((s) => s.data.length > 0);
   let configured = true;
   /** Whether the server is gone and nobody said to go on without it. */
@@ -196,8 +217,18 @@ async function run(seed: number, tally: { ticked: number; deleted: number; seaso
         "keep",
         "server",
         "delete",
+        "critics",
+        "critics",
       ])
     ) {
+      case "critics": {
+        const before = (await sortOut.overview(true)).items.filter((i) => i.choice === "go").map((i) => i.title);
+        criticsChange(f);
+        const after = (await sortOut.overview(true)).items.filter((i) => i.choice === "go").map((i) => i.title);
+        expect(after, `${at}: a critics' rating ended a choice`).toEqual(expect.arrayContaining(before));
+        tally.critics += before.length;
+        break;
+      }
       case "choose": {
         // Sometimes on the page as it was a while ago
         const seen = r.chance(0.6) ? await look() : page;
@@ -350,11 +381,12 @@ async function run(seed: number, tally: { ticked: number; deleted: number; seaso
 
 describe("Aussortieren über viele Tage", () => {
   it("hakt und löscht nie etwas Geschütztes oder etwas, das so nicht gewählt wurde", async () => {
-    const tally = { ticked: 0, deleted: 0, seasons: 0 };
+    const tally = { ticked: 0, deleted: 0, seasons: 0, critics: 0 };
     for (let seed = 1; seed <= SEEDS; seed++) await run(seed, tally);
     // Otherwise it tests nothing
     expect(tally.ticked).toBeGreaterThan(SEEDS);
     expect(tally.deleted).toBeGreaterThan(SEEDS / 10);
     expect(tally.seasons).toBeGreaterThan(0);
+    expect(tally.critics).toBeGreaterThan(0);
   }, 600_000);
 });

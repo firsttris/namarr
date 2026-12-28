@@ -21,7 +21,12 @@ import type { SortItem, SortOverview } from "~/server/sortout.server";
 const SHOWN = 100;
 const SIZES_GB = [5, 10, 20, 40];
 
-const hasReason = (i: SortItem, filter: Filter) => filter === "all" || i.reasons.some((r) => r.kind === (filter as Reason["kind"]));
+const hasReason = (i: SortItem, filter: Filter) =>
+  filter === "all" ||
+  (filter === "differ"
+    ? i.opinion === "differ"
+    : // Critics who find it weak belong to "badly rated"
+      i.reasons.some((r) => r.kind === (filter as Reason["kind"]) || (filter === "rating" && r.kind === "critics")));
 
 export function SortOut({ filter, onFilter }: { filter: Filter; onFilter: (next: Filter) => void }) {
   const qc = useQueryClient();
@@ -40,7 +45,7 @@ export function SortOut({ filter, onFilter }: { filter: Filter; onFilter: (next:
       const d = q.state.data;
       if (!d || "error" in d) return false;
       // Genres of thousands of films take minutes: no reason to send everything again every few seconds
-      return d.ratings.busy ? 10_000 : d.info.busy ? 60_000 : false;
+      return d.ratings.busy ? 10_000 : d.critics?.busy ? 30_000 : d.info.busy ? 60_000 : false;
     },
   });
   const ask = () => {
@@ -56,7 +61,7 @@ export function SortOut({ filter, onFilter }: { filter: Filter; onFilter: (next:
 
 function Loaded({
   data,
-  filter,
+  filter: asked,
   onFilter,
   onAsk,
   asking,
@@ -69,6 +74,8 @@ function Loaded({
 }) {
   const locale = localeOf();
   const reasonText = useReasonText();
+  // The address may still name the filter after critics were turned off
+  const filter = asked === "differ" && !data.critics ? "all" : asked;
   const ids = { genre: useId(), years: useId(), size: useId() };
   const [genre, setGenre] = useState("");
   const [decade, setDecade] = useState("");
@@ -84,7 +91,12 @@ function Loaded({
   const goOn = useMutation({ mutationFn: () => goOnWithoutServer(), onSuccess: () => qc.invalidateQueries({ queryKey: ["sortout"] }) });
   // Open as long as there is something to set up, folded once it is done
   const unset =
-    data.unchosen || data.stale || data.newUsers.length > 0 || Boolean(data.ratings.error) || (!data.configured && !data.ratings.enabled);
+    data.unchosen ||
+    data.stale ||
+    data.newUsers.length > 0 ||
+    Boolean(data.ratings.error) ||
+    Boolean(data.critics?.error) ||
+    (!data.configured && !data.ratings.enabled);
   const [setup, setSetup] = useState(unset);
   const [wasUnset, setWasUnset] = useState(unset);
   if (wasUnset !== unset) {
@@ -105,7 +117,7 @@ function Loaded({
       (!decade || (i.year !== null && Math.floor(i.year / 10) * 10 === Number(decade))) &&
       (!minGb || i.size >= Number(minGb) * 1e9),
   );
-  const order = compareItems(sort);
+  const order = compareItems(sort, filter === "rating");
   // What is chosen without a reason (any more) stays in sight under "all"
   const listed = narrowed.filter((i) => hasReason(i, filter) && i.choice !== "keep").sort(order);
   const films = narrowed.filter((i) => i.kind === "movie" && hasReason(i, filter)).sort(order);
@@ -121,6 +133,7 @@ function Loaded({
     never: m.gone_never(),
     long: m.sort_filterLong(),
     givenUp: m.sort_filterGivenUp(),
+    differ: m.sort_differ(),
   };
   const SORT_NAMES: Record<Sort, string> = { reasons: m.sort_byReasons(), rating: m.sort_byRating(), size: m.sort_bySize() };
 
@@ -163,7 +176,7 @@ function Loaded({
 
       <div className="flex flex-wrap items-center gap-2.5">
         <div role="group" aria-label={m.sort_filters()} className={cx(segmentGroupClass(), "flex-wrap")}>
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => f !== "differ" || data.critics).map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => onFilter(f)} className={segmentClass(filter === f)}>
               {NAMES[f]}
               <span className="ml-1.5 font-mono text-[11px] opacity-75">

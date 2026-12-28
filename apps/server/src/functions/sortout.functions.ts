@@ -47,6 +47,10 @@ export const saveSort = createServerFn({ method: "POST" })
     z.object({
       minRating: z.number().min(0).max(10).optional(),
       minVotes: z.number().int().min(0).max(10_000_000).optional(),
+      criticBelow: z.number().int().min(0).max(100).optional(),
+      metaBelow: z.number().int().min(0).max(100).optional(),
+      goodRating: z.number().min(0).max(10).optional(),
+      apart: z.number().int().min(1).max(100).optional(),
       seenYears: z.number().min(0.5).max(100).optional(),
       neverYears: z.number().min(0.5).max(100).optional(),
       off: z.array(z.enum(REASONS)).max(REASONS.length).optional(),
@@ -60,6 +64,11 @@ export const setRatings = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ enabled: z.boolean() }))
   .handler(async ({ data, context: { rt } }) => rt.sortOut.setRatings(data.enabled));
+
+export const setCritics = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ enabled: z.boolean() }))
+  .handler(async ({ data, context: { rt } }) => rt.sortOut.setCritics(data.enabled));
 
 export const previewSort = createServerFn({ method: "POST" })
   .middleware([authed])
