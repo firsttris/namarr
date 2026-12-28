@@ -31,6 +31,7 @@ import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
 import { afterDamage, afterUndo } from "./notify.server.ts";
 import { pageCacheDropper } from "./pagecache.server.ts";
+import { PlayLinks } from "./play-links.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
 import { SortOutService } from "./sortout.server.ts";
@@ -62,6 +63,8 @@ export type Runtime = {
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
   transcoder: Transcoder;
+  /** Secret links with which external players fetch a library file. */
+  links: PlayLinks;
   /** Notices files that change on their own. */
   checksums: ChecksumService;
   /** The metadata provider for the current settings; `series` picks another series source. */
@@ -330,6 +333,8 @@ export function runtime(): Runtime {
     unpacker,
     transcoder,
     checksums,
+    // A film in an external player makes the nightly file check wait, like one in the browser
+    links: new PlayLinks(Date.now, () => checksums.playing()),
     provider: (choice) => provider(getSettings(db), choice),
     log,
     startedAt: new Date(),

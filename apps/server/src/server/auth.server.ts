@@ -19,6 +19,7 @@ import { parseNetwork, rateLimitKey } from "@speicherstadt/auth-security/ip";
 import { createOriginCheck } from "@speicherstadt/auth-security/origin";
 import { checkSetupCode } from "@speicherstadt/auth-security/setup-code";
 import { type Env, isTrustedProxy } from "./env.server.ts";
+import type { PlayLinks } from "./play-links.server.ts";
 
 export const SESSION_COOKIE = "namarr_session";
 
@@ -34,6 +35,8 @@ export type AuthContext = {
   db: Db;
   /** The code in the log of this run, while a setup needs it (`announceSetupCode`). */
   setupCode?: string;
+  /** The links for external players: they end with the session that made them. */
+  links?: PlayLinks;
 };
 
 /** How a request is signed in: proxy header, browser session, or the API token. */
@@ -334,6 +337,9 @@ export function isPublicPath(pathname: string): boolean {
     pathname === "/api/health" ||
     pathname.startsWith("/assets/") ||
     pathname.startsWith("/_serverFn/") ||
+    // A secret link for an external player: the route checks its token. Any other shape of path needs the
+    // session like every page
+    /^\/play\/[\w-]+\/[^/]+$/.test(pathname) ||
     pathname.startsWith("/@") ||
     pathname.startsWith("/node_modules/") ||
     pathname.startsWith("/src/") ||
@@ -445,7 +451,9 @@ export async function signInDesktop(ctx: AuthContext, token: string, from: Attem
 /** Ends this browser's session on the server: a copied cookie no longer works either. */
 export function signOut(ctx: AuthContext, headers: Headers): void {
   const token = sessionToken(headers);
-  if (token) deleteSession(ctx.db, hashSessionToken(token));
+  if (!token) return;
+  deleteSession(ctx.db, hashSessionToken(token));
+  ctx.links?.revokeSession(hashSessionToken(token));
 }
 
 /** A new password for the account; every other browser is signed out. */
@@ -458,4 +466,5 @@ export async function changeAccountPassword(ctx: AuthContext, data: { current: s
   setPasswordHash(ctx.db, user.id, await hashPassword(data.next));
   const token = sessionToken(from.headers);
   deleteSessions(ctx.db, token ? hashSessionToken(token) : undefined);
+  ctx.links?.revokeAll();
 }

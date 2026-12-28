@@ -13,7 +13,7 @@ import * as m from "~/paraglide/messages";
 
 export type PlayTarget = { id: number; label: string; path: string; quality: string | null; size: number };
 
-function useModalDialog(onClose: () => void) {
+export function useModalDialog(onClose: () => void) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
@@ -38,7 +38,7 @@ function playsItself(codec: string, file: string): boolean {
   return document.createElement("video").canPlayType(`audio/mp4; codecs="${name}"`) === "probably";
 }
 
-export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClose: () => void }) {
+export function VideoPreviewDialog({ file, onClose, onExternal }: { file: PlayTarget; onClose: () => void; onExternal: () => void }) {
   const { dialog, handleBackdropClick } = useModalDialog(onClose);
   const [failed, setFailed] = useState(false);
   // Asked anew at every opening: ffmpeg may have been installed, the file may have changed
@@ -135,6 +135,11 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
                 ? m.library_playOriginalHint({ codec: plan.data.codec.toUpperCase() })
                 : m.library_playHint()}
           </p>
+        )}
+        {!plan.isPending && (
+          <Button size="sm" variant={failed ? "accent" : "ghost"} className="self-start" onClick={onExternal}>
+            {m.player_title()}
+          </Button>
         )}
       </div>
     </dialog>
