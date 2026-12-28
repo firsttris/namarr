@@ -58,6 +58,20 @@ export function SubtitleSettings({ value, titleLanguage, onChange }: Props) {
         <label className="flex w-fit items-center gap-2 text-sm text-soft">
           <input
             type="checkbox"
+            checked={value.adjust ?? false}
+            aria-describedby="s-subtitle-adjust"
+            onChange={(e) => set({ adjust: e.target.checked })}
+          />
+          {m.subtitles_adjust()}
+        </label>
+        <p id="s-subtitle-adjust" className="m-0 mt-1 text-[13px] text-muted">
+          {m.subtitles_adjustHint()}
+        </p>
+      </div>
+      <div>
+        <label className="flex w-fit items-center gap-2 text-sm text-soft">
+          <input
+            type="checkbox"
             checked={value.identify ?? false}
             aria-describedby="s-subtitle-identify"
             onChange={(e) => set({ identify: e.target.checked })}

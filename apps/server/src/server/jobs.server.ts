@@ -18,6 +18,7 @@ import {
   folderOf,
   isInside,
   isParked,
+  isUnchanged,
   type MatchResult,
   type MetadataProvider,
   mapLimit,
@@ -57,6 +58,7 @@ import {
   createJob,
   type Db,
   deleteItems,
+  type FileVersion,
   getItem,
   getJob,
   getLibraryTitle,
@@ -66,6 +68,7 @@ import {
   inNewerJob,
   insertItems,
   insertOperation,
+  isSameState,
   isSetAside,
   itemsIn,
   type Job,
@@ -89,6 +92,8 @@ import {
   type Replacement,
   removeFromInbox,
   resolveTargets,
+  retimesOf,
+  retimesSince,
   saveOverride,
   setStep,
   takenByOtherJob,
@@ -1891,8 +1896,10 @@ export class JobService {
   }
 
   /** Why the circle cannot go back as a whole, as the disk would be after each step. */
-  private async cannotUndo(circle: Operation[]): Promise<string | undefined> {
-    const disk = new Map<string, { ino: number; size: number } | undefined>();
+  private async cannotUndo(
+    circle: Operation[],
+    disk = new Map<string, { ino: number; size: number } | undefined>(),
+  ): Promise<string | undefined> {
     const at = async (file: string) => {
       if (!disk.has(file)) disk.set(file, await fs.lstat(file).catch(() => undefined));
       return disk.get(file);
@@ -1905,6 +1912,20 @@ export class JobService {
       disk.set(fromPath, file);
       disk.set(toPath, undefined);
     }
+  }
+
+  /** `cannotUndo` for a circle whose subtitles have new times, which are taken back first. */
+  private async cannotUndoTimes(circle: Operation[], later: Operation[][]): Promise<string | undefined> {
+    /** The files as they will be once their earlier times are back. */
+    const then = new Map<string, { ino: number; size: number }>();
+    for (const retimes of later) {
+      for (const r of retimes) if (!r.backupPath || !(await exists(r.backupPath))) return msg("fileops_undo_noBackup");
+      const [first, last] = [retimes[0], retimes.at(-1)];
+      if (!first || !last) continue;
+      if (!last.digest || !(await isUnchanged(last.toPath, last.digest))) return msg("fileops_undo_targetChanged");
+      then.set(first.toPath, { ino: first.shift!.before!.inode!, size: first.shift!.before!.size });
+    }
+    return this.cannotUndo(circle, then);
   }
 
   private async undoNow(target: UndoTarget, compared: Compared) {
@@ -1932,7 +1953,29 @@ export class JobService {
       unsettled(db, jobId, "undo");
     }
     const isNoted = (o: Operation) => o.jobId !== null && decided.has(o.jobId) && (o.action === "move" || o.action === "rename");
-    const undoOne = async (op: Operation) => {
+    const undoOne = async (op: Operation): Promise<void> => {
+      // A subtitle goes back with its earlier times: what was done to them since is taken back first
+      let record = toRecord(op);
+      /** Changes of its times without a backup: they stay, and the file goes back as it is. */
+      let kept: number[] = [];
+      if (op.action !== "retime" && !isVideo(op.toPath)) {
+        const later = retimesSince(db, op);
+        let last = later.at(-1);
+        while (last?.backupPath && (await exists(last.backupPath))) {
+          touched.push(last);
+          await undoOne(last);
+          if (!undone.includes(last.id)) break;
+          later.pop();
+          last = later.at(-1);
+        }
+        // A backup is gone: the file keeps its times. It may still move back, but it is never deleted
+        if (last && !(last.backupPath && (await exists(last.backupPath))) && (await exists(op.toPath))) {
+          if (op.action !== "move" && op.action !== "rename") return void failed.push({ id: op.id, reason: msg("fileops_undo_timesKept") });
+          const { size, inode, mtime, digest } = toRecord(last);
+          record = { ...record, size, inode, mtime, digest };
+          kept = later.map((o) => o.id);
+        }
+      }
       const compare = async (packed: string, copy: string) => {
         const done = compared.get(op.id);
         // Another file by now, or none before: compared here
@@ -1959,12 +2002,13 @@ export class JobService {
         op.action === "download" && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
           : isNoted(op)
-            ? await undoNoted(db, op, () => undoOperation(toRecord(op), compare, whenBack))
-            : await undoOperation(toRecord(op), compare, whenBack);
+            ? await undoNoted(db, op, () => undoOperation(record, compare, whenBack))
+            : await undoOperation(record, compare, whenBack);
       if (result.status === "undone") {
         undone.push(op.id);
         // At once: the next file may take minutes, and the watch folder already sees this one.
         if (!isNoted(op)) markUndone(db, [op.id]);
+        markUndone(db, kept);
       } else failed.push({ id: op.id, reason: result.reason });
     };
     const circles = new Map(this.circlesOf(ops).flatMap((c) => c.map((o) => [o.id, c] as const)));
@@ -2005,6 +2049,7 @@ export class JobService {
       if (early.has(op.id)) continue;
       const circle = circles.get(op.id);
       if (!circle) {
+        if (undone.includes(op.id)) continue;
         if (withVideo.has(op.id)) continue;
         // A subtitle stays with its video where that cannot go back
         const video =
@@ -2023,6 +2068,18 @@ export class JobService {
           if (stat?.ino !== version.inode || stat.size !== version.size) continue;
           early.add(version.id);
           await undoOne(version);
+        }
+        // Times changed after it got there, too: but only when the whole circle can go back after that
+        const later = circle.map((member) => retimesSince(db, member));
+        const reason = later.some((l) => l.length) ? await this.cannotUndoTimes(circle, later) : undefined;
+        if (reason) {
+          failed.push(...circle.map((o) => ({ id: o.id, reason })));
+          continue;
+        }
+        for (const retimed of later.flatMap((l) => l.reverse())) {
+          early.add(retimed.id);
+          touched.push(retimed);
+          await undoOne(retimed);
         }
         await undoCircle(circle);
       }
@@ -2065,7 +2122,7 @@ export class JobService {
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(
         back
-          .filter((o) => o.action !== "tracks")
+          .filter((o) => o.action !== "tracks" && o.action !== "retime")
           .map((o) => ({
             fromPath: o.fromPath,
             toPath: o.toPath,
@@ -2075,6 +2132,8 @@ export class JobService {
       );
       const versions = back.filter((o) => o.action === "tracks").map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
+      // An open check of subtitle times shows them as they were again
+      if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });
     }
     return { undone: undone.length, failed };
   }
@@ -2092,14 +2151,46 @@ export class JobService {
     const from = download.toPath;
     const suffix = from.slice(video.toPath.length - path.extname(video.toPath).length);
     const to = video.fromPath.slice(0, video.fromPath.length - path.extname(video.fromPath).length) + suffix;
+    // As it lies before the move: the history of this very file is told by it
+    const source = await fs.lstat(from).catch(() => undefined);
     const result = await executeOperation({ from, to, action: "move" });
-    if (result.status !== "done") return undefined;
+    if (result.status !== "done" || !source) return undefined;
+    // Times changed since come along with their backups, so that they can still be taken back at the new place
+    const at = { inode: result.record.inode, mtime: result.record.mtime === undefined ? null : Math.floor(result.record.mtime) };
+    // Walked back from the file as it was: the changes that made it, the last first
+    const chain: Operation[] = [];
+    let earlier: FileVersion = { size: source.size, inode: source.ino, mtime: Math.floor(source.mtimeMs) };
+    for (const r of retimesOf(db, from, download.id)) {
+      if (!r.shift?.before || !isSameState(r, earlier)) continue;
+      chain.push(r);
+      earlier = r.shift.before;
+    }
+    let now = { ...at, size: source.size };
+    const again: (typeof chain)[number][] = [];
+    for (const r of chain) {
+      const backupPath = r.backupPath?.startsWith(from) ? to + r.backupPath.slice(from.length) : r.backupPath;
+      let before = r.shift!.before!;
+      if (
+        r.backupPath &&
+        backupPath &&
+        (await executeOperation({ from: r.backupPath, to: backupPath, action: "move" })).status === "done"
+      ) {
+        const st = await fs.lstat(backupPath);
+        before = { ...before, size: st.size, inode: st.ino, mtime: Math.floor(st.mtimeMs) };
+      }
+      again.unshift({ ...r, ...now, size: r.size, toPath: to, fromPath: to, backupPath, shift: { ...r.shift!, before } });
+      now = { size: before.size, inode: before.inode!, mtime: before.mtime };
+    }
     const { id: _, ...rest } = download;
-    const { inode, mtime } = result.record;
+    // Only the download itself keeps what namarr knows of it; a file of the user's own is never taken for it
+    const own = chain.length > 0 && earlier.size === download.size && (!earlier.digest || earlier.digest === download.digest);
+    const { inode, mtime } = own ? now : at;
     return db.transaction(() => {
-      markUndone(db, [download.id]);
+      markUndone(db, [download.id, ...chain.map((o) => o.id)]);
       const { jobId, jobItemId } = owner;
-      return insertOperation(db, { ...rest, jobId, jobItemId, toPath: to, inode, mtime: mtime === undefined ? null : Math.floor(mtime) });
+      const moved = insertOperation(db, { ...rest, jobId, jobItemId, toPath: to, inode, mtime });
+      for (const { id: __, undoneAt: ___, ...retimed } of again) insertOperation(db, retimed);
+      return moved;
     });
   }
 

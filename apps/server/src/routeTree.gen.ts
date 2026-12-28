@@ -26,6 +26,7 @@ import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
 import { Route as LibraryTitleIdRouteImport } from './routes/library_.$titleId'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs.$jobId'
 import { Route as PlayTokenNameRouteImport } from './routes/play.$token.$name'
+import { Route as ApiSubsyncTitleIdRowIdRouteImport } from './routes/api/subsync.$titleId.$rowId'
 import { Route as ApiV3MovieLookupRouteImport } from './routes/api/v3.movie.lookup'
 import { Route as ApiV3SeriesLookupRouteImport } from './routes/api/v3.series.lookup'
 import { Route as ApiV3WantedCutoffRouteImport } from './routes/api/v3.wanted.cutoff'
@@ -118,6 +119,11 @@ const PlayTokenNameRoute = PlayTokenNameRouteImport.update({
   path: '/play/$token/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSubsyncTitleIdRowIdRoute = ApiSubsyncTitleIdRowIdRouteImport.update({
+  id: '/api/subsync/$titleId/$rowId',
+  path: '/api/subsync/$titleId/$rowId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV3MovieLookupRoute = ApiV3MovieLookupRouteImport.update({
   id: '/api/v3/movie/lookup',
   path: '/api/v3/movie/lookup',
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
   '/play/$token/$name': typeof PlayTokenNameRoute
+  '/api/subsync/$titleId/$rowId': typeof ApiSubsyncTitleIdRowIdRoute
   '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
@@ -193,6 +200,7 @@ export interface FileRoutesByTo {
   '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
   '/play/$token/$name': typeof PlayTokenNameRoute
+  '/api/subsync/$titleId/$rowId': typeof ApiSubsyncTitleIdRowIdRoute
   '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
@@ -219,6 +227,7 @@ export interface FileRoutesById {
   '/library_/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
   '/play/$token/$name': typeof PlayTokenNameRoute
+  '/api/subsync/$titleId/$rowId': typeof ApiSubsyncTitleIdRowIdRoute
   '/api/v3/movie/lookup': typeof ApiV3MovieLookupRouteWithChildren
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
@@ -246,6 +255,7 @@ export interface FileRouteTypes {
     | '/library/$titleId'
     | '/api/jobs/$jobId'
     | '/play/$token/$name'
+    | '/api/subsync/$titleId/$rowId'
     | '/api/v3/movie/lookup'
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
@@ -271,6 +281,7 @@ export interface FileRouteTypes {
     | '/library/$titleId'
     | '/api/jobs/$jobId'
     | '/play/$token/$name'
+    | '/api/subsync/$titleId/$rowId'
     | '/api/v3/movie/lookup'
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/library_/$titleId'
     | '/api/jobs/$jobId'
     | '/play/$token/$name'
+    | '/api/subsync/$titleId/$rowId'
     | '/api/v3/movie/lookup'
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
@@ -321,6 +333,7 @@ export interface RootRouteChildren {
   JobsJobIdRoute: typeof JobsJobIdRoute
   LibraryTitleIdRoute: typeof LibraryTitleIdRoute
   PlayTokenNameRoute: typeof PlayTokenNameRoute
+  ApiSubsyncTitleIdRowIdRoute: typeof ApiSubsyncTitleIdRowIdRoute
   ApiV3MovieLookupRoute: typeof ApiV3MovieLookupRouteWithChildren
   ApiV3SeriesLookupRoute: typeof ApiV3SeriesLookupRoute
   ApiV3WantedCutoffRoute: typeof ApiV3WantedCutoffRoute
@@ -449,6 +462,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlayTokenNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/subsync/$titleId/$rowId': {
+      id: '/api/subsync/$titleId/$rowId'
+      path: '/api/subsync/$titleId/$rowId'
+      fullPath: '/api/subsync/$titleId/$rowId'
+      preLoaderRoute: typeof ApiSubsyncTitleIdRowIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v3/movie/lookup': {
       id: '/api/v3/movie/lookup'
       path: '/api/v3/movie/lookup'
@@ -533,6 +553,7 @@ const rootRouteChildren: RootRouteChildren = {
   JobsJobIdRoute: JobsJobIdRoute,
   LibraryTitleIdRoute: LibraryTitleIdRoute,
   PlayTokenNameRoute: PlayTokenNameRoute,
+  ApiSubsyncTitleIdRowIdRoute: ApiSubsyncTitleIdRowIdRoute,
   ApiV3MovieLookupRoute: ApiV3MovieLookupRouteWithChildren,
   ApiV3SeriesLookupRoute: ApiV3SeriesLookupRoute,
   ApiV3WantedCutoffRoute: ApiV3WantedCutoffRoute,

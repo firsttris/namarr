@@ -330,6 +330,7 @@ const subtitleInput = z.object({
   user: z.string().trim().max(200),
   password: z.string().max(500),
   identify: z.boolean().optional(),
+  adjust: z.boolean().optional(),
 });
 
 /** Signs in to OpenSubtitles with the access as entered (not saved yet). */

@@ -2246,5 +2246,66 @@
   "gone_manyServers": "Gezählt wird nur, was bei jedem Server mit gewählten Personen zu finden ist. Hat ein Server eine andere Mediathek, hak seine Personen ab.",
   "gone_skip_retention": "Die Aufbewahrung der Sicherungen wurde inzwischen geändert. Sieh dir die Dateien noch einmal an.",
   "gone_olderGoes": "Eine ältere Sicherung dieser Datei wird dann mit gelöscht, nach {days} Tagen: {path} ({size})",
-  "gone_olderStays": "Eine ältere Sicherung bleibt liegen, sie ist vielleicht die letzte Kopie von etwas anderem: {path} ({size})"
+  "gone_olderStays": "Eine ältere Sicherung bleibt liegen, sie ist vielleicht die letzte Kopie von etwas anderem: {path} ({size})",
+  "subsync_button": "Untertitel prüfen",
+  "subsync_running": "namarr hört in die Videos hinein. Das kann ein paar Minuten dauern.",
+  "subsync_cancelled": "Abgebrochen. Es wurde nichts geändert.",
+  "subsync_capped": "Nur die ersten {n} Dateien wurden geprüft.",
+  "subsync_waiting": "Noch nicht geprüft",
+  "subsync_fits": "Passt",
+  "subsync_late": "Läuft {s} s zu spät",
+  "subsync_early": "Läuft {s} s zu früh",
+  "subsync_drift": "Läuft auseinander (andere Bildrate)",
+  "subsync_varies": "Versatz ändert sich ab etwa {time}",
+  "subsync_different": "Gehört zu einer anderen Fassung",
+  "subsync_unknown": "Lässt sich nicht sagen",
+  "subsync_bySound": "Verglichen mit dem Ton",
+  "subsync_bySubtitle": "Verglichen mit dem Untertitel im Video",
+  "subsync_bySubtitleOf": "Verglichen mit dem Untertitel im Video ({language})",
+  "subsync_compare": "Zeilen vergleichen und von Hand verschieben",
+  "subsync_byHand": "Von Hand verschieben: {name}",
+  "subsync_reset": "Zurücksetzen",
+  "subsync_play": "Mit diesen Zeiten abspielen",
+  "subsync_later": "{s} s später",
+  "subsync_earlier": "{s} s früher",
+  "subsync_stretched": "an die Bildrate angepasst",
+  "subsync_change": "Anpassen: {shift}",
+  "subsync_applyNone": "Nichts angekreuzt",
+  "subsync_backup": "Die alte Datei bleibt als Sicherung, im Verlauf kannst du es rückgängig machen. Das Video bleibt unberührt.",
+  "subsync_adjusted": "Angepasst",
+  "subsync_error_busy": "Es läuft schon eine Prüfung. Warte, bis sie fertig ist, oder brich sie ab.",
+  "subsync_error_noFfmpeg": "Dafür braucht namarr ffmpeg, und es ist nicht installiert.",
+  "subsync_error_none": "Neben den Videos liegt keine Untertiteldatei (SRT, VTT, ASS).",
+  "subsync_error_format": "Diese Datei liest namarr nicht: keine Untertitel mit Zeiten, ein Link oder zu groß",
+  "subsync_error_video": "Das Video lässt sich nicht lesen",
+  "subsync_error_changed": "Die Datei hat sich seit der Prüfung geändert: bitte neu prüfen",
+  "subsync_error_outdated": "Die Prüfung ist nicht mehr da: bitte neu prüfen",
+  "subsync_error_stalled": "ffmpeg liest nichts mehr: ist das Laufwerk noch da?",
+  "subsync_error_read": "ffmpeg konnte das Video nicht lesen: {why}",
+  "actions_retime": "Zeiten angepasst",
+  "subtitles_adjust": "Zeiten geladener Untertitel prüfen und anpassen",
+  "subtitles_adjustHint": "namarr vergleicht sie mit dem Video und ändert nur, wenn es sich sicher ist. Braucht ffmpeg und dauert je Video etwas.",
+  "subsync_apply": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei anpassen",
+        "nPlural=other": "{n} Dateien anpassen"
+      }
+    }
+  ],
+  "subsync_applied": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei angepasst. Im Verlauf kannst du es rückgängig machen.",
+        "nPlural=other": "{n} Dateien angepasst. Im Verlauf kannst du es rückgängig machen."
+      }
+    }
+  ],
+  "subsync_noSound": "Das Video hat keinen Ton",
+  "subsync_atStart": "am Anfang {shift}",
+  "fileops_undo_timesKept": "Die Zeiten wurden angepasst und die alte Fassung ist gelöscht: die Datei bleibt"
 }

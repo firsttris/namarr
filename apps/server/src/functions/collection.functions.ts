@@ -128,6 +128,7 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       undoneAt: Date | null;
       createdAt: Date;
       removed?: { audio: number; subtitles: number } | null;
+      shift?: { offsetMs: number; scale: number } | null;
     }[] = [];
 
     if (detail) {
@@ -145,7 +146,13 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
         sidecars = await scanTitleSidecars(detail.files);
         history = listOperationsForPaths(
           rt.db,
-          detail.files.map((f) => f.path),
+          // What happened to the subtitle files next to them too
+          [
+            ...detail.files.map((f) => f.path),
+            ...Object.values(sidecars.subtitlesByFileId)
+              .flat()
+              .map((s) => s.path),
+          ],
           15,
         ).map((op) => ({
           id: op.id,
@@ -155,6 +162,7 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
           undoneAt: op.undoneAt,
           createdAt: op.executedAt,
           removed: op.removed,
+          shift: op.shift,
         }));
       }
     }

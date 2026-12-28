@@ -32,6 +32,7 @@ import { pageCacheDropper } from "./pagecache.server.ts";
 import { PlayLinks } from "./play-links.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
+import { SubsyncService } from "./subsync.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
 import { TracksService } from "./tracks.server.ts";
 import { Transcoder } from "./transcode.server.ts";
@@ -56,6 +57,7 @@ export type Runtime = {
   watch: WatchService;
   subtitles: SubtitleService;
   tracks: TracksService;
+  subsync: SubsyncService;
   watched: WatchedService;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
@@ -257,6 +259,18 @@ export function runtime(): Runtime {
     envPathMap: env.pathMap,
     log,
   });
+  const subsync = new SubsyncService({
+    db,
+    bus,
+    log,
+    ffmpeg: env.ffmpeg,
+    ffprobe: env.ffprobe,
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    settleFirst: () => jobs.settleFirst(),
+    // Made further down; asked only at run time
+    tidy: () => tracks.tidy(),
+    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+  });
   const upgrade = new UpgradeService({ db, jobs, quasarr, probe: (file) => probeVerdict(file, env.ffprobe) });
   const subtitles = new SubtitleService({
     db,
@@ -265,6 +279,7 @@ export function runtime(): Runtime {
     log,
     probe,
     client: source,
+    adjust: (video, data, language) => subsync.correct(video, data, language),
     inFileQueue: (work) => jobs.inFileQueue(work),
     saved: (jobItemId) => {
       const file = getLibraryFileByJobItem(db, jobItemId);
@@ -325,6 +340,7 @@ export function runtime(): Runtime {
     watch,
     subtitles,
     tracks,
+    subsync,
     watched,
     subtitleSource: source,
     unpacker,

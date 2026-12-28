@@ -22,6 +22,25 @@ type Source = { start: number; position: number; n: number };
 /** `picture`: the stream plays, but the browser has no decoder for its picture. */
 type Problem = "busy" | "failed" | "picture";
 
+/** A subtitle file shown in the preview, with times counted from `from` seconds. */
+export type PreviewSubtitle = { src: (from: number) => string; label: string };
+
+export function SubtitleLine({ subtitle, from }: { subtitle: PreviewSubtitle; from: number }) {
+  const src = subtitle.src(from);
+  return (
+    <track
+      key={src}
+      kind="subtitles"
+      label={subtitle.label}
+      src={src}
+      default
+      ref={(track) => {
+        if (track) track.track.mode = "showing";
+      }}
+    />
+  );
+}
+
 /** How far a range is filled, for `.range` in styles.css. */
 const filled = (share: number) => ({ "--filled": `${share * 100}%` }) as CSSProperties;
 
@@ -35,7 +54,9 @@ export function ConvertedPlayer({
   duration,
   codec,
   onOriginal,
+  subtitle,
 }: {
+  subtitle?: PreviewSubtitle;
   fileId: number;
   duration: number;
   codec: string;
@@ -222,7 +243,10 @@ export function ConvertedPlayer({
               onError={() => source && fail("failed")}
               style={{ aspectRatio: ratio }}
               className="max-h-[min(70vh,calc(100dvh-16rem))] min-h-32 w-full rounded-lg bg-black in-fullscreen:max-h-none"
-            />
+            >
+              {/* The stream begins at `position`: the lines count from there */}
+              {subtitle && source && <SubtitleLine subtitle={subtitle} from={source.position} />}
+            </video>
             <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm">
               {loading && <span className="rounded-lg bg-panel px-3 py-1.5 text-ink">{m.common_loading()}</span>}
             </div>

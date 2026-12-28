@@ -30,6 +30,8 @@ export type FileActions = {
   /** Unset where no subtitles can be looked for. */
   subtitles?: { queued: Set<number>; fetch: (jobItemId: number) => void; pending: boolean };
   sidecars: (id: number) => ReactNode;
+  /** Unset where the title has the button for all files. */
+  checkSubtitles?: (id: number, name: string) => ReactNode;
   check?: CheckActions;
   /** Unset without ffprobe. */
   removeTracks?: (id: number, name: string) => void;
@@ -141,6 +143,7 @@ function LibraryFileCard(props: {
             {m.remove_action()}
           </Button>
         )}
+        {actions.checkSubtitles?.(file.id, name)}
         {subtitles && item && (
           <Button size="sm" disabled={queued || subtitles.pending} onClick={() => subtitles.fetch(item)}>
             {queued ? m.library_subtitleQueued() : m.library_subtitleFetch()}

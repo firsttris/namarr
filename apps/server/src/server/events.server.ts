@@ -8,6 +8,8 @@ export type NamarrEvent =
   | { type: "library.updated" }
   /** Removing tracks: a file moved on. */
   | { type: "tracks.progress" }
+  /** Checking or changing subtitle times: it moved on. */
+  | { type: "subsync.progress" }
   | { type: "quasarr.updated" }
   /** The file check moved on. */
   | { type: "checksums.progress" };

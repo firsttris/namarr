@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { partialOf, replaceFile } from "@namarr/core";
 import {
   allItems,
   createJob,
@@ -30,6 +32,7 @@ import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
 import { libraryCalendar } from "~/server/library-calendar.server";
+import { recordNewVersion } from "~/server/tracks.server";
 import { WatchedService } from "~/server/watched.server";
 import { type FakeItem, FakeJellyfin, FakePlex, type Watch } from "./fake-media";
 
@@ -1493,5 +1496,25 @@ describe("Ein gelöschter Film, der wiederkommt", () => {
     upsertLibraryFile(db, { titleId: again.id, path: file, size: 10 });
     removeLibraryFileByPath(db, file);
     expect([...deletedOnPurpose(db).films]).toEqual([]);
+  });
+});
+
+describe("Untertitel mit angepassten Zeiten", () => {
+  it("geht mit dem Film beiseite und kommt wieder, danach lassen sich auch die alten Zeiten holen", async () => {
+    const { file } = await movie("Film", "1", seen());
+    const srt = file.replace(".mkv", ".de.srt");
+    await write(srt, "old times");
+    await fs.writeFile(partialOf(srt), "new times");
+    const digest = createHash("sha256").update("new times").digest("hex");
+    const retimed = { digest, shift: { offsetMs: 1000, scale: 1 } };
+    recordNewVersion(db, await replaceFile(srt, partialOf(srt), { retimed }));
+    const [result] = await remove(await firstUnit());
+    expect(result!.status).toBe("deleted");
+    expect(await fs.access(srt).catch(() => "weg")).toBe("weg");
+    expect((await jobs.undo({ operationIds: result!.operationIds! })).failed).toEqual([]);
+    expect(await fs.readFile(srt, "utf8")).toBe("new times");
+    const op = listOperations(db, {}).find((o) => o.action === "retime")!;
+    expect((await jobs.undo({ operationIds: [op.id] })).failed).toEqual([]);
+    expect(await fs.readFile(srt, "utf8")).toBe("old times");
   });
 });

@@ -272,6 +272,53 @@ usual.
 Tried with VLC 3.0 and mpv 0.37 on Linux. The buttons for Android, iPhone and iPad follow the players' source code and
 were not tried on a device.
 
+## Check subtitles
+
+Subtitle files next to a video often run a few seconds early or late, or drift apart because they were made for another
+frame rate. **Check subtitles** on the page of a title (for a film, a season or one episode) compares when somebody
+speaks with when the lines are shown. It reads SRT, WebVTT and ASS/SSA files that lie next to the video and are named
+after it; subtitles inside a video and picture subtitles (PGS, VobSub) are left alone. It needs ffmpeg, which the Docker
+image and the AppImage bring along. Looking changes nothing.
+
+**What it compares with.** A text subtitle inside the video is the best reference, in any language, if it fits one clear
+shift. Otherwise namarr listens to the sound: the centre channel of surround sound (all channels if the centre is
+silent), else the main audio track, never a commentary. It takes how loud the band of the human voice is, and looks for
+the shift and frame rate at which lines and speech agree best. It does not recognise words. Signs and drawings in ASS
+files, and lines far behind the end of the video, have no say in this; they are moved with the rest.
+
+**What it says** for each file:
+
+| Answer | Meaning |
+| --- | --- |
+| Fits | Within 0.6 s of the sound, 0.4 s of a subtitle inside the video |
+| Runs … early or late | One shift for the whole file; ticked in advance |
+| Drifts | Made for another frame rate (23.976, 24, 25 fps); ticked in advance |
+| The shift changes at about … | Scenes cut or added: one shift would not do. Nothing is ticked |
+| Belongs to another version | Only said against a subtitle inside the video. Nothing is ticked |
+| Cannot be told | Too few lines (fewer than 50, e.g. forced subtitles), too little speech, music, or no clear answer |
+
+namarr stands behind "early", "late" and "drifts" only if the best shift clearly beats all others and the parts of the
+film, taken one by one, agree. Shifts of more than five minutes are not looked for.
+
+**Before you change anything** compare a few lines with old and new time, move them by hand in steps of 0.1 and 1 s, and
+play the video with the new times. **Adjust** rewrites only the times; text, encoding, line ends and styles stay byte for
+byte. The old file stays as a [backup](#backups-of-replaced-and-deleted-files), the change is in the history and can be undone, and
+undoing the rename or download of the file takes the new times back first. If you have deleted the backup in the
+meantime, a renamed file goes back with its video and keeps the adjusted times, and a downloaded one is not deleted but
+stays. Video files that swapped names are the exception: there nothing is undone. A file that changed since the check is left
+alone.
+
+Subtitles that namarr downloads can be checked too: *Check and adjust the times of downloaded subtitles* under *Settings
+→ Subtitles*, off unless you turn it on. They are only changed when the answer above is "early", "late" or "drifts".
+
+**Limits.** Listening is less certain than reading. **A scene cut or added in the last minutes of a film can go
+unnoticed**: about 1 in 8 when it happens at 95 % of the film, more than 1 in 3 at 98 %. The shift shown is then right for the
+film but not for the end, so look at the last lines. The check was tried with 16 real films, none with a modern surround
+mix and little with sung material, and with made-up ones (`bun scripts/subsync-fuzz.ts`).
+
+The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and
+[alass](https://github.com/kaegi/alass) (GPL-3.0); no code of theirs is used.
+
 ## Film series
 
 **Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from
