@@ -462,8 +462,8 @@ describe("Aussagen", () => {
       await fs.rename(root, `${root}-away`);
     };
     await run(jobId);
-    // While the move is only noted, it is not shown as done
-    expect(listOperations(db, { jobId, includeUndone: true })).toEqual([]);
+    // The rename itself succeeded: that is known at once
+    expect(listOperations(db, { jobId }).map((o) => o.toPath)).toEqual([at(rel(1, 3))]);
     await fs.rename(`${root}-away`, root);
     // What the server does when it starts, and again and again while a drive is away
     await jobs.resume(failInterruptedJobs(db));

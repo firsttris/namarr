@@ -1474,6 +1474,11 @@ export class JobService {
               companionErrors.push(`${path.basename(c.from)}: ${ofOther}`);
               continue;
             }
+            // Where the drive was, an empty folder of the system disk may be left: nothing is put in there
+            if (!earlier && !(await exists(result.record.to))) {
+              companionErrors.push(`${path.basename(c.from)}: ${msg("jobs_error_driveGone")}`);
+              continue;
+            }
             const unpack = packed ? await this.unpackSource(c.from, undefined, action).catch((e: Error) => e) : undefined;
             const cr: OperationResult =
               unpack instanceof Error

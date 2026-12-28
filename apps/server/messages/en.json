@@ -837,6 +837,7 @@
   "jobs_error_running": "Job is still running",
   "jobs_error_nameInUse": "Another file of the job still has this name: it could not be renamed, or the names go round in a circle. Rename in two steps, first to a temporary name",
   "jobs_error_waitingForDrive": "A drive of this job is not there yet. It goes on as soon as its files and the library folder can be reached",
+  "jobs_error_driveGone": "The video cannot be seen under its new name right now, the drive may be gone. This file stayed where it was",
   "jobs_error_notFound": "Job not found",
   "jobs_error_noProvider": "No metadata provider: add access for TMDB, TheTVDB or AniDB in the settings, or choose TVmaze",
   "jobs_reason_alwaysReview": "Always review",
