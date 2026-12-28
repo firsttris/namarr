@@ -99,6 +99,57 @@ It runs only when you ask, in the background, one check at a time, and its resul
 restart. OpenSubtitles is asked only when you turn on *Look up videos at OpenSubtitles* under *Settings →
 Subtitles*, at most for 100 files per check, one a second; only the checksum of each file is sent.
 
+## Silent damage
+
+A disk can change a file without anybody writing to it (bit rot). The size and the date stay, and nothing notices until
+the film stutters. namarr can watch for that: it remembers a SHA-256 checksum of every video in the library, reads a part
+of the library again at night and compares. **Settings → File check** turns it on; it is off by default.
+
+- **Time window and round:** 01:00 to 06:00 and 90 days by default. The window is in the time zone of the server, which
+  the settings show (in Docker it is UTC unless `TZ` is set). namarr spreads the reading evenly over the round and says
+  how much that is per night. It does not know the speed of your disks before the first night; then, or with a speed
+  limit, it says when the window is too short and a round takes longer. A missed night is not made up.
+- **Order:** the file that was tried longest ago comes first. One that was begun goes before all others until it is
+  finished, even when a night would not begin a new one; if it changes meanwhile, what was read is thrown away and it
+  waits for its turn. A library folder that is not there is left out, and its files do not count as read. After three
+  read errors in a row, a folder is left alone for that night.
+- **Kind to the disks:** one file at a time from start to end, at most as fast as you allow. It waits while namarr
+  renames, copies, unpacks or removes tracks, while a video is converted, and while one plays in namarr. It does not
+  notice other programs playing from the same disk. A large file may take more than one window: it goes on where it
+  stopped, also after a restart.
+- **The first checksum proves nothing** about what happened before it. It is what later readings are compared with.
+
+What a later reading can say:
+
+| Found | Meaning | What namarr does |
+| --- | --- | --- |
+| Same content | Confirmed | Notes the date |
+| Other content, same size and date, twice | **Probably damaged**: it changed although nobody changed it | Reports it |
+| Other content once, the old one again on the second reading | **Unstable reading:** cable, memory or drive | Reports it, not as damage |
+| Other size or date | Somebody changed it | Takes the new content as baseline, no alarm |
+| The disk answers with a read error, again after a pause | **Not readable:** a defect of the disk | Reports it |
+| Drive or folder missing, or the file changes while it is read | Unknown | Nothing, it is read again later |
+
+Nothing is ever repaired, moved or deleted. Damaged files show under **damaged or too short** in the overview and on the
+page of the title; a damaged copy of a duplicate is never the one that is kept. One notification per night goes to your
+[notification targets](automation.md#after-a-job); what could not be sent is sent the next night. For a damaged file you
+can:
+
+- look for another version (with Quasarr),
+- copy it back from your own backup, then press **Check again** (or wait for the night): matching the old checksum, it is
+  fine again,
+- or confirm **It is all right**, which takes the current content as baseline.
+
+**Check for damage** on the page of a title reads its files right away, also with the nightly check turned off.
+
+The checksum goes with a file through renaming, moving, undo and backups done by namarr. After removing tracks there is a
+new one. A copy, and a file moved to another drive, count as not read until the check has read them there. A file
+renamed outside namarr starts over. The checksum of a file that is gone from the library and the disk is dropped after
+three months; not while its drive looks to be away. Music and subtitle files are not checked. The value is computed in
+segments of 256 MiB, so it is not the one `sha256sum` prints. Reading again is only worth something if it comes from the
+disk, so namarr drops the file from the page cache first (Linux with glibc: Docker image and AppImage); a network share
+may still answer from the cache of the other machine.
+
 ## Video preview
 
 **Play** on the page of a title shows a video file in the browser, as it is. Browsers cannot play some audio codecs,

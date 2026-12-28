@@ -8,7 +8,9 @@ export type NamarrEvent =
   | { type: "library.updated" }
   /** Removing tracks: a file moved on. */
   | { type: "tracks.progress" }
-  | { type: "quasarr.updated" };
+  | { type: "quasarr.updated" }
+  /** The file check moved on. */
+  | { type: "checksums.progress" };
 
 type Listener = (event: NamarrEvent) => void;
 

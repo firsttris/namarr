@@ -11,6 +11,7 @@ export type LiveEvent =
   | { type: "inbox.added"; itemIds: number[] }
   | { type: "watch.detected"; watchFolderId: number; path: string }
   | { type: "tracks.progress" }
+  | { type: "checksums.progress" }
   | { type: "library.updated" };
 
 export type Live = {
@@ -26,7 +27,9 @@ const LiveContext = createContext<Live>({ connected: false, progress: {}, transf
  * lost connection) sent its events to nobody: refetch what events would have refreshed.
  */
 export async function catchUp(qc: QueryClient): Promise<void> {
-  await Promise.all(["dashboard", "inbox", "shell", "job", "items", "library", "tracks"].map((key) => refetch(qc, { queryKey: [key] })));
+  await Promise.all(
+    ["dashboard", "inbox", "shell", "job", "items", "library", "tracks", "checksums"].map((key) => refetch(qc, { queryKey: [key] })),
+  );
 }
 
 /** The live state after an event: progress per job and the bytes of a running copy. */
@@ -86,7 +89,16 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       if (e.type === "job.bytes") return;
       refresher.apply(e);
     };
-    for (const t of ["job.progress", "job.bytes", "item.updated", "inbox.added", "watch.detected", "tracks.progress", "library.updated"])
+    for (const t of [
+      "job.progress",
+      "job.bytes",
+      "item.updated",
+      "inbox.added",
+      "watch.detected",
+      "tracks.progress",
+      "library.updated",
+      "checksums.progress",
+    ])
       source.addEventListener(t, onEvent as EventListener);
     source.onopen = () => {
       // From nothing: what ended a job may have been sent while the stream was closed; the refetched status counts

@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ConvertedPlayer } from "~/components/ConvertedPlayer";
 import { Button, cx, ErrorNote, inputClass, segmentClass, segmentGroupClass } from "~/components/ui";
+import { playingFn } from "~/functions/checksums.functions";
 import { listTitleImagesFn, reassignTitleFn, searchReassignTitleFn, setTitleArtworkFn } from "~/functions/collection.functions";
 import { playbackFn } from "~/functions/playback.functions";
 import { localeOf } from "~/lib/i18n";
@@ -50,6 +51,19 @@ export function VideoPreviewDialog({ file, onClose }: { file: PlayTarget; onClos
   });
   const [original, setOriginal] = useState(false);
   const direct = useRef<HTMLVideoElement>(null);
+  // The nightly file check waits while a video plays here, not while the dialog is only open
+  useEffect(() => {
+    const sign = () => {
+      if ([...document.querySelectorAll("video")].some((v) => !v.paused && !v.ended)) void playingFn().catch(() => {});
+    };
+    // Media events do not bubble
+    document.addEventListener("playing", sign, true);
+    const timer = setInterval(sign, 30_000);
+    return () => {
+      document.removeEventListener("playing", sign, true);
+      clearInterval(timer);
+    };
+  }, []);
   // The button that led to the original is gone, the focus goes on to the player
   useEffect(() => {
     if (original) direct.current?.focus();

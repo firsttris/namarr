@@ -16,6 +16,8 @@ type Copy = {
   part: number | null;
   edition: string | null;
   media: { problem?: string } | null;
+  /** What the file check says, where it was read. */
+  check?: { state: string | null } | null;
 };
 
 export const episodeKey = (season: number | null, episode: number | null) => `${season ?? ""}x${episode ?? ""}`;
@@ -46,12 +48,17 @@ const isCovered = (f: Copy, others: Copy[]) => {
   return episodesOf(f).every((e) => there.includes(e));
 };
 
+/** Damaged or unreadable for sure by the file check; a shaky read is not. */
+export const isBroken = (f: { check?: { state: string | null } | null }) => f.check?.state === "damaged" || f.check?.state === "unreadable";
+
 /** Whether it can go: a damaged file does not stand in for a whole one. */
-export const isSpare = (f: Copy, files: Copy[]): boolean =>
-  isCovered(
+export const isSpare = (f: Copy, files: Copy[]): boolean => {
+  const bad = (o: Copy) => Boolean(o.media?.problem) || isBroken(o);
+  return isCovered(
     f,
-    files.filter((o) => !o.media?.problem || f.media?.problem),
+    files.filter((o) => !bad(o) || bad(f)),
   );
+};
 
 export const hasCopies = (files: Copy[]) => files.some((f) => isSpare(f, files));
 
@@ -61,7 +68,7 @@ const lines = (f: Rated) => Number.parseInt(f.media?.resolution ?? f.quality ?? 
 
 /** Of several files for the same thing the one to keep first: whole, in the language, the most lines, the largest. */
 export function bestFirst<F extends Rated>(files: F[], language: string, tooShort: Record<number, number>) {
-  const isWhole = (f: F) => !f.media?.problem && !tooShort[f.id];
+  const isWhole = (f: F) => !f.media?.problem && !tooShort[f.id] && !isBroken(f);
   const rank = (f: F) => [
     f.season === null && isExtra(f.path) ? 0 : 1,
     isWhole(f) ? 1 : 0,

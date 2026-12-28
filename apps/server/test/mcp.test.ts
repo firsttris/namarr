@@ -40,6 +40,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     content: undefined as never,
     inspector: undefined as never,
     tracks: undefined as never,
+    checksums: undefined as never,
     watched: undefined as never,
     sortOut: undefined as never,
     quasarr: undefined as never,

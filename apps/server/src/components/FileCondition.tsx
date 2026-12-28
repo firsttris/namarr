@@ -2,6 +2,7 @@ import { useState } from "react";
 import { cx } from "~/components/ui";
 import type { getTitleDetailFn } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
+import { isBroken } from "~/lib/library-copies";
 import { type Filtered, lacks, languageName } from "~/lib/library-health";
 import { audioText, trackNotes, videoDetails } from "~/lib/tracks";
 import * as m from "~/paraglide/messages";
@@ -16,7 +17,7 @@ export const wantedAudio = (language: string, filtered: Filtered) => (filtered.h
 
 /** Damaged, too short or without the language: worth looking for another version. */
 export const needsBetter = (f: File, language: string, expected?: number) =>
-  Boolean(f.media && (f.media.problem || expected || (f.media.audio.length > 0 && lacks(audioOf(f), language))));
+  isBroken(f) || Boolean(f.media && (f.media.problem || expected || (f.media.audio.length > 0 && lacks(audioOf(f), language))));
 
 /** So many tracks are listed; with more, the rest is folded away. */
 const TRACKS = 4;

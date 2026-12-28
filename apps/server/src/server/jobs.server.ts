@@ -254,6 +254,8 @@ export class JobService {
   private readonly stopping = new AbortController();
   private readonly aborts = new Map<number, AbortController>();
   private readonly metaCache = new Map<string, FileMeta>();
+  /** Work on files that runs or waits. */
+  private changing = 0;
 
   constructor(private readonly deps: JobServiceDeps) {}
 
@@ -264,8 +266,18 @@ export class JobService {
   /** `files`: everything that changes files, one after another. `analysis`: scan and match. `archives`: see `undo`. */
   private serial<T>(queue: Queue, work: () => Promise<T>): Promise<T> {
     const run = this.queues[queue].then(work);
+    if (queue !== "analysis") {
+      this.changing++;
+      const done = () => void this.changing--;
+      void run.then(done, done);
+    }
     this.queues[queue] = run.catch((e) => this.deps.log.error({ err: e }, "Job failed"));
     return run;
+  }
+
+  /** A rename, copy, undo or other change of files is under way. */
+  busy(): boolean {
+    return this.changing > 0;
   }
 
   /** For what changes files outside of a job. */

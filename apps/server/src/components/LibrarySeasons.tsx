@@ -5,7 +5,7 @@ import { type FileActions, LibraryFiles, type TitleFile } from "~/components/Lib
 import { Button, cx, ErrorNote, Panel } from "~/components/ui";
 import type { getTitleDetailFn } from "~/functions/collection.functions";
 import { localeOf } from "~/lib/i18n";
-import { bestFirst, hasCopies } from "~/lib/library-copies";
+import { bestFirst, hasCopies, isBroken } from "~/lib/library-copies";
 import { fileMatches, lacks, languageName } from "~/lib/library-health";
 import { formatName } from "~/lib/library-savings";
 import { formatBytes } from "~/lib/transfer";
@@ -342,7 +342,7 @@ function Badges({ ep, actions }: { ep: Episode; actions: FileActions }) {
   const { health } = filtered;
   const language = wantedAudio(actions.language, filtered);
   const matches = ep.files.some((f) => health && fileMatches(f, health, filtered.language ?? actions.language, false));
-  const damaged = ep.files.some((f) => f.media?.problem || actions.tooShort[f.id]);
+  const damaged = ep.files.some((f) => f.media?.problem || actions.tooShort[f.id] || isBroken(f));
   const noAudio = ep.files.every((f) => f.media && f.media.audio.length > 0 && lacks(languagesOf(f), language));
   const badge = "flex-shrink-0 rounded bg-panel-2 px-1.5 py-0.5 text-[11px] font-medium";
   return (

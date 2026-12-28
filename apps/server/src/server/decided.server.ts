@@ -21,6 +21,8 @@ import {
   allItems,
   type Db,
   dropOperation,
+  followOperation,
+  getChecksum,
   getJob,
   getLibraryFileByPath,
   insertOperation,
@@ -67,6 +69,8 @@ export async function settleRow(db: Db, row: Operation): Promise<"done" | "not" 
   const at = async (file: string) => (await holds(file, row)) && (!caseOnly || (await namedSo(file)));
   if (await at(row.toPath)) {
     setOperation(db, row.id, { undoneAt: null, ...(undoing ? {} : { executedAt: new Date() }) });
+    // Moved forward again after an undo had taken the checksum back with it
+    if (undoing && getChecksum(db, row.fromPath)?.inode === row.inode) followOperation(db, row);
     return undoing ? "not" : "done";
   }
   if (await at(row.fromPath)) {
