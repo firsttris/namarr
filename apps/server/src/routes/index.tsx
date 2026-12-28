@@ -8,6 +8,7 @@ import { FirstSteps } from "~/components/FirstSteps";
 import { InboxRow } from "~/components/InboxRow";
 import { PlusIcon, SearchIcon } from "~/components/icons";
 import { MatchPicker } from "~/components/MatchPicker";
+import { TrackTasks } from "~/components/TrackTasks";
 import { TransferProgress } from "~/components/TransferProgress";
 import {
   Button,
@@ -271,6 +272,7 @@ function Dashboard() {
       </div>
 
       {/* A table from md on; on a phone each job is a small card (the same cells, stacked) */}
+      <TrackTasks />
       <Panel aria-labelledby="jobs-h" className="overflow-hidden">
         <div className="flex items-center border-b border-line px-4 py-3.5 sm:px-5 sm:py-4">
           <h2 id="jobs-h" className="m-0 flex-grow text-base font-semibold">

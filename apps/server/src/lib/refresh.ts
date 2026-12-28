@@ -42,6 +42,12 @@ export class Refresher {
       case "watch.detected":
         this.add(["dashboard"]);
         break;
+      case "tracks.progress":
+        this.add(["tracks"]);
+        break;
+      case "library.updated":
+        this.add(["library"]);
+        break;
       default:
         return;
     }

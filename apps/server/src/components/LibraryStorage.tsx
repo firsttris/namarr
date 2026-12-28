@@ -20,11 +20,13 @@ const LINK = "inline-block max-w-full [overflow-wrap:anywhere] font-medium text-
 export function LibraryStorage({
   titles,
   inspection,
+  tracks,
   space,
   onSpace,
 }: {
   titles: Title[];
   inspection: Overview["inspection"];
+  tracks: Overview["tracks"];
   /** The level of the chart, as the address says. */
   space?: Space;
   onSpace: (space?: Space) => void;
@@ -40,7 +42,14 @@ export function LibraryStorage({
   const worth = titles
     .flatMap((title) => title.health.savings.map((s) => ({ ...s, title, saved: s.bytes - s.estimate })))
     .sort((a, b) => b.saved - a.saved);
-  const convert = worth.reduce((n, s) => n + s.saved, 0);
+  const unneeded = titles
+    .flatMap((title) => title.health.tracks.map((s) => ({ ...s, title })))
+    .sort((a, b) => b.bytes - a.bytes || b.files - a.files);
+  const sound = unneeded.reduce((n, s) => n + s.bytes, 0);
+  const unsized = unneeded.reduce((n, s) => n + s.unknown, 0);
+  // What the sound tracks take is counted there, not again under converting
+  const overlap = worth.reduce((n, s) => n + s.overlap, 0);
+  const convert = worth.reduce((n, s) => n + s.saved, 0) - overlap;
   // Before a single file was looked into, "0 B" would claim that there is nothing to gain
   const known = files > missing;
 
@@ -50,13 +59,13 @@ export function LibraryStorage({
         <div className="flex flex-col gap-1 px-4 py-4 sm:px-5">
           <h2 className="m-0 text-base font-semibold">{m.library_saveTitle()}</h2>
           <span className="text-3xl font-semibold text-strong">
-            {!known ? m.library_saveUnknown() : convert ? about(duplicates + convert) : size(duplicates)}
+            {!known ? m.library_saveUnknown() : convert || sound ? about(duplicates + convert + sound) : size(duplicates)}
           </span>
           <span className="text-[13px] text-muted">
             {m.library_storageTotal({ size: size(total) })} {m.library_storageFiles({ n: files, shown: num(files, locale) })}
           </span>
         </div>
-        <div className="grid divide-y divide-row border-t border-row sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <div className="grid divide-y divide-row border-t border-row sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <Way name={m.library_storageDuplicates()} value={size(duplicates)} note={m.library_storageDuplicatesHint()}>
             {duplicates > 0 && (
               <Link to="/library" search={{ tab: "overview", filter: "duplicates" }} className="self-start text-[13px] pointer-coarse:py-3">
@@ -67,8 +76,26 @@ export function LibraryStorage({
           <Way
             name={m.library_saveConvert()}
             value={!known ? m.library_saveUnknown() : convert ? about(convert) : size(0)}
-            note={m.library_saveConvertHint()}
+            note={overlap ? `${m.library_saveConvertHint()} ${m.storage_tracksFirst()}` : m.library_saveConvertHint()}
           />
+          <Way
+            name={m.storage_tracks()}
+            value={!known || !tracks.keep.length ? m.library_saveUnknown() : sound ? about(sound) : size(0)}
+            note={tracks.keep.length ? m.storage_tracksHint() : m.storage_tracksNoKeep()}
+          >
+            {!tracks.keep.length && (
+              <Link to="/settings" search={{ tab: "tracks" }} className="self-start text-[13px] pointer-coarse:py-3">
+                {m.remove_setLanguages()} →
+              </Link>
+            )}
+            {unsized > 0 && <span className="text-xs text-muted">{m.storage_tracksUnknown({ n: unsized })}</span>}
+            {!tracks.available && <span className="text-[13px] text-accent">{m.storage_tracksNoTool()}</span>}
+            {unneeded.length > 0 && (
+              <a href="#unneeded-tracks" className="self-start text-[13px] pointer-coarse:py-3">
+                {m.storage_tracksShow()} →
+              </a>
+            )}
+          </Way>
         </div>
         {(missing > 0 || !inspection.available) && (
           <div role="status" className="flex flex-col gap-1 border-t border-row px-4 py-3 text-[13px] text-accent sm:px-5">
@@ -88,6 +115,31 @@ export function LibraryStorage({
       <Section title={m.library_saveWorth()}>
         <Worth rows={worth} inspected={known} space={space} />
       </Section>
+
+      {tracks.keep.length > 0 && known && (
+        <Section id="unneeded-tracks" title={m.storage_tracks()}>
+          {!unneeded.length && <li className="px-4 py-4 text-[13px] text-muted sm:px-5">{m.storage_tracksNothing()}</li>}
+          {unneeded.slice(0, SHOWN).map((r) => (
+            <Row
+              key={`${r.title.id} ${r.season}`}
+              share={unneeded[0]!.bytes ? r.bytes / unneeded[0]!.bytes : 0}
+              value={r.bytes ? m.library_saveLess({ size: size(r.bytes) }) : m.library_saveUnknown()}
+              detail={<span className="text-xs text-muted">{m.library_fileCount({ n: r.files })}</span>}
+            >
+              <Link
+                to="/library/$titleId"
+                params={{ titleId: String(r.title.id) }}
+                search={{ from: "storage", space, ...(r.season === null ? {} : { season: r.season }) }}
+                className={LINK}
+              >
+                {r.title.title}
+                {r.season !== null && ` · ${m.library_season({ n: r.season })}`}
+              </Link>
+            </Row>
+          ))}
+          <More of={unneeded.length} />
+        </Section>
+      )}
 
       <LibrarySpace titles={titles} space={space} onSpace={onSpace} />
 
@@ -214,9 +266,9 @@ function Way({ name, value, note, children }: { name: string; value: string; not
   );
 }
 
-function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+function Section({ title, actions, id, children }: { title: string; actions?: ReactNode; id?: string; children: ReactNode }) {
   return (
-    <Panel className="flex flex-col">
+    <Panel id={id} className="flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-row px-4 py-3 sm:px-5">
         <h2 className="m-0 text-base font-semibold">{title}</h2>
         {actions}

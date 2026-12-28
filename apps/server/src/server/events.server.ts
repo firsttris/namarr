@@ -6,6 +6,8 @@ export type NamarrEvent =
   | { type: "inbox.added"; itemIds: number[] }
   | { type: "watch.detected"; watchFolderId: number; path: string }
   | { type: "library.updated" }
+  /** Removing tracks: a file moved on. */
+  | { type: "tracks.progress" }
   | { type: "quasarr.updated" };
 
 type Listener = (event: NamarrEvent) => void;

@@ -52,6 +52,8 @@ export type JobServiceDeps = {
   onCheckDone?: (jobId: number) => void;
   /** Operations were undone. */
   onUndone?: (ops: { fromPath: string; toPath: string }[]) => void;
+  /** Undo brought back the old version of videos whose tracks were removed. */
+  onVersionsRestored?: (files: string[]) => void;
   /** A Quasarr import job finished renaming. */
   onQuasarrJobDone?: (quasarrDownloadId: string) => void;
   /** Container metadata (ffprobe); undefined when unavailable. */

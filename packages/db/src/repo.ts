@@ -88,6 +88,8 @@ export type Settings = {
   firstStepsHidden?: boolean;
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
+  /** Audio and subtitle languages (`de`) that are never suggested for removal; unset or empty: nothing is suggested. */
+  keepLanguages?: string[];
   /** Automatic rescan interval for library folders in hours; 0 or unset = manual only. */
   libraryScanHours?: number;
   /** Optional Quasarr connection for searching and grabbing missing episodes/movies; unset = off. */
@@ -149,6 +151,7 @@ export function getSettings(db: AnyDb): Settings {
     roots,
     defaultTargetRoot,
     [PAUSE]: _,
+    [TRACK_STEPS]: __,
     ...stored
   } = Object.fromEntries(rows.map((r) => [r.key, r.valueJson])) as Record<string, unknown>;
   const result = { ...DEFAULT_SETTINGS, ...stored } as Settings;
@@ -1033,6 +1036,22 @@ export function restoredByUndo(db: AnyDb, file: string, st: { size: number; ctim
 const MTIME_SLACK_MS = 2_000;
 
 const currentStep = (db: AnyDb) => db.select().from(settings).where(eq(settings.key, STEP)).get()?.valueJson as JobStep | undefined;
+
+/** New versions of videos that are being written; more than one only while a drive is away. */
+export type TrackStep = { file: string; part: string; backup?: string; size?: number };
+const TRACK_STEPS = "trackSteps";
+
+export const trackSteps = (db: AnyDb): TrackStep[] =>
+  (db.select().from(settings).where(eq(settings.key, TRACK_STEPS)).get()?.valueJson as TrackStep[] | undefined) ?? [];
+
+/** Replaces what was noted about this file; `step` undefined: nothing is left of it. */
+export function setTrackStep(db: AnyDb, file: string, step: TrackStep | undefined): void {
+  const steps = [...trackSteps(db).filter((s) => s.file !== file), ...(step ? [step] : [])];
+  db.insert(settings)
+    .values({ key: TRACK_STEPS, valueJson: steps })
+    .onConflictDoUpdate({ target: settings.key, set: { valueJson: steps } })
+    .run();
+}
 
 const PAUSE = "subtitlePause";
 /** A limit lasts until tomorrow. A longer pause comes from a clock that was wrong, and does not count. */

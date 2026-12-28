@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
 import { inbox, jobItems, jobs, operations } from "./schema.ts";
@@ -26,14 +26,15 @@ const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 /**
  * Files renamed per day of the last `days` days. Files, like a job counts them: a subtitle moved
  * along with its episode is no file of its own (operations of one item count once; operations
- * without an item each count). Undone ones no longer count.
+ * without an item each count). Undone ones no longer count, and removing tracks is no renaming.
  */
 function renamedByDay(db: AnyDb, now: Date, days: number) {
   const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
   const rows = db
     .select({ id: operations.id, item: operations.jobItemId, at: operations.executedAt })
     .from(operations)
-    .where(and(gte(operations.executedAt, first), isNull(operations.undoneAt)))
+    // A removed track renames nothing
+    .where(and(gte(operations.executedAt, first), isNull(operations.undoneAt), ne(operations.action, "tracks")))
     .all();
   const files = new Map<string, Set<number>>();
   for (const r of rows) {

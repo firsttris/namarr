@@ -36,6 +36,7 @@ export const msgGroup = {
     unpack: m.actions_unpack,
     hardlink: m.actions_hardlink,
     symlink: m.actions_symlink,
+    tracks: m.actions_tracks,
   },
   conflictPolicies: {
     skip: m.conflictPolicies_skip,

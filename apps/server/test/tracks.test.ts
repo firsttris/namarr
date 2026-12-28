@@ -179,9 +179,9 @@ it("bietet „Spuren“ nur an, wo die Seite noch nicht alles zeigt", () => {
     };
     return renderToStaticMarkup(createElement(LibraryFiles, { files: [file], label: "A", actions }));
   };
-  expect(buttons(null)).toContain("Tracks: a.mkv");
-  expect(buttons({})).toContain("Tracks: a.mkv");
-  expect(buttons({ version: MEDIA_VERSION })).not.toContain("Tracks: a.mkv");
+  expect(buttons(null)).toContain("View tracks: a.mkv");
+  expect(buttons({})).toContain("View tracks: a.mkv");
+  expect(buttons({ version: MEDIA_VERSION })).not.toContain("View tracks: a.mkv");
 });
 
 it("lässt die Zahlen am Filter stehen, während nur schon gelesene Dateien neu gelesen werden", () => {

@@ -25,6 +25,10 @@ const SKIPPED = new Set(["AV1", "VVC", "XviD", "MSMPEG4V3"]);
 /** No video has more, not even from a 4K disc: the running time of such a file is wrong. */
 const MAX_MBIT = 200;
 
+/** Bit/s the estimate keeps for these sound tracks. */
+export const soundRate = (tracks: MediaInfo["audio"]) =>
+  tracks.reduce((sum, a) => sum + (isLossless(a) ? LOSSLESS_MBIT : TRACK_MBIT), 0) * 1e6;
+
 /** What a file would take as H.265; undefined where converting it is not to be suggested. */
 export function estimatedSize(file: { size: number; path: string; media: MediaInfo | null }): number | undefined {
   const { media } = file;
@@ -34,8 +38,7 @@ export function estimatedSize(file: { size: number; path: string; media: MediaIn
   if (media.hdr === "DV" || /hdr10(?:\+|plus)/i.test(file.path)) return undefined;
   const video = VIDEO_MBIT[media.resolution ?? ""];
   if (!video) return undefined;
-  const sound = media.audio.reduce((sum, a) => sum + (isLossless(a) ? LOSSLESS_MBIT : TRACK_MBIT), 0);
-  const estimate = Math.round(((video + sound) * 1e6 * media.duration) / 8);
+  const estimate = Math.round(((video * 1e6 + soundRate(media.audio)) * media.duration) / 8);
   const saved = file.size - estimate;
   return saved >= MIN_BYTES && saved >= file.size * MIN_SHARE ? estimate : undefined;
 }

@@ -245,6 +245,8 @@ export const operations = sqliteTable(
     digest: text("digest"),
     /** Backups of the files that went aside with the one at `backupPath`. */
     along: text("along_json", { mode: "json" }).$type<string[]>(),
+    /** Tracks a new version of a video (`tracks`) left out. */
+    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number }>(),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),
     undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
   },

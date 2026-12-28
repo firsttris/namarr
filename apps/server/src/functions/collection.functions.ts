@@ -104,6 +104,8 @@ export const getLibraryOverview = createServerFn({ method: "GET" })
     upcoming: rt.library.listUpcoming(),
     filmSeries: rt.library.listFilmSeries(),
     inspection: { ...rt.inspector.state },
+    /** For removing sound tracks: whether ffprobe is there, and the languages to keep. */
+    tracks: { available: await rt.tracks.available(), keep: getSettings(rt.db).keepLanguages ?? [] },
     language: getSettings(rt.db).language.slice(0, 2).toLowerCase(),
     quasarrConfigured: rt.quasarr.isConfigured(),
   }));
@@ -117,7 +119,15 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
     const subtitlesEnabled = Boolean(settings.subtitles.enabled && settings.subtitles.apiKey);
     let meta: TitleDetails | undefined;
     let sidecars: TitleSidecarSummary = { subtitlesByFileId: {}, extras: [] };
-    let history: { id: number; action: string; fromPath: string; toPath: string; undoneAt: Date | null; createdAt: Date }[] = [];
+    let history: {
+      id: number;
+      action: string;
+      fromPath: string;
+      toPath: string;
+      undoneAt: Date | null;
+      createdAt: Date;
+      removed?: { audio: number; subtitles: number } | null;
+    }[] = [];
 
     if (detail) {
       const provider = rt.provider(detail.title.kind === "movie" ? { movies: detail.title.provider } : { series: detail.title.provider });
@@ -143,6 +153,7 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
           toPath: op.toPath,
           undoneAt: op.undoneAt,
           createdAt: op.executedAt,
+          removed: op.removed,
         }));
       }
     }
@@ -152,6 +163,12 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       .map(([fileId]) => Number(fileId));
 
     return {
+      /** For removing tracks. */
+      tracks: {
+        available: await rt.tracks.available(),
+        backupDays: settings.backupDays ?? null,
+        hasKeep: Boolean(settings.keepLanguages?.length),
+      },
       detail,
       meta,
       subtitlesEnabled,

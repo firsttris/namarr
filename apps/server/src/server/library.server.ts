@@ -493,6 +493,7 @@ export class LibraryService {
     const allFiles = listLibraryFiles(db);
     const allEpisodes = listLibraryEpisodes(db);
     const todayIso = todayIsoOf(today);
+    const keep = getSettings(db).keepLanguages ?? [];
 
     const filesByTitle = new Map<number, LibraryFileRow[]>();
     for (const f of allFiles) {
@@ -555,7 +556,7 @@ export class LibraryService {
         upcomingCount,
         duplicateCount: duplicates.count,
         wrongNameCount,
-        health: libraryHealth(t, files, duplicates.spare),
+        health: libraryHealth(t, files, duplicates.spare, keep),
       };
     });
   }

@@ -296,6 +296,11 @@ export function setFileMedia(
     .run();
 }
 
+/** The size of a file whose content was written anew. */
+export function setFileSize(db: AnyDb, path: string, size: number): LibraryFileRow | undefined {
+  return db.update(libraryFiles).set({ size, updatedAt: new Date() }).where(eq(libraryFiles.path, path)).returning().get();
+}
+
 /** Notes what the source says about a movie, unless it was given another title meanwhile. */
 export function setMovieDetails(
   db: AnyDb,

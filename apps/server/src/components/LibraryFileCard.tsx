@@ -28,6 +28,8 @@ export type FileActions = {
   /** Unset where no subtitles can be looked for. */
   subtitles?: { queued: Set<number>; fetch: (jobItemId: number) => void; pending: boolean };
   sidecars: (id: number) => ReactNode;
+  /** Unset without ffprobe. */
+  removeTracks?: (id: number, name: string) => void;
 };
 
 const within = (root: string, file: string) => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
@@ -121,6 +123,11 @@ function LibraryFileCard(props: {
             onClick={() => actions.toggleProbe(file.id)}
           >
             {m.library_tracks()}
+          </Button>
+        )}
+        {actions.removeTracks && /\.mkv$/i.test(name) && (
+          <Button size="sm" aria-label={`${m.remove_action()}: ${name}`} onClick={() => actions.removeTracks?.(file.id, name)}>
+            {m.remove_action()}
           </Button>
         )}
         {subtitles && item && (

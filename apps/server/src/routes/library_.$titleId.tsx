@@ -8,6 +8,8 @@ import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
 import { QuasarrResults } from "~/components/QuasarrResults";
+import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
+import { TrackTasks } from "~/components/TrackTasks";
 import { Button, buttonClass, ErrorNote, Panel, tileStyle } from "~/components/ui";
 import {
   archiveDuplicateFileFn,
@@ -27,6 +29,7 @@ import { localeOf } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
 import { type Filtered, filteredSearch } from "~/lib/library-health";
 import { type Space, searchSpace } from "~/lib/library-space";
+import { removedText } from "~/lib/removed-text";
 import { type Search, searchNumber } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -150,6 +153,7 @@ function LibraryTitlePage() {
   const [playingFile, setPlayingFile] = useState<PlayTarget | null>(null);
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
+  const [removing, setRemoving] = useState<{ fileIds: number[]; name: string } | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
 
   const search = useMutation({
@@ -164,7 +168,7 @@ function LibraryTitlePage() {
       }),
   });
 
-  const { detail, meta, subtitlesEnabled, sidecars, history, language, quasarrConfigured } = query.data;
+  const { detail, meta, subtitlesEnabled, sidecars, history, language, quasarrConfigured, tracks } = query.data;
   if (!detail) {
     return (
       <Panel className="flex flex-col gap-3 p-5">
@@ -285,6 +289,8 @@ function LibraryTitlePage() {
     archiving: archiveDuplicate.isPending,
     subtitles: subtitlesEnabled ? { queued: queuedSubs, fetch: fetchSubs.mutate, pending: fetchSubs.isPending } : undefined,
     sidecars: renderSubtitleChips,
+    // Without ffprobe there is nothing to offer; the storage page says why
+    removeTracks: tracks.available ? (id, name) => setRemoving({ fileIds: [id], name }) : undefined,
   };
 
   return (
@@ -449,6 +455,8 @@ function LibraryTitlePage() {
 
       {resultsAt("title")}
 
+      <TrackTasks fileIds={files.map((f) => f.id)} />
+
       {title.kind === "movie" ? (
         <>
           <ErrorNote error={rowError} />
@@ -495,6 +503,11 @@ function LibraryTitlePage() {
           onIgnoreEpisode={(ep) => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
           ignoring={toggleSeason.isPending || toggleEpisode.isPending}
           resultsAt={resultsAt}
+          onRemoveTracks={
+            tracks.available
+              ? (s, fileIds) => setRemoving({ fileIds, name: `${title.title} · ${m.library_season({ n: s.season })}` })
+              : undefined
+          }
         />
       )}
 
@@ -526,7 +539,9 @@ function LibraryTitlePage() {
           <ul className="m-0 flex list-none flex-col divide-y divide-row p-0 text-xs">
             {history.map((op) => (
               <li key={op.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
-                <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-muted uppercase">{op.action}</span>
+                <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-muted uppercase">
+                  {op.action === "tracks" && op.removed ? removedText(op.removed) : op.action}
+                </span>
                 <span className="min-w-0 flex-grow truncate font-mono text-ink" title={`${op.fromPath} → ${op.toPath}`}>
                   {splitPath(op.fromPath).name} → {splitPath(op.toPath).name}
                 </span>
@@ -562,6 +577,15 @@ function LibraryTitlePage() {
             }
           }}
           onClose={() => setReassignOpen(false)}
+        />
+      )}
+      {removing && (
+        <RemoveTracksDialog
+          fileIds={removing.fileIds}
+          name={removing.name}
+          backupDays={tracks.backupDays}
+          hasKeep={tracks.hasKeep}
+          onClose={() => setRemoving(null)}
         />
       )}
       {confirmDialog}

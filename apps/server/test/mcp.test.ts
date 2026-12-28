@@ -38,6 +38,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     jobs,
     library: undefined as never,
     inspector: undefined as never,
+    tracks: undefined as never,
     quasarr: undefined as never,
     unpacker: new Unpacker(),
     transcoder: {} as Runtime["transcoder"],

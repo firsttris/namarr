@@ -1,6 +1,16 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { inspectVideo, MEDIA_VERSION, type MediaInfo, mapLimit, type ProbeVerdict, resolveInRoots, sidecarLanguages } from "@namarr/core";
+import {
+  inspectVideo,
+  MEDIA_VERSION,
+  type MediaInfo,
+  mapLimit,
+  type ProbeVerdict,
+  resolveInRoots,
+  sidecarLanguages,
+  suggestRemoval,
+  trackLanguage,
+} from "@namarr/core";
 import {
   allowedRoots,
   type Db,
@@ -16,7 +26,7 @@ import {
   setMovieDetails,
 } from "@namarr/db";
 import { episodesOf, isExtra, isSpare } from "~/lib/library-copies";
-import { estimatedSize } from "~/lib/library-savings";
+import { estimatedSize, soundRate } from "~/lib/library-savings";
 import type { EventBus } from "./events.server.ts";
 import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
 
@@ -32,6 +42,17 @@ export type Saving = {
   seconds: number;
   resolutions: string[];
   codecs: string[];
+  /** Of the bytes it would free, those that removing the sound tracks nobody needs frees already. */
+  overlap: number;
+};
+
+/** What the sound tracks take that are not in a language to keep, per season (movies: null). */
+export type TrackSaving = {
+  season: number | null;
+  files: number;
+  bytes: number;
+  /** Of these files, how many do not say what such a track takes. */
+  unknown: number;
 };
 
 /** What the files of a title hold, counted so that the page can filter without asking again. */
@@ -50,6 +71,8 @@ export type LibraryHealth = {
   formats: { codec: string; files: number; bytes: number }[];
   /** Files that are worth converting, summed up per season (movies: null). */
   savings: Saving[];
+  /** Empty while no language to keep is set. */
+  tracks: TrackSaving[];
   /** Unreadable, cut off, or much shorter than they should be. */
   damaged: number;
 };
@@ -114,11 +137,50 @@ export function spareFiles(files: LibraryFileRow[], expected: Map<LibraryFileRow
   return spare;
 }
 
+/** The sound tracks of a file that would be suggested for removal; only Matroska files can lose them. */
+function unneeded(file: LibraryFileRow, keep: string[]): MediaInfo["audio"] {
+  const { media } = file;
+  if (!keep.length || !media || media.problem || path.extname(file.path).toLowerCase() !== ".mkv") return [];
+  const tracks = media.audio.map((a, index) => ({ ...a, index, type: "audio" as const, language: trackLanguage(a.language) }));
+  return suggestRemoval(tracks, keep).map((i) => media.audio[i]!);
+}
+
+/** Their size, by bit rate and running time; `unknown` where one of them names no bit rate. */
+function weight(file: LibraryFileRow, gone: MediaInfo["audio"]) {
+  const bytes = gone.reduce((sum, a) => sum + ((a.bitRate ?? 0) * (file.media!.duration ?? 0)) / 8, 0);
+  return { bytes: Math.round(bytes), unknown: !file.media!.duration || gone.some((a) => !a.bitRate) };
+}
+
+/** The spare copies are counted as duplicates: not here again. */
+function trackSavingsOf(
+  title: LibraryTitleRow,
+  files: LibraryFileRow[],
+  spare: Set<LibraryFileRow>,
+  expected: Map<LibraryFileRow, number>,
+  keep: string[],
+): TrackSaving[] {
+  const seasons = new Map<number | null, TrackSaving>();
+  for (const f of files) {
+    if (spare.has(f) || tooShort(f, expected.get(f))) continue;
+    const gone = unneeded(f, keep);
+    if (!gone.length) continue;
+    const season = title.kind === "movie" ? null : f.season;
+    const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, unknown: 0 };
+    const { bytes, unknown } = weight(f, gone);
+    sum.files++;
+    sum.bytes += bytes;
+    if (unknown) sum.unknown++;
+    seasons.set(season, sum);
+  }
+  return [...seasons.values()];
+}
+
 function savingsOf(
   title: LibraryTitleRow,
   files: LibraryFileRow[],
   spare: Set<LibraryFileRow>,
   expected: Map<LibraryFileRow, number>,
+  keep: string[],
 ): Saving[] {
   // The spare copies are for cleaning up: counted there, their bytes must not be counted here again
   const seasons = new Map<number | null, Saving>();
@@ -127,7 +189,11 @@ function savingsOf(
     const estimate = estimatedSize(f);
     if (estimate === undefined) continue;
     const season = title.kind === "movie" ? null : f.season;
-    const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, estimate: 0, seconds: 0, resolutions: [], codecs: [] };
+    const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, estimate: 0, seconds: 0, resolutions: [], codecs: [], overlap: 0 };
+    // Converting keeps every sound track: what the unneeded ones take beyond its estimate for them is in both ways
+    const gone = unneeded(f, keep);
+    const extra = weight(f, gone).bytes - (soundRate(gone) * f.media!.duration!) / 8;
+    sum.overlap += Math.round(Math.min(Math.max(0, extra), f.size - estimate));
     sum.files++;
     sum.bytes += f.size;
     sum.estimate += estimate;
@@ -151,7 +217,12 @@ function languageSets(perFile: string[][]): LanguageSet[] {
   return [...sets.values()];
 }
 
-export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], spare: Set<LibraryFileRow>): LibraryHealth {
+export function libraryHealth(
+  title: LibraryTitleRow,
+  files: LibraryFileRow[],
+  spare: Set<LibraryFileRow>,
+  keep: string[] = [],
+): LibraryHealth {
   const inspected = files.filter((f) => f.media);
   // A cut-off file may have lost the part that lists its tracks
   const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
@@ -189,7 +260,8 @@ export function libraryHealth(title: LibraryTitleRow, files: LibraryFileRow[], s
     resolutions: [...resolutions.values()],
     formats: [...formats.values()],
     seasons: [...seasons.values()],
-    savings: savingsOf(title, files, spare, expected),
+    savings: savingsOf(title, files, spare, expected, keep),
+    tracks: trackSavingsOf(title, files, spare, expected, keep),
     damaged: inspected.filter((f) => f.media!.problem || tooShort(f, expected.get(f))).length,
   };
 }

@@ -160,6 +160,7 @@ async function shutdown(signal: string) {
   rt.transcoder.stop();
   await rt.watch.stop();
   // Let a running file operation finish; the queue stops between files.
+  rt.tracks.stop();
   rt.jobs.stop();
   await Promise.race([rt.jobs.idle(), new Promise((r) => setTimeout(r, 10_000))]);
   server.stop(true);

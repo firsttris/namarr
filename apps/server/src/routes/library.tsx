@@ -146,6 +146,7 @@ function Library() {
             titles={overviewQuery.data.titles}
             inspection={overviewQuery.data.inspection}
             space={search.space}
+            tracks={overviewQuery.data.tracks}
             // A step of its own, so that the browser's back button leads up again
             onSpace={(space) => navigate({ search: { ...search, tab: "storage", space }, resetScroll: false })}
           />

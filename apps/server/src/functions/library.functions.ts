@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { CONFLICT_POLICIES, resolveInRoots, WATCH_ACTIONS } from "@namarr/core";
+import { CONFLICT_POLICIES, resolveInRoots, trackLanguage, WATCH_ACTIONS } from "@namarr/core";
 import { langOf, msg } from "@namarr/core/i18n";
 import {
   allowedRoots,
@@ -423,6 +423,8 @@ export const saveSettings = createServerFn({ method: "POST" })
       libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: httpUrl, token: z.string() })).optional(),
       subtitles: subtitleInput.optional(),
       libraryScanHours: z.number().int().min(0).max(720).optional(),
+      /** Languages whose audio tracks are never suggested for removal. */
+      keepLanguages: z.array(z.string().max(20)).max(50).optional(),
       quasarr: quasarrInput.optional(),
     }),
   )
@@ -475,6 +477,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       anidbClient: data.anidbClient === undefined ? stored.anidbClient : data.anidbClient || undefined,
       anidbClientVersion: data.anidbClientVersion === undefined ? stored.anidbClientVersion : data.anidbClientVersion || undefined,
       publicUrl: data.publicUrl === undefined ? stored.publicUrl : data.publicUrl || undefined,
+      keepLanguages: data.keepLanguages ? [...new Set(data.keepLanguages.flatMap((l) => trackLanguage(l) ?? []))] : stored.keepLanguages,
     };
     setSettings(rt.db, patch);
     if (JSON.stringify(subtitles) !== JSON.stringify(stored.subtitles)) rt.subtitles.accessChanged();
