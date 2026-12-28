@@ -158,6 +158,7 @@ async function shutdown(signal: string) {
   stopping = true;
   rt.log.info({ signal }, "Stopping namarr");
   rt.transcoder.stop();
+  rt.samples.stop();
   rt.subsync.stop();
   rt.checksums.stop();
   await rt.watch.stop();

@@ -173,7 +173,7 @@ of the library again at night and compares. **Settings → File check** turns it
   waits for its turn. A library folder that is not there is left out, and its files do not count as read. After three
   read errors in a row, a folder is left alone for that night.
 - **Kind to the disks:** one file at a time from start to end, at most as fast as you allow. It waits while namarr
-  renames, copies, unpacks or removes tracks, while a video is converted, and while one plays in namarr. It does not
+  renames, copies, unpacks or removes tracks, while a video or a sample is converted, and while one plays in namarr. It does not
   notice other programs playing from the same disk. A large file may take more than one window: it goes on where it
   stopped, also after a restart.
 - **The first checksum proves nothing** about what happened before it. It is what later readings are compared with.
@@ -226,6 +226,42 @@ see [Installation](installation.md)). Without them the file is played as it is.
 
 If the converted preview does not play, **Play the original** shows the file as it is, possibly without sound. The
 converted preview was only tried in Chromium; Safari and iOS may refuse it, because it cannot be read in parts.
+
+## Try out a smaller version
+
+**Try smaller** on a file of a film or episode (page of its title; from *Worth it most* on the storage page, open the
+title) shows what converting it would do, before anything is converted. namarr converts a few short scenes and only
+reads your file. It does not convert whole files yet.
+
+| Choice | Options (the first is preselected) |
+|---|---|
+| Format | **H.265** plays almost everywhere · **AV1** is smaller still and needs newer devices |
+| Quality | **Balanced** · **Like the original** (hardly a difference, saves less) · **Small** (visibly smoother) |
+
+Quality is a constant quality (CRF) of `libx265` (preset medium) or `libsvtav1` (preset 6), not a fixed size: a calm
+picture gets smaller by itself than a grainy one. 10-bit video stays 10 bit, HDR10 and HLG stay HDR; resolution, sound
+tracks and frame rate are kept. You can try several combinations one after the other and compare them.
+
+- **Scenes:** up to five of five seconds, spread between 8 % and 88 % of the running time (not the opening or the end
+  credits), the same every time for the same file. A short video has fewer.
+- **Compare:** the same frame before and after, with a slider or a switch, and zoom up to 4× (arrow keys or drag to
+  move). Still pictures, because browsers do not play every format. HDR pictures are converted for ordinary screens,
+  both in the same way; where ffmpeg cannot do that they look washed out, and the page says so.
+- **On the TV:** **Download this scene** gives the converted scene as MKV with the sound of the original.
+- **Size:** the picture of the scenes against the same scenes of your file, applied to the whole picture; sound,
+  subtitles and other tracks are added as they are. It is a range, from five short pieces: treat it as a rough figure.
+  *Worth it* means at least 30 % smaller; *rather not* 10 to 30 %; below that it is not worth it.
+- **Time:** how long the scenes took, for the whole running time, on this machine with low priority. A range too.
+
+**Not tried, with the reason:** Dolby Vision and HDR10+ (their picture data would be lost), interlaced video (DVD, TV
+recordings), damaged or incomplete files, files without a running time or resolution. If a device only cannot open the
+kind of file (MP4, TS), no conversion is needed: repacking into MKV loses nothing (namarr does not do that yet).
+
+**Limits and temporary files:** one sample runs at a time. You can cancel it, or close the window: it goes on (at most
+two hours) and its result waits. Everything is written to `samples` in the config folder (at most 2 GB, three videos),
+and removed on **Delete sample**, on cancel or error, six hours after you last looked at it, and when namarr stops or
+starts. Before a sample starts, namarr checks the free space. It needs `ffmpeg` and `ffprobe`, with `libx265` and
+`libsvtav1` (the image and the AppImage bring them; AV1 is greyed out if the encoder is missing).
 
 ## In an external player
 
@@ -341,7 +377,8 @@ view and the month are part of the address.
 **Storage** shows what takes the space and where some can be won back. It changes no file.
 
 - **Save space:** a total, made of two parts that never count the same bytes: the smaller copies of duplicates (no loss
-  of quality), and an estimate for converting large files to H.265. namarr does not convert files yet.
+  of quality), and an estimate for converting large files to H.265. namarr does not convert whole files yet; on the page
+  of a title you can first [try it on a few scenes](#try-out-a-smaller-version).
 - **Worth it most:** films and seasons sorted by the estimated saving, with resolution, format, bit rate and the size
   now and afterwards.
 - **Where the space is:** rings for films and series, their titles and the seasons of the series, next to a list of the

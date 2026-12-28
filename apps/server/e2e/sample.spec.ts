@@ -1,0 +1,148 @@
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { openDatabase, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
+import { expect, type Page, test } from "@playwright/test";
+
+/** Trying out a smaller version of a film, with a real small video. */
+
+const root = path.resolve("e2e/.tmp/sample");
+const base = "http://127.0.0.1:8478";
+const FFMPEG = process.env.NAMARR_FFMPEG ?? "ffmpeg";
+const hasFfmpeg = (() => {
+  try {
+    execFileSync(FFMPEG, ["-version"], { stdio: "ignore" });
+    execFileSync(process.env.NAMARR_FFPROBE ?? "ffprobe", ["-version"], { stdio: "ignore" });
+    return /\slibx265\s/.test(execFileSync(FFMPEG, ["-hide_banner", "-encoders"]).toString());
+  } catch {
+    return false;
+  }
+})();
+
+let proc: ChildProcess | undefined;
+let movie: number;
+const film = path.join(root, "movies", "Arrival (2016)", "Arrival (2016).mkv");
+
+test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
+test.skip(!hasFfmpeg, "ffmpeg with x265 is not installed");
+
+test.beforeAll(async () => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(film), { recursive: true });
+  fs.mkdirSync(path.join(root, "config"), { recursive: true });
+  // Twenty seconds with some noise, stored wastefully: converting it pays off
+  execFileSync(FFMPEG, [
+    ...["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=20,noise=alls=6:allf=t"],
+    ...["-f", "lavfi", "-i", "sine=f=300:d=20"],
+    ...["-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv420p", "-c:a", "ac3", film],
+  ]);
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  setSettings(db, { folders: [{ path: path.join(root, "movies"), name: "movies", kind: "movies" }] });
+  movie = upsertLibraryTitle(db, {
+    provider: "tmdb",
+    externalId: "329865",
+    kind: "movie",
+    title: "Arrival",
+    rootFolder: path.dirname(film),
+  }).id;
+  upsertLibraryFile(db, { titleId: movie, path: film, size: fs.statSync(film).size });
+  proc = spawn("bun", ["run", "server.ts"], {
+    env: {
+      ...process.env,
+      NAMARR_PORT: "8478",
+      NAMARR_CONFIG_DIR: path.join(root, "config"),
+      NAMARR_USER: "mediathek",
+      NAMARR_PASSWORD: "e2e-geheim",
+      NAMARR_DEMO: "1",
+      NAMARR_ROOTS: path.join(root, "movies"),
+    },
+    stdio: "inherit",
+  });
+  await expect
+    .poll(
+      () =>
+        fetch(`${base}/api/health`).then(
+          (r) => r.ok,
+          () => false,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+});
+test.afterAll(() => {
+  proc?.kill("SIGTERM");
+});
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByRole("button", { name: "Anmelden" })).toBeHidden();
+}
+
+const temporary = () => {
+  const dir = path.join(root, "config", "samples");
+  return fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).length : 0;
+};
+
+test("Probe eines Films: umwandeln, vergleichen, laden und löschen, ohne die Datei anzurühren", async ({ page }) => {
+  await login(page);
+  const before = { bytes: fs.readFileSync(film), mtime: fs.statSync(film).mtimeMs };
+  await page.goto(`/library/${movie}`);
+  await page.getByRole("button", { name: "Kleiner? Probe: Arrival (2016).mkv" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Deine Datei wird nur gelesen.")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /H\.265/ })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: /Ausgewogen/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Probe starten" }).click();
+  await expect(dialog.getByText(/^etwa .* statt /)).toBeVisible({ timeout: 45_000 });
+  await expect(dialog.getByText(/Dauer für die ganze Datei auf diesem Rechner: etwa/)).toBeVisible();
+
+  // Both pictures of the same frame load, and the divider moves with the keyboard
+  const view = dialog.getByTestId("sample-view");
+  for (const name of ["Vorher", "Nachher"]) {
+    await expect
+      .poll(() => view.getByRole("img", { name }).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBe(320);
+  }
+  const divider = dialog.getByRole("slider", { name: "Trennlinie zwischen vorher und nachher" });
+  await divider.press("Home");
+  await expect(divider).toHaveValue("0");
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveValue("1");
+
+  await dialog.getByRole("button", { name: "Umschalten" }).click();
+  await dialog.getByRole("group", { name: "Umschalten" }).getByRole("button", { name: "Vorher" }).click();
+  await dialog.getByRole("button", { name: "4×" }).click();
+  const image = view.getByRole("img", { name: "Vorher" });
+  const left = () => image.evaluate((img) => img.style.left);
+  const middle = await left();
+  await view.press("ArrowRight");
+  expect(await left()).not.toBe(middle);
+
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Diese Szene laden" }).click();
+  expect((await download).suggestedFilename()).toBe("Arrival (2016) - 1 H.265 balanced.mkv");
+
+  // What was made needs a login
+  const url = await view.getByRole("img", { name: "Vorher" }).getAttribute("src");
+  expect((await fetch(`${base}${url}`)).status).toBe(401);
+
+  // Closed and opened again, the result is still there
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  await page.getByRole("button", { name: "Kleiner? Probe: Arrival (2016).mkv" }).click();
+  await expect(dialog.getByText(/^etwa .* statt /)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  expect(temporary()).toBeGreaterThan(0);
+  await dialog.getByRole("button", { name: "Probe löschen" }).click();
+  await expect(dialog.getByRole("heading", { name: "Ergebnisse" })).toBeHidden();
+  await expect.poll(temporary).toBe(0);
+
+  expect(fs.readFileSync(film).equals(before.bytes)).toBe(true);
+  expect(fs.statSync(film).mtimeMs).toBe(before.mtime);
+});
