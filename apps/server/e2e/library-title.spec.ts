@@ -26,7 +26,10 @@ test.beforeAll(async () => {
     })
     .listen(8468);
   const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
-  setSettings(db, { quasarr: { url: "http://127.0.0.1:8468", apiKey: "k", afterImport: "keep" } } as never);
+  setSettings(db, {
+    quasarr: { url: "http://127.0.0.1:8468", apiKey: "k", afterImport: "keep" },
+    folders: [{ path: path.join(root, "tv"), name: "tv", kind: "series", default: true }],
+  } as never);
   id = upsertLibraryTitle(db, {
     provider: "tmdb",
     externalId: "70523",
@@ -140,4 +143,30 @@ test("Tonspuren: bei zwölf ist der Rest eingeklappt, auch auf 320 px läuft nic
   await page.getByRole("button", { name: "8 weitere Tonspuren" }).click();
   await expect(tracks).toHaveCount(12);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("Folgenliste neu laden und Dateien neu einlesen sagen, was herauskam; der Hinweis zum Scan führt zur Einstellung", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page).not.toHaveURL(/login/);
+  await page.goto(`${base}/library/${id}`);
+  const outcome = (text: RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
+  const reload = page.getByRole("button", { name: "Folgenliste neu laden" });
+  await reload.click();
+  await outcome(/neue Folgen/);
+  await reload.click();
+  await outcome(/^Keine Änderungen$/);
+  // Nothing of it is on the disk, and the library folder is empty: as if the drive were gone
+  await page.goto(`${base}/library/${film}`);
+  await page.getByRole("button", { name: "Dateien neu einlesen" }).click();
+  await outcome(/nicht erreichbar/);
+
+  await page.goto("/library?tab=overview");
+  await expect(page.getByText("Automatischer Scan ist aus")).toBeVisible();
+  await page.getByRole("link", { name: /Einstellen/ }).click();
+  await expect(page.getByLabel("Automatischer Bibliotheks-Scan")).toBeVisible();
 });

@@ -456,8 +456,9 @@ export const refreshSeriesFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ titleId: id }))
   .handler(async ({ data, context: { rt } }) => {
-    await rt.library.refreshSeries(data.titleId);
-    return { ok: true };
+    const changes = await rt.library.refreshSeries(data.titleId);
+    if (!changes) throw new Error(msg("library_episodesNoSource"));
+    return changes;
   });
 
 export const searchQuasarrFn = createServerFn({ method: "POST" })

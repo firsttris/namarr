@@ -14,8 +14,9 @@ import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreview
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
 import { SubtitleCheck, SubtitleCheckButton } from "~/components/SubtitleCheck";
+import { TitleFilesOutcome, useTitleFiles } from "~/components/TitleFiles";
 import { TrackTasks } from "~/components/TrackTasks";
-import { Button, buttonClass, ErrorNote, Panel, tileStyle } from "~/components/ui";
+import { Button, buttonClass, ErrorNote, Panel, StatusNote, tileStyle } from "~/components/ui";
 import {
   archiveDuplicateFileFn,
   archiveSidecarFileFn,
@@ -37,6 +38,7 @@ import { type Space, searchSpace } from "~/lib/library-space";
 import { removedText } from "~/lib/removed-text";
 import { type Search, searchNumber } from "~/lib/search";
 import { shiftText } from "~/lib/subsync";
+import { episodeOutcomeText } from "~/lib/title-outcome";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -118,6 +120,7 @@ function LibraryTitlePage() {
     mutationFn: () => refreshSeriesFn({ data: { titleId: numericId } }),
     onSuccess: refresh,
   });
+  const titleFiles = useTitleFiles(numericId, refresh);
   const openWorkbench = useMutation({
     mutationFn: () => renameTitleFn({ data: { titleId: numericId } }),
     onSuccess: ({ jobId }) => navigate({ to: "/rename", search: { job: jobId } }),
@@ -181,6 +184,8 @@ function LibraryTitlePage() {
     return (
       <Panel className="flex flex-col gap-3 p-5">
         <p className="m-0 text-sm text-muted">{m.common_notFound()}</p>
+        {/* All its files were gone: the title went with them, and this says why */}
+        <TitleFilesOutcome files={titleFiles} />
         <div>
           <Link to="/library" className={buttonClass()}>
             {m.library_backToLibrary()}
@@ -461,10 +466,32 @@ function LibraryTitlePage() {
             {/* Seldom needed: there, but quieter than what the page is for */}
             <div className="-ml-2 flex flex-wrap items-center gap-x-1">
               {title.kind === "series" && (
-                <button type="button" className={quiet} onClick={() => refreshSeries.mutate()} disabled={refreshSeries.isPending}>
+                <button
+                  type="button"
+                  // Not `disabled` meanwhile, that would drop the focus
+                  className={`${quiet} aria-disabled:opacity-60`}
+                  aria-disabled={refreshSeries.isPending}
+                  onClick={() => {
+                    if (refreshSeries.isPending) return;
+                    titleFiles.clear();
+                    refreshSeries.mutate();
+                  }}
+                >
                   {m.library_refreshEpisodes()}
                 </button>
               )}
+              <button
+                type="button"
+                className={`${quiet} aria-disabled:opacity-60`}
+                aria-disabled={titleFiles.busy}
+                onClick={() => {
+                  if (titleFiles.busy) return;
+                  refreshSeries.reset();
+                  titleFiles.start();
+                }}
+              >
+                {m.library_readFiles()}
+              </button>
               {title.provider === "tmdb" && (
                 <button type="button" className={quiet} onClick={() => setArtworkOpen(true)}>
                   {m.library_changeArtwork()}
@@ -493,6 +520,12 @@ function LibraryTitlePage() {
               </button>
             </div>
 
+            {(refreshSeries.isPending || refreshSeries.data) && (
+              <StatusNote>
+                {refreshSeries.data && !refreshSeries.isPending ? episodeOutcomeText(refreshSeries.data) : m.library_episodesLoading()}
+              </StatusNote>
+            )}
+            <TitleFilesOutcome files={titleFiles} />
             <ErrorNote error={toggleTitle.error ?? refreshSeries.error ?? openWorkbench.error} />
           </div>
         </div>

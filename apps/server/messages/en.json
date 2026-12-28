@@ -1385,7 +1385,126 @@
   "library_upcomingEmpty": "No upcoming episodes known.",
   "library_upcomingHint": "Display only: once an episode airs, it moves to missing.",
   "library_backToLibrary": "Back to library",
-  "library_refreshEpisodes": "Refresh episodes",
+  "library_refreshEpisodes": "Reload episode list",
+  "library_episodesLoading": "Loading the episode list…",
+  "library_noChanges": "No changes",
+  "library_episodesNew": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} new episode",
+        "nPlural=other": "{n} new episodes"
+      }
+    }
+  ],
+  "library_episodesGone": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} episode dropped",
+        "nPlural=other": "{n} episodes dropped"
+      }
+    }
+  ],
+  "library_episodesTitled": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} title changed",
+        "nPlural=other": "{n} titles changed"
+      }
+    }
+  ],
+  "library_episodesDated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} air date changed",
+        "nPlural=other": "{n} air dates changed"
+      }
+    }
+  ],
+  "library_episodesNoSource": "No source is set up for this series.",
+  "library_readFiles": "Read files again",
+  "library_readingFiles": "Reading the files…",
+  "library_readFolderBusy": "The whole folder is being checked. Try again afterwards.",
+  "library_filesNew": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} new file",
+        "nPlural=other": "{n} new files"
+      }
+    }
+  ],
+  "library_filesRenamed": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} renamed",
+        "nPlural=other": "{n} renamed"
+      }
+    }
+  ],
+  "library_filesMissing": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} missing",
+        "nPlural=other": "{n} missing"
+      }
+    }
+  ],
+  "library_filesChanged": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} changed",
+        "nPlural=other": "{n} changed"
+      }
+    }
+  ],
+  "library_filesElsewhere": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} belongs to another title",
+        "nPlural=other": "{n} belong to other titles"
+      }
+    }
+  ],
+  "library_filesUnrecognized": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} not recognized",
+        "nPlural=other": "{n} not recognized"
+      }
+    }
+  ],
+  "library_filesUnreachable": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file cannot be reached and stays in the list. “Rescan” checks the whole folder.",
+        "nPlural=other": "{n} files cannot be reached and stay in the list. “Rescan” checks the whole folder."
+      }
+    }
+  ],
+  "library_filesNoSource": "The source does not answer. Nothing was removed.",
+  "library_autoScanOff": "Automatic scan is off",
+  "library_autoScanSet": "Set up",
   "library_ignoreTitle": "Ignore title",
   "library_unignoreTitle": "Stop ignoring",
   "library_ignoreSeason": "Ignore season",

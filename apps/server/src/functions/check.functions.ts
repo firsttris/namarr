@@ -17,6 +17,8 @@ export const getLibrary = createServerFn({ method: "GET" })
     const paths = new Map<string, string>();
     for (const f of settings.folders) if (f.kind === "movies" || f.kind === "series") paths.set(f.path, paths.get(f.path) ?? f.name);
     return {
+      /** Whether folders are checked on their own now and then. */
+      autoScan: (settings.libraryScanHours ?? 0) > 0,
       folders: [...paths].map(([path, name]) => {
         const job = lastCheck(rt.db, path);
         return {
@@ -56,6 +58,17 @@ export const checkLibrary = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ path: z.string().min(1) }))
   .handler(async ({ data, context: { rt } }) => ({ jobId: (await startCheck(rt, data.path)).id }));
+
+/** Reads the files of one title again, in the background; `titleCheckState` tells what came of it. */
+export const checkTitleFiles = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id }))
+  .handler(async ({ data, context: { rt } }) => rt.titleChecks.start(data.titleId));
+
+export const titleCheckState = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id }))
+  .handler(async ({ data, context: { rt } }) => rt.titleChecks.state(data.titleId));
 
 export const getLibraryReport = createServerFn({ method: "GET" })
   .middleware([authed])
