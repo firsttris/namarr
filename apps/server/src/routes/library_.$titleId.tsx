@@ -136,7 +136,8 @@ function LibraryTitlePage() {
     onSuccess: refresh,
   });
 
-  const [infoFiles, setInfoFiles] = useState(false);
+  /** The info files looked at; `only`: those of these videos. */
+  const [infoFiles, setInfoFiles] = useState<{ only?: number[] } | null>(null);
   const [queuedSubs, setQueuedSubs] = useState<Set<number>>(new Set());
   const fetchSubs = useMutation({
     mutationFn: (jobItemId: number) => fetchFileSubtitlesFn({ data: { jobItemId } }),
@@ -503,7 +504,7 @@ function LibraryTitlePage() {
                 </button>
               )}
               {title.kind === "series" && files.length > 0 && query.data.infoFiles && (
-                <button type="button" className={quiet} onClick={() => setInfoFiles(true)}>
+                <button type="button" className={quiet} onClick={() => setInfoFiles({})}>
                   {m.nfo_open()}
                 </button>
               )}
@@ -552,7 +553,30 @@ function LibraryTitlePage() {
 
       {resultsAt("title")}
 
-      {infoFiles && <InfoFiles titleId={numericId} onClose={() => setInfoFiles(false)} />}
+      {query.data.infoFiles && query.data.nfoCheck && !infoFiles && (
+        <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px] text-muted">
+          <span>
+            {[
+              query.data.nfoCheck.wrong.length && m.nfo_checkWrong({ n: query.data.nfoCheck.wrong.length }),
+              query.data.nfoCheck.missing.length && m.nfo_checkMissing({ n: query.data.nfoCheck.missing.length }),
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </span>
+          <button
+            type="button"
+            className={quiet}
+            aria-label={`${m.nfo_checkShow()}: ${m.nfo_title()}`}
+            onClick={() => setInfoFiles({ only: [...query.data.nfoCheck!.wrong, ...query.data.nfoCheck!.missing] })}
+          >
+            {m.nfo_checkShow()}
+          </button>
+        </p>
+      )}
+
+      {infoFiles && (
+        <InfoFiles key={infoFiles.only?.join() ?? "all"} titleId={numericId} only={infoFiles.only} onClose={() => setInfoFiles(null)} />
+      )}
 
       {title.kind === "series" && <IntroFinder titleId={numericId} />}
 

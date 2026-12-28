@@ -2678,7 +2678,6 @@
   "nfo_error_changed": "The info file has been changed meanwhile and stays as it is",
   "nfo_error_full": "The disk is full. Nothing was changed",
   "nfo_error_readOnly": "namarr may not write into the folder {path}. Nothing was changed",
-  "nfo_error_item": "Info file: {reason}",
   "actions_nfo": "Info file",
   "actions_nfoRenew": "Info file rewritten",
   "nfo_open": "Write info files for Jellyfin",
@@ -2696,11 +2695,6 @@
   "nfo_nothing": "There is nothing to write here.",
   "nfo_done": "Written: {n}. Your media server picks it up at its next library scan. You can undo it in the history.",
   "nfo_refreshHint": "If your media server still shows the old titles, scan the library in Jellyfin first. If that does not help: “Refresh metadata” with “Replace all metadata” on the series, but only if Jellyfin does not save NFO files itself for this library. Otherwise it ignores the files and overwrites them, hand-written ones too.",
-  "settings_episodeNfo": "Write info files for episodes when renaming",
-  "settings_episodeNfoHint": "Only needed if your media server shows other episode titles. Applies to series that do not come from TMDB or are not in aired order. Your own info files are left alone.",
-  "actions_nfoRemove": "Info file set aside",
-  "nfo_error_numbers": "The info file that came along has other numbers than the file name. It stays as it is",
-  "nfo_error_otherThere": "Another .nfo file is next to the video already, so namarr wrote no info file",
   "sample_open": "Try smaller",
   "sample_title": "Try making it smaller – {name}",
   "sample_intro": "namarr converts a few short scenes, shows old and new side by side, and estimates size and duration for the whole file. Your file is only read.",
@@ -2775,6 +2769,7 @@
   "sample_unsure": "The scenes differ so much that the size cannot be estimated",
   "sample_reducedColor": "This file has more colour resolution (4:2:2 or 4:4:4) than a converted one gets (4:2:0).",
   "sample_error_oddSize": "H.265 cannot write a picture with an odd width or height. Try AV1.",
-  "nfo_error_setAside": "namarr's info file no longer fitted and is in the backup now",
-  "nfo_reason_follows": "namarr's info file belongs to its video and is written anew there"
+  "nfo_checkWrong": "Info files that no longer fit: {n}.",
+  "nfo_checkMissing": "Episodes without an info file: {n}.",
+  "nfo_checkShow": "Show"
 }

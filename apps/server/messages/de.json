@@ -2678,7 +2678,6 @@
   "nfo_error_changed": "Die Infodatei wurde inzwischen geändert und bleibt, wie sie ist",
   "nfo_error_full": "Der Datenträger ist voll. Es wurde nichts geändert",
   "nfo_error_readOnly": "In den Ordner {path} darf namarr nicht schreiben. Es wurde nichts geändert",
-  "nfo_error_item": "Infodatei: {reason}",
   "actions_nfo": "Infodatei",
   "actions_nfoRenew": "Infodatei neu",
   "nfo_open": "Infodateien für Jellyfin schreiben",
@@ -2696,11 +2695,6 @@
   "nfo_nothing": "Hier ist nichts zu schreiben.",
   "nfo_done": "Geschrieben: {n}. Ihr Medienserver übernimmt das beim nächsten Durchsuchen der Bibliothek. Im Verlauf können Sie es rückgängig machen.",
   "nfo_refreshHint": "Zeigt Ihr Medienserver danach noch die alten Titel, scannen Sie in Jellyfin zuerst die Bibliothek. Hilft das nicht: bei der Serie „Metadaten aktualisieren“ mit „Alle Metadaten ersetzen“, aber nur, wenn Jellyfin für diese Bibliothek keine NFO-Dateien selbst speichert. Sonst übergeht es die Dateien und überschreibt sie, auch von Hand geschriebene.",
-  "settings_episodeNfo": "Beim Umbenennen Infodateien für Folgen schreiben",
-  "settings_episodeNfoHint": "Nur nötig, wenn Ihr Medienserver andere Folgentitel anzeigt. Gilt für Serien, die nicht von TMDB stammen oder nicht in der Sendereihenfolge sortiert sind. Eigene Infodateien bleiben unberührt.",
-  "actions_nfoRemove": "Infodatei beiseitegelegt",
-  "nfo_error_numbers": "Die mitgenommene Infodatei nennt andere Nummern als der Dateiname. Sie bleibt, wie sie ist",
-  "nfo_error_otherThere": "Neben dem Video liegt schon eine andere .nfo-Datei. namarr hat deshalb keine Infodatei geschrieben",
   "sample_open": "Kleiner ausprobieren",
   "sample_title": "Kleiner machen: Probe – {name}",
   "sample_intro": "namarr wandelt ein paar kurze Szenen um, zeigt alt und neu nebeneinander und schätzt Größe und Dauer für die ganze Datei. Deine Datei wird nur gelesen.",
@@ -2775,6 +2769,7 @@
   "sample_unsure": "Die Szenen sind so verschieden, dass sich die Größe nicht schätzen lässt",
   "sample_reducedColor": "Diese Datei hat mehr Farbauflösung (4:2:2 oder 4:4:4), als die umgewandelte bekommt (4:2:0).",
   "sample_error_oddSize": "H.265 kann kein Bild mit ungerader Breite oder Höhe schreiben. Probiere AV1.",
-  "nfo_error_setAside": "Die Infodatei von namarr passte nicht mehr und liegt jetzt in der Sicherung",
-  "nfo_reason_follows": "namarrs Infodatei gehört zu ihrem Video und wird dort neu geschrieben"
+  "nfo_checkWrong": "Infodateien, die nicht mehr passen: {n}.",
+  "nfo_checkMissing": "Folgen ohne Infodatei: {n}.",
+  "nfo_checkShow": "Ansehen"
 }

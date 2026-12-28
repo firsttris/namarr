@@ -188,6 +188,8 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       quasarrConfigured: rt.quasarr.isConfigured(),
       /** Plex reads info files only with an agent of its own: with Plex alone they are not offered. */
       infoFiles: !settings.libraryRefresh.length || settings.libraryRefresh.some((t) => t.kind !== "plex"),
+      /** Info files of namarr's that no longer fit, and episodes without one. */
+      nfoCheck: detail?.title.kind === "series" ? await rt.nfo.check(data.titleId).catch(() => undefined) : undefined,
     };
   });
 

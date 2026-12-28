@@ -111,7 +111,6 @@ function SettingsPage() {
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
   const [subtitles, setSubtitles] = useState<Settings["subtitles"]>(initial.subtitles);
   const [keepLanguages, setKeepLanguages] = useState(initial.keepLanguages ?? []);
-  const [episodeNfo, setEpisodeNfo] = useState(initial.episodeNfo ?? false);
   const [checksums, setChecksums] = useState<ChecksumSettings>(initial.checksums ?? CHECK_DEFAULTS);
   const [libraryScanHours, setLibraryScanHours] = useState<number>(initial.libraryScanHours ?? 0);
   const [quasarrUrl, setQuasarrUrl] = useState(initial.quasarr?.url ?? "");
@@ -136,7 +135,6 @@ function SettingsPage() {
     refresh,
     subtitles,
     keepLanguages,
-    episodeNfo,
     checksums,
     libraryScanHours,
     quasarrUrl,
@@ -210,7 +208,6 @@ function SettingsPage() {
           libraryRefresh: refresh,
           subtitles,
           keepLanguages,
-          episodeNfo,
           checksums,
           libraryScanHours,
           quasarr: {
@@ -535,21 +532,6 @@ function SettingsPage() {
             <Button size="sm" onClick={() => setRefresh([...refresh, { kind: "jellyfin", url: "", token: "" }])}>
               {m.settings_addServer()}
             </Button>
-          </div>
-          <div className="flex flex-col gap-1 border-t border-line pt-4">
-            <label className="flex items-start gap-2 text-sm text-soft">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4"
-                checked={episodeNfo}
-                onChange={(e) => setEpisodeNfo(e.target.checked)}
-                aria-describedby="s-episode-nfo-hint"
-              />
-              {m.settings_episodeNfo()}
-            </label>
-            <p id="s-episode-nfo-hint" className="m-0 pl-6 text-xs text-muted">
-              {m.settings_episodeNfoHint()}
-            </p>
           </div>
         </Panel>
 

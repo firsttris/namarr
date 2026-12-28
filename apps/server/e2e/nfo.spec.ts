@@ -126,15 +126,16 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
   await expect.poll(() => fs.existsSync(episode(1, "nfo"))).toBe(false);
   expect(fs.readFileSync(episode(3, "nfo"), "utf8")).toBe("von Hand");
 
-  await page.goto("/settings?tab=refresh");
-  const setting = page.getByRole("checkbox", { name: "Beim Umbenennen Infodateien für Folgen schreiben" });
-  await expect(setting).not.toBeChecked();
-  await setting.check();
-  await shot(page, "setting");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Gespeichert.")).toBeVisible();
-  await page.reload();
-  await expect(setting).toBeChecked();
+  // One of the files is gone now: the page says so, and leads to exactly that one
+  await page.goto(`/library/${series}`);
+  await expect(page.getByText("Folgen ohne Infodatei: 1.")).toBeVisible();
+  await shot(page, "line");
+  await page.getByRole("button", { name: "Ansehen: Infodateien für Jellyfin" }).click();
+  await expect(panel.getByRole("checkbox")).toHaveCount(1);
+  await expect(panel.getByRole("checkbox", { name: "Severance - S01E01.nfo" })).toBeChecked();
+  await panel.getByRole("button", { name: "1 Infodatei schreiben" }).click();
+  await expect(panel.getByText(/Geschrieben: 1\./)).toBeVisible();
+  await expect(page.getByText(/Folgen ohne Infodatei/)).toHaveCount(0);
 });
 
 test("wer nur Plex hat, bekommt den Knopf nicht angeboten", async ({ page }) => {

@@ -5,8 +5,7 @@
  */
 
 export type NfoEpisode = {
-  /** Left out only when a file of namarr's own is written anew and the source has none. */
-  title?: string;
+  title: string;
   season: number;
   episode: number;
   /** ISO date `YYYY-MM-DD`. */
@@ -28,7 +27,7 @@ export function episodeNfo(episodes: NfoEpisode[]): string {
   const blocks = episodes.map((e) =>
     [
       "<episodedetails>",
-      ...(e.title ? [tag("title", e.title)] : []),
+      tag("title", e.title),
       tag("season", e.season),
       tag("episode", e.episode),
       ...(e.aired && /^\d{4}-\d{2}-\d{2}$/.test(e.aired) ? [tag("aired", e.aired)] : []),
@@ -40,22 +39,13 @@ export function episodeNfo(episodes: NfoEpisode[]): string {
   return `<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n${blocks.join("\n")}\n`;
 }
 
+/** The titles written in an info file, as they stand there, block by block. */
+export const titlesInNfo = (text: string): string[] => [...text.matchAll(/<title>([\s\S]*?)<\/title>/g)].map(([, title]) => title!);
+
 /** The season and episode numbers written in an info file, block by block. */
 export function numbersInNfo(text: string): { season: number; episode: number }[] {
   return [...text.matchAll(/<episodedetails>([\s\S]*?)<\/episodedetails>/g)].map(([, block]) => ({
     season: Number(/<season>(\d+)<\/season>/.exec(block!)?.[1]),
     episode: Number(/<episode>(\d+)<\/episode>/.exec(block!)?.[1]),
   }));
-}
-
-/** The same file with these numbers, block by block; undefined when the count of episodes does not fit. */
-export function renumberNfo(text: string, numbers: { season: number; episode: number }[]): string | undefined {
-  if (numbersInNfo(text).length !== numbers.length) return undefined;
-  let at = 0;
-  return text.replace(/<episodedetails>[\s\S]*?<\/episodedetails>/g, (block) => {
-    const { season, episode } = numbers[at++]!;
-    return block
-      .replace(/<season>\d+<\/season>/, `<season>${season}</season>`)
-      .replace(/<episode>\d+<\/episode>/, `<episode>${episode}</episode>`);
-  });
 }

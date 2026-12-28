@@ -41,7 +41,6 @@ export const msgGroup = {
     delete: m.actions_delete,
     nfo: m.actions_nfo,
     "nfo-renew": m.actions_nfoRenew,
-    "nfo-remove": m.actions_nfoRemove,
   },
   conflictPolicies: {
     skip: m.conflictPolicies_skip,

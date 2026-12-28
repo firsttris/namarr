@@ -11,7 +11,7 @@ const stateName = (state: NfoRow["state"]) =>
 const writable = (row: NfoRow) => row.state === "write" || row.state === "renew";
 
 /** The preview of the info files of a series: what each gets, what stays, and why. */
-export function InfoFiles({ titleId, onClose }: { titleId: number; onClose: () => void }) {
+export function InfoFiles({ titleId, only, onClose }: { titleId: number; only?: number[]; onClose: () => void }) {
   const client = useQueryClient();
   const localize = useLocalize();
   const heading = useId();
@@ -28,7 +28,10 @@ export function InfoFiles({ titleId, onClose }: { titleId: number; onClose: () =
   const [unticked, setUnticked] = useState<Set<number>>(new Set());
   const write = useMutation({
     mutationFn: (rows: NfoRow[]) => writeNfoFn({ data: { titleId, picks: rows.map((r) => ({ fileId: r.fileId, digest: r.digest! })) } }),
-    onSettled: () => client.invalidateQueries({ queryKey: key }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["library", "title", titleId] });
+      return client.invalidateQueries({ queryKey: key });
+    },
   });
   // Opened from further down the page: go to it
   // Closed again, the focus goes back to the button that opened it
@@ -42,7 +45,7 @@ export function InfoFiles({ titleId, onClose }: { titleId: number; onClose: () =
     onClose();
     opener.current?.focus();
   };
-  const rows = query.data?.rows ?? [];
+  const rows = (query.data?.rows ?? []).filter((r) => !only || only.includes(r.fileId));
   const picked = rows.filter((r) => writable(r) && !unticked.has(r.fileId));
   const toggle = (fileId: number) =>
     setUnticked((all) => {

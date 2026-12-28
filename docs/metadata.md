@@ -170,30 +170,21 @@ Jellyfin takes episode titles from TMDB. If you file a series by another source 
 differently, Jellyfin shows wrong titles for rightly named files. An info file (`.nfo`) next to each episode says what
 it is called. **You only need this if your media server shows other titles than namarr.**
 
-- **Writing:** *Write info files for Jellyfin* on the page of a series (not offered when only Plex is set up). A preview shows
-  which video gets one, what is in it, which are left as they are and why. Nothing is written before you click.
-- **When renaming:** *Settings → Media server refresh → Write info files for episodes when renaming* (off by default).
-  It applies to series that do not come from TMDB or are not in aired order; for the others Jellyfin's numbers are the
-  same.
+- **Writing:** *Write info files for Jellyfin* on the page of a series (not offered when only Plex is set up). A preview
+  shows which video gets one, what is in it, which are left as they are and why. Nothing is written before you click,
+  and namarr writes none on its own.
 - **What is in it:** per episode of the file an `<episodedetails>` with title, season, episode, air date, plot and the
-  source's ID of that episode, in the language for titles. Season and episode are those of the file name. No
-  `lockdata`, so the media server still adds pictures and whatever the file leaves out. No `tvshow.nfo`: it is not
-  needed to read the episode files.
+  source's ID of that episode, in the language for titles. Season and episode are those of the file name; for
+  `Show - 014`, as the source counts them. No `lockdata`, so the media server still adds pictures and whatever the file
+  leaves out. No `tvshow.nfo`: it is not needed to read the episode files.
 - **Your own files stay.** An info file namarr did not write, or one that was changed since, is never overwritten or
-  deleted. namarr knows its own by the history and a checksum of the content.
-- **With their video:** an info file that is not namarr's own, or one you edited, moves along with its video, and
-  undo takes it back too, whatever it says by then. namarr never puts it into a backup.
-- **Renaming later:** namarr's own info file is not moved as a file of its own: once the videos are where they belong,
-  each gets the one that fits it, and undo gives the earlier content back. This is also done after an undo that only
-  partly worked, and at the next start after a stop. Where it can no longer be written (the video is a film now, or its
-  new name has no number), the old content goes into a backup next to the video, and the file says so. A renaming *by
-  rules only* keeps title and plot and writes the new numbers. The history entries of a renaming are undone with it, not
-  one by one.
-- **Said at the file:** an info file that moved along but has other numbers than the name (moved by hand before, or not
-  from namarr), and another `.nfo` that keeps namarr from writing one when renaming. A download's `.nfo` without episode
-  details does not replace namarr's file, whatever the conflict setting.
-- **Absolute numbers:** for `Show - 014` namarr writes season and episode as the source counts them.
-- **History:** every file written is an entry, and can be undone there.
+  deleted. namarr knows its own by their content, which the history keeps a checksum of.
+- **Renaming:** an info file moves with its video like any other, and undo takes it back like any other. For a series
+  namarr has written info files of, the page then says how many no longer fit and how many episodes have none; *Show*
+  opens the preview with just those.
+- **History:** every file written is an entry and can be undone there. One that was written anew keeps the old content
+  as a [backup](library.md#backups-of-replaced-and-deleted-files). To undo a renaming, undo first what you wrote after
+  it: a changed file is not moved back.
 
 What media servers do with them:
 

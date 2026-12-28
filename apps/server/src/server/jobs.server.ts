@@ -78,7 +78,6 @@ import {
   type JobItem,
   type JobKind,
   jobsWithFailedSource,
-  jobsWithPendingInfo,
   knownFiles,
   listDownloads,
   listOperations,
@@ -87,7 +86,6 @@ import {
   markQuasarrDownloadImported,
   markUndone,
   movedOn,
-  nfoOperationsAt,
   type Operation,
   openOperations,
   operationsOfItem,
@@ -99,7 +97,6 @@ import {
   retimesOf,
   retimesSince,
   saveOverride,
-  setOperation,
   setStep,
   takenByOtherJob,
   updateItem,
@@ -178,7 +175,6 @@ import {
   watchOff,
 } from "./job-recovery.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
-import { caresForNfo, followsItsVideo, keepsOurNfo, noteInfo, settleInfo, settleNfo, takeAway } from "./nfo.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -397,7 +393,6 @@ export class JobService {
     }
     // In the file queue, and all before the first one goes on: nothing may be tidied up under a running job
     await this.serial("files", async () => {
-      await settleNfo(db).catch((err) => log.error({ err }, "Info files of the last run could not be looked at"));
       for (const old of reachable) {
         const job = getJob(db, old.id);
         if (!job?.config.interrupted) continue;
@@ -413,8 +408,6 @@ export class JobService {
         }
       }
       await this.takeBack();
-      // Videos moved and their info files not yet looked after, however the server stopped
-      for (const id of jobsWithPendingInfo(db)) if (!BUSY.includes(getJob(db, id)!.status)) await this.followInfoFiles(id);
       for (const { id } of waiting) {
         const job = getJob(db, id);
         const step = job?.config.step;
@@ -1482,7 +1475,6 @@ export class JobService {
         blocked.add(item.id);
       }
     }
-    if (action !== "test" && caresForNfo(db, job)) await this.leaveInfoFiles(job, wanted);
     const circles = planCircles(
       job.config.decided && action !== "copy" ? wanted.filter((i) => !taken.has(i.id) && !blocked.has(i.id)) : [],
     );
@@ -1647,8 +1639,6 @@ export class JobService {
               companionErrors.push(`${path.basename(c.from)}: ${msg("jobs_error_driveGone")}`);
               continue;
             }
-            // A download's text file does not take the place of what a media server reads
-            const policyOfThis = (await keepsOurNfo(db, c.from, to)) ? "skip" : companionConflict;
             const unpack = packed ? await this.unpackSource(c.from, undefined, action).catch((e: Error) => e) : undefined;
             const cr: OperationResult =
               unpack instanceof Error
@@ -1656,7 +1646,7 @@ export class JobService {
                 : await this.moveOf(
                     { jobId, itemId: item.id, noted },
                     { from: c.from, to, action },
-                    { unpack, conflict: policyOfThis, onStep: note, abort: packed ? abort : undefined },
+                    { unpack, conflict: companionConflict, onStep: note, abort: packed ? abort : undefined },
                   );
             // As after a crash there: the item stays ready, and the next run fetches only what is left
             if (packed && cr.status === "failed" && abort?.aborted) {
@@ -1727,20 +1717,6 @@ export class JobService {
           updateItem(db, id, { error: msg("jobs_error_parkedElsewhere", { file: o.toPath }) });
     }
 
-    // Once all are at their places
-    if (action !== "test") {
-      await this.followInfoFiles(jobId);
-      // A folder a video left may have held nothing but our info file
-      if (action === "move")
-        for (const id of renamed) {
-          const item = getItem(db, id)!;
-          if (!packedIn(item.sourcePath))
-            await cleanupStop(job, item.sourcePath, settings)
-              .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
-              .catch(() => []);
-        }
-    }
-
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
     setStep(db, undefined);
     const { running: _, resumed: __, abandoned: ___, ...rest } = getJob(db, jobId)!.config;
@@ -1756,68 +1732,6 @@ export class JobService {
       if (quasarrId && isAllPlaced(all) && !(await isResultInside(job.sourcePaths, all))) this.deps.onQuasarrJobDone?.(quasarrId);
     }
     return summary;
-  }
-
-  /**
-   * namarr's own info files are not moved with their videos: each place gets what fits the video there (`settleInfo`).
-   * Taken out of what moves along, and noted before the first file does.
-   */
-  private async leaveInfoFiles(job: Job, wanted: JobItem[]) {
-    const { db } = this.deps;
-    const names = new Set(wanted.map((i) => pathKey(i.sourcePath.slice(0, -path.extname(i.sourcePath).length))));
-    const videos = wanted.flatMap((i) => [i.sourcePath, i.targetPath!, job.config.replace?.[i.id]?.old.file ?? ""]);
-    for (const item of [...wanted]) {
-      // By rules every file is one of its own: ours still follows its video
-      if (names.has(pathKey(item.sourcePath.slice(0, -4))) && (await followsItsVideo(db, item.sourcePath))) {
-        updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, msg("nfo_reason_follows")] });
-        wanted.splice(wanted.indexOf(item), 1);
-        continue;
-      }
-      const companions = [];
-      for (const c of item.companions) if (!(await followsItsVideo(db, c.from))) companions.push(c);
-      if (companions.length === item.companions.length) continue;
-      item.companions = companions;
-      updateItem(db, item.id, { companions });
-    }
-    await noteInfo(db, job.id, videos);
-    // A copy leaves its source as it is
-    if (job.config.action !== "copy") for (const item of wanted) await takeAway(db, job.id, item.sourcePath, item.id);
-  }
-
-  /** Settles the info files of a job's videos; what did not work is noted at the file. */
-  private async followInfoFiles(jobId: number) {
-    const { db, bus, log } = this.deps;
-    for (const [id, reason] of await settleInfo(db, log, jobId)) {
-      const note = msg("nfo_error_item", { reason });
-      const before = getItem(db, id)?.error;
-      if (!before?.includes(note)) updateItem(db, id, { error: [before, note].filter(Boolean).join("; ") });
-      bus.emit({ type: "item.updated", jobId, itemIds: [id] });
-    }
-  }
-
-  /**
-   * An info file that moved along and is not namarr's own, or no longer, goes back with its video whatever it says by
-   * now: it is the user's. Where the video can go back, the history takes the file as it is.
-   */
-  private async takeAsItIs(ops: Operation[]) {
-    const { db } = this.deps;
-    const moved = ops.filter((o) => o.jobItemId !== null && (o.action === "move" || o.action === "rename"));
-    for (const video of moved.filter((o) => isVideo(o.toPath))) {
-      const there = await fs.lstat(video.toPath).catch(() => undefined);
-      if (there?.ino !== video.inode || there.size !== video.size) continue;
-      for (const head of moved.filter((o) => o.jobItemId === video.jobItemId && /\.nfo$/i.test(o.toPath))) {
-        const now = await fs.lstat(head.toPath).catch(() => undefined);
-        if (!now?.isFile() || (now.ino === head.inode && now.size === head.size)) continue;
-        // A swapped one was parked on its way: each of its steps is of this file
-        let at: Operation | undefined = head;
-        while (at) {
-          const { id, fromPath }: Operation = at;
-          setOperation(db, id, { inode: now.ino, size: now.size });
-          Object.assign(at, { inode: now.ino, size: now.size });
-          at = moved.find((o) => o.id < id && o.jobItemId === head.jobItemId && o.toPath === fromPath);
-        }
-      }
-    }
   }
 
   // ---------- files that take each other's places ----------
@@ -2028,11 +1942,7 @@ export class JobService {
     const { db, bus } = this.deps;
     await this.settleFirst();
     if (target.jobId !== undefined) await this.takeBack(target.jobId);
-    const all = this.operationsOf(target);
-    // Info files a renaming wrote are not undone one by one: they follow their videos (`settleInfo`)
-    const ofRenaming = (o: Operation) => isNfoWrite(o.action) && o.jobId !== null;
-    const ops = all.filter((o) => !ofRenaming(o));
-    await this.takeAsItIs(ops);
+    const ops = this.operationsOf(target);
     const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) =>
@@ -2053,23 +1963,7 @@ export class JobService {
       unsettled(db, jobId, "undo");
     }
     const isNoted = (o: Operation) => o.jobId !== null && decided.has(o.jobId) && (o.action === "move" || o.action === "rename");
-    /** Jobs whose videos may move: noted before the first one does. */
-    const videoJobs = [...new Set(all.flatMap((o) => o.jobId ?? []))];
-    for (const jobId of videoJobs)
-      await noteInfo(
-        db,
-        jobId,
-        ops.filter((o) => o.jobId === jobId).flatMap((o) => [o.fromPath, o.toPath]),
-      );
-    for (const o of ops)
-      if (o.jobId !== null && o.jobItemId !== null && (o.action === "move" || o.action === "rename"))
-        await takeAway(db, o.jobId, o.toPath, o.jobItemId);
     const undoOne = async (op: Operation): Promise<void> => {
-      // An earlier writing of an info file waits for the later one
-      if (isNfoWrite(op.action)) {
-        const later = nfoOperationsAt(db, op.toPath).some((o) => o.id > op.id && !ops.some((x) => x.id === o.id));
-        if (later) return void failed.push({ id: op.id, reason: msg("fileops_undo_laterFirst") });
-      }
       // A subtitle goes back with its earlier times: what was done to them since is taken back first
       let record = toRecord(op);
       /** Changes of its times without a backup: they stay, and the file goes back as it is. */
@@ -2115,7 +2009,7 @@ export class JobService {
       };
       // A download that is gone counts as undone, but this one is only somewhere else
       const result =
-        op.action === "download" && (await this.isElsewhere(op))
+        (op.action === "download" || isNfoWrite(op.action)) && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
           : isNoted(op)
             ? await undoNoted(db, op, () => undoOperation(record, compare, whenBack))
@@ -2200,18 +2094,6 @@ export class JobService {
         await undoCircle(circle);
       }
     }
-    // Whether all, some or none went back: every video gets what fits it where it is now
-    for (const jobId of videoJobs) await this.followInfoFiles(jobId);
-    // The folders a renaming made may be empty only now
-    for (const o of ops)
-      if (undone.includes(o.id))
-        for (const dir of [...o.createdDirs].sort((a, b) => b.length - a.length)) await fs.rmdir(dir).catch(() => {});
-    // A rewrite taken on its own while its video is renamed: said, not done
-    for (const o of all.filter(ofRenaming)) {
-      const moved = operationsOfItem(db, o.jobItemId ?? -1).some((m) => !ops.some((x) => x.id === m.id));
-      const alone = !ops.some((x) => x.jobItemId === o.jobItemId);
-      if (moved && alone) failed.push({ id: o.id, reason: msg("fileops_undo_laterFirst") });
-    }
     const done = new Set(undone);
     // Read before the consent goes with the undo: the library gets its entry of the old file back from it
     const entryOf = (o: Operation) => {
@@ -2250,7 +2132,7 @@ export class JobService {
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(
         back
-          .filter((o) => !isNewVersion(o.action) && o.action !== "retime" && !isNfoWrite(o.action))
+          .filter((o) => !isNewVersion(o.action) && o.action !== "retime")
           .map((o) => ({
             fromPath: o.fromPath,
             toPath: o.toPath,
@@ -2258,7 +2140,7 @@ export class JobService {
             ...(replaced.has(o.id) ? { restored: replaced.get(o.id)!.old.file, entry: replaced.get(o.id)!.entry } : {}),
           })),
       );
-      const versions = back.filter((o) => isNewVersion(o.action) && !isNfoWrite(o.action)).map((o) => o.toPath);
+      const versions = back.filter((o) => isNewVersion(o.action)).map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
       // An open check of subtitle times shows them as they were again
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });
@@ -2344,7 +2226,7 @@ export class JobService {
       else
         for (const o of ops) {
           if ((await exists(o.toPath)) || (await this.isElsewhere(o))) {
-            if (o.action !== "download" && !isNfoWrite(o.action)) applied.add(id);
+            if (o.action !== "download") applied.add(id);
           } else if (!o.backupPath) gone.push(o.id);
         }
     }

@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { undoOperation, writeNfo } from "../src/fileops/index.ts";
-import { episodeNfo, numbersInNfo, renumberNfo } from "../src/nfo/index.ts";
+import { episodeNfo, numbersInNfo, titlesInNfo } from "../src/nfo/index.ts";
 
 /** Which call fails, and how: a full disk and a read-only folder cannot be made for root. */
 const fail = vi.hoisted(() => ({ on: undefined as undefined | { call: "writeFile" | "link" | "rename"; code: string } }));
@@ -94,27 +94,23 @@ describe("Infodatei schreiben", () => {
 });
 
 describe("Inhalt der Infodatei", () => {
+  it("liest Titel und Nummern Block für Block zurück", () => {
+    const text = episodeNfo([
+      { title: "A & B", season: 1, episode: 1 },
+      { title: "C", season: 2, episode: 6 },
+    ]);
+    expect(titlesInNfo(text)).toEqual(["A &amp; B", "C"]);
+    expect(numbersInNfo(text)).toEqual([
+      { season: 1, episode: 1 },
+      { season: 2, episode: 6 },
+    ]);
+  });
+
   it("maskiert XML und lässt weg, was XML nicht kennt", () => {
     const text = episodeNfo([{ title: `a & <b> "c" 'd'\u0001\uD800 ü 🎬`, season: 1, episode: 2, plot: "]]>", aired: "soon" }]);
     expect(text).toContain("<title>a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos; ü 🎬</title>");
     expect(text).toContain("<plot>]]&gt;</plot>");
     expect(text).not.toContain("aired");
     expect(text.startsWith('<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<episodedetails>')).toBe(true);
-  });
-
-  it("zählt Blöcke neu durch, wenn ihre Zahl passt", () => {
-    const text = episodeNfo([
-      { title: "A", season: 1, episode: 1 },
-      { title: "B", season: 1, episode: 2 },
-    ]);
-    const next = renumberNfo(text, [
-      { season: 2, episode: 5 },
-      { season: 2, episode: 6 },
-    ])!;
-    expect(numbersInNfo(next)).toEqual([
-      { season: 2, episode: 5 },
-      { season: 2, episode: 6 },
-    ]);
-    expect(renumberNfo(text, [{ season: 1, episode: 1 }])).toBeUndefined();
   });
 });
