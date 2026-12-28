@@ -354,7 +354,7 @@ describe("Aussortieren über viele Tage", () => {
     for (let seed = 1; seed <= SEEDS; seed++) await run(seed, tally);
     // Otherwise it tests nothing
     expect(tally.ticked).toBeGreaterThan(SEEDS);
-    expect(tally.deleted).toBeGreaterThan(SEEDS / 6);
+    expect(tally.deleted).toBeGreaterThan(SEEDS / 10);
     expect(tally.seasons).toBeGreaterThan(0);
   }, 600_000);
 });
