@@ -640,9 +640,15 @@ export const inNewerJob = (db: AnyDb, item: Pick<JobItem, "jobId" | "sourcePath"
       .get(),
   );
 
-/** The latest check of a library folder. */
+/** The latest check of a whole library folder; that of one title does not count. */
 export const lastCheck = (db: AnyDb, dir: string): Job | undefined =>
-  db.select().from(jobs).where(sql`json_extract(${jobs.config}, '$.check') = ${dir}`).orderBy(desc(jobs.id)).limit(1).get();
+  db
+    .select()
+    .from(jobs)
+    .where(and(sql`json_extract(${jobs.config}, '$.check') = ${dir}`, sql`json_extract(${jobs.config}, '$.titleCheck') is null`))
+    .orderBy(desc(jobs.id))
+    .limit(1)
+    .get();
 
 /**
  * Deletes jobs nobody needs any more: library checks but the latest of each folder, and previews of the workbench
@@ -655,7 +661,8 @@ export function pruneJobs(db: AnyDb, previewsBefore: Date): number {
     .select({ id: max(jobs.id) })
     .from(jobs)
     .where(sql`${check} is not null`)
-    .groupBy(check)
+    // A check of one title does not replace the one of its folder
+    .groupBy(check, sql`json_extract(${jobs.config}, '$.titleCheck')`)
     .all();
   const used = db
     .select({ id: jobItems.jobId })

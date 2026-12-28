@@ -136,28 +136,34 @@ export class TvdbProvider implements MetadataProvider {
     params: Record<string, string | number | undefined>,
     ttl: number,
     slim = (answer: T) => answer,
+    fresh = false,
   ): Promise<T | undefined> {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params).sort(([a], [b]) => a.localeCompare(b))) {
       if (v !== undefined && v !== "") query.set(k, String(v));
     }
     const qs = query.size ? `?${query}` : "";
-    return this.http.cached(`${path}${qs}`, ttl, async () => {
-      for (let attempt = 0; ; attempt++) {
-        const token = await this.login();
-        const res = await this.http.request(`${this.baseUrl}${path}${qs}`, {
-          headers: { accept: "application/json", authorization: `Bearer ${token}` },
-        });
-        if (res.status === 401 && attempt === 0) {
-          this.token = undefined;
-          continue;
+    return this.http.cached(
+      `${path}${qs}`,
+      ttl,
+      async () => {
+        for (let attempt = 0; ; attempt++) {
+          const token = await this.login();
+          const res = await this.http.request(`${this.baseUrl}${path}${qs}`, {
+            headers: { accept: "application/json", authorization: `Bearer ${token}` },
+          });
+          if (res.status === 401 && attempt === 0) {
+            this.token = undefined;
+            continue;
+          }
+          if (res.status === 404) return undefined as T;
+          if (res.status === 401) throw new ProviderError(msg("providers_tvdb_invalidKey"), 401);
+          if (!res.ok) throw new ProviderError(`TheTVDB: HTTP ${res.status}`, res.status);
+          return slim((await res.json()) as T);
         }
-        if (res.status === 404) return undefined as T;
-        if (res.status === 401) throw new ProviderError(msg("providers_tvdb_invalidKey"), 401);
-        if (!res.ok) throw new ProviderError(`TheTVDB: HTTP ${res.status}`, res.status);
-        return slim((await res.json()) as T);
-      }
-    });
+      },
+      fresh,
+    );
   }
 
   private language(opts?: { language?: string }) {
@@ -286,16 +292,19 @@ export class TvdbProvider implements MetadataProvider {
     return undefined;
   }
 
-  async episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }): Promise<EpisodeInfo[]> {
+  async episodes(
+    seriesId: string,
+    opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean },
+  ): Promise<EpisodeInfo[]> {
     const order = opts?.order ?? "aired";
     const lang = this.language(opts);
-    const { episodes, series } = await this.episodesIn(seriesId, order, lang);
+    const { episodes, series } = await this.episodesIn(seriesId, order, lang, opts?.fresh);
     // Untranslated titles: take them from the original language, then from English.
     for (const fallback of [...new Set([series?.originalLanguage, "eng"])]) {
       if (!fallback || fallback === lang) continue;
       const missing = episodes.filter((e) => isPlaceholderTitle(e.title));
       if (!missing.length) break;
-      const other = await this.episodesIn(seriesId, order, fallback);
+      const other = await this.episodesIn(seriesId, order, fallback, opts?.fresh);
       const byKey = new Map(other.episodes.map((e) => [`${e.season}x${e.episode}`, e.title]));
       for (const e of missing) {
         const title = byKey.get(`${e.season}x${e.episode}`);
@@ -307,16 +316,16 @@ export class TvdbProvider implements MetadataProvider {
   }
 
   /** All pages of one season type in one language; without that translation the original titles. */
-  private async episodesIn(seriesId: string, order: EpisodeOrder, lang: string) {
+  private async episodesIn(seriesId: string, order: EpisodeOrder, lang: string, fresh?: boolean) {
     const type = SEASON_TYPE[order];
     const raw: TvdbEpisode[] = [];
     let series: TvdbRecord | undefined;
     let path = `/series/${seriesId}/episodes/${type}/${lang}`;
     for (let page = 0; page < 50; page++) {
-      let res = await this.get<TvdbEpisodePage>(path, { page }, this.ttl.details);
+      let res = await this.get<TvdbEpisodePage>(path, { page }, this.ttl.details, undefined, fresh);
       if (!res && page === 0) {
         path = `/series/${seriesId}/episodes/${type}`;
-        res = await this.get<TvdbEpisodePage>(path, { page }, this.ttl.details);
+        res = await this.get<TvdbEpisodePage>(path, { page }, this.ttl.details, undefined, fresh);
       }
       if (!res) break;
       series ??= res.data.series;

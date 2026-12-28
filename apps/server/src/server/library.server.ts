@@ -10,6 +10,7 @@ import {
   getLibraryFileByPath,
   getLibraryTitle,
   getSettings,
+  type Job,
   type JobItem,
   type LibraryEpisodeRow,
   type LibraryFileRow,
@@ -52,7 +53,7 @@ import {
 } from "./library-health.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
 
-const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
+export const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
   const media = s.folders.filter((f) => f.kind === "movies" || f.kind === "series");
   return media.length ? media : s.folders;
 };
@@ -79,6 +80,22 @@ export type LibraryTitleSummary = {
   wrongNameCount: number;
   health: LibraryHealth;
 };
+
+export type EpisodeChanges = { added: number; removed: number; titled: number; dated: number };
+
+/** What a reload of an episode list changed. Specials are not on the title page and not counted. */
+export function episodeChanges(before: LibraryEpisodeRow[], after: LibraryEpisodeRow[]): EpisodeChanges {
+  const byNumber = (rows: LibraryEpisodeRow[]) => new Map(rows.filter((e) => e.season > 0).map((e) => [`${e.season}x${e.episode}`, e]));
+  const old = byNumber(before);
+  const now = byNumber(after);
+  const kept = [...now].flatMap(([key, e]) => (old.has(key) ? [[old.get(key)!, e] as const] : []));
+  return {
+    added: now.size - kept.length,
+    removed: old.size - kept.length,
+    titled: kept.filter(([a, b]) => a.title !== b.title).length,
+    dated: kept.filter(([a, b]) => a.airDate !== b.airDate).length,
+  };
+}
 
 export type EpisodeDetail = {
   season: number;
@@ -123,7 +140,71 @@ type Deps = {
 const editionOf = (sourcePath: string, parsed: Parsed | null) =>
   (/\{edition-([^}]+)\}/i.exec(sourcePath)?.[1] ?? parsed?.edition)?.toLowerCase() ?? null;
 
-const isSure = (i: JobItem) => {
+/**
+ * Puts the file of a checked item into the library, unless it is an extra of a film.
+ * `keepTitle`: an entry that exists stays as it is.
+ */
+export function addFromCheck(db: Db, job: Job, item: JobItem, root: string, now: Date, keepTitle = false) {
+  const match = item.matchJson as MatchResult;
+  const best = match.best!;
+  if (best.kind !== "movie" && best.kind !== "series") return undefined;
+  if (best.kind === "movie" && isExtra(item.sourcePath)) return undefined;
+
+  const parsed = item.parsedJson as Parsed | null;
+  const currentPath = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
+  const wrongTarget = item.state !== "done" && item.targetPath && item.targetPath !== item.sourcePath ? item.targetPath : null;
+
+  const known = keepTitle
+    ? listLibraryTitles(db).find((t) => t.provider === best.provider && t.kind === best.kind && t.externalId === best.id)
+    : undefined;
+  const titleRow =
+    known ??
+    upsertLibraryTitle(
+      db,
+      {
+        provider: best.provider as SeriesProvider,
+        externalId: best.id,
+        kind: best.kind,
+        title: best.title,
+        year: best.year ?? null,
+        poster: best.poster ?? null,
+        imdbId: best.ids?.imdb ?? null,
+        tmdbId: best.ids?.tmdb ?? (best.provider === "tmdb" ? best.id : null),
+        tvdbId: best.ids?.tvdb ?? (best.provider === "tvdb" ? best.id : null),
+        order: job.config.order ?? "aired",
+        seasonsAsEntries: Boolean(best.seasonsAsEntries),
+        rootFolder: root,
+      },
+      now,
+    );
+
+  const eps = best.kind === "series" ? match.episodes : [];
+  const firstEp = eps[0];
+  const lastEp = eps[eps.length - 1];
+  const season = best.kind === "series" ? (best.seasonsAsEntries ? (parsed?.season ?? 1) : (firstEp?.season ?? null)) : null;
+
+  upsertLibraryFile(
+    db,
+    {
+      titleId: titleRow.id,
+      path: currentPath,
+      size: item.size,
+      season,
+      episode: firstEp?.episode ?? null,
+      episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
+      episodes: eps.length > 1 ? eps.map((e) => episodeKey(best.seasonsAsEntries ? season : e.season, e.episode)) : null,
+      quality: parsed?.release.resolution ?? null,
+      edition: editionOf(currentPath, parsed),
+      part: parsed?.part ?? null,
+      wrongTarget,
+      jobItemId: item.id,
+    },
+    now,
+  );
+  return { title: titleRow, path: currentPath };
+}
+
+export const isSureItem = (i: JobItem) => {
   const best = i.matchJson?.best;
   return Boolean(best && (best.kind === "movie" || best.kind === "series") && (i.approved || i.confidence >= AUTO_APPROVE));
 };
@@ -210,7 +291,8 @@ export class LibraryService {
   async syncFromCheckJob(jobId: number): Promise<void> {
     const { db } = this.deps;
     const job = getJob(db, jobId);
-    if (!job?.config.check) return;
+    // The check of one title is applied by TitleChecks: pruning by what it saw would empty the folder
+    if (!job?.config.check || job.config.titleCheck !== undefined) return;
     if (["pending", "scanning", "matching", "previewing"].includes(job.status)) return;
     const root = job.sourcePaths[0];
     if (!root) return;
@@ -218,68 +300,16 @@ export class LibraryService {
     const items = allItems(db, jobId);
     if (job.status === "cancelled" && !items.some((i) => i.matchJson)) return;
 
-    const sure = items.filter(isSure);
+    const sure = items.filter(isSureItem);
     const presentPaths = new Set<string>();
     const seriesToSync = new Map<number, LibraryTitleRow>();
     const now = new Date();
 
     for (const item of sure) {
-      const match = item.matchJson as MatchResult;
-      const best = match.best!;
-      if (best.kind !== "movie" && best.kind !== "series") continue;
-      if (best.kind === "movie" && isExtra(item.sourcePath)) continue;
-
-      const parsed = item.parsedJson as Parsed | null;
-      const currentPath = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
-      const wrongTarget = item.state !== "done" && item.targetPath && item.targetPath !== item.sourcePath ? item.targetPath : null;
-
-      const titleRow = upsertLibraryTitle(
-        db,
-        {
-          provider: best.provider as SeriesProvider,
-          externalId: best.id,
-          kind: best.kind,
-          title: best.title,
-          year: best.year ?? null,
-          poster: best.poster ?? null,
-          imdbId: best.ids?.imdb ?? null,
-          tmdbId: best.ids?.tmdb ?? (best.provider === "tmdb" ? best.id : null),
-          tvdbId: best.ids?.tvdb ?? (best.provider === "tvdb" ? best.id : null),
-          order: job.config.order ?? "aired",
-          seasonsAsEntries: Boolean(best.seasonsAsEntries),
-          rootFolder: root,
-        },
-        now,
-      );
-
-      const eps = best.kind === "series" ? match.episodes : [];
-      const firstEp = eps[0];
-      const lastEp = eps[eps.length - 1];
-      const season = best.kind === "series" ? (best.seasonsAsEntries ? (parsed?.season ?? 1) : (firstEp?.season ?? null)) : null;
-
-      upsertLibraryFile(
-        db,
-        {
-          titleId: titleRow.id,
-          path: currentPath,
-          size: item.size,
-          season,
-          episode: firstEp?.episode ?? null,
-          episodeEnd: lastEp && firstEp && lastEp.episode > firstEp.episode ? lastEp.episode : null,
-          episodes: eps.length > 1 ? eps.map((e) => episodeKey(best.seasonsAsEntries ? season : e.season, e.episode)) : null,
-          quality: parsed?.release.resolution ?? null,
-          edition: editionOf(currentPath, parsed),
-          part: parsed?.part ?? null,
-          wrongTarget,
-          jobItemId: item.id,
-        },
-        now,
-      );
-      presentPaths.add(currentPath);
-
-      if (titleRow.kind === "series") {
-        seriesToSync.set(titleRow.id, titleRow);
-      }
+      const added = addFromCheck(db, job, item, root, now);
+      if (!added) continue;
+      presentPaths.add(added.path);
+      if (added.title.kind === "series") seriesToSync.set(added.title.id, added.title);
     }
 
     if (job.status !== "cancelled" && job.status !== "failed") {
@@ -449,8 +479,11 @@ export class LibraryService {
     return true;
   }
 
-  /** Refreshes episodes (and external IDs like IMDb ID if missing) for a single series. */
-  async refreshSeries(titleId: number, languageOverride?: string): Promise<void> {
+  /**
+   * Refreshes episodes (and external IDs like IMDb ID if missing) for a single series.
+   * Tells what became different; undefined: there is no source to ask.
+   */
+  async refreshSeries(titleId: number, languageOverride?: string, fresh = false): Promise<EpisodeChanges | undefined> {
     const { db } = this.deps;
     const title = getLibraryTitle(db, titleId);
     if (title?.kind !== "series") return;
@@ -517,7 +550,8 @@ export class LibraryService {
       });
     }
 
-    const episodes = await provider.episodes(title.externalId, { language, order: title.order });
+    const episodes = await provider.episodes(title.externalId, { language, order: title.order, fresh });
+    const before = listLibraryEpisodes(db, title.id);
     syncLibraryEpisodes(
       db,
       title.id,
@@ -529,6 +563,12 @@ export class LibraryService {
         airDate: e.airDate ?? null,
       })),
     );
+    return episodeChanges(before, listLibraryEpisodes(db, title.id));
+  }
+
+  /** "Reload episode list": asks the source, not the cache. */
+  reloadEpisodes(titleId: number): Promise<EpisodeChanges | undefined> {
+    return this.refreshSeries(titleId, undefined, true);
   }
 
   /** Periodically refreshes series whose episode lists are stale (within source rate limits). */

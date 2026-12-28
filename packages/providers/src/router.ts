@@ -34,7 +34,7 @@ export class RoutedProvider implements MetadataProvider {
     return this.series.searchSeries(query, opts);
   }
 
-  episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }) {
+  episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }) {
     return this.series.episodes(seriesId, opts);
   }
 

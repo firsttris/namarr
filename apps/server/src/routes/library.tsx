@@ -137,6 +137,7 @@ function Library() {
             folders={data.folders}
             scanning={scanning}
             checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}
+            autoScan={data.autoScan}
             onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })}
           />
         </div>
@@ -281,6 +282,7 @@ function OverviewSection({
   folders,
   scanning,
   checkJobId,
+  autoScan,
   onOpenCheck,
 }: {
   titles: OverviewTitle[];
@@ -290,6 +292,7 @@ function OverviewSection({
   folders: Folder[];
   scanning: boolean;
   checkJobId?: number;
+  autoScan: boolean;
   onOpenCheck: () => void;
 }) {
   const qc = useQueryClient();
@@ -495,15 +498,24 @@ function OverviewSection({
           ))}
         </div>
         {folders.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="min-w-28 sm:ml-auto"
-            disabled={scanning || rescan.isPending}
-            onClick={() => rescan.mutate()}
-          >
-            {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
-          </Button>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:ml-auto">
+            {!autoScan && (
+              <p className="m-0 text-xs text-muted">
+                {m.library_autoScanOff()} ·{" "}
+                <Link
+                  to="/settings"
+                  search={{ tab: "folders" }}
+                  aria-label={`${m.library_autoScanSet()}: ${m.settings_libraryScanHours()}`}
+                  className="inline-flex items-center text-muted underline underline-offset-2 hover:text-strong pointer-coarse:min-h-11 pointer-coarse:px-1"
+                >
+                  {m.library_autoScanSet()}
+                </Link>
+              </p>
+            )}
+            <Button variant="ghost" size="sm" className="min-w-28" disabled={scanning || rescan.isPending} onClick={() => rescan.mutate()}>
+              {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
+            </Button>
+          </div>
         )}
       </div>
 
