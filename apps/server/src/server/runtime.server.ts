@@ -37,6 +37,7 @@ import { pageCacheDropper } from "./pagecache.server.ts";
 import { PlayLinks } from "./play-links.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
+import { SampleService } from "./sample.server.ts";
 import { SortOutService } from "./sortout.server.ts";
 import { SubsyncService } from "./subsync.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
@@ -61,6 +62,8 @@ export type Runtime = {
   nfo: NfoService;
   /** Finding the opening of a season. */
   intro: IntroService;
+  /** Trying out what converting a video would do. */
+  samples: SampleService;
   inspector: LibraryInspector;
   quasarr: QuasarrService;
   upgrade: UpgradeService;
@@ -341,11 +344,18 @@ export function runtime(): Runtime {
     mapQuasarrPath: (p) => quasarr.mapOutputPath(p),
   });
   const transcoder = new Transcoder(env.ffmpeg, log);
+  const samples = new SampleService({
+    db,
+    log,
+    ffmpeg: env.ffmpeg,
+    ffprobe: env.ffprobe,
+    dir: path.join(env.configDir, "samples"),
+  });
   const checksums = new ChecksumService({
     db,
     bus,
     log,
-    busy: () => (jobs.busy() ? "job" : transcoder.active ? "video" : undefined),
+    busy: () => (jobs.busy() ? "job" : transcoder.active || samples.active ? "video" : undefined),
     notify: (findings, stopped) =>
       afterDamage(getSettings(db), findings, (text, detail) => log.error(detail ? { detail } : {}, text), fetch, stopped),
     drop: pageCacheDropper(),
@@ -362,6 +372,7 @@ export function runtime(): Runtime {
     content,
     nfo,
     intro,
+    samples,
     inspector,
     quasarr,
     upgrade,
