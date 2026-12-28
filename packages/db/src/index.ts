@@ -9,6 +9,7 @@ import * as schema from "./schema.ts";
 export * from "./api-tokens.ts";
 export * from "./auth.ts";
 export * from "./backup.ts";
+export * from "./checksums.ts";
 export * from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";

@@ -20,13 +20,15 @@ import type { ProviderCache } from "@namarr/providers";
 import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
 import { setupGuard } from "./auth.server.ts";
+import { ChecksumService } from "./checksums.server.ts";
 import { ContentCheckService } from "./content-check.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
-import { afterUndo } from "./notify.server.ts";
+import { afterDamage, afterUndo } from "./notify.server.ts";
+import { pageCacheDropper } from "./pagecache.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
@@ -56,6 +58,8 @@ export type Runtime = {
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
   transcoder: Transcoder;
+  /** Notices files that change on their own. */
+  checksums: ChecksumService;
   /** The metadata provider for the current settings; `series` picks another series source. */
   provider: (choice?: ProviderChoice) => MetadataProvider | undefined;
   log: pino.Logger;
@@ -146,6 +150,7 @@ const SUBTITLES_EVERY_MS = 5 * 60_000;
 const QUASARR_POLL_MS = 30_000;
 const LIBRARY_RESCAN_CHECK_MS = 30 * 60_000;
 const INSPECT_FIRST_MS = 60_000;
+const CHECKSUMS_EVERY_MS = 60_000;
 const EPISODES_REFRESH_MS = 6 * 3600_000;
 
 /** Interrupted jobs whose drive is not there yet: again every half minute. Some find that out only later. */
@@ -287,6 +292,16 @@ export function runtime(): Runtime {
     unpacker,
     mapQuasarrPath: (p) => quasarr.mapOutputPath(p),
   });
+  const transcoder = new Transcoder(env.ffmpeg, log);
+  const checksums = new ChecksumService({
+    db,
+    bus,
+    log,
+    busy: () => (jobs.busy() ? "job" : transcoder.active ? "video" : undefined),
+    notify: (findings, stopped) =>
+      afterDamage(getSettings(db), findings, (text, detail) => log.error(detail ? { detail } : {}, text), fetch, stopped),
+    drop: pageCacheDropper(),
+  });
   const setupCode = announceSetupCode(db, env);
   const rt: Runtime = {
     env,
@@ -305,7 +320,8 @@ export function runtime(): Runtime {
     watched,
     subtitleSource: source,
     unpacker,
-    transcoder: new Transcoder(env.ffmpeg, log),
+    transcoder,
+    checksums,
     provider: (choice) => provider(getSettings(db), choice),
     log,
     startedAt: new Date(),
@@ -316,6 +332,8 @@ export function runtime(): Runtime {
   // Asks nobody unless something is due
   setInterval(() => void subtitles.run(), SUBTITLES_EVERY_MS).unref();
   setInterval(() => void quasarr.poll(), QUASARR_POLL_MS).unref();
+  // Does nothing unless the check is on and its window open
+  setInterval(() => void checksums.tick(), CHECKSUMS_EVERY_MS).unref();
   setInterval(() => void library.runScheduledRescan(), LIBRARY_RESCAN_CHECK_MS).unref();
   setInterval(() => void library.refreshDueSeries(), EPISODES_REFRESH_MS).unref();
   // A library from before an update, or files changed while namarr was off; not at once, a drive may still be mounting

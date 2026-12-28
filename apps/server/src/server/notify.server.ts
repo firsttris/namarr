@@ -1,3 +1,4 @@
+import * as path from "node:path";
 import { type Lang, langOf, msg } from "@namarr/core/i18n";
 import { type NotificationEvent, type Settings, wantsEvent } from "@namarr/db";
 import { localizeIn } from "~/lib/i18n";
@@ -55,10 +56,12 @@ export function summaryText(s: JobSummary, lang: Lang = "de"): string {
 }
 
 /** Link to the inbox, when namarr knows the address it is reached at. */
-export function inboxLink(publicUrl: string | undefined): string | undefined {
+export const inboxLink = (publicUrl: string | undefined) => pageLink(publicUrl, "inbox");
+
+function pageLink(publicUrl: string | undefined, page: string): string | undefined {
   if (!publicUrl?.trim()) return undefined;
   try {
-    return String(new URL("inbox", publicUrl.trim().replace(/\/*$/, "/")));
+    return String(new URL(page, publicUrl.trim().replace(/\/*$/, "/")));
   } catch {
     return undefined;
   }
@@ -76,6 +79,27 @@ export function inboxText(s: InboxSummary, lang: Lang = "de", link?: string): st
   const lines: string[] = [m.notify_inbox({ n: s.items.length, source: cut(s.source, SOURCE_LENGTH) }, locale)];
   for (const e of s.items.slice(0, INBOX_LISTED)) lines.push(`• ${entryLabel(e)}: ${e.reason}`);
   if (s.items.length > INBOX_LISTED) lines.push(m.notify_inboxMore({ n: s.items.length - INBOX_LISTED }, locale));
+  if (link) lines.push(link);
+  return lines.join("\n");
+}
+
+/** How many files a message about damage lists by name. */
+const DAMAGE_LISTED = 5;
+
+/** What a night of the file check found, in the language set for titles. */
+export function damageText(
+  files: { path: string; state: "damaged" | "unstable" | "unreadable" }[],
+  lang: Lang = "de",
+  link?: string,
+  stopped: string[] = [],
+) {
+  const locale = { locale: lang };
+  const names = { damaged: m.notify_damaged, unstable: m.notify_unstable, unreadable: m.notify_unreadable };
+  const lines: string[] = [m.notify_checksums({ n: files.length }, locale)];
+  for (const f of files.slice(0, DAMAGE_LISTED))
+    lines.push(`• ${cut(path.basename(f.path), SOURCE_LENGTH)}: ${names[f.state]({}, locale)}`);
+  if (files.length > DAMAGE_LISTED) lines.push(m.notify_inboxMore({ n: files.length - DAMAGE_LISTED }, locale));
+  for (const folder of stopped) lines.push(m.notify_checksumsStopped({ folder: cut(folder, SOURCE_LENGTH) }, locale));
   if (link) lines.push(link);
   return lines.join("\n");
 }
@@ -252,8 +276,9 @@ export async function checkNotification(
 type Log = (msg: string, detail?: string) => void;
 
 /** The requests are built here: a target with a broken address must neither stop the others nor the server. */
-async function send(requests: (() => { url: string; init: RequestInit })[], log: Log, fetchImpl: FetchLike): Promise<void> {
-  await Promise.all(
+/** False when nothing that was to be sent went out. */
+async function send(requests: (() => { url: string; init: RequestInit })[], log: Log, fetchImpl: FetchLike): Promise<boolean> {
+  const sent = await Promise.all(
     requests.map(async (build) => {
       let host = "address cannot be read";
       try {
@@ -261,18 +286,21 @@ async function send(requests: (() => { url: string; init: RequestInit })[], log:
         host = new URL(url).host || host;
         const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(10_000) });
         if (!res.ok) log(`Notification failed: ${host} HTTP ${res.status}`);
+        return res.ok;
       } catch (e) {
         log(`Notification failed: ${host}`, errorCode(e));
+        return false;
       }
     }),
   );
+  return !sent.length || sent.includes(true);
 }
 
 const refreshes = (settings: Settings) => settings.libraryRefresh.map((t) => () => refreshRequest(t));
 
 /** After an undo the media servers would show files that are gone. */
-export const afterUndo = (settings: Settings, log: Log, fetchImpl: FetchLike = fetch): Promise<void> =>
-  send(refreshes(settings), log, fetchImpl);
+export const afterUndo = async (settings: Settings, log: Log, fetchImpl: FetchLike = fetch): Promise<void> =>
+  void (await send(refreshes(settings), log, fetchImpl));
 
 /** Fire-and-forget; failures are logged, never thrown into the job. */
 export async function afterExecution(settings: Settings, summary: JobSummary, log: Log, fetchImpl: FetchLike = fetch): Promise<void> {
@@ -301,6 +329,25 @@ export async function afterInbox(settings: Settings, summary: InboxSummary, log:
     settings.notifications
       .filter((n) => wantsEvent(n, "inbox"))
       .map((n) => () => notificationRequest(n, text, { event: "inbox", link, data: localized })),
+    log,
+    fetchImpl,
+  );
+}
+
+/** One message for a night that found files which are not as they were. */
+export async function afterDamage(
+  settings: Settings,
+  files: Parameters<typeof damageText>[0],
+  log: Log,
+  fetchImpl: FetchLike = fetch,
+  stopped: string[] = [],
+): Promise<boolean> {
+  const link = pageLink(settings.publicUrl, "library?health=damaged");
+  const text = damageText(files, langOf(settings.language), link, stopped);
+  return send(
+    settings.notifications
+      .filter((n) => wantsEvent(n, "damage"))
+      .map((n) => () => notificationRequest(n, text, { event: "damage", link, data: { files } })),
     log,
     fetchImpl,
   );

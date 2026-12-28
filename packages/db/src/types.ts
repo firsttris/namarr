@@ -1,5 +1,6 @@
 // Type-only entry point: safe to import from browser code (no bun:sqlite).
 
+export type { ChecksumRow } from "./checksums.ts";
 export type { DashboardStats } from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
@@ -11,6 +12,8 @@ export type {
   UpcomingEpisodeRow,
 } from "./library.ts";
 export type {
+  ChecksumRun,
+  ChecksumSettings,
   ItemStateName,
   Job,
   JobItem,

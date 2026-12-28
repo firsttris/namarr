@@ -4,6 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
+import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
@@ -151,6 +152,7 @@ function LibraryTitlePage() {
     }
   };
 
+  const checking = useTitleCheck(numericId);
   const [playingFile, setPlayingFile] = useState<PlayTarget | null>(null);
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
@@ -290,6 +292,18 @@ function LibraryTitlePage() {
     archiving: archiveDuplicate.isPending,
     subtitles: subtitlesEnabled ? { queued: queuedSubs, fetch: fetchSubs.mutate, pending: fetchSubs.isPending } : undefined,
     sidecars: renderSubtitleChips,
+    check: {
+      busy: checking.busy,
+      again: checking.start,
+      accept: async (fileId, path) => {
+        const ok = await ask({
+          title: m.checksum_acceptTitle(),
+          body: `${m.checksum_acceptBody()}\n\n${path}`,
+          confirm: m.checksum_accept(),
+        });
+        if (ok !== null) checking.accept(fileId);
+      },
+    },
     // Without ffprobe there is nothing to offer; the storage page says why
     removeTracks: tracks.available ? (id, name) => setRemoving({ fileIds: [id], name }) : undefined,
   };
@@ -442,6 +456,17 @@ function LibraryTitlePage() {
                 </button>
               )}
               <ContentCheckButton titleId={numericId} className={quiet} />
+              {files.length > 0 && (
+                <button
+                  type="button"
+                  // Not `disabled` meanwhile, that would drop the focus
+                  className={`${quiet} aria-disabled:opacity-60`}
+                  aria-disabled={checking.busy}
+                  onClick={() => checking.busy || checking.start()}
+                >
+                  {m.checksum_checkNow()}
+                </button>
+              )}
               <button type="button" className={quiet} onClick={() => setReassignOpen(true)}>
                 {m.library_reassign()}
               </button>
@@ -454,6 +479,8 @@ function LibraryTitlePage() {
           </div>
         </div>
       </Panel>
+
+      <CheckProgress titleId={numericId} check={checking} />
 
       <ContentCheck titleId={numericId} />
 

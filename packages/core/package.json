@@ -12,6 +12,7 @@
     "./matcher": "./src/matcher/index.ts",
     "./jobs/states": "./src/jobs/states.ts",
     "./types": "./src/types.ts",
+    "./checksum": "./src/checksum/index.ts",
     "./fileops": "./src/fileops/index.ts",
     "./i18n": "./src/i18n.ts"
   },

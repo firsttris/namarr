@@ -127,6 +127,13 @@
       "when": 1798441210622,
       "tag": "0017_modern_madame_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798443909469,
+      "tag": "0018_big_daimon_hellstrom",
+      "breakpoints": true
     }
   ]
 }

@@ -425,6 +425,15 @@ export const saveSettings = createServerFn({ method: "POST" })
       libraryScanHours: z.number().int().min(0).max(720).optional(),
       /** Languages whose audio tracks are never suggested for removal. */
       keepLanguages: z.array(z.string().max(20)).max(50).optional(),
+      checksums: z
+        .object({
+          enabled: z.boolean(),
+          from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+          to: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+          days: z.number().int().min(1).max(730),
+          mbPerSec: z.number().positive().max(10_000).optional(),
+        })
+        .optional(),
       quasarr: quasarrInput.optional(),
     }),
   )
