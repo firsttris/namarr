@@ -1,7 +1,18 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { mapLimit, resolveInRoots } from "@namarr/core";
-import { allowedRoots, type Db, forgetBackup, getItem, getSettings, movedOn, type Operation, operationsWithBackup } from "@namarr/db";
+import { cleanupEmptyDirs, isInside, mapLimit, resolveInRoots } from "@namarr/core";
+import {
+  allowedRoots,
+  type Db,
+  deletionsOf,
+  forgetBackup,
+  getItem,
+  getSettings,
+  movedOn,
+  type Operation,
+  operationsWithBackup,
+  replacedBy,
+} from "@namarr/db";
 
 export type Backup = {
   operationId: number;
@@ -14,6 +25,8 @@ export type Backup = {
   at: Date;
   /** False: the replacement is gone, so this may be the last copy. namarr does not delete it. */
   replaced: boolean;
+  /** Set aside because the user deleted it: nothing takes its place, and deleting it is what was wanted. */
+  deleted: boolean;
 };
 
 const DAY = 24 * 3600 * 1000;
@@ -49,6 +62,47 @@ function sameTitle(db: Db, replaced: Operation, later: Operation): boolean {
   return now !== undefined && now === title(replaced.jobItemId);
 }
 
+/** The file that stands in for the one `op` set aside: what replaced it, or what replaced that in turn. */
+function standIn(db: Db, op: Operation): { now: string; last?: Operation; file: Operation } {
+  const { path: now, last } = movedOn(db, op.toPath, op.id);
+  let file = last ?? op;
+  for (let next = replacedBy(db, now, file.id); next; next = replacedBy(db, now, file.id)) file = next;
+  return { now, last, file };
+}
+
+/**
+ * Whether deleting this file on purpose takes the older version's protection with it: it has to be the very file that
+ * stands in for it, and be called what the older one was replaced by.
+ */
+function isThatFile(db: Db, op: Operation, file: Operation, deleted: { inode: number; size: number; title?: Operation["restore"] }) {
+  if (deleted.inode !== file.inode || deleted.size !== file.size) return false;
+  const match = op.jobItemId === null ? undefined : getItem(db, op.jobItemId)?.matchJson?.best;
+  const title = deleted.title?.title;
+  return !match || !title || (match.provider === title.provider && match.id === title.externalId && match.kind === title.kind);
+}
+
+/**
+ * Older versions of these files that are still there (shown before they are deleted). `goes`: they are deleted
+ * along with them when backups are deleted; otherwise they may be a last copy and stay.
+ */
+export async function olderBackups(
+  db: Db,
+  files: Map<string, { inode: number; size: number; title?: Operation["restore"] }>,
+): Promise<{ path: string; size: number; goes: boolean; now: string }[]> {
+  const out: { path: string; size: number; goes: boolean; now: string }[] = [];
+  for (const op of operationsWithBackup(db)) {
+    if (op.action === "delete") continue;
+    const { now, last, file } = standIn(db, op);
+    const deleted = files.get(now);
+    if (!deleted) continue;
+    const st = await fs.lstat(op.backupPath!).catch(() => undefined);
+    if (!st || !NAME.test(op.backupPath!)) continue;
+    const same = !last || op.action === "tracks" || sameTitle(db, op, last);
+    out.push({ path: op.backupPath!, size: st.size, now, goes: same && isThatFile(db, op, file, deleted) });
+  }
+  return out;
+}
+
 /** The replaced files that are still on disk, newest first. */
 export async function listBackups(db: Db): Promise<Backup[]> {
   const roots = allowedRoots(getSettings(db));
@@ -63,15 +117,32 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     await resolveInRoots(path.dirname(file), roots);
     const st = await fs.lstat(file);
     if (!st.isFile() && !st.isSymbolicLink()) return;
-    const { path: now, last } = movedOn(db, op.toPath, op.id);
+    const { now, last, file: standing } = standIn(db, op);
+    const deleted = op.action === "delete";
     // Without tracks it is the same content, whatever it is called later
-    const replaced = (!last || op.action === "tracks" || sameTitle(db, op, last)) && (await isFilled(now));
+    const same = !last || op.action === "tracks" || sameTitle(db, op, last);
+    // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either, and the
+    // time to bring things back counts from that deletion
+    const gone = deleted
+      ? undefined
+      : deletionsOf(db, now, standing.id).find((d) => isThatFile(db, op, standing, { inode: d.inode, size: d.size, title: d.restore }));
+    const replaced = deleted || (same && (Boolean(gone) || (await isFilled(now))));
     const along = await Promise.all(alongOf(op).map((f) => fs.lstat(f).then((s) => s.size, () => 0))); // biome-ignore format: short
     const size = along.reduce((sum, n) => sum + n, st.size);
-    return { operationId: op.id, file: op.toPath, path: file, along: alongOf(op), size, at: op.executedAt, replaced };
+    const name = deleted ? op.fromPath : op.toPath;
+    const at = gone && gone.executedAt > op.executedAt ? gone.executedAt : op.executedAt;
+    return { operationId: op.id, file: name, path: file, along: alongOf(op), size, at, replaced, deleted };
   } catch {
     return; // gone, or its folder is not namarr's any more
   }
+}
+
+/** The folder of a deleted file goes once nothing but junk is left in it, as after a rename. Never a library folder. */
+async function tidyFolder(db: Db, file: string) {
+  const roots = await Promise.all(allowedRoots(getSettings(db)).map((r) => fs.realpath(r).catch(() => r)));
+  // The deepest one that holds the file: folders of the settings stay
+  const root = roots.filter((r) => isInside(path.dirname(file), r)).sort((a, b) => b.length - a.length)[0];
+  if (root) await cleanupEmptyDirs(path.dirname(file), root).catch(() => {});
 }
 
 /**
@@ -91,6 +162,7 @@ export async function deleteBackups(db: Db, which: { operationIds?: number[]; ol
       for (const f of b.along) await fs.rm(f, { force: true });
       await fs.unlink(b.path);
       forgetBackup(db, b.operationId);
+      if (b.deleted) await tidyFolder(db, b.path);
       result.deleted++;
       result.bytes += b.size;
     } catch {

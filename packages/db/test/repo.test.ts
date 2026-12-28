@@ -62,6 +62,7 @@ describe("Migrationen", () => {
       "library_collections",
       "library_episodes",
       "library_files",
+      "library_keeps",
       "library_titles",
       "match_overrides",
       "operations",

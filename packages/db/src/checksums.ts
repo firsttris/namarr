@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { and, between, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, between, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
 import { fileChecksums, libraryFiles, type operations } from "./schema.ts";
@@ -69,62 +69,71 @@ export const brokenDue = (db: AnyDb, { since, now, skip = [] }: Night): Checksum
     .all()
     .map((r) => r.row);
 
-/** So many nights a file that was begun goes before all others; after that it takes its turn like them. */
-const FIRST_MS = 7 * 86_400_000;
-
 /**
- * The next files of a night, none that was tried since `since`: one begun not long ago, then the longest not tried
- * (never first). `offset` passes files that are not there, which are not marked.
+ * The next files of a night, none that was tried since `since`: the longest not tried first (never tried before all).
+ * `offset` passes files that are not there, which are not marked. `begun` asks instead for those read in part, which a
+ * night finishes before anything else, until they are done or what was read of them is thrown away.
  */
-export function nextDue(db: AnyDb, { since, now, skip = [], limit = 1, offset = 0 }: Night & { limit?: number; offset?: number }) {
+export function nextDue(
+  db: AnyDb,
+  { since, now, skip = [], limit = 1, offset = 0, begun = false }: Night & { limit?: number; offset?: number; begun?: boolean },
+) {
   const at = tried(now);
+  const due = begun ? isNotNull(fileChecksums.partial) : sql`${at} < ${since.getTime()}`;
   return db
     .select({ id: libraryFiles.id, path: libraryFiles.path })
     .from(libraryFiles)
     .leftJoin(fileChecksums, eq(fileChecksums.path, libraryFiles.path))
-    .where(and(or(isNotNull(fileChecksums.partial), sql`${at} < ${since.getTime()}`), ...outside(skip)))
-    .orderBy(
-      sql`CASE WHEN abs(${since.getTime()} - json_extract(${fileChecksums.partial}, '$.since')) < ${FIRST_MS} THEN 0 ELSE 1 END`,
-      at,
-      libraryFiles.id,
-    )
+    .where(and(due, ...outside(skip)))
+    .orderBy(at, libraryFiles.id)
     .limit(limit)
     .offset(offset)
     .all();
 }
 
+/** A row is known by more than its path: it may be renamed while its finding is being sent. */
+const rowid = sql<number>`${fileChecksums}.rowid`;
+
 /** Findings of the nights that no notification has told yet. */
-export const untoldChecksums = (db: AnyDb): { path: string; state: NonNullable<ChecksumRow["state"]> }[] =>
+export const untoldChecksums = (db: AnyDb): { id: number; path: string; state: NonNullable<ChecksumRow["state"]> }[] =>
   db
-    .select({ path: fileChecksums.path, state: fileChecksums.state })
+    .select({ id: rowid, path: fileChecksums.path, state: fileChecksums.state })
     .from(fileChecksums)
     .innerJoin(libraryFiles, eq(fileChecksums.path, libraryFiles.path))
     .where(and(eq(fileChecksums.untold, true), isNotNull(fileChecksums.state)))
     .orderBy(libraryFiles.path)
-    .all() as { path: string; state: NonNullable<ChecksumRow["state"]> }[];
+    .all() as { id: number; path: string; state: NonNullable<ChecksumRow["state"]> }[];
 
-export function markTold(db: AnyDb, paths: string[]): void {
-  for (let i = 0; i < paths.length; i += 500)
+export function markTold(db: AnyDb, ids: number[]): void {
+  for (let i = 0; i < ids.length; i += 500)
     db.update(fileChecksums)
       .set({ untold: false })
-      .where(inArray(fileChecksums.path, paths.slice(i, i + 500)))
+      .where(inArray(rowid, ids.slice(i, i + 500)))
       .run();
 }
 
-/** Rows of files that are not in the library and were not looked at since `before`. */
-export const forgottenChecksums = (db: AnyDb, before: Date): string[] =>
-  db
+/**
+ * Notes which rows have left the library since the last look, and returns those that have been gone since before
+ * `before`. A file that came back starts over.
+ */
+export function forgottenChecksums(db: AnyDb, now: Date, before: Date): string[] {
+  const inLibrary = db.select({ path: libraryFiles.path }).from(libraryFiles);
+  db.update(fileChecksums)
+    .set({ goneAt: null })
+    .where(and(isNotNull(fileChecksums.goneAt), inArray(fileChecksums.path, inLibrary)))
+    .run();
+  db.update(fileChecksums)
+    .set({ goneAt: now })
+    // A time in the future comes from a clock that was wrong
+    .where(and(or(isNull(fileChecksums.goneAt), gt(fileChecksums.goneAt, now)), notInArray(fileChecksums.path, inLibrary)))
+    .run();
+  return db
     .select({ path: fileChecksums.path })
     .from(fileChecksums)
-    .leftJoin(libraryFiles, eq(fileChecksums.path, libraryFiles.path))
-    .where(
-      and(
-        isNull(libraryFiles.id),
-        sql`coalesce(${fileChecksums.triedAt}, ${fileChecksums.readAt}, ${fileChecksums.checkedAt}, ${fileChecksums.firstAt}, 0) < ${before.getTime()}`,
-      ),
-    )
+    .where(lt(fileChecksums.goneAt, before))
     .all()
     .map((r) => r.path);
+}
 
 /** How much of the library was found as it should be since `since`, in bytes and files, and what is broken. */
 export function checksumCoverage(db: AnyDb, since: Date, now: Date) {
@@ -182,7 +191,7 @@ function move(db: AnyDb, from: string, to: string): void {
   // Another drive: it was never read there
   const unread = there && { readAt: null, triedAt: null, partial: null, ...(known.state ? {} : { checkedAt: null }) };
   db.update(fileChecksums)
-    .set({ path: to, ...there, ...unread })
+    .set({ path: to, goneAt: null, ...there, ...unread })
     .where(eq(fileChecksums.path, from))
     .run();
 }
@@ -190,6 +199,11 @@ function move(db: AnyDb, from: string, to: string): void {
 /** After namarr changed files: what is known of each goes to where it is now. */
 export function followOperation(db: AnyDb, { action, fromPath, toPath, backupPath }: Followed): void {
   if (action === "test" || action === "download" || action === "hardlink" || action === "symlink") return;
+  // Moved aside ("Can go"): the target is the backup
+  if (action === "delete") {
+    move(db, fromPath, toPath);
+    return;
+  }
   // The replaced file, or the old version of a rewritten one, goes aside with what is known of it
   if (backupPath) move(db, toPath, backupPath);
   if (action === "move" || action === "rename") {
@@ -208,6 +222,10 @@ export function followOperation(db: AnyDb, { action, fromPath, toPath, backupPat
 
 export function followUndo(db: AnyDb, { action, fromPath, toPath, backupPath }: Followed): void {
   if (action === "test" || action === "download" || action === "hardlink" || action === "symlink") return;
+  if (action === "delete") {
+    move(db, toPath, fromPath);
+    return;
+  }
   if (action === "move" || action === "rename") move(db, toPath, fromPath);
   else deleteChecksum(db, toPath);
   if (backupPath) move(db, backupPath, toPath);

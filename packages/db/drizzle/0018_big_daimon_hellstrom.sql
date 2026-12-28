@@ -10,6 +10,7 @@ CREATE TABLE `file_checksums` (
 	`read_at` integer,
 	`tried_at` integer,
 	`untold` integer DEFAULT false NOT NULL,
+	`gone_at` integer,
 	`changed_at` integer,
 	`state` text,
 	`found_at` integer,

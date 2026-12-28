@@ -11,14 +11,19 @@ import {
   insertItems,
   insertOperation,
   listOperations,
+  markUndone,
+  OPEN,
   openDatabase,
+  pruneLibraryFolder,
+  removeLibraryFileByPath,
   saveChecksum,
+  setOperation,
   setSettings,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { roundPlan, windowAt } from "~/lib/night";
 import { ChecksumService, type Finding, type Pause } from "~/server/checksums.server";
 import { moveNoted, redoNoted, undoNoted } from "~/server/decided.server";
@@ -773,7 +778,9 @@ describe("Große Mediathek", () => {
       });
       if (nested) await add("here.mkv");
       const s = service();
+      const started = performance.now();
       await s.tick();
+      expect(performance.now() - started).toBeLessThan(30_000);
       // None of the missing ones counts as read or even tried
       expect(s.status().run!.files).toBe(nested ? 1 : 0);
       expect(getChecksum(db, film("gone/1.mkv"))).toBeUndefined();
@@ -883,6 +890,9 @@ describe("Was eine Nacht sonst noch tut", () => {
       ],
     });
     await night(service(), 1);
+    // Only now has it been noticed to be gone
+    expect(getChecksum(db, gone)).toBeDefined();
+    await night(service(), 100);
     expect(getChecksum(db, gone)).toBeUndefined();
     expect(getChecksum(db, away)).toBeDefined();
   });
@@ -896,5 +906,302 @@ describe("Was eine Nacht sonst noch tut", () => {
     await fs.rm(film());
     await expect(s.accept(row.id)).rejects.toThrow("checksum_error_unreachable");
     expect(sum(film()).state).toBe("damaged");
+  });
+});
+
+/** Each MiB of a file whose name begins with `big` takes an hour. */
+const hourly = () =>
+  watched((file) => {
+    if (path.basename(file).startsWith("big")) clock = new Date(clock.getTime() + 3_600_000);
+  });
+
+describe("Zweite Prüfung: Reihenfolge", () => {
+  it("eine beschädigte Datei über mehrere Fenster bekommt ihr Urteil in einer Runde", async () => {
+    // 90 days, 94 MiB: a good MiB a night. The window holds two hours, the big file takes four, twice
+    enable({ to: "03:00" });
+    await add("big.mkv", 4 * MB);
+    for (let i = 0; i < 90; i++) await add(`${i}.mkv`, MB, i + 2);
+    await service({ segment: MB }).checkTitle(titleId);
+    await flip(film("big.mkv"));
+    enable({ to: "03:00", days: 90 });
+    const s = service({ segment: MB, open: hourly() });
+    let verdict = 0;
+    let begun = 0;
+    for (let n = 1; n <= 400 && !verdict; n++) {
+      clock = new Date(2026, 2, 1 + n, 1, 0);
+      await s.tick();
+      if (!begun && sum(film("big.mkv")).partial) begun = n;
+      if (sum(film("big.mkv")).state === "damaged") verdict = n;
+    }
+    expect(begun).toBeGreaterThan(0);
+    // Four windows of reading, the round is 90 nights
+    expect(verdict || Number.POSITIVE_INFINITY, `begonnen in Nacht ${begun}`).toBeLessThanOrEqual(begun + 90);
+  }, 120_000);
+
+  it("eine Datei, die länger als ein Fenster braucht und sich jeden Tag ändert, hält die anderen nicht auf", async () => {
+    enable({ to: "03:00" });
+    await add("big.mkv", 6 * MB);
+    await add("small.mkv", SEG, 7);
+    const s = service({ segment: MB, open: hourly() });
+    for (let n = 1; n <= 60; n++) {
+      clock = new Date(2026, 2, n, 1, 0);
+      await s.tick();
+      // By day somebody writes to it
+      await fs.utimes(film("big.mkv"), 1_600_000_000 + n * 86_400, 1_600_000_000 + n * 86_400);
+    }
+    expect(getChecksum(db, film("small.mkv"))?.value ?? null, "nach 60 Nächten").not.toBeNull();
+  });
+});
+
+describe("Zweite Prüfung: Filme in eigenen Ordnern", () => {
+  const inFolders = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      await fs.mkdir(film(`Film ${i}`));
+      await add(`Film ${i}/film.mkv`, SEG, i);
+    }
+  };
+
+  it("auch dann bleibt ein Laufwerk nach drei Lesefehlern in Folge in Ruhe", async () => {
+    await inFolders(8);
+    const s = service({ open: faulty(() => "eio") });
+    await night(s, 1);
+    expect(s.status().run).toMatchObject({ files: 3, stopped: [lib] });
+  });
+
+  it("ein Ordner, in den namarr nicht sehen darf, macht die Nacht nicht endlos", async () => {
+    await inFolders(3);
+    // Like EACCES, which root never gets: the path cannot be looked up, and it is not ENOENT
+    await fs.rm(film("Film 0"), { recursive: true });
+    await fs.symlink(film("Film 0"), film("Film 0"));
+    let tries = 0;
+    const s = new ChecksumService({
+      db,
+      bus: new EventBus(),
+      log: { info: () => {}, warn: () => void tries++ },
+      busy: () => undefined,
+      notify: async () => {},
+      now: () => clock,
+      segment: SEG,
+      pollMs: 0,
+    });
+    const run = s.tick();
+    await Promise.race([run, Bun.sleep(1500)]);
+    const endless = s.live.running;
+    s.stop();
+    await run;
+    expect.soft(endless).toBe(false);
+    expect.soft(tries).toBeLessThan(5);
+    expect(getChecksum(db, film("Film 1/film.mkv"))?.value ?? null).not.toBeNull();
+  });
+
+  it("die Zeile eines gelöschten Films geht Monate nach seinem Verschwinden, auch wenn sein Ordner mit ihm ging", async () => {
+    await inFolders(2);
+    await service().checkTitle(titleId);
+    await fs.rm(film("Film 0"), { recursive: true });
+    removeLibraryFileByPath(db, film("Film 0/film.mkv"));
+    // The next night notices that it left, however long ago it was read
+    clock = new Date(2026, 6, 1, 2, 0);
+    await service().tick();
+    expect(getChecksum(db, film("Film 0/film.mkv"))).toBeDefined();
+    clock = new Date(2026, 9, 1, 2, 0);
+    await service().tick();
+    expect(getChecksum(db, film("Film 0/film.mkv"))).toBeUndefined();
+  });
+});
+
+describe("Zweite Prüfung: Urteil und Nachricht", () => {
+  it("ein vorübergehender Lesefehler macht aus einer sicher beschädigten Datei keine wackelige", async () => {
+    await add();
+    await night(service(), 1);
+    await flip(film());
+    await night(service(), 2);
+    expect(sum(film()).state).toBe("damaged");
+    let once = true;
+    const hiccup = faulty(() => {
+      if (!once) return undefined;
+      once = false;
+      return "eio";
+    });
+    // The same wrong content as before, after one hiccup
+    await night(service({ open: hiccup }), 3);
+    expect.soft(sum(film()).state).toBe("damaged");
+    await night(service(), 4);
+    expect(told.flat().filter((f) => f.state === "damaged")).toHaveLength(1);
+  });
+
+  it("eine Datei, die während des Sendens umbenannt wird, wird nicht noch einmal gemeldet", async () => {
+    await add("a.mkv");
+    await night(service(), 1);
+    await flip(film("a.mkv"));
+    const sent: Finding[][] = [];
+    const s = new ChecksumService({
+      db,
+      bus: new EventBus(),
+      log,
+      busy: () => undefined,
+      notify: async (f) => {
+        sent.push(f);
+        if (sent.length > 1) return true;
+        const { size, ino } = await fs.stat(film("a.mkv"));
+        await fs.rename(film("a.mkv"), film("b.mkv"));
+        insertOperation(db, { action: "rename", fromPath: film("a.mkv"), toPath: film("b.mkv"), size, inode: ino, createdDirs: [] });
+        upsertLibraryFile(db, { titleId, path: film("b.mkv"), size });
+        removeLibraryFileByPath(db, film("a.mkv"));
+        return true;
+      },
+      now: () => clock,
+      segment: SEG,
+      pollMs: 0,
+    });
+    for (let day = 2; day < 6; day++) await night(s, day);
+    expect(sent.map((f) => f.map((x) => path.basename(x.path)))).toEqual([["a.mkv"]]);
+  });
+});
+
+describe("Zweite Prüfung: Aufräumen und Pause", () => {
+  it("eine zweite Platte in einem Unterordner, die eine Nacht fehlt, kostet nicht ihre Prüfsummen", async () => {
+    await add("here.mkv");
+    await fs.mkdir(film("disk2"));
+    const file = film("disk2/a.mkv");
+    await add("disk2/a.mkv", SEG, 3);
+    enable({ days: 365 });
+    await service().checkTitle(titleId);
+    // In a round of a year, 120 days without a turn are nothing special
+    const later = (n: number) => new Date(2026, 6, n, 2, 0);
+    await fs.rename(film("disk2"), path.join(tmp, "off"));
+    // The mount point stays, empty; the library is scanned again
+    await fs.mkdir(film("disk2"));
+    pruneLibraryFolder(db, lib, new Set([film("here.mkv")]));
+    clock = later(1);
+    const s = service();
+    await s.tick();
+    await fs.rmdir(film("disk2"));
+    await fs.rename(path.join(tmp, "off"), film("disk2"));
+    upsertLibraryFile(db, { titleId, path: file, size: SEG });
+    await flip(file);
+    await s.checkTitle(titleId);
+    expect(getChecksum(db, file)?.state ?? null).toBe("damaged");
+  });
+
+  it("die Pause nach dem Abspielen misst eine Uhr, die niemand verstellt", async () => {
+    await add();
+    const s = service();
+    const real = Date.now();
+    const wall = vi.spyOn(Date, "now").mockReturnValue(real + 365 * 86_400_000);
+    s.playing();
+    wall.mockRestore();
+    // 100 s later by the monotonic clock
+    const later = performance.now() + 100_000;
+    const spy = vi.spyOn(performance, "now").mockReturnValue(later);
+    onTestFinished(() => spy.mockRestore());
+    const run = s.tick();
+    await Promise.race([run, Bun.sleep(1500)]);
+    const { paused } = s.live;
+    s.stop();
+    await run;
+    expect(paused).toBeUndefined();
+  });
+});
+
+describe("Zweite Prüfung: was sonst halten muss", () => {
+  it("eine begonnene Datei geht vor, auch wenn die Nacht nichts Neues mehr anfangen dürfte", async () => {
+    enable({ to: "03:00", days: 90 });
+    await add("big.mkv", 4 * MB);
+    const s = service({ segment: MB, open: hourly() });
+    clock = at(1, "01:00");
+    await s.tick();
+    const begun = sum(film("big.mkv")).partial!.digests.length;
+    // One MiB read, far more than a ninetieth: the night owes. A file that was never read is added
+    await add("new.mkv", MB, 9);
+    clock = at(2, "01:00");
+    await s.tick();
+    expect(sum(film("big.mkv")).partial!.digests.length).toBeGreaterThan(begun);
+    expect(getChecksum(db, film("new.mkv"))).toBeUndefined();
+  });
+
+  it("ein Ordner, den es nicht gibt und auch nicht nicht gibt, wird ausgelassen", async () => {
+    // A library folder that is a link to itself: every look at a file fails, and not with ENOENT
+    const loop = path.join(tmp, "loop");
+    await fs.symlink(loop, loop);
+    setSettings(db, { folders: [{ path: loop, name: "loop", kind: "movies" }] });
+    upsertLibraryFile(db, { titleId, path: path.join(loop, "Film/a.mkv"), size: SEG });
+    const s = service();
+    const run = s.tick();
+    await Promise.race([run, Bun.sleep(1500)]);
+    const endless = s.live.running;
+    s.stop();
+    await run;
+    expect(endless).toBe(false);
+    expect(getChecksum(db, path.join(loop, "Film/a.mkv"))).toBeUndefined();
+  });
+
+  it("verschwindet der Ordner beim Lesen, zählt die Datei nicht als versucht", async () => {
+    await add();
+    let pulled = false;
+    const reader = watched(async () => {
+      if (pulled) return;
+      pulled = true;
+      await fs.rename(lib, `${lib}.off`);
+      throw Object.assign(new Error("ESTALE"), { code: "ESTALE" });
+    });
+    await night(service({ open: reader }), 1);
+    expect(getChecksum(db, film())).toBeUndefined();
+  });
+
+  it("was nicht zu lesen war, zählt mit seiner Größe gegen die Nacht", async () => {
+    for (let i = 0; i < 4; i++) await add(`${i}.mkv`, SEG, i);
+    enable({ days: 2 });
+    const s = service({ open: faulty(() => "eio") });
+    await night(s, 1);
+    // Half of the library is the night's share: two files, not the three that would stop the folder
+    expect(s.status().run!.files).toBe(2);
+  });
+
+  it("nach einem Lesefehler gilt ein neuer Schaden nur als wackelig", async () => {
+    await add();
+    await night(service(), 1);
+    await flip(film());
+    let reads = 0;
+    await night(service({ open: faulty(() => (reads++ ? undefined : "eio")) }), 2);
+    expect(sum(film()).state).toBe("unstable");
+  });
+
+  it("eine Kopie, deren Zeit um eine Sekunde abweicht, wird trotzdem verglichen", async () => {
+    await add("a.mkv");
+    await service().checkTitle(titleId);
+    const to = film("b.mkv");
+    await fs.copyFile(film("a.mkv"), to);
+    await fs.utimes(to, 1_600_000_001, 1_600_000_001);
+    insertOperation(db, { action: "copy", fromPath: film("a.mkv"), toPath: to, size: 3 * SEG, inode: 1, createdDirs: [] });
+    upsertLibraryFile(db, { titleId, path: to, size: 3 * SEG });
+    await flip(to);
+    await service().checkTitle(titleId);
+    expect(sum(to).state).toBe("damaged");
+  });
+});
+
+describe("Prüfsumme und „Kann weg“", () => {
+  const row = { algorithm: "xxh3", value: "alt", size: SEG, mtime: 1, inode: 1 };
+
+  it("geht mit der gelöschten Datei in die Sicherung und beim Zurückholen wieder mit zurück", () => {
+    const [from, backup] = [path.join(lib, "a.mkv"), path.join(lib, "a.mkv.namarr-backup")];
+    saveChecksum(db, from, { ...row, state: "damaged" });
+    // Noted before it happens, as "Can go" does it: until then nothing moves
+    const noted = { action: "delete" as const, fromPath: from, toPath: backup, backupPath: backup, size: SEG, inode: 1, createdDirs: [] };
+    const { id } = insertOperation(db, { ...noted, executedAt: OPEN, undoneAt: OPEN });
+    expect(getChecksum(db, from)?.value).toBe("alt");
+    setOperation(db, id, { executedAt: new Date(), undoneAt: null });
+    expect(getChecksum(db, from)).toBeUndefined();
+    expect(getChecksum(db, backup)).toMatchObject({ value: "alt", state: "damaged" });
+    markUndone(db, [id]);
+    expect(getChecksum(db, from)).toMatchObject({ value: "alt", state: "damaged" });
+    expect(getChecksum(db, backup)).toBeUndefined();
+  });
+
+  it("gibt einer neuen Datei an derselben Stelle nicht die Prüfsumme der gelöschten", () => {
+    const [from, backup] = [path.join(lib, "a.mkv"), path.join(lib, "a.mkv.namarr-backup")];
+    saveChecksum(db, from, row);
+    insertOperation(db, { action: "delete", fromPath: from, toPath: backup, backupPath: backup, size: SEG, inode: 1, createdDirs: [] });
+    expect(getChecksum(db, from)).toBeUndefined();
   });
 });

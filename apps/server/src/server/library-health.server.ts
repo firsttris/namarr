@@ -293,7 +293,13 @@ export type FilmSeries = {
 
 const tmdbIdOf = (t: LibraryTitleRow) => (t.provider === "tmdb" ? t.externalId : t.tmdbId);
 
-export function filmSeries(collections: LibraryCollectionRow[], titles: LibraryTitleRow[], today: string): FilmSeries[] {
+/** `gone`: films deleted on purpose, by TMDB id; they are not missing. */
+export function filmSeries(
+  collections: LibraryCollectionRow[],
+  titles: LibraryTitleRow[],
+  today: string,
+  gone: Set<string> = new Set(),
+): FilmSeries[] {
   const movies = titles.filter((t) => t.kind === "movie");
   const owned = new Map(movies.map((t) => [tmdbIdOf(t), t.id]));
   // An ignored movie does not ask for the rest of its series either
@@ -304,7 +310,9 @@ export function filmSeries(collections: LibraryCollectionRow[], titles: LibraryT
       .sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!))
       .map(({ id, title, year, poster }) => ({ id, title, year, poster, titleId: owned.get(id) }));
     if (!wanted.has(c.id) || films.length < 2) return [];
-    return [{ id: c.id, name: c.name, poster: c.poster, ignored: c.ignored, films, missing: films.filter((f) => !f.titleId).length }];
+    const shown = films.filter((f) => f.titleId || !gone.has(f.id));
+    const missing = shown.filter((f) => !f.titleId).length;
+    return [{ id: c.id, name: c.name, poster: c.poster, ignored: c.ignored, films: shown, missing }];
   });
 }
 

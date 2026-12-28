@@ -7,6 +7,7 @@ import {
   getChecksum,
   insertOperation,
   listLibraryFiles,
+  markUndone,
   openDatabase,
   removeLibraryFileByPath,
   setSettings,
@@ -17,10 +18,13 @@ import { describe, expect, it } from "vitest";
 import { ChecksumService, type Finding } from "~/server/checksums.server";
 import { EventBus } from "~/server/events.server";
 
-/** Many nights of a random library. `SEEDS=500` runs that many of them. */
+/**
+ * Many nights of a random library, a folder per film and per season, on three library folders and a drive mounted
+ * below one of them. `SEEDS=500` runs that many, `FROM=17` begins at a seed, `TRACE=1` prints every night.
+ */
 const SEEDS = Number(process.env.SEEDS ?? 8);
 const SEG = 4096;
-const NIGHTS = 40;
+const FROM = Number(process.env.FROM ?? 1);
 const log = { info: () => {}, warn: () => {}, error: () => {} };
 
 /** mulberry32: the same seed, the same library and the same nights. */
@@ -38,38 +42,59 @@ function random(seed: number) {
   });
 }
 
-type File = { path: string; folder: number; rotten: boolean; since: number; worst: number };
+type File = {
+  path: string;
+  drive: number;
+  pieces: number;
+  rotten: boolean;
+  /** Somebody writes to it every day. */
+  changing: boolean;
+  /** Quiet nights until it was found damaged. */
+  found: number;
+  since: number;
+  worst: number;
+};
 
 async function simulate(seed: number) {
   const r = random(seed);
   const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-sim-")));
   const db: Db = openDatabase(":memory:");
   try {
-    const folders = [path.join(tmp, "a"), path.join(tmp, "b")];
-    for (const f of folders) await fs.mkdir(f);
+    const folders = ["a", "b", "c"].map((f) => path.join(tmp, f));
+    // The last one is a drive of its own, mounted in the first library folder
+    const drives = [...folders, path.join(folders[0]!, "disk2")];
+    for (const f of drives) await fs.mkdir(f);
     const days = r.int(2, 6);
     const from = r.int(0, 23);
-    const hours = r.int(5, 8);
+    const hours = r.int(1, 3);
+    const minutes = r.int(5, 20);
+    const capacity = Math.max(1, Math.floor((hours * 60) / minutes));
     const at = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
     setSettings(db, {
       folders: folders.map((p, i) => ({ path: p, name: `f${i}`, kind: "movies" as const })),
       checksums: { enabled: true, from: at(from), to: at(from + hours), days },
     });
-    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: "1", kind: "movie", title: "F", rootFolder: folders[0]! }).id;
+    const newTitle = () =>
+      upsertLibraryTitle(db, { provider: "tmdb", externalId: "1", kind: "movie", title: "F", rootFolder: folders[0]! }).id;
+    // A title without files goes with them, and comes anew with the next one
+    let title = newTitle();
     const files: File[] = [];
     const count = r.int(4, 14);
     for (let i = 0; i < count; i++) {
-      const folder = r.int(0, 1);
-      const file = path.join(folders[folder]!, `${i}.mkv`);
-      // Some take several nights, one now and then most of a window
-      const size = r.int(1, r.chance(0.2) ? 30 : 4) * SEG - r.int(0, SEG - 1);
+      const drive = r.int(0, 3);
+      const folder = r.chance(0.5) ? `Film ${i}` : path.join(`Serie ${r.int(1, 2)}`, `Staffel ${r.int(1, 2)}`);
+      const file = path.join(drives[drive]!, folder, `${i}.mkv`);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      // Some take several windows
+      const size = r.int(1, r.chance(0.2) ? 60 : 4) * SEG - r.int(0, SEG - 1);
       await fs.writeFile(
         file,
         Uint8Array.from({ length: size }, (_, k) => (k * 31 + i + seed) % 251),
       );
       await fs.utimes(file, 1_600_000_000, 1_600_000_000);
       upsertLibraryFile(db, { titleId: title, path: file, size });
-      files.push({ path: file, folder, rotten: false, since: 0, worst: 0 });
+      const changing = i === 0 && r.chance(0.3);
+      files.push({ path: file, drive, pieces: Math.ceil(size / SEG), rotten: false, changing, found: 0, since: 0, worst: 0 });
     }
 
     let clock = new Date(2026, 0, 1);
@@ -77,7 +102,7 @@ async function simulate(seed: number) {
     const failed = new Set<string>();
     let s: ChecksumService;
     /** Each piece takes a while; some fail once, and now and then namarr is stopped in the middle. */
-    const minutes = r.int(1, 6);
+    let pieces = 0;
     let faults = true;
     const open: ChecksumOptions["open"] = async (file) => {
       const h = await fs.open(file, "r");
@@ -86,9 +111,16 @@ async function simulate(seed: number) {
         close: () => h.close(),
         read: async (buffer, offset, length, position) => {
           clock = new Date(clock.getTime() + minutes * 60_000);
+          pieces++;
           if (faults && !failed.has(file) && r.chance(0.02)) {
             failed.add(file);
             throw Object.assign(new Error("EIO once"), { code: "EIO" });
+          }
+          // What a share or a mount says at times
+          if (faults && !failed.has(file) && r.chance(0.02)) {
+            failed.add(file);
+            const code = r.chance(0.5) ? "EACCES" : "ESTALE";
+            throw Object.assign(new Error(code), { code });
           }
           if (faults && r.chance(0.01)) s.stop();
           return h.read(buffer, offset, length, position);
@@ -102,6 +134,7 @@ async function simulate(seed: number) {
         log,
         busy: () => undefined,
         notify: async (f) => {
+          if (faults && r.chance(0.2)) return false;
           told.push(...f);
           return true;
         },
@@ -114,31 +147,73 @@ async function simulate(seed: number) {
 
     const readAt = (f: File) => getChecksum(db, f.path)?.readAt?.getTime() ?? 0;
     let missing = -1;
-    for (let night = 0; night < NIGHTS; night++) {
+    // What a night gets through at least: the last piece of a window may be lost
+    const each = Math.max(1, capacity - 1);
+    const nightsFor = (f: File) => Math.ceil(f.pieces / each);
+    // A round: the days of the setting, or what reading everything takes, twice for what will rot
+    const round = Math.max(
+      days,
+      files.reduce((n, f) => n + 2 * nightsFor(f), 0),
+    );
+    /** From the last fault on: a round to come to the file, one to come to it again, and its two readings. */
+    const bound = (f: File) => 2 * round + 2 * nightsFor(f) + 3;
+    const faulty = 40;
+    const quiet = Math.max(...files.map(bound)) + 5;
+    const long: string[] = [];
+    const lost: string[] = [];
+    const undo: { id: number; f: File; from: string; to: string }[] = [];
+    const size = async (file: string) => (await fs.stat(file)).size;
+
+    for (let night = 0; night < faulty + quiet; night++) {
       // The last nights are quiet ones, so that the end can be judged
-      faults = night < NIGHTS - 4 * days - 8;
+      faults = night < faulty;
       failed.clear();
-      missing = faults && r.chance(0.25) ? r.int(0, 1) : -1;
-      if (missing >= 0) await fs.rename(folders[missing]!, `${folders[missing]}.off`);
+      missing = faults && r.chance(0.25) ? r.int(0, 3) : -1;
+      const away = missing < 0 ? [] : files.filter((f) => drives[missing] === drives[f.drive] || (missing === 0 && f.drive === 3));
+      const had = away.filter((f) => getChecksum(db, f.path)?.value);
+      if (missing >= 0) await fs.rename(drives[missing]!, path.join(tmp, "off"));
+      // The empty mount point stays, and a scan meanwhile takes its files out of the library
+      if (missing === 3) {
+        await fs.mkdir(drives[3]!);
+        for (const f of away) removeLibraryFileByPath(db, f.path);
+      }
       const begin = new Date(2026, 0, 1 + night, from, 0);
       clock = begin;
       const before = files.map(readAt);
+      pieces = 0;
       // A stopped one is started again within the same night
       for (let i = 0; i < 3; i++) {
         if (faults && r.chance(0.2)) s.stop();
         await s.tick();
         s = start();
       }
-      if (missing >= 0) await fs.rename(`${folders[missing]}.off`, folders[missing]!);
+      if (pieces > capacity + 4 + 2) long.push(`night ${night}: ${pieces} pieces, the window holds ${capacity}`);
+      if (missing === 3) await fs.rmdir(drives[3]!);
+      if (missing >= 0) await fs.rename(path.join(tmp, "off"), drives[missing]!);
+      for (const f of had) if (!getChecksum(db, f.path)?.value) lost.push(`night ${night}: ${f.path}`);
+      if (missing === 3) title = newTitle();
+      if (missing === 3) for (const f of away) upsertLibraryFile(db, { titleId: title, path: f.path, size: await size(f.path) });
+      if (process.env.TRACE) {
+        const run = s.status().run;
+        const row = (f: File) => {
+          const c = getChecksum(db, f.path);
+          return `${path.basename(f.path)}[${Math.ceil((c?.size ?? 0) / SEG)}]${c?.partial ? `P${c.partial.digests.length}${c.partial.first ? "F" : ""}` : ""}:${f.since}${c?.state ?? ""}`;
+        };
+        process.stderr.write(
+          `${night} f=${faults} miss=${missing} pieces=${pieces}/${capacity} owed=${Math.round((run?.owed ?? 0) / SEG)} ${files.map(row).join(" ")}\n`,
+        );
+      }
       for (const [i, f] of files.entries()) {
+        if (!faults && !f.found && getChecksum(db, f.path)?.state === "damaged") f.found = night - faulty + 1;
         if (readAt(f) !== before[i]) f.since = 0;
-        else if (f.folder !== missing) f.since++;
+        else if (!faults) f.since++;
         f.worst = Math.max(f.worst, f.since);
       }
+      for (const f of files) if (f.changing) await fs.utimes(f.path, 1_600_000_000 + night * 86_400, 1_600_000_000 + night * 86_400);
       // By day: something rots, namarr renames something
       if (faults && r.chance(0.15)) {
         const f = files[r.int(0, files.length - 1)]!;
-        if (!f.rotten && getChecksum(db, f.path)?.value) {
+        if (!f.rotten && !f.changing && getChecksum(db, f.path)?.value) {
           const st = await fs.stat(f.path);
           const bytes = await fs.readFile(f.path);
           bytes[r.int(0, bytes.length - 1)]! ^= 1;
@@ -152,25 +227,43 @@ async function simulate(seed: number) {
         const to = `${f.path.slice(0, -4)}r.mkv`;
         const { size, ino } = await fs.stat(f.path);
         await fs.rename(f.path, to);
-        insertOperation(db, { action: "rename", fromPath: f.path, toPath: to, size, inode: ino, createdDirs: [] });
+        const op = insertOperation(db, { action: "rename", fromPath: f.path, toPath: to, size, inode: ino, createdDirs: [] });
         removeLibraryFileByPath(db, f.path);
+        title = newTitle();
         upsertLibraryFile(db, { titleId: title, path: to, size });
+        undo.push({ id: op.id, f, from: f.path, to });
         f.path = to;
+      }
+      if (faults && undo.length && r.chance(0.1)) {
+        const u = undo.pop()!;
+        if (u.f.path === u.to) {
+          const { size } = await fs.stat(u.to);
+          await fs.rename(u.to, u.from);
+          markUndone(db, [u.id]);
+          removeLibraryFileByPath(db, u.to);
+          title = newTitle();
+          upsertLibraryFile(db, { titleId: title, path: u.from, size });
+          u.f.path = u.from;
+        }
       }
     }
     expect(listLibraryFiles(db, title)).toHaveLength(files.length);
     const name = (f: { path: string }) => path.relative(tmp, f.path).replace(/r+\.mkv$/, ".mkv");
     const rotten = files.filter((f) => f.rotten).map(name);
+    const still = files.filter((f) => !f.changing);
     return {
       seed,
-      // A round, the nights it takes to come to a large file twice, and what was lost to faults
-      starved: files.filter((f) => f.worst > 3 * days + 8).map((f) => `${name(f)}: ${f.worst} nights (round ${days})`),
+      starved: still.filter((f) => f.worst > bound(f)).map((f) => `${name(f)}: ${f.worst} nights, at most ${bound(f)}`),
+      late: files.filter((f) => f.rotten && f.found > bound(f)).map((f) => `${name(f)}: ${f.found} nights, at most ${bound(f)}`),
+      long,
+      lost,
+      twice: rotten.filter((n) => told.filter((t) => name(t) === n && t.state === "damaged").length > 1),
       missed: files.filter((f) => f.rotten && getChecksum(db, f.path)?.state !== "damaged").map(name),
       falseAlarm: [
         ...files.filter((f) => !f.rotten && getChecksum(db, f.path)?.state).map(name),
         ...told.filter((t) => t.state !== "unstable" && !rotten.includes(name(t))).map((t) => `told ${name(t)} ${t.state}`),
       ],
-      unread: files.filter((f) => !getChecksum(db, f.path)?.value).map(name),
+      unread: still.filter((f) => !getChecksum(db, f.path)?.value).map(name),
       untold: rotten.filter((n) => !told.some((t) => name(t) === n)),
       rotten: rotten.length,
     };
@@ -185,11 +278,10 @@ describe("Viele Nächte mit Zufall", () => {
     async () => {
       const bad = [];
       let rotten = 0;
-      for (let seed = 1; seed <= SEEDS; seed++) {
+      for (let seed = FROM; seed < FROM + SEEDS; seed++) {
         const { rotten: n, ...result } = await simulate(seed);
         rotten += n;
-        if (result.starved.length || result.missed.length || result.falseAlarm.length || result.unread.length || result.untold.length)
-          bad.push(result);
+        if (Object.values(result).some((v) => Array.isArray(v) && v.length)) bad.push(result);
       }
       expect(bad).toEqual([]);
       // Otherwise the test says nothing

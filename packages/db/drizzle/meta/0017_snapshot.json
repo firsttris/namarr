@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "040ad6f0-990a-4afc-9d79-9ab55d02bcd1",
+  "id": "523583e7-da68-4542-bf58-4b500f89ea64",
   "prevId": "53f4cd5d-23b5-44f4-baa4-9ef64ced549c",
   "tables": {
     "api_tokens": {
@@ -66,147 +66,6 @@
             "token_hash"
           ],
           "isUnique": true
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "file_checksums": {
-      "name": "file_checksums",
-      "columns": {
-        "path": {
-          "name": "path",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "algorithm": {
-          "name": "algorithm",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "value": {
-          "name": "value",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "size": {
-          "name": "size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "mtime": {
-          "name": "mtime",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "inode": {
-          "name": "inode",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "first_at": {
-          "name": "first_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "tried_at": {
-          "name": "tried_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "untold": {
-          "name": "untold",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "found_at": {
-          "name": "found_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "found_json": {
-          "name": "found_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "partial_json": {
-          "name": "partial_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "file_checksums_state_idx": {
-          "name": "file_checksums_state_idx",
-          "columns": [
-            "state"
-          ],
-          "isUnique": false
-        },
-        "file_checksums_tried_idx": {
-          "name": "file_checksums_tried_idx",
-          "columns": [
-            "tried_at"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -872,6 +731,69 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "library_keeps": {
+      "name": "library_keeps",
+      "columns": {
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "season": {
+          "name": "season",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "library_keeps_provider_kind_external_id_season_pk": {
+          "columns": [
+            "provider",
+            "kind",
+            "external_id",
+            "season"
+          ],
+          "name": "library_keeps_provider_kind_external_id_season_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "library_titles": {
       "name": "library_titles",
       "columns": {
@@ -1214,6 +1136,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "restore_json": {
+          "name": "restore_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "executed_at": {
           "name": "executed_at",
           "type": "integer",
@@ -1231,6 +1160,13 @@
         }
       },
       "indexes": {
+        "operations_action_idx": {
+          "name": "operations_action_idx",
+          "columns": [
+            "action"
+          ],
+          "isUnique": false
+        },
         "operations_executed_idx": {
           "name": "operations_executed_idx",
           "columns": [

@@ -35,6 +35,7 @@ import { SubtitleService } from "./subtitles.server.ts";
 import { TracksService } from "./tracks.server.ts";
 import { Transcoder } from "./transcode.server.ts";
 import { WatchService } from "./watch.server.ts";
+import { WatchedService } from "./watched.server.ts";
 
 export type Runtime = {
   env: Env;
@@ -52,6 +53,7 @@ export type Runtime = {
   watch: WatchService;
   subtitles: SubtitleService;
   tracks: TracksService;
+  watched: WatchedService;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
@@ -273,6 +275,15 @@ export function runtime(): Runtime {
     changed: (titleIds) => inspect(titleIds),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
+  const watched = new WatchedService({
+    db,
+    bus,
+    log,
+    pathMap: env.pathMap,
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    settleFirst: () => jobs.settleFirst(),
+    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+  });
   const watch = new WatchService({
     db,
     bus,
@@ -306,6 +317,7 @@ export function runtime(): Runtime {
     watch,
     subtitles,
     tracks,
+    watched,
     subtitleSource: source,
     unpacker,
     transcoder,
@@ -339,6 +351,7 @@ export function runtime(): Runtime {
     cache.prune();
     // What a crash left of a new version of a video
     void tracks.recover().catch((err) => log.error({ err }, "Interrupted removal of tracks could not be tidied up"));
+    void watched.recover().catch((err) => log.error({ err }, "Interrupted deletion could not be tidied up"));
     try {
       const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
       if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");

@@ -99,7 +99,8 @@ export class ChecksumService {
   private cancelled = false;
   private work: Promise<void> | undefined;
   private stopped = false;
-  private playedAt = 0;
+  /** By the monotonic clock: a wall clock that is set must not keep the check waiting. */
+  private playedAt = Number.NEGATIVE_INFINITY;
   private reportedAt = 0;
   private run: ChecksumRun | undefined;
   /** Of this run of the process, for the speed of the disk. */
@@ -122,11 +123,11 @@ export class ChecksumService {
 
   /** Somebody watches a video through namarr. */
   playing(): void {
-    this.playedAt = Date.now();
+    this.playedAt = performance.now();
   }
 
   private waiting(): Pause | undefined {
-    return this.deps.busy() ?? (Date.now() - this.playedAt < PLAYING_MS ? "video" : undefined);
+    return this.deps.busy() ?? (performance.now() - this.playedAt < PLAYING_MS ? "video" : undefined);
   }
 
   /** Every minute: begins or goes on with what is due. Returns when there is nothing more to do for now. */
@@ -219,8 +220,15 @@ export class ChecksumService {
   }
 
   /** The library folders, and whether each is there: a drive that is not mounted leaves an empty one, or none. */
-  private folderOf(file: string): string {
-    return allowedRoots(getSettings(this.deps.db)).find((root) => isInside(root, file)) ?? path.dirname(file);
+  private rootOf(file: string): string | undefined {
+    const roots = allowedRoots(getSettings(this.deps.db)).filter((root) => isInside(file, root));
+    return roots.sort((a, b) => b.length - a.length)[0];
+  }
+
+  /** A file of a library folder that is not there: nothing can be said of it. */
+  private async driveGone(file: string): Promise<boolean> {
+    const root = this.rootOf(file);
+    return root !== undefined && !(await isThere(root));
   }
 
   private async absentFolders(): Promise<string[]> {
@@ -229,14 +237,21 @@ export class ChecksumService {
     return folders.filter((_, i) => !there[i]);
   }
 
-  /** Rows of files that left the library long ago go, unless their drive is just not there. */
+  /**
+   * Rows of files that left the library long ago go, but not while their drive may just be away: a drive in a
+   * subfolder leaves an empty one behind.
+   */
   private async sweep(): Promise<void> {
-    for (const file of forgottenChecksums(this.deps.db, new Date(this.now().getTime() - FORGET_MS))) {
+    const now = this.now();
+    for (const file of forgottenChecksums(this.deps.db, now, new Date(now.getTime() - FORGET_MS))) {
       const gone = await fs.stat(file).then(
         () => false,
         (e) => e.code === "ENOENT",
       );
-      if (gone && (await isThere(this.folderOf(file)))) deleteChecksum(this.deps.db, file);
+      if (!gone || (await this.driveGone(file))) continue;
+      let folder = path.dirname(file);
+      while (folder !== path.dirname(folder) && !(await exists(folder))) folder = path.dirname(folder);
+      if (await isThere(folder)) deleteChecksum(this.deps.db, file);
     }
   }
 
@@ -251,6 +266,9 @@ export class ChecksumService {
     const night = { since: new Date(run.night), now: this.now(), skip: [...absent, ...(run.stopped ?? [])] };
     // Restored from a backup, or replaced: a broken file that looks different now is read before anything else
     for (const row of brokenDue(this.deps.db, night)) if (await looksDifferent(row)) return { file: row.path, kind: "broken" };
+    // What was begun is finished, whatever the night may still begin
+    for (const f of nextDue(this.deps.db, { ...night, begun: true, limit: BATCH }))
+      if (await exists(f.path)) return { file: f.path, kind: "due" };
     while (run.owed > 0 && !this.stopped) {
       const batch = nextDue(this.deps.db, { ...night, limit: BATCH, offset: this.missing.count });
       if (!batch.length) break;
@@ -270,7 +288,7 @@ export class ChecksumService {
    * not hold a file open for a long wait: it goes on at the last finished segment.
    */
   private async gate(nightly: boolean, holding: boolean): Promise<boolean> {
-    const from = Date.now();
+    const from = performance.now();
     let waited = false;
     for (;;) {
       if (this.stopped || (!nightly && this.cancelled)) throw new Later();
@@ -284,7 +302,7 @@ export class ChecksumService {
         this.emit(true);
       }
       if (!why) return waited;
-      if (nightly && holding && Date.now() - from >= (this.deps.holdMs ?? 5 * 60_000)) throw new Later();
+      if (nightly && holding && performance.now() - from >= (this.deps.holdMs ?? 5 * 60_000)) throw new Later();
       waited = true;
       await Bun.sleep(this.deps.pollMs ?? 2000);
     }
@@ -303,8 +321,11 @@ export class ChecksumService {
     const kept = getChecksum(db, file)?.partial;
     if (kept) {
       const st = await fs.stat(file).catch(() => undefined);
-      if (st && (st.size !== kept.size || Math.floor(st.mtimeMs) !== kept.mtime || kept.algorithm !== algorithm))
-        saveChecksum(db, file, { partial: null });
+      if (st && (st.size !== kept.size || Math.floor(st.mtimeMs) !== kept.mtime || kept.algorithm !== algorithm)) {
+        // It changed since it was begun: what was read is worthless, and it waits for its turn like the others
+        saveChecksum(db, file, { partial: null, triedAt: this.now() });
+        if (nightly) return;
+      }
     }
     const row = getChecksum(db, file);
 
@@ -332,11 +353,7 @@ export class ChecksumService {
         },
         onSegment: (next) => {
           // Renamed meanwhile: what was read belongs to no file at this name
-          if (getLibraryFileByPath(db, file))
-            saveChecksum(db, file, {
-              triedAt: this.now(),
-              partial: { ...next, first: partial?.first, since: partial?.since ?? this.run?.night ?? this.now().getTime() },
-            });
+          if (getLibraryFileByPath(db, file)) saveChecksum(db, file, { triedAt: this.now(), partial: { ...next, first: partial?.first } });
           if (nightly && this.run) setChecksumRun(db, this.run);
         },
       });
@@ -350,14 +367,14 @@ export class ChecksumService {
         verdict = await judge(row && known(row), algorithm, read, read, {
           first: getChecksum(db, file)?.partial?.first,
           keep: (first) => {
-            const { since } = getChecksum(db, file)?.partial ?? {};
             const { value: _, resumed: __, ...state } = first;
             if (getLibraryFileByPath(db, file))
-              saveChecksum(db, file, { triedAt: this.now(), partial: { ...state, algorithm, digests: [], first, since } });
+              saveChecksum(db, file, { triedAt: this.now(), partial: { ...state, algorithm, digests: [], first } });
           },
         });
         // It did not read at once: not to be trusted with more than that
-        if (attempt > 1 && verdict.kind === "damaged") verdict = { ...verdict, kind: "unstable" };
+        const confirmed = verdict.kind === "damaged" && row?.state === "damaged" && row.found?.value === verdict.read.value;
+        if (attempt > 1 && verdict.kind === "damaged" && !confirmed) verdict = { ...verdict, kind: "unstable" };
       } catch (err) {
         if (err instanceof Later) {
           if (nightly && this.run) setChecksumRun(db, this.run);
@@ -380,7 +397,7 @@ export class ChecksumService {
       break;
     }
     // Without its drive nothing is known of the file, not even that it was tried
-    if (verdict.kind === "none" && !(await isThere(this.folderOf(file)))) return;
+    if (verdict.kind === "none" && (await this.driveGone(file))) return;
     const st = verdict.kind === "unreadable" ? await fs.stat(file).catch(() => undefined) : undefined;
     this.note(file, row, verdict, algorithm, nightly, st && { size: st.size, mtime: Math.floor(st.mtimeMs), inode: st.ino });
   }
@@ -458,7 +475,7 @@ export class ChecksumService {
   /** A drive with nothing but errors is not tried file by file, and what could not be read counts as the night's work. */
   private countErrors(file: string, failed: boolean): void {
     const run = this.run!;
-    const folder = this.folderOf(file);
+    const folder = this.rootOf(file) ?? path.dirname(file);
     run.errors = { ...run.errors, [folder]: failed ? (run.errors?.[folder] ?? 0) + 1 : 0 };
     if (!failed) return;
     run.owed -= getLibraryFileByPath(this.deps.db, file)?.size ?? 0;
@@ -467,29 +484,23 @@ export class ChecksumService {
     this.deps.log.warn({ folder }, "Too many read errors in a row: the folder is left alone tonight");
   }
 
-  /** One message for all the nights found and have not told, once the work of a night is over. */
+  /** One message for all the nights found and have not told, once a night has nothing more to read. */
   private async tell(): Promise<void> {
     const run = this.run;
     if (this.stopped || !run || run.toldAt) return;
-    const settings = this.settings();
-    const now = this.now();
-    const since = new Date(run.night);
-    const over =
-      !settings ||
-      !windowAt(now, settings).open ||
-      run.owed <= 0 ||
-      !nextDue(this.deps.db, { since, now, skip: [...(await this.absentFolders()), ...(run.stopped ?? [])], offset: this.missing.count })
-        .length;
-    if (!over) return;
     const findings = untoldChecksums(this.deps.db);
     if (!findings.length) return;
-    run.toldAt = now.getTime();
+    run.toldAt = this.now().getTime();
     setChecksumRun(this.deps.db, run);
     // Not sent: the mark stays, and the next night tries again
-    if ((await this.deps.notify(findings, run.stopped ?? [])) !== false)
+    const sent = await this.deps.notify(
+      findings.map(({ path, state }) => ({ path, state })),
+      run.stopped ?? [],
+    );
+    if (sent !== false)
       markTold(
         this.deps.db,
-        findings.map((f) => f.path),
+        findings.map((f) => f.id),
       );
   }
 

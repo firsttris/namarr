@@ -109,9 +109,10 @@ of the library again at night and compares. **Settings → File check** turns it
   the settings show (in Docker it is UTC unless `TZ` is set). namarr spreads the reading evenly over the round and says
   how much that is per night. It does not know the speed of your disks before the first night; then, or with a speed
   limit, it says when the window is too short and a round takes longer. A missed night is not made up.
-- **Order:** the file that was tried longest ago comes first; one that was begun goes first for up to a week. A library
-  folder that is not there is left out, and its files do not count as read. After three read errors in a row, a folder
-  is left alone for that night.
+- **Order:** the file that was tried longest ago comes first. One that was begun goes before all others until it is
+  finished, even when a night would not begin a new one; if it changes meanwhile, what was read is thrown away and it
+  waits for its turn. A library folder that is not there is left out, and its files do not count as read. After three
+  read errors in a row, a folder is left alone for that night.
 - **Kind to the disks:** one file at a time from start to end, at most as fast as you allow. It waits while namarr
   renames, copies, unpacks or removes tracks, while a video is converted, and while one plays in namarr. It does not
   notice other programs playing from the same disk. A large file may take more than one window: it goes on where it
@@ -143,7 +144,8 @@ can:
 
 The checksum goes with a file through renaming, moving, undo and backups done by namarr. After removing tracks there is a
 new one. A copy, and a file moved to another drive, count as not read until the check has read them there. A file
-renamed outside namarr starts over. Music and subtitle files are not checked. The value is computed in
+renamed outside namarr starts over. The checksum of a file that is gone from the library and the disk is dropped after
+three months; not while its drive looks to be away. Music and subtitle files are not checked. The value is computed in
 segments of 256 MiB, so it is not the one `sha256sum` prints. Reading again is only worth something if it comes from the
 disk, so namarr drops the file from the page cache first (Linux with glibc: Docker image and AppImage); a network share
 may still answer from the cache of the other machine.
@@ -206,15 +208,59 @@ or resolution (or with one that cannot be right), and the spare copies of duplic
 that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
 on the picture: grain needs more space, calm cartoons less.
 
-## Backups of replaced files
+## Can go
 
-When *Overwrite* or *keep better* replaces a file, the old one stays next to it as `*.namarr-bak-*`, so undo
-can bring it back. The page shows how many there are and how much space they take.
+**Can go** lists films and seasons you have watched long ago, the largest first, so you can free space. It asks the
+Jellyfin, Emby or Plex server set up under **Settings → Media server refresh** what was watched; it only reads there.
+Where the answer is unknown, missing or contradicts itself, a film or season is not listed.
+
+- **Whose state counts** are the people you choose, and nothing is listed until you have confirmed the choice once
+  (everybody is preselected). *All have watched it* (default) or *one person is enough*, which means one person has
+  watched the whole of it. With two servers, a film or season has to be found on each one whose people are chosen; if
+  their libraries differ, untick the people of one. When a chosen person or a server is missing from the answer (also after
+  its address changed), nothing is listed until you confirm the choice again. People new on a server are named and do
+  not count until you tick them.
+- **Watched** shows what was last watched more than a year ago (or 6 months to 5 years), and whose file is at least
+  that old: what was fetched again since is new.
+- **Never watched** is a list of its own: what nobody chosen has started. The media server's date of an item is mostly
+  the file's own, so the time counts from the later of that date and the oldest sign that anybody watched something on
+  that server. A server without such a sign lists nothing here.
+- A season counts only when every episode of it, in namarr and on the server, was watched. Favourites (also of the
+  series or season), anything started and the newest season of a running series are never listed. Where namarr's title
+  is one season of its own (AniDB) or in DVD or absolute order, the server's season numbers count. **Keep** hides a
+  title for good; it can be taken back under *Kept*.
+- Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID with season and episode. What
+  cannot be matched or judged for sure is left out and counted. Series in DVD or absolute order and AniDB titles are
+  matched by path only.
+- Nothing comes ticked and nothing happens on its own. A preview lists every file: video, subtitles and extras. Art
+  and extras of a folder go only when the folder is that film's or season's alone. Right before, the server is asked
+  again; what was watched again, made a favourite or changed is skipped.
+- How long backups are kept is said before you confirm; if it was changed meanwhile, the deletion is refused.
+- The files are not deleted at once: they **move to the backup** as `*.namarr-bak-*` (see below), a name media servers
+  do not read as a video. **Undo** here or in **History** brings them back, until the backup is deleted, by you or after
+  the time set under *Keep*. **The space is free only then.** A file with a second name (hard link, a download still
+  seeding) frees nothing even then.
+- What was deleted here is not reported as missing: not in the episode counts, the library check, the calendar or the
+  film series. Episodes that air after the day of the deletion are. Undo takes it back, and so does a file of that film
+  or season entering the library again: from then on it is missed like any other.
+- **Plex** has no favourites and does not say whether a series has ended, so while people of Plex are chosen the newest
+  season of every series stays, whatever another server says. The token has to be the owner's; what others only started or marked by hand is not visible to it. When its history names films
+  or episodes it no longer has (a file matched anew), *never watched* lists nothing from Plex.
+
+The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API
+Jellyfin took over from it and were not checked against Emby's documentation. All are tested against stand-ins only,
+not against a real server.
+
+## Backups of replaced and deleted files
+
+When *Overwrite* or *keep better* replaces a file, or *Can go* deletes one, the old one stays next to it as
+`*.namarr-bak-*`, so undo can bring it back. The page shows how many there are and how much space they take.
 
 - Delete a single one or all of them. After that, undo only moves the new file back.
 - **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.
-- When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never deletes it, but shows
-  where it is.
+- When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never
+  deletes it, but shows where it is. The one exception: you deleted exactly that file under *Can go*, under the title
+  the old one was replaced by. Then the older version goes with it, after the same time counted from that deletion.
 
 ## Remove tracks that are not needed
 

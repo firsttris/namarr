@@ -25,8 +25,6 @@ export type PartialChecksum = FileState & {
   digests: string[];
   /** These segments belong to the second reading: what the finished first one said. */
   first?: Reading;
-  /** When the first segment of this file was read (ms). */
-  since?: number;
 };
 
 export type FileReader = {
