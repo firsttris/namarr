@@ -1,4 +1,5 @@
-import type { FilmCollection, MediaInfo } from "@namarr/core";
+import type { FileState, FilmCollection, MediaInfo, PartialChecksum } from "@namarr/core";
+import { CHECKSUM_STATES } from "@namarr/core/checksum";
 import {
   ACTIONS,
   type Action,
@@ -509,4 +510,39 @@ export const quasarrDownloads = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [index("quasarr_downloads_state_idx").on(t.state)],
+);
+
+/**
+ * What namarr last read of a file of the library, by path: it goes with the file through namarr's own renames,
+ * moves, backups and undo (`followOperation`).
+ */
+export const fileChecksums = sqliteTable(
+  "file_checksums",
+  {
+    path: text("path").primaryKey(),
+    algorithm: text("algorithm"),
+    /** The confirmed content; null: never read to its end. */
+    value: text("value"),
+    size: integer("size").notNull().default(0),
+    mtime: integer("mtime").notNull().default(0),
+    inode: integer("inode").notNull().default(0),
+    firstAt: integer("first_at", { mode: "timestamp_ms" }),
+    /** Last time the content was found as it should be. */
+    checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
+    /** Last time it was really read and judged. */
+    readAt: integer("read_at", { mode: "timestamp_ms" }),
+    /** Last try, whatever came of it: the order of the nights. */
+    triedAt: integer("tried_at", { mode: "timestamp_ms" }),
+    /** Found broken or shaky and not yet told. */
+    untold: integer("untold", { mode: "boolean" }).notNull().default(false),
+    /** Somebody else changed the file; what it holds since is the new content. */
+    changedAt: integer("changed_at", { mode: "timestamp_ms" }),
+    state: text("state", { enum: CHECKSUM_STATES }),
+    foundAt: integer("found_at", { mode: "timestamp_ms" }),
+    /** What was read instead. */
+    found: text("found_json", { mode: "json" }).$type<FileState & { value?: string }>(),
+    /** The segments read of a file that was not read to its end. */
+    partial: text("partial_json", { mode: "json" }).$type<PartialChecksum>(),
+  },
+  (t) => [index("file_checksums_state_idx").on(t.state), index("file_checksums_tried_idx").on(t.triedAt)],
 );

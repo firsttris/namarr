@@ -244,12 +244,14 @@ Each notification target picks what it is sent:
 - **Waiting for approval**: when a watch folder or the download client hook puts files into the
   [inbox](#inbox). The message names the source and up to five files with their match (title, year,
   episode) and the reason they wait, so you know what to approve without opening namarr.
+- **Damaged files**: what the [file check](library.md#silent-damage) found, one message per night. A target saved
+  before this event existed has to be ticked once if it has its own selection.
 
 *Send test* sends a message right away, before anything is saved. An ntfy, Gotify or media server below a path
 (`https://example.org/ntfy`) works too, and for a topic of a Telegram group add `&message_thread_id=…` to the address.
 A token stored in its own field is not shown again (an address that contains one, as for Telegram and Discord, is); after a change of the server's address, enter it once more.
 
-Both are on for a new target. Set the *public address of namarr* (for example
+All are on for a new target. Set the *public address of namarr* (for example
 `https://namarr.example`) and the approval message links to the inbox: ntfy and Gotify open it on a
 click, the other services show the link in the text.
 

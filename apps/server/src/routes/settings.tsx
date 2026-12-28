@@ -1,8 +1,9 @@
-import type { LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, Settings } from "@namarr/db/types";
+import type { ChecksumSettings, LibraryFolder, MovieProvider, NotificationEvent, SeriesProvider, Settings } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { ApiTokens } from "~/components/ApiTokens";
+import { CHECK_DEFAULTS, ChecksumSettingsPanel } from "~/components/ChecksumSettings";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
@@ -25,6 +26,7 @@ import * as m from "~/paraglide/messages";
 const NOTIFY_EVENTS: [NotificationEvent, () => string][] = [
   ["job", m.settings_notifyJob],
   ["inbox", m.settings_notifyInbox],
+  ["damage", m.settings_notifyDamage],
 ];
 type Target = Settings["notifications"][number];
 /** Unset events: every event (targets from before the choice). */
@@ -32,7 +34,19 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
-const TABS = ["metadata", "folders", "subtitles", "tracks", "quasarr", "refresh", "notifications", "account", "api", "desktop"] as const;
+const TABS = [
+  "metadata",
+  "folders",
+  "subtitles",
+  "tracks",
+  "check",
+  "quasarr",
+  "refresh",
+  "notifications",
+  "account",
+  "api",
+  "desktop",
+] as const;
 type Tab = (typeof TABS)[number];
 const searchTab = searchEnum(TABS);
 
@@ -68,6 +82,7 @@ function SettingsPage() {
     { id: "folders", label: m.settings_folders() },
     { id: "subtitles", label: m.subtitles_title() },
     { id: "tracks", label: m.settings_tracks() },
+    { id: "check", label: m.checksum_title() },
     { id: "quasarr", label: m.settings_quasarr() },
     { id: "refresh", label: m.settings_refresh() },
     { id: "notifications", label: m.settings_notifications() },
@@ -95,6 +110,7 @@ function SettingsPage() {
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
   const [subtitles, setSubtitles] = useState<Settings["subtitles"]>(initial.subtitles);
   const [keepLanguages, setKeepLanguages] = useState(initial.keepLanguages ?? []);
+  const [checksums, setChecksums] = useState<ChecksumSettings>(initial.checksums ?? CHECK_DEFAULTS);
   const [libraryScanHours, setLibraryScanHours] = useState<number>(initial.libraryScanHours ?? 0);
   const [quasarrUrl, setQuasarrUrl] = useState(initial.quasarr?.url ?? "");
   const [quasarrApiKey, setQuasarrApiKey] = useState("");
@@ -117,6 +133,7 @@ function SettingsPage() {
     refresh,
     subtitles,
     keepLanguages,
+    checksums,
     libraryScanHours,
     quasarrUrl,
     quasarrApiKey,
@@ -188,6 +205,7 @@ function SettingsPage() {
           libraryRefresh: refresh,
           subtitles,
           keepLanguages,
+          checksums,
           libraryScanHours,
           quasarr: {
             url: quasarrUrl.trim(),
@@ -327,6 +345,9 @@ function SettingsPage() {
 
         <Panel className="flex flex-col gap-4 p-5" {...tabPanel("tracks", tab)}>
           <KeepLanguages value={keepLanguages} onChange={setKeepLanguages} />
+        </Panel>
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("check", tab)}>
+          <ChecksumSettingsPanel value={checksums} onChange={setChecksums} told={notifications.some((n) => wants(n, "damage"))} />
         </Panel>
         <Panel className="flex flex-col gap-4 p-5" {...tabPanel("quasarr", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_quasarr()}</h2>

@@ -111,12 +111,18 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
 export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
   Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
 
+const flagged = (f: LibraryFileRow, broken: Set<string>) => (broken.has(f.path) ? { ...f, check: { state: "damaged" as const } } : f);
+
 /**
  * The files that can go as duplicates: damaged and cut ones first, then the smallest. Each only while the others left
  * hold all of it, so that two never stand in for each other.
  */
-export function spareFiles(files: LibraryFileRow[], expected: Map<LibraryFileRow, number>): Set<LibraryFileRow> {
-  const isWhole = (f: LibraryFileRow) => !f.media?.problem && !tooShort(f, expected.get(f));
+export function spareFiles(
+  files: LibraryFileRow[],
+  expected: Map<LibraryFileRow, number>,
+  broken: Set<string> = new Set(),
+): Set<LibraryFileRow> {
+  const isWhole = (f: LibraryFileRow) => !f.media?.problem && !tooShort(f, expected.get(f)) && !broken.has(f.path);
   // Only files that share an episode can stand in: a long series is not compared file by file
   const holding = new Map<string, LibraryFileRow[]>();
   for (const f of files) {
@@ -132,7 +138,14 @@ export function spareFiles(files: LibraryFileRow[], expected: Map<LibraryFileRow
       .flatMap((e) => holding.get(e)!)
       // A part of a film does not replace a whole one
       .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)));
-    if (isSpare(f, others)) spare.add(f);
+    // A broken file does not stand in for a whole one (`isSpare` knows it by its `check`)
+    if (
+      isSpare(
+        flagged(f, broken),
+        others.map((o) => flagged(o, broken)),
+      )
+    )
+      spare.add(f);
   }
   return spare;
 }
@@ -222,6 +235,8 @@ export function libraryHealth(
   files: LibraryFileRow[],
   spare: Set<LibraryFileRow>,
   keep: string[] = [],
+  /** Paths the file check found damaged or unreadable. */
+  broken: Set<string> = new Set(),
 ): LibraryHealth {
   const inspected = files.filter((f) => f.media);
   // A cut-off file may have lost the part that lists its tracks
@@ -262,7 +277,7 @@ export function libraryHealth(
     seasons: [...seasons.values()],
     savings: savingsOf(title, files, spare, expected, keep),
     tracks: trackSavingsOf(title, files, spare, expected, keep),
-    damaged: inspected.filter((f) => f.media!.problem || tooShort(f, expected.get(f))).length,
+    damaged: files.filter((f) => f.media?.problem || tooShort(f, expected.get(f)) || broken.has(f.path)).length,
   };
 }
 
