@@ -442,7 +442,9 @@ export async function takeAway(db: Db, jobId: number, video: string, jobItemId: 
   const content = await ownOf(db, video);
   if (content === undefined) return;
   const file = path.join(path.dirname(video), (await nfoNames(video))[0]!);
-  if (typeof info.before[video] !== "string") {
+  // What this job wrote itself was not there before it
+  const byJob = nfoOperationsAt(db, file).some((o) => o.jobId === jobId && o.digest === nfoDigest(content));
+  if (typeof info.before[video] !== "string" && !byJob) {
     const before = { ...info.before, [video]: content };
     updateJob(db, jobId, { config: { ...getJob(db, jobId)!.config, info: { before, pending: true } } });
   }
@@ -613,7 +615,8 @@ export async function settleInfo(db: Db, log: JobServiceDeps["log"], jobId: numb
       entries.map((o) => o.id),
     );
     delete before[item.sourcePath];
-    if (item.targetPath) delete before[item.targetPath];
+    // Not where that was the old place of another video: it still needs what lay there
+    if (item.targetPath && !items.some((i) => i.sourcePath === item.targetPath)) delete before[item.targetPath];
   }
   updateJob(db, jobId, { config: { ...getJob(db, jobId)!.config, info: { before, pending: false } } });
   return notes;

@@ -899,6 +899,26 @@ describe("fremde Dateien bleiben die des Benutzers", () => {
     expect((await everything()).filter((t) => t.includes("episodedetails"))).toEqual(before.filter((t) => t.includes("episodedetails")));
   });
 
+  it("lässt nach dem Zurücknehmen keine Infodatei liegen, die vorher nicht da war", async () => {
+    await library([1, 2]);
+    setSettings(db, { episodeNfo: true });
+    const job = await run({ [video(1)]: ep(2), [video(2)]: ep(3) });
+    expect(await names("Show/Season 01")).toHaveLength(4);
+    await jobs.undo({ jobId: job.id });
+    expect(await names("Show/Season 01")).toEqual(["Show - S01E01.mkv", "Show - S01E02.mkv"]);
+  });
+
+  it("gibt beim Zurücknehmen eine Folge nach der anderen jeder ihre Infodatei wieder", async () => {
+    await writeAll(await library([1, 2]));
+    const before = [await read(info(1)), await read(info(2))];
+    const job = await run({ [video(1)]: ep(2), [video(2)]: ep(3) });
+    const item = (n: number) => allItems(db, job.id).find((i) => i.sourcePath === at(video(n)))!.id;
+    await jobs.undo({ jobId: job.id, itemIds: [item(1)] });
+    await jobs.undo({ jobId: job.id, itemIds: [item(2)] });
+    expect([await read(video(1)), await read(video(2))]).toEqual([video(1), video(2)]);
+    expect([await beside(at(video(1))), await beside(at(video(2)))]).toEqual(before);
+  });
+
   // As on main, where the way back of the user's file is taken: the same files end up with the same content
   it("verhält sich wie ohne Infodateien, wenn der Rückweg einer fremden belegt ist", async () => {
     await put(video(1));
