@@ -453,6 +453,9 @@ async function publish(part: string, to: string): Promise<void> {
   await fs.rm(part, { force: true });
 }
 
+/** What the new name holds, known before it is given: right after that the drive may be gone. */
+type Placed = { ino: number; mtimeMs: number };
+
 /**
  * Copies without ever replacing, then checks the size. The copy gets its name only when it is complete:
  * neither a crash nor a scan of the media server meets half a file. Streams instead of `copyFile` so the
@@ -461,7 +464,7 @@ async function publish(part: string, to: string): Promise<void> {
  * `part`: the partial name; `executeOperation` derives it from the planned target, which is all a start
  * after a crash knows (`suffix` picks another final name).
  */
-async function copyVerified(from: string, to: string, { onBytes, abort, part = partialOf(to) }: CopyOptions = {}): Promise<void> {
+async function copyVerified(from: string, to: string, { onBytes, abort, part = partialOf(to) }: CopyOptions = {}): Promise<Placed> {
   const before = await fs.stat(from);
   if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
   const total = before.size;
@@ -489,7 +492,9 @@ async function copyVerified(from: string, to: string, { onBytes, abort, part = p
     complete = true;
     await fs.utimes(part, a.atime, a.mtime).catch(ignoreRefusedTimes);
     await flushed(part);
+    const placed = await fs.lstat(part);
     await publish(part, to);
+    return placed;
   } catch (e) {
     if (complete && !(await exists(from))) {
       // The last copy, and its name is taken: a free name next to it, where the user can find it.
@@ -503,14 +508,16 @@ async function copyVerified(from: string, to: string, { onBytes, abort, part = p
 }
 
 /** Unpacks under the partial name; the final one is only given to a complete file. */
-async function unpackVerified(source: UnpackSource, to: string, { onBytes, abort, part = partialOf(to) }: CopyOptions): Promise<void> {
+async function unpackVerified(source: UnpackSource, to: string, { onBytes, abort, part = partialOf(to) }: CopyOptions): Promise<Placed> {
   if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
   await fs.rm(part, { force: true });
   try {
     await source.write(part, { onBytes, abort });
     if ((await fs.stat(part)).size !== source.size) throw new FileOpError(msg("fileops_error_incompleteCopy", { path: to }));
     await flushed(part);
+    const placed = await fs.lstat(part);
     await publish(part, to);
+    return placed;
   } catch (e) {
     await fs.rm(part, { force: true });
     throw e;
@@ -524,13 +531,15 @@ function ignoreRefusedTimes(e: NodeJS.ErrnoException): void {
 }
 
 /** rename() when possible; across file systems copy + verify + delete. */
-async function moveFile(from: string, to: string, options: CopyOptions = {}): Promise<void> {
+async function moveFile(from: string, to: string, options: CopyOptions = {}): Promise<Placed> {
+  let placed: Placed;
   try {
+    placed = await fs.lstat(from);
     if (await exists(to)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
     await fs.rename(from, to);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
-    await copyVerified(from, to, options);
+    placed = await copyVerified(from, to, options);
     try {
       await fs.rm(from, { force: true });
     } catch (e) {
@@ -538,7 +547,7 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
       if (await exists(from)) await fs.rm(to, { force: true });
       throw e;
     }
-    return;
+    return placed;
   }
   try {
     const { size } = await fs.stat(to);
@@ -546,9 +555,10 @@ async function moveFile(from: string, to: string, options: CopyOptions = {}): Pr
   } catch {
     // The file is moved: a failing report must not make the caller undo it.
   }
+  return placed;
 }
 
-async function perform(action: Action, from: string, to: string, options: CopyOptions): Promise<void> {
+async function perform(action: Action, from: string, to: string, options: CopyOptions): Promise<Placed | undefined> {
   if (options.unpack && action !== "test") return unpackVerified(options.unpack, to, options);
   switch (action) {
     case "move":
@@ -557,7 +567,7 @@ async function perform(action: Action, from: string, to: string, options: CopyOp
     case "copy":
       return copyVerified(from, to, options);
     case "test":
-      return;
+      return undefined;
   }
 }
 
@@ -614,8 +624,9 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
     if (backup) await fs.rename(to, backup);
     along = await setAside(along);
     const createdDirs = await ensureDir(path.dirname(to));
+    let placed: Placed | undefined;
     try {
-      await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, unpack, part });
+      placed = await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, unpack, part });
     } catch (e) {
       // Never over a file that appeared meanwhile: then the backup stays next to it.
       if (backup && !(await exists(to))) await fs.rename(backup, to).catch(() => {});
@@ -623,7 +634,13 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
       await removeEmptyDirs(createdDirs);
       throw e;
     }
-    const after = await fs.lstat(to);
+    // It is done: a drive that goes away now must not turn it into a failure that the history does not know
+    const after = await fs.lstat(to).catch(async (e) => {
+      // A copy that somebody deleted at once is none; its source is still there to be copied again
+      const deleted = action === "copy" && !backup && (await exists(path.dirname(to)));
+      if (placed && !deleted) return placed;
+      throw e;
+    });
     return {
       status: "done",
       record: {
