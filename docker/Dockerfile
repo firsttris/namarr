@@ -11,7 +11,7 @@ RUN bun install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN bun run --cwd apps/server build
 
-# ffprobe for container metadata, as a static binary (multi-arch, no apt, no shared libs).
+# ffprobe for container metadata and ffmpeg for audio in the video preview, as static binaries (multi-arch, no apt, no shared libs).
 FROM docker.io/mwader/static-ffmpeg:9.1 AS ffmpeg
 
 # Runtime: the slim Bun image plus the bundle. No node_modules: everything is in dist/.
@@ -24,7 +24,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
   && apt-get install -y --no-install-recommends 7zip 7zip-rar \
   && rm -rf /var/lib/apt/lists/* \
   && { 7zz i || 7z i; } | grep -q Rar5
-COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=build /app/apps/server/dist ./dist
 
 # Bound to all interfaces inside the container, the first setup asks for the code in the log.

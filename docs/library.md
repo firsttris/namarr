@@ -55,6 +55,24 @@ What the file does not say is left out. Files that were never read come first. T
 details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
 the next time. Until a file has all of it, **View tracks** reads it on the spot.
 
+## Video preview
+
+**Play** on the page of a title shows a video file in the browser, as it is. Browsers cannot play some audio codecs,
+above all AC3, E-AC3, DTS and TrueHD. If the first audio track of a file has a codec other than AAC, MP3, Opus, FLAC or
+Vorbis, namarr converts that track with `ffmpeg` to stereo AAC while you watch. The picture is copied unchanged; video is
+never re-encoded, so a picture format your browser does not know (e.g. HEVC in Firefox) still does not play. A browser
+that plays AC3 or E-AC3 in MP4 itself, such as Safari, gets the file as it is.
+
+The converted preview has its own controls. A jump starts a new conversion at a keyframe, the nearest one before the
+chosen time (after it when jumping forward a short way), and the time shown is where it really starts. At most three
+conversions run at once. A conversion ends when you close the preview; a paused one still counts.
+
+This needs `ffmpeg` and `ffprobe`; both come with the container and the AppImage (`NAMARR_FFMPEG` and `NAMARR_FFPROBE`,
+see [Installation](installation.md)). Without them the file is played as it is.
+
+If the converted preview does not play, **Play the original** shows the file as it is, possibly without sound. The
+converted preview was only tried in Chromium; Safari and iOS may refuse it, because it cannot be read in parts.
+
 ## Film series
 
 **Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from

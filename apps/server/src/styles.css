@@ -19,6 +19,10 @@
   }
 }
 
+/* The element in full screen itself, and what lies in it */
+@custom-variant fullscreen (&:fullscreen);
+@custom-variant in-fullscreen (:fullscreen &);
+
 /* The package's tokens under namarr's names (the table in the README of @firsttris/design names each) */
 @theme {
   --color-bg: var(--bg);
@@ -116,6 +120,45 @@
     background: light-dark(var(--tile-light), var(--tile-dark));
     color: light-dark(var(--tile-dark), var(--tile-light));
   }
+}
+
+/* A slider: the filled part (--filled, set inline) in the accent. Left to itself, a browser paints the
+   empty part nearly black in light, which reads as the full one. */
+.range {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  --bar: linear-gradient(to right, var(--color-accent-fill) var(--filled, 0%), var(--track) var(--filled, 0%));
+}
+.range::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid var(--color-line-3);
+  border-radius: 4px;
+  background: var(--bar);
+}
+.range::-moz-range-track {
+  box-sizing: border-box;
+  height: 8px;
+  border: 1px solid var(--color-line-3);
+  border-radius: 4px;
+  background: var(--bar);
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border: 1px solid var(--color-line-3);
+  border-radius: 50%;
+  background: var(--color-accent-fill);
+}
+.range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-line-3);
+  border-radius: 50%;
+  background: var(--color-accent-fill);
 }
 
 @keyframes progress-indeterminate {

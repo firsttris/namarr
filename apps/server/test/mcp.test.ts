@@ -41,6 +41,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     tracks: undefined as never,
     quasarr: undefined as never,
     unpacker: new Unpacker(),
+    transcoder: {} as Runtime["transcoder"],
     watch: undefined as never,
     subtitles: undefined as never,
     subtitleSource: undefined as never,
