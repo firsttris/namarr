@@ -467,13 +467,18 @@ describe("Löschen", () => {
     const { file } = await movie("Film", "1", seen());
     const preview = await firstUnit();
     const { renameSync } = await import("node:fs");
-    fail.rename = (from, to) => {
-      renameSync(from, to);
-      throw new Error("crash");
+    // The rename arrives, and the process dies before it hears of it
+    let reached!: () => void;
+    const dead = new Promise<void>((r) => (reached = r));
+    fail.hang = (from) => {
+      renameSync(from, `${from}.namarr-bak-${NOW}`);
+      reached();
+      return true;
     };
-    await remove(preview);
-    fail.rename = undefined;
-    await watched.recover();
+    void service().remove([{ key: preview.key, signature: preview.signature }], "seen", 1);
+    await dead;
+    fail.hang = undefined;
+    await service().recover();
     expect(listOperations(db)).toMatchObject([{ action: "delete", fromPath: file }]);
     expect(listLibraryFiles(db)).toEqual([]);
   });

@@ -424,25 +424,20 @@ export class WatchedService {
           executedAt: OPEN,
           undoneAt: OPEN,
         });
-        /** The file is aside: history and library say so in one step, whatever happens next. */
-        const done = () => {
-          db.transaction(() => {
-            setOperation(db, id, { executedAt: new Date(this.now()), undoneAt: null });
-            if (row) removeLibraryFileByPath(db, row.path);
-          });
-          moved.push({ id, from: file.path, backup });
-        };
+        const entry = { id, from: file.path, backup };
         try {
           await fs.rename(file.path, backup);
         } catch (e) {
           // A network drive can report an error for a rename that arrived: the disk tells
           const [there, aside] = [await isName(file.path), await isName(backup)];
           if (there && !aside) dropOperation(db, id);
-          else if (aside && !there) done();
+          // It goes back with the others; the note stays open, so a stop before that is tidied up
+          else if (aside && !there) moved.push(entry);
           // Neither: a drive that went away. The note stays until the disk tells
           throw e;
         }
-        done();
+        this.noteAside(id, row?.path);
+        moved.push(entry);
       }
     } catch (e) {
       const stuck: string[] = [];
@@ -459,6 +454,8 @@ export class WatchedService {
           });
         } catch (err) {
           stuck.push(m.from);
+          // Where the disk says it is aside, history and library say so too
+          if (await isName(m.backup).catch(() => false)) this.noteAside(m.id, rows.get(m.from)?.path);
           log.error({ err, file: m.from, backup: m.backup }, "A file could not be moved back");
         }
       }
@@ -467,6 +464,15 @@ export class WatchedService {
     }
     log.info({ title: unit.title, season: unit.season, files: files.length }, "Moved aside to be deleted");
     return moved.map((m) => m.id);
+  }
+
+  /** A file is aside: history and library say so in one step, whatever happens next. */
+  private noteAside(id: number, libraryPath: string | undefined): void {
+    const { db } = this.deps;
+    db.transaction(() => {
+      setOperation(db, id, { executedAt: new Date(this.now()), undoneAt: null });
+      if (libraryPath) removeLibraryFileByPath(db, libraryPath);
+    });
   }
 
   /** Deletions that a stop or a lost drive left noted: what the disk says closes them. In the file queue only. */
@@ -478,10 +484,7 @@ export class WatchedService {
       try {
         const [there, aside] = [await isName(op.fromPath), await isName(op.toPath)];
         if (aside && !there) {
-          db.transaction(() => {
-            setOperation(db, op.id, { executedAt: new Date(this.now()), undoneAt: null });
-            if (op.restore) removeLibraryFileByPath(db, op.restore.file.path);
-          });
+          this.noteAside(op.id, op.restore?.file.path);
           this.deps.bus.emit({ type: "library.updated" });
         } else if (there && !aside) dropOperation(db, op.id);
       } catch (err) {
