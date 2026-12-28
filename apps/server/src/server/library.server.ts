@@ -8,6 +8,7 @@ import {
   type JobItem,
   type LibraryEpisodeRow,
   type LibraryFileRow,
+  type LibraryRestore,
   type LibraryTitleRow,
   lastCheck,
   listCollections,
@@ -353,11 +354,21 @@ export class LibraryService {
   }
 
   /** Updates the persistent library immediately after an undo restores files. */
-  syncUndoneOperations(ops: { fromPath: string; toPath: string }[]): void {
+  syncUndoneOperations(ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null }[]): void {
     if (!ops.length) return;
+    // Deleted videos are back: their entries too, and the episode list of a series that had gone with them
+    const series = new Set<number>();
+    for (const { restore } of ops) {
+      if (!restore) continue;
+      const title = upsertLibraryTitle(this.deps.db, restore.title);
+      upsertLibraryFile(this.deps.db, { ...restore.file, titleId: title.id });
+      if (title.kind === "series" && !title.episodesRefreshedAt) series.add(title.id);
+    }
+    for (const id of series) void this.refreshSeries(id).catch((err) => this.deps.log.warn({ err }, "Library episode refresh failed"));
     // Where a file was before it was parked for a swap: a parked name is nothing a file should be called
     const before = new Map<string, string>();
     for (const op of ops) {
+      if (op.restore) continue;
       if (isParked(op.fromPath)) before.set(op.fromPath, op.toPath);
       const expected = (isParked(op.toPath) && before.get(op.toPath)) || op.toPath;
       if (op.fromPath !== op.toPath && owningRoot(this.deps.db, op.fromPath)) {

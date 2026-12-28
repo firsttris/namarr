@@ -31,7 +31,7 @@ const cut = (text: string, length: number) =>
  * An address of a server's API below the address the user gave, which may have a path of its own
  * (`https://nas/jellyfin`). An address copied from the browser (`…/web/index.html`) or of the API itself works too.
  */
-function apiUrl(base: string, api: string): URL {
+export function apiUrl(base: string, api: string): URL {
   const url = new URL(base);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(msg("settings_refreshCheck_badUrl"));
   let root = url.pathname.replace(/\/web(\/.*)?$/, "").replace(/\/+$/, "");
@@ -161,7 +161,7 @@ export function notificationRequest(
  * Token header for Jellyfin/Emby. Jellyfin 12 dropped the legacy `X-Emby-Token` header and only
  * accepts `Authorization: MediaBrowser Token="…"` (also understood by Jellyfin 10.x); Emby keeps `X-Emby-Token`.
  */
-function mediaServerAuth(target: { kind: string; token: string }): Record<string, string> {
+export function mediaServerAuth(target: { kind: string; token: string }): Record<string, string> {
   return target.kind === "jellyfin" ? { authorization: `MediaBrowser Token="${target.token.trim()}"` } : { "X-Emby-Token": target.token };
 }
 
@@ -218,7 +218,7 @@ export async function checkLibrary(target: Settings["libraryRefresh"][number], f
 }
 
 /** Only this of an error: Bun's own carries the whole address, and with it the token. */
-function errorCode(e: unknown): string {
+export function errorCode(e: unknown): string {
   // Bun sets `code` on the error (ConnectionRefused), Node on its cause (ECONNREFUSED).
   const err = e as Error & { code?: string; cause?: { code?: string } };
   return err.code ?? err.cause?.code ?? (err.name === "TimeoutError" ? "timeout" : err.name);

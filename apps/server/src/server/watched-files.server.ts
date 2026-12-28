@@ -1,0 +1,128 @@
+/**
+ * Every file that goes when a film or a season is deleted: the videos, what the scanner counts to them (subtitles,
+ * NFO, artwork) and, where the folder holds nothing else, its extras. What may belong to something else stays.
+ */
+import { createHash } from "node:crypto";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { isMainFile, isParked, resolveInRoots, SUBTITLE_EXTENSIONS, scan } from "@namarr/core";
+import { msg } from "@namarr/core/i18n";
+import { isExtra } from "~/lib/library-copies";
+
+export type UnitFile = {
+  path: string;
+  kind: "video" | "subtitle" | "extra";
+  size: number;
+  mtime: number;
+  inode: number;
+  device: number;
+  links: number;
+  symlink: boolean;
+};
+
+const EXTRA_DIR = /^(?:trailers|samples?|scenes|clips|interviews|behind the scenes|deleted scenes|featurettes|shorts|extras|bonus)$/i;
+/** Art and information named after nothing but the folder. */
+const FOLDER_ART =
+  /^(?:(?:poster|folder|fanart|backdrop|banner|clearlogo|clearart|logo|thumb|landscape|disc|movie)\.(?:jpe?g|png|webp|nfo))$/i;
+const SEASON_DIR = /^(?:(?:season|staffel|series|s)[ ._-]?\d{1,3}|specials)$/i;
+const EXTRA_FILE = /\.(?:mkv|mp4|m4v|avi|mov|wmv|ts|webm|mpg|mpeg|iso|srt|ass|ssa|sub|idx|vtt|sup|nfo|jpe?g|png|webp|mp3|flac)$/i;
+
+const ext = (file: string) => path.extname(file).slice(1).toLowerCase();
+const under = (dir: string, file: string) => file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+
+async function walk(dir: string, out: string[] = []): Promise<string[]> {
+  for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.name.startsWith(".")) continue;
+    if (e.isDirectory()) await walk(full, out);
+    else if (EXTRA_FILE.test(e.name)) out.push(full);
+  }
+  return out;
+}
+
+/** The video and its companions. */
+async function withCompanions(video: string): Promise<string[]> {
+  const found = (await scan(video)).files[0];
+  return [video, ...(found?.companions.map((c) => c.path) ?? [])];
+}
+
+export type UnitSource = {
+  kind: "movie" | "series";
+  /** Real paths of the videos of this film or season. */
+  videos: string[];
+  /** Every video of the library that is not one of these: a folder with one of them is shared. */
+  others: string[];
+  /** The library folders: never a folder whose extras go. */
+  roots: string[];
+};
+
+/** Extras of the folders that hold this film or season and nothing else. */
+async function extrasOf({ kind, videos, others, roots }: UnitSource): Promise<string[]> {
+  const out: string[] = [];
+  const own = new Set(videos);
+  for (const dir of new Set(videos.map((v) => path.dirname(v)))) {
+    if (roots.includes(dir) || (kind === "series" && !SEASON_DIR.test(path.basename(dir)))) continue;
+    if (others.some((o) => under(dir, o))) continue;
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    const here = entries.filter((e) => !e.isDirectory()).map((e) => path.join(dir, e.name));
+    // A video nobody knows: the folder may be its as well
+    if (here.some((f) => isMainFile(f) && !own.has(f) && !isExtra(f))) continue;
+    for (const f of here) {
+      if (FOLDER_ART.test(path.basename(f))) out.push(f);
+      else if (isMainFile(f) && !own.has(f)) out.push(...(await withCompanions(f)));
+    }
+    for (const e of entries) if (e.isDirectory() && EXTRA_DIR.test(e.name)) await walk(path.join(dir, e.name), out);
+  }
+  return out;
+}
+
+/** The files as they are on the disk right now. Throws when one of the videos is not there. */
+export async function filesOf(source: UnitSource): Promise<UnitFile[]> {
+  const paths = new Set<string>();
+  for (const video of source.videos) for (const f of await withCompanions(video)) paths.add(f);
+  for (const f of await extrasOf(source)) paths.add(f);
+  const videos = new Set(source.videos);
+  const files: UnitFile[] = [];
+  for (const file of [...paths].sort()) {
+    if (isParked(file)) throw new Error(msg("gone_skip_busy"));
+    const st = await fs.lstat(file);
+    if (!st.isFile() && !st.isSymbolicLink()) throw new Error(msg("gone_skip_notFile", { path: file }));
+    // A link out of the library folders is not touched
+    await resolveInRoots(path.dirname(file), source.roots);
+    files.push({
+      path: file,
+      kind: videos.has(file) ? "video" : SUBTITLE_EXTENSIONS.includes(ext(file)) ? "subtitle" : "extra",
+      size: st.size,
+      mtime: Math.floor(st.mtimeMs),
+      inode: st.ino,
+      device: st.dev,
+      links: st.nlink,
+      symlink: st.isSymbolicLink(),
+    });
+  }
+  return files;
+}
+
+export const signatureOf = (files: UnitFile[]): string =>
+  createHash("sha256")
+    .update(files.map((f) => `${f.path}\0${f.size}\0${f.mtime}\0${f.inode}`).join("\n"))
+    .digest("hex")
+    .slice(0, 32);
+
+/**
+ * Which files free nothing when deleted: symlinks, and files with another name outside these (a download that is
+ * still seeding).
+ */
+export function linked(files: UnitFile[]): Set<string> {
+  const inode = (f: UnitFile) => `${f.device}:${f.inode}`;
+  const names = new Map<string, number>();
+  for (const f of files) names.set(inode(f), (names.get(inode(f)) ?? 0) + 1);
+  return new Set(files.filter((f) => f.symlink || f.links > names.get(inode(f))!).map((f) => f.path));
+}
+
+/** Bytes that are free once the files are deleted for good; a file with two names counts once. */
+export function freedBytes(files: UnitFile[]): number {
+  const held = linked(files);
+  const once = new Map(files.filter((f) => !held.has(f.path)).map((f) => [`${f.device}:${f.inode}`, f.size]));
+  return [...once.values()].reduce((a, b) => a + b, 0);
+}

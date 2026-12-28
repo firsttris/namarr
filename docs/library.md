@@ -157,10 +157,36 @@ or resolution (or with one that cannot be right), and the spare copies of duplic
 that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
 on the picture: grain needs more space, calm cartoons less.
 
-## Backups of replaced files
+## Can go
 
-When *Overwrite* or *keep better* replaces a file, the old one stays next to it as `*.namarr-bak-*`, so undo
-can bring it back. The page shows how many there are and how much space they take.
+**Can go** lists films and seasons you have watched long ago, the largest first, so you can free space. It asks the
+Jellyfin, Emby or Plex server set up under **Settings → Media server refresh** what was watched; it only reads there.
+
+- **Whose state counts** are the people you choose: *all have watched it* (default) or *one person is enough*.
+- **Watched** shows what was last watched more than a year ago (or 6 months to 5 years). **Never watched** is a list of its own:
+  what nobody chosen has started and the server has had for more than two years.
+- A season counts only when every episode of it, in namarr and on the server, was watched. Favourites (also of the series
+  or season), anything started and the newest season of a running series are never listed. **Keep** hides a title for
+  good; it can be taken back under *Kept*.
+- Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID with season
+  and episode. What cannot be matched for sure is left out and counted. Series in DVD or absolute order and AniDB titles
+  are matched by path only.
+- Nothing comes ticked and nothing is deleted on its own. A preview lists every file: video, subtitles and extras in the
+  folder of the title. Right before deleting the server is asked again; what was watched again, made a favourite or
+  changed is skipped.
+- Deleted files are moved aside as `*.namarr-bak-*` (see below), a name media servers do not read as a video.
+  **Undo** here or in **History** brings them back. **The space is free only once the backup is deleted.** A file with
+  a second name (hard link, a download still seeding) frees nothing even then.
+- **Plex** has no favourites and does not say whether a series has ended, so the newest season always stays. The token
+  has to be the owner's; what others only started or marked by hand is not visible to it.
+
+The requests follow the sources of Jellyfin 10.11 and of python-plexapi; for Emby its documented API. They are tested
+against stand-ins, not against every server version.
+
+## Backups of replaced and deleted files
+
+When *Overwrite* or *keep better* replaces a file, or *Can go* deletes one, the old one stays next to it as
+`*.namarr-bak-*`, so undo can bring it back. The page shows how many there are and how much space they take.
 
 - Delete a single one or all of them. After that, undo only moves the new file back.
 - **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.

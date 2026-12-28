@@ -1,0 +1,267 @@
+/**
+ * Which files of the library are which items of the media servers, and what that says about each film and season.
+ * Where it is not sure, a film or season is left out and counted; a title is never guessed.
+ */
+import { isParked } from "@namarr/core";
+import type { LibraryFileRow, LibraryTitleRow } from "@namarr/db";
+import { episodesOf, isExtra } from "~/lib/library-copies";
+import type { Unit, WatchedMode } from "~/lib/watched";
+import { mapPath } from "./hook.server.ts";
+import type { ServerItem } from "./media-state.server.ts";
+
+/** One server with the users on it whose state counts. */
+export type ServerData = { items: Map<string, ServerItem>; users: string[] };
+
+export type UnitFiles = Unit & { fileRows: LibraryFileRow[]; row: LibraryTitleRow };
+
+export type Matched = { units: UnitFiles[]; unmatched: number };
+
+const normal = (p: string) => p.normalize("NFC");
+
+/** An index of one server: by path, by IDs, and the episodes of every series. */
+function indexOf(data: ServerData, pathMap: [string, string][]) {
+  const byPath = new Map<string, ServerItem[]>();
+  const byId = new Map<string, ServerItem[]>();
+  const episodes = new Map<string, ServerItem[]>();
+  const seasons = new Map<string, ServerItem>();
+  /** The highest season of each series. */
+  const newest = new Map<string, number>();
+  const push = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
+    const list = map.get(key);
+    if (list) list.push(value);
+    else map.set(key, [value]);
+  };
+  for (const item of data.items.values()) {
+    for (const p of item.paths) for (const spelled of new Set([normal(p), normal(mapPath(p, pathMap))])) push(byPath, spelled, item);
+    if (item.kind === "movie" || item.kind === "series")
+      for (const [source, id] of Object.entries(item.ids)) if (id) push(byId, `${item.kind}:${source}:${id}`, item);
+    if (item.kind === "episode" && item.seriesId) {
+      push(episodes, `${item.seriesId}:${item.season}`, item);
+      newest.set(item.seriesId, Math.max(newest.get(item.seriesId) ?? 0, item.season ?? 0));
+    }
+    if (item.kind === "season" && item.seriesId) seasons.set(`${item.seriesId}:${item.season}`, item);
+  }
+  return { byPath, byId, episodes, seasons, newest };
+}
+type Index = ReturnType<typeof indexOf>;
+
+const titleIds = (t: LibraryTitleRow) => ({
+  tmdb: t.tmdbId ?? (t.provider === "tmdb" ? t.externalId : null),
+  imdb: t.imdbId,
+  tvdb: t.tvdbId ?? (t.provider === "tvdb" ? t.externalId : null),
+});
+
+/** Items of this kind that carry one of the title's IDs and none that says otherwise. */
+function byTitle(index: Index, kind: "movie" | "series", title: LibraryTitleRow): ServerItem[] {
+  const ids = titleIds(title);
+  const found = new Set<ServerItem>();
+  for (const [source, id] of Object.entries(ids)) if (id) for (const i of index.byId.get(`${kind}:${source}:${id}`) ?? []) found.add(i);
+  return [...found].filter((i) =>
+    Object.entries(ids).every(([source, id]) => !id || !i.ids[source as "tmdb"] || i.ids[source as "tmdb"] === id),
+  );
+}
+
+/** DVD and absolute order, and seasons that are entries of their own, number episodes otherwise than a media server. */
+const numberedAsServer = (t: LibraryTitleRow) => t.order === "aired" && !t.seasonsAsEntries && t.provider !== "anidb";
+
+/** The server's items of one file; none: not found for sure. */
+function itemsOfFile(index: Index, title: LibraryTitleRow, file: LibraryFileRow): { items: ServerItem[]; byIds: boolean } {
+  const kind = title.kind === "movie" ? "movie" : "episode";
+  const byPath = (index.byPath.get(normal(file.path)) ?? []).filter((i) => i.kind === kind);
+  if (byPath.length) return { items: byPath, byIds: false };
+  const none = { items: [], byIds: true };
+  if (kind === "movie") {
+    const found = byTitle(index, "movie", title);
+    return found.length === 1 ? { items: found, byIds: true } : none;
+  }
+  if (!numberedAsServer(title) || file.season === null || file.episode === null) return none;
+  const wanted = episodesOf(file).map(String);
+  const items: ServerItem[] = [];
+  const series = byTitle(index, "series", title);
+  for (const n of file.episodes ? wanted : rangeOf(file)) {
+    const [season, episode] = n.split("x").map(Number) as [number, number];
+    const found = series.flatMap((s) => (index.episodes.get(`${s.id}:${season}`) ?? []).filter((e) => covers(e, episode)));
+    if (found.length !== 1) return none;
+    if (!items.includes(found[0]!)) items.push(found[0]!);
+  }
+  return { items, byIds: true };
+}
+
+const covers = (e: ServerItem, episode: number) =>
+  e.episode !== undefined && e.episode <= episode && (e.episodeEnd ?? e.episode) >= episode;
+
+const rangeOf = (file: LibraryFileRow): string[] => {
+  const all: string[] = [];
+  for (let e = file.episode!; e <= (file.episodeEnd ?? file.episode!); e++) all.push(`${file.season}x${e}`);
+  return all;
+};
+
+/** The seasons a file holds; a file of two seasons belongs to neither. */
+const seasonsOf = (file: LibraryFileRow): number[] => [
+  ...new Set(file.episodes?.map((e) => Number(e.split("x")[0])) ?? (file.season === null ? [] : [file.season])),
+];
+
+export type MatchInput = {
+  titles: LibraryTitleRow[];
+  files: LibraryFileRow[];
+  servers: ServerData[];
+  mode: WatchedMode;
+  pathMap: [string, string][];
+  /** Series with an episode that has not aired yet. */
+  upcoming: Set<number>;
+  kept: Set<string>;
+};
+
+export const keepKey = (t: Pick<LibraryTitleRow, "provider" | "kind" | "externalId">, season: number) =>
+  `${t.provider}:${t.kind}:${t.externalId}:${season}`;
+
+export const unitKey = (titleId: number, season: number | null) => `${titleId}:${season ?? "m"}`;
+
+type Found = { items: ServerItem[][]; byIds: boolean };
+
+/**
+ * Two files of one film or season on the same item, one of them only by its IDs: the server holds them as versions of
+ * one, and may note on the other what was watched.
+ */
+function merged(files: Found[]): boolean {
+  const byItem = new Map<ServerItem, boolean>();
+  for (const f of files)
+    for (const item of new Set(f.items.flat())) {
+      const before = byItem.get(item);
+      if (before !== undefined && (before || f.byIds)) return true;
+      byItem.set(item, f.byIds);
+    }
+  return false;
+}
+
+export function matchLibrary(input: MatchInput): Matched {
+  const { titles, files, mode, pathMap, upcoming, kept } = input;
+  const servers = input.servers.filter((s) => s.users.length).map((s) => ({ ...s, index: indexOf(s, pathMap) }));
+  // Nobody chosen: there is nothing to say
+  if (!servers.length) return { units: [], unmatched: 0 };
+  const titleById = new Map(titles.map((t) => [t.id, t]));
+
+  // Every file of every title, per server
+  const found = new Map<number, Found>();
+  const claimed = new Map<ServerItem, Set<number>>();
+  const usable = files.filter(
+    (f) => titleById.has(f.titleId) && !isParked(f.path) && !(titleById.get(f.titleId)!.kind === "movie" && isExtra(f.path)),
+  );
+  for (const file of usable) {
+    const title = titleById.get(file.titleId)!;
+    const each = servers.map((s) => itemsOfFile(s.index, title, file));
+    if (each.some((e) => !e.items.length)) continue;
+    found.set(file.id, { items: each.map((e) => e.items), byIds: each.some((e) => e.byIds) });
+    for (const e of each) for (const item of e.items) claimed.set(item, (claimed.get(item) ?? new Set()).add(title.id));
+  }
+  // One item for two titles: nobody knows whose it is, unless the path said it
+  for (const [id, match] of found) if (match.byIds && match.items.flat().some((i) => claimed.get(i)!.size > 1)) found.delete(id);
+
+  const byUnit = new Map<string, { title: LibraryTitleRow; season: number | null; files: LibraryFileRow[]; unsure: boolean }>();
+  const latest = new Map<number, number>();
+  for (const file of usable) {
+    const title = titleById.get(file.titleId)!;
+    const seasons = title.kind === "movie" ? [null] : seasonsOf(file);
+    for (const season of seasons) {
+      const key = unitKey(title.id, season);
+      let unit = byUnit.get(key);
+      if (!unit) {
+        unit = { title, season, files: [], unsure: false };
+        byUnit.set(key, unit);
+      }
+      unit.files.push(file);
+      unit.unsure ||= !found.has(file.id) || seasons.length > 1;
+      if (season !== null) latest.set(title.id, Math.max(latest.get(title.id) ?? 0, season));
+    }
+  }
+
+  const units: UnitFiles[] = [];
+  let unmatched = 0;
+  for (const [key, unit] of byUnit) {
+    const { title, season } = unit;
+    if (unit.unsure || merged(unit.files.map((f) => found.get(f.id)!))) {
+      unmatched++;
+      continue;
+    }
+    if (kept.has(keepKey(title, season ?? -1))) continue;
+
+    let seen = true;
+    let touched = false;
+    let started = false;
+    let favorite = false;
+    let lastSeen: number | undefined;
+    let undated = false;
+    let added: number | undefined;
+    let ended = true;
+    let newest = season === null ? 0 : latest.get(title.id)!;
+    /** Per episode of the unit, or the film: its items on the servers. */
+    const parts = new Map<string, { server: number; item: ServerItem }[]>();
+
+    for (const [n, server] of servers.entries()) {
+      const own = new Set(unit.files.flatMap((f) => found.get(f.id)!.items[n]!));
+      if (season !== null) {
+        const series = new Set([...own].flatMap((i) => i.seriesId ?? []));
+        for (const id of series) {
+          const s = server.items.get(id);
+          ended &&= Boolean(s?.ended);
+          const marks = [s, server.index.seasons.get(`${id}:${season}`)];
+          for (const user of server.users) favorite ||= marks.some((m) => m?.users.get(user)?.favorite);
+          // Episodes of this season that the server has and the library does not count too
+          for (const e of server.index.episodes.get(`${id}:${season}`) ?? []) own.add(e);
+          newest = Math.max(newest, server.index.newest.get(id) ?? 0);
+        }
+        if (!series.size) ended = false;
+      }
+      for (const item of own) {
+        added = item.added === undefined ? added : Math.max(added ?? 0, item.added);
+        for (const user of server.users) {
+          const state = item.users.get(user);
+          if (!state) continue;
+          touched ||= state.touched;
+          started ||= state.started;
+          favorite ||= state.favorite;
+          if (state.lastSeen !== undefined) lastSeen = Math.max(lastSeen ?? 0, state.lastSeen);
+          else if (state.seen) undated = true;
+        }
+      }
+      // The same episode on two servers is one, told by its number; a film by the title
+      for (const item of own) {
+        const at = item.kind === "episode" ? `${item.season}x${item.episode}` : "film";
+        const slot = parts.get(at);
+        if (slot) slot.push({ server: n, item });
+        else parts.set(at, [{ server: n, item }]);
+      }
+    }
+
+    for (const slot of parts.values()) {
+      const sawIt = (server: number, user: string) => {
+        const own = slot.filter((p) => p.server === server);
+        return own.length > 0 && own.every((p) => p.item.users.get(user)?.seen);
+      };
+      const people = servers.flatMap((s, server) => s.users.map((user) => sawIt(server, user)));
+      seen &&= mode === "all" ? people.every(Boolean) : people.some(Boolean);
+    }
+
+    const running = season !== null && season > 0 && season >= newest && (!ended || upcoming.has(title.id));
+    if (started || favorite || running || (!seen && touched)) continue;
+
+    units.push({
+      key,
+      titleId: title.id,
+      kind: title.kind,
+      title: title.title,
+      year: title.year,
+      season,
+      files: unit.files.length,
+      size: unit.files.reduce((n, f) => n + f.size, 0),
+      state: seen ? "seen" : "never",
+      // One that was seen at an unknown time may have been seen yesterday
+      lastSeen: seen && !undated ? lastSeen : undefined,
+      added: seen ? undefined : added,
+      fileRows: unit.files,
+      row: title,
+    });
+  }
+  units.sort((a, b) => b.size - a.size || a.title.localeCompare(b.title));
+  return { units, unmatched };
+}

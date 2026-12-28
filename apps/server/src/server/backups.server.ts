@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { mapLimit, resolveInRoots } from "@namarr/core";
+import { cleanupEmptyDirs, isInside, mapLimit, resolveInRoots } from "@namarr/core";
 import { allowedRoots, type Db, forgetBackup, getItem, getSettings, movedOn, type Operation, operationsWithBackup } from "@namarr/db";
 
 export type Backup = {
@@ -14,6 +14,8 @@ export type Backup = {
   at: Date;
   /** False: the replacement is gone, so this may be the last copy. namarr does not delete it. */
   replaced: boolean;
+  /** Set aside because the user deleted it: nothing takes its place, and deleting it is what was wanted. */
+  deleted: boolean;
 };
 
 const DAY = 24 * 3600 * 1000;
@@ -64,14 +66,24 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     const st = await fs.lstat(file);
     if (!st.isFile() && !st.isSymbolicLink()) return;
     const { path: now, last } = movedOn(db, op.toPath, op.id);
+    const deleted = op.action === "delete";
     // Without tracks it is the same content, whatever it is called later
-    const replaced = (!last || op.action === "tracks" || sameTitle(db, op, last)) && (await isFilled(now));
+    const replaced = deleted || ((!last || op.action === "tracks" || sameTitle(db, op, last)) && (await isFilled(now)));
     const along = await Promise.all(alongOf(op).map((f) => fs.lstat(f).then((s) => s.size, () => 0))); // biome-ignore format: short
     const size = along.reduce((sum, n) => sum + n, st.size);
-    return { operationId: op.id, file: op.toPath, path: file, along: alongOf(op), size, at: op.executedAt, replaced };
+    const name = deleted ? op.fromPath : op.toPath;
+    return { operationId: op.id, file: name, path: file, along: alongOf(op), size, at: op.executedAt, replaced, deleted };
   } catch {
     return; // gone, or its folder is not namarr's any more
   }
+}
+
+/** The folder of a deleted file goes once nothing but junk is left in it, as after a rename. Never a library folder. */
+async function tidyFolder(db: Db, file: string) {
+  const roots = await Promise.all(allowedRoots(getSettings(db)).map((r) => fs.realpath(r).catch(() => r)));
+  // The deepest one that holds the file: folders of the settings stay
+  const root = roots.filter((r) => isInside(path.dirname(file), r)).sort((a, b) => b.length - a.length)[0];
+  if (root) await cleanupEmptyDirs(path.dirname(file), root).catch(() => {});
 }
 
 /**
@@ -91,6 +103,7 @@ export async function deleteBackups(db: Db, which: { operationIds?: number[]; ol
       for (const f of b.along) await fs.rm(f, { force: true });
       await fs.unlink(b.path);
       forgetBackup(db, b.operationId);
+      if (b.deleted) await tidyFolder(db, b.path);
       result.deleted++;
       result.bytes += b.size;
     } catch {
