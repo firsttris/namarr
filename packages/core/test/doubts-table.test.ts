@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type SeasonFile, seasonDoubts } from "../src/matcher/doubts.ts";
+import { runningTimeCandidates, type SeasonFile, seasonDoubts } from "../src/matcher/doubts.ts";
 
 // Both sides of the length rules over random seasons, as limits: a change shows what it costs and what it finds.
 
@@ -21,6 +21,15 @@ const SEASONS = 4000;
 const many = (n: number, entry: (i: number) => Entry) => Array.from({ length: n }, (_, i) => entry(i));
 const files = (entries: Entry[]): SeasonFile[] =>
   entries.map((e, i) => ({ name: `x.S01E${i + 1}.mkv`, numbers: String(i + 1), count: 1, duration: e.runs * 60, expected: e.says * 60 }));
+/** As the server reads them: a few, by size, then again with what those told. A file is as large as it is long. */
+function sampled(all: SeasonFile[], r: Random): SeasonFile[] {
+  const sizes = all.map((f) => (f.duration! * r.between(80, 120)) / 100);
+  const read = all.map((f) => ({ ...f, duration: undefined as number | undefined }));
+  for (let round = 0; round < 2; round++)
+    for (const i of runningTimeCandidates(read.map((f, k) => ({ ...f, size: sizes[k]! })))) read[i]!.duration = all[i]!.duration;
+  return read;
+}
+
 /** As many files as there are, out of a season the source lists longer: no exact fit. */
 const listed = (entries: Entry[]) => entries.length + entries.filter((e) => e.double).length;
 
@@ -78,22 +87,22 @@ const single: [string, Kind, number][] = [
   [
     "Streaming 40 bis 60, einzelne 70 bis 140, Mittelwert",
     (r) => many(r.between(6, 13), () => ({ runs: r.next() < 0.15 ? r.between(70, 140) : r.between(40, 60), says: 57 })),
-    10,
+    9,
   ],
   // Short seasons of anything between 35 and 140 minutes fall into two groups by chance (12 % from eight files on)
   ["Streaming 35 bis 140, Mittelwert", plain([6, 10], [35, 140], 60), 21],
-  ["Dokumentation 40 bis 100, Vorgabe 45", plain([6, 13], [40, 100], 45), 19],
+  ["Dokumentation 40 bis 100, Vorgabe 45", plain([6, 13], [40, 100], 45), 18],
 ];
 
 /** Kind, and the share of files with two episodes that do not ask, in percent. */
 const double: [string, Kind, number][] = [
-  ["Sitcom, zur Hälfte doppelt", withDoubles([8, 20], [20, 23], 22, half), 2],
-  ["Drama, zur Hälfte doppelt", withDoubles([8, 13], [40, 44], 42, half), 2],
-  ["Sitcom, eine oder zwei doppelt", withDoubles([8, 20], [20, 23], 22, (r) => r.between(1, 2)), 2],
-  ["Drama, ganz doppelt", withDoubles([6, 13], [40, 44], 42, (_, n) => n), 2],
-  ["verschieden lang (38 bis 60) um 48, zur Hälfte doppelt", withDoubles([8, 13], [38, 60], 48, half), 15],
-  ["verschieden lang (38 bis 60) um 48, zwei doppelt", withDoubles([8, 13], [38, 60], 48, () => 2), 22],
-  ["verschieden lang (38 bis 60) um 48, eine doppelt", withDoubles([8, 13], [38, 60], 48, () => 1), 25],
+  ["Sitcom, zur Hälfte doppelt", withDoubles([8, 20], [20, 23], 22, half), 0.5],
+  ["Drama, zur Hälfte doppelt", withDoubles([8, 13], [40, 44], 42, half), 0.5],
+  ["Sitcom, eine oder zwei doppelt", withDoubles([8, 20], [20, 23], 22, (r) => r.between(1, 2)), 0.5],
+  ["Drama, ganz doppelt", withDoubles([6, 13], [40, 44], 42, (_, n) => n), 0.5],
+  ["verschieden lang (38 bis 60) um 48, zur Hälfte doppelt", withDoubles([8, 13], [38, 60], 48, half), 11],
+  ["verschieden lang (38 bis 60) um 48, zwei doppelt", withDoubles([8, 13], [38, 60], 48, () => 2), 15],
+  ["verschieden lang (38 bis 60) um 48, eine doppelt", withDoubles([8, 13], [38, 60], 48, () => 1), 18],
 ];
 
 describe("Tabelle der Staffelarten", () => {
@@ -107,13 +116,13 @@ describe("Tabelle der Staffelarten", () => {
     expect((100 * held) / SEASONS).toBeLessThanOrEqual(limit);
   });
 
-  it.each(double)("%s: Doppelfolgen, die nicht fragen, höchstens %s", (_, kind, limit) => {
+  it.each(double)("%s, durch die Stichprobe: Doppelfolgen, die nicht fragen, höchstens %s", (_, kind, limit) => {
     const r = random(815);
     let all = 0;
     let missed = 0;
     for (let i = 0; i < SEASONS; i++) {
       const entries = kind(r);
-      const found = seasonDoubts(files(entries), listed(entries));
+      const found = seasonDoubts(sampled(files(entries), r), listed(entries));
       entries.forEach((e, k) => {
         if (!e.double) return;
         all++;
