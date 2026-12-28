@@ -142,7 +142,7 @@ test("wer nur Plex hat, bekommt den Knopf nicht angeboten", async ({ page }) => 
   setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://127.0.0.1:1", token: "t" }] });
   await login(page);
   await page.goto(`/library/${series}`);
-  await expect(page.getByRole("button", { name: "Folgen aktualisieren" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Neu zuordnen" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Infodateien/ })).toHaveCount(0);
   setSettings(db, { libraryRefresh: [] });
 });
