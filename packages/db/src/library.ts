@@ -4,6 +4,8 @@ import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
 import {
+  imdbRatings,
+  libraryChoices,
   libraryCollections,
   libraryEpisodes,
   libraryFiles,
@@ -396,7 +398,21 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
   return db.transaction((tx) => {
     const current = tx.select().from(libraryTitles).where(eq(libraryTitles.id, id)).get();
     if (!current) return undefined;
-    // What is kept goes with the title
+    // Genres and plot belong to the old match
+    if (next.provider !== current.provider || next.externalId !== current.externalId)
+      tx.update(libraryTitles).set({ genres: null, overview: null, infoAt: null }).where(eq(libraryTitles.id, id)).run();
+    // What is kept or chosen goes with the title
+    tx.update(libraryChoices)
+      .set({ provider: next.provider, externalId: next.externalId })
+      .where(
+        and(
+          eq(libraryChoices.provider, current.provider),
+          eq(libraryChoices.kind, current.kind),
+          eq(libraryChoices.externalId, current.externalId),
+          sql`not exists (select 1 from ${libraryChoices} k where k.provider = ${next.provider} and k.kind = ${current.kind} and k.external_id = ${next.externalId} and k.season = ${libraryChoices.season})`,
+        ),
+      )
+      .run();
     tx.update(libraryKeeps)
       .set({ provider: next.provider, externalId: next.externalId, title: next.title })
       .where(
@@ -498,18 +514,80 @@ export const listKeeps = (db: AnyDb): LibraryKeepRow[] => db.select().from(libra
 export const addKeep = (db: AnyDb, keep: LibraryKeepKey & { title: string }): void =>
   void db.insert(libraryKeeps).values(keep).onConflictDoNothing().run();
 
+const sameUnit = (table: typeof libraryKeeps | typeof libraryChoices, k: LibraryKeepKey) =>
+  and(eq(table.provider, k.provider), eq(table.kind, k.kind), eq(table.externalId, k.externalId), eq(table.season, k.season));
+
+/** Taken back: the choice made while sorting out goes with it. */
 export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
-  void db
-    .delete(libraryKeeps)
-    .where(
-      and(
-        eq(libraryKeeps.provider, k.provider),
-        eq(libraryKeeps.kind, k.kind),
-        eq(libraryKeeps.externalId, k.externalId),
-        eq(libraryKeeps.season, k.season),
-      ),
-    )
+  db.transaction((tx) => {
+    tx.delete(libraryKeeps).where(sameUnit(libraryKeeps, k)).run();
+    tx.delete(libraryChoices)
+      .where(and(sameUnit(libraryChoices, k), eq(libraryChoices.choice, "keep")))
+      .run();
+  });
+
+export type LibraryChoiceRow = typeof libraryChoices.$inferSelect;
+export type LibraryChoice = LibraryChoiceRow["choice"];
+
+/** In the order they were made. */
+export const listChoices = (db: AnyDb): LibraryChoiceRow[] => db.select().from(libraryChoices).orderBy(asc(libraryChoices.id)).all();
+
+export const dropChoice = (db: AnyDb, k: LibraryKeepKey): void => void db.delete(libraryChoices).where(sameUnit(libraryChoices, k)).run();
+
+/** A new choice for a film or season becomes the latest; `keep` is kept for good. */
+export function setChoice(db: AnyDb, k: LibraryKeepKey & { title: string }, choice: LibraryChoice): void {
+  const { title, provider, kind, externalId, season } = k;
+  db.transaction((tx) => {
+    dropChoice(tx, k);
+    tx.delete(libraryKeeps).where(sameUnit(libraryKeeps, k)).run();
+    tx.insert(libraryChoices).values({ provider, kind, externalId, season, choice }).run();
+    if (choice === "keep") addKeep(tx, { provider, kind, externalId, season, title });
+  });
+}
+
+/** Takes back the latest choice. */
+export function undoChoice(db: AnyDb): LibraryChoiceRow | undefined {
+  return db.transaction((tx) => {
+    const last = tx.select().from(libraryChoices).orderBy(desc(libraryChoices.id)).limit(1).get();
+    if (!last) return undefined;
+    dropChoice(tx, last);
+    if (last.choice === "keep") tx.delete(libraryKeeps).where(sameUnit(libraryKeeps, last)).run();
+    return last;
+  });
+}
+
+export function setFilmInfo(
+  db: AnyDb,
+  title: Pick<LibraryTitleRow, "id" | "externalId">,
+  info: { genres?: string[]; overview?: string; imdbId?: string },
+  now = new Date(),
+): void {
+  db.update(libraryTitles)
+    .set({
+      genres: info.genres ?? [],
+      overview: info.overview ?? null,
+      ...(info.imdbId ? { imdbId: info.imdbId } : {}),
+      infoAt: now,
+    })
+    .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();
+}
+
+export type ImdbRating = typeof imdbRatings.$inferSelect;
+
+export const listImdbRatings = (db: AnyDb): ImdbRating[] => db.select().from(imdbRatings).all();
+
+/** A whole download at once: what was not asked for this time goes. */
+export function replaceImdbRatings(db: AnyDb, rows: ImdbRating[]): void {
+  db.transaction((tx) => {
+    tx.delete(imdbRatings).run();
+    for (let i = 0; i < rows.length; i += 500)
+      tx.insert(imdbRatings)
+        .values(rows.slice(i, i + 500))
+        .onConflictDoNothing()
+        .run();
+  });
+}
 
 export type UpcomingEpisodeRow = {
   titleId: number;

@@ -1,0 +1,187 @@
+/**
+ * "Sort out": why a film or season might go, and in which order they are shown. Every reason can be said in words;
+ * there is no score. What is unknown is never a reason.
+ */
+
+export const REASONS = ["rating", "givenUp", "language", "never", "long", "quality"] as const;
+export type ReasonKind = (typeof REASONS)[number];
+
+export const SORTS = ["reasons", "rating", "size"] as const;
+export type Sort = (typeof SORTS)[number];
+
+export const FILTERS = ["all", "rating", "never", "long", "givenUp"] as const;
+export type Filter = (typeof FILTERS)[number];
+
+export type SortSettings = {
+  minRating: number;
+  minVotes: number;
+  seenYears: number;
+  neverYears: number;
+  off: ReasonKind[];
+  /** Audio and subtitle languages the user understands; unset: nobody said, so language is no reason. */
+  languages?: string[];
+};
+
+export const DEFAULT_SORT: SortSettings = { minRating: 5.5, minVotes: 1000, seenYears: 1, neverYears: 2, off: [] };
+
+const YEAR_MS = 365.25 * 24 * 3600_000;
+/** What was started, watched or added within this time stays; a film given up is one started longer ago. */
+const RECENT_YEARS = 0.5;
+/** Films of a genre it takes to say what is usual there. */
+const GENRE_FILMS = 20;
+const SD = new Set(["576p", "480p", "360p"]);
+
+/** What the media servers say about a film. */
+export type Watch = {
+  /** They do not say enough: nothing about watching is a reason. What they do say still protects. */
+  unsure: boolean;
+  favorite: boolean;
+  /** A position to resume from. */
+  started: boolean;
+  /** Any sign that somebody played it. */
+  touched: boolean;
+  /** Seen, by one or all as chosen. */
+  seen: boolean;
+  seenByAnyone: boolean;
+  /** Played at a time nobody noted. */
+  undated: boolean;
+  lastPlayed?: number;
+  added?: number;
+  /** From when on "never watched" can be told. */
+  since?: number;
+};
+
+export type Reason =
+  /** `genre` and `usual`: whether such a rating is common for that genre among the user's films. */
+  | { kind: "rating"; rating: number; votes: number; genre?: string; usual?: boolean }
+  | { kind: "givenUp"; date: number }
+  | { kind: "language"; audio: string[] }
+  | { kind: "never"; since: number }
+  | { kind: "long"; date: number }
+  | { kind: "quality"; resolution: string };
+
+export type FilmFile = {
+  quality: string | null;
+  sidecars: string[] | null;
+  media: {
+    mtime?: number;
+    resolution?: string;
+    audio: { language?: string }[];
+    subtitles: { language?: string; forced?: boolean }[];
+  } | null;
+};
+
+export type Film = {
+  rating?: { rating: number; votes: number };
+  genres: string[];
+  files: FilmFile[];
+  watch?: Watch;
+};
+
+/** The lower quarter of the ratings of a genre begins here. */
+export function genreBars(films: Pick<Film, "rating" | "genres">[], minVotes: number): Map<string, number> {
+  const ratings = new Map<string, number[]>();
+  for (const f of films) {
+    if (!f.rating || f.rating.votes < minVotes) continue;
+    for (const g of new Set(f.genres)) ratings.set(g, [...(ratings.get(g) ?? []), f.rating.rating]);
+  }
+  return new Map(
+    [...ratings]
+      .filter(([, list]) => list.length >= GENRE_FILMS)
+      .map(([g, list]) => [g, list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 4)]!]),
+  );
+}
+
+/** The newest date the files have, as far as anybody says. */
+const addedOf = (film: Film) => {
+  const dates = [film.watch?.added, ...film.files.map((f) => f.media?.mtime)].filter((d): d is number => d !== undefined);
+  return dates.length ? Math.max(...dates) : undefined;
+};
+
+/** Favourites, and what was started, watched or added lately. Never suggested and never deleted here. */
+export function isProtected(film: Film, now: number): boolean {
+  const recent = now - RECENT_YEARS * YEAR_MS;
+  const { watch } = film;
+  const added = addedOf(film);
+  if (added !== undefined && added >= recent) return true;
+  if (!watch) return false;
+  if (watch.favorite) return true;
+  if (watch.started && watch.undated) return true;
+  return watch.touched && watch.lastPlayed !== undefined && watch.lastPlayed >= recent;
+}
+
+function ratingReason(film: Film, settings: SortSettings, bars: Map<string, number>): Reason | undefined {
+  const r = film.rating;
+  if (!r || r.votes < settings.minVotes || r.rating >= settings.minRating) return undefined;
+  // The most forgiving of its genres counts
+  const [genre] = film.genres.filter((g) => bars.has(g)).sort((a, b) => bars.get(a)! - bars.get(b)!);
+  return { kind: "rating", rating: r.rating, votes: r.votes, ...(genre ? { genre, usual: r.rating >= bars.get(genre)! } : {}) };
+}
+
+/** No track and no subtitle in a language the user understands, and every one of them says its language. */
+function languageReason(film: Film, languages: string[]): Reason | undefined {
+  const audio = new Set<string>();
+  for (const file of film.files) {
+    if (!file.media?.audio.length) return undefined;
+    const all = [
+      ...file.media.audio.map((a) => a.language ?? "und"),
+      ...file.media.subtitles.filter((s) => !s.forced).map((s) => s.language ?? "und"),
+      ...(file.sidecars ?? []),
+    ];
+    if (all.some((l) => l === "und" || languages.includes(l))) return undefined;
+    for (const a of file.media.audio) audio.add(a.language!);
+  }
+  return audio.size ? { kind: "language", audio: [...audio].sort() } : undefined;
+}
+
+/** Every file below 720p; one that says nothing may be better. */
+function qualityReason(film: Film): Reason | undefined {
+  const lines = film.files.map((f) => f.media?.resolution ?? f.quality ?? "");
+  if (!lines.length || !lines.every((l) => SD.has(l))) return undefined;
+  return { kind: "quality", resolution: [...lines].sort((a, b) => Number.parseInt(b, 10) - Number.parseInt(a, 10))[0]! };
+}
+
+function watchReason(film: Film, settings: SortSettings, now: number): Reason | undefined {
+  const { watch } = film;
+  if (!watch || watch.unsure) return undefined;
+  const added = addedOf(film);
+  const before = (years: number, ...dates: number[]) => dates.every((d) => d < now - years * YEAR_MS);
+  if (!watch.touched)
+    return watch.since !== undefined && added !== undefined && before(settings.neverYears, watch.since, added)
+      ? { kind: "never", since: Math.max(watch.since, added) }
+      : undefined;
+  if (watch.undated || watch.lastPlayed === undefined) return undefined;
+  if (!watch.seenByAnyone) return before(RECENT_YEARS, watch.lastPlayed) ? { kind: "givenUp", date: watch.lastPlayed } : undefined;
+  // What was watched long ago and fetched again since is new
+  if (watch.seen && !watch.started && added !== undefined && before(settings.seenYears, watch.lastPlayed, added))
+    return { kind: "long", date: watch.lastPlayed };
+  return undefined;
+}
+
+/** The reasons of a film that is not protected, those switched off left out. */
+export function reasonsOf(film: Film, settings: SortSettings, bars: Map<string, number>, now: number): Reason[] {
+  const found = [
+    ratingReason(film, settings, bars),
+    watchReason(film, settings, now),
+    settings.languages?.length ? languageReason(film, settings.languages) : undefined,
+    qualityReason(film),
+  ].filter((r): r is Reason => r !== undefined && !settings.off.includes(r.kind));
+  // Poor picture alone is no reason
+  if (found.every((r) => r.kind === "quality")) return [];
+  return found.sort((a, b) => REASONS.indexOf(a.kind) - REASONS.indexOf(b.kind));
+}
+
+export const isStrong = (r: Reason) => r.kind === "givenUp" || r.kind === "language" || (r.kind === "rating" && !r.usual);
+
+/** One weak reason is a hint, not a clear case. */
+export const isClear = (reasons: Reason[]) => reasons.length > 1 || reasons.some(isStrong);
+
+type Ordered = { key: string; title: string; size: number; reasons: Reason[]; rating?: number };
+
+export function compareItems(sort: Sort) {
+  const byName = (a: Ordered, b: Ordered) => (a.title < b.title ? -1 : a.title > b.title ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const byReasons = (a: Ordered, b: Ordered) =>
+    b.reasons.filter(isStrong).length - a.reasons.filter(isStrong).length || b.reasons.length - a.reasons.length || b.size - a.size;
+  return (a: Ordered, b: Ordered): number =>
+    (sort === "size" ? b.size - a.size : sort === "rating" ? (a.rating ?? 11) - (b.rating ?? 11) : 0) || byReasons(a, b) || byName(a, b);
+}

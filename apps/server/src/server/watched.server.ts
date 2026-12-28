@@ -38,7 +38,7 @@ import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
 import { type FetchLike, type MediaServer, readItems, readUsers, serverName } from "./media-state.server.ts";
 import { filesOf, freedBytes, linked, signatureOf, type UnitFile } from "./watched-files.server.ts";
-import { keepKey, type MatchInput, matchLibrary, type ServerData, type UnitFiles } from "./watched-match.server.ts";
+import { filmWatches, keepKey, type MatchInput, matchLibrary, type ServerData, type UnitFiles } from "./watched-match.server.ts";
 
 /** How long the answers of the media servers are kept; deleting asks again in any case. */
 const KEEP_STATE_MS = 5 * 60_000;
@@ -78,6 +78,9 @@ export type DeleteResult = {
   operationIds?: number[];
 };
 
+/** What may be deleted right now, by key. */
+export type Eligible = (state: WatchedState) => Map<string, UnitFiles>;
+
 type Deps = {
   db: Db;
   bus: EventBus;
@@ -91,7 +94,7 @@ type Deps = {
   now?: () => number;
 };
 
-type State = {
+export type WatchedState = {
   at: number;
   for: string;
   servers: MediaServer[];
@@ -106,8 +109,8 @@ type State = {
 const STALE_MS = 60_000;
 
 export class WatchedService {
-  private state?: State;
-  private loading?: { for: string; state: Promise<State> };
+  private state?: WatchedState;
+  private loading?: { for: string; state: Promise<WatchedState> };
 
   constructor(private readonly deps: Deps) {}
 
@@ -121,7 +124,7 @@ export class WatchedService {
   }
 
   /** What the media servers say, asked again when older than a few minutes, the settings changed, or `fresh`. */
-  private async read(fresh: boolean): Promise<State> {
+  async read(fresh: boolean): Promise<WatchedState> {
     const signature = this.signature();
     if (!fresh && this.state?.for === signature && this.now() - this.state.at < KEEP_STATE_MS) return this.state;
     if (!fresh && this.loading?.for === signature) return this.loading.state;
@@ -134,7 +137,7 @@ export class WatchedService {
     }
   }
 
-  private async ask(signature: string): Promise<State> {
+  private async ask(signature: string): Promise<WatchedState> {
     const { fetch: fetchImpl } = this.deps;
     const at = this.now();
     const settings = getSettings(this.deps.db);
@@ -162,7 +165,7 @@ export class WatchedService {
     return this.state;
   }
 
-  private match(state: State): { units: UnitFiles[]; unmatched: number } {
+  match(state: WatchedState): { units: UnitFiles[]; unmatched: number } {
     const { db, pathMap } = this.deps;
     const input: MatchInput = {
       titles: listLibraryTitles(db),
@@ -174,6 +177,18 @@ export class WatchedService {
       kept: new Set(listKeeps(db).map((k) => keepKey(k, k.season))),
     };
     return matchLibrary(input);
+  }
+
+  /** What the servers say about each film, by title id. */
+  films(state: WatchedState) {
+    const { db, pathMap } = this.deps;
+    const mode = getSettings(db).watched?.mode ?? "all";
+    return filmWatches({ titles: listLibraryTitles(db), files: listLibraryFiles(db), servers: state.data, pathMap, mode });
+  }
+
+  /** The units of the lists of this category and age. */
+  private listed(category: Category, years: number): Eligible {
+    return (state) => new Map(this.match(state).units.flatMap((u) => (isListed(u, category, years, this.now()) ? [[u.key, u]] : [])));
   }
 
   async overview(fresh = false): Promise<WatchedOverview> {
@@ -283,16 +298,21 @@ export class WatchedService {
   }
 
   /** Every file that deleting these would move aside. Changes nothing. */
-  async preview(keys: string[], category: Category, years: number): Promise<PreviewUnit[]> {
+  preview(keys: string[], category: Category, years: number): Promise<PreviewUnit[]> {
+    return this.previewOf(keys, this.listed(category, years));
+  }
+
+  /** Like `preview`, of what `eligible` allows. */
+  async previewOf(keys: string[], eligible: Eligible): Promise<PreviewUnit[]> {
     const state = await this.read(false);
-    const { units } = this.match(state);
+    const units = eligible(state);
     const all = await this.realFiles();
     const backups = (await listBackups(this.deps.db)).filter((b) => !b.deleted);
     return mapLimit(keys, 4, async (key): Promise<PreviewUnit> => {
-      const unit = units.find((u) => u.key === key);
+      const unit = units.get(key);
       const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season ?? null };
       try {
-        if (!unit || !isListed(unit, category, years, this.now())) throw new Error(msg("gone_skip_changed"));
+        if (!unit) throw new Error(msg("gone_skip_changed"));
         const { files } = await this.collect(unit, all);
         const held = linked(files);
         const paths = new Set(files.map((f) => f.path));
@@ -313,7 +333,11 @@ export class WatchedService {
    * Moves the files of these aside. The media servers are asked again first; what is not on the list any more, or
    * whose files are not as the preview showed them, is skipped. A film or season goes as a whole or not at all.
    */
-  async remove(chosen: { key: string; signature: string }[], category: Category, years: number): Promise<DeleteResult[]> {
+  remove(chosen: { key: string; signature: string }[], category: Category, years: number): Promise<DeleteResult[]> {
+    return this.removeOf(chosen, this.listed(category, years));
+  }
+
+  async removeOf(chosen: { key: string; signature: string }[], eligible: Eligible): Promise<DeleteResult[]> {
     // Asked outside the file queue: a slow server holds up no rename. If one does not answer, nothing is deleted
     const state = await this.read(true);
     const results = await this.deps.inFileQueue(async () => {
@@ -327,14 +351,14 @@ export class WatchedService {
             ? msg("gone_skip_stale")
             : undefined;
       if (refused) return chosen.map(({ key }): DeleteResult => ({ key, title: "", season: null, status: "skipped", reason: refused }));
-      const { units } = this.match(state);
+      const units = eligible(state);
       const all = await this.realFiles();
       const out: DeleteResult[] = [];
       for (const { key, signature } of chosen.slice(0, MAX_DELETE)) {
-        const unit = units.find((u) => u.key === key);
+        const unit = units.get(key);
         const named = { key, title: unit?.title ?? "", season: unit?.season ?? null };
         try {
-          if (!unit || !isListed(unit, category, years, this.now())) throw new Skip(msg("gone_skip_changed"));
+          if (!unit) throw new Skip(msg("gone_skip_changed"));
           const { files, rows } = await this.collect(unit, all);
           if (signatureOf(files) !== signature) throw new Skip(msg("gone_skip_files"));
           if (files.some((f) => isBeingHandled(this.deps.db, f.path))) throw new Skip(msg("gone_skip_busy"));

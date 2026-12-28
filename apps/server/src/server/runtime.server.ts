@@ -23,12 +23,15 @@ import { setupGuard } from "./auth.server.ts";
 import { ContentCheckService } from "./content-check.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
+import { FilmInfo } from "./film-info.server.ts";
+import { ImdbRatings } from "./imdb.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
 import { afterUndo } from "./notify.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
+import { SortOutService } from "./sortout.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
 import { TracksService } from "./tracks.server.ts";
 import { Transcoder } from "./transcode.server.ts";
@@ -52,6 +55,7 @@ export type Runtime = {
   subtitles: SubtitleService;
   tracks: TracksService;
   watched: WatchedService;
+  sortOut: SortOutService;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
@@ -279,6 +283,9 @@ export function runtime(): Runtime {
     settleFirst: () => jobs.settleFirst(),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
+  const filmInfo = new FilmInfo({ db, provider: (movies) => provider(getSettings(db), { movies }), log });
+  const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
+  const sortOut = new SortOutService({ db, watched, ratings, info: filmInfo });
   const watch = new WatchService({
     db,
     bus,
@@ -303,6 +310,7 @@ export function runtime(): Runtime {
     subtitles,
     tracks,
     watched,
+    sortOut,
     subtitleSource: source,
     unpacker,
     transcoder: new Transcoder(env.ffmpeg, log),
@@ -334,6 +342,8 @@ export function runtime(): Runtime {
     // What a crash left of a new version of a video
     void tracks.recover().catch((err) => log.error({ err }, "Interrupted removal of tracks could not be tidied up"));
     void watched.recover().catch((err) => log.error({ err }, "Interrupted deletion could not be tidied up"));
+    // Downloads only when turned on, and at most once a day
+    void ratings.refresh();
     try {
       const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
       if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");

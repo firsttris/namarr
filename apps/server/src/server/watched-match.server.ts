@@ -5,6 +5,7 @@
 import { isParked } from "@namarr/core";
 import type { LibraryFileRow, LibraryTitleRow } from "@namarr/db";
 import { episodesOf, isExtra } from "~/lib/library-copies";
+import type { Watch } from "~/lib/sortout";
 import type { Unit, WatchedMode } from "~/lib/watched";
 import { mapPath } from "./hook.server.ts";
 import type { ServerItem } from "./media-state.server.ts";
@@ -231,28 +232,97 @@ function judge(
   };
 }
 
-export function matchLibrary(input: MatchInput): Matched {
-  const { titles, files, mode, pathMap, upcoming, kept } = input;
-  const servers = input.servers.filter((s) => s.users.length).map((s) => ({ ...s, index: indexOf(s, pathMap) }));
-  // Nobody chosen: there is nothing to say
-  if (!servers.length) return { units: [], unmatched: 0 };
-  const titleById = new Map(titles.map((t) => [t.id, t]));
-
-  // Every file of every title, per server
+/** Which items of the servers each file is, per server. A file that is not surely found on all of them is left out. */
+function claim(usable: LibraryFileRow[], titleById: Map<number, LibraryTitleRow>, servers: Server[]) {
   const found = new Map<number, Found>();
   const claimed = new Map<ServerItem, Set<number>>();
-  const usable = files.filter(
-    (f) => titleById.has(f.titleId) && !isParked(f.path) && !(titleById.get(f.titleId)!.kind === "movie" && isExtra(f.path)),
-  );
+  /** Also what is not sure: a favourite or a film just started stays, whichever file it is. */
+  const items = new Map<number, ServerItem[][]>();
   for (const file of usable) {
     const title = titleById.get(file.titleId)!;
     const each = servers.map((s) => itemsOfFile(s.index, title, file));
+    items.set(
+      file.id,
+      each.map((e) => e.items),
+    );
     if (each.some((e) => !e.items.length)) continue;
     found.set(file.id, { items: each.map((e) => e.items), byIds: each.some((e) => e.byIds) });
     for (const e of each) for (const item of e.items) claimed.set(item, (claimed.get(item) ?? new Set()).add(title.id));
   }
   // One item for two titles: nobody knows whose it is, unless the path said it
   for (const [id, match] of found) if (match.byIds && match.items.flat().some((i) => claimed.get(i)!.size > 1)) found.delete(id);
+  return { found, items };
+}
+
+const usableFiles = (files: LibraryFileRow[], titleById: Map<number, LibraryTitleRow>) =>
+  files.filter((f) => titleById.has(f.titleId) && !isParked(f.path) && !(titleById.get(f.titleId)!.kind === "movie" && isExtra(f.path)));
+
+const indexed = (input: Pick<MatchInput, "servers" | "pathMap">): Server[] =>
+  input.servers.filter((s) => s.users.length).map((s) => ({ ...s, index: indexOf(s, input.pathMap) }));
+
+/** What the servers say about each film of the library, by title. */
+export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "servers" | "pathMap" | "mode">): Map<number, Watch> {
+  const servers = indexed(input);
+  const out = new Map<number, Watch>();
+  if (!servers.length) return out;
+  const titleById = new Map(input.titles.map((t) => [t.id, t]));
+  const usable = usableFiles(input.files, titleById).filter((f) => titleById.get(f.titleId)!.kind === "movie");
+  const { found, items } = claim(usable, titleById, servers);
+  const byTitleId = new Map<number, LibraryFileRow[]>();
+  for (const f of usable) byTitleId.set(f.titleId, [...(byTitleId.get(f.titleId) ?? []), f]);
+  for (const [titleId, files] of byTitleId) {
+    const sure = files.flatMap((f) => found.get(f.id) ?? []);
+    const watch: Watch = {
+      unsure: sure.length < files.length || merged(sure),
+      favorite: false,
+      started: false,
+      touched: false,
+      seen: false,
+      seenByAnyone: false,
+      undated: false,
+    };
+    const people: boolean[] = [];
+    let since: number | undefined;
+    let noSince = false;
+    for (const [n, server] of servers.entries()) {
+      const own = [...new Set(files.flatMap((f) => items.get(f.id)![n]!))];
+      for (const item of own) {
+        if (item.added !== undefined) watch.added = Math.max(watch.added ?? 0, item.added);
+        if (item.added === undefined || server.since === undefined) noSince = true;
+        else since = Math.max(since ?? 0, item.added, server.since);
+        for (const user of server.users) {
+          const state = item.users.get(user);
+          if (!state) {
+            watch.unsure = true;
+            continue;
+          }
+          watch.favorite ||= state.favorite;
+          watch.started ||= state.started;
+          watch.touched ||= state.touched || state.started;
+          watch.seenByAnyone ||= state.seen;
+          if (state.lastSeen !== undefined) watch.lastPlayed = Math.max(watch.lastPlayed ?? 0, state.lastSeen);
+          else if (state.touched || state.started) watch.undated = true;
+        }
+      }
+      for (const user of server.users) people.push(own.length > 0 && own.every((i) => i.users.get(user)?.seen));
+    }
+    watch.seen = input.mode === "all" ? people.every(Boolean) : people.some(Boolean);
+    if (!noSince) watch.since = since;
+    out.set(titleId, watch);
+  }
+  return out;
+}
+
+export function matchLibrary(input: MatchInput): Matched {
+  const { titles, files, mode, pathMap, upcoming, kept } = input;
+  const servers = indexed({ servers: input.servers, pathMap });
+  // Nobody chosen: there is nothing to say
+  if (!servers.length) return { units: [], unmatched: 0 };
+  const titleById = new Map(titles.map((t) => [t.id, t]));
+
+  // Every file of every title, per server
+  const usable = usableFiles(files, titleById);
+  const { found } = claim(usable, titleById, servers);
 
   const byUnit = new Map<string, { title: LibraryTitleRow; season: number | null; files: LibraryFileRow[]; unsure: boolean }>();
   const latest = new Map<number, number>();

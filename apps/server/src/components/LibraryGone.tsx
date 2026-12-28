@@ -1,336 +1,97 @@
+/** What deleting from "Sort out" needs: whose watching counts, the preview with its confirmation, and what is kept. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
-import {
-  Button,
-  buttonClass,
-  cx,
-  ErrorNote,
-  Panel,
-  PathName,
-  Select,
-  StatusNote,
-  segmentClass,
-  segmentGroupClass,
-  splitPath,
-} from "~/components/ui";
+import { Button, cx, ErrorNote, Panel, PathName, StatusNote, segmentClass, segmentGroupClass, splitPath } from "~/components/ui";
 import { undoJob } from "~/functions/jobs.functions";
-import {
-  chooseWatched,
-  deleteWatched,
-  getKept,
-  getWatched,
-  keepWatched,
-  previewDeletion,
-  unkeepWatched,
-} from "~/functions/watched.functions";
+import { deleteSort, previewSort } from "~/functions/sortout.functions";
+import { chooseWatched, getKept, unkeepWatched } from "~/functions/watched.functions";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { formatBytes } from "~/lib/transfer";
-import { type Category, isListed, NEVER_YEARS, SEEN_YEARS, type Unit, type WatchedMode, yearsOf } from "~/lib/watched";
+import type { WatchedMode } from "~/lib/watched";
 import * as m from "~/paraglide/messages";
 import type { DeleteResult, PreviewUnit, WatchedOverview } from "~/server/watched.server";
 
-const SHOWN = 100;
 /** As the server takes at once. */
-const MAX = 100;
+export const MAX = 100;
 const ORDER = ["video", "subtitle", "extra"];
-const ROW = "flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-row px-4 py-2.5 last:border-b-0 sm:px-5";
+export const ROW = "flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-row px-4 py-2.5 last:border-b-0 sm:px-5";
 
-const nameOf = (u: { title: string; year?: number | null; season: number | null }) =>
+export const nameOf = (u: { title: string; year?: number | null; season: number | null }) =>
   u.season === null ? `${u.title}${u.year ? ` (${u.year})` : ""}` : `${u.title} · ${m.library_season({ n: u.season })}`;
 
-export function LibraryGone({
-  category,
-  years: asked,
-  onFilter,
-}: {
-  category: Category;
-  years?: number;
-  onFilter: (next: { gone?: Category; years?: number }) => void;
-}) {
+/** Everything a deletion changes. */
+const CHANGED = ["sortout", "library", "backups", "history"];
+
+export function People({ data, asking }: { data: Pick<WatchedOverview, "users" | "mode" | "stale" | "newUsers">; asking: boolean }) {
   const qc = useQueryClient();
-  // For the one request the button asks for, not for every one after it
-  const fresh = useRef(false);
-  const { data, error, isFetching } = useQuery({
-    queryKey: ["watched"],
-    queryFn: () => {
-      const asked = fresh.current;
-      fresh.current = false;
-      return getWatched({ data: { fresh: asked } });
-    },
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
-  const ask = () => {
-    fresh.current = true;
-    void qc.invalidateQueries({ queryKey: ["watched"] });
-  };
-
-  if (error) return <ErrorNote error={error} onRetry={ask} />;
-  if (!data) return <p className="m-0 text-sm text-muted">{m.gone_asking()}</p>;
-  if ("error" in data) return <ErrorNote error={data.error} onRetry={ask} />;
-  if (!data.configured)
-    return (
-      <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
-        <span className="min-w-0 flex-grow basis-64">{m.gone_setup()}</span>
-        <Link to="/settings" search={{ tab: "refresh" }} className={buttonClass()}>
-          {m.gone_setupLink()}
-        </Link>
-      </Panel>
-    );
-  return <Gone data={data} category={category} years={yearsOf(category, asked)} onFilter={onFilter} onAsk={ask} asking={isFetching} />;
-}
-
-function Gone({
-  data,
-  category,
-  years,
-  onFilter,
-  onAsk,
-  asking,
-}: {
-  data: WatchedOverview;
-  category: Category;
-  years: number;
-  onFilter: (next: { gone?: Category; years?: number }) => void;
-  onAsk: () => void;
-  asking: boolean;
-}) {
-  const qc = useQueryClient();
-  const locale = localeOf();
-  const yearsId = useId();
-  const size = (bytes: number) => formatBytes(bytes, locale);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [more, setMore] = useState(SHOWN);
-  const [reviewing, setReviewing] = useState<string[]>();
-  const reload = () => Promise.all([qc.invalidateQueries({ queryKey: ["watched"] }), qc.invalidateQueries({ queryKey: ["kept"] })]);
-
-  // Another list: nothing stays ticked that is not in sight
-  const list = `${category} ${years} ${data.mode} ${data.users.filter((u) => u.chosen).map((u) => u.key)}`;
-  const [shownList, setShownList] = useState(list);
-  if (shownList !== list) {
-    setShownList(list);
-    setPicked(new Set());
-    setMore(SHOWN);
-  }
-
-  const units = data.units.filter((u) => isListed(u, category, years, data.at));
-  const selected = units.filter((u) => picked.has(u.key));
-  const bytes = (some: Unit[]) => some.reduce((n, u) => n + u.size, 0);
   const chosen = data.users.filter((u) => u.chosen).map((u) => u.key);
   const manyServers = new Set(data.users.map((u) => u.server)).size > 1;
-
   const choose = useMutation({
     mutationFn: (v: { users: string[]; mode: WatchedMode }) => chooseWatched({ data: v }),
-    onSuccess: reload,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sortout"] }),
   });
-  const keep = useMutation({ mutationFn: (key: string) => keepWatched({ data: { key } }), onSuccess: reload });
-
   return (
-    <div className="flex flex-col gap-5">
-      <Panel className="flex flex-col gap-3 px-4 py-4 sm:px-5">
-        <fieldset className="m-0 flex flex-wrap items-center gap-x-5 gap-y-1 border-0 p-0">
-          <legend className="mb-2 p-0 text-[13px] font-medium text-muted">{m.gone_people()}</legend>
-          {data.users.map((u) => (
-            <label key={u.key} className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
-              <input
-                type="checkbox"
-                checked={u.chosen}
-                disabled={choose.isPending || asking}
-                onChange={(e) =>
-                  choose.mutate({
-                    users: e.target.checked ? [...chosen, u.key] : chosen.filter((k) => k !== u.key),
-                    mode: data.mode,
-                  })
-                }
-              />
-              {u.name}
-              {manyServers && <span className="text-xs text-muted">{u.server}</span>}
-            </label>
-          ))}
-        </fieldset>
-        {chosen.length === 0 && <span className="text-[13px] text-accent">{m.gone_peopleNone()}</span>}
-        {chosen.length > 1 && (
-          <div role="group" aria-label={m.gone_mode()} className={cx(segmentGroupClass("sm"), "flex-wrap")}>
-            {(["all", "any"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={data.mode === mode}
-                disabled={choose.isPending}
-                onClick={() => choose.mutate({ users: chosen, mode })}
-                className={cx(segmentClass(data.mode === mode, "sm"), "px-3")}
-              >
-                {mode === "all" ? m.gone_modeAll() : m.gone_modeAny()}
-              </button>
-            ))}
-          </div>
-        )}
-        {data.newUsers.length > 0 && (
-          <span className="text-[13px] text-accent">{m.gone_newUsers({ names: data.newUsers.join(", ") })}</span>
-        )}
-        {(data.stale || data.newUsers.length > 0) && (
-          <div className="flex flex-wrap items-center gap-3">
-            {data.stale && <span className="min-w-0 flex-grow basis-64 text-[13px] text-danger">{m.gone_stale()}</span>}
-            <Button size="sm" disabled={choose.isPending || asking} onClick={() => choose.mutate({ users: chosen, mode: data.mode })}>
-              {m.gone_confirmChoice()}
-            </Button>
-          </div>
-        )}
-        <ErrorNote error={choose.error} />
-      </Panel>
-
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div role="group" aria-label={m.gone_category()} className={segmentGroupClass()}>
-          {(["seen", "never"] as const).map((c) => (
+    <Panel className="flex flex-col gap-3 px-4 py-4 sm:px-5">
+      <fieldset className="m-0 flex flex-wrap items-center gap-x-5 gap-y-1 border-0 p-0">
+        <legend className="mb-2 p-0 text-[13px] font-medium text-muted">{m.gone_people()}</legend>
+        {data.users.map((u) => (
+          <label key={u.key} className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
+            <input
+              type="checkbox"
+              checked={u.chosen}
+              disabled={choose.isPending || asking}
+              onChange={(e) =>
+                choose.mutate({
+                  users: e.target.checked ? [...chosen, u.key] : chosen.filter((k) => k !== u.key),
+                  mode: data.mode,
+                })
+              }
+            />
+            {u.name}
+            {manyServers && <span className="text-xs text-muted">{u.server}</span>}
+          </label>
+        ))}
+      </fieldset>
+      {chosen.length === 0 && <span className="text-[13px] text-accent">{m.gone_peopleNone()}</span>}
+      {chosen.length > 1 && (
+        <div role="group" aria-label={m.gone_mode()} className={cx(segmentGroupClass("sm"), "flex-wrap")}>
+          {(["all", "any"] as const).map((mode) => (
             <button
-              key={c}
+              key={mode}
               type="button"
-              aria-pressed={category === c}
-              onClick={() => onFilter({ gone: c === "seen" ? undefined : c, years: undefined })}
-              className={segmentClass(category === c)}
+              aria-pressed={data.mode === mode}
+              disabled={choose.isPending}
+              onClick={() => choose.mutate({ users: chosen, mode })}
+              className={cx(segmentClass(data.mode === mode, "sm"), "px-3")}
             >
-              {c === "seen" ? m.gone_seen() : m.gone_never()}
+              {mode === "all" ? m.gone_modeAll() : m.gone_modeAny()}
             </button>
           ))}
         </div>
-        <label htmlFor={yearsId} className="text-[13px] text-muted">
-          {category === "seen" ? m.gone_seenSince() : m.gone_neverSince()}
-        </label>
-        <Select
-          id={yearsId}
-          value={years}
-          onChange={(e) => onFilter({ gone: category === "seen" ? undefined : category, years: Number(e.target.value) })}
-        >
-          {[...(category === "seen" ? SEEN_YEARS : NEVER_YEARS)]
-            .sort((a, b) => a - b)
-            .map((n) => (
-              <option key={n} value={n}>
-                {category === "never" ? m.gone_here({ n }) : n < 1 ? m.gone_halfYear() : m.gone_ago({ n })}
-              </option>
-            ))}
-        </Select>
-        <Button variant="ghost" size="sm" className="sm:ml-auto" disabled={asking} onClick={onAsk}>
-          {asking ? m.gone_asking() : m.gone_refresh()}
-        </Button>
-      </div>
-
-      <Deleted
-        backupDays={data.backupDays}
-        category={category}
-        years={years}
-        reviewing={reviewing}
-        onClose={() => setReviewing(undefined)}
-        onDone={() => setPicked(new Set())}
-      />
-
-      <Panel className="flex flex-col">
-        <div className="flex flex-col gap-1 px-4 py-4 sm:px-5">
-          <h2 className="m-0 text-base font-semibold">
-            <span aria-live="polite">{m.gone_total({ n: units.length, size: size(bytes(units)) })}</span>
-          </h2>
-          <span className="text-[13px] text-muted">{m.gone_rules()}</span>
-          {data.plex && <span className="text-[13px] text-muted">{m.gone_plex()}</span>}
-          {category === "never" && data.neverOff && <span className="text-[13px] text-accent">{m.gone_neverOff()}</span>}
-          {data.unmatched > 0 && <span className="text-[13px] text-accent">{m.gone_unmatched({ n: data.unmatched })}</span>}
-        </div>
-        <ErrorNote error={keep.error} />
-        {units.length === 0 ? (
-          <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">{m.gone_empty()}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col border-t border-row p-0">
-            {units.slice(0, more).map((u) => (
-              <li key={u.key} className={ROW}>
-                <label className="flex min-h-8 min-w-0 flex-1 items-center gap-3 pointer-coarse:min-h-11">
-                  <input
-                    type="checkbox"
-                    checked={picked.has(u.key)}
-                    onChange={(e) => {
-                      const next = new Set(picked);
-                      if (e.target.checked) next.add(u.key);
-                      else next.delete(u.key);
-                      setPicked(next);
-                    }}
-                  />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(u)}</span>
-                    <span className="text-xs text-muted">
-                      {category === "seen"
-                        ? m.gone_lastSeen({ date: date.format(u.lastSeen) })
-                        : m.gone_since({ date: date.format(u.since) })}
-                      {" · "}
-                      {u.season === null ? m.gone_film() : m.library_fileCount({ n: u.files })}
-                    </span>
-                  </span>
-                </label>
-                <div className="ml-auto flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="font-mono text-xs text-soft">{size(u.size)}</span>
-                  <Button
-                    size="sm"
-                    aria-label={m.gone_keepOf({ name: nameOf(u) })}
-                    disabled={keep.isPending}
-                    onClick={() => keep.mutate(u.key)}
-                  >
-                    {m.gone_keep()}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {units.length > more && (
-          <div className="border-t border-row px-4 py-3 sm:px-5">
-            <Button size="sm" onClick={() => setMore(more + SHOWN)}>
-              {m.gone_more()}
-            </Button>
-          </div>
-        )}
-      </Panel>
-
-      {units.length > 0 && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20">
-          <span role="status" className="min-w-0 flex-grow text-sm text-ink">
-            {selected.length ? m.gone_selected({ n: selected.length, size: size(bytes(selected)) }) : m.gone_selectedNone()}
-            {selected.length > MAX && ` · ${m.gone_selectedMax({ n: MAX })}`}
-          </span>
-          <Button
-            variant="accent"
-            disabled={!selected.length || selected.length > MAX}
-            onClick={() => setReviewing(selected.map((u) => u.key))}
-          >
-            {m.gone_review()}
+      )}
+      {data.newUsers.length > 0 && <span className="text-[13px] text-accent">{m.gone_newUsers({ names: data.newUsers.join(", ") })}</span>}
+      {(data.stale || data.newUsers.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {data.stale && <span className="min-w-0 flex-grow basis-64 text-[13px] text-danger">{m.gone_stale()}</span>}
+          <Button size="sm" disabled={choose.isPending || asking} onClick={() => choose.mutate({ users: chosen, mode: data.mode })}>
+            {m.gone_confirmChoice()}
           </Button>
         </div>
       )}
-
-      <Kept />
-    </div>
+      <ErrorNote error={choose.error} />
+    </Panel>
   );
 }
 
 /** The preview of what goes, its confirmation, and what came of it. */
-function Deleted({
-  backupDays,
-  category,
-  years,
-  reviewing,
-  onClose,
-  onDone,
-}: {
-  backupDays?: number;
-  category: Category;
-  years: number;
-  reviewing?: string[];
-  onClose: () => void;
-  onDone: () => void;
-}) {
+export function Deleted({ backupDays, reviewing, onClose }: { backupDays?: number; reviewing?: string[]; onClose: () => void }) {
   const qc = useQueryClient();
   const locale = localeOf();
   const localize = useLocalize();
   const [results, setResults] = useState<DeleteResult[]>();
-  const reload = () => Promise.all(["watched", "library", "backups", "history"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  const reload = () => Promise.all(CHANGED.map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const undo = useMutation({
     mutationFn: (operationIds: number[]) => undoJob({ data: { operationIds } }),
     onSuccess: reload,
@@ -349,13 +110,10 @@ function Deleted({
         <Preview
           backupDays={backupDays}
           keys={reviewing}
-          category={category}
-          years={years}
           onClose={onClose}
           onDeleted={(r) => {
             undo.reset();
             setResults(r);
-            onDone();
             void reload();
           }}
         />
@@ -399,15 +157,11 @@ function Deleted({
 function Preview({
   backupDays,
   keys,
-  category,
-  years,
   onClose,
   onDeleted,
 }: {
   backupDays?: number;
   keys: string[];
-  category: Category;
-  years: number;
   onClose: () => void;
   onDeleted: (results: DeleteResult[]) => void;
 }) {
@@ -425,8 +179,8 @@ function Preview({
     };
   }, []);
   const preview = useQuery({
-    queryKey: ["watchedPreview", category, years, ...keys],
-    queryFn: () => previewDeletion({ data: { keys, category, years } }),
+    queryKey: ["sortPreview", ...keys],
+    queryFn: () => previewSort({ data: { keys } }),
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
@@ -434,7 +188,7 @@ function Preview({
   const going = (preview.data ?? []).filter((u): u is Extract<PreviewUnit, { signature: string }> => "signature" in u);
   const frees = going.reduce((n, u) => n + u.frees, 0);
   const remove = useMutation({
-    mutationFn: () => deleteWatched({ data: { units: going.map((u) => ({ key: u.key, signature: u.signature })), category, years } }),
+    mutationFn: () => deleteSort({ data: { units: going.map((u) => ({ key: u.key, signature: u.signature })) } }),
     onSuccess: (results) => {
       onDeleted(results);
       dialog.current?.close();
@@ -512,12 +266,12 @@ function Preview({
   );
 }
 
-function Kept() {
+export function Kept() {
   const qc = useQueryClient();
   const { data = [] } = useQuery({ queryKey: ["kept"], queryFn: () => getKept() });
   const unkeep = useMutation({
     mutationFn: (k: (typeof data)[number]) => unkeepWatched({ data: k }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["watched"] }), qc.invalidateQueries({ queryKey: ["kept"] })]),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["sortout"] }), qc.invalidateQueries({ queryKey: ["kept"] })]),
   });
   if (!data.length) return null;
   return (

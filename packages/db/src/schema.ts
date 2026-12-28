@@ -441,6 +441,10 @@ export const libraryTitles = sqliteTable(
     collectionId: text("collection_id"),
     /** When `runtime` and `collectionId` were looked up; null: not yet. */
     detailsRefreshedAt: integer("details_refreshed_at", { mode: "timestamp_ms" }),
+    /** Movies, for sorting out: genres and plot as the source writes them, and when they were asked for. */
+    genres: text("genres_json", { mode: "json" }).$type<string[]>(),
+    overview: text("overview"),
+    infoAt: integer("info_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [
@@ -551,3 +555,28 @@ export const libraryKeeps = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.provider, t.kind, t.externalId, t.season] })],
 );
+
+/**
+ * What the user chose while sorting out, the latest last. `keep` also stands in `library_keeps`; `go` is only a
+ * note until the files are deleted after a preview.
+ */
+export const libraryChoices = sqliteTable(
+  "library_choices",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    provider: text("provider", { enum: SERIES_PROVIDERS }).notNull(),
+    kind: text("kind", { enum: ["movie", "series"] }).notNull(),
+    externalId: text("external_id").notNull(),
+    /** -1 for a film. */
+    season: integer("season").notNull(),
+    choice: text("choice", { enum: ["keep", "go", "later"] }).notNull(),
+  },
+  (t) => [uniqueIndex("library_choices_unit_uidx").on(t.provider, t.kind, t.externalId, t.season)],
+);
+
+/** IMDb's dataset, only the titles of the library; a null rating: the dataset does not have it. */
+export const imdbRatings = sqliteTable("imdb_ratings", {
+  imdbId: text("imdb_id").primaryKey(),
+  rating: real("rating"),
+  votes: integer("votes"),
+});

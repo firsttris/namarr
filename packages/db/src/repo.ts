@@ -90,6 +90,25 @@ export type Settings = {
   firstStepsHidden?: boolean;
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
+  /** "Sort out": thresholds, reasons switched off, and the languages the user understands. */
+  sortOut?: {
+    minRating?: number;
+    minVotes?: number;
+    seenYears?: number;
+    neverYears?: number;
+    off?: string[];
+    languages?: string[];
+  };
+  /** IMDb's daily dataset, downloaded only when turned on. */
+  imdb?: {
+    enabled: boolean;
+    checkedAt?: number;
+    /** When the ratings held were last confirmed. */
+    at?: number;
+    modified?: string;
+    etag?: string;
+    error?: string;
+  };
   /** Audio and subtitle languages (`de`) that are never suggested for removal; unset or empty: nothing is suggested. */
   keepLanguages?: string[];
   /** Automatic rescan interval for library folders in hours; 0 or unset = manual only. */

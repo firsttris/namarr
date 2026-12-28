@@ -50,6 +50,9 @@ describe("Sicherung der Datenbank", () => {
     // As before the newest migration
     old.$client.exec("ALTER TABLE operations DROP COLUMN restore_json");
     old.$client.exec("DROP TABLE library_keeps");
+    old.$client.exec("DROP TABLE library_choices");
+    old.$client.exec("DROP TABLE imdb_ratings");
+    for (const column of ["genres_json", "overview", "info_at"]) old.$client.exec(`ALTER TABLE library_titles DROP COLUMN ${column}`);
     old.$client.close();
     openDatabase(file).$client.close();
     openDatabase(file).$client.close();
