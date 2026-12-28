@@ -167,7 +167,7 @@ test("„Aussortieren“ zeigt Gründe, löscht nach Übersicht, Vorschau und R�
   await expect(page.getByText("Der lange Weg nach Norden")).toBeHidden();
   await page.getByRole("button", { name: "Auswahl bestätigen" }).click();
   await expect(page.getByRole("heading", { name: /4 Einträge/ })).toBeVisible();
-  await expect(page.getByText(/IMDb 4,3 bei 21\.000 Stimmen · zuletzt gesehen/)).toBeVisible();
+  await expect(page.getByText(/IMDb 4,3 bei 21\.000 Stimmen · einmal gesehen, zuletzt/)).toBeVisible();
   await expect(page.getByText(/nie gesehen, da seit/)).toBeVisible();
   const tick = go(page, /Der lange Weg/);
   await expect(tick).not.toBeChecked();

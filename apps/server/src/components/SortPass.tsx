@@ -124,8 +124,12 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div style={tileStyle(film.title)} className="poster-tile flex h-full w-full items-center justify-center p-3 text-center">
-                  {film.title}
+                <div
+                  style={tileStyle(film.title)}
+                  aria-hidden="true"
+                  className="poster-tile flex h-full w-full items-center justify-center p-2 text-center text-xs"
+                >
+                  <span className="line-clamp-6 [overflow-wrap:anywhere]">{film.title}</span>
                 </div>
               )}
             </div>
