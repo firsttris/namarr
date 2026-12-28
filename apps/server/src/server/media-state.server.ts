@@ -2,7 +2,7 @@
  * Reads what was watched from the media servers of the library refresh (`libraryRefresh`). Only GET requests.
  *
  * Jellyfin: `/Users` and `/Items?userId=` (ItemsController, UserItemDataDto of Jellyfin 10.11).
- * Emby: `/Users/Query` and `/Users/{id}/Items`.
+ * Emby: `/Users/Query` and `/Users/{id}/Items`, not checked against Emby's documentation.
  * Plex: `/accounts`, `/library/sections/{id}/all` and `/status/sessions/history/all` (as python-plexapi uses them);
  * only the token of the owner may read the history.
  */

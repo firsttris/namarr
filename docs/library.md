@@ -180,8 +180,9 @@ Jellyfin, Emby or Plex server set up under **Settings → Media server refresh**
 - **Plex** has no favourites and does not say whether a series has ended, so the newest season always stays. The token
   has to be the owner's; what others only started or marked by hand is not visible to it.
 
-The requests follow the sources of Jellyfin 10.11 and of python-plexapi; for Emby its documented API. They are tested
-against stand-ins, not against every server version.
+The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API
+Jellyfin took over from it and were not checked against Emby's documentation. All are tested against stand-ins only,
+not against a real server.
 
 ## Backups of replaced and deleted files
 

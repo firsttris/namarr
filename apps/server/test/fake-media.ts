@@ -1,6 +1,6 @@
 /**
- * Stand-ins for the media servers, answering in their documented shape: Jellyfin 10.11 (`ItemsController`,
- * `UserItemDataDto`), Emby (`/Users/Query`) and Plex (as python-plexapi reads it). No real server was tried.
+ * Stand-ins for the media servers: Jellyfin as in the sources of 10.11 (`ItemsController`, `UserItemDataDto`), Plex
+ * as python-plexapi reads it, Emby assumed to answer like Jellyfin. No real server was tried.
  */
 
 export type Watch = { seen?: boolean; at?: string; position?: number; favorite?: boolean; plays?: number };
