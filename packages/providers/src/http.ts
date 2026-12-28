@@ -95,16 +95,18 @@ export class ProviderHttp {
    * `load` answering undefined (404: no such translation, no such ID) is remembered too, for at most
    * an hour, so a missing translation is not asked for on every run.
    */
-  cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
-    const running = this.loading.get(key);
+  cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, fresh = false): Promise<T> {
+    // Who wants it fresh does not wait for one that may answer from the cache
+    const waiting = fresh ? `fresh:${key}` : key;
+    const running = this.loading.get(waiting);
     if (running) return running as Promise<T>;
-    const promise = this.loadCached(key, ttlSeconds, load).finally(() => this.loading.delete(key));
-    this.loading.set(key, promise);
+    const promise = this.loadCached(key, ttlSeconds, load, fresh).finally(() => this.loading.delete(waiting));
+    this.loading.set(waiting, promise);
     return promise;
   }
 
-  private async loadCached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
-    const hit = await this.cache.get(this.provider, key);
+  private async loadCached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, fresh: boolean): Promise<T> {
+    const hit = fresh ? undefined : await this.cache.get(this.provider, key);
     if (isMissing(hit)) return undefined as T;
     if (hit !== undefined) return hit as T;
     const value = await load();

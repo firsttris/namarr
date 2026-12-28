@@ -1497,8 +1497,8 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} file cannot be reached and stays in the list. “Rescan” checks the whole folder.",
-        "nPlural=other": "{n} files cannot be reached and stay in the list. “Rescan” checks the whole folder."
+        "nPlural=one": "{n} file cannot be reached (empty folder or drive away) and stays in the list. “Rescan” checks the whole folder.",
+        "nPlural=other": "{n} files cannot be reached (empty folder or drive away) and stay in the list. “Rescan” checks the whole folder."
       }
     }
   ],

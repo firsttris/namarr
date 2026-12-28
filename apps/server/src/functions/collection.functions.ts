@@ -456,7 +456,7 @@ export const refreshSeriesFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ titleId: id }))
   .handler(async ({ data, context: { rt } }) => {
-    const changes = await rt.library.refreshSeries(data.titleId);
+    const changes = await rt.library.reloadEpisodes(data.titleId);
     if (!changes) throw new Error(msg("library_episodesNoSource"));
     return changes;
   });

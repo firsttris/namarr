@@ -29,14 +29,19 @@ nothing.
 - New files are recognized like in the check of a folder. A file that belongs to another title goes there. In a
   folder that several titles share, such as the library folder itself, only files that read like this title or look
   like one of its renamed files are taken.
+- A new file that reads like the title's files next to it goes to that title, also if you assigned it by hand.
 - A file that is still where it was keeps its entry, also after you assigned the title by hand. A renamed file keeps
-  its entry too if its size and what its name says stayed the same.
+  its entry too if its size and what its name says stayed the same, or if nothing can be made of the new name and it
+  is the only missing file of that size.
 - A file leaves the library only if it is gone while its folder can still be read. If the drive is away, the folder
   cannot be read or is left empty, or the source does not answer about a new file, the files stay. **Rescan** checks
   the whole folder.
+- A file moved into another library folder where the title had no file is only reported as missing; **Rescan** finds
+  it there.
 - It does not count as a check of the library folder: that one's result and time stay as they were.
 
-**Reload episode list**, for a series, asks the source for the episodes again and says what changed.
+**Reload episode list**, for a series, asks the source for the episodes again and says what changed. AniDB is the
+exception: it bans who asks too often, so its answer may be up to a week old.
 
 ## Condition of the files
 

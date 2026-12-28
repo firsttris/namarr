@@ -72,8 +72,39 @@ type Found = {
   gone: LibraryFileRow[];
 };
 
+/** A link whose target is not there counts as unreadable: its drive may be away, and the link is still there. */
 const statOf = (file: string): Promise<Stats | "missing" | "unreadable"> =>
-  fs.stat(file).catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" || e.code === "ENOTDIR" ? "missing" : "unreadable"));
+  fs.stat(file).catch(async (e: NodeJS.ErrnoException) => {
+    if (e.code !== "ENOENT" && e.code !== "ENOTDIR") return "unreadable" as const;
+    const link = await fs.lstat(file).then(
+      (s) => s.isSymbolicLink(),
+      () => false,
+    );
+    return link ? ("unreadable" as const) : ("missing" as const);
+  });
+
+/** The folder that stands for a film or show: the one of the file, or above its season or disc folders. */
+function homeOf(root: string, file: string): string {
+  let dir = path.dirname(file);
+  while (dir !== root && isPartFolder(path.basename(dir))) dir = path.dirname(dir);
+  return dir;
+}
+
+/** How many library files each folder below `root` holds, and how many of them are the title's. */
+function countByFolder(root: string, files: LibraryFileRow[], titleId: number) {
+  const counts = new Map<string, { all: number; mine: number }>();
+  for (const file of files) {
+    if (!isInside(file.path, root)) continue;
+    for (let dir = path.dirname(file.path); ; dir = path.dirname(dir)) {
+      const count = counts.get(dir) ?? { all: 0, mine: 0 };
+      count.all++;
+      if (file.titleId === titleId) count.mine++;
+      counts.set(dir, count);
+      if (dir === root || dir === path.dirname(dir)) break;
+    }
+  }
+  return counts;
+}
 
 /** The same film or episodes by the name, whatever else the two names say. A year only one of them has is no difference. */
 const readAlike = (a: Parsed, b: Parsed) =>
@@ -87,6 +118,49 @@ async function sameFileAs(rows: LibraryFileRow[], file: string): Promise<Library
   if (!row) return undefined;
   const [a, b] = await Promise.all([statOf(row.path), statOf(file)]);
   return typeof a !== "string" && typeof b !== "string" && a.ino === b.ino && a.dev === b.dev ? row : undefined;
+}
+
+/**
+ * The item as one of this title, if it reads like the title's files in the same folder and like no other title's there.
+ * So a new episode goes where the user put its neighbours, also by hand. Undefined: the match decides.
+ */
+function asNeighbour(item: JobItem, title: LibraryTitleRow, root: string, all: LibraryFileRow[]): JobItem | undefined {
+  const parsed = item.parsedJson as Parsed;
+  const name = parsed.title?.toLowerCase();
+  if (!name) return undefined;
+  const home = homeOf(root, item.sourcePath);
+  const owners = new Set<number>();
+  for (const file of all) {
+    if (!isInside(file.path, home) || homeOf(root, file.path) !== home) continue;
+    const other = parsedUnder(root, file.path);
+    if (other.title?.toLowerCase() === name && (!other.year || !parsed.year || other.year === parsed.year)) owners.add(file.titleId);
+  }
+  if (owners.size !== 1 || !owners.has(title.id)) return undefined;
+
+  const match = item.matchJson;
+  const numbered = parsed.season !== undefined && parsed.episodes.length > 0;
+  if (title.kind === "series" ? !numbered : parsed.episodes.length > 0) return undefined;
+  const episodes = match?.episodes.length ? match.episodes : parsed.episodes.map((episode) => ({ season: parsed.season!, episode }));
+  return {
+    ...item,
+    // The name it would get was made for another title
+    targetPath: null,
+    matchJson: {
+      alternatives: [],
+      confidence: 1,
+      reasons: [],
+      ...match,
+      episodes: title.kind === "series" ? episodes : [],
+      best: {
+        provider: title.provider,
+        id: title.externalId,
+        kind: title.kind,
+        title: title.title,
+        year: title.year ?? undefined,
+        seasonsAsEntries: title.seasonsAsEntries,
+      },
+    },
+  };
 }
 
 const parsedUnder = (root: string, file: string) => parse(path.join(path.basename(root), path.relative(root, file)));
@@ -164,6 +238,14 @@ export class TitleChecks {
     return outcome;
   }
 
+  /** Whether an entry that was missing still is: its file away, its drive there, and nobody else at its path. */
+  private async stillGone(file: LibraryFileRow): Promise<boolean> {
+    const { db } = this.deps;
+    const missing = (await statOf(file.path)) === "missing" && (await driveThere(getSettings(db), file.path));
+    // Looked up last: nothing comes between this answer and the change
+    return missing && getLibraryFileByPath(db, file.path)?.id === file.id;
+  }
+
   /** What the disk says about the title's folders. */
   private async look(title: LibraryTitleRow, outcome: TitleCheckOutcome): Promise<Found[]> {
     const { db } = this.deps;
@@ -222,12 +304,12 @@ export class TitleChecks {
     const known = new Set(all.map((f) => f.path));
     const own = new Set<string>();
     const shared = new Set<string>();
+    // One pass over the library, however many files and folders it has
+    const counts = countByFolder(root.real, all, title.id);
     for (const file of files) {
-      let dir = path.dirname(file.path);
-      while (dir !== root.real && isPartFolder(path.basename(dir))) dir = path.dirname(dir);
-      const below = all.filter((f) => isInside(f.path, dir));
-      const mine = below.filter((f) => f.titleId === title.id).length;
-      (dir !== root.real && mine > below.length - mine ? own : shared).add(dir);
+      const dir = homeOf(root.real, file.path);
+      const held = counts.get(dir)!;
+      (dir !== root.real && held.mine > held.all - held.mine ? own : shared).add(dir);
     }
     // Something is missing: it may have gone to a new folder, or its folder may have another name now
     const searched = new Set(gone.length ? [...shared, root.real] : shared);
@@ -255,8 +337,7 @@ export class TitleChecks {
       if (!gone.length) continue;
       for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
         const sub = path.join(dir, entry.name);
-        if (entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "@eaDir" && !all.some((f) => isInside(f.path, sub)))
-          await take(sub, true, false);
+        if (entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "@eaDir" && !counts.has(sub)) await take(sub, true, false);
       }
     }
     return [...fresh].sort();
@@ -301,32 +382,46 @@ export class TitleChecks {
     const touched = new Set<number>([title.id]);
     const series = new Set<number>();
 
+    const library = listLibraryFiles(db);
     for (const { found: f, items, job } of jobs) {
       for (const item of items) {
         const parsed = item.parsedJson as Parsed | null;
         // Gone again meanwhile, or somebody else put it into the library
         if (!parsed || getLibraryFileByPath(db, item.sourcePath) || typeof (await statOf(item.sourcePath)) === "string") continue;
-        const sure = isSureItem(item);
         // Written differently on a drive that does not tell the two apart: the old name still answers
-        const twin = await sameFileAs(listLibraryFiles(db), item.sourcePath);
+        const twin = await sameFileAs(library, item.sourcePath);
         if (twin) {
           moveLibraryFilePath(db, twin.path, item.sourcePath, twin.wrongTarget);
           if (twin.titleId === title.id) outcome.renamed++;
           continue;
         }
 
-        const before = [...gone.values()].find((g) => g.size === item.size && readAlike(parsedUnder(f.root.real, g.path), parsed));
-        if (before) {
+        const match = item.matchJson?.best;
+        const sure = isSureItem(item);
+        const ours = sure && match?.provider === title.provider && match.id === title.externalId;
+        const sameSize = [...gone.values()].filter((g) => g.size === item.size);
+        const before = sameSize.find((g) => readAlike(parsedUnder(f.root.real, g.path), parsed));
+        if (before && (await this.stillGone(before))) {
           // Only the name or place changed: the entry goes with it, with all that was decided about it
           const owner = getLibraryTitle(db, before.titleId)!;
-          const same = sure && item.matchJson?.best?.id === owner.externalId;
-          moveLibraryFilePath(db, before.path, item.sourcePath, same && item.targetPath !== item.sourcePath ? item.targetPath : null);
+          const right = sure && match?.id === owner.externalId;
+          moveLibraryFilePath(db, before.path, item.sourcePath, right && item.targetPath !== item.sourcePath ? item.targetPath : null);
           gone.delete(before.id);
           if (before.titleId === title.id) outcome.renamed++;
           continue;
         }
 
-        const added = sure ? addFromCheck(db, job, item, f.root.real, now, true) : undefined;
+        const neighbour = ours ? undefined : asNeighbour(item, title, f.root.real, library);
+        // The same size as the one file of this title that is missing: this one, under a name that says nothing
+        const mine = sameSize.filter((g) => g.titleId === title.id);
+        if (!sure && !neighbour && mine.length === 1 && (await this.stillGone(mine[0]!))) {
+          moveLibraryFilePath(db, mine[0]!.path, item.sourcePath, null);
+          gone.delete(mine[0]!.id);
+          outcome.renamed++;
+          continue;
+        }
+
+        const added = sure || neighbour ? addFromCheck(db, job, neighbour ?? item, f.root.real, now, true) : undefined;
         if (!added) {
           if (!sure) outcome.unrecognized++;
           continue;
@@ -338,8 +433,8 @@ export class TitleChecks {
           continue;
         }
         // The same file under a name that says something else: renamed, not one more and one less
-        const renamed = [...gone.values()].find((g) => g.titleId === title.id && g.size === item.size);
-        if (renamed && !outcome.noSource) {
+        const renamed = mine[0];
+        if (renamed && !outcome.noSource && (await this.stillGone(renamed))) {
           removeLibraryFileByPath(db, renamed.path);
           gone.delete(renamed.id);
           outcome.renamed++;
@@ -350,7 +445,8 @@ export class TitleChecks {
     // A new file nothing could be asked about may be one of these under another name
     if (!outcome.noSource) {
       for (const file of gone.values()) {
-        if (file.titleId !== title.id) continue;
+        // Asked again: recognizing the new files can take minutes, and it may be back
+        if (file.titleId !== title.id || !(await this.stillGone(file))) continue;
         removeLibraryFileByPath(db, file.path);
         outcome.removed++;
       }

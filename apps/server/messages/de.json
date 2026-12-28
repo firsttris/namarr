@@ -1497,8 +1497,8 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} Datei ist nicht erreichbar und bleibt in der Liste. „Neu scannen“ prüft den ganzen Ordner.",
-        "nPlural=other": "{n} Dateien sind nicht erreichbar und bleiben in der Liste. „Neu scannen“ prüft den ganzen Ordner."
+        "nPlural=one": "{n} Datei ist nicht erreichbar (Ordner leer oder Laufwerk weg) und bleibt in der Liste. „Neu scannen“ prüft den ganzen Ordner.",
+        "nPlural=other": "{n} Dateien sind nicht erreichbar (Ordner leer oder Laufwerk weg) und bleiben in der Liste. „Neu scannen“ prüft den ganzen Ordner."
       }
     }
   ],

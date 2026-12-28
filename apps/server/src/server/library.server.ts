@@ -483,7 +483,7 @@ export class LibraryService {
    * Refreshes episodes (and external IDs like IMDb ID if missing) for a single series.
    * Tells what became different; undefined: there is no source to ask.
    */
-  async refreshSeries(titleId: number, languageOverride?: string): Promise<EpisodeChanges | undefined> {
+  async refreshSeries(titleId: number, languageOverride?: string, fresh = false): Promise<EpisodeChanges | undefined> {
     const { db } = this.deps;
     const title = getLibraryTitle(db, titleId);
     if (title?.kind !== "series") return;
@@ -550,7 +550,7 @@ export class LibraryService {
       });
     }
 
-    const episodes = await provider.episodes(title.externalId, { language, order: title.order });
+    const episodes = await provider.episodes(title.externalId, { language, order: title.order, fresh });
     const before = listLibraryEpisodes(db, title.id);
     syncLibraryEpisodes(
       db,
@@ -564,6 +564,11 @@ export class LibraryService {
       })),
     );
     return episodeChanges(before, listLibraryEpisodes(db, title.id));
+  }
+
+  /** "Reload episode list": asks the source, not the cache. */
+  reloadEpisodes(titleId: number): Promise<EpisodeChanges | undefined> {
+    return this.refreshSeries(titleId, undefined, true);
   }
 
   /** Periodically refreshes series whose episode lists are stale (within source rate limits). */
