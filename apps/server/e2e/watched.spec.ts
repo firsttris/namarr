@@ -335,7 +335,7 @@ test("Kritikerwertungen kommen erst nach dem Einschalten dazu, mit Quelle, und d
   const setup = page.getByText("Wer zählt, IMDb und Gründe");
   await setup.click();
   await page.getByRole("button", { name: "Kritikerwertungen einschalten" }).click();
-  await expect(page.getByText("Kritik: 12 % positiv (Jellyfin), Metascore 31 (OMDb)", { exact: false })).toBeVisible();
+  await expect(page.getByText("Kritik: Wertung 12 (Jellyfin), Metascore 31 (OMDb)", { exact: false })).toBeVisible();
   await expect(page.getByText("Publikum und Kritik finden ihn schwach", { exact: false })).toBeVisible();
   await expect(page.getByText("Die Meinungen gehen auseinander").last()).toBeVisible();
 

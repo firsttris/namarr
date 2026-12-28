@@ -53,7 +53,15 @@ export function useReasonText() {
       emby: "Emby",
     };
     const values = [
-      ...(c.percent ? [m.sort_criticsPercent({ n: c.percent.value, source: source[c.percent.from] })] : []),
+      // Only OMDb and Plex say that it is the share of positive reviews
+      ...(c.percent
+        ? [
+            (c.percent.from === "omdb" || c.percent.from === "plex" ? m.sort_criticsPercent : m.sort_criticsNumber)({
+              n: c.percent.value,
+              source: source[c.percent.from],
+            }),
+          ]
+        : []),
       ...(c.metascore === undefined ? [] : [m.sort_criticsMetascore({ n: c.metascore })]),
     ];
     return m.sort_criticsLine({ values: values.join(", ") });

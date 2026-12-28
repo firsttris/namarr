@@ -73,6 +73,8 @@ export function SortRules({ data }: { data: SortOverview }) {
   const reload = () => qc.invalidateQueries({ queryKey: ["sortout"] });
   const save = useMutation({ mutationFn: (patch: Partial<SortSettings>) => saveSort({ data: patch }), onSuccess: reload });
   const critics = data.critics;
+  // What OMDb said stays in use without the key, and its terms with it
+  const omdbShown = data.items.some((i) => i.critics?.metascore !== undefined || i.critics?.percent?.from === "omdb");
   const critic = useMutation({ mutationFn: (enabled: boolean) => setCritics({ data: { enabled } }), onSuccess: reload });
   const turn = useMutation({ mutationFn: (enabled: boolean) => setRatings({ data: { enabled } }), onSuccess: reload });
 
@@ -145,6 +147,7 @@ export function SortRules({ data }: { data: SortOverview }) {
             {critics ? m.sort_imdbDisable() : m.sort_criticsEnable()}
           </Button>
         </div>
+        {critics && data.configured && <span className="text-muted">{m.sort_criticsFromServer()}</span>}
         {critics && !critics.hasKey && (
           <span className="text-muted">
             {m.sort_criticsNoKey()} <Link to="/settings">{m.sort_criticsKeyLink()}</Link>
@@ -161,7 +164,7 @@ export function SortRules({ data }: { data: SortOverview }) {
           </span>
         )}
         {critics?.error && <span className="text-danger">{localize(critics.error)}</span>}
-        {critics?.hasKey && (
+        {critics && (critics.hasKey || omdbShown) && (
           <span className="text-muted">
             {m.sort_criticsTerms()}{" "}
             <a href="https://www.omdbapi.com" target="_blank" rel="noreferrer">

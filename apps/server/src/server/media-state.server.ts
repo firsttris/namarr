@@ -167,8 +167,14 @@ const idsOf = (ids: Record<string, string> = {}) => {
   return { tmdb: get("tmdb"), imdb: get("imdb"), tvdb: get("tvdb") };
 };
 
-const criticOf = (percent: unknown): Critic | undefined =>
-  typeof percent === "number" && percent >= 0 && percent <= 100 ? { percent: Math.round(percent) } : undefined;
+const inPercent = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 100;
+
+/**
+ * Jellyfin and Emby: the number stands as an NFO file had it, which may count to 10. So only whole numbers above 10
+ * are taken as out of 100; a real 0 to 10 is lost with that.
+ */
+const storedCritic = (value: unknown): Critic | undefined =>
+  inPercent(value) && Number.isInteger(value) && value > 10 ? { percent: value } : undefined;
 
 const KINDS: Record<string, ServerItem["kind"]> = { Movie: "movie", Episode: "episode", Series: "series", Season: "season" };
 
@@ -223,7 +229,7 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
             episodeEnd: i.IndexNumberEnd,
             added: time(i.DateCreated),
             ended: kind === "series" ? i.Status === "Ended" : undefined,
-            critic: criticOf(i.CriticRating),
+            critic: storedCritic(i.CriticRating),
             users: new Map(),
           };
           items.set(i.Id, item);
@@ -316,8 +322,8 @@ const plexIds = (guids: PlexItem["Guid"] = []) => {
 function plexCritic({ rating, ratingImage }: PlexItem): Critic | undefined {
   // "upright" and "spilled" are the audience's
   if (typeof rating !== "number" || !/^rottentomatoes:\/\/image\.rating\.(ripe|rotten)$/.test(ratingImage ?? "")) return undefined;
-  const critic = criticOf(rating * 10);
-  return critic && { ...critic, tomatoes: true };
+  const percent = rating * 10;
+  return inPercent(percent) ? { percent: Math.round(percent), tomatoes: true } : undefined;
 }
 
 const seconds = (s: number | undefined) => (s ? s * 1000 : undefined);

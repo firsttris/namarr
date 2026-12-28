@@ -479,15 +479,16 @@ the **share of positive reviews** in percent (Rotten Tomatoes calls it the Tomat
 
 - **Your media server, without a key.** namarr uses what it has stored. Jellyfin and Emby have one number in percent
   (`CriticRating`) and do not say where it is from: Jellyfin's OMDb plugin fills it from Rotten Tomatoes, an NFO file
-  may fill it with something else. So namarr names the server, not Rotten Tomatoes. Plex is used only where it says the
-  rating is from Rotten Tomatoes.
+  may fill it with something else, also out of 10. So namarr calls it a rating out of 100 and names the server, not
+  Rotten Tomatoes, and takes only whole numbers above 10; anything else counts as unknown. Plex is used only where it
+  says the rating is from Rotten Tomatoes.
 - **[OMDb](https://www.omdbapi.com), with your own key** (*Settings → Metadata*), for the Metascore and for films the
   server has no rating of. Where OMDb has a share of positive reviews, it goes before the server's. namarr asks over
   https by IMDb ID, so it needs the IDs of your films; only the ID and your key are sent, and the key is never shown
   again or logged. It asks only about films that are in the list or could get there through critics, the weakest first,
   at most 900 a day (the free key is said to allow 1,000; namarr keeps a margin). What was loaded is kept for 90 days,
   for films older than ten years for a year. The page says how many are loaded; the rest follows on the next days, also
-  without the page open. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning
+  without the page open. A film OMDb gives no usable answer for is left out for a day. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning
   critics' ratings off stops a running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
 
 What they change:

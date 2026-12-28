@@ -148,7 +148,7 @@ async function run(seed: number, tally: { ticked: number; deleted: number; seaso
     const what = r.int(0, 3);
     if (what === 0) setSettings(db, { critics: { enabled: r.chance(0.7) } });
     else if (what === 1) {
-      const critic = r.chance(0.8) ? r.pick([5, 30, 90]) : undefined;
+      const critic = r.chance(0.8) ? r.pick([15, 30, 90]) : undefined;
       for (const i of jellyfin.items) if (f.copies.includes(i.id)) i.critic = critic;
     } else if (what === 2) {
       const [tomatoes, metascore] = [r.pick([null, 5, 95]), r.pick([null, 20, 80])];

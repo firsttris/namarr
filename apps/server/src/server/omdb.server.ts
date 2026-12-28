@@ -16,6 +16,9 @@ const DAY_MS = 24 * 3600_000;
 /** After a failure, not before. */
 const AGAIN_MS = 3600_000;
 const TIMEOUT_MS = 30_000;
+/** A film OMDb gives no usable answer for is left out this long; so many in a row, and it is not the films. */
+const SKIP_MS = DAY_MS;
+const MAX_UNUSABLE = 3;
 /** Ratings of a new film still move; those of one older than ten years hardly do. */
 const KEEP_DAYS = 90;
 const KEEP_OLD_DAYS = 365;
@@ -50,6 +53,8 @@ const numberOf = (text: string | undefined, pattern: RegExp) => {
 export class OmdbRatings {
   private running?: Promise<void>;
   private abort?: AbortController;
+  /** By IMDb ID: until when a film is left out. */
+  private readonly skipped = new Map<string, number>();
 
   constructor(private readonly deps: Deps) {}
 
@@ -106,7 +111,10 @@ export class OmdbRatings {
 
   /** A new key, or "try again": nothing that went wrong before counts. */
   forget(): void {
-    this.note({ error: undefined, failedAt: undefined, rejected: undefined });
+    // A limit OMDb named may be the old key's; asking once more says it again if not
+    const limited = getSettings(this.deps.db).critics?.error?.includes("omdb_limit");
+    this.note({ error: undefined, failedAt: undefined, rejected: undefined, ...(limited ? { used: 0 } : {}) });
+    this.skipped.clear();
   }
 
   /** Breaks off the request that is running; what was answered stays. */
@@ -128,12 +136,15 @@ export class OmdbRatings {
     const { db, log } = this.deps;
     const { critics, omdbApiKey: key } = getSettings(db);
     if (!critics?.enabled || !key || critics.rejected) return;
-    if (critics.failedAt !== undefined && this.now() - critics.failedAt < AGAIN_MS) return;
+    // A time in the future is from a clock that was set back since
+    const since = critics.failedAt === undefined ? undefined : this.now() - critics.failedAt;
+    if (since !== undefined && since >= 0 && since < AGAIN_MS) return;
     const fresh = this.fresh(films);
-    const due = films.filter((f) => !fresh.has(f.imdbId));
+    const due = films.filter((f) => !fresh.has(f.imdbId) && !((this.skipped.get(f.imdbId) ?? 0) > this.now()));
     this.abort = new AbortController();
     const { signal } = this.abort;
     let asked = 0;
+    let unusable = 0;
     for (const { imdbId } of due) {
       const settings = getSettings(db);
       const used = this.usedToday();
@@ -168,11 +179,20 @@ export class OmdbRatings {
         this.note({ rejected: true, error: msg("sort_omdb_key") });
         break;
       }
-      const none = body?.Response === "False" && /not found|incorrect imdb/i.test(said);
-      if (status !== 200 || !body || !(none || (body.Response === "True" && body.imdbID === imdbId))) {
+      if (status !== 200) {
         this.note({ error: msg("sort_omdb_http", { status }), failedAt: this.now() });
         break;
       }
+      // Another ID than asked for (two entries became one): not this film's, so it has nothing
+      const none =
+        (body?.Response === "False" && /not found|incorrect imdb/i.test(said)) || (body?.Response === "True" && body.imdbID !== imdbId);
+      if (!body || !(none || body.Response === "True")) {
+        this.skipped.set(imdbId, this.now() + SKIP_MS);
+        if (++unusable < MAX_UNUSABLE) continue;
+        this.note({ error: msg("sort_omdb_http", { status }), failedAt: this.now() });
+        break;
+      }
+      unusable = 0;
       const tomatoes = body.Ratings?.find((r) => r.Source === "Rotten Tomatoes")?.Value;
       const row: OmdbRating = {
         imdbId,

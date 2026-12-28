@@ -166,4 +166,44 @@ describe("Kritikerwertungen von OMDb", () => {
     expect(omdb.busy).toBe(false);
     expect(getSettings(db).critics?.error).toBeUndefined();
   });
+
+  it.each([
+    ["dessen Abfrage bei OMDb immer scheitert", () => json({ Response: "False", Error: "Error getting data." })],
+    ["den OMDb unter einer anderen ID führt", () => json({ Response: "True", imdbID: "tt999", Metascore: "50" })],
+  ])("lässt die übrigen Filme nicht an einem Film hängen, %s", async (_, broken) => {
+    answer = (url) => (url.searchParams.get("i") === "tt1" ? broken() : found(url));
+    await omdb.load(films(3));
+    expect(listOmdbRatings(db).map((r) => r.imdbId)).toEqual(expect.arrayContaining(["tt2", "tt3"]));
+    // The film is not asked again right away
+    await omdb.load(films(3));
+    expect(asked()).toEqual(["tt1", "tt2", "tt3"]);
+  });
+
+  it("hört nach drei unverständlichen Antworten hintereinander auf und macht später bei den übrigen weiter", async () => {
+    answer = (url) =>
+      Number(url.searchParams.get("i")!.slice(2)) <= 3 ? json({ Response: "False", Error: "Error getting data." }) : found(url);
+    await omdb.load(films(5));
+    expect(asked()).toEqual(["tt1", "tt2", "tt3"]);
+    expect(getSettings(db).critics?.error).toContain("omdb_http");
+    now += 2 * 3600_000;
+    await omdb.load(films(5));
+    expect(asked().slice(3)).toEqual(["tt4", "tt5"]);
+  });
+
+  it("fragt mit einem neuen Schlüssel gleich, auch wenn das Limit des alten erreicht war", async () => {
+    answer = () => json({ Response: "False", Error: "Request limit reached!" }, 401);
+    await omdb.load(films(2));
+    // As saveSettings does it
+    setSettings(db, { omdbApiKey: "another1" });
+    omdb.forget();
+    answer = (url) => found(url);
+    await omdb.load(films(2));
+    expect(listOmdbRatings(db)).toHaveLength(2);
+  });
+
+  it("wartet nicht auf eine Uhrzeit, die nach dem Zurückstellen der Uhr in der Zukunft liegt", async () => {
+    setSettings(db, { critics: { enabled: true, failedAt: now + 7 * DAY } });
+    await omdb.load(films(1));
+    expect(calls).toHaveLength(1);
+  });
 });

@@ -117,4 +117,11 @@ describe("Kritikerwertungen der Medienserver", () => {
       expect([...items.values()].map((i) => i.critic)).toEqual([{ percent: 23 }, undefined, undefined]);
     }
   });
+
+  // Jellyfin's BaseNfoParser takes <criticrating> and <rating name="tomato…"> as they stand, whatever `max` says
+  it("hält bei Jellyfin und Emby alles bis 10 und Kommazahlen für unbekannt: eine NFO-Datei kann anders zählen", async () => {
+    const jellyfin = new FakeJellyfin([8.5, 9, 10, 57.5, 11].map((critic, n) => ({ id: `${n}`, type: "Movie" as const, critic })));
+    const { items } = await readItems({ kind: "jellyfin", url: "http://media:8096", token: "t" }, ["anna"], jellyfin.fetch);
+    expect([...items.values()].map((i) => i.critic?.percent)).toEqual([undefined, undefined, undefined, undefined, 11]);
+  });
 });
