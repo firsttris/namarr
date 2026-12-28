@@ -488,8 +488,7 @@ the **share of positive reviews** in percent (Rotten Tomatoes calls it the Tomat
   at most 900 a day (the free key is said to allow 1,000; namarr keeps a margin). What was loaded is kept for 90 days,
   for films older than ten years for a year. The page says how many are loaded; the rest follows on the next days, also
   without the page open. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning
-  critics' ratings off stops a running request. OMDb gives its data under CC BY-NC 4.0, as far as known: **not for
-  commercial use**.
+  critics' ratings off stops a running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
 
 What they change:
 

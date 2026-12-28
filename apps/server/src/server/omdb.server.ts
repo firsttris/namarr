@@ -2,7 +2,7 @@
  * Critics' ratings from OMDb with the user's own key, only when turned on. Asked by IMDb ID, one film after the other
  * and no more than the day allows; answers are kept for months. The key is part of the address, so no address is ever
  * logged or noted.
- * https://www.omdbapi.com (free key: 1,000 requests a day, as far as known; CC BY-NC 4.0, as far as known)
+ * https://www.omdbapi.com (free key: 1,000 requests a day, as far as known; OMDb's terms apply)
  */
 import { msg } from "@namarr/core/i18n";
 import { type Db, getSettings, listOmdbRatings, type OmdbRating, type Settings, saveOmdbRating, setSettings } from "@namarr/db";
