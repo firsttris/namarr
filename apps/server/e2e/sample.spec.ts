@@ -90,7 +90,7 @@ test("Probe eines Films: umwandeln, vergleichen, laden und löschen, ohne die Da
   await login(page);
   const before = { bytes: fs.readFileSync(film), mtime: fs.statSync(film).mtimeMs };
   await page.goto(`/library/${movie}`);
-  await page.getByRole("button", { name: "Kleiner? Probe: Arrival (2016).mkv" }).click();
+  await page.getByRole("button", { name: "Kleiner ausprobieren: Arrival (2016).mkv" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Deine Datei wird nur gelesen.")).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /H\.265/ })).toBeChecked();
@@ -139,7 +139,7 @@ test("Probe eines Films: umwandeln, vergleichen, laden und löschen, ohne die Da
 
   // Closed and opened again, the result is still there
   await dialog.getByRole("button", { name: "Schließen" }).click();
-  await page.getByRole("button", { name: "Kleiner? Probe: Arrival (2016).mkv" }).click();
+  await page.getByRole("button", { name: "Kleiner ausprobieren: Arrival (2016).mkv" }).click();
   await expect(dialog.getByText(/^etwa .* statt /)).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -153,4 +153,46 @@ test("Probe eines Films: umwandeln, vergleichen, laden und löschen, ohne die Da
 
   expect(fs.readFileSync(film).equals(before.bytes)).toBe(true);
   expect(fs.statSync(film).mtimeMs).toBe(before.mtime);
+});
+
+test("Am Telefon: waagerecht wischen verschiebt die Trennlinie, senkrecht wischen blättert", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width: 390, height: 700 },
+    hasTouch: true,
+    isMobile: true,
+    locale: "de-DE",
+  });
+  const page = await context.newPage();
+  await login(page);
+  await page.goto(`/library/${movie}`);
+  await page.getByRole("button", { name: "Kleiner ausprobieren: Arrival (2016).mkv" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Probe starten" }).click();
+  const view = dialog.getByTestId("sample-view");
+  await expect(view).toBeVisible({ timeout: 45_000 });
+  await view.scrollIntoViewIfNeeded();
+  const divider = dialog.getByRole("slider", { name: "Trennlinie zwischen vorher und nachher" });
+  const touch = await context.newCDPSession(page);
+  const swipe = async (from: [number, number], to: [number, number]) => {
+    const at = (p: number) => [{ x: from[0] + (to[0] - from[0]) * p, y: from[1] + (to[1] - from[1]) * p }];
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= 10; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 10) });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const body = dialog.locator("div.overflow-y-auto");
+  const scrolled = () => body.evaluate((e) => e.scrollTop);
+  let box = (await view.boundingBox())!;
+  const before = await scrolled();
+  // Down with the finger: back up the dialog, and the divider stays where it was
+  await swipe([box.x + box.width * 0.8, box.y + 10], [box.x + box.width * 0.8, box.y + 250]);
+  await expect.poll(scrolled).toBeLessThan(before);
+  await expect(divider).toHaveValue("50");
+  await view.scrollIntoViewIfNeeded();
+  box = (await view.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await swipe([box.x + box.width * 0.5, y], [box.x + box.width * 0.2, y]);
+  await expect(divider).toHaveValue("20");
+  await dialog.getByRole("button", { name: "Probe löschen" }).click();
+  await context.close();
 });

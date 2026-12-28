@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 import { cx, segmentClass, segmentGroupClass } from "~/components/ui";
 import * as m from "~/paraglide/messages";
 
@@ -55,12 +55,16 @@ export function SampleCompare({ old, next, label }: { old: string; next: string;
   const pull = (dx: number, dy: number) => {
     if (zoom > 1) setAt((p) => ({ x: clamp(p.x - dx / (zoom - 1)), y: clamp(p.y - dy / (zoom - 1)) }));
   };
+  /** Where a finger came down: it may be about to scroll the page. */
+  const touched = useRef({ x: 0, y: 0 });
   /** Pressed or dragged on the picture: the whole picture moves the divider, a zoomed one itself. */
   const drag = (e: PointerEvent<HTMLDivElement>) => {
     if (e.buttons !== 1) return;
     const box = e.currentTarget.getBoundingClientRect();
-    if (zoom > 1) pull(e.movementX / box.width, e.movementY / box.height);
-    else if (mode === "slider") setSplit(Math.round(clamp((e.clientX - box.left) / box.width) * 100));
+    if (zoom > 1) return pull(e.movementX / box.width, e.movementY / box.height);
+    // A finger moves the divider only once it clearly goes sideways
+    const sideways = Math.abs(e.clientX - touched.current.x) > Math.abs(e.clientY - touched.current.y);
+    if (mode === "slider" && (e.pointerType !== "touch" || sideways)) setSplit(Math.round(clamp((e.clientX - box.left) / box.width) * 100));
   };
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const arrows: Record<string, [number, number]> = {
@@ -102,7 +106,8 @@ export function SampleCompare({ old, next, label }: { old: string; next: string;
         onKeyDown={keys}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          if (zoom === 1) drag(e);
+          touched.current = { x: e.clientX, y: e.clientY };
+          if (zoom === 1 && e.pointerType !== "touch") drag(e);
         }}
         onPointerMove={drag}
         data-testid="sample-view"

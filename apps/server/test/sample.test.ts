@@ -271,6 +271,24 @@ describe.skipIf(process.platform === "win32")("Probe auf dem Server", () => {
     await expect(fs.readFile(path.join(dir(), "urlaub.mkv"), "utf8")).resolves.toBe("mine");
   });
 
+  it("folgt einem Ordner der Proben, der ein Verweis auf eine größere Platte ist, und lässt den Verweis stehen", async () => {
+    service.stop();
+    const disk = path.join(tmp, "disk");
+    await fs.mkdir(path.join(disk, "0123456789abcdef0123456789abcdef"), { recursive: true });
+    await fs.writeFile(path.join(disk, "0123456789abcdef0123456789abcdef", "s0.mkv"), "left");
+    await fs.rm(dir(), { recursive: true, force: true });
+    await fs.mkdir(path.dirname(dir()), { recursive: true });
+    await fs.symlink(disk, dir());
+    service = make();
+    expect(await fs.readdir(disk)).toEqual([]);
+    await service.start(file, choice);
+    await settled("done");
+    expect(await fs.readdir(disk)).toHaveLength(1);
+    service.stop();
+    expect((await fs.lstat(dir())).isSymbolicLink()).toBe(true);
+    expect(await fs.readdir(disk)).toEqual([]);
+  });
+
   it("probiert eine umbenannte Datei unter ihrem neuen Namen", async () => {
     // Looked at under the old name, as on opening the dialog
     await service.state(file);

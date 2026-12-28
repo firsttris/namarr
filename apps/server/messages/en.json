@@ -2604,7 +2604,7 @@
   "sample_refused_resolution": "The file does not say how large its picture is.",
   "sample_refused_dolbyVision": "Dolby Vision: converting would lose the extra picture data. namarr leaves this file alone.",
   "sample_refused_hdr10plus": "HDR10+: converting would lose the extra picture data. namarr leaves this file alone.",
-  "sample_refused_interlaced": "The picture is stored as interlaced (as from DVD or TV). That needs a treatment of its own, which namarr does not have yet.",
+  "sample_refused_interlaced": "The picture is stored as interlaced. namarr cannot convert that yet.",
   "sample_refused_damaged": "The file is damaged or incomplete.",
   "sample_refused_missing": "The file is not there.",
   "sample_error_noFfmpeg": "ffmpeg is not installed.",
