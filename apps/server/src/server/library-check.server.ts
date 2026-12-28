@@ -6,10 +6,12 @@ import {
   deletedOnPurpose,
   getJob,
   getSettings,
+  type JobConfig,
   type JobItem,
   lastCheck,
   resolveFormats,
   type SeriesProvider,
+  type Settings,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
 import { deletedEpisode, isExtra } from "~/lib/library-copies";
@@ -43,21 +45,23 @@ export async function startCheck(rt: Pick<Runtime, "db" | "jobs">, folder: strin
   const root = await resolveInRoots(folder, allowedRoots(settings));
   const last = lastCheck(rt.db, folder);
   if (last && BUSY.includes(last.status)) return last;
+  return rt.jobs.create({ paths: [root], config: checkConfig(settings, root, folder) });
+}
+
+/** A preview that only looks: the folder `root` is source and target, named `folder` in the settings. */
+export function checkConfig(settings: Settings, root: string, folder: string): JobConfig {
   const formats = resolveFormats(settings, {});
-  return rt.jobs.create({
-    paths: [root],
-    config: {
-      mode: "media",
-      media: "video",
-      template: { movie: formats.movie.template, episode: formats.series.template, album: formats.album.template },
-      formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },
-      rules: [],
-      action: "test",
-      conflictPolicy: "skip",
-      targets: { movie: root, series: root },
-      check: folder,
-    },
-  });
+  return {
+    mode: "media",
+    media: "video",
+    template: { movie: formats.movie.template, episode: formats.series.template, album: formats.album.template },
+    formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },
+    rules: [],
+    action: "test",
+    conflictPolicy: "skip",
+    targets: { movie: root, series: root },
+    check: folder,
+  };
 }
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -69,7 +73,7 @@ export async function libraryReport(
   today = new Date(),
 ): Promise<LibraryReport | null> {
   const job = getJob(rt.db, jobId);
-  if (!job?.config.check || BUSY.includes(job.status)) return null;
+  if (!job?.config.check || job.config.titleCheck !== undefined || BUSY.includes(job.status)) return null;
   const items = allItems(rt.db, jobId).filter(isThere);
   // Stopped before anything was recognized: that says nothing about the folder
   if (job.status === "cancelled" && !items.some((i) => i.matchJson)) return null;

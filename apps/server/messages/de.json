@@ -1386,7 +1386,126 @@
   "library_upcomingEmpty": "Keine kommenden Folgen bekannt.",
   "library_upcomingHint": "Nur zur Anzeige: erschienene Folgen wandern automatisch zu den fehlenden Folgen.",
   "library_backToLibrary": "Zurück zur Mediathek",
-  "library_refreshEpisodes": "Folgen aktualisieren",
+  "library_refreshEpisodes": "Folgenliste neu laden",
+  "library_episodesLoading": "Folgenliste wird geladen…",
+  "library_noChanges": "Keine Änderungen",
+  "library_episodesNew": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} neue Folge",
+        "nPlural=other": "{n} neue Folgen"
+      }
+    }
+  ],
+  "library_episodesGone": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Folge entfallen",
+        "nPlural=other": "{n} Folgen entfallen"
+      }
+    }
+  ],
+  "library_episodesTitled": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Titel geändert",
+        "nPlural=other": "{n} Titel geändert"
+      }
+    }
+  ],
+  "library_episodesDated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Sendedatum geändert",
+        "nPlural=other": "{n} Sendedaten geändert"
+      }
+    }
+  ],
+  "library_episodesNoSource": "Keine Quelle für diese Serie eingerichtet.",
+  "library_readFiles": "Dateien neu einlesen",
+  "library_readingFiles": "Dateien werden eingelesen…",
+  "library_readFolderBusy": "Der ganze Ordner wird gerade geprüft. Versuch es danach noch einmal.",
+  "library_filesNew": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} neue Datei",
+        "nPlural=other": "{n} neue Dateien"
+      }
+    }
+  ],
+  "library_filesRenamed": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} umbenannt",
+        "nPlural=other": "{n} umbenannt"
+      }
+    }
+  ],
+  "library_filesMissing": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} fehlt",
+        "nPlural=other": "{n} fehlen"
+      }
+    }
+  ],
+  "library_filesChanged": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} geändert",
+        "nPlural=other": "{n} geändert"
+      }
+    }
+  ],
+  "library_filesElsewhere": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} gehört zu einem anderen Titel",
+        "nPlural=other": "{n} gehören zu anderen Titeln"
+      }
+    }
+  ],
+  "library_filesUnrecognized": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} nicht erkannt",
+        "nPlural=other": "{n} nicht erkannt"
+      }
+    }
+  ],
+  "library_filesUnreachable": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei ist nicht erreichbar (Ordner leer oder Laufwerk weg) und bleibt in der Liste. „Neu scannen“ prüft den ganzen Ordner.",
+        "nPlural=other": "{n} Dateien sind nicht erreichbar (Ordner leer oder Laufwerk weg) und bleiben in der Liste. „Neu scannen“ prüft den ganzen Ordner."
+      }
+    }
+  ],
+  "library_filesNoSource": "Die Quelle antwortet nicht. Es wurde nichts entfernt.",
+  "library_autoScanOff": "Automatischer Scan ist aus",
+  "library_autoScanSet": "Einstellen",
   "library_ignoreTitle": "Titel ignorieren",
   "library_unignoreTitle": "Nicht mehr ignorieren",
   "library_ignoreSeason": "Staffel ignorieren",

@@ -258,7 +258,8 @@ export interface MetadataProvider {
   onAnswer?(listener: AnswerListener): () => void;
   searchMovie(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
   searchSeries(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
-  episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }): Promise<EpisodeInfo[]>;
+  /** `fresh`: ask the source even if the answer is still in the cache (not every source allows it). */
+  episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }): Promise<EpisodeInfo[]>;
   details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;

@@ -590,8 +590,16 @@ export class JobService {
             continue;
           }
           // The source folder's own name is context too: "Severance.S02.German.DL-GRP/204.mkv".
+          // The check of one title names its files one by one: read them as the check of their folder would
+          const folder = job.config.titleCheck === undefined ? undefined : job.config.targets?.movie;
           parsed.push(
-            parse(rootIsFile ? path.join(path.basename(path.dirname(f.path)), f.relative) : path.join(path.basename(root), f.relative)),
+            parse(
+              folder
+                ? path.join(path.basename(folder), path.relative(folder, f.path))
+                : rootIsFile
+                  ? path.join(path.basename(path.dirname(f.path)), f.relative)
+                  : path.join(path.basename(root), f.relative),
+            ),
           );
         }
         if (!job.config.unpack || mode === "rules" || signal.aborted) continue;

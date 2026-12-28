@@ -168,6 +168,9 @@ function seasonOfDir(name: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
+/** `Season 2`, `Specials`, `CD1`: a folder that holds a part of what the folder above it is. */
+export const isPartFolder = (name: string): boolean => seasonOfDir(name) !== undefined || DISC_DIR.test(name);
+
 type FolderContext = {
   season?: number;
   /** The season folder's own release tags. */
