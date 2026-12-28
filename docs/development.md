@@ -124,7 +124,7 @@ Playwright image and commits the ones that changed.
 ## AppImage
 
 The AppImage for the Linux desktop ([Desktop (AppImage)](installation.md#desktop-appimage)) holds
-the Bun runtime, the built server from `apps/server/dist` and a static `ffprobe`; `AppRun` starts
+the Bun runtime, the built server from `apps/server/dist` and static `ffmpeg` and `ffprobe`; `AppRun` starts
 `bun usr/lib/namarr/entry.js --desktop`. It is not a `bun build --compile` binary: the server loads its
 SSR bundle, the client assets and the database migrations as files next to it, as in the Docker image.
 The files are in [`packaging/appimage/`](https://github.com/firsttris/namarr/tree/main/packaging/appimage):
@@ -141,7 +141,7 @@ packaging/appimage/build.sh x86_64          # or: x86_64 aarch64
 ```
 
 The script downloads Bun in the version from `packageManager` (checked against the release's
-checksums), the pinned `appimagetool` and AppImage runtime, and copies `ffprobe` out of the same image
+checksums), the pinned `appimagetool` and AppImage runtime, and copies `ffmpeg` and `ffprobe` out of the same image
 the Dockerfile uses. The output in `out/` is the AppImage, its `.zsync` (updates) and `.sha256`.
 
 To try the desktop mode without building the AppImage: `bun run build`, then

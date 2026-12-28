@@ -39,6 +39,7 @@ jobs:
       - name: Programs for the user the server runs as
         run: |
           docker exec -u 1000:1000 namarr ffprobe -version | head -1
+          docker exec -u 1000:1000 namarr ffmpeg -version | head -1
           docker cp packages/core/test/fixtures/archives namarr:/tmp/archives
           for file in rar4.rar rar5.part1.rar split.7z.001 plain.zip; do
             docker exec -u 1000:1000 namarr sh -c '$(command -v 7zz || command -v 7z) t "/tmp/archives/$1"' sh "$file"

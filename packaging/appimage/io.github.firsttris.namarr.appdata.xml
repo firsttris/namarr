@@ -22,7 +22,7 @@
       <li>Music albums matched against MusicBrainz by tags, track count and track lengths</li>
       <li>Conflicts handled: skip, overwrite with a backup, add a suffix, or keep the better file by resolution, HDR, codec and audio</li>
       <li>Watch folders that rename finished downloads, with an inbox for matches that need your approval</li>
-      <li>Reads resolution, codecs and tags with ffprobe, which comes with the AppImage</li>
+      <li>Reads resolution, codecs and tags with ffprobe, and converts audio with ffmpeg for the video preview; both come with the AppImage</li>
     </ul>
     <p>
       The AppImage runs namarr on your own computer, in its own window, with its data in your home folder. It listens

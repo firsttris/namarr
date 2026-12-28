@@ -73,7 +73,7 @@ picks the browser. There is nothing to set up:
 | Address | `http://127.0.0.1:8420`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8420` |
 | Login | none: the window signs in by itself | user and password, set up on the first start ([Sign-in](#sign-in)) |
 | Folder browser | starts in your home folder | starts at `/` of the container |
-| ffprobe | inside the AppImage | inside the image |
+| ffmpeg and ffprobe | inside the AppImage | inside the image |
 | [7-Zip](#7-zip), only to unpack archives | from your system | inside the image |
 
 - **Closing the window** leaves namarr running, so watch folders keep working. Starting the AppImage
@@ -154,8 +154,9 @@ Images are published to `ghcr.io/firsttris/namarr` and `tristanteu/namarr` for `
 | `edge` | the current state of `main` |
 
 A new version is published by pushing a tag `vX.Y.Z` (see [Releases](development.md#releases));
-`edge` is built by hand with the *Release* workflow on `main`. The image contains a static `ffprobe`, so
-resolution and codecs are read even from files whose names say nothing about them.
+`edge` is built by hand with the *Release* workflow on `main`. The image contains static builds of `ffprobe` and `ffmpeg`:
+resolution and codecs are read even from files whose names say nothing about them, and the video preview plays audio
+browsers cannot.
 
 ## Updates and backup
 
@@ -244,6 +245,7 @@ target becomes the default library for movies and series.
 | `NAMARR_DEMO` | – | `1`: offline demo catalog instead of TMDB, to try the UI and for the E2E tests. |
 | `NAMARR_LOG_LEVEL` | `info` | pino log level. |
 | `NAMARR_FFPROBE` | `ffprobe` | The ffprobe to run; the AppImage sets its own. |
+| `NAMARR_FFMPEG` | `ffmpeg` | The ffmpeg that converts audio for the [video preview](library.md#video-preview); the AppImage sets its own. |
 | `NAMARR_7ZIP` | `7zz`, then `7z` | The [7-Zip](#7-zip) to run for packed downloads. |
 | `NAMARR_BROWSER` | – | AppImage only: the browser for the window, e.g. `/usr/bin/chromium`. |
 
