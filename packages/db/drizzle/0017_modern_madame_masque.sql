@@ -8,4 +8,5 @@ CREATE TABLE `library_keeps` (
 	PRIMARY KEY(`provider`, `kind`, `external_id`, `season`)
 );
 --> statement-breakpoint
-ALTER TABLE `operations` ADD `restore_json` text;
+ALTER TABLE `operations` ADD `restore_json` text;--> statement-breakpoint
+CREATE INDEX `operations_action_idx` ON `operations` (`action`);

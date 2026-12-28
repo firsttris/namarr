@@ -239,6 +239,8 @@ export const jobItems = sqliteTable(
 );
 
 export type LibraryRestore = {
+  /** A file of it came back since: it is missed again when it goes. */
+  wanted?: boolean;
   title: Pick<
     typeof libraryTitles.$inferSelect,
     | "provider"
@@ -291,6 +293,7 @@ export const operations = sqliteTable(
     undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
   },
   (t) => [
+    index("operations_action_idx").on(t.action),
     index("operations_executed_idx").on(t.executedAt),
     index("operations_job_idx").on(t.jobId),
     // Nearly every history query asks for "not undone".

@@ -1,6 +1,6 @@
 import { type Db, deletedOnPurpose, listCollections, listLibraryFiles, listLibraryTitles, listUpcomingEpisodes } from "@namarr/db";
 import { addDays, type CalendarEpisode, type CalendarFilm } from "~/lib/calendar";
-import { episodesOf, goneSeasons } from "~/lib/library-copies";
+import { deletedEpisode, episodesOf } from "~/lib/library-copies";
 import { filmSeries } from "./library-health.server.ts";
 
 export type Calendar = {
@@ -43,9 +43,10 @@ export function libraryCalendar(db: Db, from: string, to: string): Calendar {
   };
   const gone = deletedOnPurpose(db).seasons;
   const titles = new Map(listLibraryTitles(db).map((t) => [t.id, t]));
-  /** Aired episodes of a season deleted on purpose are not shown as missing. */
-  const deleted = (titleId: number, season: number) => goneSeasons(gone, titles.get(titleId)!, have(titleId)).has(season);
-  const listed = listUpcomingEpisodes(db, addDays(from, -1), Number.POSITIVE_INFINITY, to).filter((e) => !deleted(e.titleId, e.season));
+  /** What was deleted on purpose is not shown as missing. */
+  const deleted = (e: { titleId: number; season: number; episode: number; airDate: string }) =>
+    !have(e.titleId).has(`${e.season}x${e.episode}`) && deletedEpisode(gone, titles.get(e.titleId)!, e);
+  const listed = listUpcomingEpisodes(db, addDays(from, -1), Number.POSITIVE_INFINITY, to).filter((e) => !deleted(e));
   const episodes = listed.map((e) => ({
     date: e.airDate,
     titleId: e.titleId,

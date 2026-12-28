@@ -86,12 +86,13 @@ export function bestFirst<F extends Rated>(files: F[], language: string, tooShor
   return { files: [...files].sort((a, b) => compare(a, b) || b.size - a.size), isBest };
 }
 
-/** Seasons deleted on purpose of which nothing is there now: they do not count as missing. */
-export const goneSeasons = (
-  gone: Map<string, Set<number>>,
+/** Whether an episode was deleted on purpose: it was there then, or had aired by then. What airs later is missed. */
+export const deletedEpisode = (
+  gone: Map<string, Map<number, { until: string; episodes: Set<string> }>>,
   title: { provider: string; externalId: string },
-  have: Set<string>,
-): Set<number> => {
-  const there = new Set([...have].map((k) => Number(k.split("x")[0])));
-  return new Set([...(gone.get(`${title.provider}:${title.externalId}`) ?? [])].filter((s) => !there.has(s)));
+  e: { season: number; episode: number; airDate?: string | null },
+): boolean => {
+  const season = gone.get(`${title.provider}:${title.externalId}`)?.get(e.season);
+  if (!season) return false;
+  return season.episodes.has(`${e.season}x${e.episode}`) || Boolean(e.airDate && e.airDate <= season.until);
 };

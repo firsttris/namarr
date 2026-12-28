@@ -119,7 +119,9 @@ function Gone({
   const units = data.units.filter((u) => isListed(u, category, years, data.at));
   const selected = units.filter((u) => picked.has(u.key));
   const bytes = (some: Unit[]) => some.reduce((n, u) => n + u.size, 0);
-  const chosen = data.users.filter((u) => u.chosen).map((u) => u.key);
+  // Until the choice was confirmed once, ticking changes only what will be confirmed
+  const [draft, setDraft] = useState<string[]>();
+  const chosen = (data.unchosen && draft) || data.users.filter((u) => u.chosen).map((u) => u.key);
   const manyServers = new Set(data.users.map((u) => u.server)).size > 1;
 
   const choose = useMutation({
@@ -137,14 +139,13 @@ function Gone({
             <label key={u.key} className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
               <input
                 type="checkbox"
-                checked={u.chosen}
+                checked={chosen.includes(u.key)}
                 disabled={choose.isPending || asking}
-                onChange={(e) =>
-                  choose.mutate({
-                    users: e.target.checked ? [...chosen, u.key] : chosen.filter((k) => k !== u.key),
-                    mode: data.mode,
-                  })
-                }
+                onChange={(e) => {
+                  const users = e.target.checked ? [...chosen, u.key] : chosen.filter((k) => k !== u.key);
+                  if (data.unchosen) setDraft(users);
+                  else choose.mutate({ users, mode: data.mode });
+                }}
               />
               {u.name}
               {manyServers && <span className="text-xs text-muted">{u.server}</span>}
@@ -152,7 +153,7 @@ function Gone({
           ))}
         </fieldset>
         {chosen.length === 0 && <span className="text-[13px] text-accent">{m.gone_peopleNone()}</span>}
-        {chosen.length > 1 && (
+        {chosen.length > 1 && !data.unchosen && (
           <div role="group" aria-label={m.gone_mode()} className={cx(segmentGroupClass("sm"), "flex-wrap")}>
             {(["all", "any"] as const).map((mode) => (
               <button
@@ -171,8 +172,9 @@ function Gone({
         {data.newUsers.length > 0 && (
           <span className="text-[13px] text-accent">{m.gone_newUsers({ names: data.newUsers.join(", ") })}</span>
         )}
-        {(data.stale || data.newUsers.length > 0) && (
+        {(data.unchosen || data.stale || data.newUsers.length > 0) && (
           <div className="flex flex-wrap items-center gap-3">
+            {data.unchosen && <span className="min-w-0 flex-grow basis-64 text-[13px] text-ink">{m.gone_confirmFirst()}</span>}
             {data.stale && <span className="min-w-0 flex-grow basis-64 text-[13px] text-danger">{m.gone_stale()}</span>}
             <Button size="sm" disabled={choose.isPending || asking} onClick={() => choose.mutate({ users: chosen, mode: data.mode })}>
               {m.gone_confirmChoice()}
@@ -218,7 +220,6 @@ function Gone({
       </div>
 
       <Deleted
-        backupDays={data.backupDays}
         category={category}
         years={years}
         reviewing={reviewing}
@@ -226,68 +227,73 @@ function Gone({
         onDone={() => setPicked(new Set())}
       />
 
-      <Panel className="flex flex-col">
-        <div className="flex flex-col gap-1 px-4 py-4 sm:px-5">
-          <h2 className="m-0 text-base font-semibold">
-            <span aria-live="polite">{m.gone_total({ n: units.length, size: size(bytes(units)) })}</span>
-          </h2>
-          <span className="text-[13px] text-muted">{m.gone_rules()}</span>
-          {data.plex && <span className="text-[13px] text-muted">{m.gone_plex()}</span>}
-          {category === "never" && data.neverOff && <span className="text-[13px] text-accent">{m.gone_neverOff()}</span>}
-          {data.unmatched > 0 && <span className="text-[13px] text-accent">{m.gone_unmatched({ n: data.unmatched })}</span>}
-        </div>
-        <ErrorNote error={keep.error} />
-        {units.length === 0 ? (
-          <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">{m.gone_empty()}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col border-t border-row p-0">
-            {units.slice(0, more).map((u) => (
-              <li key={u.key} className={ROW}>
-                <label className="flex min-h-8 min-w-0 flex-1 items-center gap-3 pointer-coarse:min-h-11">
-                  <input
-                    type="checkbox"
-                    checked={picked.has(u.key)}
-                    onChange={(e) => {
-                      const next = new Set(picked);
-                      if (e.target.checked) next.add(u.key);
-                      else next.delete(u.key);
-                      setPicked(next);
-                    }}
-                  />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(u)}</span>
-                    <span className="text-xs text-muted">
-                      {category === "seen"
-                        ? m.gone_lastSeen({ date: date.format(u.lastSeen) })
-                        : m.gone_since({ date: date.format(u.since) })}
-                      {" · "}
-                      {u.season === null ? m.gone_film() : m.library_fileCount({ n: u.files })}
-                    </span>
-                  </span>
-                </label>
-                <div className="ml-auto flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="font-mono text-xs text-soft">{size(u.size)}</span>
-                  <Button
-                    size="sm"
-                    aria-label={m.gone_keepOf({ name: nameOf(u) })}
-                    disabled={keep.isPending}
-                    onClick={() => keep.mutate(u.key)}
-                  >
-                    {m.gone_keep()}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {units.length > more && (
-          <div className="border-t border-row px-4 py-3 sm:px-5">
-            <Button size="sm" onClick={() => setMore(more + SHOWN)}>
-              {m.gone_more()}
-            </Button>
+      {!data.unchosen && (
+        <Panel className="flex flex-col">
+          <div className="flex flex-col gap-1 px-4 py-4 sm:px-5">
+            <h2 className="m-0 text-base font-semibold">
+              <span aria-live="polite">{m.gone_total({ n: units.length, size: size(bytes(units)) })}</span>
+            </h2>
+            <span className="text-[13px] text-muted">{m.gone_rules()}</span>
+            {data.plex && <span className="text-[13px] text-muted">{m.gone_plex()}</span>}
+            {category === "never" && data.neverOff && <span className="text-[13px] text-accent">{m.gone_neverOff()}</span>}
+            {data.unmatched > 0 && <span className="text-[13px] text-accent">{m.gone_unmatched({ n: data.unmatched })}</span>}
+            {data.unmatched > 0 && new Set(data.users.filter((u) => u.chosen).map((u) => u.server)).size > 1 && (
+              <span className="text-[13px] text-accent">{m.gone_manyServers()}</span>
+            )}
           </div>
-        )}
-      </Panel>
+          <ErrorNote error={keep.error} />
+          {units.length === 0 ? (
+            <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">{m.gone_empty()}</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col border-t border-row p-0">
+              {units.slice(0, more).map((u) => (
+                <li key={u.key} className={ROW}>
+                  <label className="flex min-h-8 min-w-0 flex-1 items-center gap-3 pointer-coarse:min-h-11">
+                    <input
+                      type="checkbox"
+                      checked={picked.has(u.key)}
+                      onChange={(e) => {
+                        const next = new Set(picked);
+                        if (e.target.checked) next.add(u.key);
+                        else next.delete(u.key);
+                        setPicked(next);
+                      }}
+                    />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(u)}</span>
+                      <span className="text-xs text-muted">
+                        {category === "seen"
+                          ? m.gone_lastSeen({ date: date.format(u.lastSeen) })
+                          : m.gone_since({ date: date.format(u.since) })}
+                        {" · "}
+                        {u.season === null ? m.gone_film() : m.library_fileCount({ n: u.files })}
+                      </span>
+                    </span>
+                  </label>
+                  <div className="ml-auto flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+                    <span className="font-mono text-xs text-soft">{size(u.size)}</span>
+                    <Button
+                      size="sm"
+                      aria-label={m.gone_keepOf({ name: nameOf(u) })}
+                      disabled={keep.isPending}
+                      onClick={() => keep.mutate(u.key)}
+                    >
+                      {m.gone_keep()}
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {units.length > more && (
+            <div className="border-t border-row px-4 py-3 sm:px-5">
+              <Button size="sm" onClick={() => setMore(more + SHOWN)}>
+                {m.gone_more()}
+              </Button>
+            </div>
+          )}
+        </Panel>
+      )}
 
       {units.length > 0 && (
         <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20">
@@ -312,14 +318,12 @@ function Gone({
 
 /** The preview of what goes, its confirmation, and what came of it. */
 function Deleted({
-  backupDays,
   category,
   years,
   reviewing,
   onClose,
   onDone,
 }: {
-  backupDays?: number;
   category: Category;
   years: number;
   reviewing?: string[];
@@ -330,6 +334,8 @@ function Deleted({
   const locale = localeOf();
   const localize = useLocalize();
   const [results, setResults] = useState<DeleteResult[]>();
+  /** As the preview of this deletion said it. */
+  const [backupDays, setBackupDays] = useState<number>();
   const reload = () => Promise.all(["watched", "library", "backups", "history"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const undo = useMutation({
     mutationFn: (operationIds: number[]) => undoJob({ data: { operationIds } }),
@@ -347,12 +353,12 @@ function Deleted({
     <>
       {reviewing && (
         <Preview
-          backupDays={backupDays}
           keys={reviewing}
           category={category}
           years={years}
           onClose={onClose}
-          onDeleted={(r) => {
+          onDeleted={(r, days) => {
+            setBackupDays(days);
             undo.reset();
             setResults(r);
             onDone();
@@ -397,19 +403,17 @@ function Deleted({
 }
 
 function Preview({
-  backupDays,
   keys,
   category,
   years,
   onClose,
   onDeleted,
 }: {
-  backupDays?: number;
   keys: string[];
   category: Category;
   years: number;
   onClose: () => void;
-  onDeleted: (results: DeleteResult[]) => void;
+  onDeleted: (results: DeleteResult[], backupDays?: number) => void;
 }) {
   const locale = localeOf();
   const localize = useLocalize();
@@ -433,15 +437,18 @@ function Preview({
   });
   const going = (preview.data ?? []).filter((u): u is Extract<PreviewUnit, { signature: string }> => "signature" in u);
   const frees = going.reduce((n, u) => n + u.frees, 0);
+  // As the server has it now, not as the page had it when it was loaded
+  const backupDays = going[0]?.backupDays;
+  // What happens to the files, said before the click
+  const fate = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
   const remove = useMutation({
-    mutationFn: () => deleteWatched({ data: { units: going.map((u) => ({ key: u.key, signature: u.signature })), category, years } }),
+    mutationFn: () =>
+      deleteWatched({ data: { units: going.map((u) => ({ key: u.key, signature: u.signature })), category, years, backupDays } }),
     onSuccess: (results) => {
-      onDeleted(results);
+      onDeleted(results, backupDays);
       dialog.current?.close();
     },
   });
-  // What happens to the files, said before the click
-  const fate = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
   const KIND = { video: m.gone_kindVideo, subtitle: m.gone_kindSubtitle, extra: m.gone_kindExtra };
 
   return (
@@ -456,7 +463,7 @@ function Preview({
       </h2>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list is reached by keyboard */}
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4" tabIndex={0}>
-        <p className="m-0 text-[13px] text-ink">{fate}</p>
+        {going.length > 0 && <p className="m-0 text-[13px] text-ink">{fate}</p>}
         {preview.isPending && <p className="m-0 text-sm text-muted">{m.gone_reading()}</p>}
         <ErrorNote error={preview.error ?? remove.error} />
         {preview.data?.map((u) => (
@@ -483,7 +490,11 @@ function Preview({
                   })}
                 {u.older.map((b) => (
                   <li key={b.path} className="text-xs text-muted [overflow-wrap:anywhere]">
-                    {m.gone_olderBackup({ path: b.path, size: formatBytes(b.size, locale) })}
+                    {(b.goes && backupDays ? m.gone_olderGoes : b.goes ? m.gone_olderBackup : m.gone_olderStays)({
+                      path: b.path,
+                      size: formatBytes(b.size, locale),
+                      days: backupDays ?? 0,
+                    })}
                   </li>
                 ))}
               </ul>

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5e463d6e-4928-4384-b77a-f085f51ab0ea",
+  "id": "523583e7-da68-4542-bf58-4b500f89ea64",
   "prevId": "53f4cd5d-23b5-44f4-baa4-9ef64ced549c",
   "tables": {
     "api_tokens": {
@@ -1160,6 +1160,13 @@
         }
       },
       "indexes": {
+        "operations_action_idx": {
+          "name": "operations_action_idx",
+          "columns": [
+            "action"
+          ],
+          "isUnique": false
+        },
         "operations_executed_idx": {
           "name": "operations_executed_idx",
           "columns": [

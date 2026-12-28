@@ -151,8 +151,50 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
   });
 }
 
+type Numbered = { season?: number | null; episode?: number | null; episodeEnd?: number | null; episodes?: string[] | null };
+
+export const episodesOfFile = (f: Numbered): string[] => {
+  if (f.episodes) return f.episodes;
+  if (f.season == null || f.episode == null) return [];
+  const out: string[] = [];
+  for (let e = f.episode; e <= (f.episodeEnd ?? f.episode); e++) out.push(`${f.season}x${e}`);
+  return out;
+};
+
+export const seasonsOfFile = (f: Numbered): number[] => [
+  ...new Set(f.episodes?.map((e) => Number(e.split("x")[0])) ?? (f.season == null ? [] : [f.season])),
+];
+
+/**
+ * A file of a film or a season that had been deleted on purpose is there again: it is wanted, and missed when it
+ * goes another way.
+ */
+function wantedAgain(db: AnyDb, titleId: number, file: Numbered): void {
+  const deletions = db
+    .select({ id: operations.id, restore: operations.restore })
+    .from(operations)
+    .where(and(eq(operations.action, "delete"), isNull(operations.undoneAt)))
+    .all();
+  if (!deletions.length) return;
+  const title = db.select().from(libraryTitles).where(eq(libraryTitles.id, titleId)).get();
+  if (!title) return;
+  const seasons = new Set(seasonsOfFile(file));
+  for (const { id, restore } of deletions) {
+    if (!restore || restore.wanted || restore.title.kind !== title.kind) continue;
+    const same =
+      (restore.title.provider === title.provider && restore.title.externalId === title.externalId) ||
+      (title.kind === "movie" && Boolean(title.tmdbId) && restore.title.tmdbId === title.tmdbId);
+    if (!same || (title.kind === "series" && !seasonsOfFile(restore.file).some((s) => seasons.has(s)))) continue;
+    db.update(operations)
+      .set({ restore: { ...restore, wanted: true } })
+      .where(eq(operations.id, id))
+      .run();
+  }
+}
+
 /** Upserts a file in the persistent library (keyed by path). */
 export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now = new Date()): LibraryFileRow {
+  if (!getLibraryFileByPath(db, input.path)) wantedAgain(db, input.titleId, input);
   return db
     .insert(libraryFiles)
     .values({

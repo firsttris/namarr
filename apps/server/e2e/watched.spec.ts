@@ -143,6 +143,12 @@ test("„Kann weg“ zeigt Gesehenes, löscht nach Vorschau und Rückfrage und h
   };
   await signIn(page);
   await page.goto("/library?tab=gone");
+  // Who counts is asked first: everybody is preselected, nothing is listed yet
+  await expect(page.getByText(/bestätige die Auswahl/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Anna/ })).toBeChecked();
+  await expect(page.getByText("Der lange Weg nach Norden")).toBeHidden();
+  await shot("first");
+  await page.getByRole("button", { name: "Auswahl bestätigen" }).click();
   await expect(page.getByRole("heading", { name: /3 Einträge/ })).toBeVisible();
   await expect(page.getByText("Die Uhrmacherin")).toBeHidden();
   const tick = page.getByRole("checkbox", { name: /Der lange Weg/ });
@@ -201,10 +207,32 @@ test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgü
   await page.getByRole("checkbox", { name: /Der lange Weg/ }).check();
   await page.getByRole("button", { name: "Dateien ansehen" }).click();
   const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
-  await expect(preview).toContainText("30 Tage lang zurückholen");
+  await expect(preview).toContainText("30 Tage lang im Verlauf zurückholen");
   await preview.getByRole("button", { name: "In die Sicherung verschieben", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "1 Eintrag in die Sicherung verschieben?" })).toContainText("30 Tage");
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "watched-confirm-days.png") });
+});
+
+test("die Vorschau kennt eine Aufbewahrung, die eben erst unter „Prüfung“ eingestellt wurde", async ({ page }) => {
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  setSettings(db, { backupDays: undefined });
+  db.$client.close();
+  await signIn(page);
+  await page.goto("/library?tab=gone");
+  await expect(page.getByRole("heading", { name: /Einträge/ })).toBeVisible();
+  // Off to the backups: from now on they are deleted for good after 30 days
+  await page.getByRole("tab", { name: "Prüfung" }).click();
+  const keep = page.locator("#backups").getByRole("combobox");
+  await keep.selectOption("30");
+  await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
+  await expect(keep).toHaveValue("30");
+  await expect(keep).toBeEnabled();
+  await page.getByRole("tab", { name: "Kann weg" }).click();
+  await page.getByRole("checkbox", { name: /Der lange Weg/ }).check();
+  await page.getByRole("button", { name: "Dateien ansehen" }).click();
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  await expect(preview.getByText("Der lange Weg nach Norden (2014).de.srt")).toBeVisible();
+  await expect(preview).toContainText("30 Tage lang im Verlauf zurückholen", { timeout: 3000 });
 });
 
 test("„Neu abfragen“ fragt einmal neu, danach fragt „Behalten“ den Medienserver nicht jedes Mal", async ({ page }) => {

@@ -41,9 +41,10 @@ export const deleteWatched = createServerFn({ method: "POST" })
         .min(1)
         .max(MAX_DELETE),
       ...choice,
+      backupDays: z.number().optional(),
     }),
   )
-  .handler(async ({ data, context: { rt } }) => rt.watched.remove(data.units, data.category, data.years));
+  .handler(async ({ data, context: { rt } }) => rt.watched.remove(data.units, data.category, data.years, data.backupDays));
 
 export const keepWatched = createServerFn({ method: "POST" })
   .middleware([authed])
