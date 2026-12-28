@@ -41,6 +41,7 @@ import {
 } from "@namarr/db";
 import { windowAt } from "~/lib/night";
 import type { EventBus } from "./events.server.ts";
+import { driveThere, isFilledFolder } from "./job-common.server.ts";
 
 export type Pause = "job" | "video";
 
@@ -228,19 +229,16 @@ export class ChecksumService {
   /** A file of a library folder that is not there: nothing can be said of it. */
   private async driveGone(file: string): Promise<boolean> {
     const root = this.rootOf(file);
-    return root !== undefined && !(await isThere(root));
+    return root !== undefined && !(await isFilledFolder(root));
   }
 
   private async absentFolders(): Promise<string[]> {
     const folders = allowedRoots(getSettings(this.deps.db));
-    const there = await Promise.all(folders.map(isThere));
+    const there = await Promise.all(folders.map(isFilledFolder));
     return folders.filter((_, i) => !there[i]);
   }
 
-  /**
-   * Rows of files that left the library long ago go, but not while their drive may just be away: a drive in a
-   * subfolder leaves an empty one behind.
-   */
+  /** Rows of files that left the library long ago go, but not while their drive may just be away. */
   private async sweep(): Promise<void> {
     const now = this.now();
     for (const file of forgottenChecksums(this.deps.db, now, new Date(now.getTime() - FORGET_MS))) {
@@ -248,10 +246,7 @@ export class ChecksumService {
         () => false,
         (e) => e.code === "ENOENT",
       );
-      if (!gone || (await this.driveGone(file))) continue;
-      let folder = path.dirname(file);
-      while (folder !== path.dirname(folder) && !(await exists(folder))) folder = path.dirname(folder);
-      if (await isThere(folder)) deleteChecksum(this.deps.db, file);
+      if (gone && (await driveThere(getSettings(this.deps.db), file))) deleteChecksum(this.deps.db, file);
     }
   }
 
@@ -549,20 +544,6 @@ const exists = (file: string) =>
     () => true,
     (e) => e.code !== "ENOENT" && e.code !== "ENOTDIR",
   );
-
-/** A folder with something in it; reading one entry is enough. */
-async function isThere(folder: string): Promise<boolean> {
-  try {
-    const dir = await fs.opendir(folder);
-    try {
-      return (await dir.read()) !== null;
-    } finally {
-      await dir.close();
-    }
-  } catch {
-    return false;
-  }
-}
 
 /** Changed since it was found broken: restored, or replaced. Some mounts change the inode by themselves. */
 async function looksDifferent(row: ChecksumRow): Promise<boolean> {

@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
   type ConflictPolicy,
+  exists,
   isInside,
   isUnchanged,
   type MatchResult,
@@ -120,6 +121,35 @@ export async function cleanupStop(
   // A folder from the settings between the file and the stop would be emptied and removed too.
   const inner = roots.filter((r) => r !== stop && isInside(r, stop) && isInside(file, r));
   return inner.reduce((deepest, r) => (r.length > deepest.length ? r : deepest), stop);
+}
+
+/** A folder with something in it: a drive that is not mounted leaves an empty one, or none. */
+export async function isFilledFolder(folder: string): Promise<boolean> {
+  try {
+    const dir = await fs.opendir(folder);
+    try {
+      return (await dir.read()) !== null;
+    } finally {
+      await dir.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a file that is not to be seen is gone, and not just its drive: its library folder is there, and so is the
+ * nearest of its own folders that still exists. A drive can also be mounted in a subfolder.
+ */
+export async function driveThere(settings: Pick<Settings, "folders">, file: string): Promise<boolean> {
+  const roots = allowedRoots(settings);
+  // By both names: jobs know their files by the real path, the settings the name the user gave
+  const names = [...roots, ...(await Promise.all(roots.map((r) => realpathOrName(r))))];
+  const root = names.filter((r) => isInside(file, r)).sort((a, b) => b.length - a.length)[0];
+  if (root && !(await isFilledFolder(root))) return false;
+  let folder = path.dirname(file);
+  while (folder !== path.dirname(folder) && !(await exists(folder).catch(() => true))) folder = path.dirname(folder);
+  return isFilledFolder(folder);
 }
 
 export const movesOf = (i: { source: string; target?: string; companions: { from: string; to: string }[] }) => [
