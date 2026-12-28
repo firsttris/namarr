@@ -41,6 +41,8 @@ export async function probeMissing(
     const infos = await Promise.all(batch.map(({ f }) => deps.probe?.(f.path)));
     infos.forEach((info, k) => {
       const { p } = batch[k]!;
+      // Read once is enough, also when it could not be read or does not say how long it runs
+      p.duration = info?.duration ?? 0;
       if (!info) return;
       p.release.resolution ??= info.resolution;
       p.release.videoCodec ??= info.videoCodec;

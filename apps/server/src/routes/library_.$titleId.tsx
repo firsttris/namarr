@@ -525,6 +525,7 @@ function LibraryTitlePage() {
         </>
       ) : (
         <LibrarySeasons
+          doubtful={detail.doubtful}
           key={titleId}
           error={rowError}
           seasonAction={(season) => (

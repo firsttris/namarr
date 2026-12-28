@@ -105,6 +105,8 @@ export type Parsed = {
   folder?: FolderHint;
   /** Music files: what they say about their album. */
   music?: MusicHints;
+  /** Seconds a video runs, where the file was read; 0: nobody could tell. */
+  duration?: number;
 };
 
 /** The folder a file is in (`name`: with the folders above it), read like a release name. */
@@ -200,6 +202,8 @@ export type EpisodeInfo = {
   absolute?: number;
   title?: string;
   airDate?: string;
+  /** Minutes this episode runs; TVmaze counts the time slot, with its ads. */
+  runtime?: number;
 };
 
 export type EpisodeOrder = "aired" | "dvd" | "absolute";

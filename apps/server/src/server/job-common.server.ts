@@ -83,6 +83,9 @@ export const ALWAYS_REVIEW = msg("jobs_reason_alwaysReview");
 export const otherPart = (file: string) => msg("jobs_reason_otherPart", { file });
 export const isOtherPartReason = (reason: string) => reason.includes('"jobs_reason_otherPart"');
 
+/** Its season or running time is in doubt (`job-doubts.server.ts`): only the user lets it go. */
+export const isDoubtReason = (reason: string) => reason.includes('"jobs_doubt_');
+
 /** Whether the policy puts a file in the place of an existing one. */
 export const replacesFiles = (policy: ConflictPolicy) => policy === "overwrite" || policy === "keep-better";
 

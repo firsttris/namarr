@@ -7,6 +7,7 @@ import {
   mapLimit,
   type ProbeVerdict,
   resolveInRoots,
+  seasonDoubts,
   sidecarLanguages,
   suggestRemoval,
   trackLanguage,
@@ -110,6 +111,49 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
 
 export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
   Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
+
+export type SeasonHint = {
+  season: number;
+  files: number;
+  /** Files that run a multiple of their episode's time. */
+  long: number;
+  times: number;
+  /** Files filed as parts that are each as long as a whole episode. */
+  parts: number;
+};
+
+/** The same doubt as before renaming, for what is filed already: by the running times the source names. */
+export function doubtfulSeasons(
+  files: LibraryFileRow[],
+  episodes: { season: number; episode: number; runtime: number | null }[],
+): SeasonHint[] {
+  const runtimes = new Map(episodes.map((e) => [`${e.season}x${e.episode}`, e.runtime]));
+  const seasons = new Map<number, LibraryFileRow[]>();
+  for (const f of files) {
+    if (f.season === null || f.season < 1 || f.episode === null) continue;
+    seasons.set(f.season, [...(seasons.get(f.season) ?? []), f]);
+  }
+  return [...seasons].flatMap(([season, own]) => {
+    const { files: found } = seasonDoubts(
+      own.map((f) => {
+        const times = episodesOf(f).map((key) => runtimes.get(key) ?? 0);
+        return {
+          name: path.basename(f.path),
+          numbers: episodesOf(f).join(),
+          count: episodesOf(f).length,
+          part: f.part ?? undefined,
+          duration: f.media?.duration,
+          // An extended cut is as long as it is
+          expected: !f.edition && times.every(Boolean) ? times.reduce((sum, t) => sum + t * 60, 0) : undefined,
+        };
+      }),
+    );
+    const long = found.flatMap((d) => (d?.cause === "long" ? [d.times] : []));
+    const parts = found.filter((d) => d && d.cause !== "long").length;
+    if (!long.length && !parts) return [];
+    return [{ season, files: own.length, long: long.length, times: Math.max(2, ...long), parts }];
+  });
+}
 
 const flagged = (f: LibraryFileRow, broken: Set<string>) => (broken.has(f.path) ? { ...f, check: { state: "damaged" as const } } : f);
 

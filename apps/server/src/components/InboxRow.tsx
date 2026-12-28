@@ -29,6 +29,7 @@ export function InboxRow({
   busy,
   last,
   grouped,
+  shared,
 }: {
   entry: InboxEntry;
   onApprove: () => void;
@@ -39,6 +40,8 @@ export function InboxRow({
   last?: boolean;
   /** Below the row of its group, which already shows the poster. */
   grouped?: boolean;
+  /** What the group says already for all of its files. */
+  shared?: string | null;
 }) {
   const localize = useLocalize();
   const { item } = entry;
@@ -61,7 +64,7 @@ export function InboxRow({
             <span className="text-muted">{m.inbox_noTarget()}</span>
           )}
         </div>
-        <div className="text-xs text-muted">{localize(entry.reason)}</div>
+        {entry.reason !== shared && <div className="text-xs text-muted">{localize(entry.reason)}</div>}
       </div>
       {item.confidence > 0 && (
         <div className="flex w-24 flex-shrink-0 flex-col gap-1.5">

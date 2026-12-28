@@ -20,7 +20,14 @@ type TvmazeShow = {
   network?: { country?: { code?: string } | null } | null;
   webChannel?: { country?: { code?: string } | null } | null;
 };
-type TvmazeEpisode = { season: number; number: number | null; name?: string | null; airdate?: string | null; type?: string };
+type TvmazeEpisode = {
+  season: number;
+  number: number | null;
+  name?: string | null;
+  airdate?: string | null;
+  type?: string;
+  runtime?: number | null;
+};
 
 /**
  * TVmaze: free, no key. Series only, titles mostly in English (or the original language).
@@ -109,6 +116,7 @@ export class TvmazeProvider implements MetadataProvider {
         episode: isSpecial ? ++special : e.number!,
         title: e.name || undefined,
         airDate: e.airdate || undefined,
+        runtime: e.runtime || undefined,
       };
       out.push(info);
     }

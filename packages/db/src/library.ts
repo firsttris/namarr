@@ -65,6 +65,7 @@ export type UpsertLibraryEpisodeInput = {
   absolute?: number | null;
   title?: string | null;
   airDate?: string | null;
+  runtime?: number | null;
 };
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
@@ -135,6 +136,7 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
           absolute: ep.absolute ?? null,
           title: ep.title ?? null,
           airDate: ep.airDate ?? null,
+          runtime: ep.runtime ?? null,
           ignored,
         })
         .onConflictDoUpdate({
@@ -143,6 +145,7 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
             absolute: ep.absolute ?? null,
             title: ep.title ?? null,
             airDate: ep.airDate ?? null,
+            runtime: ep.runtime ?? null,
           },
         })
         .run();

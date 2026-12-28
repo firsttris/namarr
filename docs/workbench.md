@@ -41,6 +41,35 @@ series library. It can be switched to *rename in place* or to one folder for eve
 file. A matched file without a library for its kind stays in its folder, and the preview says so.
 The target of a single file can be set in the side panel, typed or picked with *Browse …*.
 
+## Doubtful seasons
+
+The title can be sure and the numbers still wrong: two episodes in one file, or a download numbered differently from the
+source. Then the files wait as *please check*, also when each of them would be sure on its own. Nothing of them runs
+automatically: not from a watch folder or the download hook, not by approving everything above a confidence, not through
+the API or MCP.
+
+A file waits when
+
+- it runs about **two or more times as long** as the source says for its episode, and stands out from the other files of
+  its season or the whole season is that long (needs ffprobe and a source that names running times: TMDB, TheTVDB,
+  TVmaze),
+- it would be named a **part** (`cd1`, `- part2`) but is about as long as a whole episode; without running times, files
+  on one number whose names carry different titles or numbers.
+
+The **whole season** of the job waits, with one reason at its group, when two files and at least a quarter of them are
+doubtful in that way, carry the title of another episode, or have numbers the source's season does not list. One long
+pilot and one long finale in a season of thirteen stay a matter of those two files.
+
+Look at the names, then **Approve**: the approval holds for what was on screen; when the season changes (a file taken
+out, another one in), namarr asks again. When every file holds the same number of episodes and the source's season has
+exactly that many, **Number in order** proposes it: the first file becomes E01-E02, the second E03-E04, and so on. It is
+only a proposal in the preview, to approve like any other.
+
+Nothing is said when a running time is missing, for specials, for files marked as extended or another cut, and when the
+source names the length itself (a double-length pilot). The running times of a large season are read for a few files and
+those that stand out by size; only when one of them runs long, for all. A single double file in a large season that is
+no larger than the others can be missed. Files still packed in an archive are not read.
+
 ## Actions
 
 | Action | What happens |

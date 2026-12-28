@@ -39,14 +39,17 @@ import {
 import { AUTO_APPROVE } from "~/lib/constants";
 import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
+import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
 import {
+  doubtfulSeasons,
   type FilmSeries,
   filmSeries,
   type LibraryHealth,
   libraryHealth,
   runningTimes,
+  type SeasonHint,
   spareFiles,
   tooShort,
 } from "./library-health.server.ts";
@@ -108,6 +111,8 @@ export type LibraryTitleDetail = {
   wrongNameCount: number;
   /** Files (ids) that run much shorter than they should, with the seconds expected. */
   tooShort: Record<number, number>;
+  /** Seasons whose files do not fit the running times of their episodes. */
+  doubtful: SeasonHint[];
 };
 
 type Deps = {
@@ -231,7 +236,9 @@ export class LibraryService {
 
       const parsed = item.parsedJson as Parsed | null;
       const currentPath = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
-      const wrongTarget = item.state !== "done" && item.targetPath && item.targetPath !== item.sourcePath ? item.targetPath : null;
+      // A name that is in doubt is not offered as the right one
+      const proposed = item.state !== "done" && (item.approved || !item.reasons.some(isDoubtReason)) ? item.targetPath : null;
+      const wrongTarget = proposed && proposed !== item.sourcePath ? proposed : null;
 
       const titleRow = upsertLibraryTitle(
         db,
@@ -522,6 +529,7 @@ export class LibraryService {
       db,
       title.id,
       episodes.map((e) => ({
+        runtime: e.runtime ?? null,
         season: e.season,
         episode: e.episode,
         absolute: e.absolute ?? null,
@@ -722,6 +730,7 @@ export class LibraryService {
       seasons,
       duplicateCount: duplicatesOf(title, files, broken).count,
       wrongNameCount: files.filter((f) => Boolean(f.wrongTarget)).length,
+      doubtful: doubtfulSeasons(files, episodes),
       tooShort: Object.fromEntries(
         [...runningTimes(title, files)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),
       ),

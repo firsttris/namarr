@@ -3,6 +3,7 @@ import * as path from "node:path";
 import {
   type Action,
   type AlbumFile,
+  ASSUMED,
   assignParts,
   assignTracks,
   buildPreviewPaced,
@@ -10,6 +11,7 @@ import {
   circleBreakers,
   circleGroups,
   cleanupEmptyDirs,
+  DOUBLE_EPISODE,
   type ExecuteOptions,
   entryParsed,
   executeOperation,
@@ -148,6 +150,7 @@ import {
   titleOf,
   toRecord,
 } from "./job-common.server.ts";
+import { judged, markDoubts, measureRunningTimes, NUMBERED, seasonAround } from "./job-doubts.server.ts";
 import { askFiles } from "./job-evidence.server.ts";
 import { probeMissing, probeMusic, probeOnce, qualityOfFile } from "./job-media.server.ts";
 import {
@@ -982,6 +985,10 @@ export class JobService {
           return again();
       }
     }
+    if (judged(job)) await measureRunningTimes(this.deps, allItems(db, jobId));
+    // Read anew: the running times are with the files now
+    const wanted = new Set(items.map((i) => i.id));
+    items = open().filter((i) => wanted.has(i.id));
     const written = writes(db);
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await loadMetadata(this.deps, this.metaCache, inputs);
@@ -993,7 +1000,8 @@ export class JobService {
       onProgress && total ? (done, n) => onProgress(base + Math.round((done / n) * span), total) : undefined,
     );
     await markExisting(preview, job.config.action, Boolean(job.config.decided));
-    const outdated = replacesFiles(job.config.conflictPolicy) ? await markOtherParts(db, preview, items) : new Set<number>();
+    const outdated = markDoubts(job, preview, items, allItems(db, jobId));
+    if (replacesFiles(job.config.conflictPolicy)) for (const id of await markOtherParts(db, preview, items)) outdated.add(id);
     const changed: number[] = [];
     const current = db.transaction(() => {
       // Other rules or another target meanwhile: these names belong to neither
@@ -1119,6 +1127,55 @@ export class JobService {
       reasons: [CHOSEN],
       overridden: true,
     });
+  }
+
+  /**
+   * Numbers a season whose files each hold as many episodes, in their order: file 1 is E01E02, file 2 E03E04. A proposal
+   * in the preview, which the user approves like any other doubtful match.
+   */
+  async numberInOrder(jobId: number, itemId: number): Promise<void> {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    if (!job) throw new JobError(JOB_NOT_FOUND);
+    this.assertIdle(job);
+    const season = seasonAround(db, jobId, itemId);
+    const times = season?.times;
+    if (!season || !times) throw new JobError(msg("jobs_error_changed"));
+    const settings = this.settings();
+    const { best } = season.items[0]!.match;
+    const provider = this.deps.provider(settings, { series: best.provider as JobConfig["provider"] });
+    if (!provider) throw new JobError(NO_PROVIDER);
+    const list = (
+      await provider.episodes(best.id, {
+        season: season.season,
+        language: job.config.language ?? settings.language,
+        order: job.config.order,
+      })
+    )
+      .filter((e) => e.season === season.season)
+      .sort((a, b) => a.episode - b.episode);
+    if (list.length !== times * season.items.length) throw new JobError(msg("jobs_error_changed"));
+    const ordered = [...season.items].sort(
+      (a, b) =>
+        a.parsed.episodes[0]! - b.parsed.episodes[0]! || a.item.sourcePath.localeCompare(b.item.sourcePath, undefined, { numeric: true }),
+    );
+    for (const { item } of ordered) this.assertUnchanged(item);
+    db.transaction(() => {
+      ordered.forEach(({ item, match }, i) => {
+        updateItem(db, item.id, {
+          approved: false,
+          matchJson: {
+            ...match,
+            episodes: list.slice(i * times, (i + 1) * times),
+            confidence: Math.min(match.confidence, ASSUMED),
+            reasons: [NUMBERED, DOUBLE_EPISODE],
+            otherTitle: undefined,
+            overridden: true,
+          },
+        });
+      });
+    });
+    await this.computePreview(jobId);
   }
 
   /** Inbox files by job, without the ones already renamed; throws when one of the jobs is busy. */

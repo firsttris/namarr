@@ -128,6 +128,9 @@ nearly the file's then waits for your approval; the search with "ä" is repeated
 
 ## Split episodes
 
+Files that each hold a whole episode are not parts, whatever their names say: they wait for you
+([doubtful seasons](workbench.md#doubtful-seasons)).
+
 An episode in several files gets one `part` per file, which the built-in formats append (`- pt1`,
 `- pt2` for Plex). A letter behind the number is always a part (`S08E20a`, `1x05b`), so is `CD1` in one word. `Teil 2`,
 `Part 2`, `CD 2` or a bare number before the language (`S01E02.Title.2.GERMAN`) counts only when a job holds several

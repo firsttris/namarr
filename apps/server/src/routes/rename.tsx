@@ -39,6 +39,7 @@ import {
   executeJob,
   getJob,
   getJobItems,
+  numberInOrder,
   recomputePreview,
   undoJob,
   updateJobItem,
@@ -364,6 +365,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const approve = useMutation({
     ...preview,
     mutationFn: (itemIds: number[]) => approveJobItems({ data: { itemIds } }),
+    onSettled: reload,
+  });
+  const number = useMutation({
+    ...preview,
+    mutationFn: (itemId: number) => numberInOrder({ data: { jobId, itemId } }),
     onSettled: reload,
   });
   const execute = useMutation({
@@ -726,6 +732,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
         error={
           update.error ??
           approve.error ??
+          number.error ??
           execute.error ??
           rematch.error ??
           retarget.error ??
@@ -853,6 +860,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
                 onSearch={rulesMode ? undefined : (item) => setPicking(item)}
                 onApprove={(itemIds) => approve.mutate(itemIds)}
                 approving={approve.isPending}
+                onNumber={(itemId) => number.mutate(itemId)}
+                numbering={number.isPending}
               />
             )}
           </div>
