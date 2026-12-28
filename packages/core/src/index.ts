@@ -1,6 +1,7 @@
 export * from "./checksum/index.ts";
 export * from "./concurrency.ts";
 export * from "./content/judge.ts";
+export * from "./convert/index.ts";
 export * from "./fileops/index.ts";
 export * from "./fileops/quality.ts";
 export * from "./fileops/replacement.ts";

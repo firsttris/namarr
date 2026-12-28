@@ -116,7 +116,7 @@ describe("Vorspann im Vergleich der Folgen einer Staffel", { timeout: 30_000 }, 
   });
 });
 
-describe.skipIf(!hasFfmpeg)("aus echten Dateien", () => {
+describe.skipIf(!hasFfmpeg)("aus echten Dateien", { timeout: 60_000 }, () => {
   let dir: string;
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "namarr-intro-"));

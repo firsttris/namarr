@@ -36,6 +36,8 @@ export type FileActions = {
   check?: CheckActions;
   /** Unset without ffprobe. */
   removeTracks?: (id: number, name: string) => void;
+  /** Try out what converting it would do. */
+  sample?: (id: number, name: string) => void;
 };
 
 const within = (root: string, file: string) => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
@@ -142,6 +144,11 @@ function LibraryFileCard(props: {
         {actions.removeTracks && /\.mkv$/i.test(name) && (
           <Button size="sm" aria-label={`${m.remove_action()}: ${name}`} onClick={() => actions.removeTracks?.(file.id, name)}>
             {m.remove_action()}
+          </Button>
+        )}
+        {actions.sample && (
+          <Button size="sm" aria-label={`${m.sample_open()}: ${name}`} onClick={() => actions.sample?.(file.id, name)}>
+            {m.sample_open()}
           </Button>
         )}
         {actions.checkSubtitles?.(file.id, name)}

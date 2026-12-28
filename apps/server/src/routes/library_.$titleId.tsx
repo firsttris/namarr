@@ -13,6 +13,7 @@ import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/Libra
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
+import { SampleDialog } from "~/components/SampleDialog";
 import { SubtitleCheck, SubtitleCheckButton } from "~/components/SubtitleCheck";
 import { TrackTasks } from "~/components/TrackTasks";
 import { Button, buttonClass, ErrorNote, Panel, tileStyle } from "~/components/ui";
@@ -162,6 +163,7 @@ function LibraryTitlePage() {
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [removing, setRemoving] = useState<{ fileIds: number[]; name: string } | null>(null);
+  const [sampling, setSampling] = useState<{ fileId: number; name: string } | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
 
   const search = useMutation({
@@ -329,6 +331,7 @@ function LibraryTitlePage() {
     },
     // Without ffprobe there is nothing to offer; the storage page says why
     removeTracks: tracks.available ? (id, name) => setRemoving({ fileIds: [id], name }) : undefined,
+    sample: (fileId, name) => setSampling({ fileId, name }),
   };
 
   return (
@@ -680,6 +683,7 @@ function LibraryTitlePage() {
           onClose={() => setRemoving(null)}
         />
       )}
+      {sampling && <SampleDialog fileId={sampling.fileId} name={sampling.name} onClose={() => setSampling(null)} />}
       {confirmDialog}
     </div>
   );
