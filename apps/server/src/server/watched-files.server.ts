@@ -79,7 +79,12 @@ async function extrasOf({ kind, videos, others, roots }: UnitSource): Promise<st
 /** The files as they are on the disk right now. Throws when one of the videos is not there. */
 export async function filesOf(source: UnitSource): Promise<UnitFile[]> {
   const paths = new Set<string>();
-  for (const video of source.videos) for (const f of await withCompanions(video)) paths.add(f);
+  for (const video of source.videos) {
+    // Directly in a library folder, what is named after no film is the folder's
+    const flat = source.roots.includes(path.dirname(video));
+    const stem = path.parse(video).name.toLowerCase();
+    for (const f of await withCompanions(video)) if (!flat || path.basename(f).toLowerCase().startsWith(stem)) paths.add(f);
+  }
   for (const f of await extrasOf(source)) paths.add(f);
   const videos = new Set(source.videos);
   const files: UnitFile[] = [];

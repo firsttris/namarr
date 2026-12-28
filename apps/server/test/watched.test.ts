@@ -389,6 +389,23 @@ describe("Löschen", () => {
     expect(listLibraryFiles(db)).toHaveLength(1);
   });
 
+  it("sagt, was nicht zurückgeht, lässt es im Verlauf und führt es nicht weiter als vorhanden", async () => {
+    const s = await series("Serie", "1", [
+      { season: 1, episode: 1, watch: seen() },
+      { season: 1, episode: 2, watch: seen() },
+    ]);
+    const preview = await firstUnit();
+    fail.rename = (from) => {
+      if (from.endsWith("E02.mkv") || from.includes("namarr-bak")) throw Object.assign(new Error("EIO"), { code: "EIO" });
+    };
+    expect(await remove(preview)).toMatchObject([{ status: "failed", reason: expect.stringContaining("gone_error_half") }]);
+    expect(listOperations(db)).toMatchObject([{ action: "delete", fromPath: s.files[0] }]);
+    expect(listLibraryFiles(db).map((f) => f.path)).toEqual([s.files[1]]);
+    fail.rename = undefined;
+    await jobs.undo({ operationIds: listOperations(db).map((o) => o.id) });
+    expect(listLibraryFiles(db)).toHaveLength(2);
+  });
+
   it("merkt sich Verschobenes, wenn das Laufwerk mittendrin verschwindet, und räumt nach seiner Rückkehr auf", async () => {
     const { dir, file } = await filmWithEverything();
     const before = await tree(dir);
@@ -434,6 +451,41 @@ describe("Löschen", () => {
     const preview = await firstUnit();
     expect(preview.frees).toBe(0);
     expect(preview.files).toMatchObject([{ linked: true }]);
+  });
+
+  it("verschiebt bei einer verlinkten Datei nur den Link, nie das Ziel, das noch geseedet wird", async () => {
+    const { file } = await movie("Film", "1", seen());
+    const seeding = await write(path.join(movies, "downloads/Film.mkv"), "x".repeat(10));
+    await fs.rm(file);
+    await fs.symlink(seeding, file);
+    const preview = await firstUnit();
+    expect(preview.frees).toBe(0);
+    expect(preview.files).toMatchObject([{ path: file, linked: true }]);
+    await remove(preview);
+    await expect(fs.readFile(seeding, "utf8")).resolves.toHaveLength(10);
+    expect((await fs.lstat(seeding)).isFile()).toBe(true);
+    await expect(fs.lstat(file)).rejects.toThrow();
+  });
+
+  it("erkennt auch hinter einem verlinkten Bibliotheksordner, dass sich Filme einen Ordner teilen", async () => {
+    const real = path.join(tmp, "disk");
+    await fs.rename(movies, real);
+    await fs.symlink(real, movies);
+    const a = await movie("A", "1", seen());
+    const other = await write(path.join(path.dirname(a.file), "sub/B.mkv"));
+    const b = upsertLibraryTitle(db, { provider: "tmdb", externalId: "2", kind: "movie", title: "B", rootFolder: movies });
+    upsertLibraryFile(db, { titleId: b.id, path: other, size: 5 });
+    await write(path.join(path.dirname(a.file), "extras/Making.mkv"));
+    expect((await firstUnit()).files.map((f) => path.basename(f.path))).toEqual(["A.mkv"]);
+  });
+
+  it("nimmt bei einem Film direkt im Bibliotheksordner nur, was wie er heißt", async () => {
+    const film = await write(path.join(movies, "Flach.mkv"));
+    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: "1", kind: "movie", title: "Flach", rootFolder: movies });
+    upsertLibraryFile(db, { titleId: title.id, path: film, size: 9 });
+    jellyfin.items.push({ id: "m1", type: "Movie", path: film, watch: seen() });
+    for (const f of ["Flach.de.srt", "Flach-poster.jpg", "folder.jpg", "movie.nfo"]) await write(path.join(movies, f));
+    expect((await firstUnit()).files.map((f) => path.basename(f.path)).sort()).toEqual(["Flach-poster.jpg", "Flach.de.srt", "Flach.mkv"]);
   });
 
   it("löscht eine Staffel mit ihren Untertiteln und lässt Serienordner und andere Staffeln stehen", async () => {

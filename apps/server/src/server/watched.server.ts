@@ -183,10 +183,19 @@ export class WatchedService {
     removeKeep(this.deps.db, key);
   }
 
+  /** Every library file under the real path of its folder; the file itself may be a link and stays one. */
+  private async realFiles(): Promise<{ id: number; path: string }[]> {
+    const folders = new Map<string, Promise<string>>();
+    return mapLimit(listLibraryFiles(this.deps.db), 16, async ({ id, path: file }) => ({ id, path: await realFile(file, folders) }));
+  }
+
   /** The files of a unit, and the library entry behind each video (by its real path). */
   private async collect(unit: UnitFiles, all: { id: number; path: string }[]) {
     const roots = await Promise.all(allowedRoots(getSettings(this.deps.db)).map((r) => fs.realpath(r).catch(() => r)));
-    const rows = new Map(await Promise.all(unit.fileRows.map(async (f) => [await resolveInRoots(f.path, roots), f] as const)));
+    const folders = new Map<string, Promise<string>>();
+    const rows = new Map(await Promise.all(unit.fileRows.map(async (f) => [await realFile(f.path, folders), f] as const)));
+    // The folder has to lie in the library; a video that is a link moves as a link, what it points to stays
+    for (const file of rows.keys()) await resolveInRoots(path.dirname(file), roots);
     const own = new Set(unit.fileRows.map((f) => f.id));
     const others = all.filter((f) => !own.has(f.id)).map((f) => f.path);
     return { files: await filesOf({ kind: unit.kind, videos: [...rows.keys()], others, roots }), rows };
@@ -202,7 +211,7 @@ export class WatchedService {
   async preview(keys: string[], category: Category, years: number): Promise<PreviewUnit[]> {
     const state = await this.read(false);
     const { units } = this.match(state);
-    const all = listLibraryFiles(this.deps.db);
+    const all = await this.realFiles();
     return mapLimit(keys, 4, async (key): Promise<PreviewUnit> => {
       const unit = units.find((u) => u.key === key);
       const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season ?? null };
@@ -233,7 +242,7 @@ export class WatchedService {
       // If a server does not answer, nothing is deleted
       const state = await this.read(true);
       const { units } = this.match(state);
-      const all = listLibraryFiles(this.deps.db);
+      const all = await this.realFiles();
       const out: DeleteResult[] = [];
       for (const { key, signature } of chosen.slice(0, MAX_DELETE)) {
         const unit = units.find((u) => u.key === key);
@@ -317,6 +326,9 @@ export class WatchedService {
           dropOperation(db, m.id);
         } catch (err) {
           stuck.push(m.from);
+          // Gone from its name: no entry for it until undo brings it back
+          const row = rows.get(m.from);
+          if (row) removeLibraryFileByPath(db, row.path);
           log.error({ err, file: m.from, backup: m.backup }, "A file could not be moved back");
         }
       }
@@ -352,6 +364,14 @@ export class WatchedService {
     if (!openDeletes(this.deps.db).length) return Promise.resolve();
     return this.deps.inFileQueue(() => this.tidy());
   }
+}
+
+/** The path with its folder resolved; the name is left alone. */
+async function realFile(file: string, folders: Map<string, Promise<string>>): Promise<string> {
+  const dir = path.dirname(file);
+  let real = folders.get(dir);
+  if (!real) folders.set(dir, (real = fs.realpath(dir).catch(() => dir)));
+  return path.join(await real, path.basename(file));
 }
 
 class Skip extends Error {}
