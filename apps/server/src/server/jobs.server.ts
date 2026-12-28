@@ -99,6 +99,7 @@ import {
   retimesOf,
   retimesSince,
   saveOverride,
+  setOperation,
   setStep,
   takenByOtherJob,
   updateItem,
@@ -1786,6 +1787,31 @@ export class JobService {
     }
   }
 
+  /**
+   * An info file that moved along and is not namarr's own, or no longer, goes back with its video whatever it says by
+   * now: it is the user's. Where the video can go back, the history takes the file as it is.
+   */
+  private async takeAsItIs(ops: Operation[]) {
+    const { db } = this.deps;
+    const moved = ops.filter((o) => o.jobItemId !== null && (o.action === "move" || o.action === "rename"));
+    for (const video of moved.filter((o) => isVideo(o.toPath))) {
+      const there = await fs.lstat(video.toPath).catch(() => undefined);
+      if (there?.ino !== video.inode || there.size !== video.size) continue;
+      for (const head of moved.filter((o) => o.jobItemId === video.jobItemId && /\.nfo$/i.test(o.toPath))) {
+        const now = await fs.lstat(head.toPath).catch(() => undefined);
+        if (!now?.isFile() || (now.ino === head.inode && now.size === head.size)) continue;
+        // A swapped one was parked on its way: each of its steps is of this file
+        let at: Operation | undefined = head;
+        while (at) {
+          const { id, fromPath }: Operation = at;
+          setOperation(db, id, { inode: now.ino, size: now.size });
+          Object.assign(at, { inode: now.ino, size: now.size });
+          at = moved.find((o) => o.id < id && o.jobItemId === head.jobItemId && o.toPath === fromPath);
+        }
+      }
+    }
+  }
+
   // ---------- files that take each other's places ----------
 
   /** A rename of a run; with names decided it is noted before it happens. */
@@ -1998,6 +2024,7 @@ export class JobService {
     // Info files a renaming wrote are not undone one by one: they follow their videos (`settleInfo`)
     const ofRenaming = (o: Operation) => isNfoWrite(o.action) && o.jobId !== null;
     const ops = all.filter((o) => !ofRenaming(o));
+    await this.takeAsItIs(ops);
     const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) =>

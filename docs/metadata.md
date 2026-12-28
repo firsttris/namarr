@@ -181,6 +181,8 @@ it is called. **You only need this if your media server shows other titles than 
   needed to read the episode files.
 - **Your own files stay.** An info file namarr did not write, or one that was changed since, is never overwritten or
   deleted. namarr knows its own by the history and a checksum of the content.
+- **With their video:** an info file that is not namarr's own, or one you edited, moves along with its video, and
+  undo takes it back too, whatever it says by then. namarr never puts it into a backup.
 - **Renaming later:** namarr's own info file is not moved as a file of its own: once the videos are where they belong,
   each gets the one that fits it, and undo gives the earlier content back. This is also done after an undo that only
   partly worked, and at the next start after a stop. Where it can no longer be written (the video is a film now, or its
