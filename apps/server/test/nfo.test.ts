@@ -9,6 +9,7 @@ import {
   insertOperation,
   listLibraryTitles,
   listOperations,
+  OPEN,
   openDatabase,
   setSettings,
   upsertLibraryFile,
@@ -365,27 +366,80 @@ describe("was schiefgehen kann", () => {
     if (wait) await running;
     return { job, item: allItems(db, job.id)[0]! };
   };
+  /** The server stops for good when the files are moved and their info files not yet looked after. */
+  const stopBeforeInfoFiles = async (decided: Record<string, object>) => {
+    let asked = () => {};
+    const reached = new Promise<void>((r) => (asked = r));
+    const dead = new JobService({ db, bus: new EventBus(), log, provider: () => provider(source) });
+    (dead as unknown as { followInfoFiles: () => Promise<void> }).followInfoFiles = () => {
+      asked();
+      return new Promise(() => {});
+    };
+    const started = await run(decided, {}, dead, false);
+    await reached;
+    return started;
+  };
+  const restart = async () => {
+    await jobs.resume(failInterruptedJobs(db));
+    await jobs.idle();
+  };
   const beside = (file: string) => fs.readFile(file.replace(/\.mkv$/, ".nfo"), "utf8").catch(() => "");
 
   it("holt nach einem Absturz zwischen Umbenennen und Infodatei die Datei nach", async () => {
     await writeAll(await library());
-    let asked = () => {};
-    const reached = new Promise<void>((r) => (asked = r));
-    const p = provider("tvdb");
-    // Stops for good at the first question after the files are moved
-    const episodes: typeof p.episodes = async (...args) => {
-      if (await fs.stat(at(video(2))).catch(() => undefined)) {
-        asked();
-        return new Promise(() => {});
-      }
-      return p.episodes(...args);
-    };
-    const dead = new JobService({ db, bus: new EventBus(), log, provider: () => ({ ...p, episodes }) });
-    await run({ [video(1)]: ep(2) }, {}, dead, false);
-    await reached;
-    await jobs.resume(failInterruptedJobs(db));
-    await jobs.idle();
+    const { job } = await stopBeforeInfoFiles({ [video(1)]: ep(2) });
+    expect(await read(info(2))).toContain("<episode>1</episode>");
+    await restart();
+    expect(allItems(db, job.id)[0]!.state).toBe("done");
     expect(await read(info(2))).toContain("<episode>2</episode>");
+  });
+
+  it("vergisst, was nur vorgemerkt und nie geschrieben wurde", async () => {
+    const titleId = await library();
+    insertOperation(db, { action: "nfo", fromPath: at(info(1)), toPath: at(info(1)), size: 1, inode: 0, digest: "x", undoneAt: OPEN });
+    await nfo.preview(titleId);
+    expect(db.$client.query("SELECT count(*) AS n FROM operations").get()).toEqual({ n: 0 });
+  });
+
+  it.each(["geändert", "gelöscht"])("hält das Zurücknehmen eines Tauschs nicht auf, wenn eine Infodatei %s wurde", async (what) => {
+    await writeAll(await library([1, 2]));
+    const { job } = await run({ [video(1)]: ep(2), [video(2)]: ep(1) });
+    if (what === "geändert") await fs.writeFile(at(info(1)), "mine");
+    else await fs.rm(at(info(1)));
+    await jobs.undo({ jobId: job.id });
+    expect([await read(video(1)), await read(video(2))]).toEqual([video(1), video(2)]);
+    const all = await Promise.all((await names("Show/Season 01")).map((n) => read(`Show/Season 01/${n}`)));
+    if (what === "geändert") expect(all).toContain("mine");
+  });
+
+  it("fragt die Quelle nicht, während andere Dateiaufgaben warten müssen", async () => {
+    const titleId = await library();
+    const { rows } = await nfo.preview(titleId);
+    let inQueue = false;
+    let asked = false;
+    const p = provider("tvdb");
+    const slow = new NfoService({
+      db,
+      log,
+      provider: () => ({
+        ...p,
+        episodes: async (...args) => {
+          asked ||= inQueue;
+          return p.episodes(...args);
+        },
+      }),
+      inFileQueue: async (work) => {
+        inQueue = true;
+        try {
+          return await work();
+        } finally {
+          inQueue = false;
+        }
+      },
+      refresh: async () => {},
+    });
+    expect((await slow.write(titleId, [{ fileId: rows[0]!.fileId, digest: rows[0]!.digest! }])).written).toBe(1);
+    expect(asked).toBe(false);
   });
 
   it("steht im Verlauf, bevor die Datei da ist", async () => {
@@ -400,6 +454,8 @@ describe("was schiefgehen kann", () => {
     db.$client.run("CREATE TRIGGER stop BEFORE UPDATE ON operations BEGIN SELECT RAISE(ABORT, 'stop'); END");
     await writeAll(titleId).catch(() => {});
     db.$client.run("DROP TRIGGER stop");
+    // The next look settles what was noted
+    await nfo.preview(titleId);
     expect(await isOwnNfo(db, at(info(1)))).toBe(true);
   });
 
@@ -419,6 +475,7 @@ describe("was schiefgehen kann", () => {
       inode: 0,
       backupPath: backup,
       digest: "x",
+      undoneAt: OPEN,
     });
     expect((await nfo.preview(titleId)).rows[0]!.state).toBe("same");
     expect(await read(info(1))).toBe(old);
@@ -474,6 +531,7 @@ describe("was schiefgehen kann", () => {
     const { job, item } = await run({ [video(1)]: { provider: "tvdb", kind: "movie", id: "7", episodes: [] } });
     expect(item.state).toBe("done");
     expect(await beside(item.targetPath!)).not.toContain("<episodedetails>");
+    expect(item.error).toContain("nfo_error_setAside");
     expect((await jobs.undo({ jobId: job.id })).failed).toEqual([]);
     expect(await read(info(1))).toContain("<episodedetails>");
   });
@@ -483,6 +541,7 @@ describe("was schiefgehen kann", () => {
     const { item } = await run({ [video(1)]: ep(2) }, { template: { episode: "Show/Season {s00}/{t}" } });
     expect(item.targetPath).toContain("Second.mkv");
     expect(await beside(item.targetPath!)).not.toContain("Jerry");
+    expect(item.error).toContain("nfo_error_setAside");
   });
 
   it("schreibt bei absoluter Nummer im Namen die Folge, die es gibt", async () => {
@@ -520,5 +579,75 @@ describe("was schiefgehen kann", () => {
     };
     await nfo.preview(titleId);
     expect(listed).toBe(1);
+  });
+});
+
+/** Mixed up at random: whatever is done and taken back, no video ends up beside the wrong episode. */
+describe("durcheinander", () => {
+  const E = "Show/Season {s00}/Show - S{s00}E{e00}";
+
+  it.each([1, 2, 3, 4])("Tausch, einzelnes Zurücknehmen, geleerte Sicherungen, Neustart (%i)", async (seed) => {
+    let state = seed * 7919;
+    const random = (n: number) => {
+      state = (state * 48271) % 2147483647;
+      return state % n;
+    };
+    const titleId = await library([1, 2, 3]);
+    await put(info(3), "by hand");
+    await writeAll(titleId);
+    /** `where[i]`: the number the i-th video lies at. */
+    let where = [1, 2, 3];
+    const done: { id: number; before: number[] }[] = [];
+    const steps: string[] = [];
+    const rename = async () => {
+      const a = random(3);
+      const b = (a + 1 + random(2)) % 3;
+      const next = [...where];
+      [next[a], next[b]] = [next[b]!, next[a]!];
+      const episode = (i: number) => ({ provider: "tvdb", kind: "series", id: "7", episodes: [{ season: 1, episode: next[i]! }] });
+      const decided = Object.fromEntries([a, b].map((i) => [at(video(where[i]!)), episode(i)]));
+      const stop = random(3) === 0;
+      const by = stop ? new JobService({ db, bus: new EventBus(), log, provider: () => provider("tvdb") }) : jobs;
+      let asked = () => {};
+      const reached = new Promise<void>((r) => (asked = r));
+      if (stop)
+        (by as unknown as { followInfoFiles: () => Promise<void> }).followInfoFiles = () => {
+          asked();
+          return new Promise(() => {});
+        };
+      const config = { mode: "media", action: "move", conflictPolicy: "skip", targetRoot: tmp, template: { episode: E }, decided };
+      const job = await by.create({ paths: Object.keys(decided), config: config as never });
+      await by.idle();
+      const running = by.executeNow(job.id);
+      if (stop) {
+        steps.push("stop");
+        await reached;
+        await jobs.resume(failInterruptedJobs(db));
+        await jobs.idle();
+      } else await running;
+      done.push({ id: job.id, before: where });
+      where = next;
+    };
+    for (let step = 0; step < 8; step++) {
+      const what = step ? random(5) : 0;
+      steps.push(["swap", "undo", "single", "empty", "write"][what]!);
+      if (what === 0) await rename();
+      else if (what === 1 && done.length) {
+        const last = done.pop()!;
+        await jobs.undo({ jobId: last.id });
+        where = last.before;
+      } else if (what === 2) {
+        const writes = listOperations(db).filter((o) => o.action.startsWith("nfo"));
+        if (writes.length) await jobs.undo({ operationIds: [writes[random(writes.length)]!.id] });
+      } else if (what === 3) await jobs.deleteBackups({ olderThanDays: -1 });
+      else await writeAll(titleId);
+
+      // Each video where it belongs, the file written by hand still there, and ours never says another number
+      const at_ = steps.join();
+      for (const i of [0, 1, 2]) expect(await read(video(where[i]!)), at_).toBe(video(i + 1));
+      const there = await names("Show/Season 01");
+      expect(await Promise.all(there.map((n) => read(`Show/Season 01/${n}`))), at_).toContain("by hand");
+      for (const n of [1, 2, 3]) if (await isOwnNfo(db, at(info(n)))) expect(await read(info(n)), at_).toContain(`<episode>${n}</episode>`);
+    }
   });
 });

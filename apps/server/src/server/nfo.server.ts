@@ -31,6 +31,8 @@ import {
   type JobItem,
   type LibraryFileRow,
   listLibraryFiles,
+  OPEN,
+  openNfoOperations,
   operationsTo,
   type SeriesProvider,
   setOperation,
@@ -107,17 +109,28 @@ export async function isOwnNfo(db: Db, file: string): Promise<boolean> {
 }
 
 /**
- * A stop while our file was replaced, on a drive without hard links: the old one lies in the backup, the new one under
- * its partial name, and nothing at its own. The old one goes back.
+ * What was noted and then stopped: it is in the history if the disk has it, else the note goes. On a drive without hard
+ * links a stop inside a replacement leaves the old file in the backup and nothing at its name: it goes back. In the file
+ * queue only, where nothing is being written.
  */
-async function putBack(db: Db, file: string): Promise<boolean> {
-  const op = operationsTo(db, file).find((o) => isNfoWrite(o.action));
-  if (op?.action !== "nfo-renew" || !op.backupPath) return false;
-  if ((await exists(file)) || !(await exists(partialOf(file))) || !(await exists(op.backupPath))) return false;
-  await fs.rename(op.backupPath, file);
-  await fs.rm(partialOf(file), { force: true });
-  dropOperation(db, op.id);
-  return true;
+export async function settleNfo(db: Db): Promise<void> {
+  for (const op of openNfoOperations(db)) {
+    const file = op.toPath;
+    // Perhaps the drive is not there: asked again later
+    if (!(await exists(path.dirname(file)))) continue;
+    const backup = op.backupPath && (await exists(op.backupPath)) ? op.backupPath : undefined;
+    const data = await contentOf(file);
+    const done = op.action === "nfo-remove" ? !(await exists(file)) && backup : data && nfoDigest(data) === op.digest;
+    if (done) {
+      const st = await fs.lstat(op.action === "nfo-remove" ? backup! : file);
+      setOperation(db, op.id, { inode: st.ino, size: st.size, mtime: Math.floor(st.mtimeMs), undoneAt: null });
+      continue;
+    }
+    if (backup && !(await exists(file))) await fs.rename(backup, file);
+    else if (backup && data?.equals(await fs.readFile(backup))) await fs.rm(backup);
+    await fs.rm(partialOf(file), { force: true });
+    dropOperation(db, op.id);
+  }
 }
 
 type Change = { content: string; over?: string } | { content?: undefined; over: string };
@@ -142,6 +155,7 @@ async function apply(db: Db, file: string, change: Change, job?: { jobId: number
       createdDirs: [],
       digest: content === undefined ? over : nfoDigest(content),
       executedAt: new Date(),
+      undoneAt: OPEN,
     }).id;
   };
   const done = content === undefined ? await removeNfo(file, over, note) : await writeNfo(file, content, over, note);
@@ -150,7 +164,7 @@ async function apply(db: Db, file: string, change: Change, job?: { jobId: number
     return done.error;
   }
   const { inode, size, mtime } = done.record;
-  setOperation(db, noted!, { inode, size, mtime: mtime === undefined ? null : Math.floor(mtime) });
+  setOperation(db, noted!, { inode, size, mtime: mtime === undefined ? null : Math.floor(mtime), undoneAt: null });
 }
 
 type Keys = { season: number; episode: number }[];
@@ -254,23 +268,31 @@ export class NfoService {
   /** The names in a folder; replaced in tests. */
   listing = list;
 
-  private async plan(titleId: number, wanted: (file: LibraryFileRow) => boolean): Promise<Planned[]> {
-    const { db } = this.deps;
-    const title = getLibraryTitle(db, titleId);
+  private titleOf(titleId: number) {
+    const title = getLibraryTitle(this.deps.db, titleId);
     if (title?.kind !== "series") throw new Error(msg("common_notFound"));
+    return title;
+  }
+
+  private async episodesOf(titleId: number): Promise<EpisodeInfo[]> {
+    const title = this.titleOf(titleId);
     const provider = this.deps.provider({ series: title.provider });
     if (!provider) throw new Error(msg("jobs_error_noProvider"));
+    return provider.episodes(title.externalId, { language: getSettings(this.deps.db).language, order: title.order });
+  }
+
+  private async plan(titleId: number, source: EpisodeInfo[], wanted: (file: LibraryFileRow) => boolean): Promise<Planned[]> {
+    const { db } = this.deps;
+    const title = this.titleOf(titleId);
     const files = listLibraryFiles(db, titleId)
       .filter(wanted)
       .sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0) || a.path.localeCompare(b.path));
-    const source = await provider.episodes(title.externalId, { language: getSettings(db).language, order: title.order });
     const roots = allowedRoots(getSettings(db));
     const taken = new Set<string>();
     const inFolder = folders(this.listing);
     const rows: Planned[] = [];
     for (const file of files) {
-      let there = await nfoNames(file.path, inFolder);
-      if (!there.length && (await putBack(db, nfoPathOf(file.path)))) there = [path.basename(nfoPathOf(file.path))];
+      const there = await nfoNames(file.path, inFolder);
       const target = there.length ? path.join(path.dirname(file.path), there[0]!) : nfoPathOf(file.path);
       const row: Planned = {
         fileId: file.id,
@@ -320,8 +342,10 @@ export class NfoService {
     return rows;
   }
 
-  async preview(titleId: number, season?: number): Promise<NfoPreview> {
-    const rows = await this.plan(titleId, (f) => season === undefined || f.season === season);
+  async preview(titleId: number): Promise<NfoPreview> {
+    // Only after a stop is there anything to settle
+    if (openNfoOperations(this.deps.db).length) await this.deps.inFileQueue(() => settleNfo(this.deps.db));
+    const rows = await this.plan(titleId, await this.episodesOf(titleId), () => true);
     return { rows: rows.map(({ target: _, over: __, ...row }) => row) };
   }
 
@@ -329,11 +353,14 @@ export class NfoService {
   async write(titleId: number, picks: NfoPick[]): Promise<NfoResult> {
     const { db, log } = this.deps;
     const result: NfoResult = { written: 0, failed: [] };
+    // Asked before the queue: a slow source must not hold up other file work
+    const source = await this.episodesOf(titleId);
     await this.deps.inFileQueue(async () => {
       await this.deps.settleFirst?.();
+      await settleNfo(db);
       // Only the picked ones are looked at again: the file queue waits meanwhile
       const picked = new Set(picks.map((p) => p.fileId));
-      const rows = await this.plan(titleId, (f) => picked.has(f.id));
+      const rows = await this.plan(titleId, source, (f) => picked.has(f.id));
       for (const pick of picks) {
         const row = rows.find((r) => r.fileId === pick.fileId);
         const fail = (reason: string) => result.failed.push({ file: row?.name ?? String(pick.fileId), reason });
@@ -379,15 +406,15 @@ function renumbered(video: string, content: string): string | undefined {
  */
 export async function nfoAfterRename(deps: JobServiceDeps, job: Job, itemIds: number[]): Promise<Map<number, string>> {
   const failed = new Map<number, string>();
-  const sources = new Map<string, Promise<EpisodeInfo[] | undefined>>();
   // Who never used info files pays nothing for them
   if (job.config.media === "music" || !(getSettings(deps.db).episodeNfo || hasNfoWrites(deps.db))) return failed;
   const inFolder = folders(list);
+  await settleNfo(deps.db);
   for (const id of itemIds) {
     const item = getItem(deps.db, id);
     if (!item?.targetPath) continue;
     try {
-      const problem = await followItem(deps, job, item, sources, inFolder);
+      const problem = await followItem(deps, job, item, inFolder);
       if (problem) failed.set(id, problem);
     } catch (err) {
       deps.log.error({ err: err as Error }, "Info file could not be written");
@@ -397,18 +424,11 @@ export async function nfoAfterRename(deps: JobServiceDeps, job: Job, itemIds: nu
   return failed;
 }
 
-async function followItem(
-  deps: JobServiceDeps,
-  job: Job,
-  item: JobItem,
-  sources: Map<string, Promise<EpisodeInfo[] | undefined>>,
-  inFolder: Folders,
-): Promise<string | undefined> {
+async function followItem(deps: JobServiceDeps, job: Job, item: JobItem, inFolder: Folders): Promise<string | undefined> {
   const { db } = deps;
   const settings = getSettings(db);
   const video = item.targetPath!;
-  let there = await nfoNames(video, inFolder);
-  if (!there.length && (await putBack(db, nfoPathOf(video)))) there = [path.basename(nfoPathOf(video))];
+  const there = await nfoNames(video, inFolder);
   if (there.length > 1) return;
   const target = there.length ? path.join(path.dirname(video), there[0]!) : nfoPathOf(video);
   const data = there.length ? await contentOf(target) : undefined;
@@ -423,22 +443,11 @@ async function followItem(
 
   let built: Built | undefined;
   if (series) {
-    const provider = series.provider as SeriesProvider;
-    const key = `${provider}/${series.id}`;
-    const source =
-      sources.get(key) ??
-      Promise.resolve(deps.provider(settings, { series: provider }))
-        .then((p) => p?.episodes(series.id, { language: job.config.language ?? settings.language, order }))
-        .catch((err: Error) => {
-          deps.log.error({ err }, "Episodes for an info file could not be asked");
-          return undefined;
-        });
-    sources.set(key, source);
-    const episodes = await source;
     const season = series.seasonsAsEntries ? (item.parsedJson?.season ?? 1) : undefined;
-    const keys = item.matchJson!.episodes.map((e) => ({ season: season ?? e.season, episode: e.episode }));
-    // Without the source, what the match said of them
-    built = build(video, keys, episodes ?? item.matchJson!.episodes, provider, Boolean(series.seasonsAsEntries), Boolean(over));
+    const source = item.matchJson!.episodes;
+    const keys = source.map((e) => ({ season: season ?? e.season, episode: e.episode }));
+    // What the source said when the file was matched
+    built = build(video, keys, source, series.provider as SeriesProvider, Boolean(series.seasonsAsEntries), Boolean(over));
   }
   let content = built && "content" in built ? built.content : undefined;
   // Renamed by rules: the episode is the same, only ours must not say other numbers than the name does
@@ -454,7 +463,7 @@ async function followItem(
   const problem = await apply(db, target, change, { jobId: job.id, jobItemId: item.id });
   // One written where there was none is the only one of its video
   if (!problem && !there.length) (await inFolder(path.dirname(video))).set(path.basename(target).toLowerCase(), [path.basename(target)]);
-  return problem;
+  return problem ?? (content === undefined ? msg("nfo_error_setAside") : undefined);
 }
 
 /** An info file that is not ours lies next to the placed video: why that may not be what was meant. */

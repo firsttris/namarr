@@ -439,6 +439,16 @@ export const operationsOfItem = (db: AnyDb, itemId: number): Operation[] =>
     .where(and(eq(operations.jobItemId, itemId), isNull(operations.undoneAt)))
     .all();
 
+const NFO_ACTIONS = ["nfo", "nfo-renew", "nfo-remove"];
+
+/** Info files that are noted and not yet known to be on the disk (or gone from it). */
+export const openNfoOperations = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.undoneAt, OPEN), inArray(operations.action, NFO_ACTIONS)))
+    .all();
+
 /** What the history says lies at this path, newest first: moved, copied or written there. */
 export const operationsTo = (db: AnyDb, file: string): Operation[] =>
   db
@@ -450,14 +460,7 @@ export const operationsTo = (db: AnyDb, file: string): Operation[] =>
 
 /** Whether namarr wrote any info file at all: else there is none of its own to look after. */
 export const hasNfoWrites = (db: AnyDb): boolean =>
-  Boolean(
-    db
-      .select({ id: operations.id })
-      .from(operations)
-      .where(inArray(operations.action, ["nfo", "nfo-renew", "nfo-remove"]))
-      .limit(1)
-      .get(),
-  );
+  Boolean(db.select({ id: operations.id }).from(operations).where(inArray(operations.action, NFO_ACTIONS)).limit(1).get());
 
 /** Whether namarr ever wrote an info file with this content, taken back or not. */
 export const wroteNfo = (db: AnyDb, digest: string): boolean =>
@@ -465,7 +468,7 @@ export const wroteNfo = (db: AnyDb, digest: string): boolean =>
     db
       .select({ id: operations.id })
       .from(operations)
-      .where(and(inArray(operations.action, ["nfo", "nfo-renew", "nfo-remove"]), eq(operations.digest, digest)))
+      .where(and(inArray(operations.action, NFO_ACTIONS), eq(operations.digest, digest)))
       .limit(1)
       .get(),
   );
@@ -1046,7 +1049,7 @@ export const openOperations = (db: AnyDb, jobId: number): Operation[] =>
   db
     .select()
     .from(operations)
-    .where(and(eq(operations.jobId, jobId), eq(operations.undoneAt, OPEN)))
+    .where(and(eq(operations.jobId, jobId), eq(operations.undoneAt, OPEN), notInArray(operations.action, NFO_ACTIONS)))
     .orderBy(desc(operations.id))
     .all();
 

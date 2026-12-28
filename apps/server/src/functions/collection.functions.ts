@@ -186,6 +186,8 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       history,
       language: settings.language.slice(0, 2).toLowerCase(),
       quasarrConfigured: rt.quasarr.isConfigured(),
+      /** Plex reads info files only with an agent of its own: with Plex alone they are not offered. */
+      infoFiles: !settings.libraryRefresh.length || settings.libraryRefresh.some((t) => t.kind !== "plex"),
     };
   });
 

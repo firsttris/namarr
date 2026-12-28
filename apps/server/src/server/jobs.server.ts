@@ -5,6 +5,7 @@ import {
   type AlbumFile,
   assignParts,
   assignTracks,
+  backupNameOf,
   buildPreviewPaced,
   type ConflictPolicy,
   circleBreakers,
@@ -175,7 +176,7 @@ import {
   watchOff,
 } from "./job-recovery.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
-import { keepsOurNfo, nfoAfterRename } from "./nfo.server.ts";
+import { keepsOurNfo, nfoAfterRename, settleNfo } from "./nfo.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -394,6 +395,7 @@ export class JobService {
     }
     // In the file queue, and all before the first one goes on: nothing may be tidied up under a running job
     await this.serial("files", async () => {
+      await settleNfo(db).catch((err) => log.error({ err }, "Info files of the last run could not be looked at"));
       for (const old of reachable) {
         const job = getJob(db, old.id);
         if (!job?.config.interrupted) continue;
@@ -1751,6 +1753,40 @@ export class JobService {
     }
   }
 
+  /**
+   * An info file never holds up the videos of a swap. One that is gone, or no longer the one the rename put there, is
+   * not moved back: what is there goes into the backup, as an entry of its own in the history.
+   */
+  private async withoutLostInfoFiles(circle: Operation[], undone: number[]): Promise<Operation[]> {
+    const { db } = this.deps;
+    const infos = circle.filter((o) => /\.nfo$/i.test(o.toPath));
+    // Where each lies now: not those that a later move of the same file took on
+    const last = infos.filter((o) => !infos.some((n) => n.id > o.id && n.fromPath === o.toPath));
+    const dropped = new Set<number>();
+    for (const op of last) {
+      const now = await fs.lstat(op.toPath).catch(() => undefined);
+      if (now?.ino === op.inode && now.size === op.size) continue;
+      if (now) {
+        const backup = backupNameOf(op.toPath, Date.now());
+        await fs.rename(op.toPath, backup);
+        insertOperation(db, {
+          action: "nfo-remove",
+          fromPath: op.toPath,
+          toPath: op.toPath,
+          size: now.size,
+          inode: now.ino,
+          backupPath: backup,
+          createdDirs: [],
+          executedAt: new Date(),
+        });
+      }
+      for (const gone of [op, ...movesTo(circle, { ...op, toPath: op.fromPath })]) dropped.add(gone.id);
+    }
+    markUndone(db, [...dropped]);
+    undone.push(...dropped);
+    return circle.filter((o) => !dropped.has(o.id));
+  }
+
   // ---------- files that take each other's places ----------
 
   /** A rename of a run; with names decided it is noted before it happens. */
@@ -2131,7 +2167,7 @@ export class JobService {
           touched.push(retimed);
           await undoOne(retimed);
         }
-        await undoCircle(circle);
+        await undoCircle(await this.withoutLostInfoFiles(circle, undone));
       }
     }
     const done = new Set(undone);

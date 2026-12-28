@@ -133,8 +133,7 @@ function LibraryTitlePage() {
     onSuccess: refresh,
   });
 
-  /** The info files looked at: of the series, or of one season. */
-  const [infoFiles, setInfoFiles] = useState<{ season?: number } | null>(null);
+  const [infoFiles, setInfoFiles] = useState(false);
   const [queuedSubs, setQueuedSubs] = useState<Set<number>>(new Set());
   const fetchSubs = useMutation({
     mutationFn: (jobItemId: number) => fetchFileSubtitlesFn({ data: { jobItemId } }),
@@ -476,8 +475,8 @@ function LibraryTitlePage() {
                   {m.library_changeArtwork()}
                 </button>
               )}
-              {title.kind === "series" && files.length > 0 && (
-                <button type="button" className={quiet} onClick={() => setInfoFiles({})}>
+              {title.kind === "series" && files.length > 0 && query.data.infoFiles && (
+                <button type="button" className={quiet} onClick={() => setInfoFiles(true)}>
                   {m.nfo_open()}
                 </button>
               )}
@@ -520,9 +519,7 @@ function LibraryTitlePage() {
 
       {resultsAt("title")}
 
-      {infoFiles && (
-        <InfoFiles key={infoFiles.season ?? "all"} titleId={numericId} season={infoFiles.season} onClose={() => setInfoFiles(null)} />
-      )}
+      {infoFiles && <InfoFiles titleId={numericId} onClose={() => setInfoFiles(false)} />}
 
       {title.kind === "series" && <IntroFinder titleId={numericId} />}
 
@@ -545,16 +542,6 @@ function LibraryTitlePage() {
           seasonAction={(season) => (
             <>
               <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
-              {files.some((f) => f.season === season) && (
-                <button
-                  type="button"
-                  className={buttonClass({ size: "sm" })}
-                  aria-label={`${m.nfo_open()}: ${m.library_season({ n: season })}`}
-                  onClick={() => setInfoFiles({ season })}
-                >
-                  {m.nfo_openSeason()}
-                </button>
-              )}
               {files.some((f) => f.season === season && /\.mkv$/i.test(f.path)) && (
                 <FindIntroButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
               )}

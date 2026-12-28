@@ -116,8 +116,9 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
   expect(fs.readFileSync(episode(3, "nfo"), "utf8")).toBe("von Hand");
   await shot(page, "written");
   await panel.getByRole("button", { name: "Schließen" }).click();
-  await page.getByRole("button", { name: "Infodateien für Jellyfin schreiben: Staffel 1" }).click();
-  await expect(page.getByRole("region", { name: "Infodateien für Jellyfin, Staffel 1" })).toBeVisible();
+  // Seldom needed: once on the page, not on every season
+  await expect(page.getByRole("button", { name: /Infodateien/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Infodateien für Jellyfin schreiben", exact: true })).toBeFocused();
 
   await page.goto("/history");
   await expect(page.getByRole("cell", { name: "Infodatei", exact: true })).toHaveCount(2);
@@ -134,4 +135,14 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
   await expect(page.getByText("Gespeichert.")).toBeVisible();
   await page.reload();
   await expect(setting).toBeChecked();
+});
+
+test("wer nur Plex hat, bekommt den Knopf nicht angeboten", async ({ page }) => {
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://127.0.0.1:1", token: "t" }] });
+  await login(page);
+  await page.goto(`/library/${series}`);
+  await expect(page.getByRole("button", { name: "Folgen aktualisieren" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Infodateien/ })).toHaveCount(0);
+  setSettings(db, { libraryRefresh: [] });
 });

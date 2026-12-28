@@ -10,17 +10,17 @@ const stateName = (state: NfoRow["state"]) =>
   ({ write: m.nfo_state_write, renew: m.nfo_state_renew, same: m.nfo_state_same, kept: m.nfo_state_kept, skip: m.nfo_state_skip })[state]();
 const writable = (row: NfoRow) => row.state === "write" || row.state === "renew";
 
-/** The preview of the info files of a series or one season: what each gets, what stays, and why. */
-export function InfoFiles({ titleId, season, onClose }: { titleId: number; season?: number; onClose: () => void }) {
+/** The preview of the info files of a series: what each gets, what stays, and why. */
+export function InfoFiles({ titleId, onClose }: { titleId: number; onClose: () => void }) {
   const client = useQueryClient();
   const localize = useLocalize();
   const heading = useId();
   const section = useRef<HTMLDivElement>(null);
-  const key = ["nfo", titleId, season ?? "all"];
+  const key = ["nfo", titleId];
   // Always as the files are now: an old look must not be written
   const query = useQuery({
     queryKey: key,
-    queryFn: () => previewNfoFn({ data: { titleId, season } }),
+    queryFn: () => previewNfoFn({ data: { titleId } }),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -54,7 +54,7 @@ export function InfoFiles({ titleId, season, onClose }: { titleId: number; seaso
   return (
     <Panel aria-labelledby={heading}>
       <div ref={section} tabIndex={-1} className="scroll-mt-20 outline-none">
-        <PanelHeader id={heading} title={season === undefined ? m.nfo_title() : m.nfo_titleSeason({ season })}>
+        <PanelHeader id={heading} title={m.nfo_title()}>
           <Button size="sm" onClick={close}>
             {m.common_close()}
           </Button>

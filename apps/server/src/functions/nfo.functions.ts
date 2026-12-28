@@ -7,8 +7,8 @@ import { authed } from "./middleware";
 
 export const previewNfoFn = createServerFn({ method: "GET" })
   .middleware([authed])
-  .validator(z.object({ titleId: id, season: z.number().int().nonnegative().optional() }))
-  .handler(({ data, context: { rt } }) => rt.nfo.preview(data.titleId, data.season));
+  .validator(z.object({ titleId: id }))
+  .handler(({ data, context: { rt } }) => rt.nfo.preview(data.titleId));
 
 export const writeNfoFn = createServerFn({ method: "POST" })
   .middleware([authed])

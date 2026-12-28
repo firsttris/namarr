@@ -2563,9 +2563,7 @@
   "actions_nfo": "Infodatei",
   "actions_nfoRenew": "Infodatei neu",
   "nfo_open": "Infodateien für Jellyfin schreiben",
-  "nfo_openSeason": "Infodateien",
   "nfo_title": "Infodateien für Jellyfin",
-  "nfo_titleSeason": "Infodateien für Jellyfin, Staffel {season}",
   "nfo_hint": "Eine Infodatei (.nfo) neben jeder Folge sagt Jellyfin, Emby oder Kodi, wie die Folge heißt. Nötig ist das nur, wenn Ihr Medienserver andere Titel anzeigt als namarr.",
   "nfo_loading": "Die Folgen werden nachgeschlagen …",
   "nfo_state_write": "neu",
@@ -2578,7 +2576,7 @@
   "nfo_writeOne": "1 Infodatei schreiben",
   "nfo_nothing": "Hier ist nichts zu schreiben.",
   "nfo_done": "Geschrieben: {n}. Ihr Medienserver übernimmt das beim nächsten Durchsuchen der Bibliothek. Im Verlauf können Sie es rückgängig machen.",
-  "nfo_refreshHint": "Zeigt Jellyfin danach noch die alten Titel, wählen Sie dort bei der Serie „Metadaten aktualisieren“ mit „Nach neuen und aktualisierten Dateien suchen“. Speichert die Bibliothek selbst NFO-Dateien, wählen Sie nicht „Alle Metadaten ersetzen“: Jellyfin liest die Dateien dann nicht und überschreibt sie, auch eigene.",
+  "nfo_refreshHint": "Zeigt Jellyfin danach noch die alten Titel, durchsuchen Sie dort die Bibliothek mit „Nach neuen und aktualisierten Dateien suchen“. „Alle Metadaten ersetzen“ nur, wenn Jellyfin für diese Bibliothek keine NFO-Dateien selbst speichert: Sonst übergeht es die Dateien und überschreibt sie, auch von Hand geschriebene.",
   "settings_episodeNfo": "Beim Umbenennen Infodateien für Folgen schreiben",
   "settings_episodeNfoHint": "Nur nötig, wenn Ihr Medienserver andere Folgentitel anzeigt. Gilt für Serien, die nicht von TMDB stammen oder nicht in der Sendereihenfolge sortiert sind. Eigene Infodateien bleiben unberührt.",
   "actions_nfoRemove": "Infodatei beiseitegelegt",
@@ -2657,5 +2655,6 @@
   "sample_error_changed": "Die Datei hat sich währenddessen geändert. Probiere es noch einmal.",
   "sample_unsure": "Die Szenen sind so verschieden, dass sich die Größe nicht schätzen lässt",
   "sample_reducedColor": "Diese Datei hat mehr Farbauflösung (4:2:2 oder 4:4:4), als die umgewandelte bekommt (4:2:0).",
-  "sample_error_oddSize": "H.265 kann kein Bild mit ungerader Breite oder Höhe schreiben. Probiere AV1."
+  "sample_error_oddSize": "H.265 kann kein Bild mit ungerader Breite oder Höhe schreiben. Probiere AV1.",
+  "nfo_error_setAside": "Die Infodatei von namarr passte nicht mehr und liegt jetzt in der Sicherung"
 }
