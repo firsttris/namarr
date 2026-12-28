@@ -26,6 +26,7 @@ import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { FilmInfo } from "./film-info.server.ts";
 import { ImdbRatings } from "./imdb.server.ts";
+import { IntroService } from "./intro.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
@@ -54,6 +55,8 @@ export type Runtime = {
   jobs: JobService;
   library: LibraryService;
   content: ContentCheckService;
+  /** Finding the opening of a season. */
+  intro: IntroService;
   inspector: LibraryInspector;
   quasarr: QuasarrService;
   upgrade: UpgradeService;
@@ -291,6 +294,7 @@ export function runtime(): Runtime {
     },
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
+  const intro = new IntroService({ db, log, ffmpeg: env.ffmpeg, ffprobe: env.ffprobe, tracks: () => tracks });
   tracks = new TracksService({
     db,
     bus,
@@ -300,6 +304,7 @@ export function runtime(): Runtime {
     settleFirst: () => jobs.settleFirst(),
     changed: (titleIds) => inspect(titleIds),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+    chaptersChanged: (fileIds) => intro.reread(fileIds),
   });
   const watched = new WatchedService({
     db,
@@ -341,6 +346,7 @@ export function runtime(): Runtime {
     jobs,
     library,
     content,
+    intro,
     inspector,
     quasarr,
     upgrade,

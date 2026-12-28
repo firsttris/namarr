@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { cleanupEmptyDirs, isInside, mapLimit, resolveInRoots } from "@namarr/core";
+import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, resolveInRoots } from "@namarr/core";
 import {
   allowedRoots,
   type Db,
@@ -97,7 +97,7 @@ export async function olderBackups(
     if (!deleted) continue;
     const st = await fs.lstat(op.backupPath!).catch(() => undefined);
     if (!st || !NAME.test(op.backupPath!)) continue;
-    const same = !last || op.action === "tracks" || sameTitle(db, op, last);
+    const same = !last || isNewVersion(op.action) || sameTitle(db, op, last);
     out.push({ path: op.backupPath!, size: st.size, now, goes: same && isThatFile(db, op, file, deleted) });
   }
   return out;
@@ -119,8 +119,8 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     if (!st.isFile() && !st.isSymbolicLink()) return;
     const { now, last, file: standing } = standIn(db, op);
     const deleted = op.action === "delete";
-    // Without tracks it is the same content, whatever it is called later
-    const same = !last || op.action === "tracks" || op.action === "retime" || sameTitle(db, op, last);
+    // A new version is the same content, whatever it is called later
+    const same = !last || isNewVersion(op.action) || op.action === "retime" || sameTitle(db, op, last);
     // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either, and the
     // time to bring things back counts from that deletion
     const gone = deleted

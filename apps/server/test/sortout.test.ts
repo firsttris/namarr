@@ -716,6 +716,24 @@ describe("Review", () => {
     expect((await overview()).items.map((i) => i.title)).toEqual(["Alt"]);
   });
 
+  it("zählt geschriebene Kapitel nicht als „dazugekommen“", async () => {
+    const a = await film("Alt", { rating: 3, media: {} });
+    // Also where its folder is not set up as a library, so that no path tells the two apart
+    setSettings(db, { folders: getSettings(db).folders.map((f) => ({ ...f, kind: "folder" as const })) });
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "chapters",
+      fromPath: a.file,
+      toPath: a.file,
+      size: 10,
+      inode: 1,
+      createdDirs: [],
+      executedAt: new Date(NOW - 86_400_000),
+    } as never);
+    expect((await overview()).items.map((i) => i.title)).toEqual(["Alt"]);
+  });
+
   it("nimmt mit „Letzten Schritt zurück“ nur den letzten Schritt zurück, nicht das „Behalten“ davor", async () => {
     const a = await film("A", { rating: 3 });
     await sortOut.choose(a.key, "keep");

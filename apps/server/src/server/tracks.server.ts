@@ -7,12 +7,15 @@ import {
   mapLimit,
   msg,
   type OperationRecord,
+  type ReplaceStep,
   recoverReplace,
   removeTracks,
   resolveInRoots,
+  type Stretch,
   scanTracks,
   suggestRemoval,
   type TrackScan,
+  writeChapters,
 } from "@namarr/core";
 import {
   allowedRoots,
@@ -36,9 +39,13 @@ export type TrackPreview = {
 } & ((Omit<TrackScan, "duration"> & { duration?: number; suggested: number[]; noKept?: boolean }) | { refused: string }); // `noKept`: no sound of the film is in a language to keep, which is why nothing is ticked
 
 export type TrackChoice = { fileId: number; remove: number[]; seen: string };
+/** Chapters for the opening and the end credits of a file (`intro.server.ts`): written anew the same way. */
+export type ChapterChoice = { fileId: number; seen: string; chapters: { intro?: Stretch; credits?: Stretch } };
+export type TaskKind = "tracks" | "chapters";
 
 export type TrackTask = {
   id: number;
+  kind: TaskKind;
   /** Counted together: all that was started while the queue was busy. */
   batch: number;
   fileId: number;
@@ -63,7 +70,19 @@ type Deps = {
   changed: (titleIds: number[]) => void;
   /** Tells the media servers. */
   refresh: () => Promise<void>;
+  /** A file has chapters it did not have, or has them no longer (undo). */
+  chaptersChanged?: (fileIds: number[]) => Promise<void>;
 };
+
+type Choice = TrackChoice | ChapterChoice;
+const kindOf = (c: Choice): TaskKind => ("chapters" in c ? "chapters" : "tracks");
+
+/** The credits ticked while the opening of the same file still waits: both are written. */
+function joined(waiting: Choice, next: Choice): Choice {
+  if (!("chapters" in waiting && "chapters" in next) || waiting.seen !== next.seen) return next;
+  const { intro = waiting.chapters.intro, credits = waiting.chapters.credits } = next.chapters;
+  return { ...next, chapters: { intro, credits } };
+}
 
 /**
  * A new version of a file (`replaceFile`) into the history, its size into the library, and nothing left to tidy up:
@@ -98,7 +117,7 @@ const KEEP_DONE = 500;
 const REPORT_MS = 500;
 
 export class TracksService {
-  private tasks: (TrackTask & { choice: TrackChoice; abort: AbortController })[] = [];
+  private tasks: (TrackTask & { choice: Choice; abort: AbortController })[] = [];
   private lastId = 0;
   private lastBatch = 0;
 
@@ -159,18 +178,21 @@ export class TracksService {
    * Queues the files; returns at once. A new choice for one that waits replaces the old one; for the one that is being
    * written it is refused, and says so. What is started while others are open belongs to their batch.
    */
-  start(choices: TrackChoice[]): TrackTask[] {
+  start(choices: Choice[]): TrackTask[] {
     const open = this.tasks.find((t) => t.state === "queued" || t.state === "running");
     const batch = open?.batch ?? ++this.lastBatch;
     for (const choice of choices) {
+      const kind = kindOf(choice);
       const before = this.tasks.find((t) => t.fileId === choice.fileId && (t.state === "queued" || t.state === "running"));
-      if (before?.state === "queued") {
-        before.choice = choice;
+      // One of the other kind stays: what was looked at is not what would come after it
+      if (before?.state === "queued" && before.kind === kind) {
+        before.choice = joined(before.choice, choice);
         continue;
       }
       const row = getLibraryFileById(this.deps.db, choice.fileId);
       const task = {
         id: ++this.lastId,
+        kind,
         batch,
         fileId: choice.fileId,
         file: row ? path.basename(row.path) : "",
@@ -229,23 +251,30 @@ export class TracksService {
       const found = await this.fileOf(task.fileId);
       file = found.path;
       const before = getLibraryFileById(db, task.fileId)!.size;
-      const record = await removeTracks(found.path, {
-        remove: task.choice.remove,
-        seen: task.choice.seen,
+      const marked = task.kind === "chapters" ? { chapters: true } : {};
+      const { choice } = task;
+      const options = {
+        seen: choice.seen,
         tools: this.tools,
         signal: task.abort.signal,
-        onPart: (part) => setTrackStep(db, found.path, { file: found.path, part }),
-        onStep: (step) => setTrackStep(db, found.path, step),
-        onProgress: (share) => {
+        onPart: (part: string) => setTrackStep(db, found.path, { file: found.path, part, ...marked }),
+        onStep: (step: ReplaceStep) => setTrackStep(db, found.path, { ...step, ...marked }),
+        onProgress: (share: number) => {
           task.progress = share;
           if (Date.now() - reported < REPORT_MS) return;
           reported = Date.now();
           this.emit();
         },
-      });
+      };
+      const record =
+        "chapters" in choice
+          ? await writeChapters(found.path, { ...options, ...choice.chapters })
+          : await removeTracks(found.path, { ...options, remove: choice.remove });
       recordNewVersion(this.deps.db, record);
+      // Before the page hears that it is done, and asks what the file has now
+      if (task.kind === "chapters") await this.deps.chaptersChanged?.([task.fileId]);
       Object.assign(task, { state: "done", progress: 1, saved: before - record.size });
-      log.info({ file: record.to, saved: before - record.size }, "Tracks removed");
+      log.info({ file: record.to, saved: before - record.size }, task.kind === "chapters" ? "Chapters written" : "Tracks removed");
       this.deps.changed([found.titleId]);
     } catch (e) {
       Object.assign(task, { state: task.abort.signal.aborted ? "cancelled" : "failed", reason: (e as Error).message });
@@ -265,7 +294,8 @@ export class TracksService {
       // A drive that hangs or is not there: it waits
       if ((await isThere(path.dirname(step.file))) !== true) continue;
       try {
-        const { done, record } = await recoverReplace(step);
+        const { done, record: found } = await recoverReplace(step);
+        const record = found && step.chapters ? { ...found, action: "chapters" as const } : found;
         if (record) {
           recordNewVersion(this.deps.db, record);
           log.info({ file: record.to }, "New version from before the stop added to the history");
@@ -287,11 +317,14 @@ export class TracksService {
     this.tasks = this.tasks.filter((t) => t.state !== "done" || !files.includes(getLibraryFileById(this.deps.db, t.fileId)?.path ?? ""));
     this.emit();
     const titles = new Set<number>();
+    const ids: number[] = [];
     for (const file of files) {
       const st = await fs.stat(file).catch(() => undefined);
       const row = st && setFileSize(this.deps.db, file, st.size);
       if (row) titles.add(row.titleId);
+      if (row) ids.push(row.id);
     }
     if (titles.size) this.deps.changed([...titles]);
+    await this.deps.chaptersChanged?.(ids);
   }
 }

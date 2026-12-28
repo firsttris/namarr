@@ -13,6 +13,7 @@ const SEGMENT = 0x18538067;
 const SEEK_HEAD = 0x114d9b74;
 const TRACKS = 0x1654ae6b;
 const TAGS = 0x1254c367;
+const CHAPTERS = 0x1043a770;
 const CUES = 0x1c53bb6b;
 const CLUSTER = 0x1f43b675;
 const PARTS = [SEEK_HEAD, 0x1549a966, TRACKS, 0x1043a770, CLUSTER, CUES, 0x1941a469, TAGS, 0x1a45dfa3, SEGMENT];
@@ -309,7 +310,7 @@ const trackOfCue = (p: Element) => Number(value(one(p, 0xf7)?.data));
 export async function describe(
   file: string,
   removed: Removed,
-  options: { signal?: AbortSignal; onRead?: (bytes: number) => void; onLoad?: () => void } = {},
+  options: { signal?: AbortSignal; onRead?: (bytes: number) => void; onLoad?: () => void; chapters?: boolean } = {},
 ): Promise<Description> {
   const { at, whole, spots } = await lookAhead(file, removed, options.signal, options.onLoad);
   /** Parts that hold nothing but what is removed. */
@@ -327,7 +328,10 @@ export async function describe(
       if (points.length && !points.some(stays)) vanished.add(start);
     }
   }
-  const ordinal = new Map([...at.keys()].filter((start) => !vanished.has(start)).map((start, i) => [start, i]));
+  /** Left out of the comparison: the chapters are looked at on their own (`verifyChapters`). */
+  const aside = (id: number) => Boolean(options.chapters) && id === CHAPTERS;
+  const listed = [...at].filter(([start, part]) => !vanished.has(start) && !aside(part.id));
+  const ordinal = new Map(listed.map(([start], i) => [start, i]));
 
   return walkFile(file, options, async (s, segment, front) => {
     // A digest is closed with its part; only tables and index wait, for all clusters to be read
@@ -412,7 +416,7 @@ export async function describe(
         });
         if (wanted !== undefined && wanted !== sum) fault("checksum of a cluster");
         previous = s.at - begin;
-      } else if (vanished.has(start)) {
+      } else if (vanished.has(start) || aside(h.id)) {
         s.skip(h.size);
         continue;
       } else if (h.id === TRACKS) {
@@ -449,6 +453,10 @@ export async function describe(
               }
               const to = Number(value(one(seek, 0x53ac)?.data));
               if (vanished.has(to)) continue;
+              if (options.chapters && value(one(seek, 0x53ab)?.data) === BigInt(CHAPTERS)) {
+                if (at.get(to)?.id !== CHAPTERS) fault("seek position");
+                continue;
+              }
               const found = at.get(to);
               if (!found || BigInt(found.id) !== value(one(seek, 0x53ab)?.data)) fault("seek position");
               write(hash, "seek", String(seek.crc), found!.id, ordinal.get(to)!);
@@ -511,7 +519,7 @@ export async function verifyCopy(
   original: string,
   copy: string,
   removed: Removed,
-  options: { signal?: AbortSignal; onRead?: (bytes: number) => void; onLoad?: () => void } = {},
+  options: { signal?: AbortSignal; onRead?: (bytes: number) => void; onLoad?: () => void; chapters?: boolean } = {},
 ): Promise<string | undefined> {
   const nothing: Removed = { numbers: new Set(), uids: new Set() };
   try {
@@ -522,6 +530,80 @@ export async function verifyCopy(
     const at = before.parts.findIndex((p, i) => p !== after.parts[i]);
     if (at >= 0) return `part ${at} (${before.parts[at]!.split(" ")[0]})`;
     return before.parts.length === after.parts.length ? undefined : "number of parts";
+  } catch (e) {
+    if (e instanceof Fault) return e.message;
+    if (e instanceof RangeError || e instanceof TypeError) return "structure";
+    throw e;
+  }
+}
+
+/** A chapter that was to be added: in nanoseconds as the file says them. */
+export type Added = { uid: Buffer; start: number; end?: number; name: string; skipType?: number };
+
+/** The chapters elements of a file, their bytes. */
+async function chapterLists(file: string, options: { signal?: AbortSignal }): Promise<Buffer[]> {
+  return walkFile(file, options, async (s, segment) => {
+    const found: Buffer[] = [];
+    while (s.at < segment.end) {
+      const h = await header(s);
+      if (h.id === CLUSTER && h.unknown) await eachInCluster(s, h, segment.end, (e) => s.skip(e.size));
+      else if (h.unknown) fault("length");
+      else if (h.id === CHAPTERS) found.push(Buffer.from(await s.take(h.size)));
+      else s.skip(h.size);
+    }
+    return found;
+  });
+}
+
+const same = (a: Element, b: Element) => a.id === b.id && a.data.equals(b.data);
+
+function isAdded(atom: Element, wanted: Added): boolean {
+  const kids = elements(atom.data).kids;
+  const of = (id: number) => kids.find((k) => k.id === id);
+  const display = kids.filter((k) => k.id === 0x80).flatMap((d) => elements(d.data).kids.filter((k) => k.id === 0x85));
+  return (
+    value(of(0x91)?.data) === BigInt(wanted.start) &&
+    (wanted.end === undefined ? !of(0x92) : value(of(0x92)?.data) === BigInt(wanted.end)) &&
+    value(of(0x4588)?.data) === BigInt(wanted.skipType ?? 0) &&
+    display.length === 1 &&
+    display[0]!.data.toString("utf8") === wanted.name
+  );
+}
+
+/**
+ * Whether the chapters of the copy are those of the original with exactly these more; undefined: they are. Elements are
+ * compared whole, so a chapter that was there cannot have changed in anything.
+ */
+export async function verifyChapters(
+  original: string,
+  copy: string,
+  added: Added[],
+  options: { signal?: AbortSignal } = {},
+): Promise<string | undefined> {
+  try {
+    const [before, after] = [await chapterLists(original, options), await chapterLists(copy, options)];
+    if (before.length > 1 || after.length !== 1) return "number of chapter lists";
+    const open = new Map(added.map((a) => [`${value(a.uid)}`, a]));
+    const old = before[0] ? elements(before[0]).kids : [];
+    const now = elements(after[0]!).kids;
+    const oldEdition = old.filter((k) => k.id === 0x45b9);
+    const nowEdition = now.filter((k) => k.id === 0x45b9);
+    if (oldEdition.length > 1 || nowEdition.length !== 1) return "editions";
+    const rest = now.filter((k) => k.id !== 0x45b9);
+    const oldRest = old.filter((k) => k.id !== 0x45b9);
+    if (rest.length !== oldRest.length || !rest.every((k, i) => same(k, oldRest[i]!))) return "chapter list";
+    const left = elements(nowEdition[0]!.data).kids.filter((k) => {
+      if (k.id !== 0xb6) return true;
+      const uid = `${value(elements(k.data).kids.find((f) => f.id === 0x73c4)?.data)}`;
+      const wanted = open.get(uid);
+      if (!wanted || !isAdded(k, wanted)) return true;
+      open.delete(uid);
+      return false;
+    });
+    if (open.size) return "a chapter is missing";
+    if (!oldEdition[0]) return left.every((k) => k.id === 0x45bc || k.id === 0x45db) ? undefined : "chapters";
+    const kept = elements(oldEdition[0].data).kids;
+    return left.length === kept.length && left.every((k, i) => same(k, kept[i]!)) ? undefined : "a chapter has changed";
   } catch (e) {
     if (e instanceof Fault) return e.message;
     if (e instanceof RangeError || e instanceof TypeError) return "structure";

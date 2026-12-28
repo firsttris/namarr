@@ -10,6 +10,7 @@ import {
   executeOperation,
   exists,
   freeName,
+  isNewVersion,
   isParked,
   msg,
   type OperationResult,
@@ -242,8 +243,8 @@ async function holdsVersion(db: Db, file: Operation, name: string): Promise<bool
   const [version, ...before] = listOperationsForPaths(db, [name])
     .filter((o) => o.toPath === name && !o.undoneAt)
     .sort((a, b) => b.id - a.id);
-  if (version?.action !== "tracks" || !(await holds(name, version))) return false;
-  return before.find((o) => o.action !== "tracks")?.inode === file.inode;
+  if (!version || !isNewVersion(version.action) || !(await holds(name, version))) return false;
+  return before.find((o) => !isNewVersion(o.action))?.inode === file.inode;
 }
 
 /** Whether this file lies under the name, as any note of it describes it. */

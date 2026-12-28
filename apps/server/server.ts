@@ -162,6 +162,7 @@ async function shutdown(signal: string) {
   rt.checksums.stop();
   await rt.watch.stop();
   // Let a running file operation finish; the queue stops between files.
+  rt.intro.stop();
   rt.tracks.stop();
   rt.jobs.stop();
   await Promise.race([rt.jobs.idle(), new Promise((r) => setTimeout(r, 10_000))]);

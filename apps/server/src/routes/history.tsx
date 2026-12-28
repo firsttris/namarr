@@ -143,9 +143,11 @@ function History() {
                     {dt.format(new Date(op.executedAt))}
                   </div>
                   <div role="cell" className="text-soft max-md:text-xs">
-                    {op.action === "tracks" && op.removed
-                      ? removedText(op.removed)
-                      : (pickMsg({ ...msgGroup.actions, ...msgGroup.pastActions }, op.action) ?? op.action)}
+                    {op.action === "chapters"
+                      ? m.intro_history()
+                      : op.action === "tracks" && op.removed
+                        ? removedText(op.removed)
+                        : (pickMsg({ ...msgGroup.actions, ...msgGroup.pastActions }, op.action) ?? op.action)}
                     {op.shift && <span className="block text-muted">{shiftText(op.shift, localeOf())}</span>}
                   </div>
                   <div role="cell" className="flex min-w-0 flex-col gap-0.5 font-mono text-xs max-md:col-span-4 max-md:row-start-2">

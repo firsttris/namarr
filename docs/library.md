@@ -506,3 +506,51 @@ commentaries, audio descriptions, tracks without a language or a language the fi
 while a normal audio track in a wanted language stays. Subtitles are tiny and never ticked. With nothing set there is
 no suggestion, and **Storage** shows no estimate. There the third way, *Audio tracks not needed*, is estimated from the
 bit rate and running time of each track; what it counts is not counted again under converting.
+
+## Find intro
+
+**Find intro** on a season of a series finds the opening, and where the episodes share them the end credits, and writes
+them into the files as chapters. It needs `ffmpeg` and `ffprobe` (in the Docker image and the AppImage; without them
+namarr says so). Nothing runs on its own: only when you press the button.
+
+- **How it finds them:** namarr compares the sound of the episodes with each other. It listens to the first part of
+  every episode (a third, 3 to 10 minutes) and to the last part (a quarter, 2 to 8 minutes), on the first audio track,
+  each never more than half the episode: what lies in the second half is no opening. Where a shared stretch runs up to
+  the end of what was listened to, it listens further once. What is the same in enough episodes, at whatever time, is
+  the opening (15 to 150 seconds) or the credits (15 seconds to 7½ minutes). It needs at least two episodes as MKV
+  files.
+- **Sure or not sure:** only what many episodes agree on, at least 20 seconds long, is marked *sure* and ticked. It is
+  not sure when it may go on beyond what was listened to, when the episodes share a second stretch that could be meant
+  as well (the other one is offered beside it), or, for credits, when more than 45 seconds of the episode follow. A
+  recurring piece of score, a long studio logo or a "previously on" can still be mistaken for an opening, and a clip that
+  all episodes share for an opening or, near the end, for credits: listen before you write. Two episodes alone are never
+  sure. A studio logo right before the opening counts as part of it.
+- **Where *sure* can still be wrong:** when every episode has different speech over the end of the opening, the end can
+  be 9 to 16 seconds early (the start is right, the skip lands inside the opening). A sponsor message that all episodes
+  share after credits that differ is taken for the credits.
+- **What it does not match:** copies that run at another speed (a PAL release next to film speed) or episodes from
+  other versions with another theme or another mix of it.
+- **Check it:** each result can be played at its start and end and corrected by hand. The result is kept until the next
+  search or a restart.
+- **Writing:** only MKV. The file is copied byte for byte with the chapters added, then read again and compared, as for
+  [removing tracks](#remove-tracks-that-are-not-needed): backup, History with undo, check of the free space. **Every
+  ticked file is written anew once** (a whole season is copied once), and the backups take that space until you delete
+  them. A file with a second name (a download that is still seeding) does not free it even then.
+- **Sort out afterwards:** a file written anew carries the date of that day. So it counts as *added* and is not
+  suggested there for 6 months, as after removing tracks.
+- **Chapters the file has** are kept. If it already has an intro or credits chapter (by name), that one stays and
+  nothing is added for it. A new chapter never starts at the same moment as one that is there: it is set a millisecond
+  after it. Files with several chapter lists or ordered chapters are refused.
+- The chapters are named `Opening` and `Ending`. So that a skip ends where it should, `Episode` marks where the episode
+  goes on (`Cold Open` and `Epilogue` what is before and after, in a file that had no chapters).
+
+What players make of them:
+
+| Player | With these chapters |
+|---|---|
+| Jellyfin 10.10+ | Offers to skip only with the official [Chapter Segments Provider](https://github.com/jellyfin/jellyfin-plugin-chapter-segments) plugin, which turns chapters named `Opening`/`Ending` into media segments. Without the plugin, they are just chapters. |
+| mpv | The [chapterskip](https://github.com/po5/chapterskip) script can skip `Opening` and `Ending` by itself, once set to `skip=opening;ending` (it skips nothing by default). |
+| Kodi, VLC and others | You can jump to the next chapter. As far as known, Kodi skips on its own only from EDL files, not from chapter names. |
+| Plex, Emby | They detect intros themselves. As far as known, chapter names give you no skip button there. |
+
+The statements about Plex and Emby rest on community reports, not on their documentation.
