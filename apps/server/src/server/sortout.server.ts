@@ -13,6 +13,7 @@ import {
   getJob,
   getSettings,
   type LibraryChoice,
+  type LibraryFolder,
   type LibraryKeepKey,
   type LibraryTitleRow,
   listChoices,
@@ -204,19 +205,23 @@ export class SortOutService {
       };
       return { title, own, film };
     });
-    const placed = placedBy(
-      db,
-      all.folders.map((f) => f.path),
-    );
+    const placed = placedBy(db, all.folders);
     for (const f of films) f.film.placed = latest(f.own.map((file) => placed(file.path)));
     const marks = new Map<string, string>();
     /** A choice to go or to wait stands for the films and the knowledge it was made with, and nothing protected. */
+    const judged = new Set<string>();
     const holding = (identity: LibraryKeepKey, mark: string | undefined) => {
+      judged.add(keyText(identity));
       const choice = choices.get(keyText(identity));
       if (!choice || choice.choice === "keep" || (mark !== undefined && choice.mark === mark)) return choice;
       if (choice.choice === "go") heldBack++;
-      if (forget) dropChoice(db, identity);
-      return undefined;
+      // A "keep" that it replaced stands again: an old page must not undo it
+      const keep = choice.before?.choice === "keep";
+      if (forget) {
+        if (keep) undoChoice(db, identity);
+        else dropChoice(db, identity);
+      }
+      return keep ? { ...choice, choice: "keep" as const } : undefined;
     };
     const bars = genreBars(
       films.map((f) => f.film),
@@ -306,7 +311,16 @@ export class SortOutService {
     const matched = blind ? { units: [], unmatched: 0 } : watched.match(state);
     for (const unit of matched.units) {
       if (unit.kind !== "series") continue;
-      const listed = isListed(unit, unit.state, unit.state === "seen" ? settings.seenYears : settings.neverYears, this.now());
+      // What namarr put there counts as added, for a season too
+      const put = latest(unit.fileRows.map((f) => placed(f.path)));
+      const dated = (date: number | undefined) => (date === undefined || put === undefined ? date : Math.max(date, put));
+      const since = dated(unit.since);
+      const listed = isListed(
+        { ...unit, added: dated(unit.added), since },
+        unit.state,
+        unit.state === "seen" ? settings.seenYears : settings.neverYears,
+        this.now(),
+      );
       const kind: ReasonKind = unit.state === "seen" ? "long" : "never";
       // Watched again or fetched again: a choice made before does not stand
       const identity = identityOf(unit.row, unit.season!);
@@ -316,7 +330,7 @@ export class SortOutService {
       marks.set(unit.key, mark);
       const reasons: Reason[] = settings.off.includes(kind)
         ? []
-        : [unit.state === "seen" ? { kind: "long", date: unit.lastSeen! } : { kind: "never", since: unit.since! }];
+        : [unit.state === "seen" ? { kind: "long", date: unit.lastSeen! } : { kind: "never", since: since! }];
       if (!reasons.length && !choice) continue;
       const item: SortItem = {
         key: unit.key,
@@ -339,6 +353,8 @@ export class SortOutService {
       };
       out.set(unit.key, { item, unit });
     }
+    // A season that is on no list by now (a favourite, started, unknown to the server) ends its choice as well
+    if (!blind) for (const c of choices.values()) if (c.season >= 0 && !judged.has(keyText(c))) holding(c, undefined);
     return { out, marks, cannotTell, heldBack, unmatched: matched.unmatched, films, settings };
   }
 
@@ -435,10 +451,16 @@ export class SortOutService {
 
 /**
  * When namarr brought a file into the library, told by its history. Renames and moves within the library folders are
- * followed back to where it came from: tidying names adds nothing.
+ * followed back to where it came from: tidying names adds nothing. A download folder is one of the folders too, but no
+ * library; of folders inside each other the innermost says.
  */
-function placedBy(db: Db, folders: string[]): (file: string) => number | undefined {
-  const inside = (p: string) => folders.some((f) => p.startsWith(f.endsWith("/") ? f : `${f}/`));
+function placedBy(db: Db, folders: LibraryFolder[]): (file: string) => number | undefined {
+  const inside = (p: string) => {
+    const [folder] = folders
+      .filter((f) => p.startsWith(f.path.endsWith("/") ? f.path : `${f.path}/`))
+      .sort((a, b) => b.path.length - a.path.length);
+    return folder?.kind === "movies" || folder?.kind === "series";
+  };
   const arrivals = fileArrivals(db);
   const byTarget = new Map<string, number[]>();
   for (const [n, a] of arrivals.entries()) byTarget.set(a.toPath, [...(byTarget.get(a.toPath) ?? []), n]);
@@ -461,7 +483,16 @@ const latest = (dates: (number | undefined)[]) => {
 };
 
 /** What of the watching a choice rests on; the reasons and thresholds may change under it. */
-const watchFacts = (w: Watch) => [w.favorite, w.started, w.touched, w.seenByAnyone, w.undated, w.lastPlayed ?? null, w.plays ?? null];
+const watchFacts = (w: Watch) => [
+  w.unsure,
+  w.favorite,
+  w.started,
+  w.touched,
+  w.seenByAnyone,
+  w.undated,
+  w.lastPlayed ?? null,
+  w.plays ?? null,
+];
 
 /**
  * Of the title as it is matched, its files by the rows of the library (a file that left and came again is another one)

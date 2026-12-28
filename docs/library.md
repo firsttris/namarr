@@ -347,7 +347,8 @@ apart. Parts of a film series say which part they are and how many you own (need
 
 **Never suggested:** favourites, and what was started, watched or added in the last 6 months. *Added* is the newest of
 the media server's date, the file's own date (known once namarr has read the file) and the day namarr itself put the file
-into the library, told by the history; renaming or moving it within your folders does not count. A film with none of
+into the library, told by the history (for films and seasons); renaming or moving it within your movie and series
+folders does not count. A film with none of
 these is not protected by its age; it says *added: unknown* and is never listed as *never watched*. Watched at a time
 nobody noted, it says *watched, date unknown* and is never a clear case.
 

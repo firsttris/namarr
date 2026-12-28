@@ -13,6 +13,11 @@ const SAVING = { mutationKey: ["sort-choice"], scope: { id: "sort-choice" } };
 export function useChoices() {
   const qc = useQueryClient();
   const askAgain = useRef(false);
+  /** How often the list had changed when the last choice was put into it. */
+  const changes = useRef<number>(undefined);
+  const count = () => qc.getQueryState(LIST.queryKey)?.dataUpdateCount;
+  /** A list that arrived since was read while the choice was not saved yet. */
+  const arrived = () => changes.current !== undefined && changes.current !== count();
 
   const patch = (key: string, choice: Choice | undefined) =>
     qc.setQueryData<SortOverview>(LIST.queryKey, (d) => {
@@ -23,15 +28,17 @@ export function useChoices() {
 
   /** An answer that is on its way knows nothing of this choice: it is dropped, and asked for again afterwards. */
   const show = async (key: string, choice: Choice | undefined) => {
-    if (qc.isFetching(LIST)) askAgain.current = true;
+    if (qc.isFetching(LIST) || arrived()) askAgain.current = true;
     await qc.cancelQueries(LIST);
     patch(key, choice);
+    changes.current = count();
   };
   const settled = () => {
     // This one still counts as pending
-    if (askAgain.current && qc.isMutating({ mutationKey: SAVING.mutationKey }) <= 1) {
+    if (qc.isMutating({ mutationKey: SAVING.mutationKey }) <= 1) {
+      if (askAgain.current || arrived() || qc.isFetching(LIST)) void qc.invalidateQueries(LIST);
       askAgain.current = false;
-      void qc.invalidateQueries(LIST);
+      changes.current = undefined;
     }
     return qc.invalidateQueries({ queryKey: ["kept"] });
   };

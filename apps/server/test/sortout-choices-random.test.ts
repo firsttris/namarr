@@ -1,13 +1,17 @@
 /**
- * Random days in the life of a library: films are chosen, watched again, made favourites, matched anew, leave and come
- * back, get a second copy, and the media server is taken out and entered again. Against a reference that only knows the
- * rule: nothing protected, and nothing the user did not choose in its present state, is ever ticked or deleted.
+ * Random days in the life of a library: films and seasons are chosen (also from a page left open) or kept, watched
+ * again, made favourites, matched anew, leave and come back, get a second copy, are sorted in anew from the download
+ * folder, the server loses and finds them, and it is taken out of the settings and entered again. Against a reference
+ * that only knows the rule: nothing protected, and nothing the user did not choose in its present state, is ever ticked
+ * or deleted; and a "keep" is only undone by a choice that holds.
  */
 import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  insertOperation,
+  listKeeps,
   openDatabase,
   reassignLibraryTitle,
   removeLibraryFileByPath,
@@ -41,15 +45,34 @@ const random = (seed: number) => {
   };
 };
 
-type Film = { name: string; tmdb: string; titleId: number; file: string; arrivals: number; copies: string[] };
+/** A film, or the only season of a series. */
+type Film = {
+  name: string;
+  series: boolean;
+  tmdb: string;
+  titleId: number;
+  file: string;
+  arrivals: number;
+  copies: string[];
+  /** When namarr last brought it from the download folder. */
+  arrived?: number;
+};
 
-async function run(seed: number, tally: { ticked: number; deleted: number }) {
+async function run(seed: number, tally: { ticked: number; deleted: number; seasons: number }) {
   const r = random(seed);
   const tmp = fsSync.realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-days-")));
   const root = path.join(tmp, "movies");
   const db = openDatabase(":memory:");
   const server = [{ kind: "jellyfin" as const, url: "http://media:8096", token: "t" }];
-  setSettings(db, { folders: [{ path: root, name: "Movies", kind: "movies" }], libraryRefresh: server });
+  const shows = path.join(tmp, "tv");
+  // The downloads are a folder of namarr's too, as the installation guide sets them up
+  const downloads = path.join(tmp, "downloads");
+  const folders = [
+    { path: root, name: "Movies", kind: "movies" as const },
+    { path: shows, name: "TV", kind: "series" as const },
+    { path: downloads, name: "Downloads", kind: "folder" as const },
+  ];
+  setSettings(db, { folders, libraryRefresh: server });
   const jellyfin = new FakeJellyfin();
   jellyfin.users = [{ id: "anna", name: "Anna" }];
   // So that "never watched" can be told
@@ -80,9 +103,37 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
     const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: tmdb, kind: "movie", title: name, rootFolder: root });
     upsertLibraryFile(db, { titleId: title.id, path: file, size: name.length });
     jellyfin.items.push({ id: `m${tmdb}`, type: "Movie", path: file, ids: { Tmdb: tmdb } });
-    films.push({ name, tmdb, titleId: title.id, file, arrivals: 1, copies: [`m${tmdb}`] });
+    films.push({ name, series: false, tmdb, titleId: title.id, file, arrivals: 1, copies: [`m${tmdb}`] });
+  }
+  /** The title and file of an entry, as a scan of the library adds them. */
+  const shelve = (f: Pick<Film, "name" | "series" | "tmdb" | "file">) => {
+    const title = upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: f.tmdb,
+      kind: f.series ? "series" : "movie",
+      title: f.name,
+      rootFolder: f.series ? shows : root,
+    });
+    const at = f.series ? { season: 1, episode: 1 } : {};
+    upsertLibraryFile(db, { titleId: title.id, path: f.file, size: f.name.length, ...at });
+    return title.id;
+  };
+  const marks = new Map<string, FakeJellyfin["items"][number]>();
+  for (let n = r.int(0, 2); n > 0; n--) {
+    const name = `Serie ${n}`;
+    const file = path.join(shows, name, "Season 1", `${name} S01E01.mkv`);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, name);
+    const tmdb = `${++ids}`;
+    const entry = { name, series: true, tmdb, file };
+    const show: FakeJellyfin["items"][number] = { id: `s${tmdb}`, type: "Series", ids: { Tmdb: tmdb }, status: "Ended" };
+    marks.set(name, show);
+    jellyfin.items.push(show, { id: `e${tmdb}`, type: "Episode", path: file, seriesId: `s${tmdb}`, season: 1, episode: 1 });
+    films.push({ ...entry, titleId: shelve(entry), arrivals: 1, copies: [`e${tmdb}`] });
   }
   const itemsOf = (f: Film) => jellyfin.items.filter((i) => f.copies.includes(i.id));
+  /** Items the server does not have for now. */
+  const lost = new Map<string, FakeJellyfin["items"]>();
   const known = () => watched.read(false).then((s) => s.data.length > 0);
   let configured = true;
   /** Whether the server is gone and nobody said to go on without it. */
@@ -94,18 +145,23 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
       f.tmdb,
       f.arrivals,
       (await known())
-        ? itemsOf(f)
-            // "No favourite" and no entry at all are the same state
-            .map((i) => i.watch?.anna)
-            .filter((w) => w?.favorite || w?.at !== undefined)
+        ? [
+            itemsOf(f).length > 0,
+            ...[...itemsOf(f), ...(f.series ? [marks.get(f.name)!] : [])]
+              // "No favourite" and no entry at all are the same state
+              .map((i) => i.watch?.anna)
+              .filter((w) => w?.favorite || w?.at !== undefined),
+          ]
         : "unknown",
     ]);
   const protectedNow = async (f: Film) =>
-    (await known()) &&
-    itemsOf(f).some((i) => {
-      const w = i.watch?.anna;
-      return w?.favorite || (w?.at !== undefined && clock - Date.parse(w.at) < HALF_YEAR);
-    });
+    (f.arrived !== undefined && clock - f.arrived < HALF_YEAR) ||
+    ((await known()) &&
+      [...itemsOf(f), ...(f.series ? [marks.get(f.name)!] : [])].some((i) => {
+        const w = i.watch?.anna;
+        return w?.favorite || (w?.at !== undefined && clock - Date.parse(w.at) < HALF_YEAR);
+      }));
+  const kept = new Set<string>();
   /** The choices to go, with the state they were made in. */
   const chosen = new Map<string, string>();
   /** What the page shows, and what the reference knows of each film at that moment. */
@@ -117,24 +173,45 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
   let page = await look();
 
   const watch = (f: Film, w: Watch) => {
-    const item = r.pick(itemsOf(f));
-    item.watch = { anna: w };
+    const items = itemsOf(f);
+    if (items.length) r.pick(items).watch = { anna: w };
   };
   for (let step = 0; step < 25 && films.length; step++) {
     const at = `seed ${seed} step ${step}`;
     const f = r.pick(films);
-    switch (r.pick(["choose", "choose", "choose", "page", "watch", "favorite", "time", "rematch", "gone", "copy", "server", "delete"])) {
+    switch (
+      r.pick([
+        "choose",
+        "choose",
+        "choose",
+        "page",
+        "watch",
+        "favorite",
+        "time",
+        "rematch",
+        "gone",
+        "copy",
+        "lose",
+        "arrive",
+        "keep",
+        "server",
+        "delete",
+      ])
+    ) {
       case "choose": {
         // Sometimes on the page as it was a while ago
         const seen = r.chance(0.6) ? await look() : page;
         const item = seen.items.find((i) => i.title === f.name);
-        if (!item) break;
+        // While the server is gone nothing is judged: what was kept is left alone then
+        if (!item || (waiting && kept.has(f.name))) break;
         // A title that left since the page was loaded is refused
         const taken = await sortOut.choose(item.key, "go", item.mark).then(
           () => true,
           () => false,
         );
-        if (taken) chosen.set(f.name, seen.states.get(f.name)!);
+        if (!taken) break;
+        chosen.set(f.name, seen.states.get(f.name)!);
+        if (seen.states.get(f.name) === (await stateOf(f)) && !(await protectedNow(f))) kept.delete(f.name);
         break;
       }
       case "page":
@@ -144,16 +221,53 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
         clock += 86_400_000;
         watch(f, { seen: true, at: new Date(clock).toISOString() });
         break;
-      case "favorite":
-        watch(f, { favorite: r.chance(0.7) });
+      case "favorite": {
+        const favorite = r.chance(0.7);
+        if (f.series && r.chance(0.5)) marks.get(f.name)!.watch = { anna: { favorite } };
+        else watch(f, { favorite });
         break;
+      }
+      case "keep": {
+        const item = (await sortOut.overview(true)).items.find((i) => i.title === f.name);
+        if (!item) break;
+        await sortOut.choose(item.key, "keep");
+        kept.add(f.name);
+        chosen.delete(f.name);
+        break;
+      }
+      case "arrive":
+        insertOperation(db, {
+          jobId: null,
+          jobItemId: null,
+          action: "move",
+          fromPath: path.join(downloads, `${f.name}.mkv`),
+          toPath: f.file,
+          size: f.name.length,
+          inode: 1,
+          createdDirs: [],
+          executedAt: new Date(clock),
+        } as never);
+        f.arrived = clock;
+        break;
+      case "lose": {
+        const gone = lost.get(f.name);
+        if (gone) {
+          jellyfin.items.push(...gone);
+          lost.delete(f.name);
+        } else {
+          lost.set(f.name, itemsOf(f));
+          jellyfin.items = jellyfin.items.filter((i) => !f.copies.includes(i.id));
+        }
+        break;
+      }
       case "time":
         clock += r.int(1, 2) * HALF_YEAR + 86_400_000;
         break;
       case "rematch": {
         const tmdb = `${++ids}`;
         reassignLibraryTitle(db, f.titleId, { provider: "tmdb", externalId: tmdb, title: f.name });
-        for (const i of itemsOf(f)) i.ids = { Tmdb: tmdb };
+        const all = [...itemsOf(f), ...(lost.get(f.name) ?? [])];
+        for (const i of f.series ? [marks.get(f.name)!] : all) i.ids = { Tmdb: tmdb };
         f.tmdb = tmdb;
         chosen.delete(f.name);
         break;
@@ -161,13 +275,12 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
       case "gone": {
         removeLibraryFileByPath(db, f.file);
         if (r.chance(0.5)) await sortOut.overview(true);
-        const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: f.tmdb, kind: "movie", title: f.name, rootFolder: root });
-        f.titleId = title.id;
-        upsertLibraryFile(db, { titleId: title.id, path: f.file, size: f.name.length });
+        f.titleId = shelve(f);
         f.arrivals++;
         break;
       }
       case "copy": {
+        if (f.series) break;
         const id = `c${++ids}`;
         const w: Watch | undefined = r.chance(0.4)
           ? { favorite: true }
@@ -206,7 +319,9 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
           expect(await protectedNow(film), `${at}: ${film.name} deleted though protected`).toBe(false);
           films.splice(films.indexOf(film), 1);
           chosen.delete(film.name);
+          kept.delete(film.name);
           tally.deleted++;
+          if (film.series) tally.seasons++;
         }
         break;
       }
@@ -216,7 +331,12 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
     if (waiting) expect(o.items, `${at}: the server is gone`).toEqual([]);
     for (const film of films) {
       // What was protected once when looked at is chosen no longer
-      if (await protectedNow(film)) chosen.delete(film.name);
+      if (!waiting && (await protectedNow(film))) chosen.delete(film.name);
+      if (!waiting && kept.has(film.name))
+        expect(
+          listKeeps(db).map((k) => k.title),
+          `${at}: ${film.name} is kept`,
+        ).toContain(film.name);
       const item = o.items.find((i) => i.title === film.name);
       if (item) expect(await protectedNow(film), `${at}: ${film.name} listed though protected`).toBe(false);
       if (item?.choice !== "go") continue;
@@ -230,10 +350,11 @@ async function run(seed: number, tally: { ticked: number; deleted: number }) {
 
 describe("Aussortieren über viele Tage", () => {
   it("hakt und löscht nie etwas Geschütztes oder etwas, das so nicht gewählt wurde", async () => {
-    const tally = { ticked: 0, deleted: 0 };
+    const tally = { ticked: 0, deleted: 0, seasons: 0 };
     for (let seed = 1; seed <= SEEDS; seed++) await run(seed, tally);
     // Otherwise it tests nothing
     expect(tally.ticked).toBeGreaterThan(SEEDS);
     expect(tally.deleted).toBeGreaterThan(SEEDS / 6);
+    expect(tally.seasons).toBeGreaterThan(0);
   }, 600_000);
 });

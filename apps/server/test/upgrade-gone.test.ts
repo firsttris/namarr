@@ -143,6 +143,8 @@ async function arrive(titleId: number) {
 
 /** Previewed now, deleted when `run` is called: the click in "can go". */
 async function choose() {
+  // As if namarr did all this long ago: what it put there lately counts as new and is protected
+  db.$client.exec("UPDATE operations SET executed_at = 0 WHERE action <> 'delete'");
   const first = await watched.overview(true);
   if (first.unchosen)
     await watched.choose(

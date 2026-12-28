@@ -6,6 +6,7 @@ import {
   type Db,
   dismissQuasarrWish,
   getLibraryFileByPath,
+  getSettings,
   insertOperation,
   listKeeps,
   openDatabase,
@@ -730,5 +731,122 @@ describe("Review", () => {
     const [item] = (await overview()).items;
     expect(item).toMatchObject({ title: "Fassungen", unsure: true });
     expect(item!.reasons.map((r) => r.kind)).toEqual(["rating"]);
+  });
+});
+
+describe("Review 2", () => {
+  const chosenPreview = async (key: string) => {
+    await sortOut.choose(key, "go");
+    const [p] = await sortOut.preview([key]);
+    if (!p || "refused" in p) throw new Error("no preview");
+    return { key, signature: p.signature };
+  };
+  const arrival = (from: string, to: string, days: number, action = "move") =>
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action,
+      fromPath: from,
+      toPath: to,
+      size: 1,
+      inode: 1,
+      createdDirs: [],
+      executedAt: new Date(NOW - days * 86_400_000),
+    } as never);
+  /** As docs/installation.md sets it up: namarr only reads inside the folders, so the downloads are one of them. */
+  const withDownloads = () => {
+    const downloads = path.join(tmp, "downloads");
+    setSettings(db, { folders: [...getSettings(db).folders, { path: downloads, name: "Downloads", kind: "folder" }] });
+    return downloads;
+  };
+  async function season(name: string, id: string, watch?: Record<string, Watch>) {
+    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: id, kind: "series", title: name, rootFolder: tv });
+    const file = path.join(tv, name, "Staffel 1", `${name} S01E01.mkv`);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "x");
+    upsertLibraryFile(db, { titleId: title.id, path: file, size: 1, season: 1, episode: 1 });
+    const show: FakeItem = { id: `s${id}`, type: "Series", ids: { Tmdb: id }, status: "Ended" };
+    jellyfin.items.push(show, { id: `e${id}`, type: "Episode", path: file, seriesId: `s${id}`, season: 1, episode: 1, watch });
+    return { key: `${title.id}:1`, file, show };
+  }
+
+  it.each(["move", "copy", "hardlink"])("schützt, was gestern aus dem eingerichteten Download-Ordner kam (%s)", async (action) => {
+    const downloads = withDownloads();
+    const a = await film("Gestern geholt", { rating: 3, media: {} });
+    arrival(path.join(downloads, "x.mkv"), a.file, 1, action);
+    expect((await overview()).items.map((i) => i.title)).toEqual([]);
+  });
+
+  it("schützt auch eine Staffel, die namarr gestern einsortiert hat", async () => {
+    const s = await season("Serie", "900");
+    arrival("/downloads/x.mkv", s.file, 1);
+    expect((await overview()).items.map((i) => i.title)).toEqual([]);
+  });
+
+  it("löscht nicht, was der Medienserver seit der Vorschau nicht mehr kennt: „unbekannt“ ist nicht „nie gesehen“", async () => {
+    const a = await film("Nie", { rating: 3 });
+    const chosen = await chosenPreview(a.key);
+    // The library of the server is read anew, or its drive is away
+    jellyfin.items = jellyfin.items.filter((i) => i.path !== a.file);
+    expect(await sortOut.remove([chosen])).toMatchObject([{ status: "skipped" }]);
+    await expect(fs.stat(a.file)).resolves.toBeDefined();
+  });
+
+  it("beendet die Wahl einer Staffel, die inzwischen als Favorit geschützt war", async () => {
+    const s = await season("Serie", "900");
+    await sortOut.choose(s.key, "go");
+    s.show.watch = { anna: { favorite: true } };
+    // Looked at while it was protected
+    expect(await overview()).toMatchObject({ items: [], heldBack: 1 });
+    s.show.watch = undefined;
+    expect((await overview()).items).toMatchObject([{ title: "Serie", choice: undefined }]);
+  });
+
+  it("verliert das „Behalten“ nicht durch ein „Kann weg“ von einer alten Seite, das nicht gilt", async () => {
+    const a = await film("A", { rating: 3 });
+    await sortOut.choose(a.key, "keep");
+    await sortOut.choose(a.key, "go", "as-it-was-weeks-ago");
+    await overview();
+    expect(listKeeps(db).map((k) => k.title)).toEqual(["A"]);
+  });
+
+  // Green on 8dcdd1c
+  it("folgt Umbenennungen in der Bibliothek zurück und schützt nur, was neu kam", async () => {
+    const tidy = await film("Aufgeräumt", { rating: 3, media: {} });
+    arrival(path.join(movies[0]!, "alt.mkv"), tidy.file, 1);
+    const fresh = await film("Neu und umbenannt", { rating: 3, media: {} });
+    arrival("/elsewhere/x.mkv", path.join(movies[0]!, "roh.mkv"), 2);
+    arrival(path.join(movies[0]!, "roh.mkv"), fresh.file, 1);
+    const better = await film("Ersetzt", { rating: 3, media: {} });
+    arrival("/elsewhere/a.mkv", better.file, 900);
+    arrival("/elsewhere/b.mkv", better.file, 1);
+    expect((await overview()).items.map((i) => i.title)).toEqual(["Aufgeräumt"]);
+  });
+
+  it("listet nach dem Weitermachen ohne Server nichts, sobald wieder ein Server da ist, bis die Personen bestätigt sind", async () => {
+    const a = await film("A", { rating: 3 });
+    const stored = getSettings(db).libraryRefresh;
+    await sortOut.choose(a.key, "go");
+    setSettings(db, { libraryRefresh: [] });
+    // Another server without going on first: the people of the old one are missing
+    setSettings(db, { libraryRefresh: [{ ...stored[0]!, url: "http://other:8096" }] });
+    expect(await overview()).toMatchObject({ stale: true, items: [] });
+    setSettings(db, { libraryRefresh: [] });
+    watched.forgetPeople();
+    expect((await overview()).items).toMatchObject([{ title: "A", choice: undefined }]);
+    await sortOut.choose(a.key, "go");
+    setSettings(db, { libraryRefresh: stored });
+    expect(await overview()).toMatchObject({ unchosen: true, items: [] });
+    await watched.choose(["jellyfin:media:8096:anna"], "all");
+    expect((await overview()).items).toMatchObject([{ title: "A", choice: undefined }]);
+  });
+
+  it("löscht nicht, was seit der Vorschau am selben Ort ersetzt wurde", async () => {
+    const a = await film("A", { rating: 3 });
+    const chosen = await chosenPreview(a.key);
+    await fs.rm(a.file);
+    await fs.writeFile(a.file, "y".repeat(10));
+    expect(await sortOut.remove([chosen])).toMatchObject([{ status: "skipped" }]);
+    await expect(fs.stat(a.file)).resolves.toBeDefined();
   });
 });

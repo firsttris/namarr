@@ -1108,6 +1108,8 @@ async function episode(titleId: number, season: number, n: number, watch?: Recor
 
 /** Previews and deletes the only entry of the list. */
 async function deleteOnly() {
+  // As if namarr did all this long ago: what it put there lately counts as new and is protected
+  db.$client.exec("UPDATE operations SET executed_at = 0 WHERE action <> 'delete'");
   const units = watched.of((await read()).units, "seen");
   expect(units).toHaveLength(1);
   const [p] = await watched.preview([units[0]!.key]);

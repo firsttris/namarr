@@ -413,4 +413,31 @@ test.describe("Review", () => {
     // On the server since 2015, the file is of 2020; on 14.03.2023 somebody watched another film
     await expect(row).not.toContainText("da seit 14.03.2023");
   });
+
+  test("eine Liste, die beim Speichern einer Wahl gelesen wurde, holt den Film nicht zurück", async ({ page }) => {
+    let lists = 0;
+    let listed = () => {};
+    const read = new Promise<void>((r) => (listed = r));
+    let hold = false;
+    await page.route(/_serverFn/, async (route) => {
+      // Saving takes a while, and meanwhile the page asks for the list as it does every 10 seconds
+      if (hold && route.request().method() === "POST") await read;
+      const res = await route.fetch();
+      const body = await res.text();
+      const busy = /("enabled","at","error","busy"\],"v":\[(?:\{[^}]*\},){3}\{"t":2,"s":)3/;
+      const list = busy.test(body);
+      // Ratings are loading for the first list only, so no later one hides it
+      await route.fulfill({ response: res, body: ++lists && list && !hold ? body.replace(busy, "$12") : body });
+      if (hold && list) listed();
+    });
+    const pass = await openPass(page);
+    await page.waitForTimeout(500);
+    hold = true;
+    await page.keyboard.press("ArrowLeft");
+    const progress = pass.getByText(/von 3 ·/);
+    await expect(progress).toHaveText(/1 von 3/);
+    await read;
+    await page.waitForTimeout(1500);
+    await expect(progress).toHaveText(/1 von 3/);
+  });
 });
