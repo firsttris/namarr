@@ -25,7 +25,9 @@ test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
 
 test.skip(!hasFfmpeg, "ffmpeg and ffprobe are not installed");
 
-/** A second of picture and sound, with the languages in its tags. */
+/** Long enough that the padding of the sound does not count as another running time. */
+const SECONDS = 10;
+/** Picture and sound, with the languages in its tags. `-shortest` cuts differently from one ffmpeg to the next. */
 function video(file: string, height: number, languages: string[]) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   execFileSync("ffmpeg", [
@@ -35,13 +37,12 @@ function video(file: string, height: number, languages: string[]) {
     "-f",
     "lavfi",
     "-i",
-    `color=c=black:s=${(height / 9) * 16}x${height}:d=1:r=5`,
-    ...languages.flatMap(() => ["-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono"]),
+    `color=c=black:s=${(height / 9) * 16}x${height}:d=${SECONDS}:r=5`,
+    ...languages.flatMap(() => ["-f", "lavfi", "-i", `anullsrc=r=8000:cl=mono:d=${SECONDS}`]),
     "-map",
     "0",
     ...languages.flatMap((_, i) => ["-map", String(i + 1)]),
     ...languages.flatMap((l, i) => [`-metadata:s:a:${i}`, `language=${l}`]),
-    "-shortest",
     "-c:v",
     "libx264",
     "-preset",
@@ -113,7 +114,7 @@ test.beforeAll(async () => {
       size: stat.size,
       mtime: Math.round(stat.mtimeMs),
       resolution: "720p",
-      duration: 1,
+      duration: SECONDS,
       audio: [{ codec: "aac", channels: 1, language: "en" }],
       subtitles: [],
     },
