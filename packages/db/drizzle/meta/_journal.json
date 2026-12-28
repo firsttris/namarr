@@ -134,6 +134,13 @@
       "when": 1798443909469,
       "tag": "0018_big_daimon_hellstrom",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798444963649,
+      "tag": "0019_great_loki",
+      "breakpoints": true
     }
   ]
 }

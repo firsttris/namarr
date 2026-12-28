@@ -152,6 +152,10 @@ export type JobConfig = {
   abandoned?: boolean;
   /** Quasarr download ID for after-import cleanup, even when no library title hint was attached. */
   quasarrDownloadId?: string;
+  /** Downloaded to replace what the library has: nothing runs by itself, the files wait for the comparison. */
+  wish?: { downloadId: string };
+  /** Files (by item id) the user agreed to replace, each as it was when compared. */
+  replace?: Record<number, Replacement>;
   /** Known title/episode from a Quasarr search; contradicting filenames go to the inbox. */
   hint?: {
     kind: "movie" | "series";
@@ -164,6 +168,41 @@ export type JobConfig = {
     episode?: number;
     quasarrDownloadId?: string;
   };
+};
+
+export type Replacement = {
+  /** The file of the library that goes into the backup. */
+  old: { file: string; size: number; mtime: number; inode: number };
+  /** The new file. */
+  source: { size: number; mtime: number };
+  /** The consent holds for exactly this: the new file, what it was taken to be, and where it goes. */
+  from: string;
+  match: string;
+  target: string;
+  /** What the library knew of the old file, for undo. */
+  entry: {
+    season: number | null;
+    episode: number | null;
+    episodeEnd: number | null;
+    episodes: string[] | null;
+    quality: string | null;
+    edition: string | null;
+    part: number | null;
+  };
+};
+
+/** The title a download was asked for, kept by the source's ID: the library may drop it before the download is here. */
+export type WishOf = {
+  provider: SeriesProvider;
+  externalId: string;
+  kind: "movie" | "series";
+  title: string;
+  year: number | null;
+  imdbId: string | null;
+  /** The user put it away: not shown any more, and still nothing of it runs by itself. */
+  dismissed?: boolean;
+  /** Also taken off the list of downloads: kept only so that its files stay a wish's. */
+  unlisted?: boolean;
 };
 
 /** An operation that began and is not in the history yet. */
@@ -516,6 +555,22 @@ export const libraryCollections = sqliteTable("library_collections", {
   refreshedAt: integer("refreshed_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+/**
+ * Films and seasons the user wants left as they are: not listed as "could be better". By the source's ID, so that it
+ * holds when a title leaves the library and comes back.
+ */
+export const libraryKept = sqliteTable(
+  "library_kept",
+  {
+    provider: text("provider", { enum: SERIES_PROVIDERS }).notNull(),
+    externalId: text("external_id").notNull(),
+    kind: text("kind", { enum: ["movie", "series"] }).notNull(),
+    /** -1 for a movie. */
+    season: integer("season").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.kind, t.externalId, t.season] })],
+);
+
 /** Downloads handed over to Quasarr, tracked until imported or removed. */
 export const quasarrDownloads = sqliteTable(
   "quasarr_downloads",
@@ -535,6 +590,8 @@ export const quasarrDownloads = sqliteTable(
     importReady: integer("import_ready", { mode: "boolean" }).notNull().default(false),
     importedJobId: integer("imported_job_id").references(() => jobs.id, { onDelete: "set null" }),
     error: text("error"),
+    /** Asked for to replace a file of the library; empty once the user is done with it. */
+    wish: text("wish_json", { mode: "json" }).$type<WishOf>(),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },

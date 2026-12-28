@@ -1,4 +1,5 @@
-import { type ChecksumState, isParked, type MatchResult, mapLimit, type Parsed, titleSimilarity } from "@namarr/core";
+import { statSync } from "node:fs";
+import { type ChecksumState, isParked, type MatchResult, mapLimit, originalOf, type Parsed, titleSimilarity } from "@namarr/core";
 import {
   allItems,
   brokenFiles,
@@ -6,6 +7,7 @@ import {
   type Db,
   deletedOnPurpose,
   getJob,
+  getLibraryFileByPath,
   getLibraryTitle,
   getSettings,
   type JobItem,
@@ -21,7 +23,9 @@ import {
   listSeriesDueForRefresh,
   listUpcomingEpisodes,
   moveLibraryFilePath,
+  operationsOfItem,
   pruneLibraryFolder,
+  type Replacement,
   removeLibraryFileByPath,
   type SeriesProvider,
   setEpisodeIgnored,
@@ -369,6 +373,11 @@ export class LibraryService {
       );
 
       placed.add(item.targetPath);
+      // A file it replaced under another name left the library with it
+      for (const op of operationsOfItem(db, item.id)) {
+        const old = op.backupPath && originalOf(op.backupPath);
+        if (old && old !== item.targetPath && !placed.has(old)) removeLibraryFileByPath(db, old);
+      }
       if (item.sourcePath !== item.targetPath && !placed.has(item.sourcePath)) {
         removeLibraryFileByPath(db, item.sourcePath);
       }
@@ -390,7 +399,9 @@ export class LibraryService {
   }
 
   /** Updates the persistent library immediately after an undo restores files. */
-  syncUndoneOperations(ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null }[]): void {
+  syncUndoneOperations(
+    ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null; restored?: string; entry?: Replacement["entry"] }[],
+  ): void {
     if (!ops.length) return;
     // Deleted videos are back: their entries too, and the episode list of a series that had gone with them
     const series = new Set<number>();
@@ -411,6 +422,8 @@ export class LibraryService {
     const before = new Map<string, string>();
     for (const op of ops) {
       if (op.restore) continue;
+      // A replaced file is back: it takes the entry of the one that leaves the library
+      if (op.restored && op.entry && !owningRoot(this.deps.db, op.fromPath) && this.putBack(op.toPath, op.restored, op.entry)) continue;
       if (isParked(op.fromPath)) before.set(op.fromPath, op.toPath);
       const expected = (isParked(op.toPath) && before.get(op.toPath)) || op.toPath;
       if (op.fromPath !== op.toPath && owningRoot(this.deps.db, op.fromPath)) {
@@ -422,6 +435,18 @@ export class LibraryService {
       }
     }
     this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  private putBack(gone: string, back: string, entry: Replacement["entry"]): boolean {
+    const { db } = this.deps;
+    const size = statSync(back, { throwIfNoEntry: false })?.size;
+    const there = getLibraryFileByPath(db, gone);
+    if (size === undefined || !there) return false;
+    // In before the other goes: a title without files would be dropped
+    upsertLibraryFile(db, { titleId: there.titleId, path: back, size, ...entry });
+    if (gone !== back) removeLibraryFileByPath(db, gone);
+    this.deps.changed?.([there.titleId]);
+    return true;
   }
 
   /** Refreshes episodes (and external IDs like IMDb ID if missing) for a single series. */

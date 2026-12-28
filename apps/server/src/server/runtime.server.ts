@@ -35,6 +35,7 @@ import { QuasarrService } from "./quasarr.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
 import { TracksService } from "./tracks.server.ts";
 import { Transcoder } from "./transcode.server.ts";
+import { UpgradeService } from "./upgrade.server.ts";
 import { WatchService } from "./watch.server.ts";
 import { WatchedService } from "./watched.server.ts";
 
@@ -51,6 +52,7 @@ export type Runtime = {
   content: ContentCheckService;
   inspector: LibraryInspector;
   quasarr: QuasarrService;
+  upgrade: UpgradeService;
   watch: WatchService;
   subtitles: SubtitleService;
   tracks: TracksService;
@@ -198,6 +200,7 @@ export function runtime(): Runtime {
   let tracks!: TracksService;
   const jobs = new JobService({
     db,
+    mapQuasarrPath: (file) => quasarr?.mapOutputPath(file) ?? file,
     bus,
     provider,
     log,
@@ -254,6 +257,7 @@ export function runtime(): Runtime {
     envPathMap: env.pathMap,
     log,
   });
+  const upgrade = new UpgradeService({ db, jobs, quasarr, probe: (file) => probeVerdict(file, env.ffprobe) });
   const subtitles = new SubtitleService({
     db,
     bus,
@@ -317,6 +321,7 @@ export function runtime(): Runtime {
     content,
     inspector,
     quasarr,
+    upgrade,
     watch,
     subtitles,
     tracks,

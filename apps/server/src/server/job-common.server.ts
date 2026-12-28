@@ -26,7 +26,9 @@ import {
   type Job,
   type JobConfig,
   type JobItem,
+  type LibraryRestore,
   type Operation,
+  type Replacement,
   type Settings,
   type SubtitleSettings,
   setStep,
@@ -52,10 +54,14 @@ export type JobServiceDeps = {
   /** A library check job finished analysis. */
   onCheckDone?: (jobId: number) => void;
   /** Operations were undone. */
-  onUndone?: (ops: { fromPath: string; toPath: string }[]) => void;
+  onUndone?: (
+    ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null; restored?: string; entry?: Replacement["entry"] }[],
+  ) => void;
   /** Undo brought back the old version of videos whose tracks were removed. */
   onVersionsRestored?: (files: string[]) => void;
   /** A Quasarr import job finished renaming. */
+  /** Quasarr's paths as namarr sees them. */
+  mapQuasarrPath?: (file: string) => string;
   onQuasarrJobDone?: (quasarrDownloadId: string) => void;
   /** Container metadata (ffprobe); undefined when unavailable. */
   probe?: (file: string) => Promise<ProbeInfo | undefined>;

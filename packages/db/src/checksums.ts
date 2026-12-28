@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { originalOf } from "@namarr/core/fileops";
 import { and, between, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
@@ -204,8 +205,9 @@ export function followOperation(db: AnyDb, { action, fromPath, toPath, backupPat
     move(db, fromPath, toPath);
     return;
   }
-  // The replaced file, or the old version of a rewritten one, goes aside with what is known of it
-  if (backupPath) move(db, toPath, backupPath);
+  // The replaced file, or the old version of a rewritten one, goes aside with what is known of it. A wish may
+  // replace a file of another name (`.avi` by `.mkv`): the backup says which it was
+  if (backupPath) move(db, originalOf(backupPath), backupPath);
   if (action === "move" || action === "rename") {
     move(db, fromPath, toPath);
     return;
@@ -228,5 +230,5 @@ export function followUndo(db: AnyDb, { action, fromPath, toPath, backupPath }: 
   }
   if (action === "move" || action === "rename") move(db, toPath, fromPath);
   else deleteChecksum(db, toPath);
-  if (backupPath) move(db, backupPath, toPath);
+  if (backupPath) move(db, backupPath, originalOf(backupPath));
 }
