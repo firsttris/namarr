@@ -291,6 +291,29 @@ describe("aus der Prüfung", () => {
     expect(said(items()[0]!)).toContain("title of another episode");
   });
 
+  it.each([[[1, 2, 3, 4, 6]], [[1, 3, 5, 7, 9]]])(
+    "mit Lücken in den Nummern %j gibt es kein Nummerieren, und der Grund sagt es",
+    async (numbers) => {
+      useHarbor(44, 22, 10);
+      const { job, items } = await run(numbers.map((n) => harborName(n)));
+      expect(said(items()[0]!)).toContain("gaps");
+      await expect(jobs.numberInOrder(job.id, items()[0]!.id)).rejects.toThrow();
+    },
+  );
+
+  it("ein Laufwerk, das nicht antwortet, wird nach wenigen Fehlern in Folge in Ruhe gelassen", async () => {
+    useHarbor(44, 22, 200);
+    let probed = 0;
+    const hangs = async () => {
+      probed++;
+      return undefined;
+    };
+    jobs = new JobService({ db, bus: new EventBus(), provider: () => harbor, log, probe: hangs });
+    const parts = harborUpTo(20).flatMap((n) => [n.replace("h264-GRP", "h264-GRP.CD1"), n.replace("h264-GRP", "h264-GRP.CD2")]);
+    await run(parts);
+    expect(probed).toBeLessThan(10);
+  });
+
   it("ein Vorschlag zum Nummerieren steht auch in der Vorschauliste an der Gruppe", async () => {
     useHarbor(44);
     const { job, items } = await run(harborUpTo(13));
@@ -350,9 +373,15 @@ describe("Mediathek", () => {
     const { files, isBest } = bestFirst(detail.seasons[0]!.episodes[0]!.files, "de", detail.tooShort, detail.long);
     expect(files.map((f) => f.path)).toEqual(["/m/1b.mkv", "/m/1.mkv"]);
     expect(files.some(isBest)).toBe(false);
-    // The small right one is no spare copy of the double one
-    expect(detail.duplicateCount).toBe(1);
-    expect(library.listOverview()[0]!.duplicateCount).toBe(1);
+    // Nothing is offered for deletion because of a doubt, neither the right one nor the double one
+    expect(detail.duplicateCount).toBe(0);
+    expect(library.listOverview()[0]!.duplicateCount).toBe(0);
+  });
+
+  it("findet die zu großzügigen Zeiten der Quelle, sobald die Staffel beisammen ist", () => {
+    const { library, id } = shelf([30, 30, 30, 30, 30, 30]);
+    // 30 Minuten für Dateien, die jede zwei der zwölf Folgen zu 22 halten
+    expect(library.getTitleDetail(id)!.doubtful).toEqual([{ season: 1, files: 6, long: 6, times: 2, parts: 0 }]);
   });
 
   it("eine Prüfung der Mediathek liest nicht noch einmal, was schon gelesen ist", async () => {
@@ -370,6 +399,15 @@ describe("Mediathek", () => {
     db.$client.run(
       `UPDATE library_files SET media_json = json_object('size', size, 'mtime', 1, 'duration', 3000, 'audio', json('[]'), 'subtitles', json('[]'))`,
     );
+    probe.mockClear();
+    await check();
+    // The size and the time stamp the library noted are not those of the file: read again
+    expect(probe).toHaveBeenCalled();
+    db.$client.run(`UPDATE library_files SET media_json = json_set(media_json, '$.mtime', 0)`);
+    for (const f of listLibraryFiles(db)) {
+      const { mtimeMs } = await fs.stat(f.path);
+      db.$client.run(`UPDATE library_files SET media_json = json_set(media_json, '$.mtime', ${Math.round(mtimeMs)}) WHERE id = ${f.id}`);
+    }
     probe.mockClear();
     await check();
     expect(probe).not.toHaveBeenCalled();

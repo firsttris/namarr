@@ -1820,6 +1820,7 @@
   "jobs_doubt_parts": "Als Teil benannt, aber so lang wie eine ganze Folge – vermutlich kein Teil.",
   "jobs_doubt_names": "Dateien mit verschiedenen Titeln landen auf derselben Nummer – vermutlich keine Teile.",
   "jobs_doubt_seasonLong": "Bitte Staffel prüfen: {n} von {total} Dateien laufen etwa {times}-mal so lang wie ihre Folge – vermutlich {times} Folgen je Datei.",
+  "jobs_doubt_seasonUncounted": "Bitte Staffel prüfen: {n} von {total} Dateien laufen etwa {times}-mal so lang wie ihre Folge. Nicht der Reihe nach nummerierbar: die Nummern haben Lücken oder kommen doppelt vor.",
   "jobs_doubt_seasonFits": "Bitte Staffel prüfen: {n} von {total} Dateien laufen etwa {times}-mal so lang wie ihre Folge. Die Quelle führt {episodes} Folgen, genau {times} je Datei.",
   "jobs_doubt_seasonParts": "Bitte Staffel prüfen: {n} von {total} Dateien würden als Teile benannt, sind aber offenbar verschiedene Folgen auf derselben Nummer.",
   "jobs_doubt_seasonTitles": "Bitte Staffel prüfen: {n} von {total} Dateinamen tragen den Titel einer anderen Folge.",

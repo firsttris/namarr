@@ -154,3 +154,100 @@ describe("Titel im Namen", () => {
     expect(namesAnother(name, [list[0]!], list)).toBe(false);
   });
 });
+
+describe("Fehlalarme", () => {
+  const holds = (files: SeasonFile[], size = files.length) => Boolean(seasonDoubts(files, size).season);
+
+  it("ein doppelter Pilot oder ein doppeltes Finale hält nie die ganze Staffel an", () => {
+    const short = season(4, (i) => (i === 0 || i === 3 ? { duration: 84 * MIN } : {}));
+    expect(holds(short)).toBe(false);
+    expect(causes(short)).toEqual(["long", undefined, undefined, "long"]);
+    // Zwei in der Mitte sind etwas anderes
+    expect(holds(season(4, (i) => (i === 1 || i === 2 ? { duration: 84 * MIN } : {})))).toBe(true);
+  });
+
+  it("bei einem Mittelwert der Quelle fällt eine Doppelfolge zwischen gleich langen Dateien auf", () => {
+    const lengths = [41, 88, 46, 44, 50, 43, 45, 47];
+    const files = season(8, (i) => ({ duration: lengths[i]! * MIN, expected: 45 * MIN }));
+    expect(causes(files)[1]).toBe("long");
+  });
+
+  /** Seeded, so that a failure comes back. */
+  const random = (seed: number) => () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const between = (next: () => number, from: number, to: number) => Math.round(from + next() * (to - from));
+  type Kind = (next: () => number) => SeasonFile[];
+  const of = (n: number, runs: (i: number) => number, says: (i: number) => number) =>
+    Array.from({ length: n }, (_, i) => file(i + 1, { duration: runs(i) * MIN, expected: says(i) * MIN }));
+  const kinds: [string, Kind][] = [
+    [
+      "Drama mit genauen Zeiten",
+      (r) => {
+        const n = between(r, 3, 16);
+        const times = Array.from({ length: n }, () => between(r, 40, 65));
+        return of(
+          n,
+          (i) => times[i]!,
+          (i) => times[i]!,
+        );
+      },
+    ],
+    [
+      "Sitcom",
+      (r) =>
+        of(
+          between(r, 6, 24),
+          () => between(r, 20, 24),
+          () => 22,
+        ),
+    ],
+    [
+      "Anime",
+      (r) =>
+        of(
+          between(r, 10, 26),
+          () => between(r, 23, 25),
+          () => 24,
+        ),
+    ],
+    [
+      "30 mit Werbung für 21",
+      (r) =>
+        of(
+          between(r, 6, 24),
+          () => between(r, 20, 23),
+          () => 30,
+        ),
+    ],
+    [
+      "kurze Staffel mit doppeltem Pilot oder Finale und einem Mittelwert",
+      (r) => {
+        const n = between(r, 3, 6);
+        const both = r() < 0.5;
+        return of(
+          n,
+          (i) => (i === 0 || (both && i === n - 1) ? between(r, 82, 90) : between(r, 40, 45)),
+          () => 43,
+        );
+      },
+    ],
+    [
+      "Streaming mit 35 bis 140 Minuten und einem Mittelwert",
+      (r) => {
+        const n = between(r, 6, 10);
+        return of(
+          n,
+          () => between(r, 35, 140),
+          () => 60,
+        );
+      },
+    ],
+  ];
+  it.each(kinds)("%s: unter 5 %% der Staffeln werden angehalten", (_, kind) => {
+    const next = random(4711);
+    const held = Array.from({ length: 400 }, () => holds(kind(next))).filter(Boolean).length;
+    expect(held).toBeLessThan(20);
+  });
+});

@@ -57,24 +57,29 @@ A file waits when
   on one number whose names carry different titles or numbers.
 
 The **whole season** of the job waits, with one reason at its group, when two files and at least a quarter of them are
-doubtful in that way, carry the title of another episode, or have numbers the source's season does not list. One long
-pilot and one long finale in a season of thirteen stay a matter of those two files.
+doubtful in that way, carry the title of another episode, or have numbers the source's season does not list. A long
+pilot and finale never hold a season: only those two files ask. Where the source names one and the same running time
+for every episode, it is taken for an average: a long file then only counts where the shorter ones are all about one
+length, well below it. In a season whose episodes vary a lot, a single double file is therefore not told apart.
 
 Look at the names, then **Approve**: the approval holds for what was on screen; when the season changes (a file taken
-out, another one in), namarr asks again. When every file holds the same number of episodes and the source's season has
-exactly that many, **Number in order** proposes it: the first file becomes E01-E02, the second E03-E04, and so on. It is
-only a proposal in the preview, to approve like any other.
+out, another one in), namarr asks again. When every file holds the same number of episodes, the source's season has
+exactly that many and the files' numbers count without gaps or repeats, **Number in order** proposes it: the first file
+becomes E01-E02, the second E03-E04, and so on. It is only a proposal in the preview, to approve like any other.
 
 A source may name times that are too generous (the time slot with its ads, one rough average). Where its season lists
 exactly n times as many episodes as there are files and every file runs at least 0.65 × n of the time named (1.3 times
-for two), the season waits as well. A file that arrives alone is judged by itself: it waits when it carries the title of
-another episode; with a source that names 30 minutes for 21, a single double file is not told apart. Without ffprobe, a
-single `CD1` file that arrives alone cannot be judged either.
+for two), the season waits as well; the library's hint finds it the same way once the season is together. A file that
+arrives alone is judged by itself: it waits when it carries the title of another episode; with a source that names 30
+minutes for 21, a single double file is not told apart. Without ffprobe, `CD1`, `CD2`, `CD3` of one episode that arrive
+one by one cannot be judged.
 
 Nothing is said when a running time is missing, for specials, for files marked as extended or another cut, and when the
-source names the length itself (a double-length pilot). The running times of a large season are read for a few files and
-those that stand out by size; only when one of them runs long, for all. A single double file in a large season that is
-no larger than the others can be missed. Files still packed in an archive are not read.
+source names the length itself (a double-length pilot). AniDB names no running times here, so only numbers and titles
+are judged there; a series in the library shows the hint as soon as its running times are there. The running times of
+a large season are read for a few files and those that stand out by size; only when one of them runs long, for all. A
+single double file in a large season that is no larger than the others can be missed. Files still packed in an archive
+are not read.
 
 ## Actions
 

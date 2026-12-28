@@ -43,6 +43,13 @@ const SURELY_HALF = 0.6;
  * two, as a source may name the time slot with its ads or a rough average.
  */
 const EXACT_FIT = 0.65;
+/** With one running time for the whole season, a file is only double when the next shorter one is this much shorter. */
+const GAP = 1.5;
+/** Shorter files are about one length when this share of them lies this near their median. */
+const ALIKE = 0.8;
+const NEAR = 0.15;
+/** Files nearly as long as this one are no shorter ones: two double files do not excuse each other. */
+const AS_LONG = 0.85;
 /** So many other files make a median worth something. */
 const SIBLINGS = 3;
 /** From this share of a season on, and two files at least, its numbering is in question, not just a file. */
@@ -65,7 +72,29 @@ function siblingMedian(files: SeasonFile[]): (self: SeasonFile) => number | unde
   };
 }
 
-function judge(f: SeasonFile, sibling: number | undefined): FileDoubt | undefined {
+/** About one length: most of them near their median. */
+function alike(lengths: number[]): boolean {
+  if (!lengths.length) return true;
+  const middle = median(lengths);
+  return lengths.filter((d) => Math.abs(d - middle) <= NEAR * middle).length >= ALIKE * lengths.length;
+}
+
+/**
+ * Where the source names the same time for every episode, that is an average, not this episode's length. A long file
+ * then only says something where the shorter ones are about one length, well below it, or all files are about as long
+ * as this one. A season that simply varies (streaming: 35 to 140 minutes) says nothing.
+ */
+function amongOthers(f: SeasonFile, files: SeasonFile[]): boolean {
+  const own = f.duration! / f.count;
+  const others = files.flatMap((o) => (o !== f && o.part === undefined && o.duration ? [o.duration / o.count] : []));
+  const shorter = others.filter((d) => d < AS_LONG * own);
+  if (!shorter.length) return !alike(others);
+  return !alike(shorter) || own < GAP * Math.max(...shorter);
+}
+
+const averaged = (files: SeasonFile[]) => new Set(files.flatMap((f) => (f.expected ? [f.expected / f.count] : []))).size === 1;
+
+function judge(f: SeasonFile, sibling: number | undefined, varying: SeasonFile[] | undefined): FileDoubt | undefined {
   const { duration, expected } = f;
   if (!duration || !expected) return undefined;
   const others = sibling === undefined ? undefined : sibling * f.count;
@@ -76,6 +105,7 @@ function judge(f: SeasonFile, sibling: number | undefined): FileDoubt | undefine
     duration >= LONG * expected && (others === undefined || duration >= STANDS_OUT * others || others >= LONG * expected);
   const againstSeason = others !== undefined && duration >= LONG * others && duration >= LONG_WITH_ADS * expected;
   if (!againstSource && !againstSeason) return undefined;
+  if (varying && amongOthers(f, varying)) return undefined;
   return { cause: "long", times: Math.max(2, Math.round(duration / (againstSource ? expected : reference))) };
 }
 
@@ -141,6 +171,14 @@ function filledExactly(files: SeasonFile[], seasonSize: number): number | undefi
   return read.every((f) => f.duration! >= EXACT_FIT * times * f.expected!) ? times : undefined;
 }
 
+/** A long first and last episode are common and shift no numbers: those files ask, not the season. */
+function onlyPilotAndFinale(files: SeasonFile[], found: (FileDoubt | undefined)[], doubtful: number, seasonSize?: number): boolean {
+  const numbers = files.map((f) => f.numbers.split(",").map(Number));
+  const last = seasonSize ?? Math.max(...numbers.flat());
+  const ends = files.filter((_, i) => found[i]?.cause === "long" && numbers[i]!.some((n) => n === 1 || n === last));
+  return ends.length === doubtful && doubtful < files.length;
+}
+
 /**
  * The doubts about the files of one season: each file's own, and whether there are so many that the whole season has to
  * be looked at.
@@ -152,8 +190,9 @@ export function seasonDoubts(
 ): { files: (FileDoubt | undefined)[]; season?: SeasonDoubt } {
   const sibling = siblingMedian(files);
   const filled = seasonSize === undefined ? undefined : filledExactly(files, seasonSize);
+  const average = averaged(files);
   const found: (FileDoubt | undefined)[] = files.map((f) =>
-    filled && f.duration && f.expected ? { cause: "long", times: filled } : judge(f, sibling(f)),
+    filled && f.duration && f.expected ? { cause: "long", times: filled } : judge(f, sibling(f), average ? files : undefined),
   );
   byName(files, found);
   const causes = files.flatMap((f, i): DoubtCause[] => {
@@ -164,6 +203,7 @@ export function seasonDoubts(
   // A file that arrived alone is all the season there is to see
   if (files.length === 1 && files[0]!.otherTitle) found[0] ??= { cause: "titles" };
   if (causes.length < 2 || causes.length < SEASON_SHARE * files.length) return { files: found };
+  if (onlyPilotAndFinale(files, found, causes.length, seasonSize)) return { files: found };
   const cause = mostOften(causes)!;
   const times = mostOften(found.flatMap((d) => (d?.cause === "long" ? [d.times] : [])));
   return {

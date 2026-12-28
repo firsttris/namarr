@@ -1820,6 +1820,7 @@
   "jobs_doubt_parts": "Named as a part, but as long as a whole episode – probably not a part.",
   "jobs_doubt_names": "Files with different titles land on the same number – probably not parts.",
   "jobs_doubt_seasonLong": "Please check this season: {n} of {total} files run about {times} times as long as their episode – probably {times} episodes per file.",
+  "jobs_doubt_seasonUncounted": "Please check this season: {n} of {total} files run about {times} times as long as their episode. They cannot be numbered in order: the numbers have gaps or repeat.",
   "jobs_doubt_seasonFits": "Please check this season: {n} of {total} files run about {times} times as long as their episode. The source lists {episodes} episodes, exactly {times} per file.",
   "jobs_doubt_seasonParts": "Please check this season: {n} of {total} files would be named as parts, but seem to be different episodes on the same number.",
   "jobs_doubt_seasonTitles": "Please check this season: {n} of {total} file names carry the title of another episode.",

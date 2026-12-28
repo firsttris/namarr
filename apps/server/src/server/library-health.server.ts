@@ -138,6 +138,7 @@ function filedDoubts(files: LibraryFileRow[], episodes: Runtimes) {
     seasons.set(f.season, [...(seasons.get(f.season) ?? []), f]);
   }
   return [...seasons].map(([season, own]) => {
+    const size = episodes.filter((e) => e.season === season).length;
     const { files: found } = seasonDoubts(
       own.map((f) => {
         const times = episodesOf(f).map((key) => runtimes.get(key) ?? 0);
@@ -151,6 +152,7 @@ function filedDoubts(files: LibraryFileRow[], episodes: Runtimes) {
           expected: !f.edition && times.every(Boolean) ? times.reduce((sum, t) => sum + t * 60, 0) : undefined,
         };
       }),
+      size,
     );
     return { season, own, found };
   });
@@ -181,7 +183,7 @@ export function spareFiles(
   files: LibraryFileRow[],
   expected: Map<LibraryFileRow, number>,
   broken: Set<string> = new Set(),
-  /** A file that runs a multiple of its episode's time may be something else: it does not stand in for a right one. */
+  /** A file that runs a multiple of its episode's time may be something else: nothing is deleted because of a doubt. */
   long: Set<LibraryFileRow> = new Set(),
 ): Set<LibraryFileRow> {
   const isWhole = (f: LibraryFileRow) => !f.media?.problem && !tooShort(f, expected.get(f)) && !broken.has(f.path);
@@ -199,7 +201,7 @@ export function spareFiles(
     const others = episodesOf(f)
       .flatMap((e) => holding.get(e)!)
       // A part of a film does not replace a whole one
-      .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)) && (!long.has(o) || long.has(f)));
+      .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)) && long.has(o) === long.has(f));
     // A broken file does not stand in for a whole one (`isSpare` knows it by its `check`)
     if (
       isSpare(

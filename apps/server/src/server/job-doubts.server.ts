@@ -1,3 +1,4 @@
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
   APPROVED,
@@ -78,6 +79,17 @@ function seasonFile(entry: SeasonItem): SeasonFile {
   };
 }
 
+/** So many files in a row that could not be read, and no more are tried this time. */
+const MAX_MISSES = 3;
+
+/** What the library read from exactly this file: same path, size and time stamp. */
+async function knownDuration(db: Db, file: string): Promise<number | undefined> {
+  const media = getLibraryFileByPath(db, file)?.media;
+  if (!media?.duration) return undefined;
+  const now = await fs.stat(onDisk(file)).catch(() => undefined);
+  return now && now.size === media.size && Math.round(now.mtimeMs) === media.mtime ? media.duration : undefined;
+}
+
 /**
  * Reads the running times that can decide something and keeps them with the files (`parsed.duration`), so that the next
  * preview reads nothing. A file in an archive, or without ffprobe, stays unknown.
@@ -95,6 +107,8 @@ export async function measureRunningTimes(
   let done = 0;
   // A file that could not be read is tried again with the next preview, but not twice in this one
   const failed = new Set<JobItem>();
+  // A drive that hangs answers none of them, each only after half a minute
+  let misses = 0;
   for (const { items: entries } of seasons) {
     // Twice: a long file among the first ones has the whole season read
     for (let round = 0; round < 2; round++) {
@@ -102,14 +116,17 @@ export async function measureRunningTimes(
       const todo = runningTimeCandidates(files)
         .map((i) => entries[i]!)
         .filter((e) => !e.parsed.duration && !failed.has(e.item));
-      if (!todo.length || options.signal?.aborted) break;
+      if (!todo.length || options.signal?.aborted || misses >= MAX_MISSES) break;
       await mapLimit(todo, TOGETHER, async ({ item, parsed }) => {
-        if (options.signal?.aborted) return;
+        if (options.signal?.aborted || misses >= MAX_MISSES) return;
         const file = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
         // A file of the library was looked into already: every check of it would read the same again
-        const known = getLibraryFileByPath(db, file)?.media;
-        const duration =
-          known?.duration && known.size === item.size ? known.duration : (await probe(onDisk(file)).catch(() => undefined))?.duration;
+        let duration = await knownDuration(db, file);
+        if (!duration) {
+          const info = await probe(onDisk(file)).catch(() => undefined);
+          misses = info ? 0 : misses + 1;
+          duration = info?.duration;
+        }
         if (duration && duration > 0) {
           parsed.duration = duration;
           changed.add(item);
@@ -125,22 +142,30 @@ export async function measureRunningTimes(
 }
 
 /** How many episodes each file holds when all of the season are that long and the source's list is used up exactly. */
-export function inOrder(season: Season, doubts: (FileDoubt | undefined)[]): number | undefined {
+function timesEach(season: Season, doubts: (FileDoubt | undefined)[]): number | undefined {
   const [first] = doubts;
   const times = first?.cause === "long" ? first.times : undefined;
   if (!times || !doubts.every((d) => d?.cause === "long" && d.times === times)) return undefined;
-  const size = season.items[0]!.match.seasonSize;
   const whole = season.items.every((e) => e.item.state !== "done" && e.parsed.episodes.length === 1 && e.parsed.part === undefined);
-  // By their order only where the numbers say one: 1, 2, 3 or by the first episode of each, 1, 3, 5. Two versions of an
-  // episode, or a gap, would shift all that follow.
+  return whole && season.items[0]!.match.seasonSize === times * season.items.length ? times : undefined;
+}
+
+/** By their order only where the numbers say one: two versions of an episode, or a gap, would shift all that follow. */
+function counted(season: Season): boolean {
   const numbers = season.items.map((e) => e.parsed.episodes[0]!).sort((a, b) => a - b);
-  const counted = [1, times].some((step) => numbers.every((n, k) => n === 1 + k * step));
-  return whole && counted && size === times * season.items.length ? times : undefined;
+  return numbers.every((n, i) => n === numbers[0]! + i);
+}
+
+/** How many episodes per file to number the season in order with; unset: not to be offered. */
+export function inOrder(season: Season, doubts: (FileDoubt | undefined)[]): number | undefined {
+  const times = timesEach(season, doubts);
+  return times && counted(season) ? times : undefined;
 }
 
 function seasonReason(season: Season, { cause, n, total, times = 2 }: SeasonDoubt, files: (FileDoubt | undefined)[]): string {
-  const fits = cause === "long" && inOrder(season, files);
-  if (fits) return msg("jobs_doubt_seasonFits", { n, total, times: fits, episodes: season.items[0]!.match.seasonSize! });
+  const fits = cause === "long" && timesEach(season, files);
+  if (fits && counted(season)) return msg("jobs_doubt_seasonFits", { n, total, times: fits, episodes: season.items[0]!.match.seasonSize! });
+  if (fits) return msg("jobs_doubt_seasonUncounted", { n, total, times: fits });
   if (cause === "long") return msg("jobs_doubt_seasonLong", { n, total, times });
   if (cause === "titles") return msg("jobs_doubt_seasonTitles", { n, total });
   if (cause === "numbers") return msg("jobs_doubt_seasonNumbers", { n, total });
