@@ -37,7 +37,9 @@ filters then shows the titles where at least one file
 
 A season of a series also says when files are about twice as long as their episode, or filed as parts though each is as
 long as an episode ([doubtful seasons](workbench.md#doubtful-seasons)); **Check the content** next to it shows what
-they hold. The running times of the episodes come with the episode list, for a series already in the library from its
+they hold. Such a file does not count
+for how long the others should run, is not called the best version of its episode and does not make another file a
+spare copy. The running times of the episodes come with the episode list, for a series already in the library from its
 next refresh.
 
 The page of a title marks the episodes with a problem. *Needs a look* gathers them from all seasons, together with the
