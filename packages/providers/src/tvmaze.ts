@@ -30,6 +30,21 @@ type TvmazeEpisode = {
   type?: string;
 };
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** HTML as plain text: a paragraph a line, the entities as their characters. */
+function plainText(html: string | null | undefined): string | undefined {
+  const text = html
+    ?.replace(/<\/p>\s*|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, name: string) => {
+      if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? all;
+      const code = /^#x/i.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+      return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    });
+  return text?.trim() || undefined;
+}
+
 /**
  * TVmaze: free, no key. Series only, titles mostly in English (or the original language).
  * A fallback for everyone without a TMDB or TVDB key; also knows TVDB and IMDb IDs.
@@ -118,7 +133,7 @@ export class TvmazeProvider implements MetadataProvider {
         title: e.name || undefined,
         airDate: e.airdate || undefined,
         // TVmaze writes its summaries as HTML
-        overview: e.summary?.replace(/<[^>]*>/g, "").trim() || undefined,
+        overview: plainText(e.summary),
         id: e.id ? String(e.id) : undefined,
       };
       out.push(info);

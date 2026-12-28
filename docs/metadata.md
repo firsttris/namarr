@@ -183,14 +183,20 @@ it is called. **You only need this if your media server shows other titles than 
   deleted. namarr knows its own by the history and a checksum of the content.
 - **Renaming later:** the info file moves with its video. If namarr's own would then say something else, it is written
   anew; the old content is kept as a [backup](library.md#backups-of-replaced-and-deleted-files), and undo brings it
-  back. A renaming *by rules only* changes info files only if you pick them along with the videos.
+  back. If it can no longer be written (the file is a film now, or its new name has no number), it goes into the backup.
+  Once that backup is deleted, undoing the renaming removes namarr's file instead; you can write it again. A renaming
+  *by rules only* changes info files only if you pick them along with the videos.
+- **Said at the file:** an info file that moved along but has other numbers than the name (moved by hand before, or not
+  from namarr), and another `.nfo` that keeps namarr from writing one when renaming. A download's `.nfo` without episode
+  details does not replace namarr's file, whatever the conflict setting.
+- **Absolute numbers:** for `Show - 014` namarr writes season and episode as the source counts them.
 - **History:** every file written is an entry, and can be undone there.
 
 What media servers do with them:
 
 | Server | |
 |---|---|
-| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). A library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is over a minute newer than what Jellyfin last saved of it. If old titles stay: *Refresh metadata → Replace all metadata* on the series (*Search for missing metadata* does not replace a title). Pictures still come from TMDB by number and may be those of another episode. If the library also *saves* NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
+| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). A library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is newer than what Jellyfin last saved of it (recent versions want more than a minute). If old titles stay: *Refresh metadata → Scan for new and updated files* on the series (*Search for missing metadata* does not replace a title). *Replace all metadata* reads the files only in libraries that do not save NFO files; in one that does, it ignores them and overwrites them, hand-written ones too. Pictures, and a plot the source does not have, still come from TMDB by number and may be those of another episode. If the library saves NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
 | Kodi | Reads them when it adds a video; for one that is there, use *Refresh* on the episode. Newer versions may read only the first episode of a file with two. |
 | Emby | Uses the same names. Reports say it takes season and episode from the file name, and only the first episode of a file with two. |
 | Plex | Reads them only with its NFO agent (Plex Media Server 1.43.1 or later). |
@@ -199,7 +205,7 @@ The Jellyfin statements come from its source code
 ([MediaBrowser.XbmcMetadata](https://github.com/jellyfin/jellyfin/tree/master/MediaBrowser.XbmcMetadata)); those about
 Emby and Plex rest on community reports.
 
-A deleted info file changes nothing in Jellyfin until you choose *Replace all metadata*.
+A deleted info file changes nothing in Jellyfin until the episode's metadata is fetched anew.
 
 ## Music
 

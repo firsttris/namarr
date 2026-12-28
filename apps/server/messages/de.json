@@ -2578,7 +2578,10 @@
   "nfo_writeOne": "1 Infodatei schreiben",
   "nfo_nothing": "Hier ist nichts zu schreiben.",
   "nfo_done": "Geschrieben: {n}. Ihr Medienserver übernimmt das beim nächsten Durchsuchen der Bibliothek. Im Verlauf können Sie es rückgängig machen.",
-  "nfo_refreshHint": "Zeigt Jellyfin danach noch die alten Titel, wählen Sie dort bei der Serie „Metadaten aktualisieren“ mit „Alle Metadaten ersetzen“.",
+  "nfo_refreshHint": "Zeigt Jellyfin danach noch die alten Titel, wählen Sie dort bei der Serie „Metadaten aktualisieren“ mit „Nach neuen und aktualisierten Dateien suchen“. Speichert die Bibliothek selbst NFO-Dateien, wählen Sie nicht „Alle Metadaten ersetzen“: Jellyfin liest die Dateien dann nicht und überschreibt sie, auch eigene.",
   "settings_episodeNfo": "Beim Umbenennen Infodateien für Folgen schreiben",
-  "settings_episodeNfoHint": "Nur nötig, wenn Ihr Medienserver andere Folgentitel anzeigt. Gilt für Serien, die nicht von TMDB stammen oder nicht in der Sendereihenfolge sortiert sind. Eigene Infodateien bleiben unberührt."
+  "settings_episodeNfoHint": "Nur nötig, wenn Ihr Medienserver andere Folgentitel anzeigt. Gilt für Serien, die nicht von TMDB stammen oder nicht in der Sendereihenfolge sortiert sind. Eigene Infodateien bleiben unberührt.",
+  "actions_nfoRemove": "Infodatei beiseitegelegt",
+  "nfo_error_numbers": "Die mitgenommene Infodatei nennt andere Nummern als der Dateiname. Sie bleibt, wie sie ist",
+  "nfo_error_otherThere": "Neben dem Video liegt schon eine andere .nfo-Datei. namarr hat deshalb keine Infodatei geschrieben"
 }

@@ -2578,7 +2578,10 @@
   "nfo_writeOne": "Write 1 info file",
   "nfo_nothing": "There is nothing to write here.",
   "nfo_done": "Written: {n}. Your media server picks it up at its next library scan. You can undo it in the history.",
-  "nfo_refreshHint": "If Jellyfin still shows the old titles, choose “Refresh metadata” for the series there, with “Replace all metadata”.",
+  "nfo_refreshHint": "If Jellyfin still shows the old titles, choose “Refresh metadata” for the series there, with “Scan for new and updated files”. If the library saves NFO files itself, do not choose “Replace all metadata”: Jellyfin then does not read the files and overwrites them, your own too.",
   "settings_episodeNfo": "Write info files for episodes when renaming",
-  "settings_episodeNfoHint": "Only needed if your media server shows other episode titles. Applies to series that do not come from TMDB or are not in aired order. Your own info files are left alone."
+  "settings_episodeNfoHint": "Only needed if your media server shows other episode titles. Applies to series that do not come from TMDB or are not in aired order. Your own info files are left alone.",
+  "actions_nfoRemove": "Info file set aside",
+  "nfo_error_numbers": "The info file that came along has other numbers than the file name. It stays as it is",
+  "nfo_error_otherThere": "Another .nfo file is next to the video already, so namarr wrote no info file"
 }

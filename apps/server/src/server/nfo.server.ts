@@ -4,12 +4,14 @@ import * as path from "node:path";
 import {
   type EpisodeInfo,
   episodeNfo,
+  exists,
   isNfoWrite,
   msg,
   type NfoEpisode,
   numbersInNfo,
-  type OperationRecord,
   parse,
+  partialOf,
+  removeNfo,
   renumberNfo,
   resolveInRoots,
   splitExtension,
@@ -18,6 +20,7 @@ import {
 import {
   allowedRoots,
   type Db,
+  dropOperation,
   getItem,
   getLibraryTitle,
   getSettings,
@@ -30,6 +33,7 @@ import {
   listLibraryFiles,
   operationsTo,
   type SeriesProvider,
+  setOperation,
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
 import type { JobServiceDeps } from "./job-common.server.ts";
@@ -44,11 +48,33 @@ export const nfoDigest = (data: string | Uint8Array) => createHash("sha256").upd
 /** Info files are small; a larger one is not one of ours. */
 const MAX_BYTES = 256 * 1024;
 
+const list = (dir: string) => fs.readdir(dir).catch(() => [] as string[]);
+
+/** Reads each folder once: a season of a thousand episodes in one folder is not listed a thousand times. */
+function folders(read: typeof list) {
+  const seen = new Map<string, Promise<Map<string, string[]>>>();
+  return (dir: string) => {
+    let folder = seen.get(dir);
+    if (!folder) {
+      folder = read(dir).then((names) => {
+        const byName = new Map<string, string[]>();
+        for (const name of names.sort()) {
+          const key = name.normalize("NFC").toLowerCase();
+          byName.set(key, [...(byName.get(key) ?? []), name]);
+        }
+        return byName;
+      });
+      seen.set(dir, folder);
+    }
+    return folder;
+  };
+}
+type Folders = ReturnType<typeof folders>;
+
 /** The info files of this video, whatever the case of their name. */
-export async function nfoNames(video: string): Promise<string[]> {
+export async function nfoNames(video: string, inFolder: Folders = folders(list)): Promise<string[]> {
   const wanted = `${splitExtension(path.basename(video)).stem}.nfo`.normalize("NFC").toLowerCase();
-  const names = await fs.readdir(path.dirname(video)).catch(() => [] as string[]);
-  return names.filter((n) => n.normalize("NFC").toLowerCase() === wanted).sort();
+  return (await inFolder(path.dirname(video))).get(wanted) ?? [];
 }
 
 const nfoPathOf = (video: string) => path.join(path.dirname(video), `${splitExtension(path.basename(video)).stem}.nfo`);
@@ -80,6 +106,53 @@ export async function isOwnNfo(db: Db, file: string): Promise<boolean> {
   return Boolean(data && written(db, file).has(nfoDigest(data)));
 }
 
+/**
+ * A stop while our file was replaced, on a drive without hard links: the old one lies in the backup, the new one under
+ * its partial name, and nothing at its own. The old one goes back.
+ */
+async function putBack(db: Db, file: string): Promise<boolean> {
+  const op = operationsTo(db, file).find((o) => isNfoWrite(o.action));
+  if (op?.action !== "nfo-renew" || !op.backupPath) return false;
+  if ((await exists(file)) || !(await exists(partialOf(file))) || !(await exists(op.backupPath))) return false;
+  await fs.rename(op.backupPath, file);
+  await fs.rm(partialOf(file), { force: true });
+  dropOperation(db, op.id);
+  return true;
+}
+
+type Change = { content: string; over?: string } | { content?: undefined; over: string };
+
+/**
+ * Writes or removes an info file. The history knows of it before the disk changes, so that a stop in between leaves
+ * no file that nobody owns. Returns why it did not work.
+ */
+async function apply(db: Db, file: string, change: Change, job?: { jobId: number; jobItemId: number }): Promise<string | undefined> {
+  let noted: number | undefined;
+  const { content, over } = change;
+  const note = (backup?: string) => {
+    const action = content === undefined ? "nfo-remove" : over ? "nfo-renew" : "nfo";
+    noted = insertOperation(db, {
+      ...job,
+      action,
+      fromPath: file,
+      toPath: file,
+      size: content === undefined ? 0 : Buffer.byteLength(content),
+      inode: 0,
+      backupPath: backup ?? null,
+      createdDirs: [],
+      digest: content === undefined ? over : nfoDigest(content),
+      executedAt: new Date(),
+    }).id;
+  };
+  const done = content === undefined ? await removeNfo(file, over, note) : await writeNfo(file, content, over, note);
+  if (done.status === "failed") {
+    if (noted !== undefined) dropOperation(db, noted);
+    return done.error;
+  }
+  const { inode, size, mtime } = done.record;
+  setOperation(db, noted!, { inode, size, mtime: mtime === undefined ? null : Math.floor(mtime) });
+}
+
 type Keys = { season: number; episode: number }[];
 type Built = { content: string } | { reason: string };
 
@@ -107,7 +180,10 @@ function build(
   const same = (other: (number | undefined)[]) =>
     other.length === sorted.length && [...other].sort((a, b) => a! - b!).every((n, i) => n === sorted[i]);
   const bySeason = same(keys.map((k) => k.episode)) && (name.season === undefined || keys.every((k) => k.season === name.season));
-  if (!renewed && !bySeason && !same(found.map((e) => e?.absolute))) return { reason: msg("nfo_reason_nameDiffers") };
+  const absolute = !bySeason && same(found.map((e) => e?.absolute));
+  if (!renewed && !bySeason && !absolute) return { reason: msg("nfo_reason_nameDiffers") };
+  // "Show - 014" is S02E01 to the source: there is no episode 14 of that season. A name that says another season means it
+  const counted = absolute && (name.season === undefined || keys.every((k) => k.season === name.season));
   const order = keys.map((_, i) => i).sort((a, b) => keys[a]!.season - keys[b]!.season || keys[a]!.episode - keys[b]!.episode);
   const entries = sorted.map((number, i): NfoEpisode => {
     // Where the name counts other episodes than the match, nobody knows which title is which
@@ -115,8 +191,8 @@ function build(
     const e = at === undefined ? undefined : found[at];
     return {
       title: e?.title,
-      season: name.season ?? keys[at ?? 0]!.season,
-      episode: number,
+      season: counted && at !== undefined ? keys[at]!.season : (name.season ?? keys[at ?? 0]!.season),
+      episode: counted && at !== undefined ? keys[at]!.episode : number,
       aired: e?.airDate,
       plot: e?.overview,
       ...(e?.id ? { id: { type: idType, value: e.id } } : {}),
@@ -175,21 +251,26 @@ type Planned = NfoRow & { target: string; over?: string };
 export class NfoService {
   constructor(private readonly deps: Deps) {}
 
-  private async plan(titleId: number, season?: number): Promise<Planned[]> {
+  /** The names in a folder; replaced in tests. */
+  listing = list;
+
+  private async plan(titleId: number, wanted: (file: LibraryFileRow) => boolean): Promise<Planned[]> {
     const { db } = this.deps;
     const title = getLibraryTitle(db, titleId);
     if (title?.kind !== "series") throw new Error(msg("common_notFound"));
     const provider = this.deps.provider({ series: title.provider });
     if (!provider) throw new Error(msg("jobs_error_noProvider"));
     const files = listLibraryFiles(db, titleId)
-      .filter((f) => season === undefined || f.season === season)
+      .filter(wanted)
       .sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0) || a.path.localeCompare(b.path));
     const source = await provider.episodes(title.externalId, { language: getSettings(db).language, order: title.order });
     const roots = allowedRoots(getSettings(db));
     const taken = new Set<string>();
+    const inFolder = folders(this.listing);
     const rows: Planned[] = [];
     for (const file of files) {
-      const there = await nfoNames(file.path);
+      let there = await nfoNames(file.path, inFolder);
+      if (!there.length && (await putBack(db, nfoPathOf(file.path)))) there = [path.basename(nfoPathOf(file.path))];
       const target = there.length ? path.join(path.dirname(file.path), there[0]!) : nfoPathOf(file.path);
       const row: Planned = {
         fileId: file.id,
@@ -240,7 +321,8 @@ export class NfoService {
   }
 
   async preview(titleId: number, season?: number): Promise<NfoPreview> {
-    return { rows: (await this.plan(titleId, season)).map(({ target: _, over: __, ...row }) => row) };
+    const rows = await this.plan(titleId, (f) => season === undefined || f.season === season);
+    return { rows: rows.map(({ target: _, over: __, ...row }) => row) };
   }
 
   /** Writes the picked files as they were shown; what changed since is said, not written. */
@@ -249,7 +331,9 @@ export class NfoService {
     const result: NfoResult = { written: 0, failed: [] };
     await this.deps.inFileQueue(async () => {
       await this.deps.settleFirst?.();
-      const rows = await this.plan(titleId);
+      // Only the picked ones are looked at again: the file queue waits meanwhile
+      const picked = new Set(picks.map((p) => p.fileId));
+      const rows = await this.plan(titleId, (f) => picked.has(f.id));
       for (const pick of picks) {
         const row = rows.find((r) => r.fileId === pick.fileId);
         const fail = (reason: string) => result.failed.push({ file: row?.name ?? String(pick.fileId), reason });
@@ -261,36 +345,18 @@ export class NfoService {
           fail(msg("tracks_refused_busy"));
           continue;
         }
-        const done = await writeNfo(row.target, row.content!, row.over);
-        if (done.status === "failed") {
-          log.error({ file: row.target, reason: done.error }, "Info file could not be written");
-          fail(done.error);
+        const problem = await apply(db, row.target, { content: row.content!, over: row.over });
+        if (problem) {
+          log.error({ file: row.target, reason: problem }, "Info file could not be written");
+          fail(problem);
           continue;
         }
-        remember(db, done.record);
         result.written++;
       }
     });
     if (result.written) void this.deps.refresh().catch((err) => log.error({ err }, "Refresh failed"));
     return result;
   }
-}
-
-/** Into the history. */
-function remember(db: Db, r: OperationRecord, job?: { jobId: number; jobItemId: number }) {
-  insertOperation(db, {
-    ...job,
-    action: r.action,
-    fromPath: r.from,
-    toPath: r.to,
-    size: r.size,
-    inode: r.inode,
-    mtime: r.mtime === undefined ? null : Math.floor(r.mtime),
-    backupPath: r.backup ?? null,
-    createdDirs: r.createdDirs,
-    digest: r.digest ?? null,
-    executedAt: new Date(),
-  });
 }
 
 /** Whether a media server, which takes its titles from TMDB, may number this series otherwise. */
@@ -316,11 +382,12 @@ export async function nfoAfterRename(deps: JobServiceDeps, job: Job, itemIds: nu
   const sources = new Map<string, Promise<EpisodeInfo[] | undefined>>();
   // Who never used info files pays nothing for them
   if (job.config.media === "music" || !(getSettings(deps.db).episodeNfo || hasNfoWrites(deps.db))) return failed;
+  const inFolder = folders(list);
   for (const id of itemIds) {
     const item = getItem(deps.db, id);
     if (!item?.targetPath) continue;
     try {
-      const problem = await followItem(deps, job, item, sources);
+      const problem = await followItem(deps, job, item, sources, inFolder);
       if (problem) failed.set(id, problem);
     } catch (err) {
       deps.log.error({ err: err as Error }, "Info file could not be written");
@@ -335,21 +402,24 @@ async function followItem(
   job: Job,
   item: JobItem,
   sources: Map<string, Promise<EpisodeInfo[] | undefined>>,
+  inFolder: Folders,
 ): Promise<string | undefined> {
   const { db } = deps;
   const settings = getSettings(db);
   const video = item.targetPath!;
-  const there = await nfoNames(video);
+  let there = await nfoNames(video, inFolder);
+  if (!there.length && (await putBack(db, nfoPathOf(video)))) there = [path.basename(nfoPathOf(video))];
   if (there.length > 1) return;
   const target = there.length ? path.join(path.dirname(video), there[0]!) : nfoPathOf(video);
   const data = there.length ? await contentOf(target) : undefined;
   const over = data && written(db, target).has(nfoDigest(data)) ? nfoDigest(data) : undefined;
-  // Somebody else's: it stays as it is
-  if (there.length && !over) return;
   const best = item.matchJson?.best;
   const series = best?.kind === "series" && !isExtra(video) ? best : undefined;
   const order = job.config.order ?? "aired";
-  if (!over && !(settings.episodeNfo && series && mayDiffer(series.provider, order))) return;
+  const wanted = Boolean(settings.episodeNfo && series && mayDiffer(series.provider, order));
+  // Somebody else's stays as it is; what it keeps from being right is said
+  if (there.length && !over) return data && foreignNote(video, data.toString("utf8"), wanted);
+  if (!over && !wanted) return;
 
   let built: Built | undefined;
   if (series) {
@@ -372,25 +442,34 @@ async function followItem(
   }
   let content = built && "content" in built ? built.content : undefined;
   // Renamed by rules: the episode is the same, only ours must not say other numbers than the name does
-  if (content === undefined && data && !series) content = renumbered(video, data.toString("utf8"));
-  if (content === undefined) return built && "reason" in built && !over ? built.reason : undefined;
-  if (over && nfoDigest(content) === over) return;
+  if (content === undefined && data && !best) {
+    content = renumbered(video, data.toString("utf8"));
+    if (content === undefined && !parse(video).episodes.length) return;
+  }
+  if (content === undefined && !over) return built && "reason" in built ? built.reason : undefined;
+  if (content !== undefined && over && nfoDigest(content) === over) return;
   await resolveInRoots(path.dirname(video), allowedRoots(settings));
-  const done = await writeNfo(target, content, over);
-  if (done.status === "failed") return done.error;
-  remember(db, done.record, { jobId: job.id, jobItemId: item.id });
+  // Ours that cannot say what the video is now goes into the backup: a film now, or no number in the name
+  const change = content === undefined ? { over: over! } : { content, over };
+  const problem = await apply(db, target, change, { jobId: job.id, jobItemId: item.id });
+  // One written where there was none is the only one of its video
+  if (!problem && !there.length) (await inFolder(path.dirname(video))).set(path.basename(target).toLowerCase(), [path.basename(target)]);
+  return problem;
 }
 
-/**
- * namarr's own info file of a video that is replaced by one of another name: nothing would go with it any more, so it
- * goes into the backup along with the video. With the same name it stays and serves the new one.
- */
-export async function orphanedNfo(db: Db, old: string, target: string): Promise<string[]> {
-  if (splitExtension(old).stem.toLowerCase() === splitExtension(target).stem.toLowerCase()) return [];
-  const out: string[] = [];
-  for (const name of await nfoNames(old)) {
-    const file = path.join(path.dirname(old), name);
-    if (await isOwnNfo(db, file)) out.push(file);
-  }
-  return out;
+/** An info file that is not ours lies next to the placed video: why that may not be what was meant. */
+function foreignNote(video: string, text: string, wanted: boolean): string | undefined {
+  const numbers = numbersInNfo(text);
+  if (!numbers.length) return wanted ? msg("nfo_error_otherThere") : undefined;
+  const name = parse(video);
+  if (!name.episodes.length) return;
+  const fits = numbers.every((n) => name.episodes.includes(n.episode) && (name.season === undefined || n.season === name.season));
+  return fits ? undefined : msg("nfo_error_numbers");
+}
+
+/** Whether the file that would take this place is a text a media server cannot read, and ours lies there. */
+export async function keepsOurNfo(db: Db, from: string, to: string): Promise<boolean> {
+  if (!/\.nfo$/i.test(to) || !(await isOwnNfo(db, to))) return false;
+  const incoming = await contentOf(from);
+  return !incoming || !numbersInNfo(incoming.toString("utf8")).length;
 }

@@ -175,7 +175,7 @@ import {
   watchOff,
 } from "./job-recovery.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
-import { nfoAfterRename, orphanedNfo } from "./nfo.server.ts";
+import { keepsOurNfo, nfoAfterRename } from "./nfo.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -409,6 +409,12 @@ export class JobService {
         }
       }
       await this.takeBack();
+      // Stopped while renaming: the info files of what got there are looked after now
+      for (const old of reachable) {
+        const job = getJob(db, old.id);
+        if (old.status !== "executing" || !job || BUSY.includes(job.status)) continue;
+        await this.followInfoFiles(job, [...itemsIn(db, job.id, "done")]);
+      }
       for (const { id } of waiting) {
         const job = getJob(db, id);
         const step = job?.config.step;
@@ -1600,7 +1606,7 @@ export class JobService {
                 replaces: swap?.old,
                 quality,
                 // Made for the old file
-                along: async (old) => [...(await fetchedFor(db, old)), ...(await orphanedNfo(db, old, target))],
+                along: (old) => fetchedFor(db, old),
                 abort,
                 onStep: note,
                 onBytes: (done) => reportBytes(name, bytesBefore + done),
@@ -1632,6 +1638,8 @@ export class JobService {
               companionErrors.push(`${path.basename(c.from)}: ${msg("jobs_error_driveGone")}`);
               continue;
             }
+            // A download's text file does not take the place of what a media server reads
+            const policyOfThis = (await keepsOurNfo(db, c.from, to)) ? "skip" : companionConflict;
             const unpack = packed ? await this.unpackSource(c.from, undefined, action).catch((e: Error) => e) : undefined;
             const cr: OperationResult =
               unpack instanceof Error
@@ -1639,7 +1647,7 @@ export class JobService {
                 : await this.moveOf(
                     { jobId, itemId: item.id, noted },
                     { from: c.from, to, action },
-                    { unpack, conflict: companionConflict, onStep: note, abort: packed ? abort : undefined },
+                    { unpack, conflict: policyOfThis, onStep: note, abort: packed ? abort : undefined },
                   );
             // As after a crash there: the item stays ready, and the next run fetches only what is left
             if (packed && cr.status === "failed" && abort?.aborted) {
@@ -1710,13 +1718,10 @@ export class JobService {
           updateItem(db, id, { error: msg("jobs_error_parkedElsewhere", { file: o.toPath }) });
     }
 
-    // Once all are at their places: swapped names have their info files back by now
-    if (action !== "test")
-      for (const [id, reason] of await nfoAfterRename(this.deps, job, renamed)) {
-        const before = getItem(db, id)?.error;
-        updateItem(db, id, { error: [before, msg("nfo_error_item", { reason })].filter(Boolean).join("; ") });
-        bus.emit({ type: "item.updated", jobId, itemIds: [id] });
-      }
+    // Once all are at their places: swapped names have their info files back by now. After a stop, those of an
+    // earlier run too: nobody has looked after theirs
+    const stopped = before.config.interrupted || before.config.resumed;
+    if (action !== "test") await this.followInfoFiles(job, stopped ? [...itemsIn(db, jobId, "done")] : renamed);
 
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
     setStep(db, undefined);
@@ -1733,6 +1738,17 @@ export class JobService {
       if (quasarrId && isAllPlaced(all) && !(await isResultInside(job.sourcePaths, all))) this.deps.onQuasarrJobDone?.(quasarrId);
     }
     return summary;
+  }
+
+  /** namarr's info files say what their videos are called now; what did not work is noted at the file. */
+  private async followInfoFiles(job: Job, itemIds: number[]) {
+    const { db, bus } = this.deps;
+    for (const [id, reason] of await nfoAfterRename(this.deps, job, itemIds)) {
+      const note = msg("nfo_error_item", { reason });
+      const before = getItem(db, id)?.error;
+      if (!before?.includes(note)) updateItem(db, id, { error: [before, note].filter(Boolean).join("; ") });
+      bus.emit({ type: "item.updated", jobId: job.id, itemIds: [id] });
+    }
   }
 
   // ---------- files that take each other's places ----------
@@ -1964,7 +1980,30 @@ export class JobService {
       unsettled(db, jobId, "undo");
     }
     const isNoted = (o: Operation) => o.jobId !== null && decided.has(o.jobId) && (o.action === "move" || o.action === "rename");
+    // A rewrite or removal whose backup is gone cannot be taken back. Where the renaming is, our file goes instead of
+    // blocking it or saying at the old name what belongs to the new one; it can be written again
+    for (const op of ops) {
+      if (op.action !== "nfo-renew" && op.action !== "nfo-remove") continue;
+      if (op.backupPath && (await exists(op.backupPath))) continue;
+      const moves = movesTo(ops, op);
+      if (!moves.length) continue;
+      if (op.action === "nfo-renew") {
+        if (!(await isUnchanged(op.toPath, op.digest ?? ""))) continue;
+        await fs.rm(op.toPath);
+      }
+      for (const gone of [op, ...moves]) {
+        markUndone(db, [gone.id]);
+        undone.push(gone.id);
+      }
+    }
     const undoOne = async (op: Operation): Promise<void> => {
+      // On its own, a rewrite would put the old numbers next to the renamed video
+      if (op.action === "nfo-renew" || op.action === "nfo-remove") {
+        const renaming = operationsOfItem(db, op.jobItemId ?? -1).find(
+          (o) => (o.action === "move" || o.action === "rename") && o.toPath === op.toPath && !ops.some((x) => x.id === o.id),
+        );
+        if (renaming) return void failed.push({ id: op.id, reason: msg("fileops_undo_laterFirst") });
+      }
       // A subtitle goes back with its earlier times: what was done to them since is taken back first
       let record = toRecord(op);
       /** Changes of its times without a backup: they stay, and the file goes back as it is. */
@@ -2010,7 +2049,7 @@ export class JobService {
       };
       // A download that is gone counts as undone, but this one is only somewhere else
       const result =
-        op.action === "download" && (await this.isElsewhere(op))
+        (op.action === "download" || op.action === "nfo" || op.action === "nfo-renew") && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
           : isNoted(op)
             ? await undoNoted(db, op, () => undoOperation(record, compare, whenBack))
@@ -2057,7 +2096,7 @@ export class JobService {
     /** New versions already taken back, ahead of their turn. */
     const early = new Set<number>();
     for (const op of ops) {
-      if (early.has(op.id)) continue;
+      if (early.has(op.id) || undone.includes(op.id)) continue;
       const circle = circles.get(op.id);
       if (!circle) {
         if (undone.includes(op.id)) continue;
@@ -2233,6 +2272,18 @@ export class JobService {
     }
     return { applied, gone };
   }
+}
+
+/** The moves of the same file of a job that brought it to where this rewrite happened, the last one first. */
+function movesTo(ops: Operation[], write: Operation): Operation[] {
+  const found: Operation[] = [];
+  let at = write.toPath;
+  for (const o of ops)
+    if (o.id < write.id && o.jobItemId === write.jobItemId && (o.action === "move" || o.action === "rename") && o.toPath === at) {
+      found.push(o);
+      at = o.fromPath;
+    }
+  return found;
 }
 
 function grouped<T, K>(all: T[], keyOf: (one: T) => K): Map<K, T[]> {

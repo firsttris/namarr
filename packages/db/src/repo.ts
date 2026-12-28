@@ -454,7 +454,7 @@ export const hasNfoWrites = (db: AnyDb): boolean =>
     db
       .select({ id: operations.id })
       .from(operations)
-      .where(inArray(operations.action, ["nfo", "nfo-renew"]))
+      .where(inArray(operations.action, ["nfo", "nfo-renew", "nfo-remove"]))
       .limit(1)
       .get(),
   );
@@ -465,7 +465,7 @@ export const wroteNfo = (db: AnyDb, digest: string): boolean =>
     db
       .select({ id: operations.id })
       .from(operations)
-      .where(and(inArray(operations.action, ["nfo", "nfo-renew"]), eq(operations.digest, digest)))
+      .where(and(inArray(operations.action, ["nfo", "nfo-renew", "nfo-remove"]), eq(operations.digest, digest)))
       .limit(1)
       .get(),
   );

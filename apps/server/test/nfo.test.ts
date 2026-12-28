@@ -1,10 +1,12 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type MediaCandidate, type MetadataProvider, scan } from "@namarr/core";
+import { type MediaCandidate, type MetadataProvider, partialOf, scan } from "@namarr/core";
 import {
   allItems,
   type Db,
+  failInterruptedJobs,
+  insertOperation,
   listLibraryTitles,
   listOperations,
   openDatabase,
@@ -15,7 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
-import { isOwnNfo, NfoService, orphanedNfo } from "~/server/nfo.server";
+import { isOwnNfo, NfoService } from "~/server/nfo.server";
 import { filesOf } from "~/server/watched-files.server";
 
 let tmp: string;
@@ -29,12 +31,13 @@ const provider = (name: "tvdb" | "tmdb"): MetadataProvider => ({
   name,
   searchMovie: async () => [],
   searchSeries: async () => [show(name)],
-  details: async () => show(name),
+  details: async (kind) => ({ ...show(name), kind }),
   episodes: async () => [
     { season: 0, episode: 1, title: "Special" },
     { season: 1, episode: 1, title: 'Tom & "Jerry" <1>', airDate: "2001-02-03", overview: "see imdb.com/title/tt0000001", id: "101" },
     { season: 1, episode: 2, title: "Second", id: "102" },
     { season: 1, episode: 3, title: "Third", id: "103" },
+    { season: 2, episode: 1, absolute: 14, title: "Fourteenth", id: "201" },
   ],
 });
 let source: "tvdb" | "tmdb";
@@ -320,17 +323,6 @@ describe("wer sonst Infodateien anfasst", () => {
   });
 });
 
-describe("eine bessere Version", () => {
-  it("nimmt unsere Datei des ersetzten Videos in die Sicherung mit, wenn das neue anders heißt, sonst bleibt sie", async () => {
-    const titleId = await library();
-    await writeAll(titleId);
-    expect(await orphanedNfo(db, at(video(1)), at("Show/Season 01/Show - S01E01 (1080p).mkv"))).toEqual([at(info(1))]);
-    expect(await orphanedNfo(db, at(video(1)), at("Show/Season 01/Show - S01E01.mp4"))).toEqual([]);
-    await fs.writeFile(at(info(1)), "mine");
-    expect(await orphanedNfo(db, at(video(1)), at("Show/Season 01/other.mkv"))).toEqual([]);
-  });
-});
-
 describe("Umbenennen nach Regeln", () => {
   it("behält den Titel unserer Datei und schreibt nur die neuen Nummern hinein", async () => {
     const titleId = await library();
@@ -357,5 +349,176 @@ describe("Umbenennen nach Regeln", () => {
     const text = await read("Show/Season 01/Show - S01E05.nfo");
     expect(text).toContain("<episode>5</episode>");
     expect(text).toContain("Tom &amp;");
+  });
+});
+
+describe("was schiefgehen kann", () => {
+  const E = "Show/Season {s00}/Show - S{s00}E{e00}";
+  const ep = (episode: number) => ({ provider: "tvdb", kind: "series", id: "7", episodes: [{ season: 1, episode }] });
+  const run = async (decided: Record<string, object>, extra: object = {}, by = jobs, wait = true) => {
+    const paths = Object.keys(decided).map(at);
+    const named = Object.fromEntries(Object.entries(decided).map(([f, d]) => [at(f), d]));
+    const base = { mode: "media", action: "move", conflictPolicy: "skip", targetRoot: tmp, template: { episode: E, movie: "Movies/{n}" } };
+    const job = await by.create({ paths, config: { ...base, decided: named, ...extra } as never });
+    await by.idle();
+    const running = by.executeNow(job.id);
+    if (wait) await running;
+    return { job, item: allItems(db, job.id)[0]! };
+  };
+  const beside = (file: string) => fs.readFile(file.replace(/\.mkv$/, ".nfo"), "utf8").catch(() => "");
+
+  it("holt nach einem Absturz zwischen Umbenennen und Infodatei die Datei nach", async () => {
+    await writeAll(await library());
+    let asked = () => {};
+    const reached = new Promise<void>((r) => (asked = r));
+    const p = provider("tvdb");
+    // Stops for good at the first question after the files are moved
+    const episodes: typeof p.episodes = async (...args) => {
+      if (await fs.stat(at(video(2))).catch(() => undefined)) {
+        asked();
+        return new Promise(() => {});
+      }
+      return p.episodes(...args);
+    };
+    const dead = new JobService({ db, bus: new EventBus(), log, provider: () => ({ ...p, episodes }) });
+    await run({ [video(1)]: ep(2) }, {}, dead, false);
+    await reached;
+    await jobs.resume(failInterruptedJobs(db));
+    await jobs.idle();
+    expect(await read(info(2))).toContain("<episode>2</episode>");
+  });
+
+  it("steht im Verlauf, bevor die Datei da ist", async () => {
+    const titleId = await library();
+    db.$client.run("CREATE TRIGGER stop BEFORE INSERT ON operations BEGIN SELECT RAISE(ABORT, 'stop'); END");
+    await writeAll(titleId).catch(() => {});
+    expect(await names("Show/Season 01")).toEqual(["Show - S01E01.mkv"]);
+  });
+
+  it("kennt eine Datei als eigene, wenn der Server gleich nach dem Schreiben stoppt", async () => {
+    const titleId = await library();
+    db.$client.run("CREATE TRIGGER stop BEFORE UPDATE ON operations BEGIN SELECT RAISE(ABORT, 'stop'); END");
+    await writeAll(titleId).catch(() => {});
+    db.$client.run("DROP TRIGGER stop");
+    expect(await isOwnNfo(db, at(info(1)))).toBe(true);
+  });
+
+  it("legt die alte Datei zurück, wenn der Server beim Ersetzen ohne Hardlinks stoppte", async () => {
+    const titleId = await library();
+    await writeAll(titleId);
+    const old = await read(info(1));
+    // As such a stop leaves it: the old one aside, the new one still under its partial name, the entry noted
+    const backup = `${at(info(1))}.namarr-bak-1`;
+    await fs.rename(at(info(1)), backup);
+    await fs.writeFile(partialOf(at(info(1))), "new");
+    insertOperation(db, {
+      action: "nfo-renew",
+      fromPath: at(info(1)),
+      toPath: at(info(1)),
+      size: 3,
+      inode: 0,
+      backupPath: backup,
+      digest: "x",
+    });
+    expect((await nfo.preview(titleId)).rows[0]!.state).toBe("same");
+    expect(await read(info(1))).toBe(old);
+  });
+
+  it("lässt nach dem Zurücknehmen in anderer Reihenfolge nichts liegen", async () => {
+    await writeAll(await library());
+    const [write] = listOperations(db);
+    const { job } = await rename(video(1), 2);
+    const { failed } = await jobs.undo({ operationIds: [write!.id] });
+    await jobs.undo({ jobId: job.id });
+    if (failed.length) await jobs.undo({ operationIds: [write!.id] });
+    expect(await names("Show/Season 01")).toEqual(["Show - S01E01.mkv"]);
+  });
+
+  it.each([false, true])("nimmt einen Tausch zurück, auch wenn die Sicherungen geleert sind: %s", async (empty) => {
+    await writeAll(await library([1, 2]));
+    const { job } = await run({ [video(1)]: ep(2), [video(2)]: ep(1) });
+    expect(await read(video(1))).toBe(video(2));
+    if (empty) await jobs.deleteBackups({ olderThanDays: -1 });
+    await jobs.undo({ jobId: job.id });
+    expect(await read(video(1))).toBe(video(1));
+    // No info file may say another episode than its video
+    for (const n of [1, 2]) expect(await beside(at(video(n)))).not.toContain(`<episode>${3 - n}</episode>`);
+  });
+
+  it("nimmt das Neuschreiben allein nicht zurück, solange das Video umbenannt ist", async () => {
+    await writeAll(await library());
+    await rename(video(1), 2);
+    const renewed = listOperations(db).find((o) => o.action === "nfo-renew")!;
+    expect((await jobs.undo({ operationIds: [renewed.id] })).failed).toHaveLength(1);
+    expect(await read(info(2))).toContain("<episode>2</episode>");
+  });
+
+  it("gibt dem zurückgeholten Inhalt die jetzige Zeit, damit der Medienserver ihn liest", async () => {
+    await writeAll(await library());
+    await fs.utimes(at(info(1)), new Date(0), new Date(0));
+    const { job } = await rename(video(1), 2);
+    await jobs.undo({ jobId: job.id });
+    expect((await fs.stat(at(info(1)))).mtimeMs).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it("sagt es, wenn eine mitgenommene Infodatei andere Nummern nennt", async () => {
+    await writeAll(await library());
+    await fs.rename(at("Show"), at("Show (2001)"));
+    const { items } = await rename("Show (2001)/Season 01/Show - S01E01.mkv", 2);
+    expect(items[0]!.error).toContain("nfo_error_numbers");
+    expect(await read(info(2))).toContain("<episode>1</episode>");
+  });
+
+  it("lässt an einem Film keine Datei einer Folge stehen", async () => {
+    await writeAll(await library());
+    const { job, item } = await run({ [video(1)]: { provider: "tvdb", kind: "movie", id: "7", episodes: [] } });
+    expect(item.state).toBe("done");
+    expect(await beside(item.targetPath!)).not.toContain("<episodedetails>");
+    expect((await jobs.undo({ jobId: job.id })).failed).toEqual([]);
+    expect(await read(info(1))).toContain("<episodedetails>");
+  });
+
+  it("lässt keine alte Folge stehen, wenn der neue Name keine Nummer hat", async () => {
+    await writeAll(await library());
+    const { item } = await run({ [video(1)]: ep(2) }, { template: { episode: "Show/Season {s00}/{t}" } });
+    expect(item.targetPath).toContain("Second.mkv");
+    expect(await beside(item.targetPath!)).not.toContain("Jerry");
+  });
+
+  it("schreibt bei absoluter Nummer im Namen die Folge, die es gibt", async () => {
+    const titleId = await library([]);
+    await put("Show/Show - 014.mkv");
+    upsertLibraryFile(db, { titleId, path: at("Show/Show - 014.mkv"), size: 1, season: 2, episode: 1 });
+    const [row] = (await nfo.preview(titleId)).rows;
+    expect(row!.content).toMatch(/<season>2<\/season>\s*<episode>1<\/episode>/);
+  });
+
+  it("sagt es, wenn der Download eine eigene .nfo mitbringt und deshalb keine geschrieben wird", async () => {
+    setSettings(db, { episodeNfo: true });
+    await put("new/a.mkv");
+    await put("new/a.nfo", "ASCII");
+    const { items } = await rename("new/a.mkv", 2);
+    expect(items[0]!.error).toContain("nfo_error_otherThere");
+  });
+
+  it("lässt beim Überschreiben unsere Datei nicht der Textdatei eines Downloads weichen", async () => {
+    await writeAll(await library());
+    await put("new/a.mkv", "better");
+    await put("new/a.nfo", "ASCII");
+    await run({ "new/a.mkv": ep(1) }, { conflictPolicy: "overwrite" });
+    expect(await read(video(1))).toBe("better");
+    expect(await read(info(1))).toContain("<episodedetails>");
+  });
+
+  it("liest jeden Ordner nur einmal je Vorschau", async () => {
+    const titleId = await library([1, 2, 3]);
+    let listed = 0;
+    const real = nfo.listing;
+    nfo.listing = (dir) => {
+      listed++;
+      return real(dir);
+    };
+    await nfo.preview(titleId);
+    expect(listed).toBe(1);
   });
 });

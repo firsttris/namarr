@@ -31,10 +31,17 @@ export function InfoFiles({ titleId, season, onClose }: { titleId: number; seaso
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
   // Opened from further down the page: go to it
+  // Closed again, the focus goes back to the button that opened it
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
+    opener.current ??= document.activeElement as HTMLElement | null;
     section.current?.focus({ preventScroll: true });
     section.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  const close = () => {
+    onClose();
+    opener.current?.focus();
+  };
   const rows = query.data?.rows ?? [];
   const picked = rows.filter((r) => writable(r) && !unticked.has(r.fileId));
   const toggle = (fileId: number) =>
@@ -48,7 +55,7 @@ export function InfoFiles({ titleId, season, onClose }: { titleId: number; seaso
     <Panel aria-labelledby={heading}>
       <div ref={section} tabIndex={-1} className="scroll-mt-20 outline-none">
         <PanelHeader id={heading} title={season === undefined ? m.nfo_title() : m.nfo_titleSeason({ season })}>
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={close}>
             {m.common_close()}
           </Button>
         </PanelHeader>
@@ -92,13 +99,13 @@ export function InfoFiles({ titleId, season, onClose }: { titleId: number; seaso
           <ErrorNote error={write.error && localize(write.error.message)} />
           {write.data && (
             <div role="status" className="flex flex-col gap-1 text-[13px]">
-              <span className="text-ok">{m.nfo_done({ n: write.data.written })}</span>
+              {write.data.written > 0 && <span className="text-ok">{m.nfo_done({ n: write.data.written })}</span>}
               {write.data.failed.map((f) => (
                 <span key={f.file} className="text-danger">
                   {f.file}: {localize(f.reason)}
                 </span>
               ))}
-              <span className="text-muted">{m.nfo_refreshHint()}</span>
+              {write.data.written > 0 && <span className="text-muted">{m.nfo_refreshHint()}</span>}
             </div>
           )}
           {query.data && (
