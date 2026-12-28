@@ -61,6 +61,12 @@ describe("IMDb-Wertungen", () => {
     expect(getSettings(db).imdb).toMatchObject({ enabled: true, at: now });
   });
 
+  it("nimmt eine Zeile ohne Angabe (\\N) als keine Wertung", async () => {
+    answer = () => new Response(gzipSync("tconst\taverageRating\tnumVotes\ntt0000001\t\\N\t\\N\ntt0000002\t6.1\t12\n"));
+    await ratings.refresh();
+    expect(held()).toEqual({ tt0000001: null, tt0000002: 6.1 });
+  });
+
   it("fragt höchstens einmal am Tag und dann nur nach Neuerem", async () => {
     await ratings.refresh();
     now += HOUR;

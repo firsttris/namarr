@@ -280,6 +280,8 @@ export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "server
       seen: false,
       seenByAnyone: false,
       undated: false,
+      once: true,
+      dateless: false,
     };
     const people: boolean[] = [];
     let since: number | undefined;
@@ -288,6 +290,7 @@ export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "server
       const own = [...new Set(files.flatMap((f) => items.get(f.id)![n]!))];
       for (const item of own) {
         if (item.added !== undefined) watch.added = Math.max(watch.added ?? 0, item.added);
+        else watch.dateless = true;
         if (item.added === undefined || server.since === undefined) noSince = true;
         else since = Math.max(since ?? 0, item.added, server.since);
         for (const user of server.users) {
@@ -300,6 +303,8 @@ export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "server
           watch.started ||= state.started;
           watch.touched ||= state.touched || state.started;
           watch.seenByAnyone ||= state.seen;
+          if (state.seen && state.plays !== 1) watch.once = false;
+          if (state.plays !== undefined) watch.plays = Math.max(watch.plays ?? 0, state.plays);
           if (state.lastSeen !== undefined) watch.lastPlayed = Math.max(watch.lastPlayed ?? 0, state.lastSeen);
           else if (state.touched || state.started) watch.undated = true;
         }

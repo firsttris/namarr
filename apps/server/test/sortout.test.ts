@@ -18,12 +18,13 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isClear } from "~/lib/sortout";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
 import { SortOutService } from "~/server/sortout.server";
 import { WatchedService } from "~/server/watched.server";
-import { type FakeItem, FakeJellyfin, type Watch } from "./fake-media";
+import { type FakeItem, FakeJellyfin, FakePlex, type Watch } from "./fake-media";
 
 const NOW = Date.parse("2026-12-01T00:00:00Z");
 const LONG_AGO = "2023-05-01T20:00:00.0000000Z";
@@ -226,6 +227,77 @@ describe("Aussortieren: die Gründe", () => {
     for (const title of ["Gerade begonnen", "Unbekannt wann", "Frisch", "Favorit"]) expect(await reasonsOf(title)).toBeUndefined();
   });
 
+  it("nennt „einmal gesehen, lange her“ nur, was niemand mehrmals gesehen hat", async () => {
+    await film("Einmal", { watch: seen() });
+    await film("Oft", { watch: { anna: { seen: true, at: LONG_AGO, plays: 4 }, ben: { seen: true, at: LONG_AGO } } });
+    await film("Unbekannt oft", { watch: { anna: { seen: true, at: LONG_AGO, plays: 0 }, ben: { seen: true, at: LONG_AGO } } });
+    await film("Oft und schlecht", { rating: 3, watch: { anna: { seen: true, at: LONG_AGO, plays: 4 } } });
+    await watched.choose(["jellyfin:media:8096:anna"], "all");
+    const o = await overview();
+    const of = (t: string) => o.items.find((i) => i.title === t);
+    expect(of("Einmal")!.reasons).toMatchObject([{ kind: "long", once: true }]);
+    expect(of("Oft")).toBeUndefined();
+    expect(of("Unbekannt oft")!.reasons).toMatchObject([{ kind: "long", once: false }]);
+    expect(of("Oft und schlecht")).toMatchObject({ plays: 4 });
+    expect(of("Oft und schlecht")!.reasons.map((r) => r.kind)).toEqual(["rating"]);
+  });
+
+  it("zählt bei Plex, wie oft: beim Besitzer aus dem Eintrag, bei den anderen aus dem Verlauf", async () => {
+    setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://plex:32400", token: "t" }], watched: undefined });
+    const at = Date.parse(LONG_AGO) / 1000;
+    const files = [];
+    for (const name of ["Einmal", "Zweimal", "Besitzerin oft"]) files.push(await film(name, { server: false }));
+    const plex = new FakePlex(
+      files.map((f, i) => ({
+        ratingKey: `p${i}`,
+        type: "movie",
+        file: f.file,
+        addedAt: at - 1000,
+        ...(i === 2 ? { viewCount: 3, lastViewedAt: at } : {}),
+      })),
+    );
+    plex.history = [
+      { ratingKey: "p0", accountID: 7, viewedAt: at },
+      { ratingKey: "p1", accountID: 7, viewedAt: at },
+      { ratingKey: "p1", accountID: 7, viewedAt: at - 10 },
+    ];
+    watched = new WatchedService({
+      db,
+      bus: new EventBus(),
+      log: quiet,
+      pathMap: [],
+      inFileQueue: (work) => work(),
+      refresh: async () => {},
+      fetch: (url, init) => plex.fetch(url, init),
+      now: () => NOW,
+    });
+    sortOut = new SortOutService({ db, watched, now: () => NOW });
+    await watched.choose(["plex:plex:32400:1", "plex:plex:32400:7"], "any");
+    const o = await overview();
+    expect(o.items.map((i) => [i.title, i.reasons])).toMatchObject([["Einmal", [{ kind: "long", once: true }]]]);
+  });
+
+  it("nennt einen Film, den der Server nicht kennt, nie einen klaren Fall und stellt ihn hinten an", async () => {
+    await film("Fremd", { rating: 3, size: 900, server: false });
+    await film("Bekannt", { rating: 3, size: 1, watch: seen(SOME_TIME_AGO) });
+    const o = await overview();
+    expect(o.items.map((i) => [i.title, Boolean(i.unsure)])).toEqual([
+      ["Bekannt", false],
+      ["Fremd", true],
+    ]);
+    expect(isClear(o.items[1]!.reasons, o.items[1]!.unsure)).toBe(false);
+    setSettings(db, { libraryRefresh: [] });
+    expect((await overview()).items.map((i) => Boolean(i.unsure))).toEqual([false, false]);
+  });
+
+  it("sagt „dazugekommen: unbekannt“ und nennt so einen Film nie „lange da“", async () => {
+    const a = await film("Ohne Datum", { rating: 3 });
+    jellyfin.items.find((i) => i.path === a.file)!.added = "";
+    const [item] = (await overview()).items;
+    expect(item).toMatchObject({ addedUnknown: true });
+    expect(item!.reasons.map((r) => r.kind)).toEqual(["rating"]);
+  });
+
   it("zählt Sprache nur, wenn jede Spur ihre nennt, und Bildqualität nie allein", async () => {
     setSettings(db, { sortOut: { languages: ["de"] } });
     await film("Französisch", { media: { audio: ["fr"] }, watch: seen(SOME_TIME_AGO) });
@@ -311,6 +383,17 @@ describe("Aussortieren: die Gründe", () => {
     setSettings(db, { backupDays: 30 });
     const results = await sortOut.remove([{ key: a.key, signature: chosen.signature }], chosen.backupDays);
     expect(results).toMatchObject([{ status: "skipped" }]);
+    await expect(fs.stat(a.file)).resolves.toBeDefined();
+  });
+
+  it("löscht nicht, wenn sich seit der Vorschau am Gesehenen etwas geändert hat", async () => {
+    const a = await film("A", { rating: 3 });
+    await sortOut.choose(a.key, "go");
+    const [chosen] = await sortOut.preview([a.key]);
+    if (!chosen || "refused" in chosen) throw new Error("no preview");
+    // Marked as watched by hand: no date, so nothing protects it
+    jellyfin.items.at(-1)!.watch = { anna: { seen: true } };
+    expect(await sortOut.remove([{ key: a.key, signature: chosen.signature }])).toMatchObject([{ status: "skipped" }]);
     await expect(fs.stat(a.file)).resolves.toBeDefined();
   });
 

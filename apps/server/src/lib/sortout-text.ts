@@ -29,7 +29,7 @@ export function useReasonText() {
       case "never":
         return [m.sort_never({ date: date.format(r.since) })];
       case "long":
-        return [m.gone_lastSeen({ date: date.format(r.date) })];
+        return [(r.once ? m.sort_seenOnce : m.gone_lastSeen)({ date: date.format(r.date) })];
       case "quality":
         return [m.sort_quality({ resolution: r.resolution })];
     }
@@ -51,7 +51,8 @@ export function useReasonText() {
     if (i.kind === "movie") {
       if (!i.reasons.some((r) => r.kind === "rating") && data.ratings.enabled)
         parts.push(i.rating === undefined || i.votes! < data.settings.minVotes ? m.sort_ratingUnknown() : rating(i.rating, i.votes!));
-      if (i.watch === "unknown" && data.configured) parts.push(m.sort_watchUnknown());
+      if (i.plays) parts.push(m.sort_plays({ n: i.plays }));
+      if (i.addedUnknown) parts.push(m.sort_addedUnknown());
       if (i.part) parts.push(m.sort_part(i.part));
     } else parts.push(m.library_fileCount({ n: i.files }));
     parts.push(sizeText(i.size));

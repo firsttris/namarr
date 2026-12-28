@@ -2,6 +2,7 @@
  * "Sort out": films with the reasons why they might go, and seasons watched long ago or never. The user says keep,
  * can go or later; deleting is `WatchedService`'s (preview, backup, history, undo). Nothing is chosen on its own.
  */
+import { createHash } from "node:crypto";
 import { isParked } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
 import {
+  addedOf,
   compareItems,
   DEFAULT_SORT,
   type Film,
@@ -55,6 +57,12 @@ export type SortItem = {
   votes?: number;
   watch: "seen" | "started" | "never" | "unknown";
   lastPlayed?: number;
+  /** Set when it was watched more than once. */
+  plays?: number;
+  /** A media server is set up and says nothing sure about it. */
+  unsure?: boolean;
+  /** No date says since when it is there. */
+  addedUnknown?: boolean;
   reasons: Reason[];
   choice?: LibraryChoice;
   /** The order of the choices: the later one is higher. */
@@ -226,6 +234,9 @@ export class SortOutService {
         ...film.rating,
         watch: !watch || watch.unsure ? "unknown" : !watch.touched ? "never" : watch.seenByAnyone ? "seen" : "started",
         lastPlayed: watch?.undated ? undefined : watch?.lastPlayed,
+        plays: (watch?.plays ?? 0) > 1 ? watch!.plays : undefined,
+        unsure: configured && (!watch || watch.unsure) ? true : undefined,
+        addedUnknown: addedOf(film) === undefined ? true : undefined,
         reasons,
         choice: choice?.choice,
         chosenAt: choice?.id,
@@ -345,14 +356,42 @@ export class SortOutService {
   private eligible = (state: WatchedState) =>
     new Map([...this.collect(state).out].flatMap(([key, c]) => (c.item.choice === "go" ? [[key, c.unit] as const] : [])));
 
-  preview(keys: string[]): Promise<PreviewUnit[]> {
-    return this.deps.watched.previewOf(keys, this.eligible);
+  /**
+   * What is known about watching, as one short mark: a preview holds for this knowledge, and after another one nothing
+   * is deleted without looking again.
+   */
+  private marks(state: WatchedState): Map<string, string> {
+    return new Map(
+      [...this.collect(state).out].map(([key, c]) => {
+        const known = c.film ? c.film.watch : [c.item.watch, c.item.lastPlayed];
+        return [
+          key,
+          createHash("sha256")
+            .update(JSON.stringify(known ?? null))
+            .digest("hex")
+            .slice(0, 16),
+        ];
+      }),
+    );
+  }
+
+  async preview(keys: string[]): Promise<PreviewUnit[]> {
+    const units = await this.deps.watched.preview(keys, this.eligible);
+    const marks = this.marks(await this.deps.watched.read(false));
+    return units.map((u) => ("signature" in u ? { ...u, signature: `${u.signature}:${marks.get(u.key)}` } : u));
   }
 
   async remove(chosen: { key: string; signature: string }[], backupDays?: number): Promise<DeleteResult[]> {
     // Read before: the library forgets the files of what is deleted
     const identities = new Map(chosen.map(({ key }) => [key, this.identity(key)]));
-    const results = await this.deps.watched.removeOf(chosen, this.eligible, backupDays);
+    const signed = new Map(chosen.map(({ key, signature }) => [key, signature.split(":")]));
+    // Against what the servers say now: the deletion asks them itself
+    const eligible = (state: WatchedState) => {
+      const marks = this.marks(state);
+      return new Map([...this.eligible(state)].filter(([key]) => signed.get(key)?.[1] === marks.get(key)));
+    };
+    const files = chosen.map(({ key }) => ({ key, signature: signed.get(key)![0]! }));
+    const results = await this.deps.watched.remove(files, eligible, backupDays);
     for (const r of results) if (r.status === "deleted") dropChoice(this.deps.db, identities.get(r.key)!);
     return results;
   }

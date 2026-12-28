@@ -217,7 +217,8 @@ function Loaded({
                     <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(i)}</span>
                     <span className="text-xs text-muted">{reasonText.line(i, data)}</span>
                     {i.choice === "later" && <span className="text-xs text-info">{m.sort_putOff()}</span>}
-                    {i.reasons.length > 0 && !isClear(i.reasons) && <span className="text-xs text-dim">{m.sort_hint()}</span>}
+                    {i.unsure && <span className="text-xs text-accent">{m.sort_unsure()}</span>}
+                    {i.reasons.length > 0 && !i.unsure && !isClear(i.reasons) && <span className="text-xs text-dim">{m.sort_hint()}</span>}
                   </span>
                 </label>
                 <Button
@@ -341,6 +342,7 @@ function Chosen({
               <span className="flex min-w-0 flex-1 basis-56 flex-col">
                 <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(i)}</span>
                 <span className="text-xs text-muted">{reasonText.line(i, data)}</span>
+                {i.unsure && <span className="text-xs text-accent">{m.sort_unsure()}</span>}
               </span>
               <Button
                 size="sm"

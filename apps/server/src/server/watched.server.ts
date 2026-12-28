@@ -1,6 +1,6 @@
 /**
- * "Can go": films and seasons that were watched long ago, or never, according to the media servers, and deleting the
- * ones the user picks. Deleting moves the files aside like a replaced file (`*.namarr-bak-*`); they are deleted for
+ * What the media servers say was watched, what is kept, and deleting the films and seasons the user picked in "Sort
+ * out". Deleting moves the files aside like a replaced file (`*.namarr-bak-*`); they are deleted for
  * good where the backups are. Nothing is picked or deleted on its own, and nothing is written to the media servers.
  */
 import * as fs from "node:fs/promises";
@@ -8,7 +8,6 @@ import * as path from "node:path";
 import { backupNameOf, mapLimit, resolveInRoots } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import {
-  addKeep,
   allowedRoots,
   type Db,
   dropOperation,
@@ -32,7 +31,7 @@ import {
   titlesWithEpisodesAfter,
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
-import { type Category, isListed, type Unit, type WatchedMode } from "~/lib/watched";
+import type { Unit, WatchedMode } from "~/lib/watched";
 import { olderBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
@@ -43,27 +42,6 @@ import { filmWatches, keepKey, type MatchInput, matchLibrary, type ServerData, t
 /** How long the answers of the media servers are kept; deleting asks again in any case. */
 const KEEP_STATE_MS = 5 * 60_000;
 export const MAX_DELETE = 100;
-
-export type WatchedOverview = {
-  configured: boolean;
-  users: { key: string; name: string; server: string; chosen: boolean }[];
-  mode: WatchedMode;
-  units: Unit[];
-  unmatched: number;
-  /** A Plex server is read: it knows no favourites and not whether a series has ended. */
-  plex: boolean;
-  /** A Plex server cannot tell what was never watched. */
-  neverOff: boolean;
-  /** Nobody has said yet whose state counts: the people are preselected, and nothing is listed. */
-  unchosen: boolean;
-  /** A chosen person is not on the servers any more: nothing is listed until the choice is made again. */
-  stale: boolean;
-  /** People the servers have and the choice does not know yet; they do not count. */
-  newUsers: string[];
-  /** Backups are deleted for good after so many days; unset: they stay. */
-  backupDays?: number;
-  at: number;
-};
 
 export type PreviewFile = { path: string; kind: UnitFile["kind"]; size: number; linked: boolean };
 export type PreviewUnit = Pick<Unit, "key" | "title" | "year" | "season"> &
@@ -203,50 +181,6 @@ export class WatchedService {
     return filmWatches({ titles: listLibraryTitles(db), files: listLibraryFiles(db), servers: state.data, pathMap, mode });
   }
 
-  /** The units of the lists of this category and age. */
-  private listed(category: Category, years: number): Eligible {
-    return (state) => new Map(this.match(state).units.flatMap((u) => (isListed(u, category, years, this.now()) ? [[u.key, u]] : [])));
-  }
-
-  async overview(fresh = false): Promise<WatchedOverview> {
-    const settings = getSettings(this.deps.db);
-    const mode = settings.watched?.mode ?? "all";
-    const empty = {
-      configured: false,
-      users: [],
-      mode,
-      units: [],
-      unmatched: 0,
-      plex: false,
-      neverOff: false,
-      unchosen: false,
-      stale: false,
-      newUsers: [],
-      at: this.now(),
-    };
-    if (!settings.libraryRefresh.length) return empty;
-    const state = await this.read(fresh);
-    const { units, unmatched } = this.match(state);
-    return {
-      configured: true,
-      users: state.servers.flatMap((s) =>
-        s.users.map((u) => ({ key: u.key, name: u.name, server: s.name, chosen: state.chosen.has(u.key) })),
-      ),
-      mode,
-      // Only titles, sizes and dates
-      units: units.map(({ fileRows: _, row: __, ...unit }) => unit),
-      unmatched,
-      // What Plex cannot tell matters only while its people count
-      plex: state.servers.some((s) => s.target.kind === "plex" && s.users.some((u) => state.chosen.has(u.key))),
-      neverOff: state.neverOff,
-      unchosen: state.unchosen,
-      stale: state.stale,
-      newUsers: state.newUsers,
-      backupDays: settings.backupDays,
-      at: state.at,
-    };
-  }
-
   /** Saved at once; who is on the servers is noted with it, asked first if namarr does not know since its start. */
   async choose(users: string[], mode: WatchedMode): Promise<void> {
     const everybody = () => this.state?.servers.flatMap((s) => s.users.map((u) => u.key));
@@ -261,19 +195,6 @@ export class WatchedService {
     }
     const current = getSettings(this.deps.db).watched!;
     setSettings(this.deps.db, { watched: { ...current, known: everybody() } });
-  }
-
-  private keyOf(unit: UnitFiles): LibraryKeepKey {
-    const { provider, kind, externalId } = unit.row;
-    return { provider, kind, externalId, season: unit.season ?? -1 };
-  }
-
-  /** Never suggested again, until taken back. */
-  async keep(key: string): Promise<void> {
-    const state = await this.read(false);
-    const unit = this.match(state).units.find((u) => u.key === key);
-    if (!unit) throw new Error(msg("gone_skip_changed"));
-    addKeep(this.deps.db, { ...this.keyOf(unit), title: unit.title });
   }
 
   kept() {
@@ -327,13 +248,8 @@ export class WatchedService {
     return err.message;
   }
 
-  /** Every file that deleting these would move aside. Changes nothing. */
-  preview(keys: string[], category: Category, years: number): Promise<PreviewUnit[]> {
-    return this.previewOf(keys, this.listed(category, years));
-  }
-
-  /** Like `preview`, of what `eligible` allows. */
-  async previewOf(keys: string[], eligible: Eligible): Promise<PreviewUnit[]> {
+  /** Every file that deleting these would move aside, of what `eligible` allows. Changes nothing. */
+  async preview(keys: string[], eligible: Eligible): Promise<PreviewUnit[]> {
     const state = await this.read(false);
     const units = eligible(state);
     const all = await this.realFiles();
@@ -365,17 +281,7 @@ export class WatchedService {
    * Moves the files of these aside. The media servers are asked again first; what is not on the list any more, or
    * whose files are not as the preview showed them, is skipped. A film or season goes as a whole or not at all.
    */
-  remove(
-    chosen: { key: string; signature: string }[],
-    category: Category,
-    years: number,
-    /** As the preview said it. */
-    backupDays?: number,
-  ): Promise<DeleteResult[]> {
-    return this.removeOf(chosen, this.listed(category, years), backupDays);
-  }
-
-  async removeOf(chosen: { key: string; signature: string }[], eligible: Eligible, backupDays?: number): Promise<DeleteResult[]> {
+  async remove(chosen: { key: string; signature: string }[], eligible: Eligible, backupDays?: number): Promise<DeleteResult[]> {
     // Asked outside the file queue: a slow server holds up no rename. If one does not answer, nothing is deleted
     const state = await this.read(true);
     const results = await this.deps.inFileQueue(async () => {

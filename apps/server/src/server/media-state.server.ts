@@ -22,6 +22,8 @@ export type UserState = {
   lastSeen?: number;
   /** A position to resume from. */
   started: boolean;
+  /** How often it was played; unset: the server does not say. */
+  plays?: number;
   favorite: boolean;
   /** Any sign of it: seen, played, started. */
   touched: boolean;
@@ -223,6 +225,7 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
           seen: data.Played,
           lastSeen,
           started,
+          plays: data.PlayCount > 0 ? data.PlayCount : undefined,
           favorite: data.IsFavorite,
           touched: data.Played || started || data.PlayCount > 0 || lastSeen !== undefined,
         });
@@ -299,7 +302,9 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       const seen = own && (raw.viewCount ?? 0) > 0;
       const lastSeen = own ? seconds(raw.lastViewedAt) : undefined;
       const started = own && (raw.viewOffset ?? 0) > 0;
-      users.set(id, { seen, lastSeen, started, favorite: false, touched: seen || started || lastSeen !== undefined });
+      // Of others than the owner only the history says how often
+      const plays = own && raw.viewCount ? raw.viewCount : undefined;
+      users.set(id, { seen, lastSeen, started, plays, favorite: false, touched: seen || started || lastSeen !== undefined });
     }
     items.set(raw.ratingKey, {
       id: raw.ratingKey,
@@ -344,7 +349,10 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
     if (!state) continue;
     const at = seconds(h.viewedAt);
     // The owner can mark it as not watched again: then only the sign that it was played stays
-    if (id !== PLEX_OWNER) state.seen = true;
+    if (id !== PLEX_OWNER) {
+      state.seen = true;
+      state.plays = (state.plays ?? 0) + 1;
+    }
     state.touched = true;
     if (at !== undefined) state.lastSeen = Math.max(state.lastSeen ?? 0, at);
   }

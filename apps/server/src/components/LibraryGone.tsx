@@ -11,7 +11,8 @@ import { localeOf, useLocalize } from "~/lib/i18n";
 import { formatBytes } from "~/lib/transfer";
 import type { WatchedMode } from "~/lib/watched";
 import * as m from "~/paraglide/messages";
-import type { DeleteResult, PreviewUnit, WatchedOverview } from "~/server/watched.server";
+import type { SortOverview } from "~/server/sortout.server";
+import type { DeleteResult, PreviewUnit } from "~/server/watched.server";
 
 /** As the server takes at once. */
 export const MAX = 100;
@@ -28,7 +29,7 @@ export function People({
   data,
   asking,
 }: {
-  data: Pick<WatchedOverview, "users" | "mode" | "unchosen" | "stale" | "newUsers">;
+  data: Pick<SortOverview, "users" | "mode" | "unchosen" | "stale" | "newUsers">;
   asking: boolean;
 }) {
   const qc = useQueryClient();

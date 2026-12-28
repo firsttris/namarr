@@ -45,6 +45,12 @@ export type Watch = {
   seenByAnyone: boolean;
   /** Played at a time nobody noted. */
   undated: boolean;
+  /** The most one of them played it; unset: nobody says. */
+  plays?: number;
+  /** Everybody who saw it played it exactly once, as far as the server says. */
+  once: boolean;
+  /** A file of it has no date on a server. */
+  dateless: boolean;
   lastPlayed?: number;
   added?: number;
   /** From when on "never watched" can be told. */
@@ -57,7 +63,8 @@ export type Reason =
   | { kind: "givenUp"; date: number }
   | { kind: "language"; audio: string[] }
   | { kind: "never"; since: number }
-  | { kind: "long"; date: number }
+  /** `once`: watched one single time, for sure. */
+  | { kind: "long"; date: number; once?: boolean }
   | { kind: "quality"; resolution: string };
 
 export type FilmFile = {
@@ -93,7 +100,7 @@ export function genreBars(films: Pick<Film, "rating" | "genres">[], minVotes: nu
 }
 
 /** The newest date the files have, as far as anybody says. */
-const addedOf = (film: Film) => {
+export const addedOf = (film: Film) => {
   const dates = [film.watch?.added, ...film.files.map((f) => f.media?.mtime)].filter((d): d is number => d !== undefined);
   return dates.length ? Math.max(...dates) : undefined;
 };
@@ -152,9 +159,11 @@ function watchReason(film: Film, settings: SortSettings, now: number): Reason | 
       : undefined;
   if (watch.undated || watch.lastPlayed === undefined) return undefined;
   if (!watch.seenByAnyone) return before(RECENT_YEARS, watch.lastPlayed) ? { kind: "givenUp", date: watch.lastPlayed } : undefined;
+  // What was watched several times is liked
+  if ((watch.plays ?? 0) > 1) return undefined;
   // What was watched long ago and fetched again since is new
-  if (watch.seen && !watch.started && added !== undefined && before(settings.seenYears, watch.lastPlayed, added))
-    return { kind: "long", date: watch.lastPlayed };
+  if (watch.seen && !watch.started && !watch.dateless && added !== undefined && before(settings.seenYears, watch.lastPlayed, added))
+    return { kind: "long", date: watch.lastPlayed, once: watch.once };
   return undefined;
 }
 
@@ -173,15 +182,21 @@ export function reasonsOf(film: Film, settings: SortSettings, bars: Map<string, 
 
 export const isStrong = (r: Reason) => r.kind === "givenUp" || r.kind === "language" || (r.kind === "rating" && !r.usual);
 
-/** One weak reason is a hint, not a clear case. */
-export const isClear = (reasons: Reason[]) => reasons.length > 1 || reasons.some(isStrong);
+/**
+ * One weak reason is a hint, not a clear case; nor is a film the media server does not know (`unsure`), which could be
+ * a favourite there.
+ */
+export const isClear = (reasons: Reason[], unsure?: boolean) => !unsure && (reasons.length > 1 || reasons.some(isStrong));
 
-type Ordered = { key: string; title: string; size: number; reasons: Reason[]; rating?: number };
+type Ordered = { key: string; title: string; size: number; reasons: Reason[]; rating?: number; unsure?: boolean };
 
 export function compareItems(sort: Sort) {
   const byName = (a: Ordered, b: Ordered) => (a.title < b.title ? -1 : a.title > b.title ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const byReasons = (a: Ordered, b: Ordered) =>
-    b.reasons.filter(isStrong).length - a.reasons.filter(isStrong).length || b.reasons.length - a.reasons.length || b.size - a.size;
+    Number(a.unsure ?? false) - Number(b.unsure ?? false) ||
+    b.reasons.filter(isStrong).length - a.reasons.filter(isStrong).length ||
+    b.reasons.length - a.reasons.length ||
+    b.size - a.size;
   return (a: Ordered, b: Ordered): number =>
     (sort === "size" ? b.size - a.size : sort === "rating" ? (a.rating ?? 11) - (b.rating ?? 11) : 0) || byReasons(a, b) || byName(a, b);
 }

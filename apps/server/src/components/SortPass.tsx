@@ -138,12 +138,15 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
                   film.genres.join(", "),
                   film.rating === undefined ? "" : reasonText.rating(film.rating, film.votes!),
                   sizeText(film.size),
-                  reasonText.watch(film),
+                  film.unsure ? "" : reasonText.watch(film),
+                  film.plays ? m.sort_plays({ n: film.plays }) : "",
+                  film.addedUnknown ? m.sort_addedUnknown() : "",
                   film.part ? m.sort_part(film.part) : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+              {film.unsure && <p className="m-0 text-[13px] text-accent">{m.sort_unsure()}</p>}
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={m.sort_reasons()}>
                 {film.reasons.map((r) => (
                   <li key={r.kind} className="rounded-md bg-chip px-2 py-1 text-xs text-chip-ink">

@@ -222,7 +222,7 @@ deleted except through the preview below.
 | Given up | Started, seen by nobody you chose, and last played more than 6 months ago. |
 | No language you understand | No audio track and no subtitle (forced ones aside) in a language you ticked, and every track names its language. |
 | Never watched | Nobody you chose has started it, for 2 years (1 to 5). |
-| Not watched for long | Watched more than a year ago (6 months to 5 years), and the file is at least that old. |
+| Not watched for long | Watched once, more than a year ago (6 months to 5 years), and the file is at least that old. |
 | Poor picture | Every file below 720p. Only together with another reason. |
 
 Size is never a reason; it only orders the list. Films with strong or several reasons come first, then the larger ones;
@@ -230,11 +230,16 @@ you can also sort by rating or size. Strong are: badly rated, given up, no langu
 one other reason is marked **only a hint**. A rating that is usual for its genre among your films (not in the lowest
 quarter, from 20 rated films of the genre) is a weak reason too and says so. Every reason can be switched off.
 
+A film somebody watched several times is liked: it gets no *not watched for long*, and says how often where it is listed
+for another reason. Where the server does not say how often, only the date is given. With Plex, the count of others than
+the owner comes from the history.
+
 Films without an IMDb ID or with too few votes are not judged by rating; those without any other reason are listed
 apart. Parts of a film series say which part they are and how many you own (needs TMDB details).
 
 **Never suggested:** favourites, and what was started, watched or added in the last 6 months. When a file was added is
-taken from the media server and from the file's date, which namarr knows once it has read the file.
+taken from the media server and from the file's date, which namarr knows once it has read the file. A film with neither
+is not protected by its age; it says *added: unknown* and is never listed as *never watched*.
 
 ### Going through the films
 
@@ -270,7 +275,9 @@ there. Without one, only rating, language and picture can be reasons, and nothin
   missing from the answer (also after its address changed), nothing is listed until you confirm the choice again. People
   new on a server are named and do not count until you tick them.
 - Where the answer about a film is unknown or contradicts itself, watching is no reason, and the film says *watched:
-  unknown*. Such a film can still be listed for another reason.
+  unknown*. Such a film can still be listed for another reason, but never as a clear case: it says *unknown on the
+  media server, could be a favourite there*, also in the pass and in the overview. Between preview and deletion, any
+  change in what is known about watching skips the film.
 - The media server's date of an item is mostly the file's own, so *never watched* counts from the later of that date
   and the oldest sign that anybody watched something on that server. A server without such a sign says nothing.
 - **Seasons** count only when every episode of it, in namarr and on the server, was watched (or none started).

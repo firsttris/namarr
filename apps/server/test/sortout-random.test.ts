@@ -57,6 +57,9 @@ function watchOf(r: Random): Watch | undefined {
     undated,
     lastPlayed: touched && (!undated || r.chance(0.5)) ? date(r) : undefined,
     added: r.chance(0.9) ? date(r) : undefined,
+    plays: touched && r.chance(0.8) ? r.pick([1, 1, 2, 5]) : undefined,
+    once: r.chance(0.7),
+    dateless: r.chance(0.08),
     since: r.chance(0.85) ? date(r) : undefined,
   };
 }
@@ -123,8 +126,9 @@ function reasonsByRules(film: Film, all: Film[], s: SortSettings): { kind: Reaso
     if (w.touched && !w.undated && !w.seenByAnyone && older(w.lastPlayed, 0.5) && on("givenUp"))
       out.push({ kind: "givenUp", strong: true });
     if (!w.touched && older(w.since, s.neverYears) && older(added, s.neverYears) && on("never")) out.push({ kind: "never", strong: false });
-    if (w.seen && w.seenByAnyone && w.touched && !w.undated && !w.started && older(w.lastPlayed, s.seenYears) && older(added, s.seenYears))
-      if (on("long")) out.push({ kind: "long", strong: false });
+    const often = w.plays !== undefined && w.plays >= 2;
+    if (w.seen && w.seenByAnyone && w.touched && !w.undated && !w.started && !w.dateless && !often)
+      if (older(w.lastPlayed, s.seenYears) && older(added, s.seenYears) && on("long")) out.push({ kind: "long", strong: false });
   }
   if (on("language") && s.languages?.length) {
     const understood = film.files.some((f) => {
@@ -184,6 +188,7 @@ describe("Aussortieren gegen eine Nachrechnung", () => {
         title: r.pick(["A", "B", "C"]),
         size: r.int(1, 5),
         rating: f.rating?.rating,
+        unsure: r.chance(0.2),
         reasons: reasonsOf(f, s, bars, NOW),
       }));
       const weight = new Map(
@@ -198,7 +203,7 @@ describe("Aussortieren gegen eine Nachrechnung", () => {
           const [a, b] = [sorted[i - 1]!, sorted[i]!];
           const [x, y] = [weight.get(a.key)!, weight.get(b.key)!];
           const first = sort === "size" ? [b.size, a.size] : sort === "rating" ? [a.rating ?? 11, b.rating ?? 11] : ([0, 0] as number[]);
-          const rank = [first, [y[0]!, x[0]!], [y[1]!, x[1]!], [b.size, a.size]];
+          const rank = [first, [Number(a.unsure), Number(b.unsure)], [y[0]!, x[0]!], [y[1]!, x[1]!], [b.size, a.size]];
           // The first difference says which comes first
           const decided = rank.find(([p, q]) => p !== q);
           if (decided) expect(decided[0]! < decided[1]!, `seed ${seed} ${sort} ${a.key} ${b.key}`).toBe(true);
