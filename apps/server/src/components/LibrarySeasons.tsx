@@ -218,7 +218,9 @@ export function LibrarySeasons(props: {
                         <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 pl-12 @3xl:w-auto @3xl:max-w-[70%] @3xl:justify-end @3xl:pl-0">
                           <Badges ep={ep} actions={actions} />
                           <FileFacts
-                            file={bestFirst(ep.files, wantedAudio(language, filtered), tooShort).files.find((f) => !format || bad(f))}
+                            file={bestFirst(ep.files, wantedAudio(language, filtered), tooShort, actions.long).files.find(
+                              (f) => !format || bad(f),
+                            )}
                             fallback={ep.files[0]!}
                             format={Boolean(format)}
                           />

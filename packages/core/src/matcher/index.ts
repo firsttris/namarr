@@ -413,6 +413,21 @@ const AFTER_NUMBER = /(?:s\d{1,2}[ ._-]?e\d{1,3}(?:[ ._-]?-?e\d{1,3})*|\b\d{1,2}
 
 const plainTitles = new WeakMap<EpisodeInfo, string>();
 
+/** What the season of a file says about its number and name, however its title was found. */
+export function seasonFacts(
+  parsed: Parsed,
+  own: EpisodeInfo[],
+  all: EpisodeInfo[],
+  file?: string,
+): Pick<MatchResult, "seasonSize" | "otherTitle"> {
+  const season = own[0]?.season ?? parsed.season;
+  const listed = all.filter((e) => e.season === season);
+  return {
+    ...(listed.length ? { seasonSize: listed.length } : {}),
+    ...(file && namesAnother(file, own, listed) ? { otherTitle: true } : {}),
+  };
+}
+
 /** Whether what follows the number in the name is the title of another episode of the season, not of its own. */
 export function namesAnother(file: string, own: EpisodeInfo[], season: EpisodeInfo[]): boolean {
   const rest = AFTER_NUMBER.exec(file.slice(file.lastIndexOf("/") + 1))?.[1];
@@ -832,10 +847,7 @@ async function matchByName(
           result.confidence = Math.min(result.confidence, ASSUMED);
         }
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);
-        const season = result.episodes[0]?.season ?? parsed.season;
-        const listed = episodes.filter((e) => e.season === season);
-        if (listed.length) result.seasonSize = listed.length;
-        if (item.file && namesAnother(item.file, result.episodes, listed)) result.otherTitle = true;
+        Object.assign(result, seasonFacts(parsed, result.episodes, episodes, item.file));
       }
       if (item.parsed.folderGuess && !override && !byId) {
         const isSure = best !== undefined && namesFilm(item.parsed, best);

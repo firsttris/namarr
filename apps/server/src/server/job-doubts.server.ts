@@ -14,7 +14,7 @@ import {
   type SeasonFile,
   seasonDoubts,
 } from "@namarr/core";
-import { allItems, type Db, type Job, type JobItem, updateItem } from "@namarr/db";
+import { allItems, type Db, getLibraryFileByPath, type Job, type JobItem, updateItem } from "@namarr/db";
 import type { JobServiceDeps, StoredMatch } from "./job-common.server.ts";
 
 // Seasons whose numbers look doubtful wait for the user: what is judged, what is read for it, and what is said.
@@ -82,23 +82,39 @@ function seasonFile(entry: SeasonItem): SeasonFile {
  * Reads the running times that can decide something and keeps them with the files (`parsed.duration`), so that the next
  * preview reads nothing. A file in an archive, or without ffprobe, stays unknown.
  */
-export async function measureRunningTimes(deps: Pick<JobServiceDeps, "db" | "probe">, items: JobItem[]): Promise<void> {
+export async function measureRunningTimes(
+  deps: Pick<JobServiceDeps, "db" | "probe">,
+  items: JobItem[],
+  options: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
+): Promise<void> {
   const { probe, db } = deps;
   if (!probe) return;
   const changed = new Set<JobItem>();
-  for (const { items: entries } of seasonsOf(items)) {
+  const seasons = seasonsOf(items);
+  const total = seasons.reduce((sum, s) => sum + s.items.length, 0);
+  let done = 0;
+  // A file that could not be read is tried again with the next preview, but not twice in this one
+  const failed = new Set<JobItem>();
+  for (const { items: entries } of seasons) {
     // Twice: a long file among the first ones has the whole season read
     for (let round = 0; round < 2; round++) {
       const files = entries.map((e) => ({ size: e.item.size, ...seasonFile(e) }));
       const todo = runningTimeCandidates(files)
         .map((i) => entries[i]!)
-        .filter((e) => e.parsed.duration === undefined);
-      if (!todo.length) break;
+        .filter((e) => !e.parsed.duration && !failed.has(e.item));
+      if (!todo.length || options.signal?.aborted) break;
       await mapLimit(todo, TOGETHER, async ({ item, parsed }) => {
+        if (options.signal?.aborted) return;
         const file = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
-        const info = await probe(onDisk(file)).catch(() => undefined);
-        parsed.duration = info?.duration && info.duration > 0 ? info.duration : 0;
-        changed.add(item);
+        // A file of the library was looked into already: every check of it would read the same again
+        const known = getLibraryFileByPath(db, file)?.media;
+        const duration =
+          known?.duration && known.size === item.size ? known.duration : (await probe(onDisk(file)).catch(() => undefined))?.duration;
+        if (duration && duration > 0) {
+          parsed.duration = duration;
+          changed.add(item);
+        } else failed.add(item);
+        options.onProgress?.(Math.min(++done, total), total);
       });
     }
   }
@@ -115,7 +131,11 @@ export function inOrder(season: Season, doubts: (FileDoubt | undefined)[]): numb
   if (!times || !doubts.every((d) => d?.cause === "long" && d.times === times)) return undefined;
   const size = season.items[0]!.match.seasonSize;
   const whole = season.items.every((e) => e.item.state !== "done" && e.parsed.episodes.length === 1 && e.parsed.part === undefined);
-  return whole && size === times * season.items.length ? times : undefined;
+  // By their order only where the numbers say one: 1, 2, 3 or by the first episode of each, 1, 3, 5. Two versions of an
+  // episode, or a gap, would shift all that follow.
+  const numbers = season.items.map((e) => e.parsed.episodes[0]!).sort((a, b) => a - b);
+  const counted = [1, times].some((step) => numbers.every((n, k) => n === 1 + k * step));
+  return whole && counted && size === times * season.items.length ? times : undefined;
 }
 
 function seasonReason(season: Season, { cause, n, total, times = 2 }: SeasonDoubt, files: (FileDoubt | undefined)[]): string {
@@ -129,6 +149,7 @@ function seasonReason(season: Season, { cause, n, total, times = 2 }: SeasonDoub
 
 function fileReason(doubt: FileDoubt): string {
   if (doubt.cause === "long") return msg("jobs_doubt_long", { times: doubt.times });
+  if (doubt.cause === "titles") return msg("jobs_doubt_title");
   return doubt.cause === "parts" ? msg("jobs_doubt_parts") : msg("jobs_doubt_names");
 }
 
@@ -142,7 +163,7 @@ export function markDoubts(job: Pick<Job, "config">, previews: PreviewItem[], op
   if (!judged(job)) return outdated;
   const at = new Map(open.map((item, i) => [item.id, previews[i]!]));
   for (const season of seasonsOf(all)) {
-    const { files, season: whole } = seasonDoubts(season.items.map(seasonFile));
+    const { files, season: whole } = seasonDoubts(season.items.map(seasonFile), season.items[0]!.match.seasonSize);
     const shared = whole && seasonReason(season, whole, files);
     season.items.forEach(({ item, match }, i) => {
       const preview = at.get(item.id);
@@ -166,6 +187,6 @@ export function markDoubts(job: Pick<Job, "config">, previews: PreviewItem[], op
 export function seasonAround(db: Db, jobId: number, itemId: number) {
   const season = seasonsOf(allItems(db, jobId)).find((s) => s.items.some((e) => e.item.id === itemId));
   if (!season) return undefined;
-  const { files } = seasonDoubts(season.items.map(seasonFile));
+  const { files } = seasonDoubts(season.items.map(seasonFile), season.items[0]!.match.seasonSize);
   return { ...season, times: inOrder(season, files) };
 }

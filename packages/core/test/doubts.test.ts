@@ -87,6 +87,10 @@ describe("Teile", () => {
       "names",
     ]);
   });
+  it("eine bloße Zahl vor der Sprache ist der Teil, kein anderer Titel", () => {
+    const silent = (p: number) => file(2, { name: `Harbor.Lights.S01E02.Title.${p}.GERMAN.mkv`, part: p, duration: undefined });
+    expect(causes([silent(1), silent(2)])).toEqual([undefined, undefined]);
+  });
   it("Prüfsumme, Gruppe und Qualität sind kein anderer Titel", () => {
     expect(wordsOf("[abc] Harbor Lights S01E01 Part 1 [1A2B3C4D].mkv", "abc")).toEqual(
       wordsOf("Harbor.Lights.S01E01.Part.2.German.1080p.WEB-DL.DDP5.1-xyz.mkv", "xyz"),

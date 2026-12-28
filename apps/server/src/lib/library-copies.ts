@@ -67,11 +67,18 @@ const audioOf = (f: Rated) => [...new Set(f.media?.audio.map((a) => a.language ?
 const lines = (f: Rated) => Number.parseInt(f.media?.resolution ?? f.quality ?? "0", 10) || 0;
 
 /** Of several files for the same thing the one to keep first: whole, in the language, the most lines, the largest. */
-export function bestFirst<F extends Rated>(files: F[], language: string, tooShort: Record<number, number>) {
+export function bestFirst<F extends Rated>(
+  files: F[],
+  language: string,
+  tooShort: Record<number, number>,
+  /** Files that run a multiple of their episode's time: they may hold something else. */
+  long: number[] = [],
+) {
   const isWhole = (f: F) => !f.media?.problem && !tooShort[f.id] && !isBroken(f);
   const rank = (f: F) => [
     f.season === null && isExtra(f.path) ? 0 : 1,
     isWhole(f) ? 1 : 0,
+    long.includes(f.id) ? 0 : 1,
     audioOf(f).length && lacks(audioOf(f), language) ? 0 : 1,
     lines(f),
   ];
@@ -85,6 +92,8 @@ export function bestFirst<F extends Rated>(files: F[], language: string, tooShor
     return (
       copies.length > 0 &&
       isWhole(f) &&
+      // Next to a file that may hold something else nobody says which one can go
+      ![f, ...copies].some((o) => long.includes(o.id)) &&
       [f, ...copies].every((o) => o.media && isCovered(o, files) && (lines(o) > 0 || !isWhole(o))) &&
       (audioOf(f).includes(language) || copies.every((o) => audioOf(o).join() === audioOf(f).join())) &&
       copies.every((o) => compare(f, o) < 0)

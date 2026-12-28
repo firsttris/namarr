@@ -25,7 +25,7 @@ export type SeasonFile = {
 };
 
 export type DoubtCause = "long" | "parts" | "names" | "titles" | "numbers";
-export type FileDoubt = { cause: "long"; times: number } | { cause: "parts" | "names" };
+export type FileDoubt = { cause: "long"; times: number } | { cause: "parts" | "names" | "titles" };
 export type SeasonDoubt = { cause: DoubtCause; n: number; total: number; times?: number };
 
 /** About twice: what a source rounds or averages stays below it (45 for 42 minutes, 30 with ads for 21 or 25). */
@@ -36,6 +36,13 @@ const LONG_WITH_ADS = 1.3;
 const STANDS_OUT = 1.5;
 /** A real half is about half as long as its episode, also when the source counts the ads; a whole one is not below this. */
 const WHOLE = 0.68;
+/** Under this share of its episode a part is a part for sure, whatever its name says. */
+const SURELY_HALF = 0.6;
+/**
+ * Where the source's episodes are used up exactly, n per file, a file needs only this share of n of them: 1.3 times for
+ * two, as a source may name the time slot with its ads or a rough average.
+ */
+const EXACT_FIT = 0.65;
 /** So many other files make a median worth something. */
 const SIBLINGS = 3;
 /** From this share of a season on, and two files at least, its numbering is in question, not just a file. */
@@ -78,7 +85,7 @@ const RELEASE =
 const PART_WORD = /^(?:cd|dvd|disc|disk|part|pt|teil)$/;
 
 /** The words of a name that could tell two episodes apart: without part, checksum, group, quality and language. */
-export function wordsOf(name: string, group?: string): string[] {
+export function wordsOf(name: string, group?: string, part?: number): string[] {
   const tokens = name
     .replace(/\.[a-z0-9]{2,4}$/i, "")
     .toLowerCase()
@@ -92,6 +99,8 @@ export function wordsOf(name: string, group?: string): string[] {
     else if (/^(?:cd|dvd|disc|disk|part|pt|teil)\d+$/.test(t) || /^[a-d]$/.test(t) || /^[0-9a-f]{8}$/.test(t)) continue;
     else if (t !== group?.toLowerCase()) out.push(t.replace(/^(s\d+e\d+|\d+x\d+)[a-d]$/, "$1"));
   }
+  // "Title.1.German": the bare number before the language is the part
+  if (part !== undefined && out.at(-1) === String(part)) out.pop();
   return out;
 }
 
@@ -105,9 +114,9 @@ function byName(files: SeasonFile[], found: (FileDoubt | undefined)[]): void {
     if (f.part !== undefined) numbered.set(f.numbers, [...(numbered.get(f.numbers) ?? []), i]);
   });
   for (const same of numbered.values()) {
-    // With running times those decide
-    if (same.length < 2 || same.every((i) => files[i]!.duration && files[i]!.expected)) continue;
-    const words = same.map((i) => wordsOf(files[i]!.name, files[i]!.group));
+    const surely = (f: SeasonFile) => Boolean(f.duration && f.expected && f.duration < SURELY_HALF * f.expected);
+    if (same.length < 2 || same.every((i) => surely(files[i]!))) continue;
+    const words = same.map((i) => wordsOf(files[i]!.name, files[i]!.group, files[i]!.part));
     if (words.some((w) => differ(w, words[0]!))) for (const i of same) found[i] ??= { cause: "names" };
   }
 }
@@ -119,18 +128,41 @@ const mostOften = <T>(values: T[]): T | undefined => {
 };
 
 /**
+ * A season the source lists exactly n times as many episodes of as there are files, and every file that was read runs
+ * long enough for n: the case of a source whose times are too generous to show it file by file.
+ */
+function filledExactly(files: SeasonFile[], seasonSize: number): number | undefined {
+  const times = seasonSize / files.length;
+  if (!Number.isInteger(times) || times < 2) return undefined;
+  if (files.some((f) => f.count !== 1 || f.part !== undefined)) return undefined;
+  const read = files.filter((f) => f.duration && f.expected);
+  // One unreadable file must not silence the season
+  if (read.length < 2 || read.length < 0.75 * files.length) return undefined;
+  return read.every((f) => f.duration! >= EXACT_FIT * times * f.expected!) ? times : undefined;
+}
+
+/**
  * The doubts about the files of one season: each file's own, and whether there are so many that the whole season has to
  * be looked at.
  */
-export function seasonDoubts(files: SeasonFile[]): { files: (FileDoubt | undefined)[]; season?: SeasonDoubt } {
+export function seasonDoubts(
+  files: SeasonFile[],
+  /** How many episodes the source lists for the season. */
+  seasonSize?: number,
+): { files: (FileDoubt | undefined)[]; season?: SeasonDoubt } {
   const sibling = siblingMedian(files);
-  const found = files.map((f) => judge(f, sibling(f)));
+  const filled = seasonSize === undefined ? undefined : filledExactly(files, seasonSize);
+  const found: (FileDoubt | undefined)[] = files.map((f) =>
+    filled && f.duration && f.expected ? { cause: "long", times: filled } : judge(f, sibling(f)),
+  );
   byName(files, found);
   const causes = files.flatMap((f, i): DoubtCause[] => {
     const own = found[i]?.cause;
     const cause = own === "names" ? "parts" : (own ?? (f.otherTitle ? "titles" : f.unlisted ? "numbers" : undefined));
     return cause ? [cause] : [];
   });
+  // A file that arrived alone is all the season there is to see
+  if (files.length === 1 && files[0]!.otherTitle) found[0] ??= { cause: "titles" };
   if (causes.length < 2 || causes.length < SEASON_SHARE * files.length) return { files: found };
   const cause = mostOften(causes)!;
   const times = mostOften(found.flatMap((d) => (d?.cause === "long" ? [d.times] : [])));

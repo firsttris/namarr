@@ -21,6 +21,7 @@ export type FileActions = {
   language: string;
   filtered: Filtered;
   tooShort: Record<number, number>;
+  long?: number[];
   probes: Record<number, Parameters<typeof ProbeTrackSummary>[0]["state"]>;
   toggleProbe: (id: number) => void;
   play: (target: PlayTarget) => void;
@@ -42,7 +43,7 @@ const within = (root: string, file: string) => (file.startsWith(`${root}/`) ? fi
 /** The files of one movie or episode, the best first. `children`: more buttons for each. */
 export function LibraryFiles(props: { files: TitleFile[]; label: string; actions: FileActions; children?: ReactNode }) {
   const { actions } = props;
-  const { files, isBest } = bestFirst(props.files, wantedAudio(actions.language, actions.filtered), actions.tooShort);
+  const { files, isBest } = bestFirst(props.files, wantedAudio(actions.language, actions.filtered), actions.tooShort, actions.long);
   const sameName = (f: TitleFile) => files.filter((o) => o !== f && f.wrongTarget && (o.wrongTarget ?? o.path) === f.wrongTarget);
   return (
     <ul className="m-0 flex list-none flex-col gap-3 divide-y divide-row p-0">

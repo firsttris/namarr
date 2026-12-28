@@ -40,7 +40,7 @@ export function buildRows(items: JobItem[]): Row[] {
       if (group?.kind === "group") {
         group.count++;
         if (item.state === "needs_review" && item.targetPath) group.waiting.push(item.id);
-        const reason = item.state === "needs_review" && item.reasons?.find((r) => r.includes('"jobs_doubt_season'));
+        const reason = item.state === "needs_review" && item.reasons?.find((r) => /"jobs_doubt_(season|numbered)/.test(r));
         if (reason) group.doubt ??= { reason, itemId: item.id };
       }
     } else lastKey = undefined;

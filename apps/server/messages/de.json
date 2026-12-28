@@ -1815,6 +1815,7 @@
   "jobs_error_changed": "Unter diesem Namen liegt seit der Prüfung eine andere Datei. Sie bleibt, wie sie ist: bitte den Inhalt neu prüfen.",
   "jobs_error_open": "Unklar, ob {file} nach {to} verschoben wurde: weder am alten noch am neuen Ort zu finden. namarr sieht wieder nach, sobald es geht.",
   "jobs_error_parkedElsewhere": "Der alte Name ist inzwischen belegt. Die Datei liegt jetzt als {file}.",
+  "jobs_doubt_title": "Der Name trägt den Titel einer anderen Folge.",
   "jobs_doubt_long": "Läuft etwa {times}-mal so lang wie diese Folge – vermutlich {times} Folgen in einer Datei.",
   "jobs_doubt_parts": "Als Teil benannt, aber so lang wie eine ganze Folge – vermutlich kein Teil.",
   "jobs_doubt_names": "Dateien mit verschiedenen Titeln landen auf derselben Nummer – vermutlich keine Teile.",

@@ -48,6 +48,7 @@ import {
   filmSeries,
   type LibraryHealth,
   libraryHealth,
+  longFiles,
   runningTimes,
   type SeasonHint,
   spareFiles,
@@ -113,6 +114,8 @@ export type LibraryTitleDetail = {
   tooShort: Record<number, number>;
   /** Seasons whose files do not fit the running times of their episodes. */
   doubtful: SeasonHint[];
+  /** Files (ids) that run a multiple of their episodes' time. */
+  long: number[];
 };
 
 type Deps = {
@@ -181,10 +184,10 @@ export function duplicateGroups(title: LibraryTitleRow, files: LibraryFileRow[])
 }
 
 /** The spare copies of a title, and how many movies or episodes have one: what the filter for duplicates is about. */
-function duplicatesOf(title: LibraryTitleRow, files: LibraryFileRow[], broken: Set<string>) {
+function duplicatesOf(title: LibraryTitleRow, files: LibraryFileRow[], broken: Set<string>, long: Set<LibraryFileRow>) {
   // Without a number nobody knows whether two files of a series are the same, and none of them can be removed as a copy
   const known = title.kind === "movie" ? files : files.filter((f) => f.episode !== null);
-  const spare = spareFiles(known, runningTimes(title, files), broken);
+  const spare = spareFiles(known, runningTimes(title, files, long), broken, long);
   const groups = duplicateGroups(title, files);
   const grouped = new Set(groups.flat());
   // An episode next to a double one that holds it is in no group of its own
@@ -629,7 +632,8 @@ export class LibraryService {
       }
 
       const missingCount = t.ignored ? 0 : Math.max(0, totalEpisodes - haveEpisodes);
-      const duplicates = duplicatesOf(t, files, broken);
+      const long = longFiles(files, eps);
+      const duplicates = duplicatesOf(t, files, broken, long);
       const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
 
       return {
@@ -652,7 +656,7 @@ export class LibraryService {
         upcomingCount,
         duplicateCount: duplicates.count,
         wrongNameCount,
-        health: libraryHealth(t, files, duplicates.spare, keep, broken),
+        health: libraryHealth(t, files, duplicates.spare, keep, broken, long),
       };
     });
   }
@@ -675,6 +679,7 @@ export class LibraryService {
     const ignoredSeasons = new Set(title.ignoredSeasons ?? []);
     const gone = deletedOnPurpose(db).seasons;
 
+    const long = longFiles(files, episodes);
     const filesByEp = new Map<string, CheckedFile[]>();
     for (const f of files) {
       if (f.season === null || f.episode === null) continue;
@@ -728,11 +733,12 @@ export class LibraryService {
       title,
       files,
       seasons,
-      duplicateCount: duplicatesOf(title, files, broken).count,
+      duplicateCount: duplicatesOf(title, files, broken, long).count,
       wrongNameCount: files.filter((f) => Boolean(f.wrongTarget)).length,
       doubtful: doubtfulSeasons(files, episodes),
+      long: [...long].map((f) => f.id),
       tooShort: Object.fromEntries(
-        [...runningTimes(title, files)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),
+        [...runningTimes(title, files, long)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),
       ),
     };
   }

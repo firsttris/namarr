@@ -65,6 +65,12 @@ out, another one in), namarr asks again. When every file holds the same number o
 exactly that many, **Number in order** proposes it: the first file becomes E01-E02, the second E03-E04, and so on. It is
 only a proposal in the preview, to approve like any other.
 
+A source may name times that are too generous (the time slot with its ads, one rough average). Where its season lists
+exactly n times as many episodes as there are files and every file runs at least 0.65 × n of the time named (1.3 times
+for two), the season waits as well. A file that arrives alone is judged by itself: it waits when it carries the title of
+another episode; with a source that names 30 minutes for 21, a single double file is not told apart. Without ffprobe, a
+single `CD1` file that arrives alone cannot be judged either.
+
 Nothing is said when a running time is missing, for specials, for files marked as extended or another cut, and when the
 source names the length itself (a double-length pilot). The running times of a large season are read for a few files and
 those that stand out by size; only when one of them runs long, for all. A single double file in a large season that is

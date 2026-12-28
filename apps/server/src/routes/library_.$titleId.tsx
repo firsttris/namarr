@@ -300,6 +300,7 @@ function LibraryTitlePage() {
     language,
     filtered,
     tooShort: detail.tooShort,
+    long: detail.long,
     probes,
     toggleProbe: (id) => void toggleProbe(id),
     play: setPlayingFile,
