@@ -255,7 +255,9 @@ export function runningTimeCandidates(files: { size: number; expected?: number; 
   const lengths = read.map((k) => files[k]!.duration!);
   const stands = lengths.length > 1 && Math.max(...lengths) >= PAIR[0] * Math.min(...lengths);
   if (stands || read.some((k) => files[k]!.duration! >= LONG_WITH_ADS * files[k]!.expected!)) return judged;
-  const usual = median(judged.map((i) => files[i]!.size));
+  // The lower quarter: with half the files double, the median itself would be a double one and none would stand out
+  const sizes = judged.map((i) => files[i]!.size).sort((a, b) => a - b);
+  const usual = sizes[Math.floor(sizes.length / 4)]!;
   const spread = new Set([0, 1, 2, 3].map((k) => judged[Math.round((k * (judged.length - 1)) / 3)]!));
   return judged.filter((i) => spread.has(i) || files[i]!.part !== undefined || files[i]!.size >= HEAVY * usual);
 }

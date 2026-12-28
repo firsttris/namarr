@@ -122,6 +122,18 @@ describe("was gelesen werden muss", () => {
     expect(asked).toContain(77);
     expect(asked.length).toBeLessThanOrEqual(5);
   });
+  it("auch wenn die Hälfte doppelt ist und die Stichprobe nur einfache trifft", () => {
+    const double = new Set([2, 3, 4, 6, 7, 9]);
+    const files = season(12, (i) => ({ expected: 22 * MIN, duration: (double.has(i + 1) ? 44 : 22) * MIN }));
+    // As the server reads: the candidates, then again with what those told
+    const read: SeasonFile[] = files.map((f) => ({ ...f, duration: undefined }));
+    for (let round = 0; round < 2; round++) {
+      const sized = read.map((f, i) => ({ ...f, size: double.has(i + 1) ? 200 : 100 }));
+      for (const i of runningTimeCandidates(sized)) read[i]!.duration = files[i]!.duration;
+    }
+    expect(seasonDoubts(read, 24).season).toMatchObject({ cause: "long", n: 6 });
+  });
+
   it("eine kleine Staffel ganz, Teile immer, ohne Laufzeit der Quelle nichts", () => {
     expect(runningTimeCandidates(sizes(5))).toEqual([0, 1, 2, 3, 4]);
     expect(runningTimeCandidates(sizes(40).map((f, i) => ({ ...f, part: i === 9 ? 2 : undefined })))).toContain(9);
