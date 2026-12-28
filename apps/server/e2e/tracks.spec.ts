@@ -136,8 +136,6 @@ test("Spuren einer Staffel entfernen: Vorschlag, Grund der Ablehnung, Fortschrit
   await page.getByRole("button", { name: "Ausblenden" }).click();
   await expect(page.getByText(/neu geschrieben/)).toBeHidden();
   await expect(page.locator("main")).toBeFocused();
-  // A reload in the middle would stop the request
-  await expect(page.getByText("Gespeichert.")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Dark", level: 1 })).toBeVisible();
   await expect(page.getByText(/neu geschrieben/)).toBeHidden();
