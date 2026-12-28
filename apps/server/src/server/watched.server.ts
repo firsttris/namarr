@@ -370,7 +370,10 @@ export class WatchedService {
 async function realFile(file: string, folders: Map<string, Promise<string>>): Promise<string> {
   const dir = path.dirname(file);
   let real = folders.get(dir);
-  if (!real) folders.set(dir, (real = fs.realpath(dir).catch(() => dir)));
+  if (!real) {
+    real = fs.realpath(dir).catch(() => dir);
+    folders.set(dir, real);
+  }
   return path.join(await real, path.basename(file));
 }
 
