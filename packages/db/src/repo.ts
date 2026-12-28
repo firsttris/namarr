@@ -93,6 +93,25 @@ export type Settings = {
   firstStepsHidden?: boolean;
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
+  /** "Sort out": thresholds, reasons switched off, and the languages the user understands. */
+  sortOut?: {
+    minRating?: number;
+    minVotes?: number;
+    seenYears?: number;
+    neverYears?: number;
+    off?: string[];
+    languages?: string[];
+  };
+  /** IMDb's daily dataset, downloaded only when turned on. */
+  imdb?: {
+    enabled: boolean;
+    checkedAt?: number;
+    /** When the ratings held were last confirmed. */
+    at?: number;
+    modified?: string;
+    etag?: string;
+    error?: string;
+  };
   /** Audio and subtitle languages (`de`) that are never suggested for removal; unset or empty: nothing is suggested. */
   keepLanguages?: string[];
   /** Reading a part of the library every night to notice files that changed on their own; unset: off. */
@@ -987,6 +1006,15 @@ export function setOperation(db: AnyDb, id: number, values: Partial<NewOperation
 }
 
 export const dropOperation = (db: AnyDb, id: number): void => void db.delete(operations).where(eq(operations.id, id)).run();
+
+/** What namarr did with files and has not taken back, oldest first: where each one came from and when. */
+export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" | "executedAt">[] =>
+  db
+    .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
+    .from(operations)
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "retime"])))
+    .orderBy(asc(operations.id))
+    .all();
 
 /** Deletions that were noted and may not have happened yet: a stop or a lost drive in between. */
 export const openDeletes = (db: AnyDb): Operation[] =>

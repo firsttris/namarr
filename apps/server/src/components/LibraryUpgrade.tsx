@@ -282,6 +282,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
 
       {kept ? (
         <Panel>
+          <p className="m-0 border-b border-row px-4 py-2.5 text-[13px] text-muted sm:px-5">{m.upgrade_keptNotSorted()}</p>
           {data.kept.length === 0 ? (
             <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.upgrade_keptEmpty()}</p>
           ) : (

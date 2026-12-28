@@ -22,6 +22,12 @@ export type UserState = {
   lastSeen?: number;
   /** A position to resume from. */
   started: boolean;
+  /** How often it was played; unset: the server does not say. */
+  plays?: number;
+  /** `plays` counts every start, finished or not (Jellyfin and Emby). */
+  starts?: boolean;
+  /** Started and for sure never watched to the end. */
+  unfinished?: boolean;
   favorite: boolean;
   /** Any sign of it: seen, played, started. */
   touched: boolean;
@@ -223,6 +229,10 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
           seen: data.Played,
           lastSeen,
           started,
+          plays: data.PlayCount > 0 ? data.PlayCount : undefined,
+          starts: true,
+          // Every start takes "played" back (SessionManager.OnPlaybackStart), so after a second one nobody knows
+          unfinished: !data.Played && (data.PlayCount === 1 || (data.PlayCount === 0 && started)),
           favorite: data.IsFavorite,
           touched: data.Played || started || data.PlayCount > 0 || lastSeen !== undefined,
         });
@@ -299,7 +309,11 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       const seen = own && (raw.viewCount ?? 0) > 0;
       const lastSeen = own ? seconds(raw.lastViewedAt) : undefined;
       const started = own && (raw.viewOffset ?? 0) > 0;
-      users.set(id, { seen, lastSeen, started, favorite: false, touched: seen || started || lastSeen !== undefined });
+      // Of others than the owner only the history says how often
+      const plays = own && raw.viewCount ? raw.viewCount : undefined;
+      // A position to resume from and nothing in the history (looked at below): never finished
+      const unfinished = own && started && !seen;
+      users.set(id, { seen, lastSeen, started, plays, unfinished, favorite: false, touched: seen || started || lastSeen !== undefined });
     }
     items.set(raw.ratingKey, {
       id: raw.ratingKey,
@@ -344,8 +358,12 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
     if (!state) continue;
     const at = seconds(h.viewedAt);
     // The owner can mark it as not watched again: then only the sign that it was played stays
-    if (id !== PLEX_OWNER) state.seen = true;
+    if (id !== PLEX_OWNER) {
+      state.seen = true;
+      state.plays = (state.plays ?? 0) + 1;
+    }
     state.touched = true;
+    state.unfinished = false;
     if (at !== undefined) state.lastSeen = Math.max(state.lastSeen ?? 0, at);
   }
   return { items, since, lostHistory };

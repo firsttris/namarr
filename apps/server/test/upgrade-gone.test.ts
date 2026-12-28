@@ -25,6 +25,7 @@ import { LibraryService } from "../src/server/library.server.ts";
 import { QuasarrService } from "../src/server/quasarr.server.ts";
 import { UpgradeService } from "../src/server/upgrade.server.ts";
 import { WatchedService } from "../src/server/watched.server.ts";
+import { canGo } from "./can-go.ts";
 import { FakeJellyfin } from "./fake-media.ts";
 
 /** Where "could be better" and "can go" meet: the same film may be on its way in and on its way out. */
@@ -45,7 +46,7 @@ let jobs: JobService;
 let library: LibraryService;
 let quasarr: QuasarrService;
 let upgrade: UpgradeService;
-let watched: WatchedService;
+let watched: ReturnType<typeof canGo>;
 let jellyfin: FakeJellyfin;
 let grabbed: number;
 
@@ -95,17 +96,21 @@ beforeEach(async () => {
   quasarr = new QuasarrService({ db, bus, jobs, envPathMap: [], log, fetch: fetchFn });
   upgrade = new UpgradeService({ db, jobs, quasarr, probe });
   jellyfin = new FakeJellyfin();
-  watched = new WatchedService({
+  watched = canGo(
+    new WatchedService({
+      db,
+      bus,
+      log,
+      pathMap: [],
+      inFileQueue: (work) => jobs.inFileQueue(work),
+      settleFirst: () => jobs.settleFirst(),
+      refresh: async () => {},
+      fetch: (url, init) => jellyfin.fetch(url, init),
+      now: () => NOW,
+    }),
     db,
-    bus,
-    log,
-    pathMap: [],
-    inFileQueue: (work) => jobs.inFileQueue(work),
-    settleFirst: () => jobs.settleFirst(),
-    refresh: async () => {},
-    fetch: (url, init) => jellyfin.fetch(url, init),
-    now: () => NOW,
-  });
+    () => NOW,
+  );
 });
 afterEach(async () => {
   await jobs.idle();
@@ -119,6 +124,8 @@ async function film(text = "720p de") {
   await write(OLD, text);
   const title = upsertLibraryTitle(db, { ...DUNE, imdbId: "tt1160419", rootFolder: at("mv") });
   const row = upsertLibraryFile(db, { titleId: title.id, path: at(OLD), size: text.length });
+  // Watched long ago: the file is that old too, or it would count as fetched again
+  await fs.utimes(at(OLD), new Date("2020-01-01"), new Date("2020-01-01"));
   const st = await fs.stat(at(OLD));
   const media = { size: st.size, mtime: Math.round(st.mtimeMs), resolution: "720p", duration: 3600 };
   setFileMedia(db, row, { ...media, audio: [{ codec: "ac3", channels: 6, language: "de" }], subtitles: [] }, []);
@@ -136,16 +143,18 @@ async function arrive(titleId: number) {
 
 /** Previewed now, deleted when `run` is called: the click in "can go". */
 async function choose() {
+  // As if namarr did all this long ago: what it put there lately counts as new and is protected
+  db.$client.exec("UPDATE operations SET executed_at = 0 WHERE action <> 'delete'");
   const first = await watched.overview(true);
   if (first.unchosen)
     await watched.choose(
       first.users.filter((u) => u.chosen).map((u) => u.key),
       first.mode,
     );
-  const [unit] = (await watched.overview(true)).units;
-  const [p] = await watched.preview([unit!.key], "seen", 1);
+  const [unit] = await watched.list("seen", 1);
+  const [p] = await watched.preview([unit!.key]);
   if (!p || "refused" in p) throw new Error(p?.refused ?? "no preview");
-  return { preview: p, run: () => watched.remove([{ key: p.key, signature: p.signature }], "seen", 1) };
+  return { preview: p, run: () => watched.remove([{ key: p.key, signature: p.signature }]) };
 }
 const remove = async () => (await choose()).run();
 

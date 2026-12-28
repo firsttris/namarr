@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   addToInbox,
@@ -56,9 +59,11 @@ describe("Migrationen", () => {
     expect(tables).toEqual([
       "api_tokens",
       "file_checksums",
+      "imdb_ratings",
       "inbox",
       "job_items",
       "jobs",
+      "library_choices",
       "library_collections",
       "library_episodes",
       "library_files",
@@ -466,4 +471,29 @@ describe("Provider-Cache", () => {
     expect(await cache.get("tmdb", "/search/tv?query=x")).toBeUndefined();
     expect(cache.prune()).toBe(1);
   });
+});
+
+it("nimmt eine Datenbank mit dem letzten Stand davor beim Aktualisieren mit", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "namarr-db-"));
+  try {
+    // The migrations as they were up to 0020
+    const before = path.join(dir, "drizzle");
+    cpSync(fileURLToPath(new URL("../drizzle", import.meta.url)), before, { recursive: true });
+    const journalFile = path.join(before, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { idx: number }[] };
+    writeFileSync(journalFile, JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx <= 20) }));
+    const file = path.join(dir, "namarr.sqlite");
+    const old = openDatabase(file, { migrationsFolder: before });
+    saveOverride(old, { pattern: "Dark", provider: "tmdb", externalId: "70523" });
+    expect(() => old.$client.query("SELECT * FROM library_choices").all()).toThrow();
+    old.$client.close();
+
+    const db = openDatabase(file);
+    expect(listOverrides(db)).toMatchObject([{ pattern: "Dark" }]);
+    for (const table of ["library_choices", "imdb_ratings"]) expect(db.$client.query(`SELECT * FROM ${table}`).all()).toEqual([]);
+    expect(db.$client.query("SELECT genres_json, overview, info_at, info_language FROM library_titles").all()).toEqual([]);
+    db.$client.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

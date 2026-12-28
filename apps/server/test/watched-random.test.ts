@@ -22,12 +22,12 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { describe, expect, it, vi } from "vitest";
-import { isListed } from "~/lib/watched";
 import { deleteBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
 import { WatchedService } from "~/server/watched.server";
+import { canGo } from "./can-go";
 import { type FakeItem, FakeJellyfin, type Watch } from "./fake-media";
 
 type Fault = "error" | "arrived" | "crash";
@@ -294,7 +294,8 @@ async function world(seed: number) {
       inode: kind === "another file" ? st.ino + 1_000_000 : st.ino,
       backupPath: file,
       createdDirs: [],
-      executedAt: new Date(NOW - 100 * DAY),
+      // Long ago: what namarr put there lately would count as newly added and be protected
+      executedAt: new Date(NOW - 3000 * DAY),
     });
     backups.push({ video, path: file, same: kind === "same" });
   }
@@ -380,16 +381,20 @@ async function world(seed: number) {
     log: { info: () => {}, error: () => {}, warn: () => {} } as never,
   });
   const service = () =>
-    new WatchedService({
+    canGo(
+      new WatchedService({
+        db,
+        bus: new EventBus(),
+        log: { info: () => {}, error: () => {} },
+        pathMap: [],
+        inFileQueue: (work) => work(),
+        refresh: async () => {},
+        fetch,
+        now: () => NOW,
+      }),
       db,
-      bus: new EventBus(),
-      log: { info: () => {}, error: () => {} },
-      pathMap: [],
-      inFileQueue: (work) => work(),
-      refresh: async () => {},
-      fetch,
-      now: () => NOW,
-    });
+      () => NOW,
+    );
 
   const disk = async () =>
     (await fs.readdir(tmp, { recursive: true, withFileTypes: true }))
@@ -420,25 +425,18 @@ async function run(seed: number, tally: Tally) {
     let watched = w.service();
     const category = r.chance(0.7) ? "seen" : "never";
     const years = r.pick([1, 2]);
-    const overview = await watched.overview(true);
     for (const c of ["seen", "never"] as const) {
-      const got = overview.units.filter((u) => isListed(u, c, years, NOW)).map(unitName);
+      const got = (await watched.list(c, years)).map(unitName);
       const want = w.units.filter((u) => w.allowed(u, c, years)).map((u) => unitName({ title: u.name, season: u.season }));
       // Never more than allowed, and nothing held back that is
       expect(got.sort(), `${at}: listed as ${c}`).toEqual(want.sort());
       tally.listed += got.length;
     }
-    const listed = overview.units.filter((u) => isListed(u, category, years, NOW));
+    const listed = await watched.list(category, years);
     if (!listed.length) return;
 
     const picked = r.shuffle(listed).slice(0, r.int(1, listed.length));
-    const previews = (
-      await watched.preview(
-        picked.map((u) => u.key),
-        category,
-        years,
-      )
-    ).flatMap((p) => ("signature" in p ? [p] : []));
+    const previews = (await watched.preview(picked.map((u) => u.key))).flatMap((p) => ("signature" in p ? [p] : []));
     const truthOf = (p: { title: string; season: number | null }) => w.units.find((u) => u.name === p.title && u.season === p.season)!;
     for (const p of previews) {
       const files = p.files.map((f) => f.path);
@@ -463,7 +461,7 @@ async function run(seed: number, tally: Tally) {
     const chosen = previews.map((p) => ({ key: p.key, signature: p.signature }));
     let results: Awaited<ReturnType<typeof watched.remove>> | undefined;
     const crash = new Promise<void>((resolve) => (inject.crashed = resolve));
-    if (chosen.length) await Promise.race([watched.remove(chosen, category, years, 30).then((x) => (results = x)), crash]);
+    if (chosen.length) await Promise.race([watched.remove(chosen, 30).then((x) => (results = x)), crash]);
     inject.rename = undefined;
     if (fault && count >= when) tally.faults[fault] = (tally.faults[fault] ?? 0) + 1;
     watched = w.service();

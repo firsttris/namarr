@@ -1,19 +1,13 @@
-/** "Can go": what the page and the server share about a film or a season that might be deleted. */
+/** Watching, as "Sort out" counts it: whose, how long ago, and the two lists that seasons come from. */
 
 export const WATCHED_MODES = ["all", "any"] as const;
 export type WatchedMode = (typeof WATCHED_MODES)[number];
 
-export const CATEGORIES = ["seen", "never"] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type Category = "seen" | "never";
 
 /** How long ago, in years. The first of each is offered as the default. */
 export const SEEN_YEARS = [1, 0.5, 2, 3, 5] as const;
 export const NEVER_YEARS = [2, 1, 3, 5] as const;
-
-export const yearsOf = (category: Category, years: number | undefined): number => {
-  const offered: readonly number[] = category === "seen" ? SEEN_YEARS : NEVER_YEARS;
-  return offered.includes(years!) ? years! : offered[0]!;
-};
 
 export type Unit = {
   key: string;

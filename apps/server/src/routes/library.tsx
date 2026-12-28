@@ -6,10 +6,10 @@ import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
-import { LibraryGone } from "~/components/LibraryGone";
 import { LibraryStorage } from "~/components/LibraryStorage";
 import { LibraryUpcoming } from "~/components/LibraryUpcoming";
 import { LibraryUpgrade } from "~/components/LibraryUpgrade";
+import { SortOut } from "~/components/SortOut";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import {
   Button,
@@ -51,23 +51,22 @@ import {
 } from "~/lib/library-health";
 import { formatName } from "~/lib/library-savings";
 import { type Space, searchSpace } from "~/lib/library-space";
-import { type Search, searchEnum, searchNumber, searchString } from "~/lib/search";
+import { type Search, searchEnum, searchString } from "~/lib/search";
+import { FILTERS, type Filter } from "~/lib/sortout";
 import { formatBytes } from "~/lib/transfer";
 import { type UpgradeSearch, upgradeSearch } from "~/lib/upgrade";
-import { CATEGORIES, type Category } from "~/lib/watched";
 import * as m from "~/paraglide/messages";
 
 const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "series", "storage", "gone", "check", "downloads"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
-const searchCategory = searchEnum(CATEGORIES);
+const searchSortFilter = searchEnum(FILTERS);
 
 export const Route = createFileRoute("/library")({
   validateSearch: (
     s: Search,
-  ): Filtered & UpcomingSearch & UpgradeSearch & { folder?: string; tab?: LibraryTab; space?: Space; gone?: Category; years?: number } => ({
-    gone: searchCategory(s.gone),
-    years: searchNumber(s.years),
+  ): Filtered & UpcomingSearch & UpgradeSearch & { folder?: string; tab?: LibraryTab; space?: Space; gone?: Filter } => ({
+    gone: searchSortFilter(s.gone),
     space: searchSpace(s.space),
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
@@ -174,10 +173,9 @@ function Library() {
       )}
       {tab === "gone" && (
         <div role="tabpanel" id={tabPanelId("library", "gone")} aria-labelledby={tabId("library", "gone")}>
-          <LibraryGone
-            category={search.gone ?? "seen"}
-            years={search.years}
-            onFilter={(next) => navigate({ search: { ...search, tab: "gone", gone: next.gone, years: next.years }, replace: true })}
+          <SortOut
+            filter={search.gone ?? "all"}
+            onFilter={(gone) => navigate({ search: { ...search, tab: "gone", gone: gone === "all" ? undefined : gone }, replace: true })}
           />
         </div>
       )}
@@ -1286,8 +1284,8 @@ function Backups() {
   const keepId = useId();
   const [ask, dialog] = useConfirm();
   const { data, error } = useQuery({ queryKey: ["backups"], queryFn: () => getBackups() });
-  // "Can go" says how long backups are kept
-  const refresh = () => Promise.all(["backups", "watched"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  // "Sort out" says how long backups are kept
+  const refresh = () => Promise.all(["backups", "sortout"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const remove = useMutation({
     mutationFn: (which: { operationIds: number[] } | { upTo: number }) => deleteBackupsFn({ data: which }),
     onSuccess: refresh,

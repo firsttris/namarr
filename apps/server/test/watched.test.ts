@@ -26,7 +26,6 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isListed } from "~/lib/watched";
 import { deleteBackups, listBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
@@ -34,6 +33,7 @@ import { LibraryService } from "~/server/library.server";
 import { libraryCalendar } from "~/server/library-calendar.server";
 import { recordNewVersion } from "~/server/tracks.server";
 import { WatchedService } from "~/server/watched.server";
+import { canGo } from "./can-go";
 import { type FakeItem, FakeJellyfin, FakePlex, type Watch } from "./fake-media";
 
 const fail = vi.hoisted(() => ({
@@ -64,7 +64,7 @@ let movies: string;
 let tv: string;
 let db: Db;
 let jellyfin: FakeJellyfin;
-let watched: WatchedService;
+let watched: ReturnType<typeof canGo>;
 let library: LibraryService;
 /** namarr's time; a test may let it pass. */
 let clock: number;
@@ -103,17 +103,21 @@ beforeEach(async () => {
     onUndone: (ops) => library.syncUndoneOperations(ops),
   });
   library = new LibraryService({ db, bus, jobs, provider: () => undefined, log: { ...quiet, warn: () => {} } as never });
-  watched = new WatchedService({
+  watched = canGo(
+    new WatchedService({
+      db,
+      bus,
+      log: quiet,
+      pathMap: [["/media", tmp]],
+      inFileQueue: (work) => jobs.inFileQueue(work),
+      settleFirst: () => jobs.settleFirst(),
+      refresh: async () => void refreshed++,
+      fetch: (url, init) => jellyfin.fetch(url, init),
+      now: () => clock,
+    }),
     db,
-    bus,
-    log: quiet,
-    pathMap: [["/media", tmp]],
-    inFileQueue: (work) => jobs.inFileQueue(work),
-    settleFirst: () => jobs.settleFirst(),
-    refresh: async () => void refreshed++,
-    fetch: (url, init) => jellyfin.fetch(url, init),
-    now: () => clock,
-  });
+    () => clock,
+  );
 });
 afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
 
@@ -166,26 +170,32 @@ async function read() {
 }
 
 async function listed(category: "seen" | "never" = "seen", years = 1) {
-  const o = await read();
-  return o.units.filter((u) => isListed(u, category, years, clock)).map((u) => (u.season === null ? u.title : `${u.title} S${u.season}`));
+  await read();
+  const units = await watched.list(category, years);
+  return units.map((u) => (u.season === null ? u.title : `${u.title} S${u.season}`));
 }
 
 /** As runtime() makes it; a second one stands for namarr after a restart. */
 const service = () =>
-  new WatchedService({
+  canGo(
+    new WatchedService({
+      db,
+      bus: new EventBus(),
+      log: quiet,
+      pathMap: [],
+      inFileQueue: (work) => work(),
+      refresh: async () => {},
+      fetch: (url, init) => jellyfin.fetch(url, init),
+      now: () => clock,
+    }),
     db,
-    bus: new EventBus(),
-    log: quiet,
-    pathMap: [],
-    inFileQueue: (work) => work(),
-    refresh: async () => {},
-    fetch: (url, init) => jellyfin.fetch(url, init),
-    now: () => clock,
-  });
+    () => clock,
+  );
 
 const previewOf = async (category: "seen" | "never" = "seen") => {
-  const [unit] = (await read()).units.filter((u) => isListed(u, category, 1, NOW));
-  const [p] = await watched.preview([unit!.key], category, 1);
+  await read();
+  const [unit] = await watched.list(category, 1);
+  const [p] = await watched.preview([unit!.key]);
   if (!p || "refused" in p) throw new Error(p?.refused ?? "no preview");
   return p;
 };
@@ -319,13 +329,13 @@ describe("Was weg kann", () => {
 });
 
 async function firstUnit() {
-  const [unit] = (await read()).units;
-  const [preview] = await watched.preview([unit!.key], "seen", 1);
+  const [unit] = watched.of((await read()).units, "seen");
+  const [preview] = await watched.preview([unit!.key]);
   if (!preview || "refused" in preview) throw new Error(preview?.refused ?? "no preview");
   return preview;
 }
 
-const remove = (p: { key: string; signature: string }) => watched.remove([{ key: p.key, signature: p.signature }], "seen", 1);
+const remove = (p: { key: string; signature: string }) => watched.remove([{ key: p.key, signature: p.signature }]);
 
 const tree = async (dir: string) =>
   (await fs.readdir(dir, { recursive: true, withFileTypes: true }))
@@ -389,7 +399,7 @@ describe("Löschen", () => {
     await write(path.join(path.dirname(b.file), "notizen.txt"));
     const o = await read();
     for (const u of o.units) {
-      const [p] = await watched.preview([u.key], "seen", 1);
+      const [p] = await watched.preview([u.key]);
       await remove(p as never);
     }
     const backups = await listBackups(db);
@@ -495,7 +505,7 @@ describe("Löschen", () => {
       reached();
       return true;
     };
-    void service().remove([{ key: preview.key, signature: preview.signature }], "seen", 1);
+    void service().remove([{ key: preview.key, signature: preview.signature }]);
     await dead;
     fail.hang = undefined;
     await service().recover();
@@ -797,7 +807,7 @@ describe("Abbruch mittendrin", () => {
       reached();
       return true;
     };
-    void service().remove([{ key: p.key, signature: p.signature }], "seen", 1);
+    void service().remove([{ key: p.key, signature: p.signature }]);
     await dead;
     fail.hang = undefined;
     await service().recover();
@@ -816,7 +826,7 @@ describe("Abbruch mittendrin", () => {
       renameSync(from, to);
       throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
     };
-    const [result] = await watched.remove([{ key: p.key, signature: p.signature }], "seen", 1);
+    const [result] = await watched.remove([{ key: p.key, signature: p.signature }]);
     fail.rename = undefined;
     const back = await fs.stat(file).then(
       () => true,
@@ -897,7 +907,7 @@ describe("Schutz beim Lesen und Verschieben", () => {
     const { file } = await movie("Film", "1", seen());
     const p = await previewOf();
     await write(`${file}.namarr-bak-${NOW}`, "ältere Sicherung");
-    const [result] = await watched.remove([{ key: p.key, signature: p.signature }], "seen", 1);
+    const [result] = await watched.remove([{ key: p.key, signature: p.signature }]);
     expect(result).toMatchObject({ status: "deleted" });
     expect(await fs.readFile(`${file}.namarr-bak-${NOW}`, "utf8")).toBe("ältere Sicherung");
   });
@@ -1101,11 +1111,13 @@ async function episode(titleId: number, season: number, n: number, watch?: Recor
 
 /** Previews and deletes the only entry of the list. */
 async function deleteOnly() {
-  const units = (await read()).units.filter((u) => isListed(u, "seen", 1, clock));
+  // As if namarr did all this long ago: what it put there lately counts as new and is protected
+  db.$client.exec("UPDATE operations SET executed_at = 0 WHERE action <> 'delete'");
+  const units = watched.of((await read()).units, "seen");
   expect(units).toHaveLength(1);
-  const [p] = await watched.preview([units[0]!.key], "seen", 1);
+  const [p] = await watched.preview([units[0]!.key]);
   if (!p || "refused" in p) throw new Error(p?.refused ?? "no preview");
-  return (await watched.remove([{ key: p.key, signature: p.signature }], "seen", 1, p.backupDays))[0]!;
+  return (await watched.remove([{ key: p.key, signature: p.signature }], p.backupDays))[0]!;
 }
 
 describe("Sicherungen nach „Kann weg“", () => {
@@ -1251,11 +1263,11 @@ describe("Schutz, den jeweils nur eine Zeile hält", () => {
   it("löscht nichts mit einer Antwort, die in der Warteschlange alt geworden ist", async () => {
     const { file } = await movie("Film", "1", seen());
     const [unit] = (await read()).units;
-    const [p] = await watched.preview([unit!.key], "seen", 1);
+    const [p] = await watched.preview([unit!.key]);
     let free!: () => void;
     // A long rename holds the queue
     const busy = jobs.inFileQueue(() => new Promise<void>((r) => (free = r)));
-    const removing = watched.remove([{ key: p!.key, signature: (p as { signature: string }).signature }], "seen", 1);
+    const removing = watched.remove([{ key: p!.key, signature: (p as { signature: string }).signature }]);
     await new Promise((r) => setTimeout(r, 50));
     clock += 10 * 60_000;
     free();
@@ -1268,10 +1280,10 @@ describe("Schutz, den jeweils nur eine Zeile hält", () => {
   it("löscht nichts, wenn sich die Auswahl ändert, während die Löschung wartet", async () => {
     const { file } = await movie("Film", "1", seen());
     const [unit] = (await read()).units;
-    const [p] = await watched.preview([unit!.key], "seen", 1);
+    const [p] = await watched.preview([unit!.key]);
     let free!: () => void;
     const busy = jobs.inFileQueue(() => new Promise<void>((r) => (free = r)));
-    const removing = watched.remove([{ key: p!.key, signature: (p as { signature: string }).signature }], "seen", 1);
+    const removing = watched.remove([{ key: p!.key, signature: (p as { signature: string }).signature }]);
     await new Promise((r) => setTimeout(r, 50));
     await watched.choose([], "all");
     free();
@@ -1296,7 +1308,8 @@ describe("Nur die Datei, die eine Sicherung ersetzt hat, nimmt ihr beim Löschen
       inode: noted.inode ?? (await fs.stat(file)).ino,
       backupPath: old,
       createdDirs: [],
-      executedAt: noted.executedAt ?? new Date(NOW - 100 * 86_400_000),
+      // Long ago: what namarr put there lately would count as newly added and be protected
+      executedAt: noted.executedAt ?? new Date(NOW - 3000 * 86_400_000),
     });
     return { file, title, old };
   }
@@ -1308,7 +1321,7 @@ describe("Nur die Datei, die eine Sicherung ersetzt hat, nimmt ihr beim Löschen
     setSettings(db, { backupDays: 30 });
     const p = await firstUnit();
     expect(p.older).toMatchObject([{ path: old, goes: true }]);
-    expect(await watched.remove([{ key: p.key, signature: p.signature }], "seen", 1, 30)).toMatchObject([{ status: "deleted" }]);
+    expect(await watched.remove([{ key: p.key, signature: p.signature }], 30)).toMatchObject([{ status: "deleted" }]);
     const day = 86_400_000;
     await deleteBackups(db, { olderThanDays: 30 }, clock + 29 * day);
     await expect(fs.stat(old)).resolves.toBeDefined();
@@ -1373,7 +1386,7 @@ describe("Nur die Datei, die eine Sicherung ersetzt hat, nimmt ihr beim Löschen
       inode: (await fs.stat(file)).ino,
       backupPath: second,
       createdDirs: [],
-      executedAt: new Date(NOW),
+      executedAt: new Date(NOW - 2999 * 86_400_000),
     });
     await remove(await firstUnit());
     await clean();
@@ -1423,16 +1436,20 @@ describe("Zuordnung, je ein Grund", () => {
     });
     const other = new FakeJellyfin();
     const first = jellyfin;
-    watched = new WatchedService({
+    watched = canGo(
+      new WatchedService({
+        db,
+        bus: new EventBus(),
+        log: quiet,
+        pathMap: [],
+        inFileQueue: (work) => work(),
+        refresh: async () => {},
+        fetch: (url, init) => (url.startsWith("http://zwei") ? other : first).fetch(url, init),
+        now: () => clock,
+      }),
       db,
-      bus: new EventBus(),
-      log: quiet,
-      pathMap: [],
-      inFileQueue: (work) => work(),
-      refresh: async () => {},
-      fetch: (url, init) => (url.startsWith("http://zwei") ? other : first).fetch(url, init),
-      now: () => clock,
-    });
+      () => clock,
+    );
     await series("Serie", "1", [
       { season: 1, episode: 1, watch: seen() },
       { season: 1, episode: 2, watch: seen() },
