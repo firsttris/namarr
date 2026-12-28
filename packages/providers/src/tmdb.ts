@@ -146,22 +146,28 @@ export class TmdbProvider implements MetadataProvider {
     params: Record<string, string | number | undefined>,
     ttl: number,
     slim = (answer: T) => answer,
+    fresh = false,
   ): Promise<T> {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params).sort(([a], [b]) => a.localeCompare(b))) {
       if (v !== undefined && v !== "") query.set(k, String(v));
     }
     const key = `${path}?${query}`;
-    return this.http.cached(key, ttl, async () => {
-      const bearer = this.options.apiKey.startsWith("eyJ");
-      if (!bearer) query.set("api_key", this.options.apiKey);
-      const headers: Record<string, string> = { accept: "application/json" };
-      if (bearer) headers.authorization = `Bearer ${this.options.apiKey}`;
-      const res = await this.http.request(`${this.baseUrl}${path}?${query}`, { headers });
-      if (res.status === 401) throw new ProviderError(msg("providers_tmdb_invalidKey"), 401);
-      if (!res.ok) throw new ProviderError(`TMDB: HTTP ${res.status}`, res.status);
-      return slim((await res.json()) as T);
-    });
+    return this.http.cached(
+      key,
+      ttl,
+      async () => {
+        const bearer = this.options.apiKey.startsWith("eyJ");
+        if (!bearer) query.set("api_key", this.options.apiKey);
+        const headers: Record<string, string> = { accept: "application/json" };
+        if (bearer) headers.authorization = `Bearer ${this.options.apiKey}`;
+        const res = await this.http.request(`${this.baseUrl}${path}?${query}`, { headers });
+        if (res.status === 401) throw new ProviderError(msg("providers_tmdb_invalidKey"), 401);
+        if (!res.ok) throw new ProviderError(`TMDB: HTTP ${res.status}`, res.status);
+        return slim((await res.json()) as T);
+      },
+      fresh,
+    );
   }
 
   private language(opts?: { language?: string }) {
@@ -404,9 +410,9 @@ export class TmdbProvider implements MetadataProvider {
     return undefined;
   }
 
-  async episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder }) {
+  async episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }) {
     const language = this.language(opts);
-    const show = await this.get<TmdbTv>(`/tv/${seriesId}`, { language }, this.ttl.details);
+    const show = await this.get<TmdbTv>(`/tv/${seriesId}`, { language }, this.ttl.details, undefined, opts?.fresh);
     const list = await this.episodesIn(seriesId, show, { ...opts, language });
     // Untranslated titles: take them from the original language, then from English.
     const fallbacks = [show.original_language, "en-US"].filter(
@@ -429,12 +435,12 @@ export class TmdbProvider implements MetadataProvider {
   private async episodesIn(
     seriesId: string,
     show: TmdbTv,
-    opts: { season?: number; language?: string; order?: EpisodeOrder; seasons?: Set<number> },
+    opts: { season?: number; language?: string; order?: EpisodeOrder; seasons?: Set<number>; fresh?: boolean },
   ): Promise<EpisodeInfo[]> {
     const { language } = opts;
     const order = opts.order ?? "aired";
     if (order !== "aired") {
-      const grouped = await this.groupedEpisodes(seriesId, GROUP_TYPE[order], language);
+      const grouped = await this.groupedEpisodes(seriesId, GROUP_TYPE[order], language, opts.fresh);
       if (grouped) return opts?.season === undefined ? grouped : grouped.filter((e) => e.season === opts.season);
     }
     const seasons = (show.seasons ?? [])
@@ -442,7 +448,9 @@ export class TmdbProvider implements MetadataProvider {
       .filter((n) => (opts.season === undefined || n === opts.season) && (!opts.seasons || opts.seasons.has(n)))
       .sort((a, b) => a - b);
     const lists = await Promise.all(
-      seasons.map((n) => this.get<{ episodes: TmdbEpisode[] }>(`/tv/${seriesId}/season/${n}`, { language }, this.ttl.details)),
+      seasons.map((n) =>
+        this.get<{ episodes: TmdbEpisode[] }>(`/tv/${seriesId}/season/${n}`, { language }, this.ttl.details, undefined, opts.fresh),
+      ),
     );
     const all = lists.flatMap((l) => l.episodes).map((e) => this.episode(e));
     // Absolute numbers count through the regular seasons in aired order. With only some seasons
@@ -472,14 +480,22 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   /** Episode groups (DVD, absolute) remap the numbering: each group is a season. */
-  private async groupedEpisodes(seriesId: string, type: number, language?: string): Promise<EpisodeInfo[] | undefined> {
-    const groups = await this.get<{ results: TmdbEpisodeGroup[] }>(`/tv/${seriesId}/episode_groups`, {}, this.ttl.details);
+  private async groupedEpisodes(seriesId: string, type: number, language?: string, fresh?: boolean): Promise<EpisodeInfo[] | undefined> {
+    const groups = await this.get<{ results: TmdbEpisodeGroup[] }>(
+      `/tv/${seriesId}/episode_groups`,
+      {},
+      this.ttl.details,
+      undefined,
+      fresh,
+    );
     const group = groups.results.filter((g) => g.type === type).sort((a, b) => b.episode_count - a.episode_count)[0];
     if (!group) return undefined;
     const detail = await this.get<{ groups: { order: number; episodes: TmdbEpisode[] }[] }>(
       `/tv/episode_group/${group.id}`,
       { language },
       this.ttl.details,
+      undefined,
+      fresh,
     );
     const out: EpisodeInfo[] = [];
     let abs = 0;

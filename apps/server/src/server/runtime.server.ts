@@ -41,6 +41,7 @@ import { SampleService } from "./sample.server.ts";
 import { SortOutService } from "./sortout.server.ts";
 import { SubsyncService } from "./subsync.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
+import { TitleChecks } from "./title-check.server.ts";
 import { TracksService } from "./tracks.server.ts";
 import { Transcoder } from "./transcode.server.ts";
 import { UpgradeService } from "./upgrade.server.ts";
@@ -57,6 +58,7 @@ export type Runtime = {
   cache: ProviderCache;
   jobs: JobService;
   library: LibraryService;
+  titleChecks: TitleChecks;
   content: ContentCheckService;
   /** Info files (`.nfo`) for episodes. */
   nfo: NfoService;
@@ -369,6 +371,14 @@ export function runtime(): Runtime {
     cache,
     jobs,
     library,
+    titleChecks: new TitleChecks({
+      db,
+      bus,
+      jobs,
+      log,
+      changed: (titleIds) => void inspector.run(titleIds).catch((err) => log.error({ err }, "The library files could not be looked into")),
+      refreshSeries: (id) => library.refreshSeries(id),
+    }),
     content,
     nfo,
     intro,

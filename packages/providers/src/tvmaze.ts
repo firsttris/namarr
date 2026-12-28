@@ -66,13 +66,18 @@ export class TvmazeProvider implements MetadataProvider {
     return this.http.onAnswer(listener);
   }
 
-  private async get<T>(path: string, ttl: number): Promise<T | undefined> {
-    return this.http.cached(path, ttl, async () => {
-      const res = await this.http.request(`${this.baseUrl}${path}`, { headers: { accept: "application/json" } });
-      if (res.status === 404) return undefined as T;
-      if (!res.ok) throw new ProviderError(`TVmaze: HTTP ${res.status}`, res.status);
-      return (await res.json()) as T;
-    });
+  private async get<T>(path: string, ttl: number, fresh = false): Promise<T | undefined> {
+    return this.http.cached(
+      path,
+      ttl,
+      async () => {
+        const res = await this.http.request(`${this.baseUrl}${path}`, { headers: { accept: "application/json" } });
+        if (res.status === 404) return undefined as T;
+        if (!res.ok) throw new ProviderError(`TVmaze: HTTP ${res.status}`, res.status);
+        return (await res.json()) as T;
+      },
+      fresh,
+    );
   }
 
   private show(s: TvmazeShow): MediaCandidate {
@@ -120,8 +125,8 @@ export class TvmazeProvider implements MetadataProvider {
     return undefined;
   }
 
-  async episodes(seriesId: string, opts?: { season?: number }): Promise<EpisodeInfo[]> {
-    const raw = (await this.get<TvmazeEpisode[]>(`/shows/${seriesId}/episodes?specials=1`, this.ttl.details)) ?? [];
+  async episodes(seriesId: string, opts?: { season?: number; fresh?: boolean }): Promise<EpisodeInfo[]> {
+    const raw = (await this.get<TvmazeEpisode[]>(`/shows/${seriesId}/episodes?specials=1`, this.ttl.details, opts?.fresh)) ?? [];
     const out: EpisodeInfo[] = [];
     let special = 0;
     for (const e of raw) {
