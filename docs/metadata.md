@@ -93,13 +93,15 @@ When the name and the folder are not enough and a video would wait for you, nama
    called like the video counts, and one that is called like another video or title never does.
 2. **The title inside the file**, which many MKV files still carry when their name is scrambled (needs ffprobe, which is
    in the Docker image). A title that only repeats the file name does not count.
-3. **OpenSubtitles**, if you turn on *Look up unclear videos at OpenSubtitles* under *Settings → Subtitles*. It knows many
+3. **OpenSubtitles**, if you turn on *Look up videos at OpenSubtitles* under *Settings → Subtitles*. It knows many
    files by a checksum of their size, beginning and end; only that is sent. The API key is enough, no account name or
    password. At most 100 files per job are looked up, one a second.
 
 **Only two that agree run on their own**: the name and one of these, or two of these. One alone gives a suggestion that
 waits, and so does one that contradicts the name, also with a lower threshold for running on its own. The match says which one it was, e.g. *Title from the NFO file*. If
 several files in a folder could be the movie, nothing is asked, because the right title does not tell which one it is.
+
+For files that are already named, and may be named wrongly, there is [*Check the content*](library.md#check-the-content).
 
 ## AniDB
 

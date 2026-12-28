@@ -410,6 +410,6 @@ test("Vorschau: verweigert der Browser den Start, steht „Abspielen“ auf dem 
 test("Spuren: gelesen wird mit dem ffprobe aus NAMARR_FFPROBE", async ({ page }) => {
   await login(page);
   await page.goto(`/library/${ids.dts}`);
-  await page.getByRole("button", { name: /^Spuren/ }).click();
+  await page.getByRole("button", { name: /^Spuren ansehen/ }).click();
   await expect(page.getByText(/MP2/i)).toBeVisible();
 });

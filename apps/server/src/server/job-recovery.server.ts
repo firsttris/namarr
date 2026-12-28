@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { exists, isInside, onDisk, realpathOrName, recoverStep, removePartial, restoreInterrupted } from "@namarr/core";
+import { exists, isInside, isParked, onDisk, realpathOrName, recoverStep, removePartial, restoreInterrupted } from "@namarr/core";
 
 import {
   allItems,
@@ -13,10 +13,14 @@ import {
   type JobItem,
   jobTargetRoots,
   listWatchFolders,
+  type Operation,
+  openOperations,
   operationsOfItem,
+  setOperation,
   updateItem,
   updateJob,
 } from "@namarr/db";
+import { unsettled } from "./decided.server.ts";
 import { type JobServiceDeps, recordOperation } from "./job-common.server.ts";
 
 // Jobs that a stop of the server interrupted: what is left of them, and what can go on.
@@ -91,8 +95,17 @@ export async function tidyUp(deps: JobServiceDeps, job: Job) {
     // All at once: a crash in between would add the file a second time
     db.transaction(() => {
       if (record && item) {
-        recordOperation(deps, job.id, item.id, record);
-        if (job.kind === "manual" && !item.companions.some((c) => c.to)) updateItem(db, item.id, { state: "done", targetPath: record.to });
+        // With names decided the move was noted before it happened: that note is closed, or `settle` looks at the disk
+        const decided = Boolean(job.config.decided);
+        const note = (o: Operation) => o.fromPath === record.from && o.toPath === record.to;
+        const open = decided ? openOperations(db, job.id).find(note) : undefined;
+        if (open) {
+          const mtime = record.mtime === undefined ? null : Math.floor(record.mtime);
+          setOperation(db, open.id, { inode: record.inode, size: record.size, mtime, executedAt: new Date(), undoneAt: null });
+        } else if (!decided || !operationsOfItem(db, item.id).some(note)) recordOperation(deps, job.id, item.id, record);
+        if (decided) unsettled(db, job.id, job.config.unsettled ?? "run");
+        else if (job.kind === "manual" && !isParked(record.to) && !item.companions.some((c) => c.to))
+          updateItem(db, item.id, { state: "done", targetPath: record.to });
       }
       tidied(deps, job.id);
     });

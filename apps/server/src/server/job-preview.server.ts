@@ -3,6 +3,7 @@ import * as path from "node:path";
 import {
   type Action,
   APPROVED,
+  circleBreakers,
   exists,
   type FileMeta,
   loadDetails,
@@ -16,6 +17,7 @@ import {
   type PreviewInput,
   type PreviewItem,
   parse,
+  pathKey,
   type Rule,
   readMetadata,
   realpathOrName,
@@ -176,13 +178,24 @@ export async function loadMetadata(deps: JobServiceDeps, cache: Map<string, File
 }
 
 /** An existing target is a conflict unless the policy resolves it. */
-export async function markExisting(items: PreviewItem[], action: Action) {
+export async function markExisting(items: PreviewItem[], action: Action, circles = false) {
   const there = new Set<PreviewItem>();
   await mapLimit(items, FS_CONCURRENCY, async (item) => {
     if (item.target && item.target !== item.source && (await exists(item.target))) there.add(item);
   });
   // In the order of the run: a name that another file of the job really gives up is free by then
   const free = new Leaving();
+  // Names that go round in a circle (two files swapped) are free too: the run parks one of them first
+  if (circles && action !== "copy") {
+    let going = items.filter((i) => i.state === "ready" && !i.conflict && i.target);
+    for (let before = 0; before !== going.length; ) {
+      before = going.length;
+      const leaving = new Set(going.flatMap((i) => movesOf(i).map((m) => pathKey(m.from))));
+      going = going.filter((i) => !there.has(i) || leaving.has(pathKey(i.target!)));
+    }
+    // Each of them really moves then, and in a circle no order says who is first
+    if (circleBreakers(going, movesOf).size) for (const item of going) for (const { from } of movesOf(item)) free.add(from);
+  }
   for (const item of orderMoves(items, movesOf)) {
     if (!item.conflict && there.has(item) && !(await free.has(item.target!))) {
       item.conflict = "exists";

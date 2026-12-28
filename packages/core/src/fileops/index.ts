@@ -324,7 +324,8 @@ export async function flushed(file: string): Promise<void> {
   }
 }
 
-export type RemovedTracks = { audio: number; subtitles: number };
+/** `size`: of the old file. */
+export type RemovedTracks = { audio: number; subtitles: number; size?: number };
 
 /** What `replaceFile` is about to do, noted before it does it (`recoverReplace`). */
 export type ReplaceStep = { file: string; part: string; backup: string; size: number };

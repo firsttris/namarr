@@ -1,6 +1,7 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
 import {
   libraryCollections,
@@ -279,6 +280,9 @@ export function getLibraryFileById(db: AnyDb, id: number): LibraryFileRow | unde
   return db.select().from(libraryFiles).where(eq(libraryFiles.id, id)).get();
 }
 
+export const getLibraryFileByPath = (db: AnyDb, filePath: string): LibraryFileRow | undefined =>
+  db.select().from(libraryFiles).where(eq(libraryFiles.path, filePath)).get();
+
 export function getLibraryFileByJobItem(db: AnyDb, jobItemId: number): LibraryFileRow | undefined {
   return db.select().from(libraryFiles).where(eq(libraryFiles.jobItemId, jobItemId)).get();
 }
@@ -446,7 +450,13 @@ export function listOperationsForPaths(db: AnyDb, paths: string[], limit = 25): 
   return db
     .select()
     .from(operations)
-    .where(or(inArray(operations.fromPath, paths), inArray(operations.toPath, paths)))
+    .where(
+      and(
+        or(inArray(operations.fromPath, paths), inArray(operations.toPath, paths)),
+        // Not the ones that are only noted
+        or(isNull(operations.undoneAt), ne(operations.undoneAt, OPEN)),
+      ),
+    )
     .orderBy(desc(operations.executedAt), desc(operations.id))
     .limit(limit)
     .all();

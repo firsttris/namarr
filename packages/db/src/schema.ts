@@ -93,6 +93,15 @@ export const watchFolders = sqliteTable("watch_folders", {
   createdAt: createdAt(),
 });
 
+export type DecidedMatch = {
+  /** The file that was looked at: another one under its name is not renamed. */
+  file?: { size: number; mtime: number; inode: number };
+  provider: SeriesProvider;
+  kind: "movie" | "series";
+  id: string;
+  episodes: { season: number; episode: number }[];
+};
+
 export type JobConfig = {
   mode: "media" | "rules" | "both";
   preset?: string;
@@ -120,6 +129,10 @@ export type JobConfig = {
   unpack?: boolean;
   /** Only these files and archives: those a watch folder has seen complete. Others may still be written. Unset: all. */
   files?: string[];
+  /** Files of decided names are on their way, forth or back: looked at again until history, items and library are true. */
+  unsettled?: "run" | "undo";
+  /** What these files are, decided before the job began (check of the content): by path, instead of matching. */
+  decided?: Record<string, DecidedMatch>;
   /** The archives the job looked into, and how they looked then: with another content the same path is new. */
   archives?: Record<string, string>;
   /** Started by the library check: the library folder as the settings name it (the source path is the real one). */
@@ -246,7 +259,8 @@ export const operations = sqliteTable(
     /** Backups of the files that went aside with the one at `backupPath`. */
     along: text("along_json", { mode: "json" }).$type<string[]>(),
     /** Tracks a new version of a video (`tracks`) left out. */
-    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number }>(),
+    /** `size`: of the old file, known after its backup is deleted. */
+    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number }>(),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),
     undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
   },

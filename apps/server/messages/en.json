@@ -1299,8 +1299,8 @@
   "subtitles_user": "OpenSubtitles user name",
   "subtitles_userHint": "The name, not the email address.",
   "subtitles_password": "OpenSubtitles password",
-  "subtitles_identify": "Look up unclear videos at OpenSubtitles",
-  "subtitles_identifyHint": "When namarr is not sure about a movie or episode, it asks OpenSubtitles about this very file. The API key is enough for that. Only a checksum of the size, beginning and end of the file is sent.",
+  "subtitles_identify": "Look up videos at OpenSubtitles",
+  "subtitles_identifyHint": "When namarr is not sure about a movie or episode, or when you check the content of a title, it asks OpenSubtitles about this very file. The API key is enough for that. Only a checksum of the size, beginning and end of the file is sent.",
   "subtitles_error_identifyKey": "Looking up unclear videos needs an API key for OpenSubtitles",
   "subtitles_languages": "Languages",
   "subtitles_testOk": "OpenSubtitles accepts the access.",
@@ -1625,6 +1625,151 @@
   "library_storageDuplicatesHint": "No loss of quality: the smaller files where a movie or episode is there more than once.",
   "library_storageByResolution": "By resolution",
   "library_storageUnknown": "Unknown",
+  "content_check": "Check the content",
+  "content_title": "Content check",
+  "content_season": "Season {season}",
+  "content_running": "Checking the files. You can leave the page and come back later.",
+  "content_cancelled": "Cancelled.",
+  "content_noFiles": "There are no files to check here.",
+  "content_found": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "One file is probably something else.", "nPlural=other": "{n} files are probably something else." }
+    }
+  ],
+  "content_allFit": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Nothing wrong: the file fits.", "nPlural=other": "Nothing wrong: all {n} files fit." }
+    }
+  ],
+  "content_nothingButUnknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Nothing wrong found. One file cannot be told.",
+        "nPlural=other": "Nothing wrong found. {n} files cannot be told."
+      }
+    }
+  ],
+  "content_allUnknown": "It cannot be told for any of the files.",
+  "content_other": "Does not fit",
+  "content_unknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Cannot be told (1)", "nPlural=other": "Cannot be told ({n})" }
+    }
+  ],
+  "content_fits": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Fits (1)", "nPlural=other": "Fits ({n})" }
+    }
+  ],
+  "content_tickAll": "Tick all",
+  "content_preview": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Preview one file", "nPlural=other": "Preview {n} files" }
+    }
+  ],
+  "content_previewHint": "Nothing is renamed before the preview, with history and undo.",
+  "content_probably": "is probably",
+  "content_why": "Why?",
+  "content_why_double": "The file is named as several episodes. Without a known running time nobody can tell whether it is only one.",
+  "content_inSeason": "Season {season}: {text}",
+  "content_group_swapped": "{a} and {b} are swapped",
+  "content_group_shifted": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "One file is {off}", "nPlural=other": "{n} files are {off}" }
+    }
+  ],
+  "content_group_other": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "One file is not what its name says", "nPlural=other": "{n} files are not what their names say" }
+    }
+  ],
+  "content_group_blocked": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "One file keeps its name: {files} is in its place and stays.",
+        "nPlural=other": "{n} files keep their names: {files} is in the way and stays."
+      }
+    }
+  ],
+  "content_group_count": "{proven} with evidence, {derived} derived",
+  "content_group_check": "Not ticked in advance: not every file has two kinds of evidence.",
+  "content_hashUnknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "OpenSubtitles does not know one of the files.",
+        "nPlural=other": "OpenSubtitles does not know {n} of the files."
+      }
+    }
+  ],
+  "content_level_pattern": "Derived",
+  "content_trace_history": "namarr had it as “{text}”: {says}",
+  "content_trace_inner": "Title inside the file “{text}”: {says}",
+  "content_trace_hash": "OpenSubtitles knows this file as {says}",
+  "content_why_one": "A single trace: check before you tick it.",
+  "content_why_history": "namarr renamed a clear name into another one here.",
+  "content_why_pattern": "Derived: the files around it are {off}.",
+  "content_why_shifted": "The others are {off} as well.",
+  "content_later": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "one episode later than named", "nPlural=other": "{n} episodes later than named" }
+    }
+  ],
+  "content_earlier": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "one episode earlier than named", "nPlural=other": "{n} episodes earlier than named" }
+    }
+  ],
+  "content_why_silent": "Nothing but its name speaks of this file.",
+  "content_why_echo": "The only trace is the name this one was made from.",
+  "content_why_contradiction": "The traces contradict each other.",
+  "content_why_hint": "One trace alone is only a hint.",
+  "content_why_time": "The running time does not fit.",
+  "content_why_twice": "Two files would be this one.",
+  "content_why_border": "Others are shifted, but from where is not known.",
+  "content_why_end": "The others are {off}, but there is no episode to go to.",
+  "content_unanswered": "The metadata source did not answer.",
+  "content_unfixable": "The metadata source does not know this title: assign it by hand in the workbench.",
+  "content_sent": "OpenSubtitles only got a checksum of each file’s size, beginning and end.",
+  "content_off": "OpenSubtitles was not asked: “Look up videos at OpenSubtitles” is off in the settings.",
+  "content_nokey": "Without an OpenSubtitles API key: checked with what is left.",
+  "content_limit": "The OpenSubtitles limit is reached. For files it was not asked about, that is no verdict.",
+  "content_access": "OpenSubtitles refused the API key. That is no verdict on the files.",
+  "content_service": "OpenSubtitles did not answer. That is no verdict on the files.",
+  "content_capped": "After 100 files OpenSubtitles was not asked any more. Check the rest season by season.",
+  "content_reason_decided": "Taken from the content check",
+  "content_error_busy": "A content check is already running. Wait for it or cancel it.",
+  "content_error_outdated": "The files changed since the check: please check again.",
+  "jobs_error_circle": "The files only go together, and one did not: {why}",
+  "jobs_error_parked": "{file} is still set aside and could not be put back. namarr does that as soon as it can.",
+  "jobs_error_changed": "Another file lies under this name since the check. It stays as it is: check the content again.",
+  "jobs_error_open": "It cannot be told whether {file} was moved to {to}: it is found neither at the old nor at the new place. namarr looks again when it can.",
+  "jobs_error_parkedElsewhere": "The old name is taken by now. The file is now at {file}.",
+  "content_tickFirst": "Tick what should be renamed.",
+  "content_previewNone": "Preview",
   "library_saveTitle": "Save space",
   "library_saveAbout": "about {size}",
   "library_saveConvert": "Convert large files",
