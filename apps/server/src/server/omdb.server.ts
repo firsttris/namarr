@@ -180,6 +180,8 @@ export class OmdbRatings {
         break;
       }
       if (status !== 200) {
+        // It may be this film: the next run begins with the others
+        this.skipped.set(imdbId, this.now() + SKIP_MS);
         this.note({ error: msg("sort_omdb_http", { status }), failedAt: this.now() });
         break;
       }

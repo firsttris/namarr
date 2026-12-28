@@ -206,4 +206,13 @@ describe("Kritikerwertungen von OMDb", () => {
     await omdb.load(films(1));
     expect(calls).toHaveLength(1);
   });
+
+  it("lässt die übrigen Filme nicht an einem Film hängen, bei dem OMDb immer mit einem Fehler antwortet", async () => {
+    answer = (url) => (url.searchParams.get("i") === "tt1" ? json({}, 500) : found(url));
+    for (let hour = 0; hour < 48; hour++) {
+      await omdb.load(films(3));
+      now += 3600_000 + 1;
+    }
+    expect(listOmdbRatings(db)).toHaveLength(2);
+  });
 });
