@@ -82,6 +82,8 @@ export type Settings = {
   libraryRefresh: { kind: "jellyfin" | "plex" | "emby"; url: string; token: string }[];
   /** Fetch missing subtitles from OpenSubtitles, with the user's own key and account. */
   subtitles: SubtitleSettings;
+  /** "Can go": whose watched state counts, and whether all of them or one must have seen it. */
+  watched?: { users: string[]; mode: "all" | "any" };
   /** Set once profiles were taken over into formats and watch folders. */
   profilesMigrated?: boolean;
   /** The first steps on the start page were hidden. */
@@ -821,6 +823,14 @@ export function setOperation(db: AnyDb, id: number, values: Partial<NewOperation
 
 export const dropOperation = (db: AnyDb, id: number): void => void db.delete(operations).where(eq(operations.id, id)).run();
 
+/** Deletions that were noted and may not have happened yet: a stop or a lost drive in between. */
+export const openDeletes = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.action, "delete"), eq(operations.undoneAt, OPEN)))
+    .all();
+
 /** The jobs whose files are on their way, or were when something stopped them. */
 export const unsettledJobs = (db: AnyDb): number[] =>
   db
@@ -1139,7 +1149,7 @@ export function broughtBy(db: AnyDb, file: string, before = Number.MAX_SAFE_INTE
   const last = (where: SQL | undefined) => db.select().from(operations).where(and(done, where)).orderBy(desc(operations.id)).limit(1).get();
   const brought = last(eq(operations.toPath, file));
   if (!brought) return undefined;
-  const away = last(and(eq(operations.fromPath, file), inArray(operations.action, ["move", "rename"])));
+  const away = last(and(eq(operations.fromPath, file), inArray(operations.action, ["move", "rename", "delete"])));
   return away && away.id > brought.id ? undefined : brought;
 }
 

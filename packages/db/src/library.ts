@@ -1,5 +1,5 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
@@ -7,6 +7,7 @@ import {
   libraryCollections,
   libraryEpisodes,
   libraryFiles,
+  libraryKeeps,
   libraryTitles,
   operations,
   quasarrDownloads,
@@ -391,6 +392,18 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
   return db.transaction((tx) => {
     const current = tx.select().from(libraryTitles).where(eq(libraryTitles.id, id)).get();
     if (!current) return undefined;
+    // What is kept goes with the title
+    tx.update(libraryKeeps)
+      .set({ provider: next.provider, externalId: next.externalId, title: next.title })
+      .where(
+        and(
+          eq(libraryKeeps.provider, current.provider),
+          eq(libraryKeeps.kind, current.kind),
+          eq(libraryKeeps.externalId, current.externalId),
+          sql`not exists (select 1 from ${libraryKeeps} k where k.provider = ${next.provider} and k.kind = ${current.kind} and k.external_id = ${next.externalId} and k.season = ${libraryKeeps.season})`,
+        ),
+      )
+      .run();
     const collision = tx
       .select()
       .from(libraryTitles)
@@ -461,6 +474,38 @@ export function listOperationsForPaths(db: AnyDb, paths: string[], limit = 25): 
     .limit(limit)
     .all();
 }
+
+/** Series with an episode that airs after `day`: more will come. */
+export const titlesWithEpisodesAfter = (db: AnyDb, day: string): Set<number> =>
+  new Set(
+    db
+      .selectDistinct({ id: libraryEpisodes.titleId })
+      .from(libraryEpisodes)
+      .where(gt(libraryEpisodes.airDate, day))
+      .all()
+      .map((r) => r.id),
+  );
+
+export type LibraryKeepRow = typeof libraryKeeps.$inferSelect;
+export type LibraryKeepKey = Pick<LibraryKeepRow, "provider" | "kind" | "externalId" | "season">;
+
+export const listKeeps = (db: AnyDb): LibraryKeepRow[] => db.select().from(libraryKeeps).orderBy(asc(libraryKeeps.title)).all();
+
+export const addKeep = (db: AnyDb, keep: LibraryKeepKey & { title: string }): void =>
+  void db.insert(libraryKeeps).values(keep).onConflictDoNothing().run();
+
+export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
+  void db
+    .delete(libraryKeeps)
+    .where(
+      and(
+        eq(libraryKeeps.provider, k.provider),
+        eq(libraryKeeps.kind, k.kind),
+        eq(libraryKeeps.externalId, k.externalId),
+        eq(libraryKeeps.season, k.season),
+      ),
+    )
+    .run();
 
 export type UpcomingEpisodeRow = {
   titleId: number;

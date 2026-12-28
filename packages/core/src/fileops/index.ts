@@ -20,10 +20,11 @@ export const WATCH_ACTIONS = ["move", "copy"] as const satisfies readonly Action
 export type WatchAction = (typeof WATCH_ACTIONS)[number];
 
 /**
+ * `delete`: the file was moved aside (`to` is its backup); undo gives it its name back.
  * `unpack`: the file came out of an archive, which stays where it is, whatever the job's action was.
  * Earlier versions also linked files; those operations can still be undone. `download`: see `saveDownload`.
  */
-export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks";
+export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks" | "delete";
 export type ConflictPolicy = (typeof CONFLICT_POLICIES)[number];
 
 /** Skip reason when the target exists. */
@@ -772,7 +773,7 @@ export async function undoOperation(
           return { status: "failed", reason: msg("fileops_undo_targetChanged") };
         }
         await fs.unlink(record.to);
-      } else if (record.action === "move" || record.action === "rename") {
+      } else if (record.action === "move" || record.action === "rename" || record.action === "delete") {
         if (await exists(record.from)) return { status: "failed", reason: msg("fileops_undo_sourceExists", { path: record.from }) };
         await ensureDir(path.dirname(record.from));
         await moveFile(record.to, record.from);

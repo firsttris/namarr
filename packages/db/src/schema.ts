@@ -238,6 +238,28 @@ export const jobItems = sqliteTable(
   ],
 );
 
+export type LibraryRestore = {
+  title: Pick<
+    typeof libraryTitles.$inferSelect,
+    | "provider"
+    | "externalId"
+    | "kind"
+    | "title"
+    | "year"
+    | "poster"
+    | "imdbId"
+    | "tmdbId"
+    | "tvdbId"
+    | "order"
+    | "seasonsAsEntries"
+    | "rootFolder"
+  >;
+  file: Pick<
+    typeof libraryFiles.$inferSelect,
+    "path" | "size" | "season" | "episode" | "episodeEnd" | "episodes" | "quality" | "edition" | "part" | "wrongTarget"
+  >;
+};
+
 /** History, basis for undo. One row per file touched, companions included. */
 export const operations = sqliteTable(
   "operations",
@@ -261,6 +283,8 @@ export const operations = sqliteTable(
     /** Tracks a new version of a video (`tracks`) left out. */
     /** `size`: of the old file, known after its backup is deleted. */
     removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number }>(),
+    /** A deleted video (`delete`): the library entry to put back on undo. */
+    restore: text("restore_json", { mode: "json" }).$type<LibraryRestore>(),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),
     undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
   },
@@ -509,4 +533,19 @@ export const quasarrDownloads = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [index("quasarr_downloads_state_idx").on(t.state)],
+);
+
+/** Films and seasons the user keeps: never suggested for deleting again. */
+export const libraryKeeps = sqliteTable(
+  "library_keeps",
+  {
+    provider: text("provider", { enum: SERIES_PROVIDERS }).notNull(),
+    kind: text("kind", { enum: ["movie", "series"] }).notNull(),
+    externalId: text("external_id").notNull(),
+    /** -1 for a film. */
+    season: integer("season").notNull(),
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.kind, t.externalId, t.season] })],
 );
