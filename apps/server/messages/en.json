@@ -2400,5 +2400,5 @@
   "sort_reading": "Loading genre and plot: {done} of {total}",
   "sort_imdb_unreachable": "IMDb cannot be reached ({detail}).",
   "sort_imdb_http": "IMDb answers with error {status}.",
-  "sort_imdb_file": "The file from IMDb could not be read."
+  "sort_imdb_file": "The file from IMDb could not be read. If it stays like this, turn the ratings off and on again."
 }

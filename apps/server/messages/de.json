@@ -2406,5 +2406,5 @@
   "sort_reading": "Genre und Inhalt werden geladen: {done} von {total}",
   "sort_imdb_unreachable": "IMDb ist nicht erreichbar ({detail}).",
   "sort_imdb_http": "IMDb antwortet mit Fehler {status}.",
-  "sort_imdb_file": "Die Datei von IMDb ließ sich nicht lesen."
+  "sort_imdb_file": "Die Datei von IMDb ließ sich nicht lesen. Bleibt das so, schalte die Wertungen aus und wieder ein."
 }

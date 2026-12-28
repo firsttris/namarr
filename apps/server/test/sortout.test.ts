@@ -868,3 +868,19 @@ describe("Review 2", () => {
     await expect(fs.stat(a.file)).resolves.toBeDefined();
   });
 });
+
+describe("Ein „Behalten“ und eine alte Seite", () => {
+  it("bleibt, wenn dort angehakt und wieder abgehakt wird, was inzwischen behalten wurde", async () => {
+    const a = await film("A", { rating: 3 });
+    const [shown] = (await overview()).items;
+    await sortOut.choose(a.key, "keep");
+    // The page from before still shows it unticked
+    await sortOut.choose(a.key, "go", shown!.mark);
+    await sortOut.choose(a.key, null);
+    expect(listKeeps(db).map((k) => k.title)).toEqual(["A"]);
+    // Only unticking there, without a tick before, changes nothing either
+    await sortOut.choose(a.key, null);
+    expect(listKeeps(db).map((k) => k.title)).toEqual(["A"]);
+    expect((await overview()).items.map((i) => i.choice)).toEqual(["keep"]);
+  });
+});

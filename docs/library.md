@@ -464,7 +464,7 @@ Off until you turn them on in the tab. namarr then downloads `title.ratings.tsv.
 [IMDb's datasets](https://developer.imdb.com/non-commercial-datasets/) (`datasets.imdbws.com`, no key) on your server,
 at most once a day and only if it changed, and keeps only the titles of your library. The data is for **personal and
 non-commercial use** and is not part of namarr. *Information courtesy of IMDb (https://www.imdb.com). Used with
-permission.* The download was written against the documented format and tested with generated files, not yet with the
+permission.* Turning them off deletes the ratings held; turning them on again downloads them anew. The download was written against the documented format and tested with generated files, not yet with the
 real one.
 
 Genre and plot come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the

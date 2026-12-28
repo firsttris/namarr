@@ -23,6 +23,7 @@ import {
   listLibraryFiles,
   listLibraryTitles,
   listQuasarrDownloads,
+  replaceImdbRatings,
   setChoice,
   setSettings,
   undoChoice,
@@ -155,7 +156,9 @@ export class SortOutService {
 
   async setRatings(enabled: boolean): Promise<void> {
     const imdb = getSettings(this.deps.db).imdb;
-    setSettings(this.deps.db, { imdb: { ...imdb, enabled, error: undefined } });
+    setSettings(this.deps.db, { imdb: { ...imdb, enabled, at: enabled ? imdb?.at : undefined, error: undefined } });
+    // Off and on starts anew: a file is measured against the ratings held, which may be what keeps it out
+    if (!enabled) replaceImdbRatings(this.deps.db, []);
     if (enabled) void this.deps.ratings?.refresh(true);
   }
 
@@ -414,7 +417,13 @@ export class SortOutService {
   async choose(key: string, choice: LibraryChoice | null, mark?: string): Promise<void> {
     const identity = this.identity(key);
     if (!identity) throw new Error(msg("gone_skip_changed"));
-    if (!choice) return dropChoice(this.deps.db, identity);
+    if (!choice) {
+      // Unticking takes back "can go" or "later", never a "keep": a page from before may not know of it
+      const held = listChoices(this.deps.db).find((c) => keyText(c) === keyText(identity));
+      if (held?.choice === "keep") return;
+      if (held?.before?.choice === "keep") return void undoChoice(this.deps.db, identity);
+      return dropChoice(this.deps.db, identity);
+    }
     if (choice === "keep") return setChoice(this.deps.db, identity, choice);
     const known = mark ?? this.collect(await this.deps.watched.read(false)).marks.get(key);
     setChoice(this.deps.db, identity, choice, known ?? null);
