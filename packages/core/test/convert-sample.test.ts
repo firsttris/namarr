@@ -195,6 +195,9 @@ describe.skipIf(!can.h265)("eine Probe mit ungewöhnlichem Material", () => {
     ]);
     await fs.writeFile(at("tv.ts"), Buffer.concat([await fs.readFile(at("p.ts")), await fs.readFile(at("i.ts"))]));
     await expect(readVideo(at("tv.ts"), tools)).resolves.toMatchObject({ refused: expect.stringContaining("interlaced") });
+    // The same recording in Matroska, where only a short look is taken at each scene
+    await ffmpeg(["-i", `concat:${at("p.ts")}|${at("i.ts")}`, "-c", "copy", at("tv.mkv")]);
+    await expect(readVideo(at("tv.mkv"), tools)).resolves.toMatchObject({ refused: expect.stringContaining("interlaced") });
   }, 30_000);
 
   // ffprobe calls it bt470bg, older ffmpeg takes it only as gamma28

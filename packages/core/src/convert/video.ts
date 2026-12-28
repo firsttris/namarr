@@ -59,7 +59,7 @@ type ProbeStream = {
 };
 
 export type ProbeJson = {
-  format?: { duration?: string; start_time?: string };
+  format?: { duration?: string; start_time?: string; format_name?: string };
   streams?: ProbeStream[];
   /** Frames from the start and from every scene: HDR data and interlacing often show only there. */
   frames?: { interlaced_frame?: number; side_data_list?: SideData[] }[];
@@ -165,11 +165,15 @@ export async function readVideo(file: string, { ffprobe }: { ffprobe: string }):
     // A broadcast can begin with full frames (a logo, the opening) and go on in half ones: look at every scene too
     const duration = Number(all.format?.duration);
     const from = Number(all.format?.start_time) || 0;
-    // A second of each, not a number of packets: after a jump the decoder holds the first ones back
-    const places = duration > 0 ? pickScenes(duration).map((s) => `${from + s.start}%+1`) : [];
+    // A quarter of a second of each is enough: in most containers a jump lands on a whole picture. In a transport
+    // stream it lands anywhere, and nothing is decoded before the next one; broadcasts in half frames are those, up
+    // to 1080 lines. A time, not a number of packets, and one thread: otherwise the decoder holds them all back
+    const height = all.streams?.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic)?.height ?? 0;
+    const look = /^mpeg(ts)?$/.test(all.format?.format_name ?? "") && height <= 1088 ? 1 : 0.25;
+    const places = duration > 0 ? pickScenes(duration).map((s) => `${from + s.start}%+${look}`) : [];
     const seen = await ffprobeJson<ProbeJson>(
       ffprobe,
-      ["-select_streams", "V:0", "-read_intervals", ["%+#5", ...places].join(","), "-show_frames"],
+      ["-threads", "1", "-select_streams", "V:0", "-read_intervals", ["%+#5", ...places].join(","), "-show_frames"],
       file,
     );
     return videoFrom({ ...all, frames: seen.frames }, file);
