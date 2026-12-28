@@ -1012,7 +1012,7 @@ export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" |
   db
     .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
     .from(operations)
-    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "retime"])))
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "retime"])))
     .orderBy(asc(operations.id))
     .all();
 
@@ -1274,7 +1274,7 @@ const MTIME_SLACK_MS = 2_000;
 const currentStep = (db: AnyDb) => db.select().from(settings).where(eq(settings.key, STEP)).get()?.valueJson as JobStep | undefined;
 
 /** New versions of videos that are being written; more than one only while a drive is away. */
-export type TrackStep = { file: string; part: string; backup?: string; size?: number };
+export type TrackStep = { file: string; part: string; backup?: string; size?: number; chapters?: boolean };
 const TRACK_STEPS = "trackSteps";
 
 export const trackSteps = (db: AnyDb): TrackStep[] =>

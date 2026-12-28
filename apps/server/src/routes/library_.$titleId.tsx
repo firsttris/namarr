@@ -7,6 +7,7 @@ import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
 import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
+import { FindIntroButton, IntroFinder } from "~/components/IntroFinder";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
@@ -508,7 +509,10 @@ function LibraryTitlePage() {
 
       {resultsAt("title")}
 
+      {title.kind === "series" && <IntroFinder titleId={numericId} />}
+
       <TrackTasks fileIds={files.map((f) => f.id)} />
+      {title.kind === "series" && <TrackTasks kind="chapters" fileIds={files.map((f) => f.id)} />}
 
       {title.kind === "movie" ? (
         <>
@@ -526,6 +530,9 @@ function LibraryTitlePage() {
           seasonAction={(season) => (
             <>
               <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
+              {files.some((f) => f.season === season && /\.mkv$/i.test(f.path)) && (
+                <FindIntroButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
+              )}
               {files.some((f) => f.season === season && canRetime(f.id)) && (
                 <SubtitleCheckButton
                   titleId={numericId}
@@ -606,7 +613,13 @@ function LibraryTitlePage() {
             {history.map((op) => (
               <li key={op.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
                 <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-muted uppercase">
-                  {op.action === "tracks" && op.removed ? removedText(op.removed) : op.action === "retime" ? m.actions_retime() : op.action}
+                  {op.action === "chapters"
+                    ? m.intro_history()
+                    : op.action === "tracks" && op.removed
+                      ? removedText(op.removed)
+                      : op.action === "retime"
+                        ? m.actions_retime()
+                        : op.action}
                   {op.shift && ` · ${shiftText(op.shift, localeOf())}`}
                 </span>
                 <span className="min-w-0 flex-grow truncate font-mono text-ink" title={`${op.fromPath} → ${op.toPath}`}>

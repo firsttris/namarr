@@ -113,6 +113,7 @@ it("gebraucht wird nur ffprobe", () => {
 
 describe("Fortschritt", () => {
   const task = (id: number, state: TrackTask["state"], batch: number): TrackTask => ({
+    kind: "tracks",
     id,
     batch,
     fileId: id,

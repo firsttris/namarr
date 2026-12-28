@@ -1,7 +1,7 @@
 import type { ProbeInfo } from "@namarr/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ConvertedPlayer, type PreviewSubtitle, SubtitleLine } from "~/components/ConvertedPlayer";
+import { type Clip, ConvertedPlayer, type PreviewSubtitle, SubtitleLine } from "~/components/ConvertedPlayer";
 import { Button, cx, ErrorNote, inputClass, segmentClass, segmentGroupClass } from "~/components/ui";
 import { playingFn } from "~/functions/checksums.functions";
 import { listTitleImagesFn, reassignTitleFn, searchReassignTitleFn, setTitleArtworkFn } from "~/functions/collection.functions";
@@ -40,17 +40,21 @@ function playsItself(codec: string, file: string): boolean {
 
 export function VideoPreviewDialog({
   file,
+  clip,
   subtitle,
   onClose,
   onExternal,
 }: {
   file: PlayTarget;
+  /** Only this stretch of the film. */
+  clip?: Clip;
   /** Shown over the picture, as it would be after a change. */
   subtitle?: PreviewSubtitle;
   onClose: () => void;
   /** Unset where another player would not show what is being looked at. */
   onExternal?: () => void;
 }) {
+  const stopped = useRef(false);
   const { dialog, handleBackdropClick } = useModalDialog(onClose);
   const [failed, setFailed] = useState(false);
   // Asked anew at every opening: ffmpeg may have been installed, the file may have changed
@@ -121,6 +125,7 @@ export function VideoPreviewDialog({
             codec={converted.codec}
             subtitle={subtitle}
             onOriginal={() => setOriginal(true)}
+            clip={clip}
           />
         ) : failed ? (
           <p ref={alert} role="alert" tabIndex={-1} className="m-0 rounded-lg bg-panel-2 px-4 py-6 text-center text-sm text-accent">
@@ -136,6 +141,14 @@ export function VideoPreviewDialog({
             playsInline
             preload="metadata"
             src={`/api/library/files/${file.id}/stream`}
+            onLoadedMetadata={(e) => {
+              if (clip) e.currentTarget.currentTime = clip.from;
+            }}
+            onTimeUpdate={(e) => {
+              if (!clip || stopped.current || e.currentTarget.currentTime < clip.until) return;
+              stopped.current = true;
+              e.currentTarget.pause();
+            }}
             onError={() => setFailed(true)}
             className="max-h-[70vh] w-full rounded-lg bg-black"
           >

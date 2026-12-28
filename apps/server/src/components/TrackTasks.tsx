@@ -5,12 +5,14 @@ import { cancelTracks, hideTracks, listTrackTasks } from "~/functions/tracks.fun
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
+import type { TaskKind } from "~/server/tracks.server";
 
 /**
- * The removal of tracks as it goes on. `fileIds`: only these files, and their results; without, only what runs or
- * waits (the dashboard).
+ * The removal of tracks, or the writing of chapters, as it goes on. `fileIds`: only these files, and their results;
+ * without, only what runs or waits (the dashboard).
  */
-export function TrackTasks({ fileIds }: { fileIds?: number[] }) {
+export function TrackTasks({ fileIds, kind = "tracks" }: { fileIds?: number[]; kind?: TaskKind }) {
+  const title = kind === "chapters" ? m.intro_tasks() : m.remove_action();
   const locale = localeOf();
   const localize = useLocalize();
   const qc = useQueryClient();
@@ -29,7 +31,7 @@ export function TrackTasks({ fileIds }: { fileIds?: number[] }) {
     },
   });
 
-  const listed = data.filter((t) => !fileIds || fileIds.includes(t.fileId));
+  const listed = data.filter((t) => t.kind === kind && (!fileIds || fileIds.includes(t.fileId)));
   // One batch at a time: what was done before it has nothing to do with it
   const latest = Math.max(0, ...listed.map((t) => t.batch ?? 0));
   const shown = listed.filter((t) => (t.batch ?? 0) === latest);
@@ -45,15 +47,16 @@ export function TrackTasks({ fileIds }: { fileIds?: number[] }) {
     if (!ended) return;
     void qc.invalidateQueries({ queryKey: ["library"] });
     void qc.invalidateQueries({ queryKey: ["history"] });
+    void qc.invalidateQueries({ queryKey: ["intro"] });
   }, [ended, qc]);
 
   if (!shown.length || (!fileIds && !open.length)) return null;
   const text = m.tasks_progress({ done: done.length, total: shown.length });
   return (
-    <Panel aria-label={m.remove_action()} className="flex flex-col gap-2.5 px-4 py-3.5 sm:px-5">
+    <Panel aria-label={title} className="flex flex-col gap-2.5 px-4 py-3.5 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-sm font-semibold">
-          {m.remove_action()} <span className="font-normal text-muted">· {text}</span>
+          {title} <span className="font-normal text-muted">· {text}</span>
         </h2>
         {open.length ? (
           <Button size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(open.map((t) => t.id))}>
@@ -77,13 +80,15 @@ export function TrackTasks({ fileIds }: { fileIds?: number[] }) {
       <div role="status" className="flex flex-col gap-1 text-[13px]">
         {!open.length && done.length > 0 && (
           <span className="text-ok">
-            {m.tasks_saved({
-              n: done.length,
-              size: formatBytes(
-                done.reduce((n, t) => n + (t.saved ?? 0), 0),
-                locale,
-              ),
-            })}
+            {kind === "chapters"
+              ? m.intro_written({ n: done.length })
+              : m.tasks_saved({
+                  n: done.length,
+                  size: formatBytes(
+                    done.reduce((n, t) => n + (t.saved ?? 0), 0),
+                    locale,
+                  ),
+                })}
           </span>
         )}
         {!open.length && cancelled.length > 0 && <span className="text-muted">{m.tasks_cancelled({ n: cancelled.length })}</span>}
