@@ -11,9 +11,19 @@ const tv = path.join(root, "tv");
 const base = "http://127.0.0.1:8458";
 const old = path.join(movies, "Dune (2021)", "Dune (2021).mkv");
 const release = "Dune.2021.German.DL.1080p.BluRay.h264-GRP";
+const hasFfmpeg = ["ffmpeg", "ffprobe"].every((tool) => {
+  try {
+    execFileSync(tool, ["-version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+});
 let proc: ChildProcess;
 let quasarr: http.Server;
 test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
+
+test.skip(!hasFfmpeg, "ffmpeg and ffprobe are not installed");
 
 /** A second of picture and sound, with the languages in its tags. */
 function video(file: string, height: number, languages: string[]) {
@@ -169,8 +179,8 @@ test.beforeAll(async () => {
     .toBe(true);
 });
 test.afterAll(() => {
-  proc.kill("SIGTERM");
-  quasarr.close();
+  proc?.kill("SIGTERM");
+  quasarr?.close();
 });
 
 async function signIn(page: Page) {
