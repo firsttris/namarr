@@ -168,7 +168,7 @@ test("„Aussortieren“ zeigt Gründe, löscht nach Übersicht, Vorschau und R�
   await page.getByRole("button", { name: "Auswahl bestätigen" }).click();
   await expect(page.getByRole("heading", { name: /4 Einträge/ })).toBeVisible();
   await expect(page.getByText(/IMDb 4,3 bei 21\.000 Stimmen · einmal gesehen, zuletzt/)).toBeVisible();
-  await expect(page.getByText(/nie gesehen, da seit/)).toBeVisible();
+  await expect(page.getByText(/nie gesehen, da seit 01\.01\.20(15|20), gerechnet ab/)).toBeVisible();
   const tick = go(page, /Der lange Weg/);
   await expect(tick).not.toBeChecked();
   await tick.check();
@@ -177,6 +177,7 @@ test("„Aussortieren“ zeigt Gründe, löscht nach Übersicht, Vorschau und R�
   await page.emulateMedia({ colorScheme: "dark" });
   await shot(page, "desktop-dark");
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText("Wer zählt, IMDb und Gründe").click();
   await page.getByText("Gründe und Schwellen").click();
   await shot(page, "phone-dark");
   await fits(page);
@@ -216,7 +217,7 @@ test("der Durchgang geht mit Tasten, Knöpfen und Wischen, merkt sich alles und 
   await signIn(page);
   await page.goto("/library?tab=gone");
   await page.getByRole("button", { name: /Einzeln durchgehen \(3 offen\)/ }).click();
-  const pass = page.getByRole("dialog", { name: "Durchgang" });
+  const pass = page.getByRole("dialog", { name: "Einzeln durchgehen" });
   const title = pass.getByRole("heading", { level: 3 });
   const progress = pass.getByText(/von 3 ·/);
   await expect(progress).toHaveText(/0 von 3 · 0 B würden frei/);
@@ -227,9 +228,11 @@ test("der Durchgang geht mit Tasten, Knöpfen und Wischen, merkt sich alles und 
   await expect(progress).toHaveText(/1 von 3/);
   await expect(title).not.toHaveText(first);
   const second = (await title.textContent())!;
+  await page.waitForTimeout(350);
   await page.keyboard.press("ArrowDown");
   await expect(title).not.toHaveText(second);
   const third = (await title.textContent())!;
+  await page.waitForTimeout(350);
   await pass.getByRole("button", { name: "Behalten" }).click();
   await expect(title).toHaveText(second);
   await expect(progress).toHaveText(/2 von 3/);
@@ -243,7 +246,7 @@ test("der Durchgang geht mit Tasten, Knöpfen und Wischen, merkt sich alles und 
   await signIn(small);
   await small.goto("/library?tab=gone");
   await small.getByRole("button", { name: /Einzeln durchgehen \(2 offen\)/ }).click();
-  const card = small.getByRole("dialog", { name: "Durchgang" });
+  const card = small.getByRole("dialog", { name: "Einzeln durchgehen" });
   await expect(card.getByRole("heading", { level: 3 })).toHaveText(third);
   await shot(small, "pass-phone-dark", false);
   await fits(small);
@@ -307,4 +310,107 @@ test("„Neu abfragen“ fragt einmal neu, danach fragt „Behalten“ den Medie
   await expect(page.getByText(/Behalten \(\d\)/)).toBeVisible();
   await page.waitForTimeout(500);
   expect(reads).toBe(before);
+});
+
+test.describe("Review", () => {
+  /** Nothing chosen, three films open, nothing kept. */
+  function fresh() {
+    const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+    db.$client.exec("DELETE FROM library_choices; DELETE FROM library_keeps");
+    db.$client.close();
+  }
+  async function openPass(page: Page) {
+    fresh();
+    await signIn(page);
+    await page.goto("/library?tab=gone");
+    await page.getByRole("button", { name: /Einzeln durchgehen \(3 offen\)/ }).click();
+    return page.getByRole("dialog", { name: "Einzeln durchgehen" });
+  }
+  const BUSY = /("enabled","at","error","busy"\],"v":\[(?:\{[^}]*\},){3}\{"t":2,"s":)3/;
+
+  test("ein Doppelklick wählt nur den gezeigten Film", async ({ page }) => {
+    const pass = await openPass(page);
+    await pass.getByRole("button", { name: "Kann weg" }).click();
+    // The second click of a double click, 150 ms later
+    await page.waitForTimeout(150);
+    await pass.getByRole("button", { name: "Kann weg" }).click();
+    await page.waitForTimeout(500);
+    await expect(pass.getByText(/von 3 ·/)).toHaveText(/1 von 3/);
+  });
+
+  test("eine gehaltene Eingabetaste auf dem Knopf wählt nur den gezeigten Film", async ({ page }) => {
+    const pass = await openPass(page);
+    await pass.getByRole("button", { name: "Kann weg" }).focus();
+    // Down again without up: a held key
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.down("Enter");
+      await page.waitForTimeout(60);
+    }
+    await page.keyboard.up("Enter");
+    await page.waitForTimeout(500);
+    await expect(pass.getByText(/von 3 ·/)).toHaveText(/1 von 3/);
+  });
+
+  test("der gezeigte Film bleibt stehen, wenn im Hintergrund Wertungen dazukommen", async ({ page }) => {
+    const rate = (last: string) => {
+      const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+      replaceImdbRatings(
+        db,
+        ["tt1", "tt2", "tt3"].map((imdbId) => ({ imdbId, rating: imdbId === last ? 2 : 7, votes: 50_000 })),
+      );
+      db.$client.close();
+    };
+    rate("tt1");
+    // As while the ratings load: the page asks again every 10 seconds
+    let answered = 0;
+    await page.route(/_serverFn/, async (route) => {
+      const res = await route.fetch();
+      const body = await res.text();
+      if (BUSY.test(body)) answered++;
+      await route.fulfill({ response: res, body: body.replace(BUSY, "$12") });
+    });
+    const pass = await openPass(page);
+    const title = pass.getByRole("heading", { level: 3 });
+    await expect(title).toHaveText(/Der lange Weg/);
+    // The file of the day arrives while the user reads about the film
+    rate("tt3");
+    await page.waitForTimeout(12_000);
+    expect(answered).toBeGreaterThan(1);
+    await expect(title).toHaveText(/Der lange Weg/);
+  });
+
+  test("eine Antwort, die vor der Wahl losging, holt den Film nicht zurück", async ({ page }) => {
+    let lists = 0;
+    let arrived = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>((r) => (arrived = r));
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(/_serverFn/, async (route) => {
+      const res = await route.fetch();
+      const body = await res.text();
+      if (BUSY.test(body) && ++lists === 2) {
+        arrived();
+        await held;
+      }
+      await route.fulfill({ response: res, body: body.replace(BUSY, "$12") });
+    });
+    const pass = await openPass(page);
+    await waiting;
+    await page.keyboard.press("ArrowLeft");
+    const progress = pass.getByText(/von 3 ·/);
+    await expect(progress).toHaveText(/1 von 3/);
+    release();
+    await page.waitForTimeout(1000);
+    await expect(progress).toHaveText(/1 von 3/);
+  });
+
+  test("„da seit“ nennt nicht das Datum des ersten Gesehenen auf dem Server", async ({ page }) => {
+    fresh();
+    await signIn(page);
+    await page.goto("/library?tab=gone");
+    const row = page.getByRole("listitem").filter({ hasText: "Die Uhrmacherin" });
+    await expect(row).toContainText("nie gesehen");
+    // On the server since 2015, the file is of 2020; on 14.03.2023 somebody watched another film
+    await expect(row).not.toContainText("da seit 14.03.2023");
+  });
 });

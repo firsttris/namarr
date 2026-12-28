@@ -59,6 +59,7 @@ function watchOf(r: Random): Watch | undefined {
     added: r.chance(0.9) ? date(r) : undefined,
     plays: touched && r.chance(0.8) ? r.pick([1, 1, 2, 5]) : undefined,
     once: r.chance(0.7),
+    unfinished: r.chance(0.7),
     dateless: r.chance(0.08),
     since: r.chance(0.85) ? date(r) : undefined,
   };
@@ -123,7 +124,7 @@ function reasonsByRules(film: Film, all: Film[], s: SortSettings): { kind: Reaso
   const added = newest(film);
   if (w && !w.unsure) {
     const older = (d: number | undefined, years: number) => d !== undefined && NOW - d > years * YEAR;
-    if (w.touched && !w.undated && !w.seenByAnyone && older(w.lastPlayed, 0.5) && on("givenUp"))
+    if (w.touched && !w.undated && !w.seenByAnyone && w.unfinished && older(w.lastPlayed, 0.5) && on("givenUp"))
       out.push({ kind: "givenUp", strong: true });
     if (!w.touched && older(w.since, s.neverYears) && older(added, s.neverYears) && on("never")) out.push({ kind: "never", strong: false });
     const often = w.plays !== undefined && w.plays >= 2;

@@ -9,6 +9,7 @@ import {
   allItems,
   type Db,
   dropChoice,
+  fileArrivals,
   getJob,
   getSettings,
   type LibraryChoice,
@@ -60,8 +61,14 @@ export type SortItem = {
   votes?: number;
   watch: "seen" | "started" | "never" | "unknown";
   lastPlayed?: number;
-  /** Set when it was watched more than once. */
+  /** Set when it was watched, and played more than once. */
   plays?: number;
+  /** `plays` counts starts (Jellyfin and Emby). */
+  starts?: boolean;
+  /** Watched at a time nobody noted. */
+  undated?: boolean;
+  /** The files and what is known about watching, as shown: what a choice is bound to. */
+  mark: string;
   /** A media server is set up and says nothing sure about it. */
   unsure?: boolean;
   /** "Could be better" has a download on its way for it. */
@@ -84,6 +91,8 @@ export type SortOverview = {
   /** Nobody has said yet whose watching counts: nothing is listed. */
   unchosen: boolean;
   stale: boolean;
+  /** The media server was taken out of the settings and the people chosen on it are still saved. */
+  serverGone: boolean;
   newUsers: string[];
   neverOff: boolean;
   plex: boolean;
@@ -91,6 +100,8 @@ export type SortOverview = {
   unmatched: number;
   backupDays?: number;
   settings: SortSettings;
+  /** The languages understood were taken from "languages to keep", nobody chose them here. */
+  languagesPrefilled: boolean;
   /** Audio languages the files have. */
   languages: string[];
   ratings: { enabled: boolean; at?: number; error?: string; busy: boolean };
@@ -100,7 +111,7 @@ export type SortOverview = {
   cannotTell: CannotTell[];
   /** Rating and votes of every film that has both: how many a threshold means. */
   rated: [number, number][];
-  /** Chosen as "can go", and protected or not to be told by now. */
+  /** Chosen as "can go", and protected or changed by now: the choice is gone. */
   heldBack: number;
   at: number;
 };
@@ -147,14 +158,17 @@ export class SortOutService {
     if (enabled) void this.deps.ratings?.refresh(true);
   }
 
-  /** The films and seasons that are listed now or may be: nothing protected, nothing kept without a choice. */
-  private collect(state: WatchedState) {
+  /**
+   * The films and seasons that are listed now or may be: nothing protected, nothing kept without a choice. A choice to
+   * go or to wait that no longer holds counts as none; `forget` also removes it.
+   */
+  private collect(state: WatchedState, forget = false) {
     const { db, watched } = this.deps;
     const all = getSettings(db);
     const settings = this.settings();
     const configured = all.libraryRefresh.length > 0;
     // Without the people whose watching counts, a favourite could look like nobody's
-    const blind = configured && (state.unchosen || state.stale || !state.chosen.size);
+    const blind = state.stale || (configured && (state.unchosen || !state.chosen.size));
     const titles = listLibraryTitles(db);
     const files = listLibraryFiles(db);
     const titleById = new Map(titles.map((t) => [t.id, t]));
@@ -190,6 +204,20 @@ export class SortOutService {
       };
       return { title, own, film };
     });
+    const placed = placedBy(
+      db,
+      all.folders.map((f) => f.path),
+    );
+    for (const f of films) f.film.placed = latest(f.own.map((file) => placed(file.path)));
+    const marks = new Map<string, string>();
+    /** A choice to go or to wait stands for the films and the knowledge it was made with, and nothing protected. */
+    const holding = (identity: LibraryKeepKey, mark: string | undefined) => {
+      const choice = choices.get(keyText(identity));
+      if (!choice || choice.choice === "keep" || (mark !== undefined && choice.mark === mark)) return choice;
+      if (choice.choice === "go") heldBack++;
+      if (forget) dropChoice(db, identity);
+      return undefined;
+    };
     const bars = genreBars(
       films.map((f) => f.film),
       settings.minVotes,
@@ -198,16 +226,19 @@ export class SortOutService {
     const out = new Map<string, Collected>();
     const cannotTell: CannotTell[] = [];
     let heldBack = 0;
+
     const today = new Date(this.now()).toISOString().slice(0, 10);
     for (const { title, own, film } of films) {
       const key = unitKey(title.id, null);
       const identity = identityOf(title, -1);
-      const choice = choices.get(keyText(identity));
-      if (kept.has(keyText(identity)) && choice?.choice !== "keep") continue;
-      if (blind || isProtected(film, this.now())) {
-        if (choice?.choice === "go") heldBack++;
-        continue;
-      }
+      // Nothing is known that may be acted on, nor a choice judged
+      if (blind) continue;
+      if (kept.has(keyText(identity)) && choices.get(keyText(identity))?.choice !== "keep") continue;
+      const protectedNow = isProtected(film, this.now());
+      const mark = markOf(identity, own, film.watch && watchFacts(film.watch));
+      const choice = holding(identity, protectedNow ? undefined : mark);
+      if (protectedNow) continue;
+      marks.set(key, mark);
       const reasons = reasonsOf(film, settings, bars, this.now());
       const size = own.reduce((n, f) => n + f.size, 0);
       if (!reasons.length && !choice) {
@@ -244,9 +275,22 @@ export class SortOutService {
         poster: title.poster,
         genres: film.genres,
         ...film.rating,
-        watch: !watch || watch.unsure ? "unknown" : !watch.touched ? "never" : watch.seenByAnyone ? "seen" : "started",
+        watch:
+          !watch || watch.unsure
+            ? "unknown"
+            : !watch.touched
+              ? "never"
+              : watch.seenByAnyone
+                ? "seen"
+                : // Unmarked after it was finished, or started more often: nobody knows
+                  watch.started || watch.unfinished
+                  ? "started"
+                  : "unknown",
         lastPlayed: watch?.undated ? undefined : watch?.lastPlayed,
-        plays: (watch?.plays ?? 0) > 1 ? watch!.plays : undefined,
+        plays: watch?.seenByAnyone && (watch.plays ?? 0) > 1 ? watch.plays : undefined,
+        starts: watch?.starts,
+        undated: watch && !watch.unsure && watch.seenByAnyone && watch.undated ? true : undefined,
+        mark,
         unsure: configured && (!watch || watch.unsure) ? true : undefined,
         addedUnknown: addedOf(film) === undefined ? true : undefined,
         download: onTheWay(title, null),
@@ -265,11 +309,14 @@ export class SortOutService {
       const listed = isListed(unit, unit.state, unit.state === "seen" ? settings.seenYears : settings.neverYears, this.now());
       const kind: ReasonKind = unit.state === "seen" ? "long" : "never";
       // Watched again or fetched again: a choice made before does not stand
+      const identity = identityOf(unit.row, unit.season!);
+      const mark = markOf(identity, unit.fileRows, [unit.state, unit.lastSeen ?? null]);
+      const choice = holding(identity, listed ? mark : undefined);
       if (!listed) continue;
+      marks.set(unit.key, mark);
       const reasons: Reason[] = settings.off.includes(kind)
         ? []
         : [unit.state === "seen" ? { kind: "long", date: unit.lastSeen! } : { kind: "never", since: unit.since! }];
-      const choice = choices.get(keyText(identityOf(unit.row, unit.season!)));
       if (!reasons.length && !choice) continue;
       const item: SortItem = {
         key: unit.key,
@@ -283,6 +330,7 @@ export class SortOutService {
         poster: unit.row.poster,
         genres: unit.row.genres ?? [],
         watch: unit.state,
+        mark,
         lastPlayed: unit.lastSeen,
         download: onTheWay(unit.row, unit.season),
         reasons,
@@ -291,13 +339,7 @@ export class SortOutService {
       };
       out.set(unit.key, { item, unit });
     }
-    // A season chosen before that is not on the lists any more
-    for (const c of choices.values()) {
-      if (c.choice !== "go" || c.season < 0) continue;
-      const title = titles.find((t) => t.provider === c.provider && t.kind === c.kind && t.externalId === c.externalId);
-      if (title && !out.has(unitKey(title.id, c.season))) heldBack++;
-    }
-    return { out, cannotTell, heldBack, unmatched: matched.unmatched, films, settings };
+    return { out, marks, cannotTell, heldBack, unmatched: matched.unmatched, films, settings };
   }
 
   async overview(fresh = false): Promise<SortOverview> {
@@ -307,7 +349,7 @@ export class SortOutService {
     void ratings?.refresh();
     const state = await watched.read(fresh);
     const all = getSettings(db);
-    const { out, cannotTell, heldBack, unmatched, films, settings } = this.collect(state);
+    const { out, cannotTell, heldBack, unmatched, films, settings } = this.collect(state, true);
     const found = films.flatMap((f) => f.own.flatMap((file) => file.media?.audio.flatMap((a) => a.language ?? []) ?? []));
     return {
       configured: all.libraryRefresh.length > 0,
@@ -317,6 +359,7 @@ export class SortOutService {
       mode: all.watched?.mode ?? "all",
       unchosen: state.unchosen,
       stale: state.stale,
+      serverGone: !all.libraryRefresh.length && state.stale,
       newUsers: state.newUsers,
       neverOff: state.neverOff,
       // What Plex cannot tell matters only while its people count
@@ -324,6 +367,7 @@ export class SortOutService {
       unmatched,
       backupDays: all.backupDays,
       settings,
+      languagesPrefilled: !all.sortOut?.languages && Boolean(all.keepLanguages?.length),
       languages: [...new Set(found)].filter((l) => l !== "und").sort(),
       ratings: { enabled: Boolean(all.imdb?.enabled), at: all.imdb?.at, error: all.imdb?.error, busy: Boolean(ratings?.busy) },
       info: { ...(info?.state ?? { done: 0, total: 0 }), busy: Boolean(info?.busy) },
@@ -348,17 +392,23 @@ export class SortOutService {
     return { ...identityOf(title, season === "m" ? -1 : Number(season)), title: title.title };
   }
 
-  /** `null`: not chosen any more. */
-  async choose(key: string, choice: LibraryChoice | null): Promise<void> {
+  /**
+   * `null`: not chosen any more. `mark`: what the page showed when the choice was made; without it, what is known now.
+   */
+  async choose(key: string, choice: LibraryChoice | null, mark?: string): Promise<void> {
     const identity = this.identity(key);
     if (!identity) throw new Error(msg("gone_skip_changed"));
-    if (choice) setChoice(this.deps.db, identity, choice);
-    else dropChoice(this.deps.db, identity);
+    if (!choice) return dropChoice(this.deps.db, identity);
+    if (choice === "keep") return setChoice(this.deps.db, identity, choice);
+    const known = mark ?? this.collect(await this.deps.watched.read(false)).marks.get(key);
+    setChoice(this.deps.db, identity, choice, known ?? null);
   }
 
-  /** Takes back the latest choice and says which film or season it was. */
-  undo(): string | undefined {
-    const last = undoChoice(this.deps.db);
+  /** Takes back a choice, the latest unless named, and says which film or season it was. */
+  undo(key?: string): string | undefined {
+    const unit = key === undefined ? undefined : this.identity(key);
+    if (key !== undefined && !unit) return undefined;
+    const last = undoChoice(this.deps.db, unit);
     if (!last) return undefined;
     const title = listLibraryTitles(this.deps.db).find(
       (t) => t.provider === last.provider && t.kind === last.kind && t.externalId === last.externalId,
@@ -366,50 +416,64 @@ export class SortOutService {
     return title && unitKey(title.id, last.season < 0 ? null : last.season);
   }
 
-  /** What may be deleted: chosen, and still neither protected nor kept. */
+  /** What may be deleted: chosen, the choice still holding, and neither protected nor kept. */
   private eligible = (state: WatchedState) =>
     new Map([...this.collect(state).out].flatMap(([key, c]) => (c.item.choice === "go" ? [[key, c.unit] as const] : [])));
 
-  /**
-   * What is known about watching, as one short mark: a preview holds for this knowledge, and after another one nothing
-   * is deleted without looking again.
-   */
-  private marks(state: WatchedState): Map<string, string> {
-    return new Map(
-      [...this.collect(state).out].map(([key, c]) => {
-        const known = c.film ? c.film.watch : [c.item.watch, c.item.lastPlayed];
-        return [
-          key,
-          createHash("sha256")
-            .update(JSON.stringify(known ?? null))
-            .digest("hex")
-            .slice(0, 16),
-        ];
-      }),
-    );
-  }
-
-  async preview(keys: string[]): Promise<PreviewUnit[]> {
-    const units = await this.deps.watched.preview(keys, this.eligible);
-    const marks = this.marks(await this.deps.watched.read(false));
-    return units.map((u) => ("signature" in u ? { ...u, signature: `${u.signature}:${marks.get(u.key)}` } : u));
+  preview(keys: string[]): Promise<PreviewUnit[]> {
+    return this.deps.watched.preview(keys, this.eligible);
   }
 
   async remove(chosen: { key: string; signature: string }[], backupDays?: number): Promise<DeleteResult[]> {
     // Read before: the library forgets the files of what is deleted
     const identities = new Map(chosen.map(({ key }) => [key, this.identity(key)]));
-    const signed = new Map(chosen.map(({ key, signature }) => [key, signature.split(":")]));
-    // Against what the servers say now: the deletion asks them itself
-    const eligible = (state: WatchedState) => {
-      const marks = this.marks(state);
-      return new Map([...this.eligible(state)].filter(([key]) => signed.get(key)?.[1] === marks.get(key)));
-    };
-    const files = chosen.map(({ key }) => ({ key, signature: signed.get(key)![0]! }));
-    const results = await this.deps.watched.remove(files, eligible, backupDays);
+    const results = await this.deps.watched.remove(chosen, this.eligible, backupDays);
     for (const r of results) if (r.status === "deleted") dropChoice(this.deps.db, identities.get(r.key)!);
     return results;
   }
 }
+
+/**
+ * When namarr brought a file into the library, told by its history. Renames and moves within the library folders are
+ * followed back to where it came from: tidying names adds nothing.
+ */
+function placedBy(db: Db, folders: string[]): (file: string) => number | undefined {
+  const inside = (p: string) => folders.some((f) => p.startsWith(f.endsWith("/") ? f : `${f}/`));
+  const arrivals = fileArrivals(db);
+  const byTarget = new Map<string, number[]>();
+  for (const [n, a] of arrivals.entries()) byTarget.set(a.toPath, [...(byTarget.get(a.toPath) ?? []), n]);
+  return (file) => {
+    let at = file;
+    let before = arrivals.length;
+    for (;;) {
+      const n = byTarget.get(at)?.findLast((i) => i < before);
+      if (n === undefined) return undefined;
+      const { fromPath, executedAt } = arrivals[n]!;
+      if (!inside(fromPath)) return executedAt.getTime();
+      [at, before] = [fromPath, n];
+    }
+  };
+}
+
+const latest = (dates: (number | undefined)[]) => {
+  const known = dates.filter((d): d is number => d !== undefined);
+  return known.length ? Math.max(...known) : undefined;
+};
+
+/** What of the watching a choice rests on; the reasons and thresholds may change under it. */
+const watchFacts = (w: Watch) => [w.favorite, w.started, w.touched, w.seenByAnyone, w.undated, w.lastPlayed ?? null, w.plays ?? null];
+
+/**
+ * Of the title as it is matched, its files by the rows of the library (a file that left and came again is another one)
+ * and what is known.
+ */
+const markOf = (title: LibraryKeepKey, files: { id: number; path: string; size: number }[], known: unknown) =>
+  createHash("sha256")
+    .update(
+      JSON.stringify([keyText(title), files.map((f) => [f.id, f.path, f.size]).sort((a, b) => Number(a[0]) - Number(b[0])), known ?? null]),
+    )
+    .digest("hex")
+    .slice(0, 16);
 
 const identityOf = (t: LibraryTitleRow, season: number): LibraryKeepKey => ({
   provider: t.provider,

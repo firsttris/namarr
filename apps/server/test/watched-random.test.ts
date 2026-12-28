@@ -294,7 +294,8 @@ async function world(seed: number) {
       inode: kind === "another file" ? st.ino + 1_000_000 : st.ino,
       backupPath: file,
       createdDirs: [],
-      executedAt: new Date(NOW - 100 * DAY),
+      // Long ago: what namarr put there lately would count as newly added and be protected
+      executedAt: new Date(NOW - 3000 * DAY),
     });
     backups.push({ video, path: file, same: kind === "same" });
   }

@@ -27,7 +27,12 @@ export function useReasonText() {
       case "language":
         return [m.sort_language({ languages: r.audio.map((l) => languageName(l, locale)).join(", ") })];
       case "never":
-        return [m.sort_never({ date: date.format(r.since) })];
+        if (r.added === undefined) return [m.sort_neverCounted({ date: date.format(r.since) })];
+        return [
+          r.since > r.added
+            ? m.sort_neverSinceCounted({ added: date.format(r.added), date: date.format(r.since) })
+            : m.sort_never({ date: date.format(r.added) }),
+        ];
       case "long":
         return [(r.once ? m.sort_seenOnce : m.gone_lastSeen)({ date: date.format(r.date) })];
       case "quality":
@@ -45,13 +50,17 @@ export function useReasonText() {
           ? m.sort_watchStarted()
           : m.sort_watchSeen();
 
+  /** How often, where it was seen and more than once. */
+  const plays = (i: SortItem) => (i.plays ? (i.starts ? m.sort_starts : m.sort_plays)({ n: i.plays }) : "");
+
   /** Why, then what else is worth knowing, then the size. */
   const line = (i: SortItem, data: SortOverview) => {
     const parts = i.reasons.flatMap(one);
     if (i.kind === "movie") {
-      if (!i.reasons.some((r) => r.kind === "rating") && data.ratings.enabled)
-        parts.push(i.rating === undefined || i.votes! < data.settings.minVotes ? m.sort_ratingUnknown() : rating(i.rating, i.votes!));
-      if (i.plays) parts.push(m.sort_plays({ n: i.plays }));
+      // Before the file of IMDb was read nothing is said
+      if (!i.reasons.some((r) => r.kind === "rating") && data.ratings.enabled && data.ratings.at)
+        parts.push(i.rating === undefined ? m.sort_ratingUnknown() : rating(i.rating, i.votes!));
+      if (i.plays) parts.push(plays(i));
       if (i.addedUnknown) parts.push(m.sort_addedUnknown());
       if (i.part) parts.push(m.sort_part(i.part));
     } else parts.push(m.library_fileCount({ n: i.files }));
@@ -59,5 +68,5 @@ export function useReasonText() {
     return parts.join(" · ");
   };
 
-  return { one, rating, watch, line };
+  return { one, rating, watch, plays, line };
 }

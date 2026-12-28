@@ -6,8 +6,11 @@ import {
   type Db,
   dismissQuasarrWish,
   getLibraryFileByPath,
+  insertOperation,
   listKeeps,
   openDatabase,
+  reassignLibraryTitle,
+  removeLibraryFileByPath,
   replaceImdbRatings,
   saveCollection,
   setFileMedia,
@@ -287,8 +290,9 @@ describe("Aussortieren: die Gründe", () => {
       ["Bekannt", false],
       ["Fremd", true],
     ]);
-    expect(isClear(o.items[1]!.reasons, o.items[1]!.unsure)).toBe(false);
+    expect(isClear(o.items[1]!.reasons, o.items[1])).toBe(false);
     setSettings(db, { libraryRefresh: [] });
+    watched.forgetPeople();
     expect((await overview()).items.map((i) => Boolean(i.unsure))).toEqual([false, false]);
   });
 
@@ -346,6 +350,7 @@ describe("Aussortieren: die Gründe", () => {
 
   it("kommt ohne Medienserver aus und sagt nichts über Gesehenes", async () => {
     setSettings(db, { libraryRefresh: [] });
+    watched.forgetPeople();
     await film("Schwach", { rating: 3, server: false });
     await film("Sonst", { rating: 8, server: false });
     const o = await overview();
@@ -499,6 +504,7 @@ describe("Aussortieren: wählen und löschen", () => {
 
   it("löscht auch ohne Medienserver, mit Vorschau", async () => {
     setSettings(db, { libraryRefresh: [] });
+    watched.forgetPeople();
     const a = await film("A", { rating: 3, server: false });
     await sortOut.choose(a.key, "go");
     const [chosen] = await sortOut.preview([a.key]);
@@ -549,5 +555,180 @@ describe("Aussortieren: wählen und löschen", () => {
       { key: a.key, signature: chosen.signature },
     ]);
     expect(results.map((r) => r.status)).toEqual(["skipped", "deleted"]);
+  });
+});
+
+describe("Review", () => {
+  const plexService = (plex: FakePlex) =>
+    new WatchedService({
+      db,
+      bus: new EventBus(),
+      log: quiet,
+      pathMap: [],
+      inFileQueue: (work) => work(),
+      refresh: async () => {},
+      fetch: (url, init) => plex.fetch(url, init),
+      now: () => NOW,
+    });
+
+  // Jellyfin 10.11 (SessionManager.OnPlaybackStart): every start does PlayCount++ and Played = false
+  it("nennt einen mehrmals gestarteten Film nicht „abgebrochen“: Jellyfin löscht „gesehen“ bei jedem Start", async () => {
+    await film("Liebling, noch einmal angespielt", { watch: { anna: { seen: false, plays: 5, at: SOME_TIME_AGO } } });
+    expect((await reasonsOf("Liebling, noch einmal angespielt")) ?? []).not.toContain("givenUp");
+  });
+
+  it("sagt von einem nie zu Ende gesehenen Film nicht „3-mal gesehen“", async () => {
+    await film("Dreimal angefangen", { rating: 3, watch: { anna: { position: 500, plays: 3, at: SOME_TIME_AGO } } });
+    const [item] = (await overview()).items;
+    expect(item).toMatchObject({ title: "Dreimal angefangen", watch: "started" });
+    expect(item!.plays).toBeUndefined();
+  });
+
+  it("nennt bei Plex nicht „abgebrochen“, was laut Verlauf ganz gesehen und dann als ungesehen markiert wurde", async () => {
+    setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://plex:32400", token: "t" }], watched: undefined });
+    const at = Date.parse(LONG_AGO) / 1000;
+    const { file } = await film("Zurückgesetzt", { server: false });
+    const plex = new FakePlex([{ ratingKey: "p0", type: "movie", file, addedAt: at - 1000 }]);
+    plex.history = [{ ratingKey: "p0", accountID: 1, viewedAt: at }];
+    watched = plexService(plex);
+    sortOut = new SortOutService({ db, watched, now: () => NOW });
+    await watched.choose(["plex:plex:32400:1"], "all");
+    expect((await reasonsOf("Zurückgesetzt")) ?? []).not.toContain("givenUp");
+  });
+
+  it.each([
+    ["ein Favorit", { favorite: true }],
+    ["gerade gesehen", { seen: true, at: RECENT }],
+  ])("schützt einen Film, der in zwei Bibliotheken des Servers steht und dort %s ist, auch ohne Pfadzuordnung", async (_, watch: Watch) => {
+    await film("Doppelt", { rating: 3, server: false });
+    for (const lib of ["HD", "4K"])
+      jellyfin.items.push({ id: lib, type: "Movie", path: `/server/${lib}/Doppelt.mkv`, ids: { Tmdb: "1" }, watch: { anna: watch } });
+    expect((await overview()).items.map((i) => i.title)).toEqual([]);
+  });
+
+  it("nimmt „kann weg“ nicht mit, wenn der Film neu zugeordnet wird", async () => {
+    const a = await film("Falsch erkannt", { rating: 3 });
+    await sortOut.choose(a.key, "go");
+    reassignLibraryTitle(db, a.title.id, { provider: "tmdb", externalId: "777", title: "Der richtige Film", imdbId: "tt777" });
+    const item = (await overview()).items.find((i) => i.title === "Der richtige Film");
+    expect(item?.choice).toBeUndefined();
+  });
+
+  it("hakt den neu zugeordneten Film nicht an, wenn eine alte Seite ihn noch unter dem alten Titel wählt", async () => {
+    const a = await film("Falsch erkannt", { rating: 3 });
+    const [shown] = (await overview()).items;
+    reassignLibraryTitle(db, a.title.id, { provider: "tmdb", externalId: "777", title: "Der richtige Film" });
+    await sortOut.choose(a.key, "go", shown!.mark);
+    expect((await overview()).items.map((i) => i.choice)).not.toContain("go");
+  });
+
+  it("hakt nicht wieder an, was nach der Wahl noch einmal gesehen wurde", async () => {
+    let clock = NOW;
+    const w = new WatchedService({
+      db,
+      bus: new EventBus(),
+      log: quiet,
+      pathMap: [],
+      inFileQueue: (work) => work(),
+      refresh: async () => {},
+      fetch: (url, init) => jellyfin.fetch(url, init),
+      now: () => clock,
+    });
+    const s = new SortOutService({ db, watched: w, now: () => clock });
+    const a = await film("A", { rating: 3, watch: seen() });
+    await s.choose(a.key, "go");
+    // Watched again after the choice: protected, then half a year goes by
+    jellyfin.items.at(-1)!.watch = seen("2026-12-10T20:00:00.0000000Z");
+    clock = Date.parse("2026-12-11T00:00:00Z");
+    expect((await s.overview(true)).items).toEqual([]);
+    clock = Date.parse("2027-07-01T00:00:00Z");
+    expect((await s.overview(true)).items.find((i) => i.title === "A")).toMatchObject({ title: "A", choice: undefined });
+  });
+
+  it("hakt einen Film nicht an, der die Bibliothek verließ und neu dazukam", async () => {
+    const a = await film("A", { rating: 3 });
+    await sortOut.choose(a.key, "go");
+    // Deleted by hand; months later the user fetches it again
+    removeLibraryFileByPath(db, a.file);
+    const title = upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: a.title.externalId,
+      kind: "movie",
+      title: "A",
+      imdbId: a.title.imdbId!,
+      rootFolder: movies[0]!,
+    });
+    upsertLibraryFile(db, { titleId: title.id, path: a.file, size: 10 });
+    expect((await overview()).items.find((i) => i.title === "A")?.choice).toBeUndefined();
+  });
+
+  it("gibt Favoriten nicht frei, wenn der Medienserver aus den Einstellungen verschwindet", async () => {
+    const a = await film("Favorit", { rating: 3, watch: { anna: { favorite: true } } });
+    await sortOut.choose(a.key, "go");
+    expect(await overview()).toMatchObject({ items: [], heldBack: 1 });
+    // Removed, for example to enter it anew; the people chosen on it are still saved
+    setSettings(db, { libraryRefresh: [] });
+    const o = await overview();
+    expect(o.items.filter((i) => i.choice === "go").map((i) => i.title)).toEqual([]);
+  });
+
+  it("löscht den Favoriten dann auch nicht", async () => {
+    const a = await film("Favorit", { rating: 3, watch: { anna: { favorite: true } } });
+    await sortOut.choose(a.key, "go");
+    setSettings(db, { libraryRefresh: [] });
+    const [p] = await sortOut.preview([a.key]);
+    if (p && "signature" in p) await sortOut.remove([{ key: a.key, signature: p.signature }]);
+    await expect(fs.stat(a.file)).resolves.toBeDefined();
+  });
+
+  it("schützt, was namarr selbst gestern einsortiert hat, auch wenn die Datei ein altes Datum trägt", async () => {
+    const a = await film("Gestern geholt", { rating: 3, media: {} });
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "move",
+      fromPath: "/downloads/x.mkv",
+      toPath: a.file,
+      size: 10,
+      inode: 1,
+      createdDirs: [],
+      executedAt: new Date(NOW - 86_400_000),
+    } as never);
+    expect((await overview()).items.map((i) => [i.title, i.reasons.map((r) => r.kind)])).toEqual([]);
+  });
+
+  it("nimmt mit „Letzten Schritt zurück“ nur den letzten Schritt zurück, nicht das „Behalten“ davor", async () => {
+    const a = await film("A", { rating: 3 });
+    await sortOut.choose(a.key, "keep");
+    // Another tab still shows it
+    await sortOut.choose(a.key, "go");
+    sortOut.undo();
+    expect(listKeeps(db).map((k) => k.title)).toEqual(["A"]);
+  });
+
+  it("sagt es, wenn unbekannt ist, wann ein Film gesehen wurde: es kann gestern gewesen sein", async () => {
+    await film("Wann", { rating: 3, watch: { anna: { seen: true } } });
+    const [item] = (await overview()).items;
+    expect(item).toMatchObject({ title: "Wann", undated: true });
+    expect(isClear(item!.reasons, item)).toBe(false);
+  });
+
+  // Green before the review's fixes: no other test holds the line `|| !state.chosen.size` of `collect`
+  it("listet und löscht nichts, wenn alle Personen abgewählt sind", async () => {
+    const a = await film("Favorit", { rating: 3, watch: { anna: { favorite: true } } });
+    await sortOut.choose(a.key, "go");
+    await watched.choose([], "all");
+    expect((await overview()).items).toEqual([]);
+    expect((await sortOut.preview([a.key]))[0]).toHaveProperty("refused");
+  });
+
+  it("sagt nichts Sicheres über zwei Dateien eines Films, die der Server als einen Eintrag führt", async () => {
+    const a = await film("Fassungen", { rating: 3 });
+    const other = a.file.replace(".mkv", " Extended.mkv");
+    await fs.writeFile(other, "x");
+    upsertLibraryFile(db, { titleId: a.title.id, path: other, size: 1 });
+    const [item] = (await overview()).items;
+    expect(item).toMatchObject({ title: "Fassungen", unsure: true });
+    expect(item!.reasons.map((r) => r.kind)).toEqual(["rating"]);
   });
 });

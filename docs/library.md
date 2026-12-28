@@ -323,7 +323,7 @@ deleted except through the preview below.
 | Reason | When it holds |
 |---|---|
 | Badly rated | IMDb rating below 5.5 with at least 1,000 votes; both can be changed, and the page says how many films that is. |
-| Given up | Started, seen by nobody you chose, and last played more than 6 months ago. |
+| Given up | Started, surely never finished by anybody you chose, and last played more than 6 months ago. |
 | No language you understand | No audio track and no subtitle (forced ones aside) in a language you ticked, and every track names its language. |
 | Never watched | Nobody you chose has started it, for 2 years (1 to 5). |
 | Not watched for long | Watched once, more than a year ago (6 months to 5 years), and the file is at least that old. |
@@ -334,24 +334,34 @@ you can also sort by rating or size. Strong are: badly rated, given up, no langu
 one other reason is marked **only a hint**. A rating that is usual for its genre among your films (not in the lowest
 quarter, from 20 rated films of the genre) is a weak reason too and says so. Every reason can be switched off.
 
-A film somebody watched several times is liked: it gets no *not watched for long*, and says how often where it is listed
-for another reason. Where the server does not say how often, only the date is given. With Plex, the count of others than
-the owner comes from the history.
+A film somebody played several times gets no *not watched for long*. Once it was watched, it says how often where it is
+listed for another reason: Jellyfin and Emby count every start (*started 3 times*), Plex counts viewings (of others than
+the owner from the history). Jellyfin and Emby also take *watched* back at every start, and Plex lets a viewing be
+unmarked: where that leaves open whether a film was ever finished, it is not *given up* but unknown.
+
+*Never watched* names the date the file is there since, and, where that is later, the date it is counted from: the oldest
+sign that anybody watched something on that server.
 
 Films without an IMDb ID or with too few votes are not judged by rating; those without any other reason are listed
 apart. Parts of a film series say which part they are and how many you own (needs TMDB details).
 
-**Never suggested:** favourites, and what was started, watched or added in the last 6 months. When a file was added is
-taken from the media server and from the file's date, which namarr knows once it has read the file. A film with neither
-is not protected by its age; it says *added: unknown* and is never listed as *never watched*.
+**Never suggested:** favourites, and what was started, watched or added in the last 6 months. *Added* is the newest of
+the media server's date, the file's own date (known once namarr has read the file) and the day namarr itself put the file
+into the library, told by the history; renaming or moving it within your folders does not count. A film with none of
+these is not protected by its age; it says *added: unknown* and is never listed as *never watched*. Watched at a time
+nobody noted, it says *watched, date unknown* and is never a clear case.
 
-### Going through the films
+### One by one
 
-**Go through one by one** shows one film with poster, genre, rating, plot, size and reasons. Choose **Keep**, **Can
-go** or **Later** with the buttons, the arrow keys (← can go, → keep, ↓ later, Backspace undoes) or by swiping on a
-phone (left: can go, right: keep). Every choice is saved at once, so you can stop and go on any time. *Keep* is for
-good and can be taken back under *Kept*. It is not the *Leave it* of [Could be better](#could-be-better), which is only
-about picture and sound. A film or season for which a download of *Could be better* is on its way says so.
+**One by one** shows one film with poster, genre, rating, plot, size and reasons. Choose **Keep**, **Can go** or
+**Later** with the buttons, the arrow keys (← can go, → keep, ↓ later, Backspace undoes) or by swiping on a phone (left:
+can go, right: keep). Every choice is saved at once, so you can stop and go on any time. *Undo last step* takes back the
+choices made since you opened it, one by one, and puts back what was there before. *Keep* is for good and can be taken
+back under *Kept*. It is not the *Leave it* of [Could be better](#could-be-better), which is only about picture and sound.
+A film or season for which a download of *Could be better* is on its way says so.
+
+*Can go* and *Later* stand for the film as you saw it. They end when it is protected, watched again, gets another file,
+leaves the library or is matched anew; *Keep* moves along with a new match.
 
 **Show the chosen** lists everything marked *can go*; single ones can be taken out. From there on:
 
@@ -371,7 +381,8 @@ about picture and sound. A film or season for which a download of *Could be bett
 ### What was watched
 
 This comes from the Jellyfin, Emby or Plex server set up under **Settings → Media server refresh**; namarr only reads
-there. Without one, only rating, language and picture can be reasons, and nothing is known about favourites.
+there. Without one, only rating, language and picture can be reasons, and nothing is known about favourites. When you
+take the server out of the settings, nothing is listed or deleted until you choose to go on without it.
 
 - **Whose state counts** are the people you choose, and nothing is listed until you have confirmed the choice once
   (everybody is preselected). *All have watched it* (default) or *one person is enough*, which means one person has
@@ -380,9 +391,9 @@ there. Without one, only rating, language and picture can be reasons, and nothin
   missing from the answer (also after its address changed), nothing is listed until you confirm the choice again. People
   new on a server are named and do not count until you tick them.
 - Where the answer about a film is unknown or contradicts itself, watching is no reason, and the film says *watched:
-  unknown*. Such a film can still be listed for another reason, but never as a clear case: it says *unknown on the
-  media server, could be a favourite there*, also in the pass and in the overview. Between preview and deletion, any
-  change in what is known about watching skips the film.
+  unknown*. Such a film can still be listed for another reason, but never as a clear case: it says *not clear on the
+  media server, could be a favourite there*, also one by one and in the overview. Every copy of a film on the server
+  protects it, also where the paths do not match.
 - The media server's date of an item is mostly the file's own, so *never watched* counts from the later of that date
   and the oldest sign that anybody watched something on that server. A server without such a sign says nothing.
 - **Seasons** count only when every episode of it, in namarr and on the server, was watched (or none started).
@@ -409,7 +420,7 @@ permission.* The download was written against the documented format and tested w
 real one.
 
 Genre and plot come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the
-background when you open the tab, and again after half a year.
+background when you open the tab, again after half a year and after you change the language of the titles.
 
 ## Backups of replaced and deleted files
 

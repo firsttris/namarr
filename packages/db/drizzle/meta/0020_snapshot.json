@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b74e4fa1-b044-44c8-96a4-1be8780b8e66",
+  "id": "c780e679-2bb2-438e-b378-6318db85cd2e",
   "prevId": "d13c5341-6441-4a0b-af2b-676b173e02bc",
   "tables": {
     "api_tokens": {
@@ -650,6 +650,20 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "mark": {
+          "name": "mark",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "before_json": {
+          "name": "before_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1248,6 +1262,13 @@
         "info_at": {
           "name": "info_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "info_language": {
+          "name": "info_language",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

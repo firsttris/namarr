@@ -960,6 +960,15 @@ export function setOperation(db: AnyDb, id: number, values: Partial<NewOperation
 
 export const dropOperation = (db: AnyDb, id: number): void => void db.delete(operations).where(eq(operations.id, id)).run();
 
+/** What namarr did with files and has not taken back, oldest first: where each one came from and when. */
+export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" | "executedAt">[] =>
+  db
+    .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
+    .from(operations)
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks"])))
+    .orderBy(asc(operations.id))
+    .all();
+
 /** Deletions that were noted and may not have happened yet: a stop or a lost drive in between. */
 export const openDeletes = (db: AnyDb): Operation[] =>
   db

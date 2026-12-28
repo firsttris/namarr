@@ -118,3 +118,63 @@ describe("IMDb-Wertungen", () => {
     expect(calls).toHaveLength(2);
   });
 });
+
+describe("Review", () => {
+  const many = (n: number): [string, number, number][] => Array.from({ length: n }, (_, i) => [`tt9${i}`, 5 + (i % 40) / 10, 1000 + i]);
+
+  it("behält die alten Wertungen, wenn die Datei in der Mitte abreißt", async () => {
+    await ratings.refresh();
+    const whole = gzipSync(tsv([...many(200_000), ["tt0000001", 1, 9]]));
+    now += 25 * HOUR;
+    film("tt0000004");
+    answer = () => new Response(whole.subarray(0, whole.length / 2));
+    await ratings.refresh();
+    expect(held().tt0000001).toBe(5.7);
+    expect(getSettings(db).imdb!.error).toBeTruthy();
+  });
+
+  it("behält die alten Wertungen, wenn die Verbindung mittendrin abbricht", async () => {
+    await ratings.refresh();
+    const whole = gzipSync(tsv(many(200_000)));
+    now += 25 * HOUR;
+    film("tt0000004");
+    let n = 0;
+    answer = () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (n++ < 3) c.enqueue(whole.subarray((n - 1) * 1000, n * 1000));
+            else c.error(new Error("reset"));
+          },
+        }),
+      );
+    await ratings.refresh();
+    expect(held().tt0000001).toBe(5.7);
+    expect(getSettings(db).imdb!.error).toBeTruthy();
+  });
+
+  it("behält die alten Wertungen, wenn die Datei offensichtlich nicht alle Titel enthält", async () => {
+    await ratings.refresh();
+    now += 25 * HOUR;
+    answer = () => new Response(gzipSync("tconst\taverageRating\tnumVotes\nunsinn\n"));
+    await ratings.refresh();
+    expect(held().tt0000001).toBe(5.7);
+  });
+
+  it("liest eine leere Wertung nicht als 0", async () => {
+    answer = () => new Response(gzipSync("tconst\taverageRating\tnumVotes\ntt0000001\t\t50000\n"));
+    await ratings.refresh();
+    expect(held().tt0000001).toBeNull();
+  });
+
+  it("folgt Weiterleitungen nur zu https und liest keine Zeile ohne Ende", async () => {
+    answer = () => new Response(null, { status: 302, headers: { location: "http://elsewhere.example/ratings.gz" } });
+    await ratings.refresh();
+    expect(calls).toHaveLength(1);
+    expect(getSettings(db).imdb!.error).toBeTruthy();
+    answer = () => new Response(gzipSync(`tconst\taverageRating\tnumVotes\ntt0000001\t5\t1\n${"x".repeat(5_000_000)}`));
+    await ratings.refresh(true);
+    expect(getSettings(db).imdb!.error).toBeTruthy();
+    expect(held()).toEqual({});
+  });
+});

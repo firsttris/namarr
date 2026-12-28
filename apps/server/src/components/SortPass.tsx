@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import { nameOf } from "~/components/LibraryGone";
+import { SortNotes } from "~/components/SortNotes";
 import { Button, cx, ErrorNote, Progress, tileStyle } from "~/components/ui";
 import { getPlot } from "~/functions/sortout.functions";
 import { useChoices } from "~/lib/sortout-choices";
@@ -14,6 +15,10 @@ import type { SortItem, SortOverview } from "~/server/sortout.server";
 
 /** A swipe this far to the side chooses. */
 const SWIPE_PX = 80;
+/** A second click or tap this soon was meant for the film that just left. */
+const AGAIN_MS = 300;
+
+type Step = { key: string; previous: SortItem["choice"]; name: string };
 
 export function SortPass({ data, films, onClose }: { data: SortOverview; films: SortItem[]; onClose: () => void }) {
   const id = useId();
@@ -29,7 +34,16 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
 
   // First what has no choice, in the order of the list; then what was put off, the longest ago first
   const deck = [...films.filter((i) => !i.choice), ...films.filter((i) => i.choice === "later").sort((a, b) => a.chosenAt! - b.chosenAt!)];
-  const film = deck[0];
+  // The film shown stays until it is decided or gone, however the list is sorted anew meanwhile
+  const [held, setHeld] = useState<string>();
+  const awaited = useRef<string>(undefined);
+  const film = deck.find((i) => i.key === held) ?? deck[0];
+  if (awaited.current && deck.some((i) => i.key === awaited.current)) awaited.current = undefined;
+  if (!awaited.current && film && film.key !== held) setHeld(film.key);
+  /** The choices of this pass, which can be taken back. */
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [undone, setUndone] = useState("");
+  const decidedAt = useRef(0);
   const done = films.filter((i) => i.choice === "keep" || i.choice === "go").length;
   const freed = data.items.filter((i) => i.choice === "go").reduce((n, i) => n + i.size, 0);
   const plot = useQuery({
@@ -40,14 +54,32 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
   });
 
   const decide = (choice: "keep" | "go" | "later") => {
-    if (film) choose.mutate({ key: film.key, choice });
+    if (!film || Date.now() - decidedAt.current < AGAIN_MS) return;
+    decidedAt.current = Date.now();
+    setSteps([...steps, { key: film.key, previous: film.choice, name: nameOf(film) }]);
+    setUndone("");
+    setHeld(deck.find((i) => i.key !== film.key)?.key);
+    choose.mutate({ key: film.key, choice, mark: film.mark });
   };
-  const back = () => undo.mutate();
+  const back = () => {
+    const step = steps.at(-1);
+    if (!step) return;
+    setSteps(steps.slice(0, -1));
+    setUndone(step.name);
+    awaited.current = step.key;
+    setHeld(step.key);
+    undo.mutate(step);
+  };
   // The buttons of a film are gone with the last one; the keys still have to arrive
   useEffect(() => {
     if (!film) dialog.current?.focus();
   }, [film]);
   const keys = (e: KeyboardEvent) => {
+    // A held key would choose film after film unseen, on a button too
+    if (e.repeat) {
+      if (e.key === "Enter" || e.key === " ") e.preventDefault();
+      return;
+    }
     const action =
       e.key === "ArrowLeft"
         ? () => decide("go")
@@ -58,8 +90,7 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
             : e.key === "Backspace"
               ? back
               : undefined;
-    // A held key would choose film after film unseen
-    if (!action || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     action();
   };
@@ -142,16 +173,17 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
                   film.genres.join(", "),
                   film.rating === undefined ? "" : reasonText.rating(film.rating, film.votes!),
                   sizeText(film.size),
-                  film.unsure ? "" : reasonText.watch(film),
-                  film.plays ? m.sort_plays({ n: film.plays }) : "",
+                  film.unsure || film.undated ? "" : reasonText.watch(film),
+                  reasonText.plays(film),
                   film.addedUnknown ? m.sort_addedUnknown() : "",
                   film.part ? m.sort_part(film.part) : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              {film.unsure && <p className="m-0 text-[13px] text-accent">{m.sort_unsure()}</p>}
-              {film.download && <p className="m-0 text-[13px] text-info">{m.sort_download()}</p>}
+              <span className="flex flex-col">
+                <SortNotes item={film} />
+              </span>
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={m.sort_reasons()}>
                 {film.reasons.map((r) => (
                   <li key={r.kind} className="rounded-md bg-chip px-2 py-1 text-xs text-chip-ink">
@@ -179,9 +211,10 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
           </Button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-          <Button size="sm" onClick={back}>
+          <Button size="sm" aria-disabled={!steps.length} className="aria-disabled:opacity-50" onClick={back}>
             {m.sort_undoStep()}
           </Button>
+          <span role="status">{undone && m.sort_undone({ name: undone })}</span>
           <span className="pointer-coarse:hidden">{m.sort_passKeys()}</span>
           <span className="hidden pointer-coarse:inline">{m.sort_passSwipe()}</span>
         </div>

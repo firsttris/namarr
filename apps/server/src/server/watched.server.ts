@@ -144,7 +144,8 @@ export class WatchedService {
     // Without a media server there is nobody to choose
     const unchosen = !saved && servers.length > 0;
     // A person or a server that is gone, or that goes by another address now: what they watched would not count
-    const stale = servers.length > 0 && Boolean(saved?.some((key) => !present.has(key)));
+    // Also when the last server went: nobody can say any more what was a favourite, until the user goes on without
+    const stale = servers.length ? Boolean(saved?.some((key) => !present.has(key))) : saved !== undefined;
     const known = settings.watched?.known;
     const newUsers = known ? servers.flatMap((s) => s.users.filter((u) => !known.includes(u.key)).map((u) => u.name)) : [];
     const data: ServerData[] = [];
@@ -195,6 +196,11 @@ export class WatchedService {
     }
     const current = getSettings(this.deps.db).watched!;
     setSettings(this.deps.db, { watched: { ...current, known: everybody() } });
+  }
+
+  /** Going on without a media server: whose watching counted is forgotten. */
+  forgetPeople(): void {
+    if (!getSettings(this.deps.db).libraryRefresh.length) setSettings(this.deps.db, { watched: undefined });
   }
 
   kept() {

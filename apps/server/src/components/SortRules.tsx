@@ -167,6 +167,7 @@ export function SortRules({ data }: { data: SortOverview }) {
               </label>
             ))}
           </fieldset>
+          {data.languagesPrefilled && <span className="text-[13px] text-muted">{m.sort_languagesPrefilled()}</span>}
           {!understood.length && <span className="text-[13px] text-accent">{m.sort_languagesUnset()}</span>}
         </div>
       </details>

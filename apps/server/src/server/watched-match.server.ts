@@ -236,14 +236,14 @@ function judge(
 function claim(usable: LibraryFileRow[], titleById: Map<number, LibraryTitleRow>, servers: Server[]) {
   const found = new Map<number, Found>();
   const claimed = new Map<ServerItem, Set<number>>();
-  /** Also what is not sure: a favourite or a film just started stays, whichever file it is. */
+  /** Also what is not sure: a favourite or a film just started stays, whichever file or copy it is. */
   const items = new Map<number, ServerItem[][]>();
   for (const file of usable) {
     const title = titleById.get(file.titleId)!;
     const each = servers.map((s) => itemsOfFile(s.index, title, file));
     items.set(
       file.id,
-      each.map((e) => e.items),
+      each.map((e, n) => (title.kind === "movie" ? [...new Set([...e.items, ...byTitle(servers[n]!.index, "movie", title)])] : e.items)),
     );
     if (each.some((e) => !e.items.length)) continue;
     found.set(file.id, { items: each.map((e) => e.items), byIds: each.some((e) => e.byIds) });
@@ -282,6 +282,7 @@ export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "server
       undated: false,
       once: true,
       dateless: false,
+      unfinished: true,
     };
     const people: boolean[] = [];
     let since: number | undefined;
@@ -303,13 +304,17 @@ export function filmWatches(input: Pick<MatchInput, "titles" | "files" | "server
           watch.started ||= state.started;
           watch.touched ||= state.touched || state.started;
           watch.seenByAnyone ||= state.seen;
+          if ((state.touched || state.started) && !state.unfinished) watch.unfinished = false;
           if (state.seen && state.plays !== 1) watch.once = false;
+          if (state.plays !== undefined && state.starts) watch.starts = true;
           if (state.plays !== undefined) watch.plays = Math.max(watch.plays ?? 0, state.plays);
           if (state.lastSeen !== undefined) watch.lastPlayed = Math.max(watch.lastPlayed ?? 0, state.lastSeen);
           else if (state.touched || state.started) watch.undated = true;
         }
       }
-      for (const user of server.users) people.push(own.length > 0 && own.every((i) => i.users.get(user)?.seen));
+      // Whether it was seen is told by the items that are surely these files; other copies only protect
+      const sureOwn = new Set(files.flatMap((f) => found.get(f.id)?.items[n] ?? []));
+      for (const user of server.users) people.push(sureOwn.size > 0 && [...sureOwn].every((i) => i.users.get(user)?.seen));
     }
     watch.seen = input.mode === "all" ? people.every(Boolean) : people.some(Boolean);
     if (!noSince) watch.since = since;

@@ -51,6 +51,10 @@ export type Watch = {
   once: boolean;
   /** A file of it has no date on a server. */
   dateless: boolean;
+  /** Whoever played it surely never finished it. */
+  unfinished: boolean;
+  /** `plays` counts starts, not viewings. */
+  starts?: boolean;
   lastPlayed?: number;
   added?: number;
   /** From when on "never watched" can be told. */
@@ -62,7 +66,8 @@ export type Reason =
   | { kind: "rating"; rating: number; votes: number; genre?: string; usual?: boolean }
   | { kind: "givenUp"; date: number }
   | { kind: "language"; audio: string[] }
-  | { kind: "never"; since: number }
+  /** `added`: since when the file is there; `since`: from when on it counts as never watched. */
+  | { kind: "never"; since: number; added?: number }
   /** `once`: watched one single time, for sure. */
   | { kind: "long"; date: number; once?: boolean }
   | { kind: "quality"; resolution: string };
@@ -83,6 +88,8 @@ export type Film = {
   genres: string[];
   files: FilmFile[];
   watch?: Watch;
+  /** When namarr put it into the library, from its history. */
+  placed?: number;
 };
 
 /** The lower quarter of the ratings of a genre begins here. */
@@ -101,7 +108,7 @@ export function genreBars(films: Pick<Film, "rating" | "genres">[], minVotes: nu
 
 /** The newest date the files have, as far as anybody says. */
 export const addedOf = (film: Film) => {
-  const dates = [film.watch?.added, ...film.files.map((f) => f.media?.mtime)].filter((d): d is number => d !== undefined);
+  const dates = [film.watch?.added, film.placed, ...film.files.map((f) => f.media?.mtime)].filter((d): d is number => d !== undefined);
   return dates.length ? Math.max(...dates) : undefined;
 };
 
@@ -155,10 +162,11 @@ function watchReason(film: Film, settings: SortSettings, now: number): Reason | 
   const before = (years: number, ...dates: number[]) => dates.every((d) => d < now - years * YEAR_MS);
   if (!watch.touched)
     return watch.since !== undefined && added !== undefined && before(settings.neverYears, watch.since, added)
-      ? { kind: "never", since: Math.max(watch.since, added) }
+      ? { kind: "never", since: Math.max(watch.since, added), added }
       : undefined;
   if (watch.undated || watch.lastPlayed === undefined) return undefined;
-  if (!watch.seenByAnyone) return before(RECENT_YEARS, watch.lastPlayed) ? { kind: "givenUp", date: watch.lastPlayed } : undefined;
+  if (!watch.seenByAnyone)
+    return watch.unfinished && before(RECENT_YEARS, watch.lastPlayed) ? { kind: "givenUp", date: watch.lastPlayed } : undefined;
   // What was watched several times is liked
   if ((watch.plays ?? 0) > 1) return undefined;
   // What was watched long ago and fetched again since is new
@@ -183,17 +191,22 @@ export function reasonsOf(film: Film, settings: SortSettings, bars: Map<string, 
 export const isStrong = (r: Reason) => r.kind === "givenUp" || r.kind === "language" || (r.kind === "rating" && !r.usual);
 
 /**
- * One weak reason is a hint, not a clear case; nor is a film the media server does not know (`unsure`), which could be
- * a favourite there.
+ * What keeps a film from being a clear case: the media server does not say anything sure about it (it could be a
+ * favourite there), or it was watched at a time nobody noted (it could have been yesterday).
  */
-export const isClear = (reasons: Reason[], unsure?: boolean) => !unsure && (reasons.length > 1 || reasons.some(isStrong));
+export type Doubt = { unsure?: boolean; undated?: boolean };
 
-type Ordered = { key: string; title: string; size: number; reasons: Reason[]; rating?: number; unsure?: boolean };
+const doubted = (d: Doubt | undefined) => Boolean(d?.unsure || d?.undated);
+
+/** One weak reason is a hint, not a clear case. */
+export const isClear = (reasons: Reason[], doubt?: Doubt) => !doubted(doubt) && (reasons.length > 1 || reasons.some(isStrong));
+
+type Ordered = Doubt & { key: string; title: string; size: number; reasons: Reason[]; rating?: number };
 
 export function compareItems(sort: Sort) {
   const byName = (a: Ordered, b: Ordered) => (a.title < b.title ? -1 : a.title > b.title ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const byReasons = (a: Ordered, b: Ordered) =>
-    Number(a.unsure ?? false) - Number(b.unsure ?? false) ||
+    Number(doubted(a)) - Number(doubted(b)) ||
     b.reasons.filter(isStrong).length - a.reasons.filter(isStrong).length ||
     b.reasons.length - a.reasons.length ||
     b.size - a.size;

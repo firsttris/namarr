@@ -488,6 +488,8 @@ export const libraryTitles = sqliteTable(
     genres: text("genres_json", { mode: "json" }).$type<string[]>(),
     overview: text("overview"),
     infoAt: integer("info_at", { mode: "timestamp_ms" }),
+    /** The language genres and plot were asked in. */
+    infoLanguage: text("info_language"),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [
@@ -654,6 +656,8 @@ export const libraryKeeps = sqliteTable(
   (t) => [primaryKey({ columns: [t.provider, t.kind, t.externalId, t.season] })],
 );
 
+export type ChoiceBefore = { choice: "keep" | "go" | "later"; mark: string | null; before: ChoiceBefore | null };
+
 /**
  * What the user chose while sorting out, the latest last. `keep` also stands in `library_keeps`; `go` is only a
  * note until the files are deleted after a preview.
@@ -668,6 +672,10 @@ export const libraryChoices = sqliteTable(
     /** -1 for a film. */
     season: integer("season").notNull(),
     choice: text("choice", { enum: ["keep", "go", "later"] }).notNull(),
+    /** `go` and `later`: the files and what was known about watching when chosen; the choice ends with that. */
+    mark: text("mark"),
+    /** What this choice replaced, for taking it back. */
+    before: text("before_json", { mode: "json" }).$type<ChoiceBefore>(),
   },
   (t) => [uniqueIndex("library_choices_unit_uidx").on(t.provider, t.kind, t.externalId, t.season)],
 );

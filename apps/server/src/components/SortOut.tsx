@@ -2,16 +2,17 @@
  * The tab "Sort out": the reasons per film and season, filters, the pass through the films and the overview of what was
  * chosen. Choosing changes no file; deleting goes through the preview.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { Deleted, Kept, MAX, nameOf, People, ROW } from "~/components/LibraryGone";
+import { SortNotes } from "~/components/SortNotes";
 import { SortPass } from "~/components/SortPass";
 import { SortRules } from "~/components/SortRules";
 import { Button, buttonClass, cx, ErrorNote, Panel, Poster, Select, segmentClass, segmentGroupClass } from "~/components/ui";
-import { getSortOut } from "~/functions/sortout.functions";
+import { getSortOut, goOnWithoutServer } from "~/functions/sortout.functions";
 import { localeOf } from "~/lib/i18n";
-import { compareItems, FILTERS, type Filter, isClear, type Reason, SORTS, type Sort } from "~/lib/sortout";
+import { compareItems, FILTERS, type Filter, type Reason, SORTS, type Sort } from "~/lib/sortout";
 import { useChoices } from "~/lib/sortout-choices";
 import { sizeText, useReasonText } from "~/lib/sortout-text";
 import * as m from "~/paraglide/messages";
@@ -37,7 +38,9 @@ export function SortOut({ filter, onFilter }: { filter: Filter; onFilter: (next:
     refetchOnWindowFocus: false,
     refetchInterval: (q) => {
       const d = q.state.data;
-      return d && !("error" in d) && (d.info.busy || d.ratings.busy) ? 10_000 : false;
+      if (!d || "error" in d) return false;
+      // Genres of thousands of films take minutes: no reason to send everything again every few seconds
+      return d.ratings.busy ? 10_000 : d.info.busy ? 60_000 : false;
     },
   });
   const ask = () => {
@@ -75,7 +78,19 @@ function Loaded({
   const [passing, setPassing] = useState(false);
   const [overview, setOverview] = useState(false);
   const [reviewing, setReviewing] = useState<string[]>();
+  const [narrowing, setNarrowing] = useState(false);
   const { choose, error } = useChoices();
+  const qc = useQueryClient();
+  const goOn = useMutation({ mutationFn: () => goOnWithoutServer(), onSuccess: () => qc.invalidateQueries({ queryKey: ["sortout"] }) });
+  // Open as long as there is something to set up, folded once it is done
+  const unset =
+    data.unchosen || data.stale || data.newUsers.length > 0 || Boolean(data.ratings.error) || (!data.configured && !data.ratings.enabled);
+  const [setup, setSetup] = useState(unset);
+  const [wasUnset, setWasUnset] = useState(unset);
+  if (wasUnset !== unset) {
+    setWasUnset(unset);
+    setSetup(unset);
+  }
 
   const view = `${filter} ${genre} ${decade} ${minGb} ${sort}`;
   const [shownView, setShownView] = useState(view);
@@ -111,7 +126,26 @@ function Loaded({
 
   return (
     <div className="flex flex-col gap-5">
-      {!data.configured && (
+      {films.length > 0 && (
+        <Button
+          variant={chosen.length ? "ghost" : "accent"}
+          className="self-start"
+          disabled={!open.length}
+          onClick={() => setPassing(true)}
+        >
+          {m.sort_pass({ n: open.length })}
+        </Button>
+      )}
+      {data.serverGone && (
+        <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] sm:px-5">
+          <span className="min-w-0 flex-grow basis-64 text-danger">{m.sort_serverGone()}</span>
+          <Button size="sm" disabled={goOn.isPending} onClick={() => goOn.mutate()}>
+            {m.sort_goOnWithout()}
+          </Button>
+          <ErrorNote error={goOn.error} />
+        </Panel>
+      )}
+      {!data.configured && !data.serverGone && (
         <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-muted sm:px-5">
           <span className="min-w-0 flex-grow basis-64">{m.sort_noServer()}</span>
           <Link to="/settings" search={{ tab: "refresh" }} className={buttonClass({ size: "sm" })}>
@@ -119,8 +153,13 @@ function Loaded({
           </Link>
         </Panel>
       )}
-      {data.configured && <People data={data} asking={asking} />}
-      <SortRules data={data} />
+      <details open={setup} onToggle={(e) => setSetup(e.currentTarget.open)} className="group">
+        <summary className="cursor-pointer py-1 text-sm font-semibold pointer-coarse:py-3">{m.sort_setup()}</summary>
+        <div className="mt-3 flex flex-col gap-5">
+          {data.configured && <People data={data} asking={asking} />}
+          <SortRules data={data} />
+        </div>
+      </details>
 
       <div className="flex flex-wrap items-center gap-2.5">
         <div role="group" aria-label={m.sort_filters()} className={cx(segmentGroupClass(), "flex-wrap")}>
@@ -139,7 +178,10 @@ function Loaded({
           </Button>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <Button size="sm" className="self-start sm:hidden" aria-expanded={narrowing} onClick={() => setNarrowing(!narrowing)}>
+        {m.sort_narrow()}
+      </Button>
+      <div className={cx("flex-wrap items-center gap-2.5 sm:flex", narrowing ? "flex" : "hidden")}>
         <Select id={ids.genre} aria-label={m.sort_genre()} value={genre} onChange={(e) => setGenre(e.target.value)}>
           <option value="">{m.sort_genreAny()}</option>
           {genres.map((g) => (
@@ -190,16 +232,15 @@ function Loaded({
             )}
             {data.heldBack > 0 && <span className="text-[13px] text-accent">{m.sort_heldBack({ n: data.heldBack })}</span>}
           </div>
-          {films.length > 0 && (
-            <Button variant={chosen.length ? "ghost" : "accent"} disabled={!open.length} onClick={() => setPassing(true)}>
-              {m.sort_pass({ n: open.length })}
-            </Button>
-          )}
         </div>
         <ErrorNote error={error} />
         {listed.length === 0 ? (
           <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">
-            {data.unchosen || data.stale || (data.configured && !data.users.some((u) => u.chosen)) ? m.sort_needPeople() : m.sort_empty()}
+            {data.serverGone
+              ? m.sort_serverGone()
+              : data.unchosen || data.stale || (data.configured && !data.users.some((u) => u.chosen))
+                ? m.sort_needPeople()
+                : m.sort_empty()}
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col border-t border-row p-0">
@@ -210,16 +251,13 @@ function Loaded({
                     type="checkbox"
                     aria-label={m.sort_goOf({ name: nameOf(i) })}
                     checked={i.choice === "go"}
-                    onChange={(e) => choose.mutate({ key: i.key, choice: e.target.checked ? "go" : null })}
+                    onChange={(e) => choose.mutate({ key: i.key, choice: e.target.checked ? "go" : null, mark: i.mark })}
                   />
                   <Poster title={i.title} src={i.poster ?? undefined} size="md" />
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(i)}</span>
                     <span className="text-xs text-muted">{reasonText.line(i, data)}</span>
-                    {i.choice === "later" && <span className="text-xs text-info">{m.sort_putOff()}</span>}
-                    {i.unsure && <span className="text-xs text-accent">{m.sort_unsure()}</span>}
-                    {i.download && <span className="text-xs text-info">{m.sort_download()}</span>}
-                    {i.reasons.length > 0 && !i.unsure && !isClear(i.reasons) && <span className="text-xs text-dim">{m.sort_hint()}</span>}
+                    <SortNotes item={i} />
                   </span>
                 </label>
                 <Button
@@ -343,8 +381,7 @@ function Chosen({
               <span className="flex min-w-0 flex-1 basis-56 flex-col">
                 <span className="text-sm font-medium text-strong [overflow-wrap:anywhere]">{nameOf(i)}</span>
                 <span className="text-xs text-muted">{reasonText.line(i, data)}</span>
-                {i.unsure && <span className="text-xs text-accent">{m.sort_unsure()}</span>}
-                {i.download && <span className="text-xs text-info">{m.sort_download()}</span>}
+                <SortNotes item={i} />
               </span>
               <Button
                 size="sm"

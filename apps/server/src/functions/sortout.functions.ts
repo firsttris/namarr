@@ -28,12 +28,18 @@ export const getPlot = createServerFn({ method: "GET" })
 
 export const chooseSort = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ key, choice: z.enum(["keep", "go", "later"]).nullable() }))
-  .handler(async ({ data, context: { rt } }) => rt.sortOut.choose(data.key, data.choice));
+  .validator(z.object({ key, choice: z.enum(["keep", "go", "later"]).nullable(), mark: z.string().max(64).optional() }))
+  .handler(async ({ data, context: { rt } }) => rt.sortOut.choose(data.key, data.choice, data.mark));
 
 export const undoSort = createServerFn({ method: "POST" })
   .middleware([authed])
-  .handler(async ({ context: { rt } }) => rt.sortOut.undo() ?? null);
+  .validator(z.object({ key: key.optional() }))
+  .handler(async ({ data, context: { rt } }) => rt.sortOut.undo(data.key) ?? null);
+
+/** Without a media server from now on: the people chosen on the one that was removed are forgotten. */
+export const goOnWithoutServer = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => rt.watched.forgetPeople());
 
 export const saveSort = createServerFn({ method: "POST" })
   .middleware([authed])

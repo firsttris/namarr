@@ -1303,7 +1303,8 @@ describe("Nur die Datei, die eine Sicherung ersetzt hat, nimmt ihr beim Löschen
       inode: noted.inode ?? (await fs.stat(file)).ino,
       backupPath: old,
       createdDirs: [],
-      executedAt: noted.executedAt ?? new Date(NOW - 100 * 86_400_000),
+      // Long ago: what namarr put there lately would count as newly added and be protected
+      executedAt: noted.executedAt ?? new Date(NOW - 3000 * 86_400_000),
     });
     return { file, title, old };
   }
@@ -1380,7 +1381,7 @@ describe("Nur die Datei, die eine Sicherung ersetzt hat, nimmt ihr beim Löschen
       inode: (await fs.stat(file)).ino,
       backupPath: second,
       createdDirs: [],
-      executedAt: new Date(NOW),
+      executedAt: new Date(NOW - 2999 * 86_400_000),
     });
     await remove(await firstUnit());
     await clean();

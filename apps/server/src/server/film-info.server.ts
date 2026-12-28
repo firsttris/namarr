@@ -35,20 +35,24 @@ export class FilmInfo {
   private async run(): Promise<void> {
     const { db, log } = this.deps;
     const now = this.deps.now ?? Date.now;
-    const due = listLibraryTitles(db).filter((t) => t.kind === "movie" && (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS));
-    Object.assign(this.state, { done: 0, total: due.length });
     const { language } = getSettings(db);
+    // Also after another language was chosen: genres of two languages do not filter together
+    const due = listLibraryTitles(db).filter(
+      (t) => t.kind === "movie" && (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language),
+    );
+    Object.assign(this.state, { done: 0, total: due.length });
     let failed = 0;
     for (const title of due) {
       const provider = this.deps.provider(title.provider);
       if (!provider) continue;
       try {
         const found = await provider.details("movie", title.externalId, { language, full: true });
-        setFilmInfo(db, title, { genres: found.details?.genres, overview: found.details?.overview, imdbId: found.ids?.imdb });
+        const { genres, overview } = found.details ?? {};
+        setFilmInfo(db, title, { genres, overview, imdbId: found.ids?.imdb, language });
         failed = 0;
       } catch (err) {
         // The source is there, it only does not have this one
-        if ((err as { status?: number }).status === 404) setFilmInfo(db, title, {});
+        if ((err as { status?: number }).status === 404) setFilmInfo(db, title, { language });
         else if (++failed === GIVE_UP) {
           log.warn({ err }, "The metadata source does not answer, details of films wait");
           return;
