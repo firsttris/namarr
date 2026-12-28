@@ -10,10 +10,12 @@ import {
   libraryEpisodes,
   libraryFiles,
   libraryKeeps,
+  libraryKept,
   libraryTitles,
   operations,
   quasarrDownloads,
   type SeriesProvider,
+  type WishOf,
 } from "./schema.ts";
 
 type AnyDb = BunSQLiteDatabase<typeof schema>;
@@ -466,6 +468,18 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
         ),
       )
       .run();
+    // And what "could be better" leaves alone
+    tx.update(libraryKept)
+      .set({ provider: next.provider, externalId: next.externalId })
+      .where(
+        and(
+          eq(libraryKept.provider, current.provider),
+          eq(libraryKept.kind, current.kind),
+          eq(libraryKept.externalId, current.externalId),
+          sql`not exists (select 1 from ${libraryKept} k where k.provider = ${next.provider} and k.kind = ${current.kind} and k.external_id = ${next.externalId} and k.season = ${libraryKept.season})`,
+        ),
+      )
+      .run();
     const collision = tx
       .select()
       .from(libraryTitles)
@@ -702,6 +716,27 @@ export function listSeriesDueForRefresh(db: AnyDb, olderThan: Date, limit = 10):
     .slice(0, limit);
 }
 
+// ---------- left as they are ----------
+
+export type KeptRow = typeof libraryKept.$inferSelect;
+
+export const listKept = (db: AnyDb): KeptRow[] => db.select().from(libraryKept).all();
+
+export function setKept(db: AnyDb, row: KeptRow, kept: boolean): void {
+  if (kept) db.insert(libraryKept).values(row).onConflictDoNothing().run();
+  else
+    db.delete(libraryKept)
+      .where(
+        and(
+          eq(libraryKept.provider, row.provider),
+          eq(libraryKept.kind, row.kind),
+          eq(libraryKept.externalId, row.externalId),
+          eq(libraryKept.season, row.season),
+        ),
+      )
+      .run();
+}
+
 // ---------- Quasarr downloads ----------
 
 export function upsertQuasarrDownload(
@@ -722,9 +757,24 @@ export function upsertQuasarrDownload(
     importReady?: boolean;
     importedJobId?: number | null;
     error?: string | null;
+    /** True: asked for in "could be better", for the title of `titleId`. A row's own value changes nothing. */
+    wish?: boolean | WishOf | null;
   },
   now = new Date(),
 ): QuasarrDownloadRow {
+  const title = row.wish === true && row.titleId ? getLibraryTitle(db, row.titleId) : undefined;
+  const wish = title
+    ? {
+        provider: title.provider,
+        externalId: title.externalId,
+        kind: title.kind,
+        title: title.title,
+        year: title.year,
+        imdbId: title.imdbId,
+      }
+    : null;
+  // Loaded again by a click after it was taken off the list: a new download, and it is shown again
+  const again = row.wish === false && getQuasarrDownload(db, row.id)?.wish?.unlisted;
   return db
     .insert(quasarrDownloads)
     .values({
@@ -743,6 +793,7 @@ export function upsertQuasarrDownload(
       importReady: row.importReady ?? false,
       importedJobId: row.importedJobId ?? null,
       error: row.error ?? null,
+      wish,
       updatedAt: now,
     })
     .onConflictDoUpdate({
@@ -755,6 +806,9 @@ export function upsertQuasarrDownload(
         outputPath: row.outputPath ?? null,
         importReady: row.importReady ?? false,
         ...(row.importedJobId !== undefined ? { importedJobId: row.importedJobId } : {}),
+        // A click in the list turns a download into a wish; the polls leave it as it is
+        ...(wish ? { wish } : {}),
+        ...(again ? { wish: null, importedJobId: null } : {}),
         error: row.error ?? null,
         updatedAt: now,
       },
@@ -763,8 +817,10 @@ export function upsertQuasarrDownload(
     .get();
 }
 
-export function listQuasarrDownloads(db: AnyDb): QuasarrDownloadRow[] {
-  return db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all();
+/** What the page lists; `all`: also what was taken off the list and is only remembered. */
+export function listQuasarrDownloads(db: AnyDb, { all = false } = {}): QuasarrDownloadRow[] {
+  const rows = db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all();
+  return all ? rows : rows.filter((r) => !r.wish?.unlisted);
 }
 
 export function listActiveQuasarrDownloads(db: AnyDb): QuasarrDownloadRow[] {
@@ -782,6 +838,29 @@ export function getQuasarrDownload(db: AnyDb, id: string): QuasarrDownloadRow | 
 
 export function markQuasarrDownloadImported(db: AnyDb, id: string, jobId: number): void {
   db.update(quasarrDownloads).set({ importedJobId: jobId, error: null, updatedAt: new Date() }).where(eq(quasarrDownloads.id, id)).run();
+}
+
+export function unlistQuasarrWish(db: AnyDb, id: string): void {
+  const wish = getQuasarrDownload(db, id)?.wish;
+  if (!wish) return;
+  db.update(quasarrDownloads)
+    // "removed": nothing polls or imports it, and watch folders do not wait for it
+    .set({ wish: { ...wish, dismissed: true, unlisted: true }, state: "removed", importReady: false, updatedAt: new Date() })
+    .where(eq(quasarrDownloads.id, id))
+    .run();
+}
+
+/**
+ * The user is done comparing: the download and its files stay as they are. It stays marked as a wish, so that it
+ * never runs by itself.
+ */
+export function dismissQuasarrWish(db: AnyDb, id: string): void {
+  const wish = getQuasarrDownload(db, id)?.wish;
+  if (!wish) return;
+  db.update(quasarrDownloads)
+    .set({ wish: { ...wish, dismissed: true }, updatedAt: new Date() })
+    .where(eq(quasarrDownloads.id, id))
+    .run();
 }
 
 export function deleteQuasarrDownloadRow(db: AnyDb, id: string): void {

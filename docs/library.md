@@ -38,6 +38,7 @@ filters then shows the titles where at least one file
 The page of a title marks the episodes with a problem. *Needs a look* gathers them from all seasons, together with the
 missing and the duplicate ones; unfold an episode to see its files, languages and what is wrong. With [Quasarr](https://github.com/rix1337/Quasarr)
 connected, you can look for another version there. It is put next to the old file, which stays until you remove it.
+To replace a file instead, use [Could be better](#could-be-better).
 
 ### What is in a file
 
@@ -54,6 +55,64 @@ The page of a title shows for each file what `ffprobe` found, for a series once 
 What the file does not say is left out. Files that were never read come first. Those read before namarr kept these
 details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
 the next time. Until a file has all of it, **View tracks** reads it on the spot.
+
+## Could be better
+
+One list over films and series of what is below what you want, from the same readings as above:
+
+- below a resolution you pick (1080p unless you change it),
+- without audio in the language you pick (that of your titles at first),
+- damaged, cut off or too short, also what the [file check](#silent-damage) found damaged or unreadable.
+
+A film or episode is listed only when every file you have of it has the problem. Series unfold into seasons and
+episodes. **Leave it** hides a film or a season for good; *Left as they are* lists them and takes that back. Titles and
+seasons you ignore in the overview are not listed. The list works without Quasarr.
+
+With [Quasarr](https://github.com/rix1337/Quasarr) connected, **Find a release** searches one film or episode, **Find a
+season pack** one season, only when you click. A title without an IMDb ID cannot be searched. Each release is put next
+to what you have: resolution, audio, source, codec and size, each better, worse, the same or unknown. That is what the
+name says, nothing is checked yet; a name that says it was filmed in a cinema (CAM, TS, TELESYNC) is marked. Nothing is
+downloaded until you click **Download**.
+
+A download asked for here never runs by itself, also not when the download client's hook or a watch folder reports it
+(also through a symbolic link), or when the title has left the library meanwhile. It stays on the page until you decide: while it loads, when it failed
+or Quasarr no longer knows it, and once it is here. Then namarr reads both files with `ffprobe` and shows them side by
+side, under **Arrived: compare**:
+
+- **Really better:** more resolution, HDR or channels, the missing language, or a whole file for a damaged one, and
+  nothing lost or open. Only these are ticked for you.
+- **Not clear / cannot be judged:** better in one way and worse in another; a much lower video bit rate, fewer channels
+  or a weaker audio format, a lesser source; a much longer running time; shorter than the other episodes but as long as
+  the old one; the language you look for is missing in both;
+  the old file cannot be read; a track that names no language; or only the name claims a better source or codec.
+- **Not better:** nothing gained, or the new file is damaged or far too short. The old file stays, the new one is not
+  deleted.
+
+The bit rate compared is that of the picture. Where a file only names its total, the known rates of the sound come off
+it; where they are not known either, the bit rate is not compared.
+
+Everything that would be lost or stays open is named, also in the question before replacing. **Replace** then runs a
+normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
+[backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like
+`[720p]` in it is pointed out. Your consent holds for exactly these two files: if either changed, if you undo it, or
+choose another match or target in the workbench, it is gone and nothing is replaced. **Keep the old ones** ends the
+comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
+download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
+download from **Downloads**.
+
+A film or season you have deleted under [Sort out](#sort-out) is not listed and nothing new is loaded for it. A download
+that was already on its way says that you deleted the old one.
+
+Watch folders and the hook see these files too. They leave alone what is still loading or waits to be compared. A
+download that failed and is reported afterwards joins the comparison. Anything else at the same place or with the same
+name (the release loaded a second time, another film in its folder, a download you put away) is listed in the workbench
+and waits for your approval, with a line in the log. Once everything of a wish is replaced, it holds nothing back.
+
+Not replaced: files still packed in an archive, symbolic links, a double episode and a single one by each other (said
+as such), and a
+title with several files or parts where it cannot be told which one is meant. These stay a job in the workbench. A
+season pack replaces episode by episode and can bring episodes you did not have. Subtitle files you put next to a video
+stay, also when the new one brings its own; those namarr downloaded for the old file go into the backup with it.
 
 ## Check the content
 
@@ -291,7 +350,8 @@ is not protected by its age; it says *added: unknown* and is never listed as *ne
 **Go through one by one** shows one film with poster, genre, rating, plot, size and reasons. Choose **Keep**, **Can
 go** or **Later** with the buttons, the arrow keys (← can go, → keep, ↓ later, Backspace undoes) or by swiping on a
 phone (left: can go, right: keep). Every choice is saved at once, so you can stop and go on any time. *Keep* is for
-good and can be taken back under *Kept*.
+good and can be taken back under *Kept*. It is not the *Leave it* of [Could be better](#could-be-better), which is only
+about picture and sound. A film or season for which a download of *Could be better* is on its way says so.
 
 **Show the chosen** lists everything marked *can go*; single ones can be taken out. From there on:
 

@@ -295,6 +295,7 @@ export function Kept() {
         <summary className="cursor-pointer px-4 py-3 text-sm font-semibold sm:px-5 pointer-coarse:py-4">
           {m.gone_keptTitle({ n: data.length })}
         </summary>
+        <p className="m-0 border-t border-row px-4 py-2.5 text-[13px] text-muted sm:px-5">{m.sort_keptNotLeft()}</p>
         <ErrorNote error={unkeep.error} />
         <ul className="m-0 flex max-h-[420px] list-none flex-col overflow-y-auto border-t border-row p-0">
           {data.map((k) => {

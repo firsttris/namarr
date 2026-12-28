@@ -6,8 +6,10 @@ import { createHash } from "node:crypto";
 import { isParked } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import {
+  allItems,
   type Db,
   dropChoice,
+  getJob,
   getSettings,
   type LibraryChoice,
   type LibraryKeepKey,
@@ -18,6 +20,7 @@ import {
   listKeeps,
   listLibraryFiles,
   listLibraryTitles,
+  listQuasarrDownloads,
   setChoice,
   setSettings,
   undoChoice,
@@ -61,6 +64,8 @@ export type SortItem = {
   plays?: number;
   /** A media server is set up and says nothing sure about it. */
   unsure?: boolean;
+  /** "Could be better" has a download on its way for it. */
+  download?: boolean;
   /** No date says since when it is there. */
   addedUnknown?: boolean;
   reasons: Reason[];
@@ -161,6 +166,13 @@ export class SortOutService {
       titles.filter((t) => t.kind === "movie" && t.collectionId),
       (t) => t.collectionId!,
     );
+    const coming = downloadsOnTheWay(db);
+    const onTheWay = (t: LibraryTitleRow, season: number | null) =>
+      coming.some(
+        (d) => d.of === `${t.provider}:${t.kind}:${t.externalId}` && (d.season === null || season === null || d.season === season),
+      )
+        ? true
+        : undefined;
     const watches = blind ? new Map<number, Watch>() : watched.films(state);
     const movieFiles = groupBy(
       files.filter((f) => titleById.get(f.titleId)?.kind === "movie" && !isParked(f.path) && !isExtra(f.path)),
@@ -237,6 +249,7 @@ export class SortOutService {
         plays: (watch?.plays ?? 0) > 1 ? watch!.plays : undefined,
         unsure: configured && (!watch || watch.unsure) ? true : undefined,
         addedUnknown: addedOf(film) === undefined ? true : undefined,
+        download: onTheWay(title, null),
         reasons,
         choice: choice?.choice,
         chosenAt: choice?.id,
@@ -271,6 +284,7 @@ export class SortOutService {
         genres: unit.row.genres ?? [],
         watch: unit.state,
         lastPlayed: unit.lastSeen,
+        download: onTheWay(unit.row, unit.season),
         reasons,
         choice: choice?.choice,
         chosenAt: choice?.id,
@@ -403,6 +417,18 @@ const identityOf = (t: LibraryTitleRow, season: number): LibraryKeepKey => ({
   externalId: t.externalId,
   season,
 });
+
+/** Downloads of "Could be better" that are loading or wait to be compared. */
+function downloadsOnTheWay(db: Db): { of: string; season: number | null }[] {
+  return listQuasarrDownloads(db).flatMap((d) => {
+    const { wish } = d;
+    if (!wish || wish.dismissed || d.state === "removed") return [];
+    const job = d.importedJobId ? getJob(db, d.importedJobId) : undefined;
+    const items = job ? allItems(db, job.id) : [];
+    if (items.length && items.every((i) => i.state === "done" || i.state === "skipped")) return [];
+    return [{ of: `${wish.provider}:${wish.kind}:${wish.externalId}`, season: d.season }];
+  });
+}
 
 function groupBy<T, K>(list: T[], key: (item: T) => K): Map<K, T[]> {
   const out = new Map<K, T[]>();

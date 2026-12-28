@@ -151,6 +151,7 @@ export function SortPass({ data, films, onClose }: { data: SortOverview; films: 
                   .join(" · ")}
               </p>
               {film.unsure && <p className="m-0 text-[13px] text-accent">{m.sort_unsure()}</p>}
+              {film.download && <p className="m-0 text-[13px] text-info">{m.sort_download()}</p>}
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={m.sort_reasons()}>
                 {film.reasons.map((r) => (
                   <li key={r.kind} className="rounded-md bg-chip px-2 py-1 text-xs text-chip-ink">

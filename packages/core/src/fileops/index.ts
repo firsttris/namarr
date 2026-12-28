@@ -84,12 +84,24 @@ export type ExecuteOptions = {
   onStep?: (step: OperationStep) => void;
   /** `from` lies in an archive: written from there instead of moved or copied. */
   unpack?: UnpackSource;
+  /**
+   * The file the new one takes the place of, as it was when somebody compared the two. It may end differently than
+   * `to`; it goes into the backup either way, and undo brings it back under its own name. Another file by now, or gone:
+   * nothing happens. Needs `conflict: "overwrite"` when it is at `to` itself.
+   */
+  replaces?: SeenFile;
 };
+
+/** A file as it was seen. `mtime` in whole milliseconds. */
+export type SeenFile = { file: string; size: number; mtime: number; inode: number };
 
 type CopyOptions = Pick<ExecuteOptions, "onBytes" | "abort" | "unpack"> & { part?: string };
 
 /** Between the name of a replaced file and the time it was moved aside. */
 const BACKUP_MARK = ".namarr-bak-";
+
+/** The name a replaced file had before it went aside. */
+export const originalOf = (backup: string) => backup.replace(/\.namarr-bak-\d+$/, "");
 
 /** Large reads keep a copy between two disks as fast as `copyFile`, and the callbacks few. */
 const COPY_CHUNK = 4 * 1024 * 1024;
@@ -203,9 +215,9 @@ export type OperationStep = {
 };
 
 /** Only the old file of the library, when the source cannot be reached: nothing else is decided yet. */
-export async function putBack({ to, backup, along }: OperationStep): Promise<boolean> {
-  if (!backup || (await exists(to)) || !(await exists(backup))) return false;
-  await fs.rename(backup, to);
+export async function putBack({ backup, along }: OperationStep): Promise<boolean> {
+  if (!backup || (await exists(originalOf(backup))) || !(await exists(backup))) return false;
+  await fs.rename(backup, originalOf(backup));
   await bringBack(along);
   return true;
 }
@@ -232,7 +244,11 @@ export async function recoverStep(step: OperationStep): Promise<OperationRecord 
     await bringBack(step.along);
     return undefined;
   }
-  if (!target.isFile() || target.size !== size) return undefined;
+  if (!target.isFile() || target.size !== size) {
+    // Somebody else's file took the new name: an old file of another name still goes back to its own
+    await putBack(step);
+    return undefined;
+  }
   const along: string[] = [];
   for (const name of step.along ?? []) if (await exists(name)) along.push(name);
   const record = { from, to, size, inode: target.ino, mtime: target.mtimeMs, backup, ...(along.length ? { along } : {}), createdDirs: [] };
@@ -592,6 +608,19 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
 
     let backup: string | undefined;
     let note: string | undefined;
+    const old = options.replaces && path.resolve(options.replaces.file);
+    if (old) {
+      const found = await lstatOrUndefined(old);
+      const { size, mtime, inode } = options.replaces!;
+      if (!found?.isFile() || found.size !== size || found.ino !== inode || Math.floor(found.mtimeMs) !== mtime) {
+        return { status: "failed", error: msg("fileops_error_replacedChanged", { path: old }) };
+      }
+      // The new name belongs to a third file, which nobody compared
+      if (old !== to) {
+        if (existing) return { status: "skipped", reason: TARGET_EXISTS, to };
+        backup = `${old}${BACKUP_MARK}${(options.now ?? Date.now)()}`;
+      }
+    }
     if (existing) {
       // Same file under another name (a hardlink, a case-only rename on macOS).
       if (existing.ino === source.ino && existing.dev === source.dev && op.action !== "rename") {
@@ -619,10 +648,11 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
     }
 
     const part = partialOf(path.resolve(op.to));
-    const mark = backup?.slice(to.length);
-    let along = mark ? ((await options.along?.(to).catch(() => [])) ?? []).map((f) => f + mark) : [];
+    const home = backup && originalOf(backup);
+    const mark = backup?.slice(home!.length);
+    let along = mark ? ((await options.along?.(home!).catch(() => [])) ?? []).map((f) => f + mark) : [];
     options.onStep?.({ action, from, to, size: source.size, part, ...(backup ? { backup, along } : {}) });
-    if (backup) await fs.rename(to, backup);
+    if (backup) await fs.rename(home!, backup);
     along = await setAside(along);
     const createdDirs = await ensureDir(path.dirname(to));
     let placed: Placed | undefined;
@@ -630,7 +660,7 @@ export async function executeOperation(op: PlannedOperation, options: ExecuteOpt
       placed = await perform(op.action, from, to, { onBytes: options.onBytes, abort: options.abort, unpack, part });
     } catch (e) {
       // Never over a file that appeared meanwhile: then the backup stays next to it.
-      if (backup && !(await exists(to))) await fs.rename(backup, to).catch(() => {});
+      if (backup && !(await exists(home!))) await fs.rename(backup, home!).catch(() => {});
       await bringBack(along);
       await removeEmptyDirs(createdDirs);
       throw e;
@@ -755,6 +785,10 @@ export async function undoOperation(
     // Nothing is lost: it can be downloaded again
     if (!current && record.action === "download" && (await exists(path.dirname(record.to)))) return { status: "undone" };
     if (!current) return { status: "failed", reason: msg("fileops_undo_targetMissing", { path: record.to }) };
+    // A replaced file of another name goes back there: nothing may have taken it meanwhile
+    const home = record.backup && originalOf(record.backup);
+    if (home && home !== record.to && (await exists(record.backup!)) && (await exists(home)))
+      return { status: "failed", reason: msg("fileops_undo_sourceExists", { path: home }) };
 
     if (record.action === "symlink") {
       if (!current.isSymbolicLink() || (await fs.readlink(record.to)) !== path.resolve(record.from)) {
@@ -819,7 +853,7 @@ export async function undoOperation(
       }
     }
     // A backup deleted by hand is gone either way; the file itself is back.
-    if (record.backup && (await exists(record.backup))) await fs.rename(record.backup, record.to);
+    if (record.backup && (await exists(record.backup))) await fs.rename(record.backup, home!);
     await whenBack?.();
     await bringBack(record.along);
     await removeEmptyDirs([...record.createdDirs].reverse());

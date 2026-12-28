@@ -4,6 +4,7 @@ import * as path from "node:path";
 import {
   addKeep,
   type Db,
+  dismissQuasarrWish,
   getLibraryFileByPath,
   listKeeps,
   openDatabase,
@@ -15,6 +16,7 @@ import {
   setSettings,
   upsertLibraryFile,
   upsertLibraryTitle,
+  upsertQuasarrDownload,
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -395,6 +397,33 @@ describe("Aussortieren: die Gründe", () => {
     jellyfin.items.at(-1)!.watch = { anna: { seen: true } };
     expect(await sortOut.remove([{ key: a.key, signature: chosen.signature }])).toMatchObject([{ status: "skipped" }]);
     await expect(fs.stat(a.file)).resolves.toBeDefined();
+  });
+
+  it("sagt, wenn für einen Film gerade eine bessere Fassung unterwegs ist („Geht besser“)", async () => {
+    const a = await film("A", { rating: 3 });
+    await film("B", { rating: 3 });
+    const wish = () =>
+      upsertQuasarrDownload(db, {
+        id: "d",
+        releaseId: "r",
+        title: "A.2160p",
+        category: "movies",
+        titleId: a.title.id,
+        state: "downloading",
+        wish: true,
+      });
+    wish();
+    const downloads = async () => (await overview()).items.map((i) => [i.title, Boolean(i.download)]).sort();
+    expect(await downloads()).toEqual([
+      ["A", true],
+      ["B", false],
+    ]);
+    // Put away under "Could be better": nothing is coming any more
+    dismissQuasarrWish(db, "d");
+    expect(await downloads()).toEqual([
+      ["A", false],
+      ["B", false],
+    ]);
   });
 
   it("nennt Staffeln von Serien wie bisher", async () => {

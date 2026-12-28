@@ -29,6 +29,7 @@ import {
   type OperationStep,
   onDisk,
   orderMoves,
+  originalOf,
   overridePattern,
   type Parsed,
   type PlannedOperation,
@@ -58,6 +59,7 @@ import {
   deleteItems,
   getItem,
   getJob,
+  getLibraryTitle,
   getSettings,
   type InterruptedJob,
   inboxItems,
@@ -76,12 +78,15 @@ import {
   listOperations,
   listOverrides,
   listWatchFolders,
+  markQuasarrDownloadImported,
   markUndone,
   movedOn,
   type Operation,
   openOperations,
   operationsOfItem,
   placedByNamarr,
+  type QuasarrDownloadRow,
+  type Replacement,
   removeFromInbox,
   resolveTargets,
   saveOverride,
@@ -166,6 +171,7 @@ import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.serve
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
+import { downloadHint, wishClaims } from "./wishes.server.ts";
 
 export {
   cleanupStop,
@@ -187,6 +193,15 @@ const MAX_ROUNDS = 20;
 
 /** Counts every row written so far. */
 const writes = (db: Db) => (db.$client.query("SELECT total_changes() AS n").get() as { n: number }).n;
+
+/** What a file was taken to be when the user agreed to replace another with it. */
+const matchKey = (item: JobItem) => {
+  const match = item.matchJson;
+  return [match?.best?.provider, match?.best?.id, ...(match?.episodes.map((e) => `${e.season}x${e.episode}`) ?? [])].join("|");
+};
+
+const holds = (consent: Replacement, item: JobItem) =>
+  item.sourcePath === consent.from && matchKey(item) === consent.match && item.overrideTarget === consent.target && !item.excluded;
 
 /** What the name of a file rests on besides the settings of its job. */
 const choices = (i: JobItem) => JSON.stringify([i.matchJson, i.overrideTarget, i.excluded, i.approved]);
@@ -512,6 +527,15 @@ export class JobService {
       const notes: ArchiveNote[] = [];
       const only = job.config.files && new Set(job.config.files);
       const breathe = pacer();
+      // What a download is to replace waits to be compared: the download client's hook and watch folders leave it
+      const claim =
+        (job.kind === "watch" || job.kind === "hook") && !job.config.wish ? await wishClaims(db, this.deps.mapQuasarrPath) : undefined;
+      const asked: QuasarrDownloadRow[] = [];
+      const held = async (file: string) => {
+        const found = await claim?.(file);
+        if (found?.kind === "ask") asked.push(found.download);
+        return found?.kind === "hold";
+      };
       for (const root of job.sourcePaths) {
         const result = await scan(root, {
           mode: mode === "rules" ? "all" : "media",
@@ -543,6 +567,7 @@ export class JobService {
           await breathe();
           // While this job waited for its drive, a watch folder took the file
           if ((job.config.resumed || job.config.retried) && inNewerJob(db, { jobId, sourcePath: f.path })) continue;
+          if (await held(f.path)) continue;
           files.push(f);
           if (music) {
             // A file given on its own is a release of one track; the tags are read below, with ffprobe.
@@ -558,6 +583,7 @@ export class JobService {
         if (!job.config.unpack || mode === "rules" || signal.aborted) continue;
         const packed = await packedFiles(this.deps, job, root, signal);
         for (const { file, parsed: name } of packed.files) {
+          if (await held(file.path)) continue;
           files.push(file);
           parsed.push(name);
         }
@@ -568,6 +594,7 @@ export class JobService {
       const shown = notes.filter((n) => !empty || n.reasons[0] !== EMPTY_ARCHIVE);
       if (signal.aborted) return this.finishCancelled(job);
       const scanProgress = (done: number, total: number) => this.progress(job, "scanning", done, total);
+      if (asked.length) this.waitForUser(job, asked, files);
       if (music) await probeMusic(this.deps, files, parsed, loose, { signal, onProgress: scanProgress });
       else if (mode !== "rules") {
         assignParts(parsed);
@@ -630,7 +657,8 @@ export class JobService {
       if (job.config.check) this.deps.onCheckDone?.(jobId);
 
       // Watch folders, download-client hooks and Quasarr imports run on their own: sure matches go through.
-      if (job.kind !== "manual") this.autoProcess(jobId);
+      // What is to replace a file of the library waits for the user to compare the two.
+      if (job.kind !== "manual" && !job.config.wish) this.autoProcess(jobId);
     } catch (e) {
       updateJob(db, jobId, { status: "failed", error: (e as Error).message, finishedAt: new Date() });
       this.deps.bus.emit({ type: "job.progress", jobId, status: "failed", done: 0, total: 0 });
@@ -815,6 +843,33 @@ export class JobService {
     this.deps.bus.emit({ type: "job.progress", jobId: job.id, status: "cancelled", done: 0, total: 0 });
   }
 
+  /**
+   * Files of a wish that nothing else would show: never silently left out, and never moved by themselves. A download
+   * that did not get through and was never read joins the comparison; anything else waits for approval.
+   */
+  private waitForUser(job: Job, asked: QuasarrDownloadRow[], files: ScannedFile[]) {
+    const { db, log } = this.deps;
+    const dl = asked[0]!;
+    const hint = downloadHint(dl, (dl.titleId ? getLibraryTitle(db, dl.titleId) : undefined) ?? dl.wish!);
+    // Another film next to it is no file of that download: then nothing joins the comparison
+    const compare =
+      !dl.importedJobId &&
+      !dl.wish!.dismissed &&
+      asked.length === files.length &&
+      asked.every((d) => d.id === dl.id) &&
+      !files.some((f) => fileContradictsHint(f.path, hint));
+    job.config = {
+      ...job.config,
+      autoThreshold: undefined,
+      alwaysReview: true,
+      ...(compare ? { wish: { downloadId: dl.id }, conflictPolicy: "skip", hint } : {}),
+    };
+    updateJob(db, job.id, { config: job.config });
+    if (compare) markQuasarrDownloadImported(db, dl.id, job.id);
+    const where = compare ? "shown for comparison in 'could be better'" : "waits for approval";
+    log.info({ jobId: job.id, downloadId: dl.id }, `Files of a download asked for in 'could be better': nothing runs, ${where}`);
+  }
+
   /** Watch jobs: sure matches go through, the rest waits in the inbox. */
   private autoProcess(jobId: number) {
     const { db } = this.deps;
@@ -870,6 +925,7 @@ export class JobService {
       if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
       return this.computePreview(jobId, change, only, round + 1, onProgress);
     };
+    job = this.dropStaleConsent(job);
     const { order = 0, ...asked } = change ?? {};
     // An older change that waited for the source does not undo a newer one
     const patch: TargetPatch | undefined =
@@ -1256,6 +1312,68 @@ export class JobService {
     return ready;
   }
 
+  // ---------- replace ----------
+
+  /**
+   * Runs files of a wish (`config.wish`) after the user compared them. Each takes the place of the old file, under its
+   * name with the new ending; `old` null: the library has no such file yet, it goes where the format says.
+   */
+  async replace(
+    jobId: number,
+    picks: { itemId: number; old: Replacement["old"] | null; source: Replacement["source"]; entry: Replacement["entry"] | null }[],
+  ) {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    if (!job?.config.wish) throw new JobError(JOB_NOT_FOUND);
+    this.assertIdle(job);
+    const replace = { ...job.config.replace };
+    db.transaction(() => {
+      for (const { itemId, old, source, entry } of picks) {
+        const item = getItem(db, itemId);
+        if (item?.jobId !== jobId || item.state === "done") throw new JobError(msg("jobs_error_fileNotFound"));
+        const target = old && path.join(path.dirname(old.file), path.parse(old.file).name + path.extname(item.sourcePath));
+        updateItem(db, itemId, { overrideTarget: target, approved: true, excluded: false });
+        if (old && target && entry) replace[itemId] = { old, source, target, entry, from: item.sourcePath, match: matchKey(item) };
+        else delete replace[itemId];
+      }
+      updateJob(db, jobId, { config: { ...job.config, replace } });
+    });
+    await this.computePreview(jobId);
+    void this.executeNow(jobId, { itemIds: picks.map((p) => p.itemId), action: "move" }).catch((err) =>
+      this.deps.log.error({ err, jobId }, "Replacing did not run"),
+    );
+  }
+
+  /** Forgets that these files may replace one of the library, and the old file's name they were to take. */
+  private dropConsent(jobId: number, itemIds: number[]) {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    const replace = { ...job?.config.replace };
+    const held = itemIds.filter((id) => replace[id]);
+    if (!job || !held.length) return;
+    db.transaction(() => {
+      for (const id of held) {
+        const item = getItem(db, id);
+        if (item && item.overrideTarget === replace[id]!.target) updateItem(db, id, { overrideTarget: null, approved: false });
+        delete replace[id];
+      }
+      updateJob(db, jobId, { config: { ...job.config, replace } });
+    });
+  }
+
+  /** Another file, match, target or exclusion by now: the user agreed to none of that. */
+  private dropStaleConsent(job: Job): Job {
+    const { db } = this.deps;
+    const stale = Object.entries(job.config.replace ?? {}).flatMap(([id, consent]) => {
+      const item = getItem(db, Number(id));
+      // A renamed one is history: undo needs what it was agreed with
+      return item?.state === "done" || (item && holds(consent, item)) ? [] : [Number(id)];
+    });
+    if (!stale.length) return job;
+    this.dropConsent(job.id, stale);
+    return getJob(db, job.id)!;
+  }
+
   // ---------- execute ----------
 
   /**
@@ -1405,6 +1523,10 @@ export class JobService {
       // Every way out of here comes by the end of the circle
       // biome-ignore lint/suspicious/noConfusingLabels: two skips leave early, the end of the circle comes after
       attempt: try {
+        // The user agreed to replace a file of the library with this one
+        const swap = job.config.replace?.[item.id];
+        const policy = swap ? "overwrite" : conflict;
+        const overwrites = replaces || Boolean(swap);
         // Reported twice (hook and watch folder): another job has already moved it.
         // A crash after the file and before its companions: only those are left to do.
         // With names decided, a file set aside under a free name is not renamed
@@ -1424,11 +1546,18 @@ export class JobService {
           break attempt;
         }
         const target = await resolveInRoots(item.targetPath!, allowedRoots(settings));
-        if (replaces && action !== "test")
+        if (swap && !earlier && action !== "test") {
+          if (!holds(swap, item) || item.targetPath !== swap.target) throw new JobError(msg("jobs_error_changed"));
+          const now = await fs.stat(from).catch(() => undefined);
+          if (now?.size !== swap.source.size || Math.floor(now.mtimeMs) !== swap.source.mtime)
+            throw new JobError(msg("jobs_error_changed"));
+          await resolveInRoots(swap.old.file, allowedRoots(settings));
+        }
+        if (overwrites && action !== "test")
           for (const t of [target, ...item.companions.map((c) => c.to)])
             if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
         // Not in the preview yet: the policy was chosen with the click, or the other part came just now
-        const other = replaces && action !== "test" && !earlier ? isOtherPart(db, target, item.parsedJson) : undefined;
+        const other = overwrites && action !== "test" && !earlier ? isOtherPart(db, target, item.parsedJson) : undefined;
         // After a crash the new file is at the target already, and what was approved is only in the reasons
         const seen =
           item.approved && (earlier ? item.reasons.some(isOtherPartReason) : other !== undefined && item.reasons.includes(other));
@@ -1439,6 +1568,7 @@ export class JobService {
             reasons: [other, ...item.reasons.filter((r) => !isOtherPartReason(r))],
           };
           updateItem(db, item.id, waits);
+          this.dropConsent(jobId, [item.id]);
           bus.emit({ type: "item.updated", jobId, itemIds: [item.id] });
           if (job.kind !== "manual") {
             this.park({ ...item, ...waits }, job);
@@ -1458,7 +1588,8 @@ export class JobService {
               { from, to: target, action },
               {
                 unpack: packed ? await this.unpackSource(item.sourcePath, item.size, action) : undefined,
-                conflict,
+                conflict: policy,
+                replaces: swap?.old,
                 quality,
                 // Made for the old file
                 along: (old) => fetchedFor(db, old),
@@ -1474,7 +1605,8 @@ export class JobService {
           // Companions follow their main file with the same action. Subtitles of a replaced
           // worse file belong to it, so they are replaced too instead of compared by size; when
           // the main file replaced nothing, an existing subtitle is not this release's to replace.
-          const companionConflict = conflict === "keep-better" ? (result.record.backup ? "overwrite" : "skip") : conflict;
+          // Subtitles of the old file that namarr fetched are in its backup by now: what is left there is the user's
+          const companionConflict = swap ? "skip" : policy === "keep-better" ? (result.record.backup ? "overwrite" : "skip") : policy;
           const companionErrors: string[] = [];
           let stopped = false;
           for (const companion of item.companions) {
@@ -1531,15 +1663,18 @@ export class JobService {
           updateItem(db, item.id, {
             reasons: [...item.reasons, taken ? msg("jobs_test_targetExists") : msg("jobs_test_ok")],
           });
-        } else if (result.status === "skipped") {
+          // In a wish job a skipped file is one that did not replace anything: it keeps being shown, with the reason
+        } else if (result.status === "skipped" && !job.config.wish) {
           updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, result.reason] });
           summary.skipped++;
         } else {
-          updateItem(db, item.id, { state: "failed", error: result.error });
+          updateItem(db, item.id, { state: "failed", error: result.status === "failed" ? result.error : result.reason });
+          this.dropConsent(jobId, [item.id]);
           summary.failed++;
         }
       } catch (e) {
         updateItem(db, item.id, { state: "failed", error: (e as Error).message });
+        this.dropConsent(jobId, [item.id]);
         summary.failed++;
       }
       if (group && action !== "test") {
@@ -1893,6 +2028,12 @@ export class JobService {
       }
     }
     const done = new Set(undone);
+    // Read before the consent goes with the undo: the library gets its entry of the old file back from it
+    const entryOf = (o: Operation) => {
+      const consent = o.jobId !== null && o.jobItemId !== null ? getJob(db, o.jobId)?.config.replace?.[o.jobItemId] : undefined;
+      return consent && o.backupPath && consent.old.file === originalOf(o.backupPath) ? consent : undefined;
+    };
+    const replaced = new Map(touched.filter((o) => done.has(o.id)).flatMap((o) => (entryOf(o) ? [[o.id, entryOf(o)!] as const] : [])));
     const jobIds = [...new Set(touched.map((o) => o.jobId).filter((j): j is number => j !== null))];
     for (const jobId of jobIds) {
       const itemIds = [...new Set(touched.filter((o) => o.jobId === jobId && done.has(o.id) && o.jobItemId).map((o) => o.jobItemId!))];
@@ -1903,6 +2044,10 @@ export class JobService {
         for (const id of itemIds) if (!applied.has(id) && renamed.has(id)) updateItem(db, id, { state: "undone", approved: false });
       });
       const back = itemsIn(db, jobId, "undone");
+      this.dropConsent(
+        jobId,
+        itemIds.filter((id) => back.has(id)),
+      );
       const left = listOperations(db, { jobId, limit: 100_000 });
       if (left.every((o) => o.jobItemId !== null && back.has(o.jobItemId))) updateJob(db, jobId, { status: "undone" });
       bus.emit({ type: "item.updated", jobId, itemIds });
@@ -1919,7 +2064,14 @@ export class JobService {
       this.inBackground(afterUndo(this.settings(), this.notifyLog));
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(
-        back.filter((o) => o.action !== "tracks").map((o) => ({ fromPath: o.fromPath, toPath: o.toPath, restore: o.restore })),
+        back
+          .filter((o) => o.action !== "tracks")
+          .map((o) => ({
+            fromPath: o.fromPath,
+            toPath: o.toPath,
+            restore: o.restore,
+            ...(replaced.has(o.id) ? { restored: replaced.get(o.id)!.old.file, entry: replaced.get(o.id)!.entry } : {}),
+          })),
       );
       const versions = back.filter((o) => o.action === "tracks").map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);

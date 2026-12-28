@@ -8,6 +8,7 @@ import { ChevronIcon } from "~/components/icons";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
 import { LibraryStorage } from "~/components/LibraryStorage";
 import { LibraryUpcoming } from "~/components/LibraryUpcoming";
+import { LibraryUpgrade } from "~/components/LibraryUpgrade";
 import { SortOut } from "~/components/SortOut";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import {
@@ -53,21 +54,25 @@ import { type Space, searchSpace } from "~/lib/library-space";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { FILTERS, type Filter } from "~/lib/sortout";
 import { formatBytes } from "~/lib/transfer";
+import { type UpgradeSearch, upgradeSearch } from "~/lib/upgrade";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upcoming", "series", "storage", "gone", "check", "downloads"] as const;
+const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "series", "storage", "gone", "check", "downloads"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 const searchSortFilter = searchEnum(FILTERS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): Filtered & UpcomingSearch & { folder?: string; tab?: LibraryTab; space?: Space; gone?: Filter } => ({
+  validateSearch: (
+    s: Search,
+  ): Filtered & UpcomingSearch & UpgradeSearch & { folder?: string; tab?: LibraryTab; space?: Space; gone?: Filter } => ({
     gone: searchSortFilter(s.gone),
     space: searchSpace(s.space),
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
     ...filteredSearch(s),
     ...upcomingSearch(s),
+    ...upgradeSearch(s),
   }),
   loader: async () => {
     const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
@@ -101,6 +106,7 @@ function Library() {
   const quasarrConfigured = overviewQuery.data.quasarrConfigured;
   const tabs: { id: LibraryTab; label: string }[] = [
     { id: "overview", label: m.library_tabOverview() },
+    { id: "upgrade", label: m.library_tabUpgrade() },
     { id: "upcoming", label: m.library_tabUpcoming() },
     { id: "series", label: m.library_tabFilmSeries() },
     { id: "storage", label: m.library_tabStorage() },
@@ -114,7 +120,7 @@ function Library() {
 
   return (
     <>
-      <PageHeader title={m.library_title()} subtitle={m.library_subtitle()} />
+      <PageHeader title={m.library_title()} subtitle={tab === "upgrade" ? m.upgrade_intro() : m.library_subtitle()} />
       <Tabs
         label={m.library_title()}
         prefix="library"
@@ -132,6 +138,14 @@ function Library() {
             scanning={scanning}
             checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}
             onOpenCheck={() => navigate({ search: { tab: "check" }, replace: true })}
+          />
+        </div>
+      )}
+      {tab === "upgrade" && (
+        <div role="tabpanel" id={tabPanelId("library", "upgrade")} aria-labelledby={tabId("library", "upgrade")}>
+          <LibraryUpgrade
+            search={search}
+            onChange={(next) => navigate({ search: { ...search, ...next }, replace: true, resetScroll: false })}
           />
         </div>
       )}
@@ -592,6 +606,21 @@ function OverviewSection({
       )}
 
       <ErrorNote error={rescan.error} />
+
+      {(health === "lowres" || health === "audio" || health === "damaged") && (
+        <p className="m-0 text-[13px] text-muted">
+          <Link
+            to="/library"
+            search={{
+              tab: "upgrade",
+              wanted: health === "audio" ? language : undefined,
+              reason: health === "lowres" ? "resolution" : health === "audio" ? "language" : "damaged",
+            }}
+          >
+            {m.upgrade_fromHealth()}
+          </Link>
+        </p>
+      )}
 
       {filter === "wrong" && counts.wrong > 0 && checkJobId && (
         <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">

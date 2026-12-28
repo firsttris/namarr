@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, cx, ErrorNote, Panel } from "~/components/ui";
 import { grabQuasarrFn, type searchQuasarrFn } from "~/functions/collection.functions";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 type Result = Awaited<ReturnType<typeof searchQuasarrFn>>;
+type Release = Result["items"][number];
 const MISMATCH = {
   wrong_title: m.quasarr_mismatchTitle,
   wrong_season: m.quasarr_mismatchSeason,
@@ -13,11 +14,15 @@ const MISMATCH = {
 };
 
 /** What Quasarr found, with a button to download each. `about`: what the download is for, so that the import knows it. Takes the focus and gives it back when closed. */
-export function QuasarrResults(props: {
+export function QuasarrResults<R extends Release = Release>(props: {
   label: string;
-  search: { isPending: boolean; error: unknown; data?: Result };
+  search: { isPending: boolean; error: unknown; data?: Omit<Result, "items"> & { items: R[] } };
   category: "tv" | "movies";
-  about?: { titleId?: number; season?: number; episode?: number };
+  about?: { titleId?: number; season?: number; episode?: number; wish?: boolean };
+  /** What else to say about a release; then its own line of facts is left out. */
+  details?: (release: R) => ReactNode;
+  /** Above the list. */
+  note?: ReactNode;
   onClose: () => void;
   /** Inside of a panel already. */
   plain?: boolean;
@@ -61,6 +66,7 @@ export function QuasarrResults(props: {
           : search.data && (search.data.items.length ? m.quasarr_resultCount({ n: search.data.items.length }) : m.quasarr_noResults())}
       </p>
       <ErrorNote error={search.error ?? grab.error} />
+      {props.note}
       {search.data && !search.data.complete && (
         <p role="status" className="m-0 rounded-lg bg-panel-2 px-3 py-2 text-xs text-accent">
           {m.quasarr_partialResults()}
@@ -75,12 +81,13 @@ export function QuasarrResults(props: {
             >
               <div className="flex min-w-0 flex-grow flex-col gap-0.5">
                 <span className="break-all font-mono text-xs text-strong">{rel.title}</span>
+                {props.details?.(rel)}
                 <div className="flex flex-wrap gap-2 text-xs text-muted">
-                  {rel.resolution && <span>{rel.resolution}</span>}
-                  {rel.source && <span>{rel.source}</span>}
-                  {rel.videoCodec && <span>{rel.videoCodec}</span>}
-                  {rel.languages.length > 0 && <span>{rel.languages.join(", ").toUpperCase()}</span>}
-                  {rel.sizeBytes !== null && <span>{formatBytes(rel.sizeBytes)}</span>}
+                  {!props.details && rel.resolution && <span>{rel.resolution}</span>}
+                  {!props.details && rel.source && <span>{rel.source}</span>}
+                  {!props.details && rel.videoCodec && <span>{rel.videoCodec}</span>}
+                  {!props.details && rel.languages.length > 0 && <span>{rel.languages.join(", ").toUpperCase()}</span>}
+                  {!props.details && rel.sizeBytes !== null && <span>{formatBytes(rel.sizeBytes)}</span>}
                   {rel.sourceKey && <span className="font-mono">[{rel.sourceKey}]</span>}
                   {rel.mismatch && <span className="text-danger">{MISMATCH[rel.mismatch]()}</span>}
                 </div>
