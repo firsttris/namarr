@@ -20,6 +20,7 @@ import type { ProviderCache } from "@namarr/providers";
 import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
 import { setupGuard } from "./auth.server.ts";
+import { ContentCheckService } from "./content-check.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { JobService } from "./jobs.server.ts";
@@ -43,6 +44,7 @@ export type Runtime = {
   cache: ProviderCache;
   jobs: JobService;
   library: LibraryService;
+  content: ContentCheckService;
   inspector: LibraryInspector;
   quasarr: QuasarrService;
   watch: WatchService;
@@ -227,6 +229,14 @@ export function runtime(): Runtime {
     log,
     changed: inspect,
   });
+  const content = new ContentCheckService({
+    db,
+    log,
+    probe,
+    identify: source,
+    jobs,
+    provider: (choice) => provider(getSettings(db), choice),
+  });
   quasarr = new QuasarrService({
     db,
     bus,
@@ -254,6 +264,7 @@ export function runtime(): Runtime {
     log,
     ffprobe: env.ffprobe,
     inFileQueue: (work) => jobs.inFileQueue(work),
+    settleFirst: () => jobs.settleFirst(),
     changed: (titleIds) => inspect(titleIds),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
@@ -274,6 +285,7 @@ export function runtime(): Runtime {
     cache,
     jobs,
     library,
+    content,
     inspector,
     quasarr,
     watch,

@@ -70,7 +70,7 @@ test("Untertitel: Zugang prüfen und speichern, nach dem Umbenennen liegen sie d
   await expect(page.getByText("Gespeichert.")).toBeVisible();
 
   // Another use of the key, turned on by itself
-  const identify = page.getByLabel("Unklare Videos bei OpenSubtitles nachschlagen");
+  const identify = page.getByLabel("Videos bei OpenSubtitles nachschlagen");
   await expect(identify).not.toBeChecked();
   await identify.check();
   await page.getByRole("button", { name: "Speichern" }).click();

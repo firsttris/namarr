@@ -55,6 +55,50 @@ What the file does not say is left out. Files that were never read come first. T
 details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
 the next time. Until a file has all of it, **View tracks** reads it on the spot.
 
+## Check the content
+
+A file with the wrong name is never questioned: its name is clear, only wrong. **Check the content** on the page of a film or
+series, or on one season, leaves the name aside and asks what else speaks of each file:
+
+| Trace | What it is worth |
+|---|---|
+| namarr's history | The names this very file had before. Enough on its own when namarr turned a clear name into another one, unless you chose it yourself. |
+| [OpenSubtitles](metadata.md#nfo-inner-title-and-fingerprint) | A checksum others have filed under a film or episode. On its own a suggestion that you tick yourself. |
+| Title inside the file | Often the original release name. One that only repeats the present name does not count. On its own only a hint. |
+| Running time | Proves nothing; it only keeps namarr from saying "fits" or from suggesting something of another length. |
+
+A file **fits**, is **probably something else**, or it **cannot be told**. It never says "fits" when nothing spoke of the
+file, or only the name this one was made from, and two traces of which one was made from the other count as one. When
+OpenSubtitles is not set up, refuses or has reached its limit, the page says so; that is no verdict on a file.
+
+What only works together is one group with one tick box and one sentence ("E02 and E03 are swapped"), and one line per
+file; **Why?** shows the traces and the file name. A group is ticked in advance only when every file of it has two
+independent kinds of trace or a clear history. A group that cannot be renamed says which file is in the way.
+
+A season is judged as a whole. When at least two files with evidence of their own are off by the same number of
+episodes, the files without evidence between and after them get a suggestion marked **derived**. It goes into another
+season only when a file with evidence is there or goes there. Before the first such file, between two different shifts
+and past the last episode it stays "cannot be told". Nothing is suggested onto an episode whose file stays, and no two
+files get the same one. A file named as two episodes is never suggested as one of them while its running time is not
+known. A film found among the files of a series goes to the film folder of the settings. Other orders (DVD, absolute)
+of a title are not tried out.
+
+The check changes nothing. The ticked groups go to the preview in the workbench, where you run it like any rename:
+swapped and shifted names are done in one go, one file of a circle waiting under a `namarr-swap-…` name for a
+moment. A circle is done completely or not at all: cancelling waits for its end, and when a file cannot be moved the
+others go back. After a restart, or once a drive that went away is there again, namarr puts a waiting file back; if its
+old name is taken by then, it gets a free one with the same ending, and the message says where a file lies. Until a
+circle is in order, running the job again leaves its files alone. Undo takes back all of a circle or nothing.
+
+Every rename of a check is noted before it happens and closed afterwards. After a crash, or once a drive is back, namarr
+looks where the file is and puts history, job and library in order, in a circle as in a shift. Where the file is at
+neither place, nothing is guessed: the job says so and looks again later. A file that is another one by now than the one
+checked is not renamed.
+
+It runs only when you ask, in the background, one check at a time, and its result stays until the next check or a
+restart. OpenSubtitles is asked only when you turn on *Look up videos at OpenSubtitles* under *Settings →
+Subtitles*, at most for 100 files per check, one a second; only the checksum of each file is sent.
+
 ## Video preview
 
 **Play** on the page of a title shows a video file in the browser, as it is. Browsers cannot play some audio codecs,

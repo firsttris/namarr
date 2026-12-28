@@ -778,6 +778,7 @@ export function listOperations(
   if (options.jobId) where.push(eq(operations.jobId, options.jobId));
   if (options.before) where.push(lt(operations.id, options.before));
   if (!options.includeUndone) where.push(isNull(operations.undoneAt));
+  else where.push(or(isNull(operations.undoneAt), ne(operations.undoneAt, OPEN))!);
   if (options.until) where.push(gte(operations.executedAt, options.until));
   if (options.search) {
     const q = `%${options.search}%`;
@@ -796,6 +797,38 @@ export function markUndone(db: AnyDb, ids: number[]): void {
   if (!ids.length) return;
   db.update(operations).set({ undoneAt: new Date() }).where(inArray(operations.id, ids)).run();
 }
+
+// ---------- moves noted before they happen ----------
+
+/**
+ * `undoneAt` of a move that is noted and not yet known to have happened, or one that is being undone: neither done nor
+ * undone, so no query takes it for either. A move that was never done yet has it as `executedAt` too. What the disk says
+ * closes it.
+ */
+export const OPEN = new Date(0);
+
+export const openOperations = (db: AnyDb, jobId: number): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.jobId, jobId), eq(operations.undoneAt, OPEN)))
+    .orderBy(desc(operations.id))
+    .all();
+
+export function setOperation(db: AnyDb, id: number, values: Partial<NewOperation>): void {
+  db.update(operations).set(values).where(eq(operations.id, id)).run();
+}
+
+export const dropOperation = (db: AnyDb, id: number): void => void db.delete(operations).where(eq(operations.id, id)).run();
+
+/** The jobs whose files are on their way, or were when something stopped them. */
+export const unsettledJobs = (db: AnyDb): number[] =>
+  db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(sql`json_extract(${jobs.config}, '$.unsettled') is not null`)
+    .all()
+    .map((j) => j.id);
 
 // ---------- inbox ----------
 

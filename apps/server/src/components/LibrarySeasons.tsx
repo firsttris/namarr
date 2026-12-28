@@ -39,6 +39,8 @@ export function LibrarySeasons(props: {
   onRemoveTracks?: (season: Season, fileIds: number[]) => void;
   onIgnoreEpisode: (episode: Episode) => void;
   ignoring: boolean;
+  /** A further button in the head of a season. */
+  seasonAction?: (season: number) => ReactNode;
   /** What went wrong with one of the rows. */
   error: unknown;
   /** What a search found, below the season or episode it was for. */
@@ -176,6 +178,7 @@ export function LibrarySeasons(props: {
                   {m.quasarr_searchSeason()}
                 </Button>
               )}
+              {props.seasonAction?.(s.season)}
               {props.onRemoveTracks && s.episodes.some((ep) => ep.files.some((f) => /\.mkv$/i.test(f.path))) && (
                 <Button
                   size="sm"

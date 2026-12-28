@@ -7,13 +7,17 @@ import {
   assignTracks,
   buildPreviewPaced,
   type ConflictPolicy,
+  circleBreakers,
+  circleGroups,
   cleanupEmptyDirs,
+  type ExecuteOptions,
   entryParsed,
   executeOperation,
   exists,
   type FileMeta,
   folderOf,
   isInside,
+  isParked,
   type MatchResult,
   type MetadataProvider,
   mapLimit,
@@ -27,8 +31,10 @@ import {
   orderMoves,
   overridePattern,
   type Parsed,
+  type PlannedOperation,
   pacer,
   packedIn,
+  parkedName,
   parse,
   parseTrack,
   pathKey,
@@ -73,6 +79,7 @@ import {
   markUndone,
   movedOn,
   type Operation,
+  openOperations,
   operationsOfItem,
   placedByNamarr,
   removeFromInbox,
@@ -85,6 +92,22 @@ import {
   updatePreviews,
 } from "@namarr/db";
 import { deleteBackups } from "./backups.server.ts";
+import { decidedMatches } from "./content-check.server.ts";
+import {
+  circlesIn,
+  closeNoted,
+  itemMoves,
+  jobsToSettle,
+  moveNoted,
+  movesOfJob,
+  parkedFiles,
+  redoNoted,
+  type SettleDeps,
+  settle,
+  stateOfMoves,
+  undoNoted,
+  unsettled,
+} from "./decided.server.ts";
 import {
   ALWAYS_REVIEW,
   BUSY,
@@ -349,6 +372,7 @@ export class JobService {
           log.error({ err, jobId: old.id }, "Interrupted job could not continue");
         }
       }
+      await this.takeBack();
       for (const { id } of waiting) {
         const job = getJob(db, id);
         const step = job?.config.step;
@@ -662,7 +686,10 @@ export class JobService {
     }
 
     let error: unknown;
-    const results = await matchAll(inputs, provider, {
+    const { decided } = job.config;
+    // Decided before the job began: nothing to match
+    const open = decided ? inputs.filter((i) => !decided[i.file]) : inputs;
+    const results = await matchAll(open, provider, {
       language: job.config.language ?? settings.language,
       order: job.config.order,
       overrides: listOverrides(this.deps.db),
@@ -672,7 +699,12 @@ export class JobService {
         this.deps.log.error({ err: e, jobId: job.id, title }, "Metadata source did not answer");
       },
     });
-    if (job.config.media !== "music") await askFiles({ ...this.deps, probe: asking.probe }, job, inputs, results, provider, asking.signal);
+    if (job.config.media !== "music") await askFiles({ ...this.deps, probe: asking.probe }, job, open, results, provider, asking.signal);
+    if (decided) {
+      const language = job.config.language ?? settings.language;
+      const chosen = await decidedMatches(this.deps, settings, inputs, decided, { language, order: job.config.order });
+      for (const [key, match] of chosen) results.set(key, match);
+    }
     return { results, error };
   }
 
@@ -885,7 +917,7 @@ export class JobService {
       previewConfig(job.config),
       onProgress && total ? (done, n) => onProgress(base + Math.round((done / n) * span), total) : undefined,
     );
-    await markExisting(preview, job.config.action);
+    await markExisting(preview, job.config.action, Boolean(job.config.decided));
     const outdated = replacesFiles(job.config.conflictPolicy) ? await markOtherParts(db, preview, items) : new Set<number>();
     const changed: number[] = [];
     const current = db.transaction(() => {
@@ -1262,15 +1294,50 @@ export class JobService {
       this.late.push({ id: jobId, status: "executing" });
       throw new JobError(JOB_WAITS);
     }
+    // What an earlier run left half done goes back first: a circle is done completely or not at all
+    // A circle that could not be put in order waits: its files are not where the items say
+    // Other jobs first: what this one replaces could not be told of them afterwards
+    await this.settleFirst();
+    const halfDone = await this.takeBack(jobId);
     const job = getJob(db, jobId)!;
     const settings = this.settings();
     const action = job.config.action;
     const conflict = job.config.conflictPolicy;
     const chosen = onlyItems && new Set(onlyItems);
     const all = allItems(db, jobId);
-    const items = orderMoves(
-      all.filter((i) => i.state === "ready" && !i.excluded && i.targetPath && (!chosen || chosen.has(i.id))),
-      (i) => movesOf({ source: i.sourcePath, target: i.targetPath ?? undefined, companions: i.companions }),
+    const wanted = all.filter(
+      (i) => i.state === "ready" && !halfDone.has(i.id) && !i.excluded && i.targetPath && (!chosen || chosen.has(i.id)),
+    );
+    // Files that take each other's places run together, and one of each circle waits under a name of its own
+    // With names decided every rename is noted before it happens (`decided.server.ts`)
+    const noted = Boolean(job.config.decided) && (action === "move" || action === "rename");
+    // Asked before anything moves: by its turn the name of a file that another job took may be another file's
+    const blocked = new Set<number>();
+    const taken = new Set<number>();
+    for (const item of job.config.decided ? wanted : []) {
+      if (packedIn(item.sourcePath)) continue;
+      const file = await fs.lstat(item.sourcePath).catch(() => undefined);
+      const seen = job.config.decided?.[item.sourcePath]?.file;
+      if (!file) {
+        if (takenByOtherJob(db, item)) taken.add(item.id);
+      } else if (
+        seen &&
+        !operationsOfItem(db, item.id).some((o) => o.fromPath === item.sourcePath) &&
+        (file.ino !== seen.inode || file.size !== seen.size || Math.floor(file.mtimeMs) !== seen.mtime)
+      ) {
+        updateItem(db, item.id, { state: "failed", error: msg("jobs_error_changed") });
+        blocked.add(item.id);
+      }
+    }
+    const circles = planCircles(
+      job.config.decided && action !== "copy" ? wanted.filter((i) => !taken.has(i.id) && !blocked.has(i.id)) : [],
+    );
+    const items = together(
+      orderMoves(
+        wanted.filter((i) => !blocked.has(i.id)),
+        (i) => movesOf(circles.plan(i)),
+      ),
+      circles.groups,
     );
     // Files of this job that still are where they were, whether they run now or not: nothing may take their place
     const waiting = new Map<string, Map<string, number>>();
@@ -1295,23 +1362,53 @@ export class JobService {
     let reported = 0;
     const renamed: number[] = [];
 
+    // The circle that runs, and by the name a file had: where it waits
+    let circle: Circle | undefined;
+    let open = false;
+    const parked = new Map<string, string>();
+    if (noted && items.length) unsettled(db, jobId, "run");
     for (const [index, item] of items.entries()) {
-      if (signal.aborted) break;
+      const group = circles.groups.get(item.id);
+      // A circle that is begun is finished
+      if (signal.aborted && !(group && group === circle)) break;
+      const abort = group ? undefined : signal;
+      if (group && group !== circle) {
+        circle = group;
+        // A test run parks nothing, but says what would happen
+        if (action === "test") {
+          for (const i of group.items) if (!i.conflict) for (const m of itemMoves(i)) leaving.add(m.from);
+        } else {
+          group.before = { ...summary };
+          // One that could not move aside: the others must not move, its name is not free
+          if (!(await this.parkCircle(jobId, group, circles.aside, parked))) open = !(await this.giveUp(jobId, group, summary)) || open;
+        }
+      }
+      // Given up: what failed took the others back with it
+      if (group?.failed) continue;
+      if (group && !group.before) group.before = { ...summary };
       const name = path.basename(item.sourcePath);
       const note = (step: OperationStep) => setStep(db, { ...step, jobId, itemId: item.id });
       if (action !== "test") reportBytes(name, bytesBefore, true);
-      try {
+      // Every way out of here comes by the end of the circle
+      // biome-ignore lint/suspicious/noConfusingLabels: two skips leave early, the end of the circle comes after
+      attempt: try {
         // Reported twice (hook and watch folder): another job has already moved it.
         // A crash after the file and before its companions: only those are left to do.
-        const before = operationsOfItem(db, item.id);
-        const earlier = before.find((o) => o.fromPath === item.sourcePath);
+        // With names decided, a file set aside under a free name is not renamed
+        const planned =
+          job.config.decided && [item.targetPath!, ...item.companions.flatMap((c) => c.to ?? [])].map((f) => path.basename(f));
+        const before = operationsOfItem(db, item.id).filter(
+          (o) => !isParked(o.toPath) && (!planned || planned.includes(path.basename(o.toPath))),
+        );
+        const from = parked.get(item.sourcePath) ?? item.sourcePath;
+        const earlier = before.find((o) => o.fromPath === from);
         const packed = packedIn(item.sourcePath);
         // An archive stays, so it is still there: only somebody in the workbench may want it twice.
-        const gone = packed ? job.kind !== "manual" : !(await exists(item.sourcePath));
-        if (!earlier && gone && takenByOtherJob(db, item, packed?.archive)) {
+        const gone = packed ? job.kind !== "manual" : !(await exists(from));
+        if (taken.has(item.id) || (!earlier && gone && takenByOtherJob(db, item, packed?.archive))) {
           updateItem(db, item.id, { state: "skipped", reasons: [msg("jobs_reason_takenByOtherJob")] });
           summary.skipped++;
-          continue;
+          break attempt;
         }
         const target = await resolveInRoots(item.targetPath!, allowedRoots(settings));
         if (replaces && action !== "test")
@@ -1335,7 +1432,7 @@ export class JobService {
             bus.emit({ type: "inbox.added", itemIds: [item.id] });
           }
           summary.skipped++;
-          continue;
+          break attempt;
         }
         const quality =
           conflict === "keep-better"
@@ -1343,23 +1440,23 @@ export class JobService {
             : undefined;
         const result: OperationResult = earlier
           ? { status: "done", record: toRecord(earlier) }
-          : await executeOperation(
-              { from: item.sourcePath, to: target, action },
+          : await this.moveOf(
+              { jobId, itemId: item.id, noted },
+              { from, to: target, action },
               {
                 unpack: packed ? await this.unpackSource(item.sourcePath, item.size, action) : undefined,
                 conflict,
                 quality,
                 // Made for the old file
                 along: (old) => fetchedFor(db, old),
-                abort: signal,
+                abort,
                 onStep: note,
                 onBytes: (done) => reportBytes(name, bytesBefore + done),
               },
             );
         // Cancelled inside the copy: the file is where it was, so the item stays ready.
-        if (result.status === "failed" && signal.aborted) break;
+        if (result.status === "failed" && abort?.aborted) break;
         if (result.status === "done") {
-          if (!earlier) this.record(jobId, item.id, result.record);
           if (action !== "copy" && !packed) moved(item.sourcePath);
           // Companions follow their main file with the same action. Subtitles of a replaced
           // worse file belong to it, so they are replaced too instead of compared by size; when
@@ -1367,7 +1464,8 @@ export class JobService {
           const companionConflict = conflict === "keep-better" ? (result.record.backup ? "overwrite" : "skip") : conflict;
           const companionErrors: string[] = [];
           let stopped = false;
-          for (const c of item.companions) {
+          for (const companion of item.companions) {
+            const c = { to: companion.to, from: parked.get(companion.from) ?? companion.from };
             if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
             const to = await resolveInRoots(c.to, allowedRoots(settings));
             // "Teil 2.mkv" next to "Teil 1.avi": the names of the videos are free, those of the subtitles are not
@@ -1380,18 +1478,18 @@ export class JobService {
             const cr: OperationResult =
               unpack instanceof Error
                 ? { status: "failed", error: unpack.message }
-                : await executeOperation(
+                : await this.moveOf(
+                    { jobId, itemId: item.id, noted },
                     { from: c.from, to, action },
-                    { unpack, conflict: companionConflict, onStep: note, abort: packed ? signal : undefined },
+                    { unpack, conflict: companionConflict, onStep: note, abort: packed ? abort : undefined },
                   );
             // As after a crash there: the item stays ready, and the next run fetches only what is left
-            if (packed && cr.status === "failed" && signal.aborted) {
+            if (packed && cr.status === "failed" && abort?.aborted) {
               stopped = true;
               break;
             }
             if (cr.status === "done") {
-              this.record(jobId, item.id, cr.record);
-              if (action !== "copy" && !packed) moved(c.from);
+              if (action !== "copy" && !packed) moved(companion.from);
             } else if (cr.status === "failed") companionErrors.push(`${path.basename(c.from)}: ${cr.error}`);
             else if (cr.status === "skipped") companionErrors.push(`${path.basename(c.from)}: ${cr.reason}`);
           }
@@ -1404,7 +1502,7 @@ export class JobService {
           });
           removeFromInbox(db, item.id);
           summary.done++;
-          renamed.push(item.id);
+          (group?.renamed ?? renamed).push(item.id);
           if (action === "move" && !packed)
             await cleanupStop(job, item.sourcePath, settings)
               .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
@@ -1426,6 +1524,11 @@ export class JobService {
         updateItem(db, item.id, { state: "failed", error: (e as Error).message });
         summary.failed++;
       }
+      if (group && action !== "test") {
+        const now = getItem(db, item.id)!;
+        if (now.state !== "done" || now.error) open = !(await this.giveUp(jobId, group, summary)) || open;
+        else if (items[index + 1] === undefined || circles.groups.get(items[index + 1]!.id) !== group) renamed.push(...group.renamed);
+      }
       bytesBefore += item.size;
       if (action !== "test") reportBytes(name, bytesBefore, true);
       bus.emit({ type: "item.updated", jobId, itemIds: [item.id] });
@@ -1436,9 +1539,20 @@ export class JobService {
       }
     }
 
+    // A file that an earlier run had to set aside is still not with its video: the entry keeps saying so
+    for (const { id } of job.config.decided && action !== "test" ? items : []) {
+      const item = getItem(db, id)!;
+      if (item.state !== "done" || item.error) continue;
+      const planned = [item.targetPath!, ...item.companions.flatMap((c) => c.to ?? [])];
+      for (const o of operationsOfItem(db, id))
+        if (isParked(o.fromPath) && !planned.includes(o.toPath) && (await exists(o.toPath)))
+          updateItem(db, id, { error: msg("jobs_error_parkedElsewhere", { file: o.toPath }) });
+    }
+
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
     setStep(db, undefined);
     const { running: _, resumed: __, abandoned: ___, ...rest } = getJob(db, jobId)!.config;
+    if (!open && !halfDone.size && rest.unsettled === "run" && !openOperations(db, jobId).length) delete rest.unsettled;
     updateJob(db, jobId, { status, finishedAt: new Date(), config: rest });
     bus.emit({ type: "job.progress", jobId, status, done: items.length, total: items.length });
     if (action !== "test") {
@@ -1450,6 +1564,98 @@ export class JobService {
       if (quasarrId && isAllPlaced(all) && !(await isResultInside(job.sourcePaths, all))) this.deps.onQuasarrJobDone?.(quasarrId);
     }
     return summary;
+  }
+
+  // ---------- files that take each other's places ----------
+
+  /** A rename of a run; with names decided it is noted before it happens. */
+  private async moveOf(
+    { jobId, itemId, noted }: { jobId: number; itemId: number; noted: boolean },
+    op: PlannedOperation,
+    options: ExecuteOptions,
+  ): Promise<OperationResult> {
+    if (noted) {
+      const result = await moveNoted(this.deps.db, { jobId, itemId }, op, options);
+      setStep(this.deps.db, undefined);
+      return result;
+    }
+    const result = await executeOperation(op, options);
+    if (result.status === "done") this.record(jobId, itemId, result.record);
+    return result;
+  }
+
+  /** Moves the files of one item of the circle aside, noted like any move. */
+  private async parkCircle(jobId: number, { breakers }: Circle, aside: Map<string, string>, parked: Map<string, string>) {
+    for (const item of breakers)
+      for (const { from } of itemMoves(item).filter((m) => m.from !== m.to)) {
+        const to = aside.get(from)!;
+        const result = await this.moveOf(
+          { jobId, itemId: item.id, noted: true },
+          { from, to, action: "move" },
+          { onStep: (step) => setStep(this.deps.db, { ...step, jobId, itemId: item.id }) },
+        );
+        if (result.status !== "done") {
+          updateItem(this.deps.db, item.id, { state: "failed", error: result.status === "failed" ? result.error : null });
+          return false;
+        }
+        parked.set(from, to);
+      }
+    return true;
+  }
+
+  /** One file of the circle could not move: the others go back to where they were. False: that is not done yet. */
+  private async giveUp(jobId: number, circle: Circle, summary: JobSummary): Promise<boolean> {
+    const { db, bus } = this.deps;
+    circle.failed = true;
+    const items = circle.items.map((i) => getItem(db, i.id)!);
+    const why = items.map((i) => i.error ?? (i.state === "skipped" ? i.reasons.at(-1) : undefined)).find(Boolean) ?? "";
+    const ids = items.map((i) => i.id);
+    const waiting = await settle(this.settleDeps(), jobId, { itemIds: ids, why: msg("jobs_error_circle", { why }) });
+    const done = ids.filter((id) => getItem(db, id)!.state === "done").length;
+    Object.assign(summary, circle.before, { done: circle.before!.done + done, failed: circle.before!.failed + ids.length - done });
+    bus.emit({ type: "item.updated", jobId, itemIds: ids });
+    bus.emit({ type: "library.updated" });
+    return !waiting.size;
+  }
+
+  private settleDeps(): SettleDeps {
+    return {
+      db: this.deps.db,
+      driveThere: async (file) => {
+        const root = allowedRoots(this.settings()).find((r) => isInside(r, file)) ?? path.dirname(file);
+        return (await fs.readdir(root).catch(() => [])).length > 0;
+      },
+      renamed: (ids) => this.wantSubtitles(ids),
+    };
+  }
+
+  /** Before files are replaced, in the file queue: what was left half done is settled while the disk still tells. */
+  async settleFirst(): Promise<void> {
+    await this.takeBack();
+    // Jobs that wait for their turn are left to it, but their notes are closed now
+    await closeNoted(this.deps.db);
+  }
+
+  /**
+   * Settles what a stop, or a drive that went away, left half done. `only`: the job that is about to run or be undone;
+   * without it every job that is at rest. Returns the items that cannot be put right yet.
+   */
+  private async takeBack(only?: number) {
+    const { db, log, bus } = this.deps;
+    const halfDone = new Set<number>();
+    const due = jobsToSettle(db);
+    for (const jobId of only === undefined ? due : due.filter((id) => id === only)) {
+      const job = getJob(db, jobId);
+      // A busy job does it itself, and a step that was interrupted is tidied up first
+      if (!job || (only === undefined && (BUSY.includes(job.status) || job.config.step))) continue;
+      if (!job.config.unsettled) unsettled(db, jobId, "run");
+      const waiting = await settle(this.settleDeps(), jobId);
+      for (const id of waiting) halfDone.add(id);
+      if (!waiting.size) log.info({ jobId }, "Renamed files are in order again");
+      bus.emit({ type: "item.updated", jobId, itemIds: allItems(db, jobId).map((i) => i.id) });
+      bus.emit({ type: "library.updated" });
+    }
+    return halfDone;
   }
 
   private wantSubtitles(itemIds: number[]) {
@@ -1516,11 +1722,45 @@ export class JobService {
     let ops = listOperations(this.deps.db, { jobId: target.jobId, limit: 100_000, until: target.since });
     if (target.itemIds) ops = ops.filter((o) => o.jobItemId !== null && target.itemIds!.includes(o.jobItemId));
     if (target.operationIds) ops = ops.filter((o) => target.operationIds!.includes(o.id));
-    return ops;
+    return this.withCircle(ops);
+  }
+
+  /** Files that swapped names go back together: one half alone would find its name taken. */
+  private withCircle(chosen: Operation[]): Operation[] {
+    const all = new Map(chosen.map((o) => [o.id, o]));
+    for (const circle of this.circlesOf(chosen)) for (const o of circle) all.set(o.id, o);
+    return [...all.values()].sort((a, b) => b.id - a.id);
+  }
+
+  /** The circles these operations belong to, each complete and newest first. */
+  private circlesOf(chosen: Operation[]): Operation[][] {
+    const ids = new Set(chosen.map((o) => o.id));
+    return [...new Set(chosen.map((o) => o.jobId))]
+      .flatMap((jobId) => (jobId === null ? [] : circlesIn(movesOfJob(this.deps.db, jobId))))
+      .filter((circle) => circle.some((o) => ids.has(o.id)));
+  }
+
+  /** Why the circle cannot go back as a whole, as the disk would be after each step. */
+  private async cannotUndo(circle: Operation[]): Promise<string | undefined> {
+    const disk = new Map<string, { ino: number; size: number } | undefined>();
+    const at = async (file: string) => {
+      if (!disk.has(file)) disk.set(file, await fs.lstat(file).catch(() => undefined));
+      return disk.get(file);
+    };
+    for (const { fromPath, toPath, size, inode } of circle) {
+      const file = await at(toPath);
+      if (!file) return msg("fileops_undo_targetMissing", { path: toPath });
+      if (file.size !== size || file.ino !== inode) return msg("fileops_undo_targetChanged");
+      if (await at(fromPath)) return msg("fileops_undo_sourceExists", { path: fromPath });
+      disk.set(fromPath, file);
+      disk.set(toPath, undefined);
+    }
   }
 
   private async undoNow(target: UndoTarget, compared: Compared) {
     const { db, bus } = this.deps;
+    await this.settleFirst();
+    if (target.jobId !== undefined) await this.takeBack(target.jobId);
     const ops = this.operationsOf(target);
     const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
     const settled = new Set<number>();
@@ -1534,6 +1774,14 @@ export class JobService {
     const touched = [...ops];
     const undone: number[] = [];
     const failed: { id: number; reason: string }[] = [];
+    // With names decided each step is noted before it happens, and `settle` makes items and library true afterwards
+    const decided = new Set<number>();
+    for (const jobId of new Set(ops.map((o) => o.jobId))) {
+      if (jobId === null || !getJob(db, jobId)?.config.decided) continue;
+      decided.add(jobId);
+      unsettled(db, jobId, "undo");
+    }
+    const isNoted = (o: Operation) => o.jobId !== null && decided.has(o.jobId) && (o.action === "move" || o.action === "rename");
     const undoOne = async (op: Operation) => {
       const compare = async (packed: string, copy: string) => {
         const done = compared.get(op.id);
@@ -1560,14 +1808,75 @@ export class JobService {
       const result =
         op.action === "download" && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
-          : await undoOperation(toRecord(op), compare, whenBack);
+          : isNoted(op)
+            ? await undoNoted(db, op, () => undoOperation(toRecord(op), compare, whenBack))
+            : await undoOperation(toRecord(op), compare, whenBack);
       if (result.status === "undone") {
         undone.push(op.id);
         // At once: the next file may take minutes, and the watch folder already sees this one.
-        markUndone(db, [op.id]);
+        if (!isNoted(op)) markUndone(db, [op.id]);
       } else failed.push({ id: op.id, reason: result.reason });
     };
-    for (const op of ops) if (!withVideo.has(op.id)) await undoOne(op);
+    const circles = new Map(this.circlesOf(ops).flatMap((c) => c.map((o) => [o.id, c] as const)));
+    // All of a circle or nothing of it: a half that went back alone would be left under a parked name
+    const undoCircle = async (circle: Operation[]) => {
+      const reason = await this.cannotUndo(circle);
+      if (reason) return void failed.push(...circle.map((o) => ({ id: o.id, reason })));
+      const back: Operation[] = [];
+      for (const op of circle) {
+        await undoOne(op);
+        // Its subtitle's download may have failed: that does not stop the circle
+        if (!undone.includes(op.id)) break;
+        back.push(op);
+      }
+      if (back.length === circle.length) return;
+      let why = failed.find((f) => f.id === circle[back.length]!.id)!.reason;
+      for (const op of [...back].reverse()) await redoNoted(db, op);
+      for (const op of back) undone.splice(undone.indexOf(op.id), 1);
+      const items = [...new Set(circle.map((o) => o.jobItemId!))].flatMap((id) => getItem(db, id) ?? []);
+      const away = (await stateOfMoves(db, circle, items)) === "gone";
+      const parked = away ? circle.filter((o) => isParked(o.toPath)) : await parkedFiles(circle);
+      for (const op of parked) {
+        why = `${why}; ${msg("jobs_error_parked", { file: op.toPath })}`;
+        updateItem(db, op.jobItemId!, {
+          error: parked
+            .filter((o) => o.jobItemId === op.jobItemId)
+            .map((o) => msg("jobs_error_parked", { file: o.toPath }))
+            .join("; "),
+        });
+      }
+      const ids = new Set(circle.map((o) => o.id));
+      failed.splice(0, failed.length, ...failed.filter((f) => !ids.has(f.id)), ...circle.map((o) => ({ id: o.id, reason: why })));
+    };
+    const handled = new Set<Operation[]>();
+    /** New versions already taken back, ahead of their turn. */
+    const early = new Set<number>();
+    for (const op of ops) {
+      if (early.has(op.id)) continue;
+      const circle = circles.get(op.id);
+      if (!circle) {
+        if (withVideo.has(op.id)) continue;
+        // A subtitle stays with its video where that cannot go back
+        const video =
+          isNoted(op) && !isVideo(op.toPath) && ops.find((o) => o.jobItemId === op.jobItemId && isNoted(o) && isVideo(o.toPath));
+        const reason = video && (await this.cannotUndo([video]));
+        if (reason) failed.push({ id: op.id, reason });
+        else await undoOne(op);
+      } else if (!handled.has(circle)) {
+        handled.add(circle);
+        // Tracks removed from a file of the circle after it got there: that goes back first, or the circle cannot
+        const names = new Set(circle.map((o) => o.toPath));
+        const first = Math.min(...circle.map((o) => o.id));
+        for (const version of ops) {
+          if (version.action !== "tracks" || version.id < first || !names.has(version.toPath)) continue;
+          const stat = await fs.lstat(version.toPath).catch(() => undefined);
+          if (stat?.ino !== version.inode || stat.size !== version.size) continue;
+          early.add(version.id);
+          await undoOne(version);
+        }
+        await undoCircle(circle);
+      }
+    }
     const done = new Set(undone);
     const jobIds = [...new Set(touched.map((o) => o.jobId).filter((j): j is number => j !== null))];
     for (const jobId of jobIds) {
@@ -1583,9 +1892,17 @@ export class JobService {
       if (left.every((o) => o.jobItemId !== null && back.has(o.jobItemId))) updateJob(db, jobId, { status: "undone" });
       bus.emit({ type: "item.updated", jobId, itemIds });
     }
+    for (const jobId of decided) {
+      await settle(this.settleDeps(), jobId);
+      // Where it cannot be told whether a file moved, that is said
+      for (const o of openOperations(db, jobId))
+        if (!target.operationIds || target.operationIds.includes(o.id))
+          failed.push({ id: o.id, reason: msg("jobs_error_open", { file: o.fromPath, to: o.toPath }) });
+      bus.emit({ type: "library.updated" });
+    }
     if (undone.length) {
       this.inBackground(afterUndo(this.settings(), this.notifyLog));
-      const back = touched.filter((o) => done.has(o.id));
+      const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(back.filter((o) => o.action !== "tracks").map((o) => ({ fromPath: o.fromPath, toPath: o.toPath })));
       const versions = back.filter((o) => o.action === "tracks").map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
@@ -1599,7 +1916,9 @@ export class JobService {
    */
   private async moveBack(download: Operation, video: Operation): Promise<Operation | undefined> {
     const { db } = this.deps;
-    const owner = video.action === "move" || video.action === "rename" ? broughtBy(db, video.fromPath, video.id) : undefined;
+    // A parked name is no place for a subtitle
+    const moves = (video.action === "move" || video.action === "rename") && !isParked(video.fromPath);
+    const owner = moves ? broughtBy(db, video.fromPath, video.id) : undefined;
     if (!owner) return undefined;
     const from = download.toPath;
     const suffix = from.slice(video.toPath.length - path.extname(video.toPath).length);
@@ -1649,4 +1968,41 @@ function grouped<T, K>(all: T[], keyOf: (one: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const one of all) if (!groups.get(keyOf(one))?.push(one)) groups.set(keyOf(one), [one]);
   return groups;
+}
+
+/** What runs together in a circle of names, and what is known of it while it runs. */
+type Circle = { items: JobItem[]; breakers: Set<JobItem>; renamed: number[]; before?: JobSummary; failed?: boolean };
+
+/** The circles among these items, and by which names they will move once one of each has been parked. */
+function planCircles(wanted: JobItem[]) {
+  const groups = new Map<number, Circle>();
+  const aside = new Map<string, string>();
+  for (const items of circleGroups(wanted, itemMoves)) {
+    const circle: Circle = { items, breakers: circleBreakers(items, itemMoves), renamed: [] };
+    for (const i of items) groups.set(i.id, circle);
+    for (const item of circle.breakers)
+      for (const [k, { from }] of itemMoves(item)
+        .filter((m) => m.from !== m.to)
+        .entries())
+        aside.set(from, parkedName(from, `${item.id}-${k}`));
+  }
+  const at = (file: string) => aside.get(file) ?? file;
+  const plan = (i: JobItem) => ({
+    source: at(i.sourcePath),
+    target: i.targetPath ?? undefined,
+    companions: i.companions.map((c) => ({ from: at(c.from), to: c.to })),
+  });
+  return { groups, aside, plan };
+}
+
+/** The items of a circle one after the other, so that a stop can wait for its end. */
+function together(items: JobItem[], groups: Map<number, Circle>): JobItem[] {
+  const placed = new Set<Circle>();
+  return items.flatMap((item) => {
+    const group = groups.get(item.id);
+    if (!group) return [item];
+    if (placed.has(group)) return [];
+    placed.add(group);
+    return items.filter((i) => groups.get(i.id) === group);
+  });
 }

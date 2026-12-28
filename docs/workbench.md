@@ -98,7 +98,8 @@ mean, the others keep waiting.
 
 Files of one job may take over each other's names (`E01` → `E02` → `E03`): namarr renames them in the right order.
 Names that go round in a circle are refused, and so is a name whose file stays where it is (not chosen for the run, or
-copied): *overwrite* never replaces a file of the same job. Rename those in two steps.
+copied): *overwrite* never replaces a file of the same job. Rename those in two steps. Only the preview from
+[*Check the content*](library.md#check-the-content) swaps them on its own.
 
 **Keep better** compares one criterion after another, and the first one where the two files differ
 decides:

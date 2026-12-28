@@ -420,7 +420,7 @@ export async function removeTracks(file: string, options: RemoveOptions): Promis
     onProgress?.(1);
     const removed = scan.tracks.filter((t) => gone.has(t.index));
     const audioGone = removed.filter((t) => t.type === "audio").length;
-    return { ...record, removed: { audio: audioGone, subtitles: removed.length - audioGone } };
+    return { ...record, removed: { audio: audioGone, subtitles: removed.length - audioGone, size: stat.size } };
   } catch (e) {
     // Once the swap began and the name is empty, the new file may be all there is: `recoverReplace` decides
     if (!swapping || (await exists(file).catch(() => false))) await fs.rm(part, { force: true }).catch(() => {});

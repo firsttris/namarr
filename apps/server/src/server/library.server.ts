@@ -1,4 +1,4 @@
-import { type MatchResult, mapLimit, type Parsed, titleSimilarity } from "@namarr/core";
+import { isParked, type MatchResult, mapLimit, type Parsed, titleSimilarity } from "@namarr/core";
 import {
   allItems,
   type Db,
@@ -265,6 +265,8 @@ export class LibraryService {
     const now = new Date();
     const touchedSeries = new Set<number>();
     const touched = new Set<number>();
+    // Where this run put a file: with swapped names it is the old name of another one, which stays
+    const placed = new Set<string>();
 
     const allByJob = new Map<number, JobItem[]>();
     // Look up items via DB directly
@@ -329,7 +331,8 @@ export class LibraryService {
         now,
       );
 
-      if (item.sourcePath !== item.targetPath) {
+      placed.add(item.targetPath);
+      if (item.sourcePath !== item.targetPath && !placed.has(item.sourcePath)) {
         removeLibraryFileByPath(db, item.sourcePath);
       }
 
@@ -352,9 +355,13 @@ export class LibraryService {
   /** Updates the persistent library immediately after an undo restores files. */
   syncUndoneOperations(ops: { fromPath: string; toPath: string }[]): void {
     if (!ops.length) return;
+    // Where a file was before it was parked for a swap: a parked name is nothing a file should be called
+    const before = new Map<string, string>();
     for (const op of ops) {
+      if (isParked(op.fromPath)) before.set(op.fromPath, op.toPath);
+      const expected = (isParked(op.toPath) && before.get(op.toPath)) || op.toPath;
       if (op.fromPath !== op.toPath && owningRoot(this.deps.db, op.fromPath)) {
-        if (!moveLibraryFilePath(this.deps.db, op.toPath, op.fromPath, op.toPath)) {
+        if (!moveLibraryFilePath(this.deps.db, op.toPath, op.fromPath, expected)) {
           removeLibraryFileByPath(this.deps.db, op.toPath);
         }
       } else {

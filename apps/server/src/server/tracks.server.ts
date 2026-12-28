@@ -57,6 +57,8 @@ type Deps = {
   log: { info: (o: object, m?: string) => void; error: (o: object, m?: string) => void };
   ffprobe: string;
   inFileQueue: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Before a file is replaced: what a rename left half done is settled (`JobService.settleFirst`). */
+  settleFirst?: () => Promise<void>;
   /** The titles whose files changed: they are looked into again. */
   changed: (titleIds: number[]) => void;
   /** Tells the media servers. */
@@ -198,6 +200,7 @@ export class TracksService {
     let reported = 0;
     try {
       await this.tidy();
+      await this.deps.settleFirst?.();
       const found = await this.fileOf(task.fileId);
       file = found.path;
       const before = getLibraryFileById(db, task.fileId)!.size;

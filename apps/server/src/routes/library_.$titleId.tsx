@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
+import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
@@ -440,6 +441,7 @@ function LibraryTitlePage() {
                   {m.library_changeArtwork()}
                 </button>
               )}
+              <ContentCheckButton titleId={numericId} className={quiet} />
               <button type="button" className={quiet} onClick={() => setReassignOpen(true)}>
                 {m.library_reassign()}
               </button>
@@ -452,6 +454,8 @@ function LibraryTitlePage() {
           </div>
         </div>
       </Panel>
+
+      <ContentCheck titleId={numericId} />
 
       {resultsAt("title")}
 
@@ -470,6 +474,7 @@ function LibraryTitlePage() {
         <LibrarySeasons
           key={titleId}
           error={rowError}
+          seasonAction={(season) => <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />}
           seasons={seasons}
           files={files}
           title={title.title}

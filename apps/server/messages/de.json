@@ -1299,8 +1299,8 @@
   "subtitles_user": "OpenSubtitles-Benutzername",
   "subtitles_userHint": "Der Name, nicht die E-Mail-Adresse.",
   "subtitles_password": "OpenSubtitles-Passwort",
-  "subtitles_identify": "Unklare Videos bei OpenSubtitles nachschlagen",
-  "subtitles_identifyHint": "Kennt namarr einen Film oder eine Folge nicht sicher, fragt es OpenSubtitles nach genau dieser Datei. Dafür reicht der API-Key. Gesendet wird nur eine Prüfzahl aus Größe, Anfang und Ende der Datei.",
+  "subtitles_identify": "Videos bei OpenSubtitles nachschlagen",
+  "subtitles_identifyHint": "Kennt namarr einen Film oder eine Folge nicht sicher, oder prüfst du den Inhalt eines Titels, fragt es OpenSubtitles nach genau dieser Datei. Dafür reicht der API-Key. Gesendet wird nur eine Prüfzahl aus Größe, Anfang und Ende der Datei.",
   "subtitles_error_identifyKey": "Zum Nachschlagen unklarer Videos fehlt der API-Key von OpenSubtitles",
   "subtitles_languages": "Sprachen",
   "subtitles_testOk": "OpenSubtitles nimmt den Zugang an.",
@@ -1625,6 +1625,157 @@
   "library_storageDuplicatesHint": "Ohne Qualitätsverlust: die kleineren Dateien, wenn ein Film oder eine Folge mehrfach da ist.",
   "library_storageByResolution": "Nach Auflösung",
   "library_storageUnknown": "Unbekannt",
+  "content_check": "Inhalt prüfen",
+  "content_title": "Inhaltsprüfung",
+  "content_season": "Staffel {season}",
+  "content_running": "Die Dateien werden geprüft. Du kannst die Seite verlassen und später zurückkommen.",
+  "content_cancelled": "Abgebrochen.",
+  "content_noFiles": "Hier sind keine Dateien zu prüfen.",
+  "content_found": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Eine Datei ist wahrscheinlich etwas anderes.",
+        "nPlural=other": "{n} Dateien sind wahrscheinlich etwas anderes."
+      }
+    }
+  ],
+  "content_allFit": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Nichts falsch: Die Datei passt.", "nPlural=other": "Nichts falsch: Alle {n} Dateien passen." }
+    }
+  ],
+  "content_nothingButUnknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Nichts Falsches gefunden. Bei einer Datei lässt es sich nicht sagen.",
+        "nPlural=other": "Nichts Falsches gefunden. Bei {n} Dateien lässt es sich nicht sagen."
+      }
+    }
+  ],
+  "content_allUnknown": "Bei keiner Datei lässt es sich sagen.",
+  "content_other": "Passt nicht",
+  "content_unknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Nicht zu sagen (1)", "nPlural=other": "Nicht zu sagen ({n})" }
+    }
+  ],
+  "content_fits": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Passt (1)", "nPlural=other": "Passt ({n})" }
+    }
+  ],
+  "content_tickAll": "Alle anhaken",
+  "content_preview": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Vorschau für eine Datei", "nPlural=other": "Vorschau für {n} Dateien" }
+    }
+  ],
+  "content_previewHint": "Umbenannt wird erst in der Vorschau, mit Verlauf und Rückgängig.",
+  "content_probably": "ist wahrscheinlich",
+  "content_why": "Warum?",
+  "content_why_double": "Die Datei heißt wie mehrere Folgen. Ohne bekannte Laufzeit lässt sich nicht sagen, ob es nur eine ist.",
+  "content_inSeason": "Staffel {season}: {text}",
+  "content_group_swapped": "{a} und {b} sind vertauscht",
+  "content_group_shifted": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Eine Datei ist {off}", "nPlural=other": "{n} Dateien sind {off}" }
+    }
+  ],
+  "content_group_other": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Eine Datei ist etwas anderes, als ihr Name sagt",
+        "nPlural=other": "{n} Dateien sind etwas anderes, als ihr Name sagt"
+      }
+    }
+  ],
+  "content_group_blocked": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Eine Datei bleibt, wie sie heißt: Auf ihrem Platz liegt {files} und bleibt.",
+        "nPlural=other": "{n} Dateien bleiben, wie sie heißen: Im Weg liegt {files} und bleibt."
+      }
+    }
+  ],
+  "content_group_count": "{proven} belegt, {derived} abgeleitet",
+  "content_group_check": "Nicht vorab angehakt: Nicht jede Datei ist doppelt belegt.",
+  "content_hashUnknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "OpenSubtitles kennt eine der Dateien nicht.",
+        "nPlural=other": "OpenSubtitles kennt {n} der Dateien nicht."
+      }
+    }
+  ],
+  "content_level_pattern": "Abgeleitet",
+  "content_trace_history": "namarr hatte sie als „{text}“: {says}",
+  "content_trace_inner": "Titel in der Datei „{text}“: {says}",
+  "content_trace_hash": "OpenSubtitles kennt diese Datei als {says}",
+  "content_why_one": "Eine Spur allein: vor dem Anhaken prüfen.",
+  "content_why_history": "namarr hat hier einen klaren Namen in einen anderen umbenannt.",
+  "content_why_pattern": "Abgeleitet: Die Dateien ringsum sind {off}.",
+  "content_why_shifted": "Die anderen sind ebenso {off}.",
+  "content_later": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "eine Folge später, als ihr Name sagt", "nPlural=other": "{n} Folgen später, als ihr Name sagt" }
+    }
+  ],
+  "content_earlier": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "eine Folge früher, als ihr Name sagt", "nPlural=other": "{n} Folgen früher, als ihr Name sagt" }
+    }
+  ],
+  "content_why_silent": "Außer dem Namen spricht nichts über diese Datei.",
+  "content_why_echo": "Die einzige Spur ist der Name, aus dem dieser gemacht wurde.",
+  "content_why_contradiction": "Die Spuren widersprechen sich.",
+  "content_why_hint": "Eine Spur allein ist nur ein Hinweis.",
+  "content_why_time": "Die Laufzeit passt nicht dazu.",
+  "content_why_twice": "Zwei Dateien wären diese Folge.",
+  "content_why_border": "Andere sind verschoben, aber ab wo, ist unklar.",
+  "content_why_end": "Die anderen sind {off}, aber dafür gibt es keine Folge mehr.",
+  "content_unanswered": "Die Metadatenquelle hat nicht geantwortet.",
+  "content_unfixable": "Die Metadatenquelle kennt diesen Titel nicht: in der Werkbank von Hand zuordnen.",
+  "content_sent": "An OpenSubtitles ging nur eine Prüfzahl aus Größe, Anfang und Ende jeder Datei.",
+  "content_off": "OpenSubtitles wurde nicht gefragt: „Videos bei OpenSubtitles nachschlagen“ ist in den Einstellungen aus.",
+  "content_nokey": "Ohne API-Key von OpenSubtitles: Geprüft wurde mit dem, was bleibt.",
+  "content_limit": "Das Limit von OpenSubtitles ist erreicht. Für Dateien, nach denen nicht mehr gefragt wurde, ist das kein Urteil.",
+  "content_access": "OpenSubtitles hat den API-Key abgelehnt. Das ist kein Urteil über die Dateien.",
+  "content_service": "OpenSubtitles hat nicht geantwortet. Das ist kein Urteil über die Dateien.",
+  "content_capped": "Nach 100 Dateien wurde OpenSubtitles nicht weiter gefragt. Prüfe den Rest staffelweise.",
+  "content_reason_decided": "Aus der Inhaltsprüfung übernommen",
+  "content_error_busy": "Eine Inhaltsprüfung läuft schon. Warte, bis sie fertig ist, oder brich sie ab.",
+  "content_error_outdated": "Die Dateien haben sich seit der Prüfung geändert: Bitte noch einmal prüfen.",
+  "jobs_error_circle": "Die Dateien gehen nur zusammen, und eine ging nicht: {why}",
+  "jobs_error_parked": "{file} liegt noch beiseite und ließ sich nicht zurücklegen. namarr holt das nach, sobald es geht.",
+  "jobs_error_changed": "Unter diesem Namen liegt seit der Prüfung eine andere Datei. Sie bleibt, wie sie ist: bitte den Inhalt neu prüfen.",
+  "jobs_error_open": "Unklar, ob {file} nach {to} verschoben wurde: weder am alten noch am neuen Ort zu finden. namarr sieht wieder nach, sobald es geht.",
+  "jobs_error_parkedElsewhere": "Der alte Name ist inzwischen belegt. Die Datei liegt jetzt als {file}.",
+  "content_tickFirst": "Hake an, was umbenannt werden soll.",
+  "content_previewNone": "Vorschau",
   "library_saveTitle": "Platz sparen",
   "library_saveAbout": "ca. {size}",
   "library_saveConvert": "Große Dateien umwandeln",
