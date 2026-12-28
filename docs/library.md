@@ -93,7 +93,7 @@ it; where they are not known either, the bit rate is not compared.
 
 Everything that would be lost or stays open is named, also in the question before replacing. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
-[backup](#backups-of-replaced-files), and **History** can undo it. The old name stays as it is, so a label like
+[backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like
 `[720p]` in it is pointed out. Your consent holds for exactly these two files: if either changed, if you undo it, or
 choose another match or target in the workbench, it is gone and nothing is replaced. **Keep the old ones** ends the
 comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
