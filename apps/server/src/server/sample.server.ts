@@ -78,17 +78,25 @@ export type SampleState = {
   hdr?: "HDR10" | "HLG";
   /** Not Matroska: where a device only cannot open the container, no converting is needed. */
   repack: boolean;
+  /** The source has more colour resolution than a converted one. */
+  reducedColor?: boolean;
   /** The sample that runs, if it is not of this video. */
   busy?: { fileId: number; name: string };
   session?: SampleSession;
 };
 
-type Held = SampleSession & {
+/** `before`: the result of the same choice, kept until the new try has one. */
+type HeldVariant = Variant & { before?: Variant };
+
+type Held = Omit<SampleSession, "variants"> & {
   name: string;
   /** The video as it was when it was looked at. */
   seen: string;
   usedAt: number;
   video: VideoSource;
+  variants: HeldVariant[];
+  /** Numbers the runs: each writes files of its own, so a new try does not touch the result before. */
+  runs: number;
   source: SourceScene[];
 };
 
@@ -106,6 +114,9 @@ export type SampleDeps = {
   maxBytes?: number;
   freeBytes?: (dir: string) => Promise<number>;
 };
+
+/** The folders namarr makes, named by the session: nothing else is ever removed. */
+const OWN_FOLDER = /^[0-9a-f]{32}$/;
 
 /** Leaves one processor to the rest of the machine. */
 const threads = () => Math.max(1, os.availableParallelism() - 1);
@@ -154,14 +165,15 @@ export class SampleService {
     const real = await resolveInRoots(file, allowedRoots(getSettings(this.deps.db)));
     const stat = await fs.stat(real).catch(() => undefined);
     if (!stat?.isFile()) throw new Error(msg("sample_refused_missing"));
-    return { path: real, seen: `${stat.size}:${Math.round(stat.mtimeMs)}`, size: stat.size };
+    return { path: real, seen: `${stat.size}:${Math.round(stat.mtimeMs)}:${real}`, size: stat.size };
   }
 
   private async look(fileId: number, file: string, seen: string) {
     const known = this.looked.get(fileId);
     if (known?.seen === seen) return known.video;
     const video = await readVideo(file, { ffprobe: this.deps.ffprobe });
-    this.looked.set(fileId, { seen, video });
+    // A call that failed is asked again next time
+    if (!("refused" in video && video.retry)) this.looked.set(fileId, { seen, video });
     // A few are enough: asked while its dialog is open
     for (const old of [...this.looked.keys()].slice(0, -20)) this.looked.delete(old);
     return video;
@@ -191,9 +203,9 @@ export class SampleService {
     if (held) {
       held.usedAt = this.now();
       const { id, scenes, variants, hdr, toneMapped } = held;
-      state.session = { id, fileId, scenes, variants, hdr, toneMapped };
+      state.session = { id, fileId, scenes, variants: variants.map(({ before: _, ...v }) => v), hdr, toneMapped };
     }
-    return { ...state, hdr: video.hdr };
+    return { ...state, hdr: video.hdr, reducedColor: video.reducedColor };
   }
 
   /** Starts one variant; throws right away when it cannot begin. The work goes on in the background. */
@@ -209,7 +221,7 @@ export class SampleService {
       const { session, variant } = await this.prepare(fileId, row.path, name, choice);
       // Cancelled while the file was looked at: nothing may stay behind as running
       if (controller.signal.aborted) {
-        session.variants = session.variants.filter((v) => v !== variant);
+        this.takeBack(session, variant);
         if (!session.variants.length) this.drop(fileId);
         controller.signal.throwIfAborted();
       }
@@ -229,6 +241,8 @@ export class SampleService {
     const found = await this.open(file);
     const video = await this.look(fileId, found.path, found.seen);
     if ("refused" in video) throw new Error(video.refused);
+    // 4:2:0 has one colour for two by two pixels, and x265 takes no half ones
+    if (choice.format === "h265" && (video.width % 2 || video.height % 2)) throw new Error(msg("sample_error_oddSize"));
 
     let session = this.sessions.get(fileId);
     if (session && session.seen !== found.seen) {
@@ -251,14 +265,17 @@ export class SampleService {
         source: [],
         scenes,
         variants: [],
+        runs: 0,
         hdr: video.hdr,
         toneMapped: Boolean(video.hdr) && can.toneMap,
       };
       this.sessions.set(fileId, session);
     }
     const key = choiceKey(choice);
-    const variant: Variant = { key, choice, state: "running", progress: 0 };
+    const variant: HeldVariant = { key, choice, state: "running", progress: 0 };
     const at = session.variants.findIndex((v) => v.key === key);
+    const old = session.variants[at];
+    if (old?.state === "done") variant.before = old;
     if (at < 0) session.variants.push(variant);
     else session.variants[at] = variant;
     return { session, variant };
@@ -290,13 +307,16 @@ export class SampleService {
 
   private async used(): Promise<number> {
     let sum = 0;
-    for (const entry of await fs.readdir(this.deps.dir, { recursive: true, withFileTypes: true }).catch(() => [])) {
-      if (entry.isFile()) sum += (await fs.stat(path.join(entry.parentPath, entry.name)).catch(() => undefined))?.size ?? 0;
+    for (const session of this.sessions.values()) {
+      const folder = this.folder(session);
+      for (const name of await fs.readdir(folder).catch(() => [])) {
+        sum += (await fs.stat(path.join(folder, name)).catch(() => undefined))?.size ?? 0;
+      }
     }
     return sum;
   }
 
-  private async run(session: Held, variant: Variant, controller: AbortController): Promise<void> {
+  private async run(session: Held, variant: HeldVariant, controller: AbortController): Promise<void> {
     const folder = this.folder(session);
     const limit = AbortSignal.timeout(this.deps.timeLimitMs ?? TIME_LIMIT_MS);
     const signal = AbortSignal.any([controller.signal, limit]);
@@ -304,6 +324,8 @@ export class SampleService {
     const { video, scenes } = session;
     const made: NonNullable<Variant["scenes"]> = [];
     const measures: Measure[] = [];
+    session.runs++;
+    const prefix = `${variant.key}-r${session.runs}`;
     try {
       await fs.mkdir(folder, { recursive: true });
       const filters = pictureFilters(video, session.toneMapped);
@@ -313,11 +335,11 @@ export class SampleService {
         };
         session.source[i] ??= await measureSource(video, scene, tools);
         const source = session.source[i]!;
-        const clip = `${variant.key}-s${i}.mkv`;
+        const clip = `${prefix}-s${i}.mkv`;
         const encoded = await encodeScene(video, scene, variant.choice, path.join(folder, clip), {
           ...tools,
           threads: threads(),
-          maxBytes: this.maxBytes - (await this.used()),
+          maxBytes: await this.room(),
           onTime: (seconds) => share((seconds / scene.length) * 0.9),
         });
         if (i === 0) await checkHdr(video, path.join(folder, clip), tools);
@@ -327,7 +349,7 @@ export class SampleService {
           await takePicture({ file: video.file, scene }, frame, filters, path.join(folder, old), tools);
           session.scenes[i]!.old = old;
         }
-        const picture = `${variant.key}-s${i}.jpg`;
+        const picture = `${prefix}-s${i}.jpg`;
         await takePicture({ file: path.join(folder, clip) }, frame, filters, path.join(folder, picture), tools);
         made.push({ clip, picture });
         measures.push({ ...source, ...encoded, length: scene.length });
@@ -341,29 +363,48 @@ export class SampleService {
       variant.estimate = estimate({ size: stat.size, duration: video.duration, otherBytesPerSecond: other }, measures);
       variant.state = "done";
       variant.progress = 1;
+      for (const file of variant.before?.scenes?.flatMap((s) => [s.clip, s.picture]) ?? []) {
+        await fs.rm(path.join(folder, file), { force: true });
+      }
+      delete variant.before;
       this.deps.log.info({ file: video.file, choice: variant.key, seconds: measures.reduce((s, m) => s + m.seconds, 0) }, "Sample made");
     } catch (e) {
-      await this.discard(session, variant);
-      // Cancelled, dropped or namarr stopping: nothing to report
-      if (controller.signal.aborted) return;
-      const changed = (await this.open(video.file).catch(() => undefined))?.seen !== session.seen;
-      variant.state = "failed";
-      variant.error = changed ? msg("sample_error_changed") : limit.aborted ? msg("sample_error_timeLimit") : (e as Error).message;
-      this.deps.log.warn({ file: video.file, choice: variant.key, error: (e as Error).message }, "Sample failed");
+      for (const name of await fs.readdir(folder).catch(() => [])) {
+        if (name.startsWith(`${prefix}-`)) await fs.rm(path.join(folder, name), { force: true });
+      }
+      const cancelled = controller.signal.aborted;
+      const changed = !cancelled && (await this.open(video.file).catch(() => undefined))?.seen !== session.seen;
+      const error = changed ? msg("sample_error_changed") : limit.aborted ? msg("sample_error_timeLimit") : (e as Error).message;
+      // Cancelled: nothing to report, and the result before stands. After a failure it stands too, with the reason;
+      // not for a file that is another one now
+      if (cancelled) this.takeBack(session, variant);
+      else if (variant.before && !changed) this.takeBack(session, variant, error);
+      else {
+        variant.state = "failed";
+        variant.error = error;
+        delete variant.before;
+      }
+      // Without any result nothing is worth keeping
+      if (session.variants.every((v) => v.state !== "done")) {
+        await fs.rm(folder, { recursive: true, force: true });
+        for (const scene of session.scenes) delete scene.old;
+      }
+      if (!cancelled) this.deps.log.warn({ file: video.file, choice: variant.key, error: (e as Error).message }, "Sample failed");
     }
   }
 
-  /** The files of one variant; the pictures of the source stay for the others. */
-  private async discard(session: Held, variant: Variant): Promise<void> {
-    const folder = this.folder(session);
-    for (const name of await fs.readdir(folder).catch(() => [])) {
-      if (name.startsWith(`${variant.key}-`)) await fs.rm(path.join(folder, name), { force: true });
-    }
-    // Without any result nothing is worth keeping
-    if (session.variants.every((v) => v === variant || v.state !== "done")) {
-      await fs.rm(folder, { recursive: true, force: true });
-      for (const scene of session.scenes) delete scene.old;
-    }
+  /** A try that came to nothing makes way for the result it was to replace, if there is one. */
+  private takeBack(session: Held, variant: HeldVariant, error?: string): void {
+    const { before } = variant;
+    session.variants = session.variants.flatMap((v) => (v !== variant ? [v] : before ? [{ ...before, error }] : []));
+  }
+
+  /** How much ffmpeg may write now: what is left of the folder's limit, and never the last of the disk. */
+  private async room(): Promise<number> {
+    const free = await (this.deps.freeBytes ?? freeBytes)(this.deps.dir);
+    const room = Math.min(this.maxBytes - (await this.used()), free - SPARE_BYTES);
+    if (room <= 0) throw new Error(msg("sample_error_space", { size: Math.ceil(SPARE_BYTES / 1024 ** 2) }));
+    return room;
   }
 
   /** Stops what runs for this video; what was done before stays. */
@@ -374,7 +415,6 @@ export class SampleService {
     await running.done;
     const session = this.sessions.get(fileId);
     if (!session) return;
-    session.variants = session.variants.filter((v) => v.state !== "running");
     if (!session.variants.length) this.drop(fileId);
   }
 
@@ -399,10 +439,18 @@ export class SampleService {
     }
   }
 
-  /** The folder of the temporary files and all in it. A failure is no reason not to start or stop namarr. */
+  /**
+   * Removes what namarr put into the folder of the temporary files. The folder itself stays, it may be a link to
+   * another disk, and so does anything else in it. A failure is no reason not to start or stop namarr.
+   */
   private empty(): void {
     try {
-      fsSync.rmSync(this.deps.dir, { recursive: true, force: true });
+      if (!fsSync.existsSync(this.deps.dir)) return;
+      for (const entry of fsSync.readdirSync(this.deps.dir, { withFileTypes: true })) {
+        if (entry.isDirectory() && OWN_FOLDER.test(entry.name)) {
+          fsSync.rmSync(path.join(this.deps.dir, entry.name), { recursive: true, force: true });
+        }
+      }
     } catch (err) {
       this.deps.log.error({ err }, "The temporary files of the samples could not be removed");
     }

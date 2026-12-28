@@ -154,3 +154,78 @@ describe.skipIf(!can.h265)("eine Probe mit echtem ffmpeg", () => {
     await expect(checkHdr(video, at("film.mkv"), tools)).rejects.toThrow("sample_error_hdrLost");
   }, 30_000);
 });
+
+describe.skipIf(!can.h265)("eine Probe mit ungewöhnlichem Material", () => {
+  let dir: string;
+  const at = (name: string) => path.join(dir, name);
+  const source = async (file: string): Promise<VideoSource> => {
+    const found = await readVideo(file, tools);
+    if ("refused" in found) throw new Error(found.refused);
+    return found;
+  };
+  const scene = { start: 1, length: 2 };
+  const encode = (video: VideoSource, out: string) =>
+    encodeScene(video, scene, { format: "h265", quality: "small" }, at(out), { ...tools, threads: 2, maxBytes: 1e9 });
+  beforeAll(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "namarr-sample-odd-"));
+  });
+  afterAll(() => fs.rm(dir, { recursive: true, force: true }));
+
+  // AVI has no presentation times: ffprobe gives none for a part of the packets, or for none at all
+  it.each([
+    ["H.264", ["-c:v", "libx264"]],
+    ["Xvid mit B-Bildern", ["-c:v", "mpeg4", "-vtag", "XVID", "-bf", "2", "-q:v", "3"]],
+  ])(
+    "misst in einem AVI jedes Bild der Szene (%s)",
+    async (name, codec) => {
+      const file = at(`${name}.avi`);
+      await ffmpeg([...picture(), ...codec, file]);
+      const from = await measureSource(await source(file), scene, tools);
+      expect(from.sourceFrames).toBeGreaterThanOrEqual(48);
+    },
+    30_000,
+  );
+
+  it("erkennt Halbbilder auch, wenn die Datei mit ein paar Vollbildern anfängt (Senderlogo, Vorspann)", async () => {
+    const x264 = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25", "-bf", "0"];
+    await ffmpeg([...picture([], 1, "320x180"), ...x264, at("p.ts")]);
+    await ffmpeg([
+      ...["-f", "lavfi", "-i", "testsrc2=s=320x180:r=50:d=20", "-vf", "interlace=scan=tff"],
+      ...[...x264, "-flags", "+ildct+ilme", at("i.ts")],
+    ]);
+    await fs.writeFile(at("tv.ts"), Buffer.concat([await fs.readFile(at("p.ts")), await fs.readFile(at("i.ts"))]));
+    await expect(readVideo(at("tv.ts"), tools)).resolves.toMatchObject({ refused: expect.stringContaining("interlaced") });
+  }, 30_000);
+
+  // ffprobe calls it bt470bg, older ffmpeg takes it only as gamma28
+  it("wandelt PAL-Material mit seinen Farbangaben um", async () => {
+    const file = at("pal.mkv");
+    const tags = "setparams=color_primaries=bt470bg:color_trc=bt470bg:colorspace=bt470bg";
+    await ffmpeg([...picture(), "-vf", tags, "-c:v", "mpeg2video", "-q:v", "3", file]);
+    const video = await source(file);
+    expect(video.color.transfer).toBe("bt470bg");
+    expect((await encode(video, "pal-new.mkv")).encodedFrames).toBe(50);
+  }, 30_000);
+
+  it("lässt Video mit vollem Wertebereich so hell und so dunkel, wie es ist", async () => {
+    const file = at("full.mkv");
+    await ffmpeg([...picture(), "-vf", "scale=out_range=pc,format=yuvj420p", "-c:v", "libx264", "-crf", "10", file]);
+    const video = await source(file);
+    expect(video.color.range).toBe("pc");
+    await encode(video, "full-new.mkv");
+    const filters = pictureFilters(video, can.toneMap);
+    await takePicture({ file, scene }, 20, filters, at("full-old.jpg"), tools);
+    await takePicture({ file: at("full-new.mkv") }, 20, filters, at("full-new.jpg"), tools);
+    expect(await psnr(at("full-old.jpg"), at("full-new.jpg"))).toBeGreaterThan(35);
+  }, 30_000);
+
+  it.each(["pcm_f32be", "adpcm_ima_qt"])(
+    "nimmt auch Ton mit, den Matroska nicht fasst (%s)",
+    async (codec) => {
+      const file = at(`${codec}.mov`);
+      await ffmpeg([...picture(["-f", "lavfi", "-i", "sine=f=440:d=4"]), "-c:v", "libx264", "-c:a", codec, file]);
+      expect((await encode(await source(file), `${codec}.mkv`)).encodedFrames).toBe(50);
+    },
+    30_000,
+  );
+});

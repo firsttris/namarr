@@ -21,6 +21,8 @@ const MARGIN_FEW = 0.25;
 /** The saving of the middle from which it is worth it, as on the storage page; below the second, not at all. */
 const WORTH = 0.3;
 const LITTLE = 0.1;
+/** Scenes so different that the low end comes near nothing: no figure to give. */
+const UNSURE = 0.75;
 
 /**
  * The whole file: its picture shrinks as the picture of the scenes did against the same scenes of the source (a calm
@@ -46,6 +48,6 @@ export function estimate(file: { size: number; duration: number; otherBytesPerSe
   return {
     size,
     time: { low: file.duration * Math.min(...paces) * 0.9, high: file.duration * Math.max(...paces) * 1.2 },
-    verdict: saving >= WORTH ? "worth" : saving >= LITTLE ? "little" : "no",
+    verdict: margin >= UNSURE ? "unsure" : saving >= WORTH ? "worth" : saving >= LITTLE ? "little" : "no",
   };
 }

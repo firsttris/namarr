@@ -37,7 +37,7 @@ export type SourceScene = { sourceBytes: number; sourceFrames: number; otherByte
 /** Seconds read before a scene. */
 const SEEK_SLACK = 10;
 
-type Packets = { packets?: { stream_index?: number; pts_time?: string; size?: string }[] };
+type Packets = { packets?: { stream_index?: number; pts_time?: string; dts_time?: string; size?: string }[] };
 
 export async function measureSource(video: VideoSource, scene: Scene, { ffprobe, signal }: ConvertTools): Promise<SourceScene> {
   const from = video.startTime + scene.start;
@@ -46,13 +46,16 @@ export async function measureSource(video: VideoSource, scene: Scene, { ffprobe,
   // after its end: read well around it and take what lies inside
   const found = await ffprobeJson<Packets>(
     ffprobe,
-    ["-read_intervals", `${Math.max(0, from - SEEK_SLACK)}%${to + 2}`, "-show_entries", "packet=stream_index,pts_time,size"],
+    ["-read_intervals", `${Math.max(0, from - SEEK_SLACK)}%${to + 2}`, "-show_entries", "packet=stream_index,pts_time,dts_time,size"],
     video.file,
     signal,
   );
   const result = { sourceBytes: 0, sourceFrames: 0, otherBytes: 0 };
-  for (const p of found.packets ?? []) {
-    const at = Number(p.pts_time);
+  const packets = found.packets ?? [];
+  // AVI has no presentation times, or only for some packets: then the picture is taken by decoding times throughout
+  const byDecoding = packets.some((p) => p.stream_index === video.videoIndex && p.pts_time === undefined);
+  for (const p of packets) {
+    const at = Number(p.stream_index === video.videoIndex && byDecoding ? p.dts_time : (p.pts_time ?? p.dts_time));
     if (!(at >= from - 0.0005 && at < to - 0.0005)) continue;
     if (p.stream_index === video.videoIndex) {
       result.sourceBytes += Number(p.size);
@@ -64,7 +67,7 @@ export async function measureSource(video: VideoSource, scene: Scene, { ffprobe,
 }
 
 /** Sound that Matroska cannot hold as it is. */
-const UNPACKABLE = new Set(["pcm_bluray", "pcm_dvd"]);
+const UNPACKABLE = new Set(["pcm_bluray", "pcm_dvd", "pcm_s8", "pcm_f32be", "pcm_f64be", "adpcm_ima_qt"]);
 
 export type Encoded = Pick<Measure, "encodedBytes" | "encodedFrames" | "seconds">;
 

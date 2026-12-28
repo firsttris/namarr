@@ -127,6 +127,13 @@ describe("Was die Probe nicht anfasst", () => {
   });
 });
 
+describe("Was sich beim Umwandeln ändert", () => {
+  it("merkt sich, wenn die Quelle mehr Farbauflösung hat, als herauskommt", () => {
+    for (const pix_fmt of ["yuv422p10le", "yuv444p", "gbrp"]) expect(source(probeJson({ pix_fmt })).reducedColor).toBe(true);
+    for (const pix_fmt of ["yuv420p", "yuv420p10le", "yuvj420p"]) expect(source(probeJson({ pix_fmt })).reducedColor).toBe(false);
+  });
+});
+
 describe("Die Einstellungen für ffmpeg", () => {
   const after = (args: string[], name: string) => args[args.indexOf(name) + 1];
 
@@ -192,6 +199,10 @@ describe("Die Schätzung für die ganze Datei", () => {
     const same = estimate(file, [scene(1e6, 5e5), scene(1e6, 5e5), scene(1e6, 5e5)]);
     const mixed = estimate(file, [scene(1e6, 2e5), scene(1e6, 9e5), scene(1e6, 4e5)]);
     expect(mixed.size.high - mixed.size.low).toBeGreaterThan(same.size.high - same.size.low);
+  });
+
+  it("sagt, dass sich nichts schätzen lässt, wenn die Szenen zu verschieden ausfallen", () => {
+    expect(estimate(file, [scene(1e6, 1e4), scene(1e6, 1e4), scene(1e6, 9e5)]).verdict).toBe("unsure");
   });
 
   it("sagt, wenn es sich kaum oder gar nicht lohnt", () => {

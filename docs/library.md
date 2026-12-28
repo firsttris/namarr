@@ -236,31 +236,33 @@ reads your file. It does not convert whole files yet.
 | Choice | Options (the first is preselected) |
 |---|---|
 | Format | **H.265** plays almost everywhere · **AV1** is smaller still and needs newer devices |
-| Quality | **Balanced** · **Like the original** (hardly a difference, saves less) · **Small** (visibly smoother) |
+| Quality | **Balanced** · **Like the original** (usually hardly a difference, saves less) · **Small** (visibly smoother) |
 
 Quality is a constant quality (CRF) of `libx265` (preset medium) or `libsvtav1` (preset 6), not a fixed size: a calm
 picture gets smaller by itself than a grainy one. 10-bit video stays 10 bit, HDR10 and HLG stay HDR; resolution, sound
-tracks and frame rate are kept. You can try several combinations one after the other and compare them.
+tracks and frame rate are kept; colour resolution of 4:2:2 or 4:4:4 becomes 4:2:0, and the page says so. You can try several combinations one after the other and compare them.
 
 - **Scenes:** up to five of five seconds, spread between 8 % and 88 % of the running time (not the opening or the end
   credits), the same every time for the same file. A short video has fewer.
-- **Compare:** the same frame before and after, with a slider or a switch, and zoom up to 4× (arrow keys or drag to
-  move). Still pictures, because browsers do not play every format. HDR pictures are converted for ordinary screens,
+- **Compare:** the same frame before and after, with a slider (or drag on the picture) or a switch, and zoom up to 4×
+  (arrow keys or drag to move). Still pictures, because browsers do not play every format. HDR pictures are converted for ordinary screens,
   both in the same way; where ffmpeg cannot do that they look washed out, and the page says so.
 - **On the TV:** **Download this scene** gives the converted scene as MKV with the sound of the original.
 - **Size:** the picture of the scenes against the same scenes of your file, applied to the whole picture; sound,
   subtitles and other tracks are added as they are. It is a range, from five short pieces: treat it as a rough figure.
-  *Worth it* means at least 30 % smaller; *rather not* 10 to 30 %; below that it is not worth it.
+  Where the scenes differ too much, the page says that it cannot be
+  estimated. *Worth it* means at least 30 % smaller; *rather not* 10 to 30 %; below that it is not worth it.
 - **Time:** how long the scenes took, for the whole running time, on this machine with low priority. A range too.
 
 **Not tried, with the reason:** Dolby Vision and HDR10+ (their picture data would be lost), interlaced video (DVD, TV
-recordings), damaged or incomplete files, files without a running time or resolution. If a device only cannot open the
+recordings, also where only the storage is interlaced), damaged or incomplete files, files without a running time or resolution. If a device only cannot open the
 kind of file (MP4, TS), no conversion is needed: repacking into MKV loses nothing (namarr does not do that yet).
 
 **Limits and temporary files:** one sample runs at a time. You can cancel it, or close the window: it goes on (at most
 two hours) and its result waits. Everything is written to `samples` in the config folder (at most 2 GB, three videos),
-and removed on **Delete sample**, on cancel or error, six hours after you last looked at it, and when namarr stops or
-starts. Before a sample starts, namarr checks the free space. It needs `ffmpeg` and `ffprobe`, with `libx265` and
+in folders of its own (other files there are left alone), and removed on **Delete sample**, on cancel or error, six hours after you last looked at it, and when namarr stops or
+starts. namarr checks the free space before a sample starts and never writes into the last 200 MB. Trying a combination
+again keeps the result before until the new one is there. H.265 cannot take a picture of an odd width or height. It needs `ffmpeg` and `ffprobe`, with `libx265` and
 `libsvtav1` (the image and the AppImage bring them; AV1 is greyed out if the encoder is missing).
 
 ## In an external player

@@ -2557,7 +2557,7 @@
   "sample_av1Hint": "noch kleiner, braucht neuere Geräte",
   "sample_quality": "Qualität",
   "sample_original": "Wie das Original",
-  "sample_originalHint": "kaum ein Unterschied, spart weniger",
+  "sample_originalHint": "meist kaum ein Unterschied, spart weniger",
   "sample_balanced": "Ausgewogen",
   "sample_balancedHint": "etwas weniger feines Korn",
   "sample_small": "Klein",
@@ -2604,7 +2604,7 @@
   "sample_refused_resolution": "Die Datei sagt nicht, wie groß ihr Bild ist.",
   "sample_refused_dolbyVision": "Dolby Vision: Die Zusatzdaten für das Bild gingen beim Umwandeln verloren. Diese Datei lässt namarr in Ruhe.",
   "sample_refused_hdr10plus": "HDR10+: Die Zusatzdaten für das Bild gingen beim Umwandeln verloren. Diese Datei lässt namarr in Ruhe.",
-  "sample_refused_interlaced": "Das Bild besteht aus Halbbildern (interlaced, etwa von DVD oder TV). Dafür braucht es eine eigene Behandlung, die namarr noch nicht hat.",
+  "sample_refused_interlaced": "Das Bild ist in Halbbildern gespeichert (interlaced, etwa von DVD oder TV). Dafür braucht es eine eigene Behandlung, die namarr noch nicht hat.",
   "sample_refused_damaged": "Die Datei ist beschädigt oder unvollständig.",
   "sample_refused_missing": "Die Datei ist nicht da.",
   "sample_error_noFfmpeg": "ffmpeg ist nicht installiert.",
@@ -2617,5 +2617,8 @@
   "sample_error_busy": "Gerade läuft eine Probe für {name}. Es läuft immer nur eine.",
   "sample_error_space": "Zu wenig freier Platz für die Probe: Es braucht etwa {size} MB im Konfigurationsordner.",
   "sample_error_tooLarge": "Diese Datei ist so groß, dass die Probe zu viel Platz bräuchte.",
-  "sample_error_changed": "Die Datei hat sich währenddessen geändert. Probiere es noch einmal."
+  "sample_error_changed": "Die Datei hat sich währenddessen geändert. Probiere es noch einmal.",
+  "sample_unsure": "Die Szenen sind so verschieden, dass sich die Größe nicht schätzen lässt",
+  "sample_reducedColor": "Diese Datei hat mehr Farbauflösung (4:2:2 oder 4:4:4), als die umgewandelte bekommt (4:2:0).",
+  "sample_error_oddSize": "H.265 kann kein Bild mit ungerader Breite oder Höhe schreiben. Probiere AV1."
 }

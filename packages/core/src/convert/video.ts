@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import { msg } from "../i18n.ts";
 import { isTruncated } from "../scanner/inspect.ts";
+import { pickScenes } from "./scenes.ts";
 
 /** What a video has to say before it is converted, and why some are left alone. */
 
@@ -25,6 +26,8 @@ export type VideoSource = {
   /** Width of a pixel to its height: DVDs are stored narrower than they are shown. */
   pixelAspect: number;
   tenBit: boolean;
+  /** More colour resolution than 4:2:0, which is what comes out. */
+  reducedColor: boolean;
   hdr?: "HDR10" | "HLG";
   mastering?: MasteringDisplay;
   contentLight?: { maxContent: number; maxAverage: number };
@@ -34,7 +37,8 @@ export type VideoSource = {
   audio: string[];
 };
 
-export type Refused = { refused: string };
+/** `retry`: a call failed, which says nothing about the file for good. */
+export type Refused = { refused: string; retry?: boolean };
 
 type SideData = Record<string, unknown> & { side_data_type?: string };
 type ProbeStream = {
@@ -57,7 +61,7 @@ type ProbeStream = {
 export type ProbeJson = {
   format?: { duration?: string; start_time?: string };
   streams?: ProbeStream[];
-  /** The first frames of the picture: HDR data and interlacing often show only there. */
+  /** Frames from the start and from every scene: HDR data and interlacing often show only there. */
   frames?: { interlaced_frame?: number; side_data_list?: SideData[] }[];
 };
 
@@ -111,6 +115,7 @@ export function videoFrom(json: ProbeJson, file: string): VideoSource | Refused 
     height: video.height,
     pixelAspect: aspect > 0 && Number.isFinite(aspect) ? aspect : 1,
     tenBit: /(?:10|12|16)(?:le|be)$/.test(video.pix_fmt ?? ""),
+    reducedColor: /422|444|440|rgb|bgr|gbr/.test(video.pix_fmt ?? ""),
     hdr: video.color_transfer === "smpte2084" ? "HDR10" : video.color_transfer === "arib-std-b67" ? "HLG" : undefined,
     mastering: mastering(side.find((d) => d.side_data_type === "Mastering display metadata")),
     contentLight: light ? { maxContent: Number(light.max_content) || 0, maxAverage: Number(light.max_average) || 0 } : undefined,
@@ -150,18 +155,27 @@ export function ffprobeJson<T>(ffprobe: string, args: string[], file: string, si
 export async function readVideo(file: string, { ffprobe }: { ffprobe: string }): Promise<VideoSource | Refused> {
   try {
     const stat = await fs.stat(file);
-    if (!stat.isFile()) return { refused: msg("sample_refused_missing") };
+    if (!stat.isFile()) return { refused: msg("sample_refused_missing"), retry: true };
     if (await isTruncated(file, stat.size)) return { refused: msg("sample_refused_damaged") };
   } catch {
-    return { refused: msg("sample_refused_missing") };
+    return { refused: msg("sample_refused_missing"), retry: true };
   }
   try {
     const all = await ffprobeJson<ProbeJson>(ffprobe, ["-show_streams", "-show_format"], file);
-    const first = await ffprobeJson<ProbeJson>(ffprobe, ["-select_streams", "V:0", "-read_intervals", "%+#5", "-show_frames"], file);
-    return videoFrom({ ...all, frames: first.frames }, file);
+    // A broadcast can begin with full frames (a logo, the opening) and go on in half ones: look at every scene too
+    const duration = Number(all.format?.duration);
+    const from = Number(all.format?.start_time) || 0;
+    // A second of each, not a number of packets: after a jump the decoder holds the first ones back
+    const places = duration > 0 ? pickScenes(duration).map((s) => `${from + s.start}%+1`) : [];
+    const seen = await ffprobeJson<ProbeJson>(
+      ffprobe,
+      ["-select_streams", "V:0", "-read_intervals", ["%+#5", ...places].join(","), "-show_frames"],
+      file,
+    );
+    return videoFrom({ ...all, frames: seen.frames }, file);
   } catch (e) {
     // A missing program has a text as its code, a file ffprobe cannot read a number
     const code = (e as { code?: unknown }).code;
-    return { refused: msg(code === "ENOENT" ? "tracks_error_noFfprobe" : "sample_refused_damaged") };
+    return { refused: msg(code === "ENOENT" ? "tracks_error_noFfprobe" : "sample_refused_damaged"), retry: true };
   }
 }

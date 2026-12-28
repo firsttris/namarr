@@ -9,8 +9,8 @@ export type Choice = { format: Format; quality: ConvertQuality };
 
 export const choiceKey = ({ format, quality }: Choice) => `${format}-${quality}`;
 
-/** Where the estimate says converting stands: clearly smaller, only a little, or not at all. */
-export type SampleVerdict = "worth" | "little" | "no";
+/** Where the estimate says converting stands: clearly smaller, only a little, or not at all; `unsure`: the scenes differ too much. */
+export type SampleVerdict = "worth" | "little" | "no" | "unsure";
 
 /** From and to; never one exact number for something only tried on a few scenes. */
 export type Range = { low: number; high: number };

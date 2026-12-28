@@ -13,6 +13,9 @@ const CRF: Record<Format, Record<ConvertQuality, number>> = {
 const PRESET: Record<Format, string> = { h265: "medium", av1: "6" };
 export const ENCODERS: Record<Format, string> = { h265: "libx265", av1: "libsvtav1" };
 
+/** ffprobe's names that ffmpeg before 7 does not take back as they are. */
+const TRANSFER_OPTION: Record<string, string> = { bt470bg: "gamma28", bt470m: "gamma22" };
+
 /** x265 takes chromaticity in steps of 0.00002 and light in steps of 0.0001 cd/m². */
 function x265Display({ red, green, blue, white, maxLuminance, minLuminance }: MasteringDisplay): string {
   const point = ([x, y]: [number, number]) => `(${Math.round(x * 50_000)},${Math.round(y * 50_000)})`;
@@ -31,6 +34,7 @@ function svtDisplay({ red, green, blue, white, maxLuminance, minLuminance }: Mas
 export function encodeArgs(video: VideoSource, { format, quality }: Choice, threads: number): string[] {
   const { color, mastering, contentLight } = video;
   const hdr10 = video.hdr === "HDR10";
+  const pixels = video.tenBit ? "yuv420p10le" : "yuv420p";
   const params =
     format === "h265"
       ? [
@@ -55,13 +59,16 @@ export function encodeArgs(video: VideoSource, { format, quality }: Choice, thre
     "-crf",
     `${CRF[format][quality]}`,
     "-pix_fmt",
-    video.tenBit ? "yuv420p10le" : "yuv420p",
+    pixels,
+    // Older versions of ffmpeg squeeze a full value range into the limited one on the way, and still call it full
+    ...(color.range === "pc" ? ["-vf", `scale=in_range=pc:out_range=pc,format=${pixels}`] : []),
     // Every frame stays, none twice: the pictures compared are the same ones
     "-fps_mode:v",
     "passthrough",
     ...(color.primaries ? ["-color_primaries", color.primaries] : []),
-    ...(color.transfer ? ["-color_trc", color.transfer] : []),
-    ...(color.matrix ? ["-colorspace", color.matrix] : []),
+    ...(color.transfer ? ["-color_trc", TRANSFER_OPTION[color.transfer] ?? color.transfer] : []),
+    // RGB (`gbr`) becomes YUV: the matrix of the source would be wrong for it
+    ...(color.matrix && color.matrix !== "gbr" ? ["-colorspace", color.matrix] : []),
     ...(color.range ? ["-color_range", color.range] : []),
     format === "h265" ? "-x265-params" : "-svtav1-params",
     params.join(":"),

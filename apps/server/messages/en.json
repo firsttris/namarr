@@ -2557,7 +2557,7 @@
   "sample_av1Hint": "smaller still, needs newer devices",
   "sample_quality": "Quality",
   "sample_original": "Like the original",
-  "sample_originalHint": "hardly a difference, saves less",
+  "sample_originalHint": "usually hardly a difference, saves less",
   "sample_balanced": "Balanced",
   "sample_balancedHint": "a little less fine grain",
   "sample_small": "Small",
@@ -2604,7 +2604,7 @@
   "sample_refused_resolution": "The file does not say how large its picture is.",
   "sample_refused_dolbyVision": "Dolby Vision: converting would lose the extra picture data. namarr leaves this file alone.",
   "sample_refused_hdr10plus": "HDR10+: converting would lose the extra picture data. namarr leaves this file alone.",
-  "sample_refused_interlaced": "The picture is interlaced (as from DVD or TV). That needs a treatment of its own, which namarr does not have yet.",
+  "sample_refused_interlaced": "The picture is stored as interlaced (as from DVD or TV). That needs a treatment of its own, which namarr does not have yet.",
   "sample_refused_damaged": "The file is damaged or incomplete.",
   "sample_refused_missing": "The file is not there.",
   "sample_error_noFfmpeg": "ffmpeg is not installed.",
@@ -2617,5 +2617,8 @@
   "sample_error_busy": "A sample of {name} is running. Only one runs at a time.",
   "sample_error_space": "Not enough free space for the sample: it needs about {size} MB in the config folder.",
   "sample_error_tooLarge": "This file is so large that a sample would need too much space.",
-  "sample_error_changed": "The file changed meanwhile. Try again."
+  "sample_error_changed": "The file changed meanwhile. Try again.",
+  "sample_unsure": "The scenes differ so much that the size cannot be estimated",
+  "sample_reducedColor": "This file has more colour resolution (4:2:2 or 4:4:4) than a converted one gets (4:2:0).",
+  "sample_error_oddSize": "H.265 cannot write a picture with an odd width or height. Try AV1."
 }

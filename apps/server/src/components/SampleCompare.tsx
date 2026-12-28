@@ -55,10 +55,12 @@ export function SampleCompare({ old, next, label }: { old: string; next: string;
   const pull = (dx: number, dy: number) => {
     if (zoom > 1) setAt((p) => ({ x: clamp(p.x - dx / (zoom - 1)), y: clamp(p.y - dy / (zoom - 1)) }));
   };
+  /** Pressed or dragged on the picture: the whole picture moves the divider, a zoomed one itself. */
   const drag = (e: PointerEvent<HTMLDivElement>) => {
     if (e.buttons !== 1) return;
     const box = e.currentTarget.getBoundingClientRect();
-    pull(e.movementX / box.width, e.movementY / box.height);
+    if (zoom > 1) pull(e.movementX / box.width, e.movementY / box.height);
+    else if (mode === "slider") setSplit(Math.round(clamp((e.clientX - box.left) / box.width) * 100));
   };
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const arrows: Record<string, [number, number]> = {
@@ -98,10 +100,16 @@ export function SampleCompare({ old, next, label }: { old: string; next: string;
         // biome-ignore lint/a11y/noNoninteractiveTabindex: focusable to move the zoomed picture with the keys
         tabIndex={0}
         onKeyDown={keys}
-        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          if (zoom === 1) drag(e);
+        }}
         onPointerMove={drag}
         data-testid="sample-view"
-        className={cx("relative w-full overflow-hidden rounded-lg bg-black", zoom > 1 && "cursor-grab touch-none")}
+        className={cx(
+          "relative w-full overflow-hidden rounded-lg bg-black",
+          zoom > 1 ? "cursor-grab touch-none" : mode === "slider" && "cursor-ew-resize touch-pan-y",
+        )}
         style={{ aspectRatio: ratio, maxHeight: "60vh", maxWidth: `calc(60vh * ${ratio})`, marginInline: "auto" }}
       >
         {picture(old, m.sample_old(), setRatio)}

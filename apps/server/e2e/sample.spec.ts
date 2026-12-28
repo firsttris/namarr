@@ -111,6 +111,14 @@ test("Probe eines Films: umwandeln, vergleichen, laden und löschen, ohne die Da
   await expect(divider).toHaveValue("0");
   await divider.press("ArrowRight");
   await expect(divider).toHaveValue("1");
+  // Pressing and dragging on the picture moves it too
+  const box = (await view.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(divider).toHaveValue("25");
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(divider).toHaveValue("75");
 
   await dialog.getByRole("button", { name: "Umschalten" }).click();
   await dialog.getByRole("group", { name: "Umschalten" }).getByRole("button", { name: "Vorher" }).click();

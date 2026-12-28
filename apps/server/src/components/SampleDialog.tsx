@@ -119,6 +119,7 @@ export function SampleDialog({ fileId, name, onClose }: { fileId: number; name: 
         )}
         {state && !state.can.ffmpeg && <p className="m-0 text-sm text-accent">{m.sample_noFfmpeg()}</p>}
         {state?.repack && !state.refused && <p className="m-0 text-[13px] text-muted">{m.sample_repack()}</p>}
+        {state?.reducedColor && !state.refused && <p className="m-0 text-[13px] text-muted">{m.sample_reducedColor()}</p>}
         {state?.busy && (
           <div role="status" className="flex flex-wrap items-center gap-3 text-[13px] text-accent">
             <span>{m.sample_busy({ name: state.busy.name })}</span>
@@ -179,7 +180,7 @@ export function SampleDialog({ fileId, name, onClose }: { fileId: number; name: 
   );
 }
 
-const VERDICT = { worth: m.sample_worth, little: m.sample_little, no: m.sample_no } as const;
+const VERDICT = { worth: m.sample_worth, little: m.sample_little, no: m.sample_no, unsure: m.sample_unsure } as const;
 
 function Results({ state, session, onCancel }: { state: SampleState; session: SampleSession; onCancel: () => void }) {
   const locale = localeOf();
@@ -227,12 +228,18 @@ function Results({ state, session, onCancel }: { state: SampleState; session: Sa
                 </div>
               </>
             )}
-            {v.state === "failed" && <ErrorNote error={v.error && localize(v.error)} />}
+            {v.error && <ErrorNote error={localize(v.error)} />}
             {v.estimate && (
               <div className="flex flex-col gap-0.5 text-[13px]">
                 <span className="font-semibold text-strong">
-                  {m.sample_size({ size: sizeRange(v.estimate.size, locale), now: formatBytes(state.size, locale) })}
-                  <span className={cx("ml-2 font-normal", v.estimate.verdict === "worth" ? "text-ok" : "text-accent")}>
+                  {v.estimate.verdict !== "unsure" &&
+                    m.sample_size({ size: sizeRange(v.estimate.size, locale), now: formatBytes(state.size, locale) })}
+                  <span
+                    className={cx(
+                      v.estimate.verdict !== "unsure" && "ml-2 font-normal",
+                      v.estimate.verdict === "worth" ? "text-ok" : "text-accent",
+                    )}
+                  >
                     {VERDICT[v.estimate.verdict]()}
                   </span>
                 </span>

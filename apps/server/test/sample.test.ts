@@ -175,8 +175,9 @@ describe.skipIf(process.platform === "win32")("Probe auf dem Server", () => {
   });
 
   it("räumt nach einem Neustart auf, und nach Ablauf der Zeit", async () => {
-    await fs.mkdir(path.join(dir(), "old"), { recursive: true });
-    await fs.writeFile(path.join(dir(), "old", "s0.mkv"), "left");
+    const old = path.join(dir(), "0123456789abcdef0123456789abcdef");
+    await fs.mkdir(old, { recursive: true });
+    await fs.writeFile(path.join(old, "s0.mkv"), "left");
     let now = 1_000_000;
     service = make({ now: () => now });
     expect(await leftovers()).toEqual([]);
@@ -249,5 +250,77 @@ describe.skipIf(process.platform === "win32")("Probe auf dem Server", () => {
     const download = await get(clip, "?download");
     expect(download.status).toBe(200);
     expect(download.headers.get("content-disposition")).toContain(encodeURIComponent("Film - 1 H.265 balanced.mkv"));
+  });
+
+  it("sagt bei ungerader Bildgröße, dass H.265 das nicht kann, AV1 aber schon", async () => {
+    const odd = { ...PROBE, streams: [{ ...PROBE.streams[0]!, width: 321, height: 181 }] };
+    await fs.writeFile(path.join(tmp, "probe.json"), JSON.stringify(odd));
+    await expect(service.start(file, choice)).rejects.toThrow("sample_error_oddSize");
+    await service.start(file, { format: "av1", quality: "balanced" });
+    await settled("done");
+  });
+
+  it("löscht im Ordner der Proben nur, was es selbst angelegt hat", async () => {
+    service.stop();
+    await fs.mkdir(dir(), { recursive: true });
+    await fs.writeFile(path.join(dir(), "urlaub.mkv"), "mine");
+    service = make();
+    await service.start(file, choice);
+    await settled("done");
+    service.stop();
+    await expect(fs.readFile(path.join(dir(), "urlaub.mkv"), "utf8")).resolves.toBe("mine");
+  });
+
+  it("probiert eine umbenannte Datei unter ihrem neuen Namen", async () => {
+    // Looked at under the old name, as on opening the dialog
+    await service.state(file);
+    const [from, to] = [path.join(tmp, "movies", "Film.mkv"), path.join(tmp, "movies", "Film (2010).mkv")];
+    await fs.rename(from, to);
+    db.$client.query("UPDATE library_files SET path = ? WHERE id = ?").run(to, file);
+    await service.start(file, choice);
+    await settled("done");
+  });
+
+  it("hält eine Datei nicht für immer für beschädigt, wenn ffprobe nur einmal fehlte oder scheiterte", async () => {
+    const probe = path.join(tmp, "ffprobe");
+    await fs.rename(probe, `${probe}.away`);
+    expect((await service.state(file)).refused).toBeDefined();
+    await fs.rename(`${probe}.away`, probe);
+    expect((await service.state(file)).refused).toBeUndefined();
+  });
+
+  it("behält das erste Ergebnis, wenn ein neuer Versuch derselben Wahl abgebrochen wird oder scheitert", async () => {
+    await service.start(file, choice);
+    await settled("done");
+    const clip = async () => {
+      const { session } = await service.state(file);
+      return { session: session!, made: session!.variants[0]!, path: service.file(session!.id, session!.variants[0]!.scenes![0]!.clip) };
+    };
+    const first = await clip();
+    await mode("hang");
+    await service.start(file, choice);
+    await pid();
+    await service.cancel(file);
+    const after = await clip();
+    expect(after.made.state).toBe("done");
+    expect(after.made.scenes).toEqual(first.made.scenes);
+    await expect(fs.readFile(after.path!.path, "utf8")).resolves.toBe("converted\n");
+
+    await mode("fail");
+    await service.start(file, choice);
+    await expect.poll(async () => (await variant())?.error).toContain("Conversion failed!");
+    const kept = await clip();
+    expect(kept.made.state).toBe("done");
+    await expect(fs.readFile(kept.path!.path, "utf8")).resolves.toBe("converted\n");
+  });
+
+  it("lässt ffmpeg beim Schreiben nicht an den freien Rest der Platte", async () => {
+    await mode("big");
+    // Room to begin with: what the sample is expected to take and the spare
+    service = make({ freeBytes: async () => 200 * 1024 ** 2 + 500_000 });
+    await service.start(file, choice);
+    await settled("failed");
+    expect((await variant())!.error).toContain("sample_error_tooLarge");
+    expect(await leftovers()).toEqual([]);
   });
 });
