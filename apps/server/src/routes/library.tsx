@@ -6,6 +6,7 @@ import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
+import { LibraryGone } from "~/components/LibraryGone";
 import { LibraryStorage } from "~/components/LibraryStorage";
 import { LibraryUpcoming } from "~/components/LibraryUpcoming";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
@@ -49,16 +50,22 @@ import {
 } from "~/lib/library-health";
 import { formatName } from "~/lib/library-savings";
 import { type Space, searchSpace } from "~/lib/library-space";
-import { type Search, searchEnum, searchString } from "~/lib/search";
+import { type Search, searchEnum, searchNumber, searchString } from "~/lib/search";
 import { formatBytes } from "~/lib/transfer";
+import { CATEGORIES, type Category } from "~/lib/watched";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upcoming", "series", "storage", "check", "downloads"] as const;
+const LIBRARY_TABS = ["overview", "upcoming", "series", "storage", "gone", "check", "downloads"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
+const searchCategory = searchEnum(CATEGORIES);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): Filtered & UpcomingSearch & { folder?: string; tab?: LibraryTab; space?: Space } => ({
+  validateSearch: (
+    s: Search,
+  ): Filtered & UpcomingSearch & { folder?: string; tab?: LibraryTab; space?: Space; gone?: Category; years?: number } => ({
+    gone: searchCategory(s.gone),
+    years: searchNumber(s.years),
     space: searchSpace(s.space),
     folder: searchString(s.folder),
     tab: searchLibraryTab(s.tab),
@@ -100,6 +107,7 @@ function Library() {
     { id: "upcoming", label: m.library_tabUpcoming() },
     { id: "series", label: m.library_tabFilmSeries() },
     { id: "storage", label: m.library_tabStorage() },
+    { id: "gone", label: m.library_tabGone() },
     { id: "check", label: m.library_tabCheck() },
     ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
   ];
@@ -149,6 +157,15 @@ function Library() {
             tracks={overviewQuery.data.tracks}
             // A step of its own, so that the browser's back button leads up again
             onSpace={(space) => navigate({ search: { ...search, tab: "storage", space }, resetScroll: false })}
+          />
+        </div>
+      )}
+      {tab === "gone" && (
+        <div role="tabpanel" id={tabPanelId("library", "gone")} aria-labelledby={tabId("library", "gone")}>
+          <LibraryGone
+            category={search.gone ?? "seen"}
+            years={search.years}
+            onFilter={(next) => navigate({ search: { ...search, tab: "gone", gone: next.gone, years: next.years }, replace: true })}
           />
         </div>
       )}
@@ -1242,7 +1259,8 @@ function Backups() {
   const keepId = useId();
   const [ask, dialog] = useConfirm();
   const { data, error } = useQuery({ queryKey: ["backups"], queryFn: () => getBackups() });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["backups"] });
+  // "Can go" says how long backups are kept
+  const refresh = () => Promise.all(["backups", "watched"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const remove = useMutation({
     mutationFn: (which: { operationIds: number[] } | { upTo: number }) => deleteBackupsFn({ data: which }),
     onSuccess: refresh,
@@ -1260,7 +1278,7 @@ function Backups() {
   const confirmed = async (title: string, first = "") =>
     (await ask({ title, body: `${first}${m.backups_confirmBody()}`, confirm: m.common_delete() })) !== null;
   return (
-    <Panel aria-labelledby={headingId} className="flex flex-col">
+    <Panel id="backups" aria-labelledby={headingId} className="flex scroll-mt-4 flex-col">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5">
         <div className="flex min-w-0 flex-grow basis-72 flex-col gap-0.5">
           <h2 id={headingId} className="m-0 text-base font-semibold">
@@ -1315,7 +1333,9 @@ function Backups() {
               <span className="min-w-0 flex-grow basis-64 font-mono text-xs">
                 <Path path={b.file} />
               </span>
-              <span className="text-muted">{[formatBytes(b.size, locale), dt.format(new Date(b.at))].join(" · ")}</span>
+              <span className="text-muted">
+                {[formatBytes(b.size, locale), dt.format(new Date(b.at)), ...(b.deleted ? [m.backups_deletedFile()] : [])].join(" · ")}
+              </span>
               {b.replaced ? (
                 <Button
                   size="sm"

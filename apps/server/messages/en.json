@@ -277,7 +277,7 @@
   "preview_approveGroup": "Approve all {n} waiting files of {name}",
   "nav_library": "Library",
   "library_title": "Library",
-  "library_subtitle": "Checks what is already there: wrong names, missing episodes, duplicate files. Nothing is moved.",
+  "library_subtitle": "Checks what is already there: wrong names, missing episodes, duplicate files. Checking moves nothing.",
   "library_noFolders": "No folder for movies or series yet.",
   "library_addFolder": "Add a folder",
   "library_checkedAt": "Last checked: {when}",
@@ -340,8 +340,8 @@
   ],
   "library_showUnsure": "View",
   "library_unanswered": "No episode list from the source for: {titles}",
-  "backups_title": "Backups of replaced files",
-  "backups_text": "When namarr replaces a file with a better one, the old one stays next to it so you can undo it.",
+  "backups_title": "Backups of replaced and deleted files",
+  "backups_text": "When namarr replaces a file with a better one, or you delete under “Can go”, the old one stays next to it so you can undo it.",
   "backups_none": "None at the moment.",
   "backups_total": [
     {
@@ -370,7 +370,7 @@
   ],
   "backups_confirmOne": "Delete the backup of {file}?",
   "backups_confirmKeep": "Delete backups automatically after {days} days?",
-  "backups_confirmBody": "The old files are then gone for good. Undo only moves the new file back, not the replaced one.",
+  "backups_confirmBody": "The old files are then gone for good. Undo cannot bring them back.",
   "backups_deleted": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
@@ -1930,5 +1930,126 @@
   ],
   "settings_tracks": "Audio tracks",
   "settings_keepLanguages": "Languages to keep",
-  "settings_keepHint": "Audio tracks in other languages are ticked for removal, never commentaries, audio descriptions, tracks without a language or the original language where the file marks it as such. Subtitles are never ticked. Only what you confirm is removed. With nothing set there is no suggestion."
+  "settings_keepHint": "Audio tracks in other languages are ticked for removal, never commentaries, audio descriptions, tracks without a language or the original language where the file marks it as such. Subtitles are never ticked. Only what you confirm is removed. With nothing set there is no suggestion.",
+  "actions_delete": "Deleted",
+  "library_tabGone": "Can go",
+  "gone_error_server": "{server}: {reason}",
+  "gone_error_answer": "The answer cannot be read.",
+  "gone_error_half": "{why} These files could not be moved back; they are in the history: {files}",
+  "gone_skip_changed": "No longer on the list: watched, made a favourite, kept or changed since.",
+  "gone_skip_files": "The files changed since the preview.",
+  "gone_skip_busy": "namarr is working on one of the files.",
+  "gone_skip_missing": "A file is gone. Check the folder again.",
+  "gone_skip_notFile": "Not a file: {path}",
+  "gone_setup": "Set up your Jellyfin, Emby or Plex server in the settings, and namarr reads here what has been watched.",
+  "gone_setupLink": "Set up a media server",
+  "gone_asking": "Asking the media servers …",
+  "gone_refresh": "Ask again",
+  "gone_people": "Whose state counts",
+  "gone_peopleNone": "Choose at least one person.",
+  "gone_mode": "When something counts as watched",
+  "gone_modeAll": "All have watched it",
+  "gone_modeAny": "One person is enough",
+  "gone_category": "Which list",
+  "gone_seen": "Watched",
+  "gone_never": "Never watched",
+  "gone_seenSince": "Last watched",
+  "gone_neverSince": "Unwatched",
+  "gone_halfYear": "more than 6 months ago",
+  "gone_ago": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "more than 1 year ago", "nPlural=other": "more than {n} years ago" }
+    }
+  ],
+  "gone_here": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "for more than 1 year", "nPlural=other": "for more than {n} years" }
+    }
+  ],
+  "gone_total": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} entry, {size}", "nPlural=other": "{n} entries, {size}" }
+    }
+  ],
+  "gone_empty": "Nothing matches.",
+  "gone_unmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 film or season could not be matched or judged for sure and is left out.",
+        "nPlural=other": "{n} films and seasons could not be matched or judged for sure and are left out."
+      }
+    }
+  ],
+  "gone_rules": "Favourites, anything started and the newest season of running series are never listed.",
+  "gone_plex": "While people of Plex are chosen, the newest season of every series stays: Plex does not say whether it has ended. Plex has no favourites, and namarr sees what was started there only for the owner.",
+  "gone_film": "Film",
+  "gone_lastSeen": "last watched {date}",
+  "gone_keep": "Keep",
+  "gone_keepOf": "Keep {name}",
+  "gone_more": "Show more",
+  "gone_selected": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "1 selected, {size}", "nPlural=other": "{n} selected, {size}" }
+    }
+  ],
+  "gone_selectedNone": "Nothing selected",
+  "gone_selectedMax": "At most {n} at once.",
+  "gone_review": "Review files",
+  "gone_previewTitle": "Move these files to the backup",
+  "gone_reading": "Reading the files …",
+  "gone_kindVideo": "Video",
+  "gone_kindSubtitle": "Subtitle",
+  "gone_kindExtra": "Extra",
+  "gone_linked": "has another name too (e.g. still seeding): frees nothing",
+  "gone_frees": "Free once deleted for good: {size}",
+  "gone_confirmTitle": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "Move 1 entry to the backup?", "nPlural=other": "Move {n} entries to the backup?" }
+    }
+  ],
+  "gone_deleted": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "1 entry moved to the backup.", "nPlural=other": "{n} entries moved to the backup." }
+    }
+  ],
+  "gone_notFreeYet": "The space ({size}) is only free once you delete the backups.",
+  "gone_toBackups": "Go to the backups",
+  "gone_undone": "Brought back.",
+  "gone_undoFailed": "Not everything could be brought back: {reason}",
+  "gone_keptTitle": "Kept ({n})",
+  "gone_unkeep": "Suggest again",
+  "gone_unkeepOf": "Suggest {name} again",
+  "backups_deletedFile": "deleted",
+  "gone_since": "counted from {date}",
+  "gone_move": "Move to the backup",
+  "gone_fateKept": "The files are not deleted at once but moved to the backup. You can bring them back in the history until you delete the backup; only then are they gone for good and the space free.",
+  "gone_fateDays": "The files are not deleted at once but moved to the backup. You can bring them back in the history for {days} days. After that namarr deletes them for good on its own; only then is the space free.",
+  "gone_notFreeYetDays": "The space ({size}) is free in {days} days, when namarr deletes the backups for good.",
+  "gone_olderBackup": "An older backup stays until you delete the backups: {path} ({size})",
+  "gone_newUsers": "New on the server and not counted: {names}",
+  "gone_stale": "A chosen person or a server is missing from the answer, so nothing is listed here. Check the choice and confirm it.",
+  "gone_confirmChoice": "Confirm choice",
+  "gone_neverOff": "Plex: the history has entries that match no film or episode any more. Whether something was really never watched cannot be told, so this list stays empty while people of Plex are chosen.",
+  "gone_skip_people": "The chosen people no longer match the server. Choose again.",
+  "gone_skip_stale": "namarr was busy and the media server's answer is no longer fresh. Try again.",
+  "gone_skip_name": "A file name is too long for the backup. Shorten it first.",
+  "gone_confirmFirst": "Choose whose state counts and confirm the choice. Nothing is listed before that.",
+  "gone_manyServers": "Only what is found on every server with chosen people is counted. If a server has a different library, untick its people.",
+  "gone_skip_retention": "How long backups are kept has changed meanwhile. Review the files again.",
+  "gone_olderGoes": "An older backup of this file is then deleted along with it, after {days} days: {path} ({size})",
+  "gone_olderStays": "An older backup stays; it may be the last copy of something else: {path} ({size})"
 }

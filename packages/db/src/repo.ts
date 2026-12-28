@@ -23,6 +23,7 @@ import {
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { jobTargetRoots, type LibraryFolder, migrateFolders } from "./folders.ts";
 import { type NameFormat, newFormatId } from "./formats.ts";
+import { episodesOfFile, seasonsOfFile } from "./library.ts";
 import type { RuleSet } from "./rule-sets.ts";
 import type * as schema from "./schema.ts";
 import {
@@ -82,6 +83,8 @@ export type Settings = {
   libraryRefresh: { kind: "jellyfin" | "plex" | "emby"; url: string; token: string }[];
   /** Fetch missing subtitles from OpenSubtitles, with the user's own key and account. */
   subtitles: SubtitleSettings;
+  /** "Can go": whose watched state counts, and whether all of them or one must have seen it. */
+  watched?: { users: string[]; mode: "all" | "any"; known?: string[] };
   /** Set once profiles were taken over into formats and watch folders. */
   profilesMigrated?: boolean;
   /** The first steps on the start page were hidden. */
@@ -642,6 +645,70 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
   }
 }
 
+/** The deletions ("Can go", not brought back) of a file of this name after that operation. */
+export const deletionsOf = (db: AnyDb, file: string, afterId: number): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(
+      and(
+        eq(operations.action, "delete"),
+        eq(operations.fromPath, file),
+        gt(operations.id, afterId),
+        isNull(operations.undoneAt),
+        // One that is only noted has not happened yet
+        gt(operations.executedAt, OPEN),
+      ),
+    )
+    .all();
+
+/** The later operation that set aside what lay there to put another file in its place. */
+export const replacedBy = (db: AnyDb, file: string, afterId: number): Operation | undefined =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), gt(operations.id, afterId), isNull(operations.undoneAt), isNotNull(operations.backupPath)))
+    .orderBy(operations.id)
+    .limit(1)
+    .get();
+
+/**
+ * What was deleted on purpose ("Can go"), so nobody reports it as missing: films by TMDB id, seasons per title
+ * (`provider:externalId`). It ends with an undo, and for good once a file of it is in the library again.
+ */
+export function deletedOnPurpose(db: AnyDb): { films: Set<string>; seasons: Map<string, Map<number, Deleted>> } {
+  const films = new Set<string>();
+  const seasons = new Map<string, Map<number, Deleted>>();
+  const rows = db
+    .select({ restore: operations.restore, at: operations.executedAt })
+    .from(operations)
+    .where(and(eq(operations.action, "delete"), isNull(operations.undoneAt)))
+    .all();
+  for (const { restore, at } of rows) {
+    if (!restore || restore.wanted) continue;
+    const { title, file } = restore;
+    if (title.kind === "movie") {
+      const id = title.provider === "tmdb" ? title.externalId : title.tmdbId;
+      if (id) films.add(id);
+      continue;
+    }
+    const key = `${title.provider}:${title.externalId}`;
+    const of = seasons.get(key) ?? new Map<number, Deleted>();
+    seasons.set(key, of);
+    const day = at.toISOString().slice(0, 10);
+    for (const n of seasonsOfFile(file)) {
+      const season = of.get(n) ?? { until: day, episodes: new Set<string>() };
+      of.set(n, season);
+      if (day > season.until) season.until = day;
+      for (const e of episodesOfFile(file)) season.episodes.add(e);
+    }
+  }
+  return { films, seasons };
+}
+
+/** A season that was deleted: what had aired by then, and the episodes that were there. */
+export type Deleted = { until: string; episodes: Set<string> };
+
 export function forgetBackup(db: AnyDb, operationId: number) {
   db.update(operations).set({ backupPath: null, along: null }).where(eq(operations.id, operationId)).run();
 }
@@ -820,6 +887,14 @@ export function setOperation(db: AnyDb, id: number, values: Partial<NewOperation
 }
 
 export const dropOperation = (db: AnyDb, id: number): void => void db.delete(operations).where(eq(operations.id, id)).run();
+
+/** Deletions that were noted and may not have happened yet: a stop or a lost drive in between. */
+export const openDeletes = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.action, "delete"), eq(operations.undoneAt, OPEN)))
+    .all();
 
 /** The jobs whose files are on their way, or were when something stopped them. */
 export const unsettledJobs = (db: AnyDb): number[] =>
@@ -1139,7 +1214,7 @@ export function broughtBy(db: AnyDb, file: string, before = Number.MAX_SAFE_INTE
   const last = (where: SQL | undefined) => db.select().from(operations).where(and(done, where)).orderBy(desc(operations.id)).limit(1).get();
   const brought = last(eq(operations.toPath, file));
   if (!brought) return undefined;
-  const away = last(and(eq(operations.fromPath, file), inArray(operations.action, ["move", "rename"])));
+  const away = last(and(eq(operations.fromPath, file), inArray(operations.action, ["move", "rename", "delete"])));
   return away && away.id > brought.id ? undefined : brought;
 }
 

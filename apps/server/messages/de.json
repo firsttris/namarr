@@ -277,7 +277,7 @@
   "preview_approveGroup": "Alle {n} wartenden Dateien von {name} freigeben",
   "nav_library": "Mediathek",
   "library_title": "Mediathek",
-  "library_subtitle": "Prüft, was schon da ist: falsche Namen, fehlende Folgen, doppelte Dateien. Verschoben wird dabei nichts.",
+  "library_subtitle": "Prüft, was schon da ist: falsche Namen, fehlende Folgen, doppelte Dateien. Beim Prüfen wird nichts verschoben.",
   "library_noFolders": "Noch kein Ordner für Filme oder Serien.",
   "library_addFolder": "Ordner anlegen",
   "library_checkedAt": "Zuletzt geprüft: {when}",
@@ -340,8 +340,8 @@
   ],
   "library_showUnsure": "Ansehen",
   "library_unanswered": "Keine Folgenliste von der Quelle für: {titles}",
-  "backups_title": "Sicherungen ersetzter Dateien",
-  "backups_text": "Ersetzt namarr eine Datei durch eine bessere, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
+  "backups_title": "Sicherungen ersetzter und gelöschter Dateien",
+  "backups_text": "Ersetzt namarr eine Datei durch eine bessere oder löschst du unter „Kann weg“, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
   "backups_none": "Zurzeit keine.",
   "backups_total": [
     {
@@ -370,7 +370,7 @@
   ],
   "backups_confirmOne": "Sicherung von {file} löschen?",
   "backups_confirmKeep": "Sicherungen nach {days} Tagen automatisch löschen?",
-  "backups_confirmBody": "Die alten Dateien sind danach endgültig weg. Rückgängig holt dann nur noch die neue Datei zurück, nicht die ersetzte.",
+  "backups_confirmBody": "Die alten Dateien sind danach endgültig weg. Rückgängig holt sie nicht mehr zurück.",
   "backups_deleted": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
@@ -1936,5 +1936,126 @@
   ],
   "settings_tracks": "Tonspuren",
   "settings_keepLanguages": "Sprachen, die bleiben sollen",
-  "settings_keepHint": "Tonspuren in anderen Sprachen werden zum Entfernen angekreuzt, nie Kommentare, Audiodeskriptionen, Spuren ohne Sprache oder die Originalsprache, wenn die Datei sie als solche markiert. Untertitel werden nie angekreuzt. Entfernt wird nur, was du bestätigst. Ohne Auswahl gibt es keinen Vorschlag."
+  "settings_keepHint": "Tonspuren in anderen Sprachen werden zum Entfernen angekreuzt, nie Kommentare, Audiodeskriptionen, Spuren ohne Sprache oder die Originalsprache, wenn die Datei sie als solche markiert. Untertitel werden nie angekreuzt. Entfernt wird nur, was du bestätigst. Ohne Auswahl gibt es keinen Vorschlag.",
+  "actions_delete": "Gelöscht",
+  "library_tabGone": "Kann weg",
+  "gone_error_server": "{server}: {reason}",
+  "gone_error_answer": "Die Antwort lässt sich nicht lesen.",
+  "gone_error_half": "{why} Diese Dateien ließen sich nicht zurücklegen, sie stehen im Verlauf: {files}",
+  "gone_skip_changed": "Steht nicht mehr auf der Liste: inzwischen gesehen, favorisiert, behalten oder verändert.",
+  "gone_skip_files": "Die Dateien haben sich seit der Vorschau geändert.",
+  "gone_skip_busy": "An einer Datei arbeitet namarr gerade.",
+  "gone_skip_missing": "Eine Datei ist nicht mehr da. Prüf den Ordner neu.",
+  "gone_skip_notFile": "Keine Datei: {path}",
+  "gone_setup": "Richte in den Einstellungen deinen Jellyfin-, Emby- oder Plex-Server ein, dann liest namarr hier, was schon gesehen wurde.",
+  "gone_setupLink": "Medienserver einrichten",
+  "gone_asking": "Frage die Medienserver …",
+  "gone_refresh": "Neu abfragen",
+  "gone_people": "Wessen Stand zählt",
+  "gone_peopleNone": "Wähl mindestens eine Person.",
+  "gone_mode": "Wann gilt etwas als gesehen",
+  "gone_modeAll": "Alle haben es gesehen",
+  "gone_modeAny": "Eine Person reicht",
+  "gone_category": "Welche Liste",
+  "gone_seen": "Gesehen",
+  "gone_never": "Nie gesehen",
+  "gone_seenSince": "Zuletzt gesehen",
+  "gone_neverSince": "Ungesehen",
+  "gone_halfYear": "vor mehr als 6 Monaten",
+  "gone_ago": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "vor mehr als 1 Jahr", "nPlural=other": "vor mehr als {n} Jahren" }
+    }
+  ],
+  "gone_here": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "seit mehr als 1 Jahr", "nPlural=other": "seit mehr als {n} Jahren" }
+    }
+  ],
+  "gone_total": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "{n} Eintrag, {size}", "nPlural=other": "{n} Einträge, {size}" }
+    }
+  ],
+  "gone_empty": "Nichts, was dazu passt.",
+  "gone_unmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 Film oder Staffel ließ sich nicht sicher zuordnen oder beurteilen und fehlt hier.",
+        "nPlural=other": "{n} Filme und Staffeln ließen sich nicht sicher zuordnen oder beurteilen und fehlen hier."
+      }
+    }
+  ],
+  "gone_rules": "Favoriten, Angefangenes und die neueste Staffel laufender Serien stehen nie hier.",
+  "gone_plex": "Solange Personen von Plex gewählt sind, bleibt die neueste Staffel jeder Serie: Plex sagt nicht, ob sie zu Ende ist. Favoriten kennt Plex nicht, und Angefangenes sieht namarr dort nur beim Besitzer.",
+  "gone_film": "Film",
+  "gone_lastSeen": "zuletzt gesehen {date}",
+  "gone_keep": "Behalten",
+  "gone_keepOf": "{name} behalten",
+  "gone_more": "Mehr anzeigen",
+  "gone_selected": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "1 ausgewählt, {size}", "nPlural=other": "{n} ausgewählt, {size}" }
+    }
+  ],
+  "gone_selectedNone": "Nichts ausgewählt",
+  "gone_selectedMax": "Höchstens {n} auf einmal.",
+  "gone_review": "Dateien ansehen",
+  "gone_previewTitle": "Diese Dateien in die Sicherung verschieben",
+  "gone_reading": "Lese die Dateien …",
+  "gone_kindVideo": "Video",
+  "gone_kindSubtitle": "Untertitel",
+  "gone_kindExtra": "Extra",
+  "gone_linked": "hat noch einen anderen Namen (etwa zum Seeden): gibt nichts frei",
+  "gone_frees": "Frei, sobald endgültig gelöscht: {size}",
+  "gone_confirmTitle": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "1 Eintrag in die Sicherung verschieben?", "nPlural=other": "{n} Einträge in die Sicherung verschieben?" }
+    }
+  ],
+  "gone_deleted": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": { "nPlural=one": "1 Eintrag in die Sicherung verschoben.", "nPlural=other": "{n} Einträge in die Sicherung verschoben." }
+    }
+  ],
+  "gone_notFreeYet": "Der Platz ({size}) ist erst frei, wenn du die Sicherungen löschst.",
+  "gone_toBackups": "Zu den Sicherungen",
+  "gone_undone": "Zurückgeholt.",
+  "gone_undoFailed": "Nicht alles ließ sich zurückholen: {reason}",
+  "gone_keptTitle": "Behalten ({n})",
+  "gone_unkeep": "Wieder vorschlagen",
+  "gone_unkeepOf": "{name} wieder vorschlagen",
+  "backups_deletedFile": "gelöscht",
+  "gone_since": "gerechnet ab {date}",
+  "gone_move": "In die Sicherung verschieben",
+  "gone_fateKept": "Die Dateien werden nicht sofort gelöscht, sondern in die Sicherung verschoben. Du kannst sie im Verlauf zurückholen, bis du die Sicherung löschst; erst dann sind sie endgültig weg und der Platz frei.",
+  "gone_fateDays": "Die Dateien werden nicht sofort gelöscht, sondern in die Sicherung verschoben. Du kannst sie {days} Tage lang im Verlauf zurückholen. Danach löscht namarr sie von selbst endgültig; erst dann ist der Platz frei.",
+  "gone_notFreeYetDays": "Der Platz ({size}) wird in {days} Tagen frei: dann löscht namarr die Sicherungen endgültig.",
+  "gone_olderBackup": "Eine ältere Sicherung bleibt liegen, bis du die Sicherungen löschst: {path} ({size})",
+  "gone_newUsers": "Neu am Server und nicht mitgezählt: {names}",
+  "gone_stale": "Eine gewählte Person oder ein Server fehlt in der Antwort, darum steht hier nichts. Prüf die Auswahl und bestätige sie.",
+  "gone_confirmChoice": "Auswahl bestätigen",
+  "gone_neverOff": "Plex: Im Verlauf stehen Einträge, die zu keinem Film und keiner Folge mehr passen. Ob etwas wirklich nie gesehen wurde, lässt sich nicht sagen; solange Personen von Plex gewählt sind, ist diese Liste darum leer.",
+  "gone_skip_people": "Die gewählten Personen passen nicht mehr zum Server. Wähl neu.",
+  "gone_skip_stale": "namarr war beschäftigt, die Antwort des Medienservers ist nicht mehr frisch. Versuch es noch einmal.",
+  "gone_skip_name": "Ein Dateiname ist zu lang für die Sicherung. Kürz ihn zuerst.",
+  "gone_confirmFirst": "Wähl, wessen Stand zählt, und bestätige die Auswahl. Vorher steht hier nichts.",
+  "gone_manyServers": "Gezählt wird nur, was bei jedem Server mit gewählten Personen zu finden ist. Hat ein Server eine andere Mediathek, hak seine Personen ab.",
+  "gone_skip_retention": "Die Aufbewahrung der Sicherungen wurde inzwischen geändert. Sieh dir die Dateien noch einmal an.",
+  "gone_olderGoes": "Eine ältere Sicherung dieser Datei wird dann mit gelöscht, nach {days} Tagen: {path} ({size})",
+  "gone_olderStays": "Eine ältere Sicherung bleibt liegen, sie ist vielleicht die letzte Kopie von etwas anderem: {path} ({size})"
 }

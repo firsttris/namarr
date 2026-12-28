@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
 import { inbox, jobItems, jobs, operations } from "./schema.ts";
@@ -33,8 +33,8 @@ function renamedByDay(db: AnyDb, now: Date, days: number) {
   const rows = db
     .select({ id: operations.id, item: operations.jobItemId, at: operations.executedAt })
     .from(operations)
-    // A removed track renames nothing
-    .where(and(gte(operations.executedAt, first), isNull(operations.undoneAt), ne(operations.action, "tracks")))
+    // A removed track or a deletion renames nothing
+    .where(and(gte(operations.executedAt, first), isNull(operations.undoneAt), notInArray(operations.action, ["tracks", "delete"])))
     .all();
   const files = new Map<string, Set<number>>();
   for (const r of rows) {
