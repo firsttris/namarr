@@ -1,0 +1,1 @@
+ALTER TABLE `operations` ADD `shift_json` text;

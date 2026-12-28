@@ -2240,5 +2240,66 @@
   "gone_manyServers": "Only what is found on every server with chosen people is counted. If a server has a different library, untick its people.",
   "gone_skip_retention": "How long backups are kept has changed meanwhile. Review the files again.",
   "gone_olderGoes": "An older backup of this file is then deleted along with it, after {days} days: {path} ({size})",
-  "gone_olderStays": "An older backup stays; it may be the last copy of something else: {path} ({size})"
+  "gone_olderStays": "An older backup stays; it may be the last copy of something else: {path} ({size})",
+  "subsync_button": "Check subtitles",
+  "subsync_running": "namarr is listening to the videos. This can take a few minutes.",
+  "subsync_cancelled": "Cancelled. Nothing was changed.",
+  "subsync_capped": "Only the first {n} files were checked.",
+  "subsync_waiting": "Not checked yet",
+  "subsync_fits": "Fits",
+  "subsync_late": "Runs {s} s late",
+  "subsync_early": "Runs {s} s early",
+  "subsync_drift": "Drifts (another frame rate)",
+  "subsync_varies": "The shift changes at about {time}",
+  "subsync_different": "Belongs to another version",
+  "subsync_unknown": "Cannot be told",
+  "subsync_bySound": "Compared with the sound",
+  "subsync_bySubtitle": "Compared with the subtitles inside the video",
+  "subsync_bySubtitleOf": "Compared with the subtitles inside the video ({language})",
+  "subsync_compare": "Compare lines and nudge by hand",
+  "subsync_byHand": "Move by hand: {name}",
+  "subsync_reset": "Reset",
+  "subsync_play": "Play with these times",
+  "subsync_later": "{s} s later",
+  "subsync_earlier": "{s} s earlier",
+  "subsync_stretched": "adjusted to the frame rate",
+  "subsync_change": "Change: {shift}",
+  "subsync_applyNone": "Nothing ticked",
+  "subsync_backup": "The old file stays as a backup, and you can undo it in the history. The video is not touched.",
+  "subsync_adjusted": "Adjusted",
+  "subsync_error_busy": "A check is running already. Wait for it or cancel it.",
+  "subsync_error_noFfmpeg": "namarr needs ffmpeg for this, and it is not installed.",
+  "subsync_error_none": "There is no subtitle file (SRT, VTT, ASS) next to the videos.",
+  "subsync_error_format": "namarr does not read this file: no timed subtitles, a link or too large",
+  "subsync_error_video": "The video cannot be read",
+  "subsync_error_changed": "The file changed since the check: please check again",
+  "subsync_error_outdated": "The check is gone: please check again",
+  "subsync_error_stalled": "ffmpeg stopped reading: is the drive still there?",
+  "subsync_error_read": "ffmpeg could not read the video: {why}",
+  "actions_retime": "Times changed",
+  "subtitles_adjust": "Check and adjust the times of downloaded subtitles",
+  "subtitles_adjustHint": "namarr compares them with the video and changes them only when it is sure. Needs ffmpeg and takes a while for each video.",
+  "subsync_apply": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Adjust {n} file",
+        "nPlural=other": "Adjust {n} files"
+      }
+    }
+  ],
+  "subsync_applied": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file adjusted. You can undo it in the history.",
+        "nPlural=other": "{n} files adjusted. You can undo it in the history."
+      }
+    }
+  ],
+  "subsync_noSound": "The video has no sound",
+  "subsync_atStart": "{shift} at the start",
+  "fileops_undo_timesKept": "Its times were changed and the old version is deleted: the file stays"
 }

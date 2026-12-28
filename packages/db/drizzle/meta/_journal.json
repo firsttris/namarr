@@ -141,6 +141,13 @@
       "when": 1798444963649,
       "tag": "0019_great_loki",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798447704615,
+      "tag": "0020_happy_giant_girl",
+      "breakpoints": true
     }
   ]
 }

@@ -158,6 +158,7 @@ async function shutdown(signal: string) {
   stopping = true;
   rt.log.info({ signal }, "Stopping namarr");
   rt.transcoder.stop();
+  rt.subsync.stop();
   rt.checksums.stop();
   await rt.watch.stop();
   // Let a running file operation finish; the queue stops between files.

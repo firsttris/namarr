@@ -12,6 +12,7 @@ import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/Libra
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
+import { SubtitleCheck, SubtitleCheckButton } from "~/components/SubtitleCheck";
 import { TrackTasks } from "~/components/TrackTasks";
 import { Button, buttonClass, ErrorNote, Panel, tileStyle } from "~/components/ui";
 import {
@@ -34,6 +35,7 @@ import { type Filtered, filteredSearch } from "~/lib/library-health";
 import { type Space, searchSpace } from "~/lib/library-space";
 import { removedText } from "~/lib/removed-text";
 import { type Search, searchNumber } from "~/lib/search";
+import { shiftText } from "~/lib/subsync";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -287,6 +289,9 @@ function LibraryTitlePage() {
     );
   };
 
+  /** Text subtitles with times namarr can change. */
+  const canRetime = (fileId: number) => (sidecars.subtitlesByFileId[fileId] ?? []).some((s) => /\.(srt|vtt|ass|ssa)$/i.test(s.name));
+
   const actions: FileActions = {
     root: title.rootFolder,
     // Files of a series without a number are no copies of each other, and the server removes none of them
@@ -302,6 +307,12 @@ function LibraryTitlePage() {
     archiving: archiveDuplicate.isPending,
     subtitles: subtitlesEnabled ? { queued: queuedSubs, fetch: fetchSubs.mutate, pending: fetchSubs.isPending } : undefined,
     sidecars: renderSubtitleChips,
+    // For one episode; a film has the button above
+    checkSubtitles:
+      title.kind === "series"
+        ? (id, name) =>
+            canRetime(id) && <SubtitleCheckButton titleId={numericId} fileId={id} name={name} className={buttonClass({ size: "sm" })} />
+        : undefined,
     check: {
       busy: checking.busy,
       again: checking.start,
@@ -459,6 +470,9 @@ function LibraryTitlePage() {
                 </button>
               )}
               <ContentCheckButton titleId={numericId} className={quiet} />
+              {title.kind === "movie" && files.some((f) => canRetime(f.id)) && (
+                <SubtitleCheckButton titleId={numericId} className={quiet} />
+              )}
               {files.length > 0 && (
                 <button
                   type="button"
@@ -487,6 +501,11 @@ function LibraryTitlePage() {
 
       <ContentCheck titleId={numericId} />
 
+      <SubtitleCheck
+        titleId={numericId}
+        files={files.map((f) => ({ id: f.id, label: title.title, path: f.path, quality: f.quality, size: f.size }))}
+      />
+
       {resultsAt("title")}
 
       <TrackTasks fileIds={files.map((f) => f.id)} />
@@ -504,7 +523,19 @@ function LibraryTitlePage() {
         <LibrarySeasons
           key={titleId}
           error={rowError}
-          seasonAction={(season) => <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />}
+          seasonAction={(season) => (
+            <>
+              <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
+              {files.some((f) => f.season === season && canRetime(f.id)) && (
+                <SubtitleCheckButton
+                  titleId={numericId}
+                  season={season}
+                  name={m.library_season({ n: season })}
+                  className={buttonClass({ size: "sm" })}
+                />
+              )}
+            </>
+          )}
           seasons={seasons}
           files={files}
           title={title.title}
@@ -575,7 +606,8 @@ function LibraryTitlePage() {
             {history.map((op) => (
               <li key={op.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
                 <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-muted uppercase">
-                  {op.action === "tracks" && op.removed ? removedText(op.removed) : op.action}
+                  {op.action === "tracks" && op.removed ? removedText(op.removed) : op.action === "retime" ? m.actions_retime() : op.action}
+                  {op.shift && ` · ${shiftText(op.shift, localeOf())}`}
                 </span>
                 <span className="min-w-0 flex-grow truncate font-mono text-ink" title={`${op.fromPath} → ${op.toPath}`}>
                   {splitPath(op.fromPath).name} → {splitPath(op.toPath).name}

@@ -65,6 +65,31 @@ type Deps = {
   refresh: () => Promise<void>;
 };
 
+/**
+ * A new version of a file (`replaceFile`) into the history, its size into the library, and nothing left to tidy up:
+ * all at once. Subtitles with new times (`retime`) go this way too.
+ */
+export function recordNewVersion(db: Db, r: OperationRecord): void {
+  db.transaction(() => {
+    insertOperation(db, {
+      action: r.action,
+      fromPath: r.from,
+      toPath: r.to,
+      size: r.size,
+      inode: r.inode,
+      mtime: r.mtime === undefined ? null : Math.floor(r.mtime),
+      backupPath: r.backup ?? null,
+      removed: r.removed ?? null,
+      digest: r.digest ?? null,
+      shift: r.shift ?? null,
+      createdDirs: [],
+      executedAt: new Date(),
+    });
+    setFileSize(db, r.to, r.size);
+    setTrackStep(db, r.to, undefined);
+  });
+}
+
 const runs = (command: string) =>
   new Promise<boolean>((resolve) => execFile(command, ["-version"], { timeout: 30_000 }, (err) => resolve(!err)));
 
@@ -218,7 +243,7 @@ export class TracksService {
           this.emit();
         },
       });
-      this.record(record);
+      recordNewVersion(this.deps.db, record);
       Object.assign(task, { state: "done", progress: 1, saved: before - record.size });
       log.info({ file: record.to, saved: before - record.size }, "Tracks removed");
       this.deps.changed([found.titleId]);
@@ -233,29 +258,8 @@ export class TracksService {
       void this.deps.refresh().catch((err) => log.error({ err }, "Refresh failed"));
   }
 
-  /** The new version into the history, its size into the library, and nothing left to tidy up: all at once. */
-  private record(r: OperationRecord) {
-    const { db } = this.deps;
-    db.transaction(() => {
-      insertOperation(db, {
-        action: r.action,
-        fromPath: r.from,
-        toPath: r.to,
-        size: r.size,
-        inode: r.inode,
-        mtime: r.mtime === undefined ? null : Math.floor(r.mtime),
-        backupPath: r.backup ?? null,
-        removed: r.removed ?? null,
-        createdDirs: [],
-        executedAt: new Date(),
-      });
-      setFileSize(db, r.to, r.size);
-      setTrackStep(db, r.to, undefined);
-    });
-  }
-
   /** After a crash, a full or a lost drive: see `recoverReplace`. In the file queue only. */
-  private async tidy(): Promise<void> {
+  async tidy(): Promise<void> {
     const { db, log } = this.deps;
     for (const step of trackSteps(db)) {
       // A drive that hangs or is not there: it waits
@@ -263,7 +267,7 @@ export class TracksService {
       try {
         const { done, record } = await recoverReplace(step);
         if (record) {
-          this.record(record);
+          recordNewVersion(this.deps.db, record);
           log.info({ file: record.to }, "New version from before the stop added to the history");
         } else if (done && !(await exists(step.part))) setTrackStep(db, step.file, undefined);
       } catch (err) {
