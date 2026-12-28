@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ProbeVerdict } from "@namarr/core";
+import { type ProbeVerdict, partialOf, replaceFile } from "@namarr/core";
 import {
   allItems,
   type Db,
@@ -33,6 +33,7 @@ import { JobService } from "../src/server/jobs.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
 import { LibraryInspector } from "../src/server/library-health.server.ts";
 import { QuasarrService } from "../src/server/quasarr.server.ts";
+import { recordNewVersion } from "../src/server/tracks.server.ts";
 import { UpgradeService } from "../src/server/upgrade.server.ts";
 
 const log = { info: () => {}, warn: () => {}, error: () => {} };
@@ -345,6 +346,44 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     expect(await names("dl/pack")).toEqual([NEW]);
     // and it is shown again with what went wrong
     expect((await arrived())[0]).toMatchObject({ error: expect.stringContaining("fileops_error_replacedChanged") });
+  });
+
+  /** What writing chapters does to a file of the library: a new version under the same name, in the history. */
+  const addChapters = async () => {
+    await write(`${OLD}.neu`, `${await read(OLD)} mit=Kapiteln`);
+    await fs.rename(at(`${OLD}.neu`), partialOf(at(OLD)));
+    const record = await replaceFile(at(OLD), partialOf(at(OLD)));
+    recordNewVersion(db, { ...record, action: "chapters" });
+  };
+
+  it.each(["vor", "nach"])("ersetzt nichts, wenn die alte Datei %s dem Klick Kapitel bekommen hat", async (when) => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    const jobId = await arrive(id, { [NEW]: "1080p de" });
+    const [c] = await arrived();
+    const st = await fs.stat(at(OLD));
+    saveChecksum(db, at(OLD), { algorithm: "sha256", value: "alt", size: st.size, mtime: Math.floor(st.mtimeMs), inode: st.ino });
+    const pick = [{ itemId: c!.itemId, seen: c!.seen! }];
+    if (when === "vor") {
+      await addChapters();
+      await expect(upgrade.replace("d1", "de", pick)).rejects.toThrow("upgrade_error_changed");
+    } else {
+      let release!: () => void;
+      void jobs.inFileQueue(() => new Promise<void>((done) => (release = done)));
+      await upgrade.replace("d1", "de", pick);
+      await addChapters();
+      release();
+      await jobs.idle();
+      expect(allItems(db, jobId)).toMatchObject([{ state: "failed" }]);
+    }
+    expect(await read(OLD)).toBe("720p de mit=Kapiteln");
+    expect(await names("dl/pack")).toEqual([NEW]);
+    // The old content went aside with what is known of it, the new one is read anew; undo brings it back
+    const [op] = listOperations(db);
+    expect(listOperations(db)).toHaveLength(1);
+    expect(getChecksum(db, at(OLD))).toBeUndefined();
+    await jobs.undo({ operationIds: [op!.id] });
+    expect(await read(OLD)).toBe("720p de");
+    expect(getChecksum(db, at(OLD))).toMatchObject({ value: "alt" });
   });
 
   it("macht nach einem Neustart weiter, was zugestimmt war", async () => {

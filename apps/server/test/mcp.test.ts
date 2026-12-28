@@ -39,6 +39,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     jobs,
     library: undefined as never,
     content: undefined as never,
+    intro: undefined as never,
     inspector: undefined as never,
     tracks: undefined as never,
     subsync: undefined as never,

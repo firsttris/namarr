@@ -1654,14 +1654,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "One file is probably something else.", "nPlural=other": "{n} files are probably something else." }
+      "match": {
+        "nPlural=one": "One file is probably something else.",
+        "nPlural=other": "{n} files are probably something else."
+      }
     }
   ],
   "content_allFit": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Nothing wrong: the file fits.", "nPlural=other": "Nothing wrong: all {n} files fit." }
+      "match": {
+        "nPlural=one": "Nothing wrong: the file fits.",
+        "nPlural=other": "Nothing wrong: all {n} files fit."
+      }
     }
   ],
   "content_nothingButUnknown": [
@@ -1680,14 +1686,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Cannot be told (1)", "nPlural=other": "Cannot be told ({n})" }
+      "match": {
+        "nPlural=one": "Cannot be told (1)",
+        "nPlural=other": "Cannot be told ({n})"
+      }
     }
   ],
   "content_fits": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Fits (1)", "nPlural=other": "Fits ({n})" }
+      "match": {
+        "nPlural=one": "Fits (1)",
+        "nPlural=other": "Fits ({n})"
+      }
     }
   ],
   "content_tickAll": "Tick all",
@@ -1695,7 +1707,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Preview one file", "nPlural=other": "Preview {n} files" }
+      "match": {
+        "nPlural=one": "Preview one file",
+        "nPlural=other": "Preview {n} files"
+      }
     }
   ],
   "content_previewHint": "Nothing is renamed before the preview, with history and undo.",
@@ -1708,14 +1723,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "One file is {off}", "nPlural=other": "{n} files are {off}" }
+      "match": {
+        "nPlural=one": "One file is {off}",
+        "nPlural=other": "{n} files are {off}"
+      }
     }
   ],
   "content_group_other": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "One file is not what its name says", "nPlural=other": "{n} files are not what their names say" }
+      "match": {
+        "nPlural=one": "One file is not what its name says",
+        "nPlural=other": "{n} files are not what their names say"
+      }
     }
   ],
   "content_group_blocked": [
@@ -1752,14 +1773,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "one episode later than named", "nPlural=other": "{n} episodes later than named" }
+      "match": {
+        "nPlural=one": "one episode later than named",
+        "nPlural=other": "{n} episodes later than named"
+      }
     }
   ],
   "content_earlier": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "one episode earlier than named", "nPlural=other": "{n} episodes earlier than named" }
+      "match": {
+        "nPlural=one": "one episode earlier than named",
+        "nPlural=other": "{n} episodes earlier than named"
+      }
     }
   ],
   "content_why_silent": "Nothing but its name speaks of this file.",
@@ -2146,21 +2173,30 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "more than 1 year ago", "nPlural=other": "more than {n} years ago" }
+      "match": {
+        "nPlural=one": "more than 1 year ago",
+        "nPlural=other": "more than {n} years ago"
+      }
     }
   ],
   "gone_here": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "for more than 1 year", "nPlural=other": "for more than {n} years" }
+      "match": {
+        "nPlural=one": "for more than 1 year",
+        "nPlural=other": "for more than {n} years"
+      }
     }
   ],
   "gone_total": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} entry, {size}", "nPlural=other": "{n} entries, {size}" }
+      "match": {
+        "nPlural=one": "{n} entry, {size}",
+        "nPlural=other": "{n} entries, {size}"
+      }
     }
   ],
   "gone_unmatched": [
@@ -2190,14 +2226,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Move 1 entry to the backup?", "nPlural=other": "Move {n} entries to the backup?" }
+      "match": {
+        "nPlural=one": "Move 1 entry to the backup?",
+        "nPlural=other": "Move {n} entries to the backup?"
+      }
     }
   ],
   "gone_deleted": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "1 entry moved to the backup.", "nPlural=other": "{n} entries moved to the backup." }
+      "match": {
+        "nPlural=one": "1 entry moved to the backup.",
+        "nPlural=other": "{n} entries moved to the backup."
+      }
     }
   ],
   "gone_notFreeYet": "The space ({size}) is only free once you delete the backups.",
@@ -2381,7 +2423,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "That is 1 film.", "nPlural=other": "That is {n} films." }
+      "match": {
+        "nPlural=one": "That is 1 film.",
+        "nPlural=other": "That is {n} films."
+      }
     }
   ],
   "sort_languages": "Languages you understand (audio or subtitles)",
@@ -2434,5 +2479,72 @@
   "settings_omdbHelp": "Only for the critics’ ratings under “Sort out”. Free at omdbapi.com.",
   "settings_omdbStored": "Stored. Leave empty to keep it, “-” removes it.",
   "sort_filterDiffer": "Divided",
-  "sort_criticsFromBoth": "namarr uses what OMDb says, otherwise what your media server has stored."
+  "sort_criticsFromBoth": "namarr uses what OMDb says, otherwise what your media server has stored.",
+  "intro_error_noFfmpeg": "This needs ffmpeg, which is missing",
+  "intro_error_noSound": "The sound of the file cannot be read",
+  "intro_refused_container": "Chapters can only be written into MKV files",
+  "intro_refused_chapters": "The file has several chapter lists or ones played in their own order: nothing is added to them",
+  "intro_refused_times": "These times do not fit the file",
+  "intro_refused_nothing": "The file already has these chapters",
+  "intro_find": "Find intro",
+  "intro_title": "Intro and credits · Season {season}",
+  "intro_running": "Listening to the episodes and comparing them. This takes a few minutes; nothing is changed.",
+  "intro_cancelled": "Cancelled",
+  "intro_explain": "Found by the sound that the episodes share. Listen to it and correct the times, then tick what to write. Only sure ones are ticked in advance.",
+  "intro_from": "from",
+  "intro_to": "to",
+  "intro_sure": "sure",
+  "intro_unsure": "not sure",
+  "intro_none": "none found",
+  "intro_byHand": "changed by hand",
+  "intro_kept": "The file already has this chapter; it stays",
+  "intro_write": "Write {kind} of {episode}",
+  "intro_time": "{kind} {edge}, {episode} (m:ss)",
+  "intro_playStart": "Play start",
+  "intro_playEnd": "Play end",
+  "intro_playStartOf": "Play the start: {kind} of {episode}",
+  "intro_playEndOf": "Play the end: {kind} of {episode}",
+  "intro_clip": "{kind}, {edge} at {time}",
+  "intro_edgeStart": "start",
+  "intro_edgeEnd": "end",
+  "intro_badTimes": "These times do not work (m:ss, start before end, within the running time)",
+  "intro_cost": "Each ticked file is written anew once, {size} in all. The old files stay as backups and need that space until you delete them.",
+  "intro_hardlinked": "{n} of them have another name too (a download that is seeding): deleting the backup will not free their space.",
+  "intro_writeStart": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Write chapters into {n} file",
+        "nPlural=other": "Write chapters into {n} files"
+      }
+    }
+  ],
+  "intro_players": "What players do with these chapters",
+  "intro_playerJellyfin": "Jellyfin: offers to skip with the official plugin “Chapter Segments Provider”, after its scan.",
+  "intro_playerMpv": "mpv: the chapterskip script skips “Opening” and “Ending” by itself once set to skip=opening;ending. Kodi, VLC and others: you can jump to the next chapter.",
+  "intro_playerPlex": "Plex and Emby find intros on their own; as far as known they offer no skip button from chapters.",
+  "intro_split": "A chapter of the file begins inside it: a player may skip only up to that.",
+  "intro_history": "Chapters added",
+  "intro_tasks": "Write chapters",
+  "intro_written": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file written anew. The old one is kept as a backup.",
+        "nPlural=other": "{n} files written anew. The old ones are kept as backups."
+      }
+    }
+  ],
+  "intro_error_busy": "Another season is being searched",
+  "intro_error_few": "This needs at least two episodes of the season as MKV files",
+  "intro_error_gone": "This search is gone: please search again",
+  "intro_intro": "Intro",
+  "intro_credits": "Credits",
+  "intro_error_noDuration": "The file does not say how long it is, and without that this does not work",
+  "intro_other": "Also shared: {from}–{to}",
+  "intro_takeOther": "Use this",
+  "intro_takeOtherOf": "Use the other stretch: {kind} of {episode}",
+  "intro_overlap": "Reaches into the credits: only one of the two can be written"
 }

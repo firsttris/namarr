@@ -17,6 +17,7 @@ import {
   type FileMeta,
   folderOf,
   isInside,
+  isNewVersion,
   isParked,
   isUnchanged,
   type MatchResult,
@@ -1937,7 +1938,7 @@ export class JobService {
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) =>
       // A new version of a video is still the same video: its subtitles stay
-      (isVideo(op.toPath) && op.action !== "tracks" ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
+      (isVideo(op.toPath) && !isNewVersion(op.action) ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
         (d) => d.id > op.id && !settled.has(d.id) && isSubtitleOf(op.toPath, d.toPath),
       );
     // A subtitle goes with its video, whichever job it belongs to, and only once that is back
@@ -2063,7 +2064,7 @@ export class JobService {
         const names = new Set(circle.map((o) => o.toPath));
         const first = Math.min(...circle.map((o) => o.id));
         for (const version of ops) {
-          if (version.action !== "tracks" || version.id < first || !names.has(version.toPath)) continue;
+          if (!isNewVersion(version.action) || version.id < first || !names.has(version.toPath)) continue;
           const stat = await fs.lstat(version.toPath).catch(() => undefined);
           if (stat?.ino !== version.inode || stat.size !== version.size) continue;
           early.add(version.id);
@@ -2122,7 +2123,7 @@ export class JobService {
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(
         back
-          .filter((o) => o.action !== "tracks" && o.action !== "retime")
+          .filter((o) => !isNewVersion(o.action) && o.action !== "retime")
           .map((o) => ({
             fromPath: o.fromPath,
             toPath: o.toPath,
@@ -2130,7 +2131,7 @@ export class JobService {
             ...(replaced.has(o.id) ? { restored: replaced.get(o.id)!.old.file, entry: replaced.get(o.id)!.entry } : {}),
           })),
       );
-      const versions = back.filter((o) => o.action === "tracks").map((o) => o.toPath);
+      const versions = back.filter((o) => isNewVersion(o.action)).map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
       // An open check of subtitle times shows them as they were again
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });

@@ -16,9 +16,13 @@ import {
 import { msg } from "../i18n.ts";
 import { isTruncated } from "../scanner/inspect.ts";
 import { trackLanguage } from "../scanner/subtitles.ts";
+import { type Chapters, chaptersOf, hasCredits, hasIntro, planChapters, readChapters, type Stretch, withChapters } from "./chapters.ts";
 import { copyWithout } from "./copy.ts";
 import { checkKept, type MatroskaTrack, readMatroska } from "./matroska.ts";
-import { verifyCopy } from "./verify.ts";
+import { timeline } from "./timeline.ts";
+import { verifyChapters, verifyCopy } from "./verify.ts";
+
+export { type Chapter, type Chapters, NAMES, type Plan, planChapters, type Stretch } from "./chapters.ts";
 
 /**
  * Audio and subtitle tracks leave a Matroska file without anything being encoded or written anew: the file is copied
@@ -83,7 +87,7 @@ type Stream = {
   [key: string]: unknown;
 };
 type Chapter = { start_time: string; end_time: string; tags?: Record<string, string> };
-type Probe = { streams: Stream[]; format: { duration?: string; tags?: Record<string, string> }; chapters: Chapter[] };
+type Probe = { streams: Stream[]; format: { start_time?: string; duration?: string; tags?: Record<string, string> }; chapters: Chapter[] };
 
 /** A name is never an option or a protocol, whatever it starts with. */
 const url = (file: string) => `file:${path.resolve(file)}`;
@@ -250,7 +254,7 @@ const differs = (what: string) => new FileOpError(msg("tracks_error_differs", { 
 const unknown = (value: unknown) => value === undefined || value === 0 || value === "unknown" || value === "0:1";
 
 /** The outside opinion: ffprobe finds every stream that was to stay as it was, and the same running time. */
-function compare(before: Probe, after: Probe, kept: Stream[], heir: Stream | undefined) {
+function compare(before: Probe, after: Probe, kept: Stream[], heir?: Stream) {
   if (kept.length !== after.streams.length) throw differs("number of streams");
   kept.forEach((old, i) => {
     const now = after.streams[i]!;
@@ -264,7 +268,6 @@ function compare(before: Probe, after: Probe, kept: Stream[], heir: Stream | und
     const tags = (s: Stream) => JSON.stringify(Object.entries(s.tags ?? {}).sort());
     if (tags(old) !== tags(now)) throw differs(`${where} tags`);
   });
-  if (before.chapters.length !== after.chapters.length) throw differs("chapters");
   if (before.format.duration !== after.format.duration) throw differs("running time");
 }
 
@@ -332,7 +335,7 @@ export type RemoveOptions = {
  * old one stays as a backup. Anything that fails leaves the old file as it was.
  */
 export async function removeTracks(file: string, options: RemoveOptions): Promise<OperationRecord> {
-  const { remove, tools = {}, signal, onProgress } = options;
+  const { remove, tools = {}, signal } = options;
   const { probe: before, scan, stat } = await look(file, tools, signal);
   if (scan.seen !== options.seen) throw new FileOpError(msg("tracks_refused_changed"));
   const gone = new Set(remove);
@@ -347,55 +350,71 @@ export async function removeTracks(file: string, options: RemoveOptions): Promis
   const lostDefault = audio.some((t) => t.default && gone.has(t.index)) && !keptAudio.some((s) => s.disposition?.default === 1);
   const heir = lostDefault ? (keptAudio.find((s) => !isSpecial(trackOf(s))) ?? keptAudio[0]) : undefined;
 
+  const record = await newVersion(file, stat, options, async (part, stop, moved, progress) => {
+    const matroska = await readMatroska(file, { signal: stop, onLoad: moved });
+    // The streams of ffprobe are the track entries in their order (see `look`)
+    const entry = (index: number) => matroska.tracks[index]!;
+    const removed = [...gone].map(entry);
+    checkKept(matroska, removed);
+    const takes = heir && entry(heir.index);
+    await copyWithout(file, part, matroska, { gone: removed, heir: takes, signal: stop, onRead: progress.at });
+    await flushed(part);
+    const wrong = await verifyCopy(
+      file,
+      part,
+      { numbers: new Set(removed.map((t) => t.number)), uids: new Set(removed.map((t) => t.uid)), heir: takes?.number },
+      { signal: stop, onLoad: moved, onRead: progress.more },
+    );
+    if (wrong) throw differs(wrong);
+    const after = await probe(part, tools.ffprobe);
+    compare(before, after, kept, heir);
+    if (before.chapters.length !== after.chapters.length) throw differs("chapters");
+  });
+  const removed = scan.tracks.filter((t) => gone.has(t.index));
+  const audioGone = removed.filter((t) => t.type === "audio").length;
+  return { ...record, removed: { audio: audioGone, subtitles: removed.length - audioGone, size: stat.size } };
+}
+
+type Progress = { at: (bytes: number) => void; more: (bytes: number) => void };
+
+type SwapOptions = Pick<RemoveOptions, "tools" | "signal" | "onProgress" | "onPart" | "onStep" | "now">;
+
+/**
+ * `write` makes the new version in `part` and checks it; then it takes the place of the file, which stays as a backup.
+ * Anything that fails leaves the old file as it was. The file is read about three times: to copy, to check and the copy.
+ */
+async function newVersion(
+  file: string,
+  stat: Stats,
+  { tools = {}, signal, onProgress, onPart, onStep, now }: SwapOptions,
+  write: (part: string, stop: AbortSignal, moved: () => void, progress: Progress) => Promise<void>,
+): Promise<OperationRecord> {
   const part = partialOf(file);
   let swapping = false;
   try {
     await watched(tools.stallMs ?? STALL_MS, signal, async (stop, moved) => {
-      const matroska = await readMatroska(file, { signal: stop, onLoad: moved });
-      // The streams of ffprobe are the track entries in their order (see `look`)
-      const entry = (index: number) => matroska.tracks[index]!;
-      const removed = [...gone].map(entry);
-      checkKept(matroska, removed);
-      const takes = heir && entry(heir.index);
-
-      options.onPart?.(part);
+      onPart?.(part);
       await fs.rm(part, { force: true });
-      // Read once to copy, once more to check, and the new file once
       const total = stat.size * 3;
       let done = 0;
       let told = 0;
-      const progress = (read: number) => {
+      const tell = () => {
         // Said block by block: passed on in larger steps (a step back is the next reading starting)
-        if (Math.abs(read - told) < 1 << 20) return;
-        told = read;
+        if (Math.abs(done - told) < 1 << 20) return;
+        told = done;
         moved();
-        onProgress?.(Math.min(0.99, read / total));
+        onProgress?.(Math.min(0.99, done / total));
       };
-      await copyWithout(file, part, matroska, {
-        gone: removed,
-        heir: takes,
-        signal: stop,
-        onRead: (at) => {
-          done = at;
-          progress(done);
+      await write(part, stop, moved, {
+        at: (bytes) => {
+          done = bytes;
+          tell();
+        },
+        more: (bytes) => {
+          done += bytes;
+          tell();
         },
       });
-      await flushed(part);
-      const wrong = await verifyCopy(
-        file,
-        part,
-        { numbers: new Set(removed.map((t) => t.number)), uids: new Set(removed.map((t) => t.uid)), heir: takes?.number },
-        {
-          signal: stop,
-          onLoad: moved,
-          onRead: (bytes) => {
-            done += bytes;
-            progress(done);
-          },
-        },
-      );
-      if (wrong) throw differs(wrong);
-      compare(before, await probe(part, tools.ffprobe), kept, heir);
       stop.throwIfAborted();
     });
 
@@ -410,21 +429,112 @@ export async function removeTracks(file: string, options: RemoveOptions): Promis
     await fs.utimes(part, stat.atime, stat.mtime).catch(() => {});
     await flushed(part);
     const record = await replaceFile(file, part, {
-      now: options.now,
+      now,
       expected: stat,
       onStep: (step) => {
         swapping = true;
-        options.onStep?.(step);
+        onStep?.(step);
       },
     });
     onProgress?.(1);
-    const removed = scan.tracks.filter((t) => gone.has(t.index));
-    const audioGone = removed.filter((t) => t.type === "audio").length;
-    return { ...record, removed: { audio: audioGone, subtitles: removed.length - audioGone, size: stat.size } };
+    return record;
   } catch (e) {
     // Once the swap began and the name is empty, the new file may be all there is: `recoverReplace` decides
     if (!swapping || (await exists(file).catch(() => false))) await fs.rm(part, { force: true }).catch(() => {});
     if ((e as NodeJS.ErrnoException).code === "ENOSPC") throw new FileOpError(msg("tracks_error_noSpace"));
     throw e;
   }
+}
+
+export type ChapterScan = {
+  /** What the user saw: writing is refused once the file is another. */
+  seen: string;
+  size: number;
+  duration?: number;
+  hardlinked: boolean;
+  /** Chapters the file has, and whether an opening or end credits are among them. */
+  chapters: number;
+  /** Where they begin, in seconds. */
+  starts: number[];
+  keptIntro: boolean;
+  keptCredits: boolean;
+};
+
+async function lookAtChapters(file: string, tools: Tools, signal?: AbortSignal) {
+  if (path.extname(file).toLowerCase() !== ".mkv") throw new FileOpError(msg("intro_refused_container"));
+  const looked = await look(file, tools, signal);
+  const node = chaptersOf(await readMatroska(file, { signal }));
+  // From here on in the time of the players: from the start of the file
+  const { start: clock, length } = await timeline(file, looked.probe.format, tools.ffprobe, signal);
+  if (!length) throw new FileOpError(msg("intro_error_noDuration"));
+  const read = readChapters(node);
+  const existing = { atoms: read.atoms.map((a) => ({ ...a, start: a.start - clock })) };
+  return { ...looked, existing, clock, length };
+}
+
+const scanOf = ({ scan, existing, length }: { scan: TrackScan; existing: Chapters; length: number }): ChapterScan => ({
+  seen: scan.seen,
+  size: scan.size,
+  duration: length,
+  hardlinked: scan.hardlinked,
+  chapters: existing.atoms.length,
+  starts: existing.atoms.filter((a) => a.top).map((a) => a.start),
+  keptIntro: hasIntro(existing),
+  keptCredits: hasCredits(existing),
+});
+
+/** Whether chapters can be written into the file, and what it has; changes nothing. */
+export const scanChapters = async (file: string, tools: Tools = {}): Promise<ChapterScan> => scanOf(await lookAtChapters(file, tools));
+
+export type ChapterOptions = Omit<RemoveOptions, "remove"> & { intro?: Stretch; credits?: Stretch };
+
+const startsOf = (p: Probe) => p.chapters.map((c) => `${Number(c.start_time).toFixed(3)} ${c.tags?.title ?? ""}`);
+
+/**
+ * Writes the file again with chapters for the opening and the end credits added, checks that nothing else differs, and
+ * puts it in its place; the old one stays as a backup.
+ */
+export async function writeChapters(file: string, options: ChapterOptions): Promise<OperationRecord> {
+  const { tools = {}, signal } = options;
+  const { probe: before, scan, stat, existing, clock, length: duration } = await lookAtChapters(file, tools, signal);
+  if (scan.seen !== options.seen) throw new FileOpError(msg("tracks_refused_changed"));
+  const fits = (s?: Stretch) => !s || (s.start >= 0 && s.end - s.start >= 1 && s.end <= duration + 0.5);
+  const { intro, credits } = options;
+  if (!fits(intro) || !fits(credits) || (intro && credits && intro.end > credits.start)) throw new FileOpError(msg("intro_refused_times"));
+  const plan = planChapters(existing, { intro, credits }, duration);
+  if (!plan.add.length) throw new FileOpError(msg("intro_refused_nothing"));
+  const room = await (options.freeSpace ?? freeSpace)(path.dirname(file));
+  if (room !== undefined && room < stat.size + 16 * 1024 * 1024) throw new FileOpError(msg("tracks_error_noSpace"));
+
+  const record = await newVersion(file, stat, options, async (part, stop, moved, progress) => {
+    const matroska = await readMatroska(file, { signal: stop, onLoad: moved });
+    // Chapters count as the blocks do
+    const inFile = (at: number) => Math.max(0, Math.round((at + clock) * 1000) / 1000);
+    const add = plan.add.map((c) => ({ ...c, start: inFile(c.start), ...(c.end === undefined ? {} : { end: inFile(c.end) }) }));
+    const { node, written } = withChapters(chaptersOf(matroska), add);
+    await copyWithout(file, part, matroska, { gone: [], chapters: node, signal: stop, onRead: progress.at });
+    await flushed(part);
+    const nothing = { numbers: new Set<number>(), uids: new Set<string>() };
+    const reading = { signal: stop, onLoad: moved, onRead: progress.more, chapters: true };
+    const added = written.map((c) => ({
+      uid: c.uid,
+      start: Math.round(c.start * 1e9),
+      end: c.end === undefined ? undefined : Math.round(c.end * 1e9),
+      name: c.name,
+      skipType: c.skipType,
+    }));
+    const wrong = (await verifyCopy(file, part, nothing, reading)) ?? (await verifyChapters(file, part, added, { signal: stop }));
+    if (wrong) throw differs(wrong);
+    const after = await probe(part, tools.ffprobe);
+    compare(before, after, before.streams);
+    const found = startsOf(after);
+    const wanted = [...startsOf(before), ...written.map((c) => `${c.start.toFixed(3)} ${c.name}`)];
+    for (const chapter of wanted) {
+      const at = found.indexOf(chapter);
+      if (at < 0) throw differs("chapters");
+      found.splice(at, 1);
+    }
+    if (found.length) throw differs("chapters");
+  });
+  return { ...record, action: "chapters", removed: { audio: 0, subtitles: 0, size: stat.size } };
 }

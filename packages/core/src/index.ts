@@ -6,6 +6,7 @@ export * from "./fileops/quality.ts";
 export * from "./fileops/replacement.ts";
 export * from "./formatter/index.ts";
 export * from "./i18n.ts";
+export * from "./intro/index.ts";
 export * from "./jobs/index.ts";
 export * from "./jobs/order.ts";
 export * from "./matcher/evidence.ts";

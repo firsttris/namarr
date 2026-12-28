@@ -1664,7 +1664,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Nichts falsch: Die Datei passt.", "nPlural=other": "Nichts falsch: Alle {n} Dateien passen." }
+      "match": {
+        "nPlural=one": "Nichts falsch: Die Datei passt.",
+        "nPlural=other": "Nichts falsch: Alle {n} Dateien passen."
+      }
     }
   ],
   "content_nothingButUnknown": [
@@ -1683,14 +1686,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Nicht zu sagen (1)", "nPlural=other": "Nicht zu sagen ({n})" }
+      "match": {
+        "nPlural=one": "Nicht zu sagen (1)",
+        "nPlural=other": "Nicht zu sagen ({n})"
+      }
     }
   ],
   "content_fits": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Passt (1)", "nPlural=other": "Passt ({n})" }
+      "match": {
+        "nPlural=one": "Passt (1)",
+        "nPlural=other": "Passt ({n})"
+      }
     }
   ],
   "content_tickAll": "Alle anhaken",
@@ -1698,7 +1707,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Vorschau für eine Datei", "nPlural=other": "Vorschau für {n} Dateien" }
+      "match": {
+        "nPlural=one": "Vorschau für eine Datei",
+        "nPlural=other": "Vorschau für {n} Dateien"
+      }
     }
   ],
   "content_previewHint": "Umbenannt wird erst in der Vorschau, mit Verlauf und Rückgängig.",
@@ -1711,7 +1723,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Eine Datei ist {off}", "nPlural=other": "{n} Dateien sind {off}" }
+      "match": {
+        "nPlural=one": "Eine Datei ist {off}",
+        "nPlural=other": "{n} Dateien sind {off}"
+      }
     }
   ],
   "content_group_other": [
@@ -1758,14 +1773,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "eine Folge später, als ihr Name sagt", "nPlural=other": "{n} Folgen später, als ihr Name sagt" }
+      "match": {
+        "nPlural=one": "eine Folge später, als ihr Name sagt",
+        "nPlural=other": "{n} Folgen später, als ihr Name sagt"
+      }
     }
   ],
   "content_earlier": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "eine Folge früher, als ihr Name sagt", "nPlural=other": "{n} Folgen früher, als ihr Name sagt" }
+      "match": {
+        "nPlural=one": "eine Folge früher, als ihr Name sagt",
+        "nPlural=other": "{n} Folgen früher, als ihr Name sagt"
+      }
     }
   ],
   "content_why_silent": "Außer dem Namen spricht nichts über diese Datei.",
@@ -2089,7 +2110,7 @@
   "checksum_pauses": "Während namarr umbenennt, kopiert, Tonspuren entfernt oder ein Video abspielt, wartet die Prüfung. Was andere Programme lesen, etwa dein Medienserver, sieht namarr nicht.",
   "checksum_noTarget": "Kein Benachrichtigungsziel bekommt die Funde. Unter „Benachrichtigungen“ kannst du „Beschädigte Dateien“ anhaken.",
   "checksum_status": "Stand",
-  "checksum_covered": "In den letzten {days} Tagen ohne Befund gelesen: {percent}\u00a0% ({n} von {total} Dateien).",
+  "checksum_covered": "In den letzten {days} Tagen ohne Befund gelesen: {percent} % ({n} von {total} Dateien).",
   "checksum_covered_one": "In den letzten {days} Tagen ohne Befund gelesen: {percent} % ({n} von 1 Datei).",
   "checksum_lastRun": "Zuletzt am {when}: in dieser Nacht {n} Dateien, {bytes}, {found} auffällig.",
   "checksum_lastRun_one": "Zuletzt am {when}: in dieser Nacht 1 Datei, {bytes}, {found} auffällig.",
@@ -2152,21 +2173,30 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "vor mehr als 1 Jahr", "nPlural=other": "vor mehr als {n} Jahren" }
+      "match": {
+        "nPlural=one": "vor mehr als 1 Jahr",
+        "nPlural=other": "vor mehr als {n} Jahren"
+      }
     }
   ],
   "gone_here": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "seit mehr als 1 Jahr", "nPlural=other": "seit mehr als {n} Jahren" }
+      "match": {
+        "nPlural=one": "seit mehr als 1 Jahr",
+        "nPlural=other": "seit mehr als {n} Jahren"
+      }
     }
   ],
   "gone_total": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Eintrag, {size}", "nPlural=other": "{n} Einträge, {size}" }
+      "match": {
+        "nPlural=one": "{n} Eintrag, {size}",
+        "nPlural=other": "{n} Einträge, {size}"
+      }
     }
   ],
   "gone_unmatched": [
@@ -2196,14 +2226,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "1 Eintrag in die Sicherung verschieben?", "nPlural=other": "{n} Einträge in die Sicherung verschieben?" }
+      "match": {
+        "nPlural=one": "1 Eintrag in die Sicherung verschieben?",
+        "nPlural=other": "{n} Einträge in die Sicherung verschieben?"
+      }
     }
   ],
   "gone_deleted": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "1 Eintrag in die Sicherung verschoben.", "nPlural=other": "{n} Einträge in die Sicherung verschoben." }
+      "match": {
+        "nPlural=one": "1 Eintrag in die Sicherung verschoben.",
+        "nPlural=other": "{n} Einträge in die Sicherung verschoben."
+      }
     }
   ],
   "gone_notFreeYet": "Der Platz ({size}) ist erst frei, wenn du die Sicherungen löschst.",
@@ -2387,7 +2423,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Das ist 1 Film.", "nPlural=other": "Das sind {n} Filme." }
+      "match": {
+        "nPlural=one": "Das ist 1 Film.",
+        "nPlural=other": "Das sind {n} Filme."
+      }
     }
   ],
   "sort_languages": "Sprachen, die du verstehst (Ton oder Untertitel)",
@@ -2440,5 +2479,72 @@
   "settings_omdbHelp": "Nur für die Kritikerwertungen unter „Aussortieren“. Kostenlos bei omdbapi.com.",
   "settings_omdbStored": "Gespeichert. Leer lassen zum Behalten, „-“ zum Entfernen.",
   "sort_filterDiffer": "Uneinig",
-  "sort_criticsFromBoth": "Genutzt wird, was OMDb sagt, sonst was dein Medienserver gespeichert hat."
+  "sort_criticsFromBoth": "Genutzt wird, was OMDb sagt, sonst was dein Medienserver gespeichert hat.",
+  "intro_error_noFfmpeg": "Dafür braucht es ffmpeg, und das fehlt",
+  "intro_error_noSound": "Der Ton der Datei lässt sich nicht lesen",
+  "intro_refused_container": "Kapitel lassen sich nur in MKV-Dateien schreiben",
+  "intro_refused_chapters": "Die Datei hat mehrere Kapitellisten oder solche mit eigener Abspielfolge: dazu kommt nichts",
+  "intro_refused_times": "Diese Zeiten passen nicht zur Datei",
+  "intro_refused_nothing": "Diese Kapitel hat die Datei schon",
+  "intro_find": "Vorspann finden",
+  "intro_title": "Vorspann und Abspann · Staffel {season}",
+  "intro_running": "Ich höre mir die Folgen an und vergleiche sie. Das dauert ein paar Minuten, geändert wird nichts.",
+  "intro_cancelled": "Abgebrochen",
+  "intro_explain": "Gefunden am Ton, den die Folgen gemeinsam haben. Hör rein, korrigiere die Zeiten und hake an, was geschrieben wird. Vorab angehakt ist nur, was sicher ist.",
+  "intro_from": "von",
+  "intro_to": "bis",
+  "intro_sure": "sicher",
+  "intro_unsure": "nicht sicher",
+  "intro_none": "nichts gefunden",
+  "intro_byHand": "von Hand geändert",
+  "intro_kept": "Die Datei hat dieses Kapitel schon, es bleibt",
+  "intro_write": "{kind} von {episode} schreiben",
+  "intro_time": "{kind} {edge}, {episode} (m:ss)",
+  "intro_playStart": "Anfang hören",
+  "intro_playEnd": "Ende hören",
+  "intro_playStartOf": "Anfang abspielen: {kind} von {episode}",
+  "intro_playEndOf": "Ende abspielen: {kind} von {episode}",
+  "intro_clip": "{kind}, {edge} bei {time}",
+  "intro_edgeStart": "Anfang",
+  "intro_edgeEnd": "Ende",
+  "intro_badTimes": "Diese Zeiten gehen nicht (m:ss, Anfang vor Ende, innerhalb der Laufzeit)",
+  "intro_cost": "Jede angehakte Datei wird einmal ganz neu geschrieben, zusammen {size}. Die alten Dateien bleiben als Sicherung und brauchen so viel Platz, bis du sie löschst.",
+  "intro_hardlinked": "{n} davon haben noch einen zweiten Namen (ein Download, der noch seedet): die Sicherung zu löschen gibt ihren Platz nicht frei.",
+  "intro_writeStart": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Kapitel in {n} Datei schreiben",
+        "nPlural=other": "Kapitel in {n} Dateien schreiben"
+      }
+    }
+  ],
+  "intro_players": "Was Player mit den Kapiteln machen",
+  "intro_playerJellyfin": "Jellyfin: bietet „Überspringen“ an, mit dem offiziellen Plugin „Chapter Segments Provider“, nach dessen Lauf.",
+  "intro_playerMpv": "mpv: das Skript chapterskip überspringt „Opening“ und „Ending“ selbst, wenn du es mit skip=opening;ending einstellst. Kodi, VLC und andere: du kannst zum nächsten Kapitel springen.",
+  "intro_playerPlex": "Plex und Emby suchen Vorspanne selbst; nach allem, was bekannt ist, machen sie aus Kapiteln keinen „Überspringen“-Knopf.",
+  "intro_split": "Mittendrin beginnt ein Kapitel der Datei: ein Player springt vielleicht nur bis dahin.",
+  "intro_history": "Kapitel ergänzt",
+  "intro_tasks": "Kapitel schreiben",
+  "intro_written": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei neu geschrieben. Die alte ist als Sicherung behalten.",
+        "nPlural=other": "{n} Dateien neu geschrieben. Die alten sind als Sicherung behalten."
+      }
+    }
+  ],
+  "intro_error_busy": "Gerade wird eine andere Staffel durchsucht",
+  "intro_error_few": "Dafür braucht es mindestens zwei Folgen der Staffel als MKV-Dateien",
+  "intro_error_gone": "Diese Suche gibt es nicht mehr: bitte neu suchen",
+  "intro_intro": "Vorspann",
+  "intro_credits": "Abspann",
+  "intro_error_noDuration": "Die Datei sagt nicht, wie lang sie ist: ohne das geht es nicht",
+  "intro_other": "Auch gemeinsam: {from}–{to}",
+  "intro_takeOther": "Das nehmen",
+  "intro_takeOtherOf": "Anderes Stück nehmen: {kind} von {episode}",
+  "intro_overlap": "Reicht in den Abspann: nur eins von beiden geht"
 }

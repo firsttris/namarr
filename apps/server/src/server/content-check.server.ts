@@ -10,6 +10,7 @@ import {
   extractIds,
   type FileIdentity,
   isNamed,
+  isNewVersion,
   isParked,
   type Judgement,
   judgeContent,
@@ -126,8 +127,8 @@ async function historyOf(db: Db, file: string, st: { size: number; mtimeMs: numb
   const ops: Operation[] = [];
   let size: number | undefined = st.size;
   for (let op = broughtBy(db, file); op && op.action !== "download" && op.size === size; op = broughtBy(db, op.fromPath, op.id))
-    // Without tracks it is a new file of the same content: how large the old one was is noted, or its backup tells
-    if (op.action === "tracks") size = op.removed?.size ?? (op.backupPath ? (await lstatOf(op.backupPath))?.size : undefined);
+    // A new version is the same content: how large the old one was is noted, or its backup tells
+    if (isNewVersion(op.action)) size = op.removed?.size ?? (op.backupPath ? (await lstatOf(op.backupPath))?.size : undefined);
     else ops.push(op);
   return ops;
 }

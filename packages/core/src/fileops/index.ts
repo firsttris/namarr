@@ -25,7 +25,13 @@ export type WatchAction = (typeof WATCH_ACTIONS)[number];
  * Earlier versions also linked files; those operations can still be undone. `download`: see `saveDownload`.
  * `retime`: a subtitle file with other times (`replaceFile`), the old one kept as backup.
  */
-export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks" | "delete" | "retime";
+export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks" | "chapters" | "delete" | "retime";
+
+/**
+ * The file was written anew under its name (tracks removed, chapters added), the old one is the backup: the same video,
+ * not a rename.
+ */
+export const isNewVersion = (action: string) => action === "tracks" || action === "chapters";
 export type ConflictPolicy = (typeof CONFLICT_POLICIES)[number];
 
 /** Skip reason when the target exists. */
@@ -850,7 +856,7 @@ export async function undoOperation(
         if (!record.backup || !(await exists(record.backup))) return { status: "failed", reason: msg("fileops_undo_noBackup") };
         if (!(await isContent(record.to, record.digest))) return { status: "failed", reason: msg("fileops_undo_targetChanged") };
         await fs.rename(record.backup, record.to);
-      } else if (record.action === "tracks") {
+      } else if (isNewVersion(record.action)) {
         // Without the old version there is nothing to go back to: the new one must not be deleted
         if (!record.backup || !(await exists(record.backup))) return { status: "failed", reason: msg("fileops_undo_noBackup") };
         // Changed without changing its size (mkvpropedit): the backup does not have that

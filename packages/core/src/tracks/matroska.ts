@@ -244,7 +244,10 @@ export function serialize(node: Node): Buffer {
     }
     body = Buffer.concat(kids);
   }
-  return Buffer.concat([node.raw, sizeBytes(body.length, node.width), body]);
+  // As wide as it was, or wider where it grew beyond that
+  let width = node.width;
+  while (body.length >= 2 ** (7 * width) - 1) width++;
+  return Buffer.concat([node.raw, sizeBytes(body.length, width), body]);
 }
 
 export const child = (node: Node, id: number) => node.kids?.find((k) => k.id === id);

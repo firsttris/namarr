@@ -302,6 +302,8 @@ const withNumber = (node: Node, id: number, value: (was: number) => number): Nod
 
 export type CopyOptions = {
   gone: MatroskaTrack[];
+  /** The chapters element the copy gets, in place of the one of the file or newly before the first cluster. */
+  chapters?: Node;
   /** Gets the default flag of a removed track. */
   heir?: MatroskaTrack;
   signal?: AbortSignal;
@@ -309,8 +311,70 @@ export type CopyOptions = {
   onRead?: (at: number) => void;
 };
 
+/** Where a chapters element goes that the file does not have yet. */
+const NEW = -1;
+
+const CHAPTERS_ID = Buffer.from([0x10, 0x43, 0xa7, 0x70]);
+const isChapters = (seek: Node) => number(child(seek, ID.seekId)?.data) === ID.chapters;
+
+/** A position that stays true however far the parts after the new chapters move. */
+function roomy(node: Node, id: number, more: number): Node {
+  return {
+    ...node,
+    kids: node.kids!.map((k) => {
+      if (k.id !== id) return k;
+      const was = number(k.data);
+      let width = Math.max(1, k.data.length);
+      while (was + more >= 2 ** (8 * width)) width++;
+      return width === k.data.length ? k : { ...k, data: unsigned(was, width) };
+    }),
+  };
+}
+
+/** Every position of seek tables and index wide enough; a seek table without the chapters gets them. */
+function prepared(changed: Map<number, Node | undefined>, m: Matroska, chapters: Node) {
+  const nodes = [...m.meta.values()];
+  const count = nodes.reduce((n, node) => n + (node.id === ID.cues ? positions(node).length : (node.kids?.length ?? 0)), 0);
+  const more = serialize(chapters).length + 64 * 1024 + 16 * count;
+  const tables = [...m.meta].filter(([, node]) => node.id === ID.seekHead).map(([at]) => at);
+  let listed = tables.some((at) => m.meta.get(at)!.kids!.some((k) => k.id === ID.seek && isChapters(k)));
+  for (const at of tables) {
+    const node = changed.get(at)!;
+    let kids = node.kids!.map((k) => (k.id === ID.seek ? roomy(k, ID.seekPosition, more) : k));
+    if (!listed) {
+      const entry: Node = {
+        id: ID.seek,
+        raw: Buffer.from([0x4d, 0xbb]),
+        width: 1,
+        data: Buffer.alloc(0),
+        kids: [
+          { id: ID.seekId, raw: Buffer.from([0x53, 0xab]), width: 1, data: CHAPTERS_ID },
+          { id: ID.seekPosition, raw: Buffer.from([0x53, 0xac]), width: 1, data: Buffer.alloc(8) },
+        ],
+      };
+      kids = [...kids, entry];
+      listed = true;
+    }
+    changed.set(at, { ...node, kids });
+  }
+  for (const [at, node] of changed) {
+    if (node?.id !== ID.cues) continue;
+    const kids = node.kids!.map((point) =>
+      point.id !== ID.cuePoint
+        ? point
+        : { ...point, kids: point.kids!.map((p) => (p.id === ID.cueTrackPositions ? roomy(p, ID.cueClusterPosition, more) : p)) },
+    );
+    changed.set(at, { ...node, kids });
+  }
+}
+
 /** Writes `source` without the removed tracks to `target`, which must not exist. */
-export async function copyWithout(source: string, target: string, m: Matroska, { gone, heir, signal, onRead }: CopyOptions): Promise<void> {
+export async function copyWithout(
+  source: string,
+  target: string,
+  m: Matroska,
+  { gone, heir, chapters, signal, onRead }: CopyOptions,
+): Promise<void> {
   const tracks: Tracks = { all: new Set(m.tracks.map((t) => t.number)), gone: new Set(gone.map((t) => t.number)) };
   const uids = new Set(gone.map((t) => t.uid));
   const segment = m.segment.start;
@@ -354,6 +418,22 @@ export async function copyWithout(source: string, target: string, m: Matroska, {
     changed.set(at, { ...node, kids });
   }
 
+  let parts = m.parts;
+  let chaptersAt = NEW;
+  if (chapters) {
+    const old = parts.filter((p) => p.id === ID.chapters);
+    if (old.length > 1) throw refused("two chapter lists");
+    if (old[0]) chaptersAt = old[0].at;
+    else {
+      // Before the first cluster: a player that reads from the front has them in time
+      const cluster = parts.findIndex((p) => p.id === ID.cluster);
+      const at = cluster < 0 ? parts.length : cluster;
+      parts = [...parts.slice(0, at), { id: ID.chapters, at: NEW, end: NEW }, ...parts.slice(at)];
+    }
+    changed.set(chaptersAt, chapters);
+    prepared(changed, m, chapters);
+  }
+
   const from = await fs.open(source, "r");
   try {
     const to = await fs.open(target, "wx");
@@ -364,7 +444,7 @@ export async function copyWithout(source: string, target: string, m: Matroska, {
       await pass(c, 0, segment);
       const moved = new Map<number, number>();
       let previous: Previous | undefined;
-      for (const part of m.parts) {
+      for (const part of parts) {
         moved.set(part.at, out.at);
         if (part.id === ID.cluster) previous = await copyCluster(c, part, segment, tracks, cued.get(part.at), previous);
         else if (changed.has(part.at)) {
@@ -377,7 +457,11 @@ export async function copyWithout(source: string, target: string, m: Matroska, {
       const newPosition = (was: number) => moved.get(segment + was)! - segment;
       for (const [at, node] of changed) {
         if (node?.id === ID.seekHead) {
-          const kids = node.kids!.map((k) => (k.id === ID.seek ? withNumber(k, ID.seekPosition, newPosition) : k));
+          const kids = node.kids!.map((k) => {
+            if (k.id !== ID.seek) return k;
+            const where = chapters && isChapters(k) ? () => moved.get(chaptersAt)! - segment : newPosition;
+            return withNumber(k, ID.seekPosition, where);
+          });
           await out.patch(moved.get(at)!, serialize({ ...node, kids }));
         }
         if (node?.id !== ID.cues) continue;

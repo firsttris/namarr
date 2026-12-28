@@ -12,6 +12,8 @@ function clock(seconds: number): string {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${two(min)}:${two(s % 60)}` : `${min}:${two(s % 60)}`;
 }
 
+export type Clip = { from: number; until: number };
+
 /** Keys on the time line, in seconds. */
 const JUMPS: Record<string, number> = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10, PageDown: -60, PageUp: 60 };
 /** The time line rests this long before the stream starts anew: a drag or a held key is one seek. */
@@ -54,8 +56,11 @@ export function ConvertedPlayer({
   duration,
   codec,
   onOriginal,
+  clip,
   subtitle,
 }: {
+  /** Only this stretch of the film: from there, and paused at its end. */
+  clip?: Clip;
   subtitle?: PreviewSubtitle;
   fileId: number;
   duration: number;
@@ -81,6 +86,7 @@ export function ConvertedPlayer({
   /** Width to height of the picture: keeps the dialog's size while the next stream loads. */
   const [ratio, setRatio] = useState(16 / 9);
   const [fullscreen, setFullscreen] = useState(false);
+  const stopped = useRef(false);
   const seeks = useRef(0);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -116,12 +122,12 @@ export function ConvertedPlayer({
   );
 
   useEffect(() => {
-    void load(0);
+    void load(clip?.from ?? 0);
     return () => {
       clearTimeout(settle.current);
       seeks.current++;
     };
-  }, [load]);
+  }, [load, clip?.from]);
 
   useEffect(() => {
     const changed = () => setFullscreen(document.fullscreenElement !== null);
@@ -239,7 +245,17 @@ export function ConvertedPlayer({
                 setLoading(false);
                 if (wanted && element.paused) void play(element);
               }}
-              onTimeUpdate={(e) => source && e.currentTarget.isConnected && setTime(source.position + e.currentTarget.currentTime)}
+              onTimeUpdate={(e) => {
+                if (!source || !e.currentTarget.isConnected) return;
+                const at = source.position + e.currentTarget.currentTime;
+                setTime(at);
+                // Once: playing on from there is up to the viewer
+                if (clip && !stopped.current && at >= clip.until) {
+                  stopped.current = true;
+                  e.currentTarget.pause();
+                  setWanted(false);
+                }
+              }}
               onError={() => source && fail("failed")}
               style={{ aspectRatio: ratio }}
               className="max-h-[min(70vh,calc(100dvh-16rem))] min-h-32 w-full rounded-lg bg-black in-fullscreen:max-h-none"
