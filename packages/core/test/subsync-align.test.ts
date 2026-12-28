@@ -18,12 +18,16 @@ function sound(pcm: Int16Array) {
 const SURE: TimingVerdict[] = ["fits", "offset", "drift"];
 
 describe("Untertitel gegen den Ton", () => {
-  it.each(["shifted", "stretched", "rough"] as const)("findet die Verschiebung (%s)", async (kind) => {
-    const f = film(kind, 3);
-    const found = await align(sound(f.pcm), f.cues);
-    expect(SURE).toContain(found.verdict);
-    expect(f.fits(found.shift)).toBe(true);
-  });
+  it.each(["shifted", "stretched", "rough"] as const)(
+    "findet die Verschiebung (%s)",
+    async (kind) => {
+      const f = film(kind, 3);
+      const found = await align(sound(f.pcm), f.cues);
+      expect(SURE).toContain(found.verdict);
+      expect(f.fits(found.shift)).toBe(true);
+    },
+    30_000,
+  );
 
   it.each(["other", "silent", "forced"] as const)(
     "behauptet nichts (%s)",

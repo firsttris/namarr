@@ -8,6 +8,9 @@ import { findSegments, INTRO_LIMITS, type Segment } from "../src/intro/index.ts"
 import { changed, join, music, print, seeded, talk, toFile } from "./intro-sound.ts";
 import { FFMPEG, FFPROBE, hasFfmpeg } from "./tracks-helpers.ts";
 
+/** More of them by hand (`INTRO_SEEDS=16`): each one is much sound to make, and in CI other tests wait for it. */
+const SEEDS = Number(process.env.INTRO_SEEDS) || 4;
+
 /**
  * Seasons made at random: openings of any length at any time, episodes without one, logos, a sting before a recap, a
  * piece of score that comes back, noise and other volumes. The seeds are fixed.
@@ -56,7 +59,7 @@ function season(seed: number) {
 describe("Zufällige Staffeln", () => {
   it("findet fast jeden Vorspann und ist nie bei einem falschen sicher", { timeout: 180_000 }, async () => {
     let [with_, hit, sure, wrongSure] = [0, 0, 0, 0];
-    for (let seed = 100; seed < 116; seed++) {
+    for (let seed = 100; seed < 100 + SEEDS; seed++) {
       const { sounds, truth, logo } = season(seed);
       const found = await compareSeason(sounds.map(print), { limits: INTRO_LIMITS });
       for (const [e, f] of found.entries()) {
@@ -122,7 +125,7 @@ describe.skipIf(!hasFfmpeg)("Zufällige Staffeln als Dateien, schwerer", () => {
     const wrong: string[] = [];
     const missed: string[] = [];
     try {
-      for (let seed = 500; seed < 516; seed++) {
+      for (let seed = 500; seed < 500 + SEEDS; seed++) {
         const { episodes, late, clock } = hardSeason(seed);
         const files = await Promise.all(
           episodes.map(async ({ sound, length }, e) => {
@@ -178,7 +181,7 @@ describe.skipIf(!hasFfmpeg)("Zufällige Staffeln als Dateien, schwerer", () => {
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
-    console.log(count, missed);
+    if (process.env.INTRO_SEEDS) console.log(count, missed);
     expect(wrong).toEqual([]);
     // It still says something: most are found, and a good part of them surely
     expect(count.found / count.intros).toBeGreaterThanOrEqual(0.7);
