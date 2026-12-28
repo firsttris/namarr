@@ -54,6 +54,13 @@ esac
 `,
     { mode: 0o755 },
   );
+  // Stands in for ffprobe: has an answer for **Tracks** only, not for the look into all files in the background (-i)
+  const ffprobe = path.join(root, "fake-ffprobe");
+  const streams = [
+    { codec_type: "video", codec_name: "vp9", width: 64, height: 36 },
+    { codec_type: "audio", codec_name: "mp2", channels: 2, tags: { language: "ger" } },
+  ];
+  fs.writeFileSync(ffprobe, `#!/bin/sh\ncase "$*" in *" -i "*) ;; *) echo '${JSON.stringify({ streams })}' ;; esac\n`, { mode: 0o755 });
   const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
   for (const [codec, externalId] of [
     ["dts", "1"],
@@ -94,6 +101,7 @@ esac
       NAMARR_DEMO: "1",
       NAMARR_ROOTS: path.join(root, "movies"),
       NAMARR_FFMPEG: ffmpeg,
+      NAMARR_FFPROBE: ffprobe,
     },
     stdio: "inherit",
   });
@@ -397,4 +405,11 @@ test("Vorschau: verweigert der Browser den Start, steht „Abspielen“ auf dem 
   await loaded(video);
   expect((await state(video)).paused).toBe(true);
   await expect(dialog.getByRole("button", { name: /Abspielen/ })).toBeVisible();
+});
+
+test("Spuren: gelesen wird mit dem ffprobe aus NAMARR_FFPROBE", async ({ page }) => {
+  await login(page);
+  await page.goto(`/library/${ids.dts}`);
+  await page.getByRole("button", { name: /^Spuren/ }).click();
+  await expect(page.getByText(/MP2/i)).toBeVisible();
 });

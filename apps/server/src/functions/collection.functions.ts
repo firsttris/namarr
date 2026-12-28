@@ -393,8 +393,8 @@ export const probeLibraryFileFn = createServerFn({ method: "POST" })
     if (!target) throw new Error("File not found");
     const settings = getSettings(rt.db);
     const resolved = await resolveInRoots(target.path, allowedRoots(settings));
-    if (!(await hasFfprobe())) return { available: false };
-    const info = await probe(resolved);
+    if (!(await hasFfprobe(rt.env.ffprobe))) return { available: false };
+    const info = await probe(resolved, rt.env.ffprobe);
     return { available: true, info };
   });
 
