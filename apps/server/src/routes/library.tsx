@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
@@ -359,17 +360,20 @@ function OverviewSection({
     .filter(Boolean)
     .sort((a, b) => formatName(a).localeCompare(formatName(b), locale));
   // The other filters count within the chosen condition and format
+  const countsOf = (some: OverviewTitle[]): Record<OverviewFilter, number> => ({
+    // What holds a format is listed, ignored or not: the storage page counts it too
+    all: some.filter((t) => format || !t.ignored).length,
+    incomplete: some.filter((t) => !t.ignored && t.missingCount > 0).length,
+    duplicates: some.filter((t) => t.duplicateCount > 0).length,
+    wrong: some.filter((t) => t.wrongNameCount > 0).length,
+    ignored: some.filter((t) => t.ignored).length,
+  });
   const byKind = titles.filter(
     (t) => (kind === "all" || t.kind === kind) && (!health || affected(t.health, health, language) > 0) && (!format || inFormat(t) > 0),
   );
-  const counts: Record<OverviewFilter, number> = {
-    // What holds a format is listed, ignored or not: the storage page counts it too
-    all: byKind.filter((t) => format || !t.ignored).length,
-    incomplete: byKind.filter((t) => !t.ignored && t.missingCount > 0).length,
-    duplicates: byKind.filter((t) => t.duplicateCount > 0).length,
-    wrong: byKind.filter((t) => t.wrongNameCount > 0).length,
-    ignored: byKind.filter((t) => t.ignored).length,
-  };
+  const counts = countsOf(byKind);
+  // Room for the largest number each can get, so that none moves the others
+  const most = { ...countsOf(titles), all: titles.length };
 
   const filtered = byKind
     .filter((t) => {
@@ -387,16 +391,15 @@ function OverviewSection({
       return a.title.localeCompare(b.title);
     });
 
-  const showAlphaBar = sort === "alpha" && filtered.length > 0;
   const firstIdByLetter = new Map<string, number>();
-  if (showAlphaBar) {
-    for (const t of filtered) {
-      const letter = letterOf(t.title);
-      if (!firstIdByLetter.has(letter)) firstIdByLetter.set(letter, t.id);
-    }
+  for (const t of filtered) {
+    const letter = letterOf(t.title);
+    if (!firstIdByLetter.has(letter)) firstIdByLetter.set(letter, t.id);
   }
 
+  // Letters only stand together in their own order
   const scrollToLetter = (letter: string) => {
+    flushSync(() => setSort("alpha"));
     document.getElementById(`lib-letter-${letter}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -430,86 +433,65 @@ function OverviewSection({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div role="group" aria-label={m.library_tabOverview()} className={cx(segmentGroupClass(), "flex-wrap")}>
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={segmentClass(filter === f.id)}
-              >
-                {f.label}
-                {counts[f.id] > 0 && <span className="ml-1.5 font-mono text-[11px] opacity-75">{counts[f.id]}</span>}
-              </button>
-            ))}
-          </div>
-          <div role="group" aria-label={m.library_kindAll()} className={segmentGroupClass()}>
-            {kinds.map((k) => (
-              <button
-                key={k.id}
-                type="button"
-                aria-pressed={kind === k.id}
-                onClick={() => setKind(k.id)}
-                className={segmentClass(kind === k.id)}
-              >
-                {k.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-grow flex-wrap items-center justify-end gap-2 sm:ml-auto">
-            <input
-              type="search"
-              aria-label={m.library_filterSearch()}
-              placeholder={m.library_filterSearch()}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className={cx(inputClass, "min-w-40 flex-grow sm:max-w-56")}
-            />
-            <div role="group" aria-label="Sort" className={segmentGroupClass()}>
-              {sorts.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={sort === s.id}
-                  onClick={() => setSort(s.id)}
-                  className={segmentClass(sort === s.id)}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <div role="group" aria-label={m.library_viewMode()} className={segmentGroupClass()}>
-              {views.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  title={v.label}
-                  aria-label={v.label}
-                  aria-pressed={view === v.id}
-                  onClick={() => changeView(v.id)}
-                  className={cx(segmentClass(view === v.id), "inline-flex items-center gap-1.5")}
-                >
-                  <ViewIcon mode={v.id} />
-                  <span className="hidden lg:inline">{v.label}</span>
-                </button>
-              ))}
-            </div>
-            {folders.length > 0 && (
-              <Button variant="ghost" size="sm" disabled={scanning || rescan.isPending} onClick={() => rescan.mutate()}>
-                {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
-              </Button>
-            )}
-          </div>
+      {/* Two rows in which nothing moves by a choice: every part keeps its width, and what comes and goes is below them */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div role="group" aria-label={m.library_kindLabel()} className={segmentGroupClass()}>
+          {kinds.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              aria-pressed={kind === k.id}
+              onClick={() => setKind(k.id)}
+              className={segmentClass(kind === k.id)}
+            >
+              {k.label}
+            </button>
+          ))}
         </div>
+        <div role="group" aria-label={m.library_tabOverview()} className={cx(segmentGroupClass(), "flex-wrap")}>
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={segmentClass(filter === f.id)}
+            >
+              {f.label}
+              {most[f.id] > 0 && (
+                <span className="ml-1.5 text-left font-mono text-[11px] opacity-75" style={{ minWidth: `${String(most[f.id]).length}ch` }}>
+                  {counts[f.id]}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        {folders.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-w-28 sm:ml-auto"
+            disabled={scanning || rescan.isPending}
+            onClick={() => rescan.mutate()}
+          >
+            {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
+        <input
+          type="search"
+          aria-label={m.library_filterSearch()}
+          placeholder={m.library_filterSearch()}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className={cx(inputClass, "min-w-40 flex-grow sm:max-w-48")}
+        />
         <Select
           aria-label={m.library_healthFilter()}
+          title={health && healthLabel(health)}
+          className="w-40 flex-grow sm:w-48 sm:flex-grow-0"
           value={health ?? ""}
           onChange={(e) => change({ health: (e.target.value || undefined) as HealthFilter | undefined })}
         >
@@ -523,6 +505,7 @@ function OverviewSection({
         {formats.length > 0 && (
           <Select
             aria-label={m.library_filterFormat()}
+            className="w-36 flex-grow sm:flex-grow-0"
             value={format ?? ""}
             onChange={(e) => change({ format: e.target.value || undefined })}
           >
@@ -534,29 +517,65 @@ function OverviewSection({
             ))}
           </Select>
         )}
-        {(health === "audio" || health === "subtitles") && (
-          <Select aria-label={m.library_healthLanguage()} value={language} onChange={(e) => change({ language: e.target.value })}>
-            {languages.map((l) => (
-              <option key={l} value={l}>
-                {nameOf(l)}
-              </option>
+        <div className="flex flex-wrap items-center gap-2.5 sm:ml-auto">
+          <div role="group" aria-label={m.library_sortLabel()} className={segmentGroupClass()}>
+            {sorts.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={sort === s.id}
+                onClick={() => setSort(s.id)}
+                className={segmentClass(sort === s.id)}
+              >
+                {s.label}
+              </button>
             ))}
-          </Select>
-        )}
-        {health && (
-          <span className="text-[13px] text-muted">
-            {m.library_healthHint()}
-            {(health === "audio" || health === "subtitles") && ` ${m.library_healthHintLanguage()}`}
-            {inspection.available && partly && ` ${m.library_healthUnchecked()}`}
-          </span>
-        )}
-        {inspection.running && inspection.total > 0 && (
-          <span className="text-[13px] text-muted">
-            {m.library_inspecting({ done: num(inspection.done, locale), total: num(inspection.total, locale) })}
-          </span>
-        )}
-        {!inspection.available && <span className="text-[13px] text-accent">{m.library_inspectNoProbe()}</span>}
+          </div>
+          <div role="group" aria-label={m.library_viewMode()} className={segmentGroupClass()}>
+            {views.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                title={v.label}
+                aria-label={v.label}
+                aria-pressed={view === v.id}
+                onClick={() => changeView(v.id)}
+                className={cx(segmentClass(view === v.id), "inline-flex items-center gap-1.5")}
+              >
+                <ViewIcon mode={v.id} />
+                <span className="hidden 2xl:inline">{v.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
+
+      {(health || inspection.running || !inspection.available) && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {(health === "audio" || health === "subtitles") && (
+            <Select aria-label={m.library_healthLanguage()} value={language} onChange={(e) => change({ language: e.target.value })}>
+              {languages.map((l) => (
+                <option key={l} value={l}>
+                  {nameOf(l)}
+                </option>
+              ))}
+            </Select>
+          )}
+          {health && (
+            <span className="text-[13px] text-muted">
+              {m.library_healthHint()}
+              {(health === "audio" || health === "subtitles") && ` ${m.library_healthHintLanguage()}`}
+              {inspection.available && partly && ` ${m.library_healthUnchecked()}`}
+            </span>
+          )}
+          {inspection.running && inspection.total > 0 && (
+            <span className="text-[13px] text-muted">
+              {m.library_inspecting({ done: num(inspection.done, locale), total: num(inspection.total, locale) })}
+            </span>
+          )}
+          {!inspection.available && <span className="text-[13px] text-accent">{m.library_inspectNoProbe()}</span>}
+        </div>
+      )}
 
       <ErrorNote error={rescan.error} />
 
@@ -570,7 +589,7 @@ function OverviewSection({
       )}
 
       {/* Mobile horizontal A–Z strip fallback */}
-      {showAlphaBar && (
+      {filtered.length > 0 && (
         <nav
           aria-label="A–Z"
           className="flex items-center gap-0.5 overflow-x-auto rounded-lg border border-line-2 bg-panel px-2 py-1 sm:hidden"
@@ -605,7 +624,7 @@ function OverviewSection({
                 {filtered.map((t) => {
                   const cover = posterUrl(t.poster);
                   const letter = letterOf(t.title);
-                  const isFirstOfLetter = showAlphaBar && firstIdByLetter.get(letter) === t.id;
+                  const isFirstOfLetter = firstIdByLetter.get(letter) === t.id;
                   const pct =
                     t.kind === "series" && t.totalEpisodes > 0 ? Math.min(100, Math.round((t.haveEpisodes / t.totalEpisodes) * 100)) : 100;
                   const complete = t.kind === "series" && t.totalEpisodes > 0 && t.missingCount === 0 && !t.ignored;
@@ -691,7 +710,7 @@ function OverviewSection({
                 {filtered.map((t) => {
                   const cover = posterUrl(t.poster);
                   const letter = letterOf(t.title);
-                  const isFirstOfLetter = showAlphaBar && firstIdByLetter.get(letter) === t.id;
+                  const isFirstOfLetter = firstIdByLetter.get(letter) === t.id;
                   const pct =
                     t.kind === "series" && t.totalEpisodes > 0 ? Math.min(100, Math.round((t.haveEpisodes / t.totalEpisodes) * 100)) : 100;
                   const complete = t.kind === "series" && t.totalEpisodes > 0 && t.missingCount === 0 && !t.ignored;
@@ -795,7 +814,7 @@ function OverviewSection({
                 <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
                   {filtered.map((t) => {
                     const letter = letterOf(t.title);
-                    const isFirstOfLetter = showAlphaBar && firstIdByLetter.get(letter) === t.id;
+                    const isFirstOfLetter = firstIdByLetter.get(letter) === t.id;
                     const pct =
                       t.kind === "series" && t.totalEpisodes > 0
                         ? Math.min(100, Math.round((t.haveEpisodes / t.totalEpisodes) * 100))
@@ -892,32 +911,30 @@ function OverviewSection({
           </div>
 
           {/* Sticky vertical A–Z jump bar on the right */}
-          {showAlphaBar && (
-            <nav
-              aria-label="A–Z"
-              className="sticky top-4 hidden flex-shrink-0 flex-col items-center gap-0.5 rounded-full border border-line-2 bg-panel/90 px-1 py-2 backdrop-blur-xs sm:flex"
-            >
-              {ALPHABET.map((letter) => {
-                const has = firstIdByLetter.has(letter);
-                return (
-                  <button
-                    key={letter}
-                    type="button"
-                    disabled={!has}
-                    onClick={() => scrollToLetter(letter)}
-                    className={cx(
-                      "flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-semibold transition",
-                      has
-                        ? "cursor-pointer text-strong hover:scale-110 hover:bg-hover hover:text-accent"
-                        : "cursor-default text-faint opacity-30",
-                    )}
-                  >
-                    {letter}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+          <nav
+            aria-label="A–Z"
+            className="sticky top-4 hidden flex-shrink-0 flex-col items-center gap-0.5 rounded-full border border-line-2 bg-panel/90 px-1 py-2 backdrop-blur-xs sm:flex"
+          >
+            {ALPHABET.map((letter) => {
+              const has = firstIdByLetter.has(letter);
+              return (
+                <button
+                  key={letter}
+                  type="button"
+                  disabled={!has}
+                  onClick={() => scrollToLetter(letter)}
+                  className={cx(
+                    "flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-semibold transition",
+                    has
+                      ? "cursor-pointer text-strong hover:scale-110 hover:bg-hover hover:text-accent"
+                      : "cursor-default text-faint opacity-30",
+                  )}
+                >
+                  {letter}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       )}
     </div>

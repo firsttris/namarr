@@ -180,6 +180,53 @@ test("Mediathek: ohne Filter gilt auf der Seite des Titels wieder die Sprache de
   await expect(page).not.toHaveURL(/language=fr/);
 });
 
+test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  for (const width of [1920, 1360, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/library?tab=overview");
+    const panel = page.getByRole("tabpanel");
+    const kinds = panel.getByRole("group", { name: "Art" });
+    const sorts = panel.getByRole("group", { name: "Sortierung" });
+    const letters = panel.getByRole("navigation", { name: "A–Z" }).filter({ visible: true });
+    await expect(letters).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const places = () =>
+      panel.evaluate((el) =>
+        [...el.querySelectorAll("[role=group] button, select, input, nav")]
+          .map((e) => ({ name: e.getAttribute("aria-label") ?? e.firstChild?.textContent, box: e.getBoundingClientRect() }))
+          .filter(({ box }) => box.width > 0)
+          // The bar of letters is as high as the page allows; its place counts
+          .map(({ name, box }) => [name, box.left, box.top, box.width].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(" ")),
+      );
+    const before = await places();
+    expect(before.length).toBeGreaterThan(12);
+    for (const button of [
+      kinds.getByRole("button", { name: "Serien" }),
+      kinds.getByRole("button", { name: "Filme" }),
+      kinds.getByRole("button", { name: "Alle" }),
+      sorts.getByRole("button", { name: "Jahr" }),
+      sorts.getByRole("button", { name: "Probleme zuerst" }),
+    ]) {
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(await places()).toEqual(before);
+    }
+    // With the colours of the system (high contrast) the chosen one still differs
+    await page.emulateMedia({ forcedColors: "active" });
+    const ink = (name: string) => kinds.getByRole("button", { name }).evaluate((el) => getComputedStyle(el).color);
+    expect(await ink("Alle")).not.toBe(await ink("Serien"));
+    await page.emulateMedia({ forcedColors: "none" });
+    // A letter leads back to the order it belongs to
+    await letters.getByRole("button", { name: "D", exact: true }).click();
+    await expect(sorts.getByRole("button", { name: "A–Z" })).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
 test("Titelseite einer Serie: Auffälliges sammeln und die Staffel wechseln", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");

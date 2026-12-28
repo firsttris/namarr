@@ -77,6 +77,10 @@
   body {
     margin: 0;
   }
+  /* A short list must not make the page wider than a long one */
+  html {
+    scrollbar-gutter: stable;
+  }
 
   /* No double-tap zoom delay on touch screens. */
   html {
