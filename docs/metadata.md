@@ -90,7 +90,8 @@ Prada*, not the `grp-tdwp.bonusfilm.mkv` next to it.
 When the name and the folder are not enough and a video would wait for you, namarr asks what else speaks of it:
 
 1. **The NFO file** next to it, if it links to exactly one title at IMDb. Of several movies in one folder only an NFO
-   called like the video counts, and one that is called like another video or title never does.
+   called like the video counts, and one that is called like another video or title never does. An
+   [info file namarr wrote itself](#info-files-for-jellyfin) does not count: it only says what namarr thought.
 2. **The title inside the file**, which many MKV files still carry when their name is scrambled (needs ffprobe, which is
    in the Docker image). A title that only repeats the file name does not count.
 3. **OpenSubtitles**, if you turn on *Look up videos at OpenSubtitles* under *Settings → Subtitles*. It knows many
@@ -162,6 +163,43 @@ there it stays empty.
 
 The workbench offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order
 through its episode groups, TheTVDB through its season types. TVmaze and AniDB have only one order.
+
+## Info files for Jellyfin
+
+Jellyfin takes episode titles from TMDB. If you file a series by another source and the two number the episodes
+differently, Jellyfin shows wrong titles for rightly named files. An info file (`.nfo`) next to each episode says what
+it is called. **You only need this if your media server shows other titles than namarr.**
+
+- **Writing:** *Write info files for Jellyfin* on the page of a series, or *Info files* on a season. A preview shows
+  which video gets one, what is in it, which are left as they are and why. Nothing is written before you click.
+- **When renaming:** *Settings → Media server refresh → Write info files for episodes when renaming* (off by default).
+  It applies to series that do not come from TMDB or are not in aired order; for the others Jellyfin's numbers are the
+  same.
+- **What is in it:** per episode of the file an `<episodedetails>` with title, season, episode, air date, plot and the
+  source's ID of that episode, in the language for titles. Season and episode are those of the file name. No
+  `lockdata`, so the media server still adds pictures and whatever the file leaves out. No `tvshow.nfo`: it is not
+  needed to read the episode files.
+- **Your own files stay.** An info file namarr did not write, or one that was changed since, is never overwritten or
+  deleted. namarr knows its own by the history and a checksum of the content.
+- **Renaming later:** the info file moves with its video. If namarr's own would then say something else, it is written
+  anew; the old content is kept as a [backup](library.md#backups-of-replaced-and-deleted-files), and undo brings it
+  back. A renaming *by rules only* changes info files only if you pick them along with the videos.
+- **History:** every file written is an entry, and can be undone there.
+
+What media servers do with them:
+
+| Server | |
+|---|---|
+| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). A library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is over a minute newer than what Jellyfin last saved of it. If old titles stay: *Refresh metadata → Replace all metadata* on the series (*Search for missing metadata* does not replace a title). Pictures still come from TMDB by number and may be those of another episode. If the library also *saves* NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
+| Kodi | Reads them when it adds a video; for one that is there, use *Refresh* on the episode. Newer versions may read only the first episode of a file with two. |
+| Emby | Uses the same names. Reports say it takes season and episode from the file name, and only the first episode of a file with two. |
+| Plex | Reads them only with its NFO agent (Plex Media Server 1.43.1 or later). |
+
+The Jellyfin statements come from its source code
+([MediaBrowser.XbmcMetadata](https://github.com/jellyfin/jellyfin/tree/master/MediaBrowser.XbmcMetadata)); those about
+Emby and Plex rest on community reports.
+
+A deleted info file changes nothing in Jellyfin until you choose *Replace all metadata*.
 
 ## Music
 

@@ -18,6 +18,7 @@ import {
   folderOf,
   isInside,
   isNewVersion,
+  isNfoWrite,
   isParked,
   isUnchanged,
   type MatchResult,
@@ -174,6 +175,7 @@ import {
   watchOff,
 } from "./job-recovery.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
+import { nfoAfterRename, orphanedNfo } from "./nfo.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -1598,7 +1600,7 @@ export class JobService {
                 replaces: swap?.old,
                 quality,
                 // Made for the old file
-                along: (old) => fetchedFor(db, old),
+                along: async (old) => [...(await fetchedFor(db, old)), ...(await orphanedNfo(db, old, target))],
                 abort,
                 onStep: note,
                 onBytes: (done) => reportBytes(name, bytesBefore + done),
@@ -1707,6 +1709,14 @@ export class JobService {
         if (isParked(o.fromPath) && !planned.includes(o.toPath) && (await exists(o.toPath)))
           updateItem(db, id, { error: msg("jobs_error_parkedElsewhere", { file: o.toPath }) });
     }
+
+    // Once all are at their places: swapped names have their info files back by now
+    if (action !== "test")
+      for (const [id, reason] of await nfoAfterRename(this.deps, job, renamed)) {
+        const before = getItem(db, id)?.error;
+        updateItem(db, id, { error: [before, msg("nfo_error_item", { reason })].filter(Boolean).join("; ") });
+        bus.emit({ type: "item.updated", jobId, itemIds: [id] });
+      }
 
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
     setStep(db, undefined);
@@ -2123,7 +2133,7 @@ export class JobService {
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(
         back
-          .filter((o) => !isNewVersion(o.action) && o.action !== "retime")
+          .filter((o) => !isNewVersion(o.action) && o.action !== "retime" && !isNfoWrite(o.action))
           .map((o) => ({
             fromPath: o.fromPath,
             toPath: o.toPath,
@@ -2131,7 +2141,7 @@ export class JobService {
             ...(replaced.has(o.id) ? { restored: replaced.get(o.id)!.old.file, entry: replaced.get(o.id)!.entry } : {}),
           })),
       );
-      const versions = back.filter((o) => isNewVersion(o.action)).map((o) => o.toPath);
+      const versions = back.filter((o) => isNewVersion(o.action) && !isNfoWrite(o.action)).map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
       // An open check of subtitle times shows them as they were again
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });
@@ -2217,7 +2227,7 @@ export class JobService {
       else
         for (const o of ops) {
           if ((await exists(o.toPath)) || (await this.isElsewhere(o))) {
-            if (o.action !== "download") applied.add(id);
+            if (o.action !== "download" && !isNfoWrite(o.action)) applied.add(id);
           } else if (!o.backupPath) gone.push(o.id);
         }
     }

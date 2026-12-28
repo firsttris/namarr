@@ -39,6 +39,8 @@ export const msgGroup = {
     tracks: m.actions_tracks,
     retime: m.actions_retime,
     delete: m.actions_delete,
+    nfo: m.actions_nfo,
+    "nfo-renew": m.actions_nfoRenew,
   },
   conflictPolicies: {
     skip: m.conflictPolicies_skip,

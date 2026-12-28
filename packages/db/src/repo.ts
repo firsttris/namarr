@@ -134,6 +134,8 @@ export type Settings = {
   };
   /** Audio and subtitle languages (`de`) that are never suggested for removal; unset or empty: nothing is suggested. */
   keepLanguages?: string[];
+  /** Write info files (`.nfo`) when an episode is renamed, for series whose numbers may differ from TMDB's. */
+  episodeNfo?: boolean;
   /** Reading a part of the library every night to notice files that changed on their own; unset: off. */
   checksums?: ChecksumSettings;
   /** Automatic rescan interval for library folders in hours; 0 or unset = manual only. */
@@ -436,6 +438,37 @@ export const operationsOfItem = (db: AnyDb, itemId: number): Operation[] =>
     .from(operations)
     .where(and(eq(operations.jobItemId, itemId), isNull(operations.undoneAt)))
     .all();
+
+/** What the history says lies at this path, newest first: moved, copied or written there. */
+export const operationsTo = (db: AnyDb, file: string): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .all();
+
+/** Whether namarr wrote any info file at all: else there is none of its own to look after. */
+export const hasNfoWrites = (db: AnyDb): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(inArray(operations.action, ["nfo", "nfo-renew"]))
+      .limit(1)
+      .get(),
+  );
+
+/** Whether namarr ever wrote an info file with this content, taken back or not. */
+export const wroteNfo = (db: AnyDb, digest: string): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(and(inArray(operations.action, ["nfo", "nfo-renew"]), eq(operations.digest, digest)))
+      .limit(1)
+      .get(),
+  );
 
 // ---------- job items ----------
 

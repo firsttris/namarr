@@ -7,6 +7,7 @@ import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
 import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
+import { InfoFiles } from "~/components/InfoFiles";
 import { FindIntroButton, IntroFinder } from "~/components/IntroFinder";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
@@ -131,6 +132,8 @@ function LibraryTitlePage() {
     onSuccess: refresh,
   });
 
+  /** The info files looked at: of the series, or of one season. */
+  const [infoFiles, setInfoFiles] = useState<{ season?: number } | null>(null);
   const [queuedSubs, setQueuedSubs] = useState<Set<number>>(new Set());
   const fetchSubs = useMutation({
     mutationFn: (jobItemId: number) => fetchFileSubtitlesFn({ data: { jobItemId } }),
@@ -470,6 +473,11 @@ function LibraryTitlePage() {
                   {m.library_changeArtwork()}
                 </button>
               )}
+              {title.kind === "series" && files.length > 0 && (
+                <button type="button" className={quiet} onClick={() => setInfoFiles({})}>
+                  {m.nfo_open()}
+                </button>
+              )}
               <ContentCheckButton titleId={numericId} className={quiet} />
               {title.kind === "movie" && files.some((f) => canRetime(f.id)) && (
                 <SubtitleCheckButton titleId={numericId} className={quiet} />
@@ -509,6 +517,10 @@ function LibraryTitlePage() {
 
       {resultsAt("title")}
 
+      {infoFiles && (
+        <InfoFiles key={infoFiles.season ?? "all"} titleId={numericId} season={infoFiles.season} onClose={() => setInfoFiles(null)} />
+      )}
+
       {title.kind === "series" && <IntroFinder titleId={numericId} />}
 
       <TrackTasks fileIds={files.map((f) => f.id)} />
@@ -530,6 +542,16 @@ function LibraryTitlePage() {
           seasonAction={(season) => (
             <>
               <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
+              {files.some((f) => f.season === season) && (
+                <button
+                  type="button"
+                  className={buttonClass({ size: "sm" })}
+                  aria-label={`${m.nfo_open()}: ${m.library_season({ n: season })}`}
+                  onClick={() => setInfoFiles({ season })}
+                >
+                  {m.nfo_openSeason()}
+                </button>
+              )}
               {files.some((f) => f.season === season && /\.mkv$/i.test(f.path)) && (
                 <FindIntroButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
               )}

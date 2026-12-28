@@ -200,6 +200,10 @@ export type EpisodeInfo = {
   absolute?: number;
   title?: string;
   airDate?: string;
+  /** What happens, in the language asked for. */
+  overview?: string;
+  /** The source's ID of this episode (not of the series). */
+  id?: string;
 };
 
 export type EpisodeOrder = "aired" | "dvd" | "absolute";

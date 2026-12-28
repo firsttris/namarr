@@ -30,6 +30,7 @@ import { IntroService } from "./intro.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
+import { NfoService } from "./nfo.server.ts";
 import { afterDamage, afterUndo, errorCode } from "./notify.server.ts";
 import { OmdbRatings } from "./omdb.server.ts";
 import { pageCacheDropper } from "./pagecache.server.ts";
@@ -56,6 +57,8 @@ export type Runtime = {
   jobs: JobService;
   library: LibraryService;
   content: ContentCheckService;
+  /** Info files (`.nfo`) for episodes. */
+  nfo: NfoService;
   /** Finding the opening of a season. */
   intro: IntroService;
   inspector: LibraryInspector;
@@ -308,6 +311,14 @@ export function runtime(): Runtime {
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
     chaptersChanged: (fileIds) => intro.reread(fileIds),
   });
+  const nfo = new NfoService({
+    db,
+    log,
+    provider: (choice) => provider(getSettings(db), choice),
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    settleFirst: () => jobs.settleFirst(),
+    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+  });
   const watched = new WatchedService({
     db,
     bus,
@@ -349,6 +360,7 @@ export function runtime(): Runtime {
     jobs,
     library,
     content,
+    nfo,
     intro,
     inspector,
     quasarr,

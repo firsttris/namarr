@@ -18,7 +18,7 @@ const routes = {
   "GET /lookup/shows?thetvdb=72073": ds9,
   "GET /lookup/shows?thetvdb=1": status(404),
   "GET /shows/530/episodes?specials=1": [
-    { season: 1, number: 1, name: "Emissary", airdate: "1993-01-03", type: "regular" },
+    { season: 1, number: 1, name: "Emissary", airdate: "1993-01-03", type: "regular", id: 9, summary: "<p>A <b>station</b>.</p>" },
     { season: 1, number: null, name: "Behind the Scenes", airdate: "1993-01-04", type: "insignificant_special" },
     { season: 1, number: 2, name: "Past Prologue", airdate: "1993-01-10", type: "regular" },
     { season: 2, number: 1, name: "The Homecoming", airdate: "1993-09-27", type: "regular" },
@@ -58,6 +58,8 @@ describe("TVmaze-Provider", () => {
       [2, 1, 3, "The Homecoming"],
     ]);
     expect(await provider.episodes("530", { season: 2 })).toHaveLength(1);
+    // For info files: the episode's ID, and its summary without the HTML it comes in
+    expect((await provider.episodes("530"))[0]).toMatchObject({ id: "9", overview: "A station." });
   });
 
   it("findet Serien über die TVDB-ID aus dem Ordnernamen", async () => {

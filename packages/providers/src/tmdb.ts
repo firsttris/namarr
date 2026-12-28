@@ -98,7 +98,15 @@ export function dropPlaceholderTitles(episodes: EpisodeInfo[]): EpisodeInfo[] {
   }
   return episodes;
 }
-type TmdbEpisode = { season_number: number; episode_number: number; name?: string; air_date?: string | null; order?: number };
+type TmdbEpisode = {
+  id?: number;
+  overview?: string | null;
+  season_number: number;
+  episode_number: number;
+  name?: string;
+  air_date?: string | null;
+  order?: number;
+};
 type TmdbEpisodeGroup = { id: string; type: number; name: string; episode_count: number };
 
 /** The credits of a film name hundreds of people. */
@@ -453,7 +461,14 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   private episode(e: TmdbEpisode): EpisodeInfo {
-    return { season: e.season_number, episode: e.episode_number, title: e.name || undefined, airDate: e.air_date || undefined };
+    return {
+      season: e.season_number,
+      episode: e.episode_number,
+      title: e.name || undefined,
+      airDate: e.air_date || undefined,
+      overview: e.overview?.trim() || undefined,
+      id: e.id ? String(e.id) : undefined,
+    };
   }
 
   /** Episode groups (DVD, absolute) remap the numbering: each group is a season. */
@@ -478,6 +493,8 @@ export class TmdbProvider implements MetadataProvider {
           absolute: type === GROUP_TYPE.absolute ? abs : undefined,
           title: e.name || undefined,
           airDate: e.air_date || undefined,
+          overview: e.overview?.trim() || undefined,
+          id: e.id ? String(e.id) : undefined,
         });
       }
     }

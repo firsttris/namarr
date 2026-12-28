@@ -428,6 +428,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       libraryRefresh: z.array(z.object({ kind: z.enum(["jellyfin", "plex", "emby"]), url: httpUrl, token: z.string() })).optional(),
       subtitles: subtitleInput.optional(),
       libraryScanHours: z.number().int().min(0).max(720).optional(),
+      episodeNfo: z.boolean().optional(),
       /** Languages whose audio tracks are never suggested for removal. */
       keepLanguages: z.array(z.string().max(20)).max(50).optional(),
       checksums: z

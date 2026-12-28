@@ -11,6 +11,7 @@ import {
   exists,
   freeName,
   isNewVersion,
+  isNfoWrite,
   isParked,
   msg,
   type OperationResult,
@@ -183,7 +184,7 @@ export async function redoNoted(db: Db, op: Operation): Promise<void> {
 
 /** The moves of a job's files, those not undone unless asked for. A downloaded subtitle is none: it takes no other file's place. */
 export const movesOfJob = (db: Db, jobId: number, includeUndone = false) =>
-  listOperations(db, { jobId, limit: 100_000, includeUndone }).filter((o) => o.action !== "download");
+  listOperations(db, { jobId, limit: 100_000, includeUndone }).filter((o) => o.action !== "download" && !isNfoWrite(o.action));
 
 /**
  * The jobs to look at: those on their way, and those whose history leaves a file under a parked name. Read from the
