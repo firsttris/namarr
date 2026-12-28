@@ -2,14 +2,20 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  createJob,
   type Db,
   getLibraryFileByPath,
+  insertItems,
+  insertOperation,
   listLibraryFiles,
   listLibraryTitles,
   listOperations,
   openDatabase,
+  saveCollection,
+  setMovieDetails,
   setSettings,
   syncLibraryEpisodes,
+  updateJob,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
@@ -20,15 +26,21 @@ import { deleteBackups, listBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { LibraryService } from "~/server/library.server";
+import { libraryCalendar } from "~/server/library-calendar.server";
 import { WatchedService } from "~/server/watched.server";
 import { type FakeItem, FakeJellyfin, FakePlex, type Watch } from "./fake-media";
 
-const fail = vi.hoisted(() => ({ rename: undefined as ((from: string, to: string) => void) | undefined }));
+const fail = vi.hoisted(() => ({
+  rename: undefined as ((from: string, to: string) => void) | undefined,
+  /** A rename that never returns: the process died in it. */
+  hang: undefined as ((from: string) => boolean) | undefined,
+}));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   const mocked = {
     ...real,
     rename: async (from: string, to: string) => {
+      if (fail.hang?.(String(from))) await new Promise(() => {});
       fail.rename?.(String(from), String(to));
       return real.rename(from, to);
     },
@@ -137,6 +149,27 @@ async function listed(category: "seen" | "never" = "seen", years = 1) {
   const o = await watched.overview(true);
   return o.units.filter((u) => isListed(u, category, years, NOW)).map((u) => (u.season === null ? u.title : `${u.title} S${u.season}`));
 }
+
+/** As runtime() makes it; a second one stands for namarr after a restart. */
+const service = () =>
+  new WatchedService({
+    db,
+    bus: new EventBus(),
+    log: quiet,
+    pathMap: [],
+    inFileQueue: (work) => work(),
+    refresh: async () => {},
+    fetch: (url, init) => jellyfin.fetch(url, init),
+    now: () => NOW,
+  });
+
+const previewOf = async (category: "seen" | "never" = "seen") => {
+  const [unit] = (await watched.overview(true)).units.filter((u) => isListed(u, category, 1, NOW));
+  const [p] = await watched.preview([unit!.key], category, 1);
+  if (!p || "refused" in p) throw new Error(p?.refused ?? "no preview");
+  return p;
+};
+const names = (files: { path: string }[]) => files.map((f) => path.basename(f.path)).sort();
 
 describe("Was weg kann", () => {
   it("nennt Filme und Staffeln, die alle Gewählten vor über einem Jahr gesehen haben, die größten zuerst", async () => {
@@ -569,6 +602,7 @@ describe("Plex", () => {
         type: "episode",
         file,
         grandparentRatingKey: "show",
+        addedAt: at("2015-01-01"),
         parentIndex: n + 1,
         index: 1,
         viewCount: 1,
@@ -583,5 +617,451 @@ describe("Plex", () => {
   it("sagt es, wenn der Token den Verlauf nicht lesen darf", async () => {
     plex.owner = false;
     await expect(watched.overview(true)).rejects.toThrow(/gone_error_server/);
+  });
+});
+
+describe("Was nicht auf der Liste stehen darf", () => {
+  it("„Eine Person reicht“ heißt: eine Person hat die ganze Staffel gesehen, nicht jede Folge irgendwer", async () => {
+    await series("Geteilt", "1", [
+      { season: 1, episode: 1, watch: { anna: { seen: true, at: LONG_AGO } } },
+      { season: 1, episode: 2, watch: { ben: { seen: true, at: LONG_AGO } } },
+    ]);
+    watched.choose(["jellyfin:media:8096:anna", "jellyfin:media:8096:ben"], "any");
+    expect(await listed()).toEqual([]);
+  });
+
+  it("nennt auf einem frisch eingerichteten Server nichts „nie gesehen“, nur weil die Datei alt ist", async () => {
+    // Jellyfin's DateCreated is the creation time of the file by default (UseFileCreationTimeForDateAdded), not the
+    // day the server got it. All this server knows happened within the last month.
+    await movie("Alte Datei", "1", undefined, { added: "2015-01-01T00:00:00.0000000Z" });
+    await movie("Erster Abend", "2", seen(RECENT), { added: "2015-01-01T00:00:00.0000000Z" });
+    expect(await listed("never", 2)).toEqual([]);
+  });
+
+  it("schlägt einen Film nicht vor, der früher gesehen und erst neulich wieder besorgt wurde", async () => {
+    await movie("Wieder da", "1", seen(), { added: RECENT });
+    expect(await listed()).toEqual([]);
+  });
+
+  it("lässt die neueste Staffel einer laufenden Anime-Serie stehen, die in namarr ein eigener Titel ist", async () => {
+    const title = upsertLibraryTitle(db, {
+      provider: "anidb",
+      externalId: "77",
+      kind: "series",
+      title: "Anime 2",
+      rootFolder: tv,
+      seasonsAsEntries: true,
+    });
+    const file = await write(path.join(tv, "Anime 2", "Anime 2 - 01.mkv"));
+    upsertLibraryFile(db, { titleId: title.id, path: file, size: 10, season: 1, episode: 1 });
+    jellyfin.items.push(
+      { id: "s", type: "Series", status: "Continuing" },
+      { id: "e1", type: "Episode", path: "/elsewhere/s1e1.mkv", seriesId: "s", season: 1, episode: 1, watch: seen() },
+      { id: "e2", type: "Episode", path: file, seriesId: "s", season: 2, episode: 1, watch: seen() },
+    );
+    expect(await listed()).toEqual([]);
+  });
+
+  it("achtet auch dort auf Folgen und Favoriten der Staffel, wie der Server sie zählt", async () => {
+    const title = upsertLibraryTitle(db, {
+      provider: "anidb",
+      externalId: "77",
+      kind: "series",
+      title: "Anime 2",
+      rootFolder: tv,
+      seasonsAsEntries: true,
+    });
+    const file = await write(path.join(tv, "Anime 2", "Anime 2 - 01.mkv"));
+    upsertLibraryFile(db, { titleId: title.id, path: file, size: 10, season: 1, episode: 1 });
+    jellyfin.items.push(
+      { id: "s", type: "Series", status: "Ended" },
+      { id: "s2", type: "Season", seriesId: "s", season: 2, watch: { anna: { favorite: true } } },
+      { id: "e2", type: "Episode", path: file, seriesId: "s", season: 2, episode: 1, watch: seen() },
+      { id: "e3", type: "Episode", path: "/elsewhere/s2e2.mkv", seriesId: "s", season: 2, episode: 2 },
+    );
+    expect(await listed()).toEqual([]);
+  });
+
+  it("nennt keine Staffel „nie gesehen“, wenn von einer Folge nicht bekannt ist, seit wann sie da ist", async () => {
+    await series("Unklar", "1", [
+      { season: 1, episode: 1 },
+      { season: 1, episode: 2 },
+    ]);
+    jellyfin.items.at(-1)!.added = "";
+    expect(await listed("never", 1)).toEqual([]);
+  });
+
+  it("löscht nicht, wenn eine der gewählten Personen in der Antwort des Servers fehlt", async () => {
+    await movie("Film", "1", { anna: { seen: true, at: LONG_AGO } });
+    watched.choose(["jellyfin:media:8096:anna", "jellyfin:media:8096:ben"], "all");
+    expect(await listed()).toEqual([]);
+    // Ben has not seen it; his account is not in the answer
+    jellyfin.users = [{ id: "anna", name: "Anna" }];
+    expect(await listed().catch(() => [])).toEqual([]);
+  });
+
+  it("vergisst die Personen eines Servers nicht still, wenn sich nur seine Adresse ändert", async () => {
+    const second = { kind: "jellyfin" as const, url: "http://second:8096", token: "t2" };
+    const first = { kind: "jellyfin" as const, url: "http://media:8096", token: "t1" };
+    await movie("Film", "1", seen());
+    // On the second server Ben watched it last month
+    const other = new FakeJellyfin([{ ...jellyfin.items[0]!, watch: seen(RECENT) }]);
+    const one = jellyfin.fetch;
+    jellyfin.fetch = (url, init) => (new URL(url).host.startsWith("media") ? one(url, init) : other.fetch(url, init));
+    setSettings(db, { libraryRefresh: [first, second] });
+    const all = (await watched.overview(true)).users.map((u) => u.key);
+    watched.choose(all, "all");
+    expect(await listed()).toEqual([]);
+    setSettings(db, { libraryRefresh: [first, { ...second, url: "http://192.168.1.5:8096" }] });
+    expect(await listed().catch(() => [])).toEqual([]);
+  });
+
+  it("liest weiter, wenn der Server zu einer vollen Seite keine Gesamtzahl nennt", async () => {
+    const s = await series("Geliebt", "1", [{ season: 1, episode: 1, watch: seen() }]);
+    expect(s.files).toHaveLength(1);
+    const show = jellyfin.items.shift()!;
+    for (let n = 0; n < 600; n++) jellyfin.items.push({ id: `x${n}`, type: "Movie", path: `/x/${n}.mkv` });
+    // On the second page: an episode of the season nobody has seen, and the favourite
+    jellyfin.items.push({ ...show, watch: { anna: { favorite: true } } });
+    jellyfin.items.push({ id: "e2", type: "Episode", path: "/x/e2.mkv", seriesId: show.id, season: 1, episode: 2 });
+    const two = await write(path.join(tv, "Geliebt", "Staffel 2", "Geliebt S02E01.mkv"));
+    upsertLibraryFile(db, { titleId: s.title.id, path: two, size: 10, season: 2, episode: 1 });
+    jellyfin.items.unshift({ id: "e21", type: "Episode", path: two, seriesId: show.id, season: 2, episode: 1 });
+    const real = jellyfin.fetch;
+    jellyfin.fetch = async (url, init) => {
+      const res = await real(url, init);
+      if (!url.includes("/Items")) return res;
+      const { TotalRecordCount: _, ...body } = (await res.json()) as { TotalRecordCount: number };
+      return new Response(JSON.stringify(body));
+    };
+    expect(await listed().catch(() => [])).toEqual([]);
+  });
+});
+
+describe("Was mitgeht", () => {
+  it("lässt das Poster der Serie liegen, wenn neben ihm nur eine Folge liegt und andere Staffeln bleiben", async () => {
+    const s = await series("Serie", "1", [{ season: 2, episode: 1 }]);
+    const single = await write(path.join(tv, "Serie", "Serie S01E01.mkv"));
+    upsertLibraryFile(db, { titleId: s.title.id, path: single, size: 10, season: 1, episode: 1 });
+    jellyfin.items.push({ id: "e1", type: "Episode", path: single, seriesId: "s1", season: 1, episode: 1, watch: seen() });
+    for (const f of ["poster.jpg", "fanart.jpg"]) await write(path.join(tv, "Serie", f));
+    expect(names((await previewOf()).files)).toEqual(["Serie S01E01.mkv"]);
+  });
+
+  it("nimmt den Trailer mit, auch wenn namarr ihn beim Umbenennen in die Bibliothek aufgenommen hat", async () => {
+    const { title, file } = await movie("Film", "1", seen());
+    const trailer = await write(file.replace(".mkv", "-trailer.mkv"));
+    upsertLibraryFile(db, { titleId: title.id, path: trailer, size: 5 });
+    expect(names((await previewOf()).files)).toEqual(["Film-trailer.mkv", "Film.mkv"]);
+  });
+});
+
+describe("Abbruch mittendrin", () => {
+  it("führt nach einem Absturz mitten in einer Staffel nur, was noch da ist", async () => {
+    const s = await series("Serie", "1", [
+      { season: 1, episode: 1, watch: seen() },
+      { season: 1, episode: 2, watch: seen() },
+      { season: 1, episode: 3, watch: seen() },
+    ]);
+    const p = await previewOf();
+    // The process dies during the second rename: nothing of it runs on
+    let reached!: () => void;
+    const dead = new Promise<void>((r) => (reached = r));
+    fail.hang = (from) => {
+      if (!from.endsWith("E02.mkv")) return false;
+      reached();
+      return true;
+    };
+    void service().remove([{ key: p.key, signature: p.signature }], "seen", 1);
+    await dead;
+    fail.hang = undefined;
+    await service().recover();
+    expect(listOperations(db)).toMatchObject([{ action: "delete", fromPath: s.files[0] }]);
+    expect(listLibraryFiles(db).map((f) => f.path)).toEqual([s.files[1], s.files[2]]);
+  });
+
+  it("holt den Film zurück oder sagt, dass er weg ist, wenn das Verschieben gelang und trotzdem einen Fehler meldet", async () => {
+    // A network drive: the rename arrived, its answer was lost, the repeated one says ENOENT
+    const { file } = await movie("Film", "1", seen());
+    await write(file.replace(".mkv", ".de.srt"));
+    const p = await previewOf();
+    const { renameSync } = await import("node:fs");
+    fail.rename = (from, to) => {
+      if (!from.endsWith("Film.mkv")) return;
+      renameSync(from, to);
+      throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    };
+    const [result] = await watched.remove([{ key: p.key, signature: p.signature }], "seen", 1);
+    fail.rename = undefined;
+    const back = await fs.stat(file).then(
+      () => true,
+      () => false,
+    );
+    expect(back || result!.status === "deleted" || result!.reason?.includes("gone_error_half")).toBe(true);
+  });
+});
+
+describe("Plex: Lücken in der Antwort", () => {
+  const plexWith = (history: object[], change: (c: Record<string, unknown>) => void = () => {}) => {
+    const plex = new FakePlex();
+    plex.history = history as typeof plex.history;
+    setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://media:32400", token: "t" }] });
+    jellyfin.fetch = async (url, init) => {
+      const body = (await (await plex.fetch(url, init)).json()) as { MediaContainer: Record<string, unknown> };
+      change(body.MediaContainer);
+      return new Response(JSON.stringify(body));
+    };
+    return plex;
+  };
+  const at = (iso: string) => Date.parse(iso) / 1000;
+
+  it("liest den Verlauf weiter, wenn zu einer vollen Seite die Gesamtzahl fehlt", async () => {
+    const { file } = await movie("Ben kennt ihn", "1");
+    const others = Array.from({ length: 500 }, () => ({ ratingKey: "999", accountID: 7, viewedAt: at("2026-11-01T00:00:00Z") }));
+    const plex = plexWith([...others, { ratingKey: "1", accountID: 7, viewedAt: at("2026-10-01T00:00:00Z") }], (c) => delete c.totalSize);
+    plex.items.push({ ratingKey: "1", type: "movie", file, guids: ["tmdb://1"], addedAt: at("2015-01-01T00:00:00Z") });
+    expect(await listed("never", 2).catch(() => [])).toEqual([]);
+  });
+});
+
+/** Each turns red when its line is taken out. */
+describe("Schutz beim Lesen und Verschieben", () => {
+  const fill = (count: number) => {
+    for (let n = 0; n < count; n++) jellyfin.items.unshift({ id: `x${n}`, type: "Movie", path: `/x/${n}.mkv` });
+  };
+
+  it("liest alle Seiten", async () => {
+    await movie("Hinten", "1", seen());
+    fill(1100);
+    expect(await listed()).toEqual(["Hinten"]);
+  });
+
+  it("nennt nichts, wenn der Server weniger schickt, als er zählt", async () => {
+    await movie("Film", "1", seen());
+    const real = jellyfin.fetch;
+    jellyfin.fetch = async (url, init) => {
+      const body = (await (await real(url, init)).json()) as { TotalRecordCount?: number };
+      if (body.TotalRecordCount) body.TotalRecordCount += 1;
+      return new Response(JSON.stringify(body));
+    };
+    await expect(watched.overview(true)).rejects.toThrow(/gone_error_answer/);
+  });
+
+  it("lässt einen Eintrag weg, der nach IDs zu zwei Titeln gehören kann", async () => {
+    for (const [provider, externalId] of [
+      ["tmdb", "1"],
+      ["tvdb", "5"],
+    ] as const) {
+      const file = await write(path.join(movies, provider, "Film.mkv"));
+      const title = upsertLibraryTitle(db, { provider, externalId, kind: "movie", title: provider, rootFolder: movies });
+      upsertLibraryFile(db, { titleId: title.id, path: file, size: 10 });
+    }
+    jellyfin.items.push({ id: "m", type: "Movie", path: "/other/film.mkv", ids: { Tmdb: "1", Tvdb: "5" }, watch: seen() });
+    expect(await listed()).toEqual([]);
+  });
+
+  it("lässt beide Staffeln weg, wenn eine Datei Folgen aus beiden enthält", async () => {
+    const s = await series("Serie", "1", [{ season: 1, episode: 1, watch: seen() }]);
+    const file = await write(path.join(tv, "Serie", "Doppel.mkv"));
+    upsertLibraryFile(db, { titleId: s.title.id, path: file, size: 10, season: 1, episode: 2, episodes: ["1x2", "2x1"] });
+    jellyfin.items.push({ id: "d", type: "Episode", path: file, seriesId: "s1", season: 1, episode: 2, watch: seen() });
+    expect(await listed()).toEqual([]);
+  });
+
+  it("legt nie eine Datei über eine Sicherung, die schon so heißt", async () => {
+    const { file } = await movie("Film", "1", seen());
+    const p = await previewOf();
+    await write(`${file}.namarr-bak-${NOW}`, "ältere Sicherung");
+    const [result] = await watched.remove([{ key: p.key, signature: p.signature }], "seen", 1);
+    expect(result).toMatchObject({ status: "deleted" });
+    expect(await fs.readFile(`${file}.namarr-bak-${NOW}`, "utf8")).toBe("ältere Sicherung");
+  });
+});
+
+describe("Absichtlich Gelöschtes fehlt nicht", () => {
+  const library = () =>
+    new LibraryService({
+      db,
+      bus: new EventBus(),
+      jobs,
+      provider: () => undefined,
+      log: { ...quiet, warn: () => {} } as never,
+    });
+  const delete_ = async () => remove(await firstUnit());
+
+  it("zählt eine gelöschte Staffel nicht als fehlende Folgen, bis Rückgängig sie zurückholt", async () => {
+    const s = await series("Serie", "1", [
+      { season: 1, episode: 1, watch: seen() },
+      { season: 2, episode: 1 },
+    ]);
+    syncLibraryEpisodes(db, s.title.id, [
+      { season: 1, episode: 1, airDate: "2020-01-01" },
+      { season: 2, episode: 1, airDate: "2021-01-01" },
+    ]);
+    const [result] = await delete_();
+    const today = new Date(NOW);
+    expect(library().listOverview(today)).toMatchObject([{ missingCount: 0, totalEpisodes: 1 }]);
+    const detail = library().getTitleDetail(s.title.id, today)!;
+    expect(detail.seasons.map((x) => x.missingCount)).toEqual([0, 0]);
+    expect(libraryCalendar(db, "2019-12-01", "2020-02-01").episodes).toEqual([]);
+    await jobs.undo({ operationIds: result!.operationIds });
+    expect(library().listOverview(today)).toMatchObject([{ missingCount: 0, totalEpisodes: 2 }]);
+  });
+
+  it("führt einen gelöschten Film in seiner Filmreihe nicht als fehlend", async () => {
+    await movie("Teil 1", "1", seen());
+    await movie("Teil 2", "2", seen(RECENT));
+    const parts = ["1", "2"].map((id) => ({ id, title: `Teil ${id}`, releaseDate: "2010-01-01" }));
+    saveCollection(db, { id: "c", name: "Reihe", parts }, new Date(NOW));
+    for (const t of listLibraryTitles(db)) setMovieDetails(db, t, { collectionId: "c", runtime: null, tmdbId: null }, new Date(NOW));
+    expect(library().listFilmSeries(new Date(NOW))).toMatchObject([{ missing: 0 }]);
+    const [result] = await delete_();
+    expect(library().listFilmSeries(new Date(NOW))).toMatchObject([{ missing: 0, films: [{ id: "2" }] }]);
+    await jobs.undo({ operationIds: result!.operationIds });
+    expect(library().listFilmSeries(new Date(NOW))[0]!.films).toHaveLength(2);
+  });
+});
+
+describe("Was man nicht weiß", () => {
+  const unit = async () => (await watched.overview(true)).units;
+
+  it("sagt, wer neu am Server ist, und zählt die Person nicht still mit", async () => {
+    await movie("Film", "1", { anna: { seen: true, at: LONG_AGO }, ben: { seen: true, at: LONG_AGO } });
+    await watched.overview(true);
+    watched.choose(["jellyfin:media:8096:anna", "jellyfin:media:8096:ben"], "all");
+    jellyfin.users.push({ id: "cleo", name: "Cleo" });
+    const o = await watched.overview(true);
+    expect(o).toMatchObject({ newUsers: ["Cleo"], stale: false });
+    expect(o.users.find((u) => u.name === "Cleo")).toMatchObject({ chosen: false });
+  });
+
+  it("löscht nichts, wenn inzwischen eine gewählte Person fehlt", async () => {
+    const { file } = await movie("Film", "1", seen());
+    watched.choose(["jellyfin:media:8096:anna", "jellyfin:media:8096:ben"], "all");
+    const p = await firstUnit();
+    jellyfin.users = [{ id: "anna", name: "Anna" }];
+    expect(await remove(p)).toMatchObject([{ status: "skipped", reason: expect.stringContaining("gone_skip_people") }]);
+    expect((await watched.overview(true)).stale).toBe(true);
+    await expect(fs.stat(file)).resolves.toBeDefined();
+  });
+
+  it("zählt gesperrte Konten nicht, solange niemand gewählt hat", async () => {
+    await movie("Film", "1", { anna: { seen: true, at: LONG_AGO } });
+    const real = jellyfin.fetch;
+    jellyfin.fetch = async (url, init) => {
+      if (!url.endsWith("/Users")) return real(url, init);
+      const users = (await (await real(url, init)).json()) as { Name: string; Policy: { IsDisabled: boolean } }[];
+      for (const u of users) u.Policy.IsDisabled = u.Name === "Ben";
+      return new Response(JSON.stringify(users));
+    };
+    expect(await listed()).toEqual(["Film"]);
+  });
+
+  it("nennt nichts, wozu der Server zu einer Person nichts oder nur die Hälfte sagt", async () => {
+    await movie("Film", "1", seen());
+    const real = jellyfin.fetch;
+    for (const drop of ["Played", "PlayCount", "IsFavorite", "PlaybackPositionTicks", "UserData"]) {
+      jellyfin.fetch = async (url, init) => {
+        const res = await real(url, init);
+        if (!url.includes("userId=ben")) return res;
+        const body = (await res.json()) as { Items: { UserData?: Record<string, unknown> }[] };
+        for (const i of body.Items) {
+          if (drop === "UserData") delete i.UserData;
+          else delete i.UserData![drop];
+        }
+        return new Response(JSON.stringify(body));
+      };
+      expect(await unit().catch(() => []), drop).toEqual([]);
+    }
+  });
+
+  it("nennt bei Emby das Datum des letzten Ansehens ausdrücklich und ohne es nichts", async () => {
+    setSettings(db, { libraryRefresh: [{ kind: "emby", url: "http://media:8096", token: "k" }] });
+    await movie("Film", "1", { anna: { seen: true }, ben: { seen: true } });
+    expect(await listed()).toEqual([]);
+    expect(await listed("never", 1)).toEqual([]);
+    const items = jellyfin.calls.find((c) => c.url.pathname.endsWith("/Items"))!;
+    expect(items.url.searchParams.get("Fields")).toContain("UserDataLastPlayedDate");
+    expect(items.url.searchParams.get("CollapseBoxSetItems")).toBe("false");
+  });
+
+  it("überspringt, was namarr gerade bearbeitet", async () => {
+    const { file } = await movie("Film", "1", seen());
+    const p = await firstUnit();
+    const job = createJob(db, { kind: "manual", sourcePaths: [movies], config: { mode: "media", action: "test", conflictPolicy: "skip" } });
+    insertItems(db, [{ jobId: job.id, sourcePath: file, state: "ready" }]);
+    updateJob(db, job.id, { status: "executing" });
+    expect(await remove(p)).toMatchObject([{ status: "skipped", reason: expect.stringContaining("gone_skip_busy") }]);
+    await expect(fs.stat(file)).resolves.toBeDefined();
+  });
+
+  it("zeigt ältere Sicherungen des Films in der Vorschau, und sie bleiben danach nicht „letzte Kopie“", async () => {
+    const { file } = await movie("Film", "1", seen());
+    const old = `${file}.namarr-bak-5`;
+    await write(old);
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "move",
+      fromPath: "/downloads/neu.mkv",
+      toPath: file,
+      size: 10,
+      inode: 1,
+      backupPath: old,
+      createdDirs: [],
+      executedAt: new Date(0),
+    });
+    const p = await firstUnit();
+    expect(p.older).toEqual([{ path: old, size: expect.any(Number) }]);
+    await remove(p);
+    await deleteBackups(db, {
+      operationIds: listOperations(db)
+        .filter((o) => o.action === "delete")
+        .map((o) => o.id),
+    });
+    expect(await listBackups(db)).toMatchObject([{ path: old, replaced: true }]);
+  });
+
+  it("sagt verständlich, wenn der Name für die Sicherung zu lang ist", async () => {
+    const { file } = await movie("Film", "1", seen());
+    const p = await firstUnit();
+    fail.rename = () => {
+      throw Object.assign(new Error("ENAMETOOLONG: name too long"), { code: "ENAMETOOLONG" });
+    };
+    expect(await remove(p)).toMatchObject([{ reason: expect.stringContaining("gone_skip_name") }]);
+    await expect(fs.stat(file)).resolves.toBeDefined();
+  });
+});
+
+describe("Plex: was nicht sicher ist", () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const setUp = async () => {
+    const plex = new FakePlex();
+    setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://media:32400", token: "t" }] });
+    const { file } = await movie("Nie", "1");
+    jellyfin.items.length = 0;
+    plex.items.push({ ratingKey: "1", type: "movie", file, guids: ["tmdb://1"], addedAt: at("2015-01-01T00:00:00Z") });
+    plex.history.push({ ratingKey: "1", accountID: 0, viewedAt: at("2016-01-01T00:00:00Z") });
+    jellyfin.fetch = plex.fetch;
+    return plex;
+  };
+
+  it("nennt nichts „nie gesehen“, wenn der Verlauf Einträge ohne Film kennt, etwa nach neuem ratingKey", async () => {
+    const plex = await setUp();
+    expect(await listed("never", 2)).toEqual(["Nie"]);
+    plex.history.push({ ratingKey: "old-key", accountID: 7, viewedAt: at("2024-01-01T00:00:00Z") });
+    expect(await listed("never", 2)).toEqual([]);
+    expect((await watched.overview()).neverOff).toBe(true);
+  });
+
+  it("nennt nichts, wenn der Server weniger schickt, als er zählt", async () => {
+    await setUp();
+    const real = jellyfin.fetch;
+    jellyfin.fetch = async (url, init) => {
+      const body = (await (await real(url, init)).json()) as { MediaContainer: { totalSize?: number } };
+      if (body.MediaContainer.totalSize) body.MediaContainer.totalSize += 1;
+      return new Response(JSON.stringify(body));
+    };
+    await expect(watched.overview(true)).rejects.toThrow(/gone_error_answer/);
   });
 });

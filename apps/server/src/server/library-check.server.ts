@@ -1,8 +1,18 @@
 import { type EpisodeInfo, type MatchResult, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
-import { allItems, allowedRoots, getJob, getSettings, type JobItem, lastCheck, resolveFormats, type SeriesProvider } from "@namarr/db";
+import {
+  allItems,
+  allowedRoots,
+  deletedOnPurpose,
+  getJob,
+  getSettings,
+  type JobItem,
+  lastCheck,
+  resolveFormats,
+  type SeriesProvider,
+} from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { isExtra } from "~/lib/library-copies";
+import { goneSeasons, isExtra } from "~/lib/library-copies";
 import type { Runtime } from "./runtime.server.ts";
 
 /** Files or titles sent to the page per list; the counts are always complete. */
@@ -101,6 +111,7 @@ export async function libraryReport(
   const settings = getSettings(rt.db);
   const unanswered: string[] = [];
   type Gaps = LibraryReport["missing"]["shown"][number];
+  const gone = deletedOnPurpose(rt.db).seasons;
   const missing = await mapLimit([...bySeries.values()], 4, async ({ match, items: own }): Promise<Gaps | undefined> => {
     const best = match.best!;
     try {
@@ -109,7 +120,10 @@ export async function libraryReport(
       if (!provider) throw new Error("no source");
       const all = await provider.episodes(best.id, { language: job.config.language ?? settings.language, order: job.config.order });
       const have = own.flatMap((i) => (i.matchJson as MatchResult).episodes);
-      return { title: best.title, year: best.year, seasons: missingEpisodes(all, have, today, best.seasonsAsEntries) };
+      const there = new Set(have.map((e) => `${e.season}x${e.episode}`));
+      const deleted = goneSeasons(gone, { provider: best.provider, externalId: best.id }, there);
+      const seasons = missingEpisodes(all, have, today, best.seasonsAsEntries).filter((s) => !deleted.has(s.season));
+      return { title: best.title, year: best.year, seasons };
     } catch {
       unanswered.push(best.title);
       return undefined;

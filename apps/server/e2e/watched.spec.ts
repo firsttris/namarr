@@ -17,6 +17,8 @@ test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
 test.describe.configure({ mode: "serial" });
 
 const jellyfin = new FakeJellyfin();
+/** How often the media server was asked for its items. */
+let reads = 0;
 const old: Watch = { seen: true, at: "2023-03-14T20:00:00.0000000Z" };
 const both = { anna: old, ben: old };
 
@@ -79,6 +81,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(movies, { recursive: true });
   fs.mkdirSync(tv, { recursive: true });
   server = http.createServer(async (req, res) => {
+    if (req.url?.startsWith("/Items")) reads++;
     const answer = await jellyfin.fetch(`http://127.0.0.1:${jellyfinPort}${req.url}`, {
       method: req.method,
       headers: req.headers as Record<string, string>,
@@ -132,7 +135,12 @@ test("ohne Medienserver sagt „Kann weg“, was einzurichten ist", async ({ pag
 test("„Kann weg“ zeigt Gesehenes, löscht nach Vorschau und Rückfrage und holt es zurück", async ({ page }) => {
   seed();
   const shots = process.env.SHOTS;
-  const shot = (name: string) => (shots ? page.screenshot({ path: path.join(shots, `watched-${name}.png`), fullPage: true }) : undefined);
+  const shot = async (name: string) => {
+    if (!shots) return;
+    // A picture taken right after the theme changed would show the colours half way
+    await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important }" });
+    await page.screenshot({ path: path.join(shots, `watched-${name}.png`), fullPage: true });
+  };
   await signIn(page);
   await page.goto("/library?tab=gone");
   await expect(page.getByRole("heading", { name: /3 Einträge/ })).toBeVisible();
@@ -150,15 +158,19 @@ test("„Kann weg“ zeigt Gesehenes, löscht nach Vorschau und Rückfrage und h
   await page.emulateMedia({ colorScheme: "light" });
   await shot("phone-light");
   await page.getByRole("button", { name: "Dateien ansehen" }).click();
-  const dialog = page.getByRole("dialog", { name: "Diese Dateien werden gelöscht" });
+  const dialog = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  await expect(page.getByRole("dialog")).toContainText("bis du die Sicherung löschst");
   await expect(dialog.getByText("Der lange Weg nach Norden (2014).de.srt")).toBeVisible();
   await shot("preview-phone");
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ colorScheme: "dark" });
   await shot("preview-desktop");
-  await dialog.getByRole("button", { name: "Löschen", exact: true }).click();
-  await page.getByRole("dialog", { name: "2 Einträge löschen?" }).getByRole("button", { name: "Löschen", exact: true }).click();
-  await expect(page.getByText("2 Einträge zur Seite gelegt.")).toBeVisible();
+  const move = "In die Sicherung verschieben";
+  await dialog.getByRole("button", { name: move, exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "2 Einträge in die Sicherung verschieben?" });
+  await shot("confirm");
+  await confirm.getByRole("button", { name: move, exact: true }).click();
+  await expect(page.getByText("2 Einträge in die Sicherung verschoben.")).toBeVisible();
   const film = path.join(movies, "Der lange Weg nach Norden (2014)");
   expect(fs.readdirSync(film).every((f) => f.includes(".namarr-bak-"))).toBe(true);
   await shot("deleted");
@@ -178,4 +190,33 @@ test("„Kann weg“ zeigt Gesehenes, löscht nach Vorschau und Rückfrage und h
   await shot("never");
   await page.goto("/library?tab=check#backups");
   await expect(page.getByRole("heading", { name: "Sicherungen ersetzter und gelöschter Dateien" })).toBeVisible();
+});
+
+test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgültig weg sind", async ({ page }) => {
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  setSettings(db, { backupDays: 30 });
+  db.$client.close();
+  await signIn(page);
+  await page.goto("/library?tab=gone");
+  await page.getByRole("checkbox", { name: /Der lange Weg/ }).check();
+  await page.getByRole("button", { name: "Dateien ansehen" }).click();
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  await expect(preview).toContainText("30 Tage lang zurückholen");
+  await preview.getByRole("button", { name: "In die Sicherung verschieben", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "1 Eintrag in die Sicherung verschieben?" })).toContainText("30 Tage");
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "watched-confirm-days.png") });
+});
+
+test("„Neu abfragen“ fragt einmal neu, danach fragt „Behalten“ den Medienserver nicht jedes Mal", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/library?tab=gone");
+  await expect(page.getByRole("heading", { name: /Einträge/ })).toBeVisible();
+  await page.getByRole("button", { name: "Neu abfragen" }).click();
+  await expect(page.getByRole("button", { name: "Neu abfragen" })).toBeEnabled();
+  await page.waitForTimeout(500);
+  const before = reads;
+  await page.getByRole("button", { name: /Sommer in Grünberg \(2019\) behalten/ }).click();
+  await expect(page.getByText("Behalten (1)")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(reads).toBe(before);
 });

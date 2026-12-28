@@ -191,6 +191,10 @@ export function upsertLibraryFile(db: AnyDb, input: UpsertLibraryFileInput, now 
     .get();
 }
 
+/** The entry of a file that was taken out a moment ago, as it was; its title is still there. */
+export const putBackLibraryFile = (db: AnyDb, row: LibraryFileRow): void =>
+  void db.insert(libraryFiles).values(row).onConflictDoNothing().run();
+
 /** Removes a file from the persistent library by path and drops its title if no files remain. */
 export function removeLibraryFileByPath(db: AnyDb, filePath: string): void {
   db.transaction((tx) => {

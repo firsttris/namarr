@@ -30,15 +30,24 @@ export type Unit = {
   state: Category;
   /** The latest time one of them watched it; unset: the server does not say. */
   lastSeen?: number;
-  /** When the media server got the newest of its files. */
+  /** The newest date of its files as the media server has it (Jellyfin: when the file was made). */
   added?: number;
+  /** `never`: from when on it counts as unwatched: not before the file was there, nor before the server's first sign of life. */
+  since?: number;
 };
 
 const YEAR_MS = 365.25 * 24 * 3600_000;
 
 /** Whether a unit belongs to the list of this category and age. Unknown dates belong to none. */
-export function isListed(unit: Pick<Unit, "state" | "lastSeen" | "added">, category: Category, years: number, now: number): boolean {
+export function isListed(
+  unit: Pick<Unit, "state" | "lastSeen" | "added" | "since">,
+  category: Category,
+  years: number,
+  now: number,
+): boolean {
   if (unit.state !== category) return false;
-  const at = category === "seen" ? unit.lastSeen : unit.added;
-  return at !== undefined && at < now - years * YEAR_MS;
+  const before = now - years * YEAR_MS;
+  // What was watched long ago and fetched again since is new
+  const dates = category === "seen" ? [unit.lastSeen, unit.added] : [unit.since];
+  return dates.every((at) => at !== undefined && at < before);
 }

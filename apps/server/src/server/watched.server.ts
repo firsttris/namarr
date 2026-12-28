@@ -5,13 +5,14 @@
  */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { backupNameOf, exists, mapLimit, resolveInRoots } from "@namarr/core";
+import { backupNameOf, mapLimit, resolveInRoots } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import {
   addKeep,
   allowedRoots,
   type Db,
   dropOperation,
+  getLibraryFileById,
   getSettings,
   insertOperation,
   isBeingHandled,
@@ -23,13 +24,16 @@ import {
   listLibraryTitles,
   OPEN,
   openDeletes,
+  putBackLibraryFile,
   removeKeep,
   removeLibraryFileByPath,
   setOperation,
   setSettings,
   titlesWithEpisodesAfter,
 } from "@namarr/db";
+import { isExtra } from "~/lib/library-copies";
 import { type Category, isListed, type Unit, type WatchedMode } from "~/lib/watched";
+import { listBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
 import { type FetchLike, type MediaServer, readItems, readUsers, serverName } from "./media-state.server.ts";
@@ -48,12 +52,21 @@ export type WatchedOverview = {
   unmatched: number;
   /** A Plex server is read: it knows no favourites and not whether a series has ended. */
   plex: boolean;
+  /** A Plex server cannot tell what was never watched. */
+  neverOff: boolean;
+  /** A chosen person is not on the servers any more: nothing is listed until the choice is made again. */
+  stale: boolean;
+  /** People the servers have and the choice does not know yet; they do not count. */
+  newUsers: string[];
+  /** Backups are deleted for good after so many days; unset: they stay. */
+  backupDays?: number;
   at: number;
 };
 
 export type PreviewFile = { path: string; kind: UnitFile["kind"]; size: number; linked: boolean };
 export type PreviewUnit = Pick<Unit, "key" | "title" | "year" | "season"> &
-  ({ signature: string; files: PreviewFile[]; frees: number } | { refused: string });
+  /** `older`: backups of earlier versions of these files, which stay. */
+  ({ signature: string; files: PreviewFile[]; frees: number; older: { path: string; size: number }[] } | { refused: string });
 
 export type DeleteResult = {
   key: string;
@@ -78,7 +91,19 @@ type Deps = {
   now?: () => number;
 };
 
-type State = { at: number; for: string; servers: MediaServer[]; data: ServerData[]; chosen: Set<string> };
+type State = {
+  at: number;
+  for: string;
+  servers: MediaServer[];
+  data: ServerData[];
+  chosen: Set<string>;
+  stale: boolean;
+  newUsers: string[];
+  neverOff: boolean;
+};
+
+/** Older than this when the file queue is free: the media server has to be asked again. */
+const STALE_MS = 60_000;
 
 export class WatchedService {
   private state?: State;
@@ -90,10 +115,14 @@ export class WatchedService {
     return (this.deps.now ?? Date.now)();
   }
 
+  private signature(): string {
+    const { libraryRefresh, watched } = getSettings(this.deps.db);
+    return JSON.stringify([libraryRefresh, watched?.users ?? null, watched?.known ?? null]);
+  }
+
   /** What the media servers say, asked again when older than a few minutes, the settings changed, or `fresh`. */
   private async read(fresh: boolean): Promise<State> {
-    const settings = getSettings(this.deps.db);
-    const signature = JSON.stringify([settings.libraryRefresh, settings.watched?.users ?? null]);
+    const signature = this.signature();
     if (!fresh && this.state?.for === signature && this.now() - this.state.at < KEEP_STATE_MS) return this.state;
     if (!fresh && this.loading?.for === signature) return this.loading.state;
     const state = this.ask(signature);
@@ -107,19 +136,29 @@ export class WatchedService {
 
   private async ask(signature: string): Promise<State> {
     const { fetch: fetchImpl } = this.deps;
+    const at = this.now();
     const settings = getSettings(this.deps.db);
     const servers: MediaServer[] = [];
     for (const target of settings.libraryRefresh)
       servers.push({ target, name: serverName(target), users: await readUsers(target, fetchImpl) });
+    const present = new Set(servers.flatMap((s) => s.users.map((u) => u.key)));
     const saved = settings.watched?.users;
     // Nothing chosen yet: everybody, which leaves the fewest to delete
     const chosen = new Set(servers.flatMap((s) => s.users.filter((u) => (saved ? saved.includes(u.key) : !u.disabled)).map((u) => u.key)));
+    // A person or a server that is gone, or that goes by another address now: what they watched would not count
+    const stale = Boolean(saved?.some((key) => !present.has(key)));
+    const known = settings.watched?.known;
+    const newUsers = known ? servers.flatMap((s) => s.users.filter((u) => !known.includes(u.key)).map((u) => u.name)) : [];
     const data: ServerData[] = [];
+    let neverOff = false;
     for (const s of servers) {
       const users = s.users.filter((u) => chosen.has(u.key)).map((u) => u.id);
-      data.push({ users, items: users.length ? await readItems(s.target, users, fetchImpl) : new Map() });
+      if (stale || !users.length) continue;
+      const { items, since, lostHistory } = await readItems(s.target, users, fetchImpl);
+      neverOff ||= Boolean(lostHistory);
+      data.push({ users, items, since: lostHistory ? undefined : since });
     }
-    this.state = { at: this.now(), for: signature, servers, data, chosen };
+    this.state = { at, for: signature, servers, data, chosen, stale, newUsers, neverOff };
     return this.state;
   }
 
@@ -140,7 +179,18 @@ export class WatchedService {
   async overview(fresh = false): Promise<WatchedOverview> {
     const settings = getSettings(this.deps.db);
     const mode = settings.watched?.mode ?? "all";
-    const empty = { configured: false, users: [], mode, units: [], unmatched: 0, plex: false, at: this.now() };
+    const empty = {
+      configured: false,
+      users: [],
+      mode,
+      units: [],
+      unmatched: 0,
+      plex: false,
+      neverOff: false,
+      stale: false,
+      newUsers: [],
+      at: this.now(),
+    };
     if (!settings.libraryRefresh.length) return empty;
     const state = await this.read(fresh);
     const { units, unmatched } = this.match(state);
@@ -154,12 +204,18 @@ export class WatchedService {
       units: units.map(({ fileRows: _, row: __, ...unit }) => unit),
       unmatched,
       plex: settings.libraryRefresh.some((t) => t.kind === "plex"),
+      neverOff: state.neverOff,
+      stale: state.stale,
+      newUsers: state.newUsers,
+      backupDays: settings.backupDays,
       at: state.at,
     };
   }
 
   choose(users: string[], mode: WatchedMode): void {
-    setSettings(this.deps.db, { watched: { users, mode } });
+    // Everybody the page showed has been seen by the one who chose
+    const known = this.state?.servers.flatMap((s) => s.users.map((u) => u.key)) ?? getSettings(this.deps.db).watched?.known;
+    setSettings(this.deps.db, { watched: { users, mode, known } });
   }
 
   private keyOf(unit: UnitFiles): LibraryKeepKey {
@@ -184,26 +240,45 @@ export class WatchedService {
   }
 
   /** Every library file under the real path of its folder; the file itself may be a link and stays one. */
-  private async realFiles(): Promise<{ id: number; path: string }[]> {
+  private async realFiles(): Promise<{ id: number; titleId: number; path: string }[]> {
     const folders = new Map<string, Promise<string>>();
-    return mapLimit(listLibraryFiles(this.deps.db), 16, async ({ id, path: file }) => ({ id, path: await realFile(file, folders) }));
+    return mapLimit(listLibraryFiles(this.deps.db), 16, async ({ id, titleId, path: file }) => ({
+      id,
+      titleId,
+      path: await realFile(file, folders),
+    }));
   }
 
   /** The files of a unit, and the library entry behind each video (by its real path). */
-  private async collect(unit: UnitFiles, all: { id: number; path: string }[]) {
+  private async collect(unit: UnitFiles, all: { id: number; titleId: number; path: string }[]) {
     const roots = await Promise.all(allowedRoots(getSettings(this.deps.db)).map((r) => fs.realpath(r).catch(() => r)));
     const folders = new Map<string, Promise<string>>();
     const rows = new Map(await Promise.all(unit.fileRows.map(async (f) => [await realFile(f.path, folders), f] as const)));
     // The folder has to lie in the library; a video that is a link moves as a link, what it points to stays
     for (const file of rows.keys()) await resolveInRoots(path.dirname(file), roots);
     const own = new Set(unit.fileRows.map((f) => f.id));
-    const others = all.filter((f) => !own.has(f.id)).map((f) => f.path);
-    return { files: await filesOf({ kind: unit.kind, videos: [...rows.keys()], others, roots }), rows };
+    const videos = [...rows.keys()];
+    // A trailer of this film is one of its extras, also where the library lists it
+    const extras = new Map<string, number>();
+    const others: string[] = [];
+    for (const f of all) {
+      if (own.has(f.id)) continue;
+      if (unit.kind === "movie" && f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
+      else others.push(f.path);
+    }
+    const files = await filesOf({ kind: unit.kind, videos, others, roots });
+    for (const f of files) {
+      const id = extras.get(f.path);
+      const row = id === undefined ? undefined : getLibraryFileById(this.deps.db, id);
+      if (row) rows.set(f.path, row);
+    }
+    return { files, rows };
   }
 
   private describe(e: unknown): string {
     const err = e as NodeJS.ErrnoException;
     if (err.code === "ENOENT") return msg("gone_skip_missing");
+    if (err.code === "ENAMETOOLONG") return msg("gone_skip_name");
     return err.message;
   }
 
@@ -212,6 +287,7 @@ export class WatchedService {
     const state = await this.read(false);
     const { units } = this.match(state);
     const all = await this.realFiles();
+    const backups = (await listBackups(this.deps.db)).filter((b) => !b.deleted);
     return mapLimit(keys, 4, async (key): Promise<PreviewUnit> => {
       const unit = units.find((u) => u.key === key);
       const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season ?? null };
@@ -219,11 +295,13 @@ export class WatchedService {
         if (!unit || !isListed(unit, category, years, this.now())) throw new Error(msg("gone_skip_changed"));
         const { files } = await this.collect(unit, all);
         const held = linked(files);
+        const paths = new Set(files.map((f) => f.path));
         return {
           ...named,
           signature: signatureOf(files),
           files: files.map((f) => ({ path: f.path, kind: f.kind, size: f.size, linked: held.has(f.path) })),
           frees: freedBytes(files),
+          older: backups.filter((b) => paths.has(b.now)).map((b) => ({ path: b.path, size: b.size })),
         };
       } catch (e) {
         return { ...named, refused: this.describe(e) };
@@ -236,11 +314,19 @@ export class WatchedService {
    * whose files are not as the preview showed them, is skipped. A film or season goes as a whole or not at all.
    */
   async remove(chosen: { key: string; signature: string }[], category: Category, years: number): Promise<DeleteResult[]> {
+    // Asked outside the file queue: a slow server holds up no rename. If one does not answer, nothing is deleted
+    const state = await this.read(true);
     const results = await this.deps.inFileQueue(async () => {
       await this.tidy();
       await this.deps.settleFirst?.();
-      // If a server does not answer, nothing is deleted
-      const state = await this.read(true);
+      const refused = state.stale
+        ? msg("gone_skip_people")
+        : state.for !== this.signature()
+          ? msg("gone_skip_changed")
+          : this.now() - state.at > STALE_MS
+            ? msg("gone_skip_stale")
+            : undefined;
+      if (refused) return chosen.map(({ key }): DeleteResult => ({ key, title: "", season: null, status: "skipped", reason: refused }));
       const { units } = this.match(state);
       const all = await this.realFiles();
       const out: DeleteResult[] = [];
@@ -269,10 +355,40 @@ export class WatchedService {
 
   private restoreOf(unit: UnitFiles, row: LibraryFileRow | undefined): LibraryRestore | null {
     if (!row) return null;
-    const { provider, externalId, kind, title, year, poster, imdbId, tmdbId, tvdbId, order, seasonsAsEntries, rootFolder } = unit.row;
+    const {
+      provider,
+      externalId,
+      kind,
+      title,
+      year,
+      poster,
+      imdbId,
+      tmdbId,
+      tvdbId,
+      order,
+      seasonsAsEntries,
+      rootFolder,
+      ignored,
+      ignoredSeasons,
+    } = unit.row;
     const { path: p, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget } = row;
     return {
-      title: { provider, externalId, kind, title, year, poster, imdbId, tmdbId, tvdbId, order, seasonsAsEntries, rootFolder },
+      title: {
+        provider,
+        externalId,
+        kind,
+        title,
+        year,
+        poster,
+        imdbId,
+        tmdbId,
+        tvdbId,
+        order,
+        seasonsAsEntries,
+        rootFolder,
+        ignored,
+        ignoredSeasons,
+      },
       file: { path: p, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget },
     };
   }
@@ -289,8 +405,9 @@ export class WatchedService {
         if (st.ino !== file.inode || st.size !== file.size || Math.floor(st.mtimeMs) !== file.mtime)
           throw new Error(msg("gone_skip_files"));
         // Never onto a file: a rename would take its place
-        while (await exists(backupNameOf(file.path, stamp))) stamp++;
+        while (await isName(backupNameOf(file.path, stamp))) stamp++;
         const backup = backupNameOf(file.path, stamp);
+        const row = rows.get(file.path);
         // Noted before it happens: after a stop the disk says whether it did (`tidy`)
         const { id } = insertOperation(db, {
           jobId: null,
@@ -302,40 +419,52 @@ export class WatchedService {
           inode: file.inode,
           mtime: file.mtime,
           backupPath: backup,
-          restore: this.restoreOf(unit, rows.get(file.path)),
+          restore: this.restoreOf(unit, row),
           createdDirs: [],
           executedAt: OPEN,
           undoneAt: OPEN,
         });
+        /** The file is aside: history and library say so in one step, whatever happens next. */
+        const done = () => {
+          db.transaction(() => {
+            setOperation(db, id, { executedAt: new Date(this.now()), undoneAt: null });
+            if (row) removeLibraryFileByPath(db, row.path);
+          });
+          moved.push({ id, from: file.path, backup });
+        };
         try {
           await fs.rename(file.path, backup);
         } catch (e) {
-          // Still there: nothing happened. Otherwise (a drive that went away) the note stays until the disk tells
-          if (await exists(file.path).catch(() => false)) dropOperation(db, id);
+          // A network drive can report an error for a rename that arrived: the disk tells
+          const [there, aside] = [await isName(file.path), await isName(backup)];
+          if (there && !aside) dropOperation(db, id);
+          else if (aside && !there) done();
+          // Neither: a drive that went away. The note stays until the disk tells
           throw e;
         }
-        setOperation(db, id, { executedAt: new Date(this.now()), undoneAt: null });
-        moved.push({ id, from: file.path, backup });
+        done();
       }
     } catch (e) {
       const stuck: string[] = [];
       for (const m of [...moved].reverse()) {
         try {
-          if (await exists(m.from)) throw new Error("taken");
-          await fs.rename(m.backup, m.from);
-          dropOperation(db, m.id);
+          if (await isName(m.from)) throw new Error("taken");
+          await fs.rename(m.backup, m.from).catch(async (err) => {
+            if (!(await isName(m.from)) || (await isName(m.backup))) throw err;
+          });
+          const row = rows.get(m.from);
+          db.transaction(() => {
+            dropOperation(db, m.id);
+            if (row) putBackLibraryFile(db, row);
+          });
         } catch (err) {
           stuck.push(m.from);
-          // Gone from its name: no entry for it until undo brings it back
-          const row = rows.get(m.from);
-          if (row) removeLibraryFileByPath(db, row.path);
           log.error({ err, file: m.from, backup: m.backup }, "A file could not be moved back");
         }
       }
       const why = this.describe(e);
       throw new Failed(stuck.length ? msg("gone_error_half", { why, files: stuck.join(", ") }) : why);
     }
-    for (const row of rows.values()) removeLibraryFileByPath(db, row.path);
     log.info({ title: unit.title, season: unit.season, files: files.length }, "Moved aside to be deleted");
     return moved.map((m) => m.id);
   }
@@ -347,10 +476,12 @@ export class WatchedService {
       // A drive that hangs or is not there: it waits
       if ((await isThere(path.dirname(op.fromPath))) !== true) continue;
       try {
-        const [there, aside] = [await exists(op.fromPath), await exists(op.toPath)];
+        const [there, aside] = [await isName(op.fromPath), await isName(op.toPath)];
         if (aside && !there) {
-          setOperation(db, op.id, { executedAt: new Date(this.now()), undoneAt: null });
-          if (op.restore) removeLibraryFileByPath(db, op.restore.file.path);
+          db.transaction(() => {
+            setOperation(db, op.id, { executedAt: new Date(this.now()), undoneAt: null });
+            if (op.restore) removeLibraryFileByPath(db, op.restore.file.path);
+          });
           this.deps.bus.emit({ type: "library.updated" });
         } else if (there && !aside) dropOperation(db, op.id);
       } catch (err) {
@@ -376,6 +507,16 @@ async function realFile(file: string, folders: Map<string, Promise<string>>): Pr
   }
   return path.join(await real, path.basename(file));
 }
+
+/** Whether there is something of this name, a link too. */
+const isName = (file: string) =>
+  fs.lstat(file).then(
+    () => true,
+    (e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT" || e.code === "ENAMETOOLONG") return false;
+      throw e;
+    },
+  );
 
 class Skip extends Error {}
 class Failed extends Error {}

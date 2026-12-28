@@ -1954,7 +1954,7 @@
   "gone_seen": "Watched",
   "gone_never": "Never watched",
   "gone_seenSince": "Last watched",
-  "gone_neverSince": "Already here",
+  "gone_neverSince": "Unwatched",
   "gone_halfYear": "more than 6 months ago",
   "gone_ago": [
     {
@@ -1983,8 +1983,8 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "1 film or season could not be matched for sure and is left out.",
-        "nPlural=other": "{n} films and seasons could not be matched for sure and are left out."
+        "nPlural=one": "1 film or season could not be matched or judged for sure and is left out.",
+        "nPlural=other": "{n} films and seasons could not be matched or judged for sure and are left out."
       }
     }
   ],
@@ -1992,7 +1992,6 @@
   "gone_plex": "Plex has no favourites and does not say whether a series has ended: the newest season always stays. What someone started, namarr only sees for the owner there.",
   "gone_film": "Film",
   "gone_lastSeen": "last watched {date}",
-  "gone_added": "here since {date}",
   "gone_keep": "Keep",
   "gone_keepOf": "Keep {name}",
   "gone_more": "Show more",
@@ -2006,27 +2005,25 @@
   "gone_selectedNone": "Nothing selected",
   "gone_selectedMax": "At most {n} at once.",
   "gone_review": "Review files",
-  "gone_previewTitle": "These files will be deleted",
+  "gone_previewTitle": "Move these files to the backup",
   "gone_reading": "Reading the files …",
   "gone_kindVideo": "Video",
   "gone_kindSubtitle": "Subtitle",
   "gone_kindExtra": "Extra",
   "gone_linked": "has another name too (e.g. still seeding): frees nothing",
   "gone_frees": "Free once deleted for good: {size}",
-  "gone_delete": "Delete",
   "gone_confirmTitle": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Delete 1 entry?", "nPlural=other": "Delete {n} entries?" }
+      "match": { "nPlural=one": "Move 1 entry to the backup?", "nPlural=other": "Move {n} entries to the backup?" }
     }
   ],
-  "gone_confirmBody": "The files are moved aside first. Undo brings them back until you delete the backups; only then is the space free.",
   "gone_deleted": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "1 entry moved aside.", "nPlural=other": "{n} entries moved aside." }
+      "match": { "nPlural=one": "1 entry moved to the backup.", "nPlural=other": "{n} entries moved to the backup." }
     }
   ],
   "gone_notFreeYet": "The space ({size}) is only free once you delete the backups.",
@@ -2036,5 +2033,18 @@
   "gone_keptTitle": "Kept ({n})",
   "gone_unkeep": "Suggest again",
   "gone_unkeepOf": "Suggest {name} again",
-  "backups_deletedFile": "deleted"
+  "backups_deletedFile": "deleted",
+  "gone_since": "counted from {date}",
+  "gone_move": "Move to the backup",
+  "gone_fateKept": "The files are not deleted at once but moved to the backup. You can bring them back until you delete the backup; only then are they gone for good and the space free.",
+  "gone_fateDays": "The files are not deleted at once but moved to the backup. You can bring them back for {days} days. After that namarr deletes them for good on its own; only then is the space free.",
+  "gone_notFreeYetDays": "The space ({size}) is free in {days} days, when namarr deletes the backups for good.",
+  "gone_olderBackup": "An older backup stays: {path} ({size})",
+  "gone_newUsers": "New on the server and not counted: {names}",
+  "gone_stale": "A chosen person or a server is missing from the answer, so nothing is listed here. Check the choice and confirm it.",
+  "gone_confirmChoice": "Confirm choice",
+  "gone_neverOff": "Plex: the history has entries that match no film or episode any more. Whether something was really never watched cannot be told, so Plex is left out of this list.",
+  "gone_skip_people": "The chosen people no longer match the server. Choose again.",
+  "gone_skip_stale": "namarr was busy and the media server's answer is no longer fresh. Try again.",
+  "gone_skip_name": "A file name is too long for the backup. Shorten it first."
 }

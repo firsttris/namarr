@@ -10,7 +10,7 @@ import { mapPath } from "./hook.server.ts";
 import type { ServerItem } from "./media-state.server.ts";
 
 /** One server with the users on it whose state counts. */
-export type ServerData = { items: Map<string, ServerItem>; users: string[] };
+export type ServerData = { items: Map<string, ServerItem>; users: string[]; since?: number };
 
 export type UnitFiles = Unit & { fileRows: LibraryFileRow[]; row: LibraryTitleRow };
 
@@ -23,7 +23,7 @@ function indexOf(data: ServerData, pathMap: [string, string][]) {
   const byPath = new Map<string, ServerItem[]>();
   const byId = new Map<string, ServerItem[]>();
   const episodes = new Map<string, ServerItem[]>();
-  const seasons = new Map<string, ServerItem>();
+  const seasons = new Map<string, ServerItem[]>();
   /** The highest season of each series. */
   const newest = new Map<string, number>();
   const push = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
@@ -39,7 +39,7 @@ function indexOf(data: ServerData, pathMap: [string, string][]) {
       push(episodes, `${item.seriesId}:${item.season}`, item);
       newest.set(item.seriesId, Math.max(newest.get(item.seriesId) ?? 0, item.season ?? 0));
     }
-    if (item.kind === "season" && item.seriesId) seasons.set(`${item.seriesId}:${item.season}`, item);
+    if (item.kind === "season" && item.seriesId) push(seasons, `${item.seriesId}:${item.season}`, item);
   }
   return { byPath, byId, episodes, seasons, newest };
 }
@@ -134,6 +134,103 @@ function merged(files: Found[]): boolean {
   return false;
 }
 
+type Server = ServerData & { index: Index };
+type Judged = Pick<Unit, "state" | "lastSeen" | "added" | "since">;
+
+/**
+ * What the servers say about one film or season. "no": not on a list. "unsure": they do not say enough to know.
+ * `matched` holds per file the items of every server.
+ */
+function judge(
+  matched: ServerItem[][][],
+  servers: Server[],
+  about: { mode: WatchedMode; season: number | null; numbered: boolean; latest: number; upcoming: boolean },
+): Judged | "no" | "unsure" {
+  const { season } = about;
+  let started = false;
+  let favorite = false;
+  let touched = false;
+  let running = false;
+  let lastSeen: number | undefined;
+  let undated = false;
+  let added: number | undefined;
+  let since: number | undefined;
+  let noDate = false;
+  let noSince = false;
+  /** Per episode of the unit, or the film: its items on the servers. */
+  const parts = new Map<string, { server: number; item: ServerItem }[]>();
+
+  for (const [n, server] of servers.entries()) {
+    const own = new Set(matched.flatMap((items) => items[n]!));
+    /** Series and season: only their favourite mark counts. */
+    const marks: ServerItem[] = [];
+    if (season !== null) {
+      // The server's numbering counts, not the one of a title that is a season of its own or in DVD order
+      const numbers = new Set([...own].map((i) => i.season));
+      const [there] = numbers;
+      if (numbers.size !== 1 || there === undefined || (about.numbered && there !== season)) return "unsure";
+      const series = new Set<string>();
+      for (const item of own) {
+        if (!item.seriesId) return "unsure";
+        series.add(item.seriesId);
+      }
+      for (const id of series) {
+        const show = server.items.get(id);
+        if (!show) return "unsure";
+        marks.push(show, ...(server.index.seasons.get(`${id}:${there}`) ?? []));
+        // Episodes of this season that the server has and the library does not count too
+        for (const e of server.index.episodes.get(`${id}:${there}`) ?? []) own.add(e);
+        const newest = Math.max(server.index.newest.get(id) ?? 0, about.numbered ? about.latest : 0);
+        running ||= there > 0 && there >= newest && (!show.ended || about.upcoming);
+      }
+    }
+    for (const item of marks)
+      for (const user of server.users) {
+        const state = item.users.get(user);
+        if (!state) return "unsure";
+        favorite ||= state.favorite;
+      }
+    for (const item of own) {
+      for (const user of server.users) {
+        const state = item.users.get(user);
+        if (!state) return "unsure";
+        touched ||= state.touched;
+        started ||= state.started;
+        favorite ||= state.favorite;
+        if (state.lastSeen !== undefined) lastSeen = Math.max(lastSeen ?? 0, state.lastSeen);
+        else if (state.touched) undated = true;
+      }
+      if (item.added === undefined) noDate = true;
+      else added = Math.max(added ?? 0, item.added);
+      if (item.added === undefined || server.since === undefined) noSince = true;
+      else since = Math.max(since ?? 0, item.added, server.since);
+      // The same episode on two servers is one, told by its number; a film by the title
+      const at = item.kind === "episode" ? `${item.season}x${item.episode}` : "film";
+      const slot = parts.get(at);
+      if (slot) slot.push({ server: n, item });
+      else parts.set(at, [{ server: n, item }]);
+    }
+  }
+
+  // One person saw the whole of it, or every person did
+  const sawAll = (server: number, user: string) =>
+    [...parts.values()].every((slot) => {
+      const own = slot.filter((p) => p.server === server);
+      return own.length > 0 && own.every((p) => p.item.users.get(user)?.seen);
+    });
+  const people = servers.flatMap((s, server) => s.users.map((user) => sawAll(server, user)));
+  const seen = about.mode === "all" ? people.every(Boolean) : people.some(Boolean);
+
+  if (started || favorite || running || (!seen && touched)) return "no";
+  return {
+    state: seen ? "seen" : "never",
+    // One that was seen at an unknown time may have been seen yesterday
+    lastSeen: seen && !undated ? lastSeen : undefined,
+    added: noDate ? undefined : added,
+    since: seen || noSince ? undefined : since,
+  };
+}
+
 export function matchLibrary(input: MatchInput): Matched {
   const { titles, files, mode, pathMap, upcoming, kept } = input;
   const servers = input.servers.filter((s) => s.users.length).map((s) => ({ ...s, index: indexOf(s, pathMap) }));
@@ -185,65 +282,19 @@ export function matchLibrary(input: MatchInput): Matched {
     }
     if (kept.has(keepKey(title, season ?? -1))) continue;
 
-    let seen = true;
-    let touched = false;
-    let started = false;
-    let favorite = false;
-    let lastSeen: number | undefined;
-    let undated = false;
-    let added: number | undefined;
-    let ended = true;
-    let newest = season === null ? 0 : latest.get(title.id)!;
-    /** Per episode of the unit, or the film: its items on the servers. */
-    const parts = new Map<string, { server: number; item: ServerItem }[]>();
-
-    for (const [n, server] of servers.entries()) {
-      const own = new Set(unit.files.flatMap((f) => found.get(f.id)!.items[n]!));
-      if (season !== null) {
-        const series = new Set([...own].flatMap((i) => i.seriesId ?? []));
-        for (const id of series) {
-          const s = server.items.get(id);
-          ended &&= Boolean(s?.ended);
-          const marks = [s, server.index.seasons.get(`${id}:${season}`)];
-          for (const user of server.users) favorite ||= marks.some((m) => m?.users.get(user)?.favorite);
-          // Episodes of this season that the server has and the library does not count too
-          for (const e of server.index.episodes.get(`${id}:${season}`) ?? []) own.add(e);
-          newest = Math.max(newest, server.index.newest.get(id) ?? 0);
-        }
-        if (!series.size) ended = false;
-      }
-      for (const item of own) {
-        added = item.added === undefined ? added : Math.max(added ?? 0, item.added);
-        for (const user of server.users) {
-          const state = item.users.get(user);
-          if (!state) continue;
-          touched ||= state.touched;
-          started ||= state.started;
-          favorite ||= state.favorite;
-          if (state.lastSeen !== undefined) lastSeen = Math.max(lastSeen ?? 0, state.lastSeen);
-          else if (state.seen) undated = true;
-        }
-      }
-      // The same episode on two servers is one, told by its number; a film by the title
-      for (const item of own) {
-        const at = item.kind === "episode" ? `${item.season}x${item.episode}` : "film";
-        const slot = parts.get(at);
-        if (slot) slot.push({ server: n, item });
-        else parts.set(at, [{ server: n, item }]);
-      }
-    }
-
-    for (const slot of parts.values()) {
-      const sawIt = (server: number, user: string) => {
-        const own = slot.filter((p) => p.server === server);
-        return own.length > 0 && own.every((p) => p.item.users.get(user)?.seen);
-      };
-      const people = servers.flatMap((s, server) => s.users.map((user) => sawIt(server, user)));
-      seen &&= mode === "all" ? people.every(Boolean) : people.some(Boolean);
-    }
-
-    const running = season !== null && season > 0 && season >= newest && (!ended || upcoming.has(title.id));
-    if (started || favorite || running || (!seen && touched)) continue;
+    const judged = judge(
+      unit.files.map((f) => found.get(f.id)!.items),
+      servers,
+      {
+        mode,
+        season,
+        numbered: numberedAsServer(title),
+        latest: latest.get(title.id) ?? 0,
+        upcoming: upcoming.has(title.id),
+      },
+    );
+    if (judged === "unsure") unmatched++;
+    if (typeof judged === "string") continue;
 
     units.push({
       key,
@@ -254,10 +305,7 @@ export function matchLibrary(input: MatchInput): Matched {
       season,
       files: unit.files.length,
       size: unit.files.reduce((n, f) => n + f.size, 0),
-      state: seen ? "seen" : "never",
-      // One that was seen at an unknown time may have been seen yesterday
-      lastSeen: seen && !undated ? lastSeen : undefined,
-      added: seen ? undefined : added,
+      ...judged,
       fileRows: unit.files,
       row: title,
     });

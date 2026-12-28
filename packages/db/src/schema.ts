@@ -253,6 +253,8 @@ export type LibraryRestore = {
     | "order"
     | "seasonsAsEntries"
     | "rootFolder"
+    | "ignored"
+    | "ignoredSeasons"
   >;
   file: Pick<
     typeof libraryFiles.$inferSelect,

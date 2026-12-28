@@ -56,36 +56,66 @@ export type UnitSource = {
   roots: string[];
 };
 
-/** Extras of the folders that hold this film or season and nothing else. */
-async function extrasOf({ kind, videos, others, roots }: UnitSource): Promise<string[]> {
-  const out: string[] = [];
+/** Whether a video lies here or below that is neither one of these nor an extra: then the folder is its too. */
+async function otherVideo(dir: string, own: Set<string>): Promise<boolean> {
+  for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.name.startsWith(".")) continue;
+    if (e.isDirectory()) {
+      if (!EXTRA_DIR.test(e.name) && (await otherVideo(full, own))) return true;
+    } else if (isMainFile(full) && !own.has(full) && !isExtra(full)) return true;
+  }
+  return false;
+}
+
+/**
+ * The folders that hold this film or season and nothing else: never a library folder, for a series only a season
+ * folder (art in the folder of the series belongs to all seasons), never one another film or episode shares.
+ */
+async function ownFolders({ kind, videos, others, roots }: UnitSource): Promise<Set<string>> {
+  const out = new Set<string>();
   const own = new Set(videos);
   for (const dir of new Set(videos.map((v) => path.dirname(v)))) {
     if (roots.includes(dir) || (kind === "series" && !SEASON_DIR.test(path.basename(dir)))) continue;
-    if (others.some((o) => under(dir, o))) continue;
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    const here = entries.filter((e) => !e.isDirectory()).map((e) => path.join(dir, e.name));
-    // A video nobody knows: the folder may be its as well
-    if (here.some((f) => isMainFile(f) && !own.has(f) && !isExtra(f))) continue;
-    for (const f of here) {
-      if (FOLDER_ART.test(path.basename(f))) out.push(f);
-      else if (isMainFile(f) && !own.has(f)) out.push(...(await withCompanions(f)));
-    }
-    for (const e of entries) if (e.isDirectory() && EXTRA_DIR.test(e.name)) await walk(path.join(dir, e.name), out);
+    if (!others.some((o) => under(dir, o)) && !(await otherVideo(dir, own))) out.add(dir);
   }
   return out;
 }
 
+/** Folder art, extra videos and extras folders of the folders that are this one's alone. */
+async function extrasOf(videos: string[], folders: Set<string>): Promise<string[]> {
+  const out: string[] = [];
+  const own = new Set(videos);
+  for (const dir of folders) {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    for (const e of entries) {
+      const file = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (EXTRA_DIR.test(e.name)) await walk(file, out);
+      } else if (FOLDER_ART.test(e.name)) out.push(file);
+      else if (isMainFile(file) && !own.has(file)) out.push(...(await withCompanions(file)));
+    }
+  }
+  return out;
+}
+
+/** Whether a file is named after the video: "Film.de.srt", "Film-poster.jpg". */
+const namedAfter = (video: string, file: string) => {
+  const stem = path.parse(video).name.toLowerCase();
+  const name = path.basename(file).toLowerCase();
+  return name.startsWith(stem) && /^[.-]/.test(name.slice(stem.length));
+};
+
 /** The files as they are on the disk right now. Throws when one of the videos is not there. */
 export async function filesOf(source: UnitSource): Promise<UnitFile[]> {
   const paths = new Set<string>();
+  const folders = await ownFolders(source);
   for (const video of source.videos) {
-    // Directly in a library folder, what is named after no film is the folder's
-    const flat = source.roots.includes(path.dirname(video));
-    const stem = path.parse(video).name.toLowerCase();
-    for (const f of await withCompanions(video)) if (!flat || path.basename(f).toLowerCase().startsWith(stem)) paths.add(f);
+    // In a folder of others, only what is named after the video goes with it
+    const alone = folders.has(path.dirname(video));
+    for (const f of await withCompanions(video)) if (alone || f === video || namedAfter(video, f)) paths.add(f);
   }
-  for (const f of await extrasOf(source)) paths.add(f);
+  for (const f of await extrasOf(source.videos, folders)) paths.add(f);
   const videos = new Set(source.videos);
   const files: UnitFile[] = [];
   for (const file of [...paths].sort()) {

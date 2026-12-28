@@ -83,7 +83,7 @@ export type Settings = {
   /** Fetch missing subtitles from OpenSubtitles, with the user's own key and account. */
   subtitles: SubtitleSettings;
   /** "Can go": whose watched state counts, and whether all of them or one must have seen it. */
-  watched?: { users: string[]; mode: "all" | "any" };
+  watched?: { users: string[]; mode: "all" | "any"; known?: string[] };
   /** Set once profiles were taken over into formats and watch folders. */
   profilesMigrated?: boolean;
   /** The first steps on the start page were hidden. */
@@ -642,6 +642,45 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
     last = next;
     [at, id] = [next.toPath, next.id];
   }
+}
+
+/** Whether the file of this name was deleted on purpose after that operation ("Can go"), and not brought back. */
+export const wasDeleted = (db: AnyDb, file: string, afterId: number): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(and(eq(operations.fromPath, file), eq(operations.action, "delete"), gt(operations.id, afterId), isNull(operations.undoneAt)))
+      .limit(1)
+      .get(),
+  );
+
+/**
+ * What was deleted on purpose ("Can go") and not brought back, so nobody reports it as missing: films by TMDB id,
+ * seasons per title (`provider:externalId`).
+ */
+export function deletedOnPurpose(db: AnyDb): { films: Set<string>; seasons: Map<string, Set<number>> } {
+  const films = new Set<string>();
+  const seasons = new Map<string, Set<number>>();
+  const rows = db
+    .select({ restore: operations.restore })
+    .from(operations)
+    .where(and(eq(operations.action, "delete"), isNull(operations.undoneAt)))
+    .all();
+  for (const { restore } of rows) {
+    if (!restore) continue;
+    const { title, file } = restore;
+    if (title.kind === "movie") {
+      const id = title.provider === "tmdb" ? title.externalId : title.tmdbId;
+      if (id) films.add(id);
+      continue;
+    }
+    const key = `${title.provider}:${title.externalId}`;
+    const of = seasons.get(key) ?? new Set<number>();
+    for (const n of file.episodes?.map((e) => Number(e.split("x")[0])) ?? (file.season == null ? [] : [file.season])) of.add(n);
+    seasons.set(key, of);
+  }
+  return { films, seasons };
 }
 
 export function forgetBackup(db: AnyDb, operationId: number) {

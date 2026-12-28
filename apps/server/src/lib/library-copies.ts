@@ -85,3 +85,13 @@ export function bestFirst<F extends Rated>(files: F[], language: string, tooShor
   };
   return { files: [...files].sort((a, b) => compare(a, b) || b.size - a.size), isBest };
 }
+
+/** Seasons deleted on purpose of which nothing is there now: they do not count as missing. */
+export const goneSeasons = (
+  gone: Map<string, Set<number>>,
+  title: { provider: string; externalId: string },
+  have: Set<string>,
+): Set<number> => {
+  const there = new Set([...have].map((k) => Number(k.split("x")[0])));
+  return new Set([...(gone.get(`${title.provider}:${title.externalId}`) ?? [])].filter((s) => !there.has(s)));
+};

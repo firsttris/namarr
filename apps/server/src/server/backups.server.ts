@@ -1,12 +1,24 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { cleanupEmptyDirs, isInside, mapLimit, resolveInRoots } from "@namarr/core";
-import { allowedRoots, type Db, forgetBackup, getItem, getSettings, movedOn, type Operation, operationsWithBackup } from "@namarr/db";
+import {
+  allowedRoots,
+  type Db,
+  forgetBackup,
+  getItem,
+  getSettings,
+  movedOn,
+  type Operation,
+  operationsWithBackup,
+  wasDeleted,
+} from "@namarr/db";
 
 export type Backup = {
   operationId: number;
   /** The file that took its place. */
   file: string;
+  /** Where that file is now, after later renames. */
+  now: string;
   path: string;
   /** Subtitles namarr had fetched for the replaced file. */
   along: string[];
@@ -68,11 +80,13 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     const { path: now, last } = movedOn(db, op.toPath, op.id);
     const deleted = op.action === "delete";
     // Without tracks it is the same content, whatever it is called later
-    const replaced = deleted || ((!last || op.action === "tracks" || sameTitle(db, op, last)) && (await isFilled(now)));
+    // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either
+    const replaced =
+      deleted || wasDeleted(db, now, op.id) || ((!last || op.action === "tracks" || sameTitle(db, op, last)) && (await isFilled(now)));
     const along = await Promise.all(alongOf(op).map((f) => fs.lstat(f).then((s) => s.size, () => 0))); // biome-ignore format: short
     const size = along.reduce((sum, n) => sum + n, st.size);
     const name = deleted ? op.fromPath : op.toPath;
-    return { operationId: op.id, file: name, path: file, along: alongOf(op), size, at: op.executedAt, replaced, deleted };
+    return { operationId: op.id, file: name, now, path: file, along: alongOf(op), size, at: op.executedAt, replaced, deleted };
   } catch {
     return; // gone, or its folder is not namarr's any more
   }

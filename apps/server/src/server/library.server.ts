@@ -2,6 +2,7 @@ import { isParked, type MatchResult, mapLimit, type Parsed, titleSimilarity } fr
 import {
   allItems,
   type Db,
+  deletedOnPurpose,
   getJob,
   getLibraryTitle,
   getSettings,
@@ -30,7 +31,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { episodeKey, episodesOf, isExtra } from "~/lib/library-copies";
+import { episodeKey, episodesOf, goneSeasons, isExtra } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
@@ -360,7 +361,13 @@ export class LibraryService {
     const series = new Set<number>();
     for (const { restore } of ops) {
       if (!restore) continue;
+      const gone = !listLibraryTitles(this.deps.db).some(
+        (t) => t.provider === restore.title.provider && t.kind === restore.title.kind && t.externalId === restore.title.externalId,
+      );
       const title = upsertLibraryTitle(this.deps.db, restore.title);
+      // What the user had ignored of a title that had gone with its last file
+      if (gone && restore.title.ignored) setTitleIgnored(this.deps.db, title.id, true);
+      if (gone) for (const s of restore.title.ignoredSeasons) setSeasonIgnored(this.deps.db, title.id, s, true);
       upsertLibraryFile(this.deps.db, { ...restore.file, titleId: title.id });
       if (title.kind === "series" && !title.episodesRefreshedAt) series.add(title.id);
     }
@@ -512,6 +519,7 @@ export class LibraryService {
     const allEpisodes = listLibraryEpisodes(db);
     const todayIso = todayIsoOf(today);
     const keep = getSettings(db).keepLanguages ?? [];
+    const gone = deletedOnPurpose(db).seasons;
 
     const filesByTitle = new Map<number, LibraryFileRow[]>();
     for (const f of allFiles) {
@@ -530,8 +538,8 @@ export class LibraryService {
     return titles.map((t) => {
       const files = filesByTitle.get(t.id) ?? [];
       const eps = epsByTitle.get(t.id) ?? [];
-      const ignoredSeasons = new Set(t.ignoredSeasons ?? []);
       const haveKeys = coveredEpisodeKeys(files);
+      const ignoredSeasons = new Set([...(t.ignoredSeasons ?? []), ...goneSeasons(gone, t, haveKeys)]);
 
       let totalEpisodes = 0;
       let haveEpisodes = 0;
@@ -581,7 +589,8 @@ export class LibraryService {
 
   /** Series of films of which the library has at least one. */
   listFilmSeries(today = new Date()): FilmSeries[] {
-    return filmSeries(listCollections(this.deps.db), listLibraryTitles(this.deps.db), todayIsoOf(today));
+    const { db } = this.deps;
+    return filmSeries(listCollections(db), listLibraryTitles(db), todayIsoOf(today), deletedOnPurpose(db).films);
   }
 
   /** Detailed view for a single movie or series, with seasons and episodes grouped. */
@@ -593,6 +602,7 @@ export class LibraryService {
     const episodes = listLibraryEpisodes(db, titleId);
     const todayIso = todayIsoOf(today);
     const ignoredSeasons = new Set(title.ignoredSeasons ?? []);
+    const gone = goneSeasons(deletedOnPurpose(db).seasons, title, coveredEpisodeKeys(files));
 
     const filesByEp = new Map<string, LibraryFileRow[]>();
     for (const f of files) {
@@ -608,7 +618,7 @@ export class LibraryService {
     for (const ep of episodes) {
       if (ep.season <= 0) continue;
       const epFiles = filesByEp.get(`${ep.season}x${ep.episode}`) ?? [];
-      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || ep.ignored;
+      const isIgnored = title.ignored || ignoredSeasons.has(ep.season) || gone.has(ep.season) || ep.ignored;
       const isUpcoming = Boolean(ep.airDate && ep.airDate > todayIso);
       const status: EpisodeDetail["status"] = epFiles.length ? "have" : isIgnored ? "ignored" : isUpcoming ? "upcoming" : "missing";
 

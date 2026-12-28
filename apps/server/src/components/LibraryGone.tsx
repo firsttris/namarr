@@ -50,18 +50,21 @@ export function LibraryGone({
   onFilter: (next: { gone?: Category; years?: number }) => void;
 }) {
   const qc = useQueryClient();
-  const [fresh, setFresh] = useState(0);
+  // For the one request the button asks for, not for every one after it
+  const fresh = useRef(false);
   const { data, error, isFetching } = useQuery({
     queryKey: ["watched"],
-    queryFn: () => getWatched({ data: { fresh: fresh > 0 } }),
+    queryFn: () => {
+      const asked = fresh.current;
+      fresh.current = false;
+      return getWatched({ data: { fresh: asked } });
+    },
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
-  const reload = () => qc.invalidateQueries({ queryKey: ["watched"] });
   const ask = () => {
-    setFresh((n) => n + 1);
-    // After the render that sets `fresh`
-    queueMicrotask(reload);
+    fresh.current = true;
+    void qc.invalidateQueries({ queryKey: ["watched"] });
   };
 
   if (error) return <ErrorNote error={error} onRetry={ask} />;
@@ -165,6 +168,17 @@ function Gone({
             ))}
           </div>
         )}
+        {data.newUsers.length > 0 && (
+          <span className="text-[13px] text-accent">{m.gone_newUsers({ names: data.newUsers.join(", ") })}</span>
+        )}
+        {(data.stale || data.newUsers.length > 0) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {data.stale && <span className="min-w-0 flex-grow basis-64 text-[13px] text-danger">{m.gone_stale()}</span>}
+            <Button size="sm" disabled={choose.isPending || asking} onClick={() => choose.mutate({ users: chosen, mode: data.mode })}>
+              {m.gone_confirmChoice()}
+            </Button>
+          </div>
+        )}
         <ErrorNote error={choose.error} />
       </Panel>
 
@@ -204,6 +218,7 @@ function Gone({
       </div>
 
       <Deleted
+        backupDays={data.backupDays}
         category={category}
         years={years}
         reviewing={reviewing}
@@ -218,6 +233,7 @@ function Gone({
           </h2>
           <span className="text-[13px] text-muted">{m.gone_rules()}</span>
           {data.plex && <span className="text-[13px] text-muted">{m.gone_plex()}</span>}
+          {category === "never" && data.neverOff && <span className="text-[13px] text-accent">{m.gone_neverOff()}</span>}
           {data.unmatched > 0 && <span className="text-[13px] text-accent">{m.gone_unmatched({ n: data.unmatched })}</span>}
         </div>
         <ErrorNote error={keep.error} />
@@ -243,7 +259,7 @@ function Gone({
                     <span className="text-xs text-muted">
                       {category === "seen"
                         ? m.gone_lastSeen({ date: date.format(u.lastSeen) })
-                        : m.gone_added({ date: date.format(u.added) })}
+                        : m.gone_since({ date: date.format(u.since) })}
                       {" · "}
                       {u.season === null ? m.gone_film() : m.library_fileCount({ n: u.files })}
                     </span>
@@ -296,12 +312,14 @@ function Gone({
 
 /** The preview of what goes, its confirmation, and what came of it. */
 function Deleted({
+  backupDays,
   category,
   years,
   reviewing,
   onClose,
   onDone,
 }: {
+  backupDays?: number;
   category: Category;
   years: number;
   reviewing?: string[];
@@ -319,6 +337,7 @@ function Deleted({
   });
   const deleted = results?.filter((r) => r.status === "deleted") ?? [];
   const left = results?.filter((r) => r.status !== "deleted") ?? [];
+  const freed = deleted.reduce((n, r) => n + (r.frees ?? 0), 0);
   const note = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (results) note.current?.focus();
@@ -328,6 +347,7 @@ function Deleted({
     <>
       {reviewing && (
         <Preview
+          backupDays={backupDays}
           keys={reviewing}
           category={category}
           years={years}
@@ -346,12 +366,9 @@ function Deleted({
             <StatusNote tone="ok">
               <span>{m.gone_deleted({ n: deleted.length })}</span>
               <span className="text-ink">
-                {m.gone_notFreeYet({
-                  size: formatBytes(
-                    deleted.reduce((n, r) => n + (r.frees ?? 0), 0),
-                    locale,
-                  ),
-                })}
+                {backupDays
+                  ? m.gone_notFreeYetDays({ size: formatBytes(freed, locale), days: backupDays })
+                  : m.gone_notFreeYet({ size: formatBytes(freed, locale) })}
               </span>
               <Link to="/library" search={{ tab: "check" }} hash="backups" className="pointer-coarse:py-3">
                 {m.gone_toBackups()} →
@@ -380,12 +397,14 @@ function Deleted({
 }
 
 function Preview({
+  backupDays,
   keys,
   category,
   years,
   onClose,
   onDeleted,
 }: {
+  backupDays?: number;
   keys: string[];
   category: Category;
   years: number;
@@ -421,6 +440,8 @@ function Preview({
       dialog.current?.close();
     },
   });
+  // What happens to the files, said before the click
+  const fate = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
   const KIND = { video: m.gone_kindVideo, subtitle: m.gone_kindSubtitle, extra: m.gone_kindExtra };
 
   return (
@@ -435,6 +456,7 @@ function Preview({
       </h2>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list is reached by keyboard */}
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4" tabIndex={0}>
+        <p className="m-0 text-[13px] text-ink">{fate}</p>
         {preview.isPending && <p className="m-0 text-sm text-muted">{m.gone_reading()}</p>}
         <ErrorNote error={preview.error ?? remove.error} />
         {preview.data?.map((u) => (
@@ -459,6 +481,11 @@ function Preview({
                       </li>
                     );
                   })}
+                {u.older.map((b) => (
+                  <li key={b.path} className="text-xs text-muted [overflow-wrap:anywhere]">
+                    {m.gone_olderBackup({ path: b.path, size: formatBytes(b.size, locale) })}
+                  </li>
+                ))}
               </ul>
             )}
           </section>
@@ -473,11 +500,11 @@ function Preview({
           variant="accent"
           disabled={!going.length || remove.isPending}
           onClick={async () => {
-            const ok = await ask({ title: m.gone_confirmTitle({ n: going.length }), body: m.gone_confirmBody(), confirm: m.gone_delete() });
+            const ok = await ask({ title: m.gone_confirmTitle({ n: going.length }), body: fate, confirm: m.gone_move() });
             if (ok !== null) remove.mutate();
           }}
         >
-          {m.gone_delete()}
+          {m.gone_move()}
         </Button>
       </div>
       {confirm}

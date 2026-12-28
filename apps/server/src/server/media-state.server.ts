@@ -1,11 +1,14 @@
 /**
  * Reads what was watched from the media servers of the library refresh (`libraryRefresh`). Only GET requests.
+ * What an answer does not say stays unknown: a person without a state for an item has not been told about.
  *
  * Jellyfin: `/Users` and `/Items?userId=` (ItemsController, UserItemDataDto of Jellyfin 10.11).
- * Emby: `/Users/Query` and `/Users/{id}/Items`, not checked against Emby's documentation.
+ * Emby: `/Users/Query` and `/Users/{id}/Items`, not checked against Emby's documentation; `UserDataLastPlayedDate`
+ * and `UserDataPlayCount` are asked for by name, as Emby's item fields list them as far as known.
  * Plex: `/accounts`, `/library/sections/{id}/all` and `/status/sessions/history/all` (as python-plexapi uses them);
  * only the token of the owner may read the history.
  */
+import { mapLimit } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { Settings } from "@namarr/db";
 import { apiUrl, errorCode, mediaServerAuth } from "./notify.server.ts";
@@ -37,12 +40,20 @@ export type ServerItem = {
   added?: number;
   /** Series: the server says no more will come. */
   ended?: boolean;
-  /** By user id. A user without an entry has not been given this item. */
+  /** By user id. No entry: the server did not say what this person did with it. */
   users: Map<string, UserState>;
 };
 
 export type MediaUser = { key: string; id: string; name: string; disabled: boolean };
 export type MediaServer = { target: Target; name: string; users: MediaUser[] };
+
+export type ServerState = {
+  items: Map<string, ServerItem>;
+  /** The oldest sign that somebody watched something there; before it nothing is known about "never". */
+  since?: number;
+  /** Plex: the history names items that are not there any more, so "never watched" cannot be told. */
+  lostHistory?: boolean;
+};
 
 const PAGE = 500;
 const TIMEOUT_MS = 30_000;
@@ -144,18 +155,27 @@ const idsOf = (ids: Record<string, string> = {}) => {
 
 const KINDS: Record<string, ServerItem["kind"]> = { Movie: "movie", Episode: "episode", Series: "series", Season: "season" };
 
-async function readEmby(target: Target, userIds: string[], get: ReturnType<typeof client>): Promise<Map<string, ServerItem>> {
+const older = (a: number | undefined, b: number | undefined) => (a === undefined ? b : b === undefined ? a : Math.min(a, b));
+
+/** Users read at the same time. */
+const USERS_AT_ONCE = 3;
+
+async function readEmby(target: Target, userIds: string[], get: ReturnType<typeof client>): Promise<ServerState> {
   const items = new Map<string, ServerItem>();
-  for (const userId of userIds) {
+  let since: number | undefined;
+  await mapLimit(userIds, USERS_AT_ONCE, async (userId) => {
     const api = target.kind === "emby" ? `/Users/${encodeURIComponent(userId)}/Items` : "/Items";
     const seen = new Set<string>();
-    let total = 0;
-    for (let start = 0; ; start += PAGE) {
+    let total: number | undefined;
+    for (let start = 0; ; ) {
       const body = await get<{ Items?: EmbyItem[]; TotalRecordCount?: number }>(api, {
         ...(target.kind === "emby" ? {} : { userId }),
         Recursive: "true",
         IncludeItemTypes: "Movie,Episode,Series,Season",
-        Fields: "Path,ProviderIds,DateCreated",
+        Fields:
+          target.kind === "emby" ? "Path,ProviderIds,DateCreated,UserDataLastPlayedDate,UserDataPlayCount" : "Path,ProviderIds,DateCreated",
+        // Otherwise a film may hide inside its box set
+        CollapseBoxSetItems: "false",
         EnableUserData: "true",
         EnableImages: "false",
         SortBy: "DateCreated,SortName",
@@ -164,6 +184,7 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
       });
       const page = body.Items ?? unreadable(target);
       total = body.TotalRecordCount ?? total;
+      const known = seen.size;
       for (const i of page) {
         seen.add(i.Id);
         const kind = KINDS[i.Type];
@@ -187,23 +208,35 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
           };
           items.set(i.Id, item);
         }
+        // A field that is not there is not "no"
+        if (
+          data.Played === undefined ||
+          data.PlayCount === undefined ||
+          data.IsFavorite === undefined ||
+          data.PlaybackPositionTicks === undefined
+        )
+          continue;
         const lastSeen = time(data.LastPlayedDate);
-        const started = (data.PlaybackPositionTicks ?? 0) > 0;
-        const played = Boolean(data.Played);
+        since = older(since, lastSeen);
+        const started = data.PlaybackPositionTicks > 0;
         item.users.set(userId, {
-          seen: played,
+          seen: data.Played,
           lastSeen,
           started,
-          favorite: Boolean(data.IsFavorite),
-          touched: played || started || (data.PlayCount ?? 0) > 0 || lastSeen !== undefined,
+          favorite: data.IsFavorite,
+          touched: data.Played || started || data.PlayCount > 0 || lastSeen !== undefined,
         });
       }
-      if (page.length < PAGE || start + PAGE >= total) break;
+      start += page.length;
+      // Without a total only an empty page is the end
+      if (!page.length || (total !== undefined && start >= total)) break;
+      // A server that ignores the start would be read for ever
+      if (seen.size === known) unreadable(target);
     }
     // A list that changed while it was read could miss what was not watched
-    if (seen.size < total) unreadable(target);
-  }
-  return items;
+    if (total !== undefined && seen.size < total) unreadable(target);
+  });
+  return { items, since };
 }
 
 type PlexItem = {
@@ -218,25 +251,31 @@ type PlexItem = {
   Guid?: { id: string }[];
   Media?: { Part?: { file?: string }[] }[];
 };
-type PlexHistory = { ratingKey?: string; accountID?: number; viewedAt?: number };
-type Container<T> = { MediaContainer?: { totalSize?: number; size?: number; Metadata?: T[]; Directory?: { key: string; type: string }[] } };
+type PlexHistory = { ratingKey?: string; accountID?: number; viewedAt?: number; type?: string };
+type Container<T> = { MediaContainer?: { totalSize?: number; Metadata?: T[]; Directory?: { key: string; type: string }[] } };
 
 /** The one account whose state the items themselves carry. */
 const PLEX_OWNER = "1";
 
 async function plexPages<T>(get: ReturnType<typeof client>, target: Target, api: string, query: Record<string, string | number>) {
   const all: T[] = [];
-  for (let start = 0; ; start += PAGE) {
-    const body = await get<Container<T>>(api, { ...query, "X-Plex-Container-Start": start, "X-Plex-Container-Size": PAGE });
+  let total: number | undefined;
+  let last = "";
+  for (;;) {
+    const body = await get<Container<T>>(api, { ...query, "X-Plex-Container-Start": all.length, "X-Plex-Container-Size": PAGE });
     const container = body.MediaContainer ?? unreadable(target);
     const page = container.Metadata ?? [];
+    total = container.totalSize ?? total;
     all.push(...page);
-    const total = container.totalSize ?? (container.size === undefined ? 0 : start + container.size);
-    if (page.length < PAGE || start + PAGE >= total) {
-      if (all.length < total) unreadable(target);
-      return all;
-    }
+    // Without a total only an empty page is the end
+    if (!page.length || (total !== undefined && all.length >= total)) break;
+    // A server that ignores the start would be read for ever
+    const text = JSON.stringify(page);
+    if (text === last) unreadable(target);
+    last = text;
   }
+  if (total !== undefined && all.length < total) unreadable(target);
+  return all;
 }
 
 const plexIds = (guids: PlexItem["Guid"] = []) => {
@@ -250,7 +289,7 @@ const plexIds = (guids: PlexItem["Guid"] = []) => {
 
 const seconds = (s: number | undefined) => (s ? s * 1000 : undefined);
 
-async function readPlex(target: Target, userIds: string[], get: ReturnType<typeof client>): Promise<Map<string, ServerItem>> {
+async function readPlex(target: Target, userIds: string[], get: ReturnType<typeof client>): Promise<ServerState> {
   const sections = await get<Container<never>>("/library/sections");
   const items = new Map<string, ServerItem>();
   const add = (raw: PlexItem, kind: ServerItem["kind"]) => {
@@ -292,7 +331,14 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
   }
   const history = await plexPages<PlexHistory>(get, target, "/status/sessions/history/all", { sort: "viewedAt:desc" });
   const chosen = new Set(userIds);
+  let since: number | undefined;
+  let lostHistory = false;
+  for (const raw of items.values()) for (const state of raw.users.values()) since = older(since, state.lastSeen);
   for (const h of history) {
+    since = older(since, seconds(h.viewedAt));
+    // A new key (the file was matched again) leaves what was watched under the old one
+    const video = h.type === undefined || h.type === "movie" || h.type === "episode";
+    if (video && (h.ratingKey === undefined || !items.has(h.ratingKey))) lostHistory = true;
     const id = String(h.accountID);
     const state = chosen.has(id) && h.ratingKey !== undefined ? items.get(h.ratingKey)?.users.get(id) : undefined;
     if (!state) continue;
@@ -302,11 +348,11 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
     state.touched = true;
     if (at !== undefined) state.lastSeen = Math.max(state.lastSeen ?? 0, at);
   }
-  return items;
+  return { items, since, lostHistory };
 }
 
 /** Every film, series and episode of the server with what these users did with it. */
-export function readItems(target: Target, userIds: string[], fetchImpl: FetchLike = fetch): Promise<Map<string, ServerItem>> {
+export function readItems(target: Target, userIds: string[], fetchImpl: FetchLike = fetch): Promise<ServerState> {
   const get = client(target, fetchImpl);
   return target.kind === "plex" ? readPlex(target, userIds, get) : readEmby(target, userIds, get);
 }
