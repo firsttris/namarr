@@ -10,6 +10,7 @@ import {
   onDisk,
   type Parsed,
   type PreviewItem,
+  packedIn,
   runningTimeCandidates,
   type SeasonDoubt,
   type SeasonFile,
@@ -82,8 +83,13 @@ function seasonFile(entry: SeasonItem): SeasonFile {
 /** After this long an unreadable file is worth another try: a drive may be back. */
 const RETRY_MS = 5 * 60_000;
 
-/** So many files in a row that could not be read, and no more are tried this time. */
-const MAX_MISSES = 3;
+/** A read that took this long and said nothing ran into a drive that does not answer (ffprobe gives up after 30 s). */
+const HANG_MS = 20_000;
+/** So many of those in a row, and no more files are tried this time. */
+const MAX_HANGS = 3;
+
+/** When a file could not be read; `stalled`: because its drive did not answer, not because of the file. */
+export type Unread = { at: number; stalled: boolean };
 
 /** What the library read from exactly this file: same path, size and time stamp. */
 async function knownDuration(db: Db, file: string): Promise<number | undefined> {
@@ -103,8 +109,8 @@ export async function measureRunningTimes(
   options: {
     signal?: AbortSignal;
     onProgress?: (done: number, total: number) => void;
-    /** When a file could not be read, by item: it is not read again at every change of the preview. */
-    failed?: Map<number, number>;
+    /** What could not be read, by item: it is not read again at every change of the preview. */
+    failed?: Map<number, Unread>;
   } = {},
 ): Promise<void> {
   const { probe, db } = deps;
@@ -113,33 +119,40 @@ export async function measureRunningTimes(
   const seasons = seasonsOf(items);
   const total = seasons.reduce((sum, s) => sum + s.items.length, 0);
   let done = 0;
-  const failed = options.failed ?? new Map<number, number>();
-  const justFailed = (id: number) => Date.now() - (failed.get(id) ?? Number.NEGATIVE_INFINITY) < RETRY_MS;
-  // A drive that hangs answers none of them, each only after half a minute
-  let misses = 0;
+  const failed = options.failed ?? new Map<number, Unread>();
+  const justFailed = (id: number) => Date.now() - (failed.get(id)?.at ?? Number.NEGATIVE_INFINITY) < RETRY_MS;
+  // A drive that hangs answers none of them, each only after half a minute. A damaged file answers at once
+  let hangs = 0;
   for (const { items: entries } of seasons) {
     // Twice: a long file among the first ones has the whole season read
     for (let round = 0; round < 2; round++) {
       const files = entries.map((e) => ({ size: e.item.size, ...seasonFile(e) }));
       const todo = runningTimeCandidates(files)
         .map((i) => entries[i]!)
-        .filter((e) => !e.parsed.duration && !justFailed(e.item.id));
-      if (!todo.length || options.signal?.aborted || misses >= MAX_MISSES) break;
+        // A file that is still in its archive has nothing to read
+        .filter((e) => !e.parsed.duration && !justFailed(e.item.id) && !packedIn(e.item.sourcePath));
+      if (!todo.length || options.signal?.aborted) break;
       await mapLimit(todo, TOGETHER, async ({ item, parsed }) => {
-        if (options.signal?.aborted || misses >= MAX_MISSES) return;
+        if (options.signal?.aborted) return;
         const file = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
         // A file of the library was looked into already: every check of it would read the same again
         let duration = await knownDuration(db, file);
         if (!duration) {
+          // Given up on the drive: what is left unread waits for the user, never passes as fine
+          if (hangs >= MAX_HANGS) return void failed.set(item.id, { at: Date.now(), stalled: true });
+          const asked = Date.now();
           const info = await probe(onDisk(file)).catch(() => undefined);
-          misses = info ? 0 : misses + 1;
+          const stalled = !info && Date.now() - asked >= HANG_MS;
+          if (info) hangs = 0;
+          else if (stalled) hangs++;
+          if (stalled) failed.set(item.id, { at: Date.now(), stalled });
           duration = info?.duration;
         }
         if (duration && duration > 0) {
           parsed.duration = duration;
           failed.delete(item.id);
           changed.add(item);
-        } else failed.set(item.id, Date.now());
+        } else if (!failed.get(item.id)?.stalled) failed.set(item.id, { at: Date.now(), stalled: false });
         options.onProgress?.(Math.min(++done, total), total);
       });
     }
@@ -162,7 +175,7 @@ function timesEach(season: Season, doubts: (FileDoubt | undefined)[]): number | 
 /** By their order only where the numbers say one: two versions of an episode, or a gap, would shift all that follow. */
 function counted(season: Season): boolean {
   const numbers = season.items.map((e) => e.parsed.episodes[0]!).sort((a, b) => a - b);
-  return numbers.every((n, i) => n === numbers[0]! + i);
+  return numbers.every((n, i) => n === i + 1);
 }
 
 /** How many episodes per file to number the season in order with; unset: not to be offered. */
@@ -192,13 +205,21 @@ function fileReason(doubt: FileDoubt): string {
  * every file of the job, so that what already ran still counts. A confirmation holds for exactly the reason and target
  * that were on screen. Returns the files whose earlier approval meant something else.
  */
-export function markDoubts(job: Pick<Job, "config">, previews: PreviewItem[], open: JobItem[], all: JobItem[]): Set<number> {
+export function markDoubts(
+  job: Pick<Job, "config">,
+  previews: PreviewItem[],
+  open: JobItem[],
+  all: JobItem[],
+  unread: Map<number, Unread> = new Map(),
+): Set<number> {
   const outdated = new Set<number>();
   if (!judged(job)) return outdated;
   const at = new Map(open.map((item, i) => [item.id, previews[i]!]));
   for (const season of seasonsOf(all)) {
     const { files, season: whole } = seasonDoubts(season.items.map(seasonFile), season.items[0]!.match.seasonSize);
-    const shared = whole && seasonReason(season, whole, files);
+    // Nobody could say how long they run because the drive did not answer: that is not "fine"
+    const stalled = season.items.some((e) => !e.parsed.duration && unread.get(e.item.id)?.stalled);
+    const shared = whole ? seasonReason(season, whole, files) : stalled ? msg("jobs_doubt_unread") : undefined;
     season.items.forEach(({ item, match }, i) => {
       const preview = at.get(item.id);
       const own = files[i];

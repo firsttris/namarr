@@ -1,7 +1,18 @@
 import { statSync } from "node:fs";
-import { type ChecksumState, isParked, type MatchResult, mapLimit, originalOf, type Parsed, titleSimilarity } from "@namarr/core";
+import * as fs from "node:fs/promises";
+import {
+  type ChecksumState,
+  isParked,
+  type MatchResult,
+  mapLimit,
+  originalOf,
+  type Parsed,
+  resolveInRoots,
+  titleSimilarity,
+} from "@namarr/core";
 import {
   allItems,
+  allowedRoots,
   brokenFiles,
   checksumsOf,
   type Db,
@@ -10,6 +21,7 @@ import {
   getLibraryFileByPath,
   getLibraryTitle,
   getSettings,
+  insertOperation,
   type Job,
   type JobItem,
   type LibraryEpisodeRow,
@@ -56,6 +68,7 @@ import {
   tooShort,
 } from "./library-health.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
+import type { Runtime } from "./runtime.server.ts";
 
 export const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
   const media = s.folders.filter((f) => f.kind === "movies" || f.kind === "series");
@@ -229,6 +242,59 @@ export function isSpareCopy(db: Db, titleId: number, file: LibraryFileRow, files
     files,
     [...long].map((f) => f.id),
   );
+}
+
+/** Puts a copy of a file aside as `.namarr-bak-<ts>`, noted in the history. Refuses the last copy, and any doubt. */
+export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log">, titleId: number, fileId: number) {
+  return rt.jobs.inFileQueue(async () => {
+    const title = getLibraryTitle(rt.db, titleId);
+    if (!title) throw new Error("Title not found");
+    const known = listLibraryFiles(rt.db, title.id);
+    const target = known.find((f) => f.id === fileId);
+    if (!target) throw new Error("File not found");
+    // Deleted since the last check: then this one may be the last
+    const isThere = await Promise.all(
+      known.map((f) =>
+        fs.stat(f.path).then(
+          (s) => s.isFile(),
+          () => false,
+        ),
+      ),
+    );
+    const files = withChecks(
+      rt.db,
+      known.filter((_, i) => isThere[i]),
+    );
+
+    const checked = files.find((f) => f.id === target.id) ?? target;
+    if ((title.kind === "series" && target.episode === null) || !isSpareCopy(rt.db, title.id, checked, files)) {
+      throw new Error("Cannot remove the last remaining copy");
+    }
+
+    const settings = getSettings(rt.db);
+    const resolved = await resolveInRoots(target.path, allowedRoots(settings));
+    const st = await fs.lstat(resolved);
+    const backupPath = `${resolved}.namarr-bak-${Date.now()}`;
+    await fs.rename(resolved, backupPath);
+
+    insertOperation(rt.db, {
+      jobId: null,
+      jobItemId: target.jobItemId ?? null,
+      action: "move",
+      fromPath: resolved,
+      toPath: backupPath,
+      size: st.size,
+      inode: st.ino,
+      mtime: Math.round(st.mtimeMs),
+      backupPath: null,
+      createdDirs: [],
+    });
+
+    removeLibraryFileByPath(rt.db, target.path);
+    rt.bus.emit({ type: "library.updated" });
+    rt.log.info({ from: resolved, to: backupPath }, "Duplicate library file moved to backup");
+    return { ok: true, backupPath };
+  });
 }
 
 const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);

@@ -29,7 +29,7 @@ import { bestFirst } from "~/lib/library-copies";
 import { approveInbox } from "~/server/commands.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
-import { isSpareCopy, LibraryService } from "~/server/library.server";
+import { archiveDuplicate, isSpareCopy, LibraryService } from "~/server/library.server";
 import { startCheck } from "~/server/library-check.server";
 import type { Runtime } from "~/server/runtime.server";
 
@@ -304,17 +304,23 @@ describe("aus der Prüfung", () => {
     },
   );
 
-  it("ein Laufwerk, das nicht antwortet, wird nach wenigen Fehlern in Folge in Ruhe gelassen", async () => {
+  it("ein Laufwerk, das nicht antwortet, wird in Ruhe gelassen, und nichts gilt deshalb als sicher", async () => {
     useHarbor(44, 22, 200);
     let probed = 0;
+    let time = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => time);
+    // ffprobe gives up after half a minute
     const hangs = async () => {
       probed++;
+      time += 30_000;
       return undefined;
     };
-    jobs = new JobService({ db, bus: new EventBus(), provider: () => harbor, log, probe: hangs });
-    const parts = harborUpTo(20).flatMap((n) => [n.replace("h264-GRP", "h264-GRP.CD1"), n.replace("h264-GRP", "h264-GRP.CD2")]);
-    await run(parts);
+    jobs = new JobService({ db, bus: new EventBus(), provider: () => harbor, log, probe: hangs, notifyInbox: async () => {} });
+    const { items } = await run(harborUpTo(20), "watch");
+    clock.mockRestore();
     expect(probed).toBeLessThan(10);
+    expect(states(items())).toEqual(["needs_review"]);
+    expect(said(items()[0]!)).toContain("could not be read");
   });
 
   it("liest eine unlesbare Datei nicht bei jeder kleinen Änderung wieder, erst auf Wunsch oder nach ein paar Minuten", async () => {
@@ -329,6 +335,30 @@ describe("aus der Prüfung", () => {
     await jobs.recompute(job.id, { preset: "kodi" });
     clock.mockRestore();
     expect(probe.mock.calls.length).toBeGreaterThan(first);
+  });
+
+  it("drei nicht lesbare Dateien einer Staffel machen eine andere nicht sicher", async () => {
+    useHarbor(44);
+    const list = [1, 2].flatMap((season) =>
+      Array.from({ length: 26 }, (_, i) => ({ season, episode: i + 1, title: `Tale ${i}`, runtime })),
+    );
+    jobs = new JobService({
+      db,
+      bus: new EventBus(),
+      provider: () => ({ ...harbor, episodes: async () => list }) as unknown as MetadataProvider,
+      log,
+      probe: async (file) => (file.includes("S01E") ? undefined : { audio: [], duration: 44 * 60 }),
+      notifyInbox: async () => {},
+    });
+    const names = [...harborUpTo(3), ...harborUpTo(13).map((n) => n.replace("S01", "S02"))];
+    const { items } = await run(names, "watch");
+    expect(states(items().filter((i) => i.sourcePath.includes("S02E")))).toEqual(["needs_review"]);
+  });
+
+  it("die Folgen 14 bis 26 werden nicht ab 1 nummeriert", async () => {
+    useHarbor(44);
+    const { job, items } = await run(Array.from({ length: 13 }, (_, i) => harborName(i + 14)));
+    await expect(jobs.numberInOrder(job.id, items()[0]!.id)).rejects.toThrow();
   });
 
   it("ein Vorschlag zum Nummerieren steht auch in der Vorschauliste an der Gruppe", async () => {
@@ -419,6 +449,24 @@ describe("Mediathek", () => {
     };
     expect(renderToStaticMarkup(createElement(LibraryFiles, { files, label: "A", actions }))).not.toMatch(/Backup &amp; remove/);
     for (const f of detail.files) expect(isSpareCopy(db, id, f, detail.files)).toBe(false);
+  });
+
+  it("räumt auf dem Server keine Datei wegen eines Zweifels weg", async () => {
+    const { library, id } = shelf([]);
+    const dir = path.join(tmp, "lib", "Harbor Lights");
+    await fs.mkdir(dir, { recursive: true });
+    const onShelf = (name: string, episode: number, minutesRun: number) => {
+      const file = upsertLibraryFile(db, { titleId: id, path: path.join(dir, name), size: 1, season: 1, episode });
+      setFileMedia(db, file, { size: 1, mtime: 1, audio: [], subtitles: [], duration: minutesRun * 60 }, []);
+      return fs.writeFile(file.path, "x").then(() => file);
+    };
+    const double = await onShelf("double.mkv", 1, 44);
+    const right = await onShelf("right.mkv", 1, 22);
+    for (const e of [2, 3, 4, 5]) await onShelf(`${e}.mkv`, e, 22);
+    const rt = { db, jobs, log, bus: new EventBus() } as unknown as Runtime;
+    for (const file of [right, double]) await expect(archiveDuplicate(rt, id, file.id)).rejects.toThrow("last remaining copy");
+    expect((await fs.readdir(dir)).sort()).toContain("right.mkv");
+    expect(library.getTitleDetail(id)!.files).toHaveLength(6);
   });
 
   it("findet die zu großzügigen Zeiten der Quelle, sobald die Staffel beisammen ist", () => {

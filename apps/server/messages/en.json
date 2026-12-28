@@ -1934,6 +1934,7 @@
   "jobs_error_changed": "Another file lies under this name since the check. It stays as it is: check the content again.",
   "jobs_error_open": "It cannot be told whether {file} was moved to {to}: it is found neither at the old nor at the new place. namarr looks again when it can.",
   "jobs_error_parkedElsewhere": "The old name is taken by now. The file is now at {file}.",
+  "jobs_doubt_unread": "The running times could not be read: the drive did not answer. Please check this season.",
   "jobs_doubt_title": "The name carries the title of another episode.",
   "jobs_doubt_long": "Runs about {times} times as long as this episode – probably {times} episodes in one file.",
   "jobs_doubt_parts": "Named as a part, but as long as a whole episode – probably not a part.",

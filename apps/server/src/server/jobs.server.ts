@@ -153,7 +153,7 @@ import {
   titleOf,
   toRecord,
 } from "./job-common.server.ts";
-import { judged, markDoubts, measureRunningTimes, NUMBERED, seasonAround } from "./job-doubts.server.ts";
+import { judged, markDoubts, measureRunningTimes, NUMBERED, seasonAround, type Unread } from "./job-doubts.server.ts";
 import { askFiles } from "./job-evidence.server.ts";
 import { probeMissing, probeMusic, probeOnce, qualityOfFile } from "./job-media.server.ts";
 import {
@@ -284,8 +284,8 @@ export class JobService {
   private readonly metaCache = new Map<string, FileMeta>();
   /** Work on files that runs or waits. */
   private changing = 0;
-  /** When the running time of a file could not be read, by item. */
-  private readonly unread = new Map<number, number>();
+  /** Files whose running time could not be read, by item. */
+  private readonly unread = new Map<number, Unread>();
 
   constructor(private readonly deps: JobServiceDeps) {}
 
@@ -1059,7 +1059,7 @@ export class JobService {
       onProgress && total ? (done, n) => onProgress(base + Math.round((done / n) * span), total) : undefined,
     );
     await markExisting(preview, job.config.action, Boolean(job.config.decided));
-    const outdated = markDoubts(job, preview, items, allItems(db, jobId));
+    const outdated = markDoubts(job, preview, items, allItems(db, jobId), this.unread);
     if (replacesFiles(job.config.conflictPolicy)) for (const id of await markOtherParts(db, preview, items)) outdated.add(id);
     const changed: number[] = [];
     const current = db.transaction(() => {
