@@ -52,7 +52,14 @@ type TvdbExtended = {
   originalNetwork?: { name?: string } | null;
   latestNetwork?: { name?: string } | null;
 };
-type TvdbEpisode = { seasonNumber: number; number: number; absoluteNumber?: number; name?: string | null; aired?: string | null };
+type TvdbEpisode = {
+  seasonNumber: number;
+  number: number;
+  absoluteNumber?: number;
+  name?: string | null;
+  aired?: string | null;
+  runtime?: number | null;
+};
 type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] }; links?: { next?: string | null } };
 
 const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };
@@ -345,6 +352,6 @@ export class TvdbProvider implements MetadataProvider {
     const absolute = e.absoluteNumber && e.absoluteNumber > 0 ? e.absoluteNumber : undefined;
     // Absolute order: one long season, as with TMDB's absolute episode groups.
     const [season, episode] = order === "absolute" && e.seasonNumber > 0 ? [1, absolute ?? e.number] : [e.seasonNumber, e.number];
-    return { season, episode, absolute, title: e.name || undefined, airDate: e.aired || undefined };
+    return { season, episode, absolute, title: e.name || undefined, airDate: e.aired || undefined, runtime: e.runtime || undefined };
   }
 }

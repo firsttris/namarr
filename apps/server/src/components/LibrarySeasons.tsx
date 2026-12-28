@@ -41,6 +41,8 @@ export function LibrarySeasons(props: {
   ignoring: boolean;
   /** A further button in the head of a season. */
   seasonAction?: (season: number) => ReactNode;
+  /** Seasons whose files do not fit their episodes. */
+  doubtful?: Detail["doubtful"];
   /** What went wrong with one of the rows. */
   error: unknown;
   /** What a search found, below the season or episode it was for. */
@@ -195,6 +197,7 @@ export function LibrarySeasons(props: {
               )}
             </div>
           </div>
+          <Doubt hint={props.doubtful?.find((d) => d.season === s.season)} />
           {props.resultsAt(`S${s.season}`)}
           <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
             {(view === "issues" ? collected(s) : s.episodes).map((ep) => {
@@ -215,7 +218,9 @@ export function LibrarySeasons(props: {
                         <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 pl-12 @3xl:w-auto @3xl:max-w-[70%] @3xl:justify-end @3xl:pl-0">
                           <Badges ep={ep} actions={actions} />
                           <FileFacts
-                            file={bestFirst(ep.files, wantedAudio(language, filtered), tooShort).files.find((f) => !format || bad(f))}
+                            file={bestFirst(ep.files, wantedAudio(language, filtered), tooShort, actions.long).files.find(
+                              (f) => !format || bad(f),
+                            )}
                             fallback={ep.files[0]!}
                             format={Boolean(format)}
                           />
@@ -296,6 +301,17 @@ export function LibrarySeasons(props: {
         </Panel>
       )}
     </section>
+  );
+}
+
+/** The button next to it, "Check the content", is where to find out. */
+function Doubt({ hint }: { hint?: Detail["doubtful"][number] }) {
+  if (!hint) return null;
+  return (
+    <div role="note" className="border-b border-row px-4 py-2.5 text-[13px] text-accent-soft sm:px-5">
+      {hint.long > 0 && <p className="m-0">{m.library_doubtLong({ n: hint.long, times: hint.times })}</p>}
+      {hint.parts > 0 && <p className="m-0">{m.library_doubtParts({ n: hint.parts })}</p>}
+    </div>
   );
 }
 

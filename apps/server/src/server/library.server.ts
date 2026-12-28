@@ -1,7 +1,18 @@
 import { statSync } from "node:fs";
-import { type ChecksumState, isParked, type MatchResult, mapLimit, originalOf, type Parsed, titleSimilarity } from "@namarr/core";
+import * as fs from "node:fs/promises";
+import {
+  type ChecksumState,
+  isParked,
+  type MatchResult,
+  mapLimit,
+  originalOf,
+  type Parsed,
+  resolveInRoots,
+  titleSimilarity,
+} from "@namarr/core";
 import {
   allItems,
+  allowedRoots,
   brokenFiles,
   checksumsOf,
   type Db,
@@ -10,6 +21,7 @@ import {
   getLibraryFileByPath,
   getLibraryTitle,
   getSettings,
+  insertOperation,
   type Job,
   type JobItem,
   type LibraryEpisodeRow,
@@ -38,20 +50,25 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
-import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra } from "~/lib/library-copies";
+import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra, isSpare } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
+import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { startCheck } from "./library-check.server.ts";
 import {
+  doubtfulSeasons,
   type FilmSeries,
   filmSeries,
   type LibraryHealth,
   libraryHealth,
+  longFiles,
   runningTimes,
+  type SeasonHint,
   spareFiles,
   tooShort,
 } from "./library-health.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
+import type { Runtime } from "./runtime.server.ts";
 
 export const libraryFolders = (s: { folders: { path: string; kind: string }[] }) => {
   const media = s.folders.filter((f) => f.kind === "movies" || f.kind === "series");
@@ -125,6 +142,10 @@ export type LibraryTitleDetail = {
   wrongNameCount: number;
   /** Files (ids) that run much shorter than they should, with the seconds expected. */
   tooShort: Record<number, number>;
+  /** Seasons whose files do not fit the running times of their episodes. */
+  doubtful: SeasonHint[];
+  /** Files (ids) that run a multiple of their episodes' time. */
+  long: number[];
 };
 
 type Deps = {
@@ -140,6 +161,9 @@ type Deps = {
 const editionOf = (sourcePath: string, parsed: Parsed | null) =>
   (/\{edition-([^}]+)\}/i.exec(sourcePath)?.[1] ?? parsed?.edition)?.toLowerCase() ?? null;
 
+/** The name a check proposes for a file; none that is in doubt is offered as the right one. */
+export const proposedName = (item: JobItem) => (item.approved || !item.reasons.some(isDoubtReason) ? item.targetPath : null);
+
 /**
  * Puts the file of a checked item into the library, unless it is an extra of a film.
  * `keepTitle`: an entry that exists stays as it is.
@@ -152,7 +176,8 @@ export function addFromCheck(db: Db, job: Job, item: JobItem, root: string, now:
 
   const parsed = item.parsedJson as Parsed | null;
   const currentPath = item.state === "done" && item.targetPath ? item.targetPath : item.sourcePath;
-  const wrongTarget = item.state !== "done" && item.targetPath && item.targetPath !== item.sourcePath ? item.targetPath : null;
+  const proposed = item.state !== "done" ? proposedName(item) : null;
+  const wrongTarget = proposed && proposed !== item.sourcePath ? proposed : null;
 
   const known = keepTitle
     ? listLibraryTitles(db).find((t) => t.provider === best.provider && t.kind === best.kind && t.externalId === best.id)
@@ -209,6 +234,69 @@ export const isSureItem = (i: JobItem) => {
   return Boolean(best && (best.kind === "movie" || best.kind === "series") && (i.approved || i.confidence >= AUTO_APPROVE));
 };
 
+/** Whether this file of a title can go as a copy of the others: what the button on its page asks. */
+export function isSpareCopy(db: Db, titleId: number, file: LibraryFileRow, files: LibraryFileRow[]): boolean {
+  const long = longFiles(files, listLibraryEpisodes(db, titleId));
+  return isSpare(
+    file,
+    files,
+    [...long].map((f) => f.id),
+  );
+}
+
+/** Puts a copy of a file aside as `.namarr-bak-<ts>`, noted in the history. Refuses the last copy, and any doubt. */
+export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log">, titleId: number, fileId: number) {
+  return rt.jobs.inFileQueue(async () => {
+    const title = getLibraryTitle(rt.db, titleId);
+    if (!title) throw new Error("Title not found");
+    const known = listLibraryFiles(rt.db, title.id);
+    const target = known.find((f) => f.id === fileId);
+    if (!target) throw new Error("File not found");
+    // Deleted since the last check: then this one may be the last
+    const isThere = await Promise.all(
+      known.map((f) =>
+        fs.stat(f.path).then(
+          (s) => s.isFile(),
+          () => false,
+        ),
+      ),
+    );
+    const files = withChecks(
+      rt.db,
+      known.filter((_, i) => isThere[i]),
+    );
+
+    const checked = files.find((f) => f.id === target.id) ?? target;
+    if ((title.kind === "series" && target.episode === null) || !isSpareCopy(rt.db, title.id, checked, files)) {
+      throw new Error("Cannot remove the last remaining copy");
+    }
+
+    const settings = getSettings(rt.db);
+    const resolved = await resolveInRoots(target.path, allowedRoots(settings));
+    const st = await fs.lstat(resolved);
+    const backupPath = `${resolved}.namarr-bak-${Date.now()}`;
+    await fs.rename(resolved, backupPath);
+
+    insertOperation(rt.db, {
+      jobId: null,
+      jobItemId: target.jobItemId ?? null,
+      action: "move",
+      fromPath: resolved,
+      toPath: backupPath,
+      size: st.size,
+      inode: st.ino,
+      mtime: Math.round(st.mtimeMs),
+      backupPath: null,
+      createdDirs: [],
+    });
+
+    removeLibraryFileByPath(rt.db, target.path);
+    rt.bus.emit({ type: "library.updated" });
+    rt.log.info({ from: resolved, to: backupPath }, "Duplicate library file moved to backup");
+    return { ok: true, backupPath };
+  });
+}
+
 const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);
 
 /** What the file check knows of a file, for its title's page. */
@@ -257,10 +345,10 @@ export function duplicateGroups(title: LibraryTitleRow, files: LibraryFileRow[])
 }
 
 /** The spare copies of a title, and how many movies or episodes have one: what the filter for duplicates is about. */
-function duplicatesOf(title: LibraryTitleRow, files: LibraryFileRow[], broken: Set<string>) {
+function duplicatesOf(title: LibraryTitleRow, files: LibraryFileRow[], broken: Set<string>, long: Set<LibraryFileRow>) {
   // Without a number nobody knows whether two files of a series are the same, and none of them can be removed as a copy
   const known = title.kind === "movie" ? files : files.filter((f) => f.episode !== null);
-  const spare = spareFiles(known, runningTimes(title, files), broken);
+  const spare = spareFiles(known, runningTimes(title, files, long), broken, long);
   const groups = duplicateGroups(title, files);
   const grouped = new Set(groups.flat());
   // An episode next to a double one that holds it is in no group of its own
@@ -556,6 +644,7 @@ export class LibraryService {
       db,
       title.id,
       episodes.map((e) => ({
+        runtime: e.runtime ?? null,
         season: e.season,
         episode: e.episode,
         absolute: e.absolute ?? null,
@@ -661,7 +750,8 @@ export class LibraryService {
       }
 
       const missingCount = t.ignored ? 0 : Math.max(0, totalEpisodes - haveEpisodes);
-      const duplicates = duplicatesOf(t, files, broken);
+      const long = longFiles(files, eps);
+      const duplicates = duplicatesOf(t, files, broken, long);
       const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
 
       return {
@@ -684,7 +774,7 @@ export class LibraryService {
         upcomingCount,
         duplicateCount: duplicates.count,
         wrongNameCount,
-        health: libraryHealth(t, files, duplicates.spare, keep, broken),
+        health: libraryHealth(t, files, duplicates.spare, keep, broken, long),
       };
     });
   }
@@ -707,6 +797,7 @@ export class LibraryService {
     const ignoredSeasons = new Set(title.ignoredSeasons ?? []);
     const gone = deletedOnPurpose(db).seasons;
 
+    const long = longFiles(files, episodes);
     const filesByEp = new Map<string, CheckedFile[]>();
     for (const f of files) {
       if (f.season === null || f.episode === null) continue;
@@ -760,10 +851,12 @@ export class LibraryService {
       title,
       files,
       seasons,
-      duplicateCount: duplicatesOf(title, files, broken).count,
+      duplicateCount: duplicatesOf(title, files, broken, long).count,
       wrongNameCount: files.filter((f) => Boolean(f.wrongTarget)).length,
+      doubtful: doubtfulSeasons(files, episodes),
+      long: [...long].map((f) => f.id),
       tooShort: Object.fromEntries(
-        [...runningTimes(title, files)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),
+        [...runningTimes(title, files, long)].filter(([f, expected]) => tooShort(f, expected)).map(([f, e]) => [f.id, e]),
       ),
     };
   }

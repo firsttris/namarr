@@ -98,7 +98,14 @@ export function dropPlaceholderTitles(episodes: EpisodeInfo[]): EpisodeInfo[] {
   }
   return episodes;
 }
-type TmdbEpisode = { season_number: number; episode_number: number; name?: string; air_date?: string | null; order?: number };
+type TmdbEpisode = {
+  season_number: number;
+  episode_number: number;
+  name?: string;
+  air_date?: string | null;
+  order?: number;
+  runtime?: number | null;
+};
 type TmdbEpisodeGroup = { id: string; type: number; name: string; episode_count: number };
 
 /** The credits of a film name hundreds of people. */
@@ -461,7 +468,13 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   private episode(e: TmdbEpisode): EpisodeInfo {
-    return { season: e.season_number, episode: e.episode_number, title: e.name || undefined, airDate: e.air_date || undefined };
+    return {
+      season: e.season_number,
+      episode: e.episode_number,
+      title: e.name || undefined,
+      airDate: e.air_date || undefined,
+      runtime: e.runtime || undefined,
+    };
   }
 
   /** Episode groups (DVD, absolute) remap the numbering: each group is a season. */

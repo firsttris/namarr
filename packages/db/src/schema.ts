@@ -520,6 +520,8 @@ export const libraryEpisodes = sqliteTable(
     title: text("title"),
     /** ISO date `YYYY-MM-DD`, when known from the metadata source. */
     airDate: text("air_date"),
+    /** Minutes, as the source says; null: it does not, or the list was read before this column. */
+    runtime: integer("runtime"),
     ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [

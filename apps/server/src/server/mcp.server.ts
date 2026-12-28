@@ -54,6 +54,7 @@ import type { Runtime } from "./runtime.server.ts";
 const INSTRUCTIONS = `namarr renames movies, series and anime (matched against TMDB, TheTVDB, TVmaze, AniDB) and other files by rules.
 Workflow: get_overview (folders, libraries, formats) → browse_folder → create_job (always a preview in test mode, nothing moves) → list_job_items (old → new, confidence, reasons, conflicts) → fix doubtful files with search_metadata + update_item → execute_job with action move, copy or rename. Every executed operation can be undone with undo.
 Watch folders and the download hook put uncertain matches into the inbox: list_inbox, then approve_inbox.
+A season whose running times, numbers or titles are in doubt waits as a whole, with the reason: show it to the user before approving those files by id.
 Ask the user before execute_job, approve_inbox or undo unless they told you to go ahead.`;
 
 /** What a tool may change: nothing, only namarr's own previews, or files on disk. */
@@ -327,7 +328,7 @@ export const TOOLS: Tool[] = [
     name: "approve_inbox",
     title: "Approve inbox",
     description:
-      "Approves inbox entries and executes them with their job's action (usually move): the given itemIds, or every entry at or above minConfidence.",
+      "Approves inbox entries and executes them with their job's action (usually move): the given itemIds, or every entry at or above minConfidence. A doubtful season is never approved by minConfidence, only by itemIds.",
     input: approveInboxInput.refine((a) => a.itemIds?.length || a.minConfidence !== undefined, {
       message: "Pass itemIds or minConfidence",
     }),

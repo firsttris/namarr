@@ -42,6 +42,7 @@ export async function probeMissing(
     infos.forEach((info, k) => {
       const { p } = batch[k]!;
       if (!info) return;
+      if (info.duration) p.duration = info.duration;
       p.release.resolution ??= info.resolution;
       p.release.videoCodec ??= info.videoCodec;
     });

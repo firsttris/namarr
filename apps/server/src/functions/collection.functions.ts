@@ -11,15 +11,13 @@ import {
   listLibraryFiles,
   listOperationsForPaths,
   reassignLibraryTitle,
-  removeLibraryFileByPath,
   resolveFormats,
   setCollectionIgnored,
   setTitleArtwork,
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { isSpare } from "~/lib/library-copies";
-import { withChecks } from "~/server/library.server";
+import { archiveDuplicate } from "~/server/library.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -228,57 +226,7 @@ export const renameTitleFn = createServerFn({ method: "POST" })
 export const archiveDuplicateFileFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ titleId: id, fileId: id }))
-  .handler(async ({ data, context: { rt } }) => {
-    return rt.jobs.inFileQueue(async () => {
-      const title = getLibraryTitle(rt.db, data.titleId);
-      if (!title) throw new Error("Title not found");
-      const known = listLibraryFiles(rt.db, title.id);
-      const target = known.find((f) => f.id === data.fileId);
-      if (!target) throw new Error("File not found");
-      // Deleted since the last check: then this one may be the last
-      const isThere = await Promise.all(
-        known.map((f) =>
-          fs.stat(f.path).then(
-            (s) => s.isFile(),
-            () => false,
-          ),
-        ),
-      );
-      const files = withChecks(
-        rt.db,
-        known.filter((_, i) => isThere[i]),
-      );
-
-      const checked = files.find((f) => f.id === target.id) ?? target;
-      if ((title.kind === "series" && target.episode === null) || !isSpare(checked, files)) {
-        throw new Error("Cannot remove the last remaining copy");
-      }
-
-      const settings = getSettings(rt.db);
-      const resolved = await resolveInRoots(target.path, allowedRoots(settings));
-      const st = await fs.lstat(resolved);
-      const backupPath = `${resolved}.namarr-bak-${Date.now()}`;
-      await fs.rename(resolved, backupPath);
-
-      insertOperation(rt.db, {
-        jobId: null,
-        jobItemId: target.jobItemId ?? null,
-        action: "move",
-        fromPath: resolved,
-        toPath: backupPath,
-        size: st.size,
-        inode: st.ino,
-        mtime: Math.round(st.mtimeMs),
-        backupPath: null,
-        createdDirs: [],
-      });
-
-      removeLibraryFileByPath(rt.db, target.path);
-      rt.bus.emit({ type: "library.updated" });
-      rt.log.info({ from: resolved, to: backupPath }, "Duplicate library file moved to backup");
-      return { ok: true, backupPath };
-    });
-  });
+  .handler(({ data, context: { rt } }) => archiveDuplicate(rt, data.titleId, data.fileId));
 
 /** Safely moves a sidecar subtitle file aside as `.namarr-bak-<ts>` and records it in History for Undo. */
 export const archiveSidecarFileFn = createServerFn({ method: "POST" })

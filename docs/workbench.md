@@ -41,6 +41,50 @@ series library. It can be switched to *rename in place* or to one folder for eve
 file. A matched file without a library for its kind stays in its folder, and the preview says so.
 The target of a single file can be set in the side panel, typed or picked with *Browse …*.
 
+## Doubtful seasons
+
+The title can be sure and the numbers still wrong: two episodes in one file, or a download numbered differently from the
+source. Then the files wait as *please check*, also when each of them would be sure on its own. Nothing of them runs
+automatically: not from a watch folder or the download hook, not by approving everything above a confidence, not through
+the API or MCP.
+
+A file waits when it holds several episodes by its **running time**, or would be named a **part** (`cd1`, `- part2`)
+but is about as long as a whole episode (without running times: files on one number whose names carry different titles
+or numbers). The running times need ffprobe and a source that names them (TMDB, TheTVDB, TVmaze). The first of these
+rules that fits the season decides:
+
+1. **All double:** in the middle the files run at least 1.75 times the time the source names, and none less than 1.5
+   times.
+2. **The episodes are used up exactly:** the source's season lists n times as many episodes as there are files, and
+   every file runs at least 0.65 × n of the time named (1.3 times for two).
+3. **The source names a time for each episode:** a file from 1.75 times its own on. A double-length pilot the source
+   names that long stays quiet.
+4. **One time for all, an average:** the lengths fall into two groups with a clear gap between them, the upper about
+   twice the lower, each group about one length. The upper files wait. A season that simply varies (documentaries,
+   streaming) has no such gap.
+
+The **whole season** of the job waits, with one reason at its group, when two files and at least a quarter of them are
+doubtful in that way, carry the title of another episode, or have numbers the source's season does not list. A long
+first and last episode never hold a season: only those two files ask.
+
+Look at the names, then **Approve**: the approval holds for what was on screen; when the season changes (a file taken
+out, another one in), namarr asks again. When every file holds the same number of episodes, the source's season has
+exactly that many and the files' numbers count without gaps or repeats, **Number in order** proposes it: the first file
+becomes E01-E02, the second E03-E04, and so on. It is only a proposal in the preview, to approve like any other.
+
+A file that arrives alone is judged by itself: it waits when it carries the title of another episode, or runs 1.75
+times its episode or more; with a source that says 30 minutes, or 25 for a file under about 44, a single double file is
+not told apart, and a season with such times and one file missing waits only when it is complete (the library's hint
+then finds it the same way). Without ffprobe, `CD1`, `CD2`, `CD3` of one episode that arrive one by one cannot be
+judged.
+
+Nothing is said when a running time is missing, for specials, for files marked as extended or another cut. AniDB names
+no running times here, so only numbers and titles are judged there; a series in the library shows the hint as soon as
+its running times are there. The running times of a large season are read for a few files and those that stand out by
+size; only when one of them runs long, for all. A single double file in a large season that is no larger than the others
+can be missed. Files still packed in an archive are not read. A file that could not be read is tried again after a few
+minutes or with *Match again*. When the drive does not answer, reading stops after three files and the season waits.
+
 ## Actions
 
 | Action | What happens |

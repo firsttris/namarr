@@ -307,6 +307,7 @@ function LibraryTitlePage() {
     language,
     filtered,
     tooShort: detail.tooShort,
+    long: detail.long,
     probes,
     toggleProbe: (id) => void toggleProbe(id),
     play: setPlayingFile,
@@ -561,6 +562,7 @@ function LibraryTitlePage() {
         </>
       ) : (
         <LibrarySeasons
+          doubtful={detail.doubtful}
           key={titleId}
           error={rowError}
           seasonAction={(season) => (

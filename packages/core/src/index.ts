@@ -10,6 +10,7 @@ export * from "./i18n.ts";
 export * from "./intro/index.ts";
 export * from "./jobs/index.ts";
 export * from "./jobs/order.ts";
+export * from "./matcher/doubts.ts";
 export * from "./matcher/evidence.ts";
 export * from "./matcher/index.ts";
 export * from "./metadata/index.ts";

@@ -70,6 +70,12 @@ export const approveJobItems = createServerFn({ method: "POST" })
     return { ready: [...ready.values()].flat().length };
   });
 
+/** Numbers the season of this file in order, several episodes per file, as a proposal in the preview. */
+export const numberInOrder = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id, itemId: id }))
+  .handler(async ({ data, context: { rt } }) => rt.jobs.numberInOrder(data.jobId, data.itemId));
+
 /** Whether 7-Zip is there, for the switches that unpack archives. */
 export const getUnpacker = createServerFn({ method: "GET" })
   .middleware([authed])
