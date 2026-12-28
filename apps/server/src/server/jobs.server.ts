@@ -1525,7 +1525,8 @@ export class JobService {
     const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) =>
-      (isVideo(op.toPath) ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
+      // A new version of a video is still the same video: its subtitles stay
+      (isVideo(op.toPath) && op.action !== "tracks" ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
         (d) => d.id > op.id && !settled.has(d.id) && isSubtitleOf(op.toPath, d.toPath),
       );
     // A subtitle goes with its video, whichever job it belongs to, and only once that is back
@@ -1584,7 +1585,10 @@ export class JobService {
     }
     if (undone.length) {
       this.inBackground(afterUndo(this.settings(), this.notifyLog));
-      this.deps.onUndone?.(touched.filter((o) => done.has(o.id)).map((o) => ({ fromPath: o.fromPath, toPath: o.toPath })));
+      const back = touched.filter((o) => done.has(o.id));
+      this.deps.onUndone?.(back.filter((o) => o.action !== "tracks").map((o) => ({ fromPath: o.fromPath, toPath: o.toPath })));
+      const versions = back.filter((o) => o.action === "tracks").map((o) => o.toPath);
+      if (versions.length) this.deps.onVersionsRestored?.(versions);
     }
     return { undone: undone.length, failed };
   }

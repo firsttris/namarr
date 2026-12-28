@@ -53,7 +53,7 @@ The page of a title shows for each file what `ffprobe` found, for a series once 
 
 What the file does not say is left out. Files that were never read come first. Those read before namarr kept these
 details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
-the next time. Until a file has all of it, **Tracks** reads it on the spot.
+the next time. Until a file has all of it, **View tracks** reads it on the spot.
 
 ## Film series
 
@@ -104,3 +104,29 @@ can bring it back. The page shows how many there are and how much space they tak
 - **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.
 - When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never deletes it, but shows
   where it is.
+
+## Remove tracks that are not needed
+
+**Remove tracks** on the page of a title takes audio and subtitle tracks out of an MKV file, for a film, one file or a
+whole season. It needs `ffprobe` (in the Docker image and the AppImage; without it the action is not offered).
+
+- The dialog lists the tracks of the files; files with the same tracks are one decision. Files that cannot be changed
+  are listed with the reason. **Ticked tracks are removed**, and nothing happens before you press **Remove**.
+- Nothing is converted or written anew. The file is copied byte for byte, leaving out the removed tracks with their
+  blocks, index entries and tags. Titles, chapters, attachments, the identity of the file, statistics and everything
+  about the tracks that stay are kept.
+- The copy is then read again and compared with the old file, block by block, and `ffprobe` has to find the same
+  streams and running time. Both versions are read once, so a big film on a network drive takes a while.
+- Refused: files that are damaged or cut off (damage inside a picture or a sound frame is copied as it is), encrypted
+  tracks, a track or chapter that needs a removed track (3D from two tracks, joined tracks), and elements namarr does
+  not know where they could name a track.
+- The old file stays as a backup (see above), and **History** can undo it. The space is free only once the backup is
+  deleted, and until then both versions need room. A file with a second name (a download that is still seeding) frees
+  nothing even then.
+- Owner, permissions and times are carried over, **extended attributes and ACLs are not**.
+
+**Settings → Audio tracks → Languages to keep** ticks the suggestion: audio tracks in other languages, never
+commentaries, audio descriptions, tracks without a language or a language the file marks as the original one, and only
+while a normal audio track in a wanted language stays. Subtitles are tiny and never ticked. With nothing set there is
+no suggestion, and **Storage** shows no estimate. There the third way, *Audio tracks not needed*, is estimated from the
+bit rate and running time of each track; what it counts is not counted again under converting.

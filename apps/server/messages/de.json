@@ -188,14 +188,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Datei", "nPlural=other": "{n} Dateien" }
+      "match": {
+        "nPlural=one": "{n} Datei",
+        "nPlural=other": "{n} Dateien"
+      }
     }
   ],
   "inbox_groupUnmatched": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Datei ohne Treffer", "nPlural=other": "{n} Dateien ohne Treffer" }
+      "match": {
+        "nPlural=one": "{n} Datei ohne Treffer",
+        "nPlural=other": "{n} Dateien ohne Treffer"
+      }
     }
   ],
   "inbox_showFiles": "Dateien anzeigen",
@@ -233,7 +239,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Datei wieder im Eingang.", "nPlural=other": "{n} Dateien wieder im Eingang." }
+      "match": {
+        "nPlural=one": "{n} Datei wieder im Eingang.",
+        "nPlural=other": "{n} Dateien wieder im Eingang."
+      }
     }
   ],
   "inbox_more": "Mehr anzeigen ({n})",
@@ -338,7 +347,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Datei, {size}", "nPlural=other": "{n} Dateien, {size}" }
+      "match": {
+        "nPlural=one": "{n} Datei, {size}",
+        "nPlural=other": "{n} Dateien, {size}"
+      }
     }
   ],
   "backups_keep": "Aufbewahren",
@@ -350,7 +362,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Sicherung löschen?", "nPlural=other": "{n} Sicherungen löschen?" }
+      "match": {
+        "nPlural=one": "{n} Sicherung löschen?",
+        "nPlural=other": "{n} Sicherungen löschen?"
+      }
     }
   ],
   "backups_confirmOne": "Sicherung von {file} löschen?",
@@ -360,7 +375,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Sicherung gelöscht, {size} frei.", "nPlural=other": "{n} Sicherungen gelöscht, {size} frei." }
+      "match": {
+        "nPlural=one": "{n} Sicherung gelöscht, {size} frei.",
+        "nPlural=other": "{n} Sicherungen gelöscht, {size} frei."
+      }
     }
   ],
   "backups_kept": "{n} blieben liegen.",
@@ -725,6 +743,25 @@
   "fileops_undo_targetChanged": "Zieldatei wurde seit der Ausführung verändert",
   "fileops_undo_sourceExists": "Quelle existiert wieder: {path}",
   "fileops_undo_lastCopy": "Quelle fehlt, Ziel ist die letzte Kopie",
+  "fileops_undo_noBackup": "Die alte Fassung ist gelöscht: es gibt nichts, wohin es zurückgehen könnte",
+  "tracks_refused_container": "Spuren lassen sich nur aus MKV-Dateien entfernen",
+  "tracks_refused_longName": "Der Dateiname ist zu lang für eine Sicherung daneben",
+  "tracks_refused_unreadable": "Die Datei lässt sich nicht vollständig lesen",
+  "tracks_refused_truncated": "Die Datei ist abgeschnitten",
+  "tracks_refused_symlink": "Die Datei ist ein symbolischer Link",
+  "tracks_refused_matroska": "Aus dieser Datei lässt sich keine Spur sicher herausnehmen ({what})",
+  "tracks_refused_changed": "Die Datei hat sich geändert: bitte neu ansehen",
+  "tracks_refused_choice": "Diese Spuren gibt es in der Datei nicht zum Entfernen",
+  "tracks_refused_lastAudio": "Mindestens eine Tonspur muss bleiben",
+  "tracks_refused_busy": "Die Datei wird gerade verarbeitet",
+  "tracks_refused_gone": "Die Datei gehört nicht (mehr) zur Mediathek",
+  "tracks_error_noFfprobe": "ffprobe wird dafür gebraucht und fehlt",
+  "tracks_error_nameTaken": "Unter dem Namen ist eine andere Datei aufgetaucht; das Original liegt als {path} daneben",
+  "tracks_error_noSpace": "Nicht genug freier Speicherplatz",
+  "tracks_error_cancelled": "Abgebrochen",
+  "tracks_error_differs": "Die neue Datei weicht ab ({what}), die alte bleibt",
+  "tracks_error_stalled": "Die Platte kam zu lange nicht voran; abgebrochen, die alte Datei bleibt",
+  "actions_tracks": "Spuren entfernt",
   "quality_resolution": "Auflösung",
   "quality_source": "Quelle",
   "quality_videoCodec": "Video-Codec",
@@ -1337,7 +1374,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{date}: {n} Eintrag", "nPlural=other": "{date}: {n} Einträge" }
+      "match": {
+        "nPlural=one": "{date}: {n} Eintrag",
+        "nPlural=other": "{date}: {n} Einträge"
+      }
     }
   ],
   "library_upcomingEmpty": "Keine kommenden Folgen bekannt.",
@@ -1395,7 +1435,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Datei", "nPlural=other": "{n} Dateien" }
+      "match": {
+        "nPlural=one": "{n} Datei",
+        "nPlural=other": "{n} Dateien"
+      }
     }
   ],
   "library_play": "Abspielen",
@@ -1422,7 +1465,7 @@
   "library_reassignHint": "Suche den richtigen Eintrag, falls dieser Titel beim Scan falsch zugeordnet wurde.",
   "library_reassignSearch": "Titel suchen…",
   "library_reassignApply": "Übernehmen",
-  "library_tracks": "Spuren",
+  "library_tracks": "Spuren ansehen",
   "library_tracksLoading": "Lese Spuren…",
   "library_tracksUnavailable": "ffprobe ist auf diesem System nicht installiert.",
   "library_tracksEmpty": "Keine Spuren erkannt.",
@@ -1480,14 +1523,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Namen korrigieren", "nPlural=other": "{n} Namen korrigieren" }
+      "match": {
+        "nPlural=one": "{n} Namen korrigieren",
+        "nPlural=other": "{n} Namen korrigieren"
+      }
     }
   ],
   "library_issuesLabel": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Folge braucht einen Blick", "nPlural=other": "{n} Folgen brauchen einen Blick" }
+      "match": {
+        "nPlural=one": "{n} Folge braucht einen Blick",
+        "nPlural=other": "{n} Folgen brauchen einen Blick"
+      }
     }
   ],
   "library_issues": "Auffällig",
@@ -1495,14 +1544,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Staffel", "nPlural=other": "{n} Staffeln" }
+      "match": {
+        "nPlural=one": "{n} Staffel",
+        "nPlural=other": "{n} Staffeln"
+      }
     }
   ],
   "library_namesDiffer": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} abweichender Name", "nPlural=other": "{n} abweichende Namen" }
+      "match": {
+        "nPlural=one": "{n} abweichender Name",
+        "nPlural=other": "{n} abweichende Namen"
+      }
     }
   ],
   "library_issuesHint": "Was fehlt, doppelt oder defekt ist oder keinen Ton auf {language} hat",
@@ -1514,7 +1569,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} weitere Datei", "nPlural=other": "{n} weitere Dateien" }
+      "match": {
+        "nPlural=one": "{n} weitere Datei",
+        "nPlural=other": "{n} weitere Dateien"
+      }
     }
   ],
   "library_issuesNone": "Keine Folge fehlt, ist doppelt oder defekt.",
@@ -1543,7 +1601,10 @@
     {
       "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "in {shown} Datei", "nPlural=other": "in {shown} Dateien" }
+      "match": {
+        "nPlural=one": "in {shown} Datei",
+        "nPlural=other": "in {shown} Dateien"
+      }
     }
   ],
   "library_storageDuplicates": "Duplikate aufräumen",
@@ -1579,7 +1640,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} weiterer", "nPlural=other": "{n} weitere" }
+      "match": {
+        "nPlural=one": "{n} weiterer",
+        "nPlural=other": "{n} weitere"
+      }
     }
   ],
   "library_spaceOpen": "Titelseite öffnen",
@@ -1592,10 +1656,119 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} Treffer", "nPlural=other": "{n} Treffer" }
+      "match": {
+        "nPlural=one": "{n} Treffer",
+        "nPlural=other": "{n} Treffer"
+      }
     }
   ],
   "library_matchesHint": "Folgen und Dateien im Format {format}.",
   "library_matchesNone": "Keine Datei im Format {format}.",
-  "library_spaceLargest": "Größte Titel"
+  "library_spaceLargest": "Größte Titel",
+  "remove_action": "Spuren entfernen",
+  "remove_title": "Spuren entfernen: {name}",
+  "remove_loading": "Dateien werden gelesen…",
+  "remove_loadingOf": "{n} von {total} Dateien gelesen…",
+  "remove_which": "Welche Dateien",
+  "remove_default": "Standard",
+  "remove_forced": "erzwungen",
+  "remove_unknownLanguage": "Unbekannte Sprache",
+  "remove_lastAudio": "Eine Tonspur muss bleiben.",
+  "remove_ticked": "Angekreuzte Spuren werden entfernt.",
+  "remove_noneKept": "Keine Tonspur in einer Sprache, die bleiben soll: nichts ist angekreuzt.",
+  "remove_saves": "spart etwa {size}",
+  "remove_savesAtLeast": "spart mindestens {size}",
+  "remove_savesUnknown": "Ersparnis unbekannt",
+  "remove_savesNothing": "gibt keinen Platz frei",
+  "remove_nothing": "Nichts ausgewählt",
+  "remove_impossible": "Geht hier nicht",
+  "remove_noKeep": "Sind Sprachen festgelegt, die bleiben sollen, ist der Vorschlag schon angekreuzt.",
+  "remove_setLanguages": "Sprachen festlegen",
+  "remove_backupDays": "Die Originale bleiben als Sicherung und werden nach {days} Tagen gelöscht. Erst dann ist der Platz frei.",
+  "remove_backupKept": "Die Originale bleiben als Sicherung. Frei wird der Platz erst, wenn du sie unter „Prüfung“ löschst.",
+  "remove_extra": "Bis dahin werden etwa {size} zusätzlich gebraucht.",
+  "remove_hardlinked": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei hat einen zweiten Namen (etwa ein Download, der noch verteilt wird): ihr Platz wird auch dann nicht frei.",
+        "nPlural=other": "{n} Dateien haben einen zweiten Namen (etwa Downloads, die noch verteilt werden): ihr Platz wird auch dann nicht frei."
+      }
+    }
+  ],
+  "remove_start": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Spur entfernen",
+        "nPlural=other": "{n} Spuren entfernen"
+      }
+    }
+  ],
+  "tasks_progress": "{done} von {total} fertig",
+  "tasks_cancel": "Abbrechen",
+  "tasks_hide": "Ausblenden",
+  "tasks_saved": [
+    {
+      "declarations": ["input n", "input size", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei neu geschrieben, {size} kleiner. Frei wird der Platz erst, wenn die Sicherung gelöscht ist.",
+        "nPlural=other": "{n} Dateien neu geschrieben, {size} kleiner. Frei wird der Platz erst, wenn die Sicherungen gelöscht sind."
+      }
+    }
+  ],
+  "tasks_cancelled": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei abgebrochen: sie ist wie vorher.",
+        "nPlural=other": "{n} Dateien abgebrochen: sie sind wie vorher."
+      }
+    }
+  ],
+  "removed_audio": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Tonspur",
+        "nPlural=other": "{n} Tonspuren"
+      }
+    }
+  ],
+  "removed_subtitles": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Untertitelspur",
+        "nPlural=other": "{n} Untertitelspuren"
+      }
+    }
+  ],
+  "removed_done": "{tracks} entfernt",
+  "storage_tracks": "Nicht benötigte Tonspuren",
+  "storage_tracksHint": "Ohne Qualitätsverlust: Tonspuren in anderen Sprachen als denen, die bleiben sollen.",
+  "storage_tracksFirst": "Bei „Umwandeln“ zählt nur, was darüber hinaus frei würde.",
+  "storage_tracksNoKeep": "Dafür fehlen die Sprachen, die bleiben sollen.",
+  "storage_tracksNoTool": "Zum Entfernen braucht namarr ffprobe; es fehlt auf diesem System oder startet nicht.",
+  "storage_tracksShow": "Dateien zeigen",
+  "storage_tracksNothing": "Keine gefunden.",
+  "storage_tracksUnknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei ohne Angabe der Bitrate",
+        "nPlural=other": "{n} Dateien ohne Angabe der Bitrate"
+      }
+    }
+  ],
+  "settings_tracks": "Tonspuren",
+  "settings_keepLanguages": "Sprachen, die bleiben sollen",
+  "settings_keepHint": "Tonspuren in anderen Sprachen werden zum Entfernen angekreuzt, nie Kommentare, Audiodeskriptionen, Spuren ohne Sprache oder die Originalsprache, wenn die Datei sie als solche markiert. Untertitel werden nie angekreuzt. Entfernt wird nur, was du bestätigst. Ohne Auswahl gibt es keinen Vorschlag."
 }

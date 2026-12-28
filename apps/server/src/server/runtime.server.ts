@@ -29,6 +29,7 @@ import { afterUndo } from "./notify.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
+import { TracksService } from "./tracks.server.ts";
 import { WatchService } from "./watch.server.ts";
 
 export type Runtime = {
@@ -45,6 +46,7 @@ export type Runtime = {
   quasarr: QuasarrService;
   watch: WatchService;
   subtitles: SubtitleService;
+  tracks: TracksService;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
   /** The metadata provider for the current settings; `series` picks another series source. */
@@ -178,6 +180,7 @@ export function runtime(): Runtime {
   const source = subtitleSource(env.demo);
   let library!: LibraryService;
   let quasarr!: QuasarrService;
+  let tracks!: TracksService;
   const jobs = new JobService({
     db,
     bus,
@@ -195,6 +198,9 @@ export function runtime(): Runtime {
     },
     onUndone: (ops) => {
       library.syncUndoneOperations(ops);
+    },
+    onVersionsRestored: (files) => {
+      void tracks.reread(files).catch((err) => log.error({ err }, "Library sync after undo failed"));
     },
     onQuasarrJobDone: (downloadId) => {
       void quasarr.onJobCompleted(downloadId);
@@ -239,6 +245,15 @@ export function runtime(): Runtime {
     },
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
+  tracks = new TracksService({
+    db,
+    bus,
+    log,
+    ffprobe: env.ffprobe,
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    changed: (titleIds) => inspect(titleIds),
+    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+  });
   const watch = new WatchService({
     db,
     bus,
@@ -260,6 +275,7 @@ export function runtime(): Runtime {
     quasarr,
     watch,
     subtitles,
+    tracks,
     subtitleSource: source,
     unpacker,
     provider: (choice) => provider(getSettings(db), choice),
@@ -287,6 +303,8 @@ export function runtime(): Runtime {
     .catch((err) => log.error({ err }, "Watch folders could not start"));
   const tidy = () => {
     cache.prune();
+    // What a crash left of a new version of a video
+    void tracks.recover().catch((err) => log.error({ err }, "Interrupted removal of tracks could not be tidied up"));
     try {
       const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
       if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");

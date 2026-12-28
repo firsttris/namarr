@@ -3,9 +3,9 @@ import { SUBTITLE_EXTENSIONS } from "../parser/index.ts";
 import { LANGUAGE_NAMES } from "./index.ts";
 
 /** The codes players and ffprobe use besides the two letters. */
-const CODES: Record<string, string> = {
+export const CODES: Record<string, string> = {
   ...LANGUAGE_NAMES,
-  nld: "nl", dut: "nl", por: "pt", pol: "pl", rus: "ru", tur: "tr", swe: "sv", dan: "da", fin: "fi", nor: "no", nob: "no", nb: "no",
+  nld: "nl", dut: "nl", por: "pt", pol: "pl", rus: "ru", tur: "tr", swe: "sv", dan: "da", fin: "fi", nor: "no", nob: "no", nb: "no", nno: "no", nn: "no",
   ces: "cs", cze: "cs", hun: "hu", kor: "ko", zho: "zh", chi: "zh", ara: "ar", ukr: "uk", ell: "el", gre: "el", ron: "ro", rum: "ro",
   heb: "he", tha: "th", vie: "vi", bul: "bg", hrv: "hr", srp: "sr", slk: "sk", slo: "sk", slv: "sl", est: "et", lav: "lv", lit: "lt",
   ind: "id", msa: "ms", may: "ms", isl: "is", ice: "is", cat: "ca", fas: "fa", per: "fa",

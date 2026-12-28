@@ -46,9 +46,9 @@ jobs:
         run: bun run lint
       - name: Typecheck
         run: bun run typecheck
-      # As in the image; without it the tests with real archives are skipped
-      - name: 7-Zip
-        run: sudo apt-get update && sudo apt-get install -y 7zip 7zip-rar
+      # As in the image; without them the tests with real archives and videos are skipped
+      - name: 7-Zip and ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y 7zip 7zip-rar ffmpeg mkvtoolnix
       - name: Tests (core, providers, db, server)
         run: bun run test
       - name: Parser-Benchmark

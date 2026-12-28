@@ -20,6 +20,7 @@ import { listHistory } from "~/functions/library.functions";
 import { HISTORY_PAGE } from "~/lib/constants";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
+import { removedText } from "~/lib/removed-text";
 import { type Search, searchBoolean, searchString } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
@@ -141,7 +142,9 @@ function History() {
                     {dt.format(new Date(op.executedAt))}
                   </div>
                   <div role="cell" className="text-soft max-md:text-xs">
-                    {pickMsg({ ...msgGroup.actions, ...msgGroup.pastActions }, op.action) ?? op.action}
+                    {op.action === "tracks" && op.removed
+                      ? removedText(op.removed)
+                      : (pickMsg({ ...msgGroup.actions, ...msgGroup.pastActions }, op.action) ?? op.action)}
                   </div>
                   <div role="cell" className="flex min-w-0 flex-col gap-0.5 font-mono text-xs max-md:col-span-4 max-md:row-start-2">
                     <PathName path={op.fromPath} dir={from.dir} file={from.file} dirClassName="text-faint" fileClassName="text-muted" />

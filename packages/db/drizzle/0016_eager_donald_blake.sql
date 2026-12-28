@@ -1,0 +1,1 @@
+ALTER TABLE `operations` ADD `removed_json` text;

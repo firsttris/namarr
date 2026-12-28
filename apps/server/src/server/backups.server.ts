@@ -64,7 +64,8 @@ async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | u
     const st = await fs.lstat(file);
     if (!st.isFile() && !st.isSymbolicLink()) return;
     const { path: now, last } = movedOn(db, op.toPath, op.id);
-    const replaced = (!last || sameTitle(db, op, last)) && (await isFilled(now));
+    // Without tracks it is the same content, whatever it is called later
+    const replaced = (!last || op.action === "tracks" || sameTitle(db, op, last)) && (await isFilled(now));
     const along = await Promise.all(alongOf(op).map((f) => fs.lstat(f).then((s) => s.size, () => 0))); // biome-ignore format: short
     const size = along.reduce((sum, n) => sum + n, st.size);
     return { operationId: op.id, file: op.toPath, path: file, along: alongOf(op), size, at: op.executedAt, replaced };

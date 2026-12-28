@@ -128,7 +128,7 @@ const EBML = 0x1a45dfa3;
 const SEGMENT = 0x18538067;
 
 /** An EBML size: the leading zeros of the first byte say how many bytes it takes. All ones: unknown (a live recording). */
-function vint(b: Buffer, at: number): { value: number; length: number; unknown: boolean } | undefined {
+export function vint(b: Buffer, at: number): { value: number; length: number; unknown: boolean } | undefined {
   const first = b[at];
   if (!first) return undefined;
   const length = Math.clz32(first) - 23;

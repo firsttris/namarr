@@ -6,6 +6,7 @@ import { ApiTokens } from "~/components/ApiTokens";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
+import { KeepLanguages } from "~/components/KeepLanguages";
 import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { SubtitleSettings } from "~/components/SubtitleSettings";
@@ -31,7 +32,7 @@ const wants = (t: Target, event: NotificationEvent) => (t.events ?? NOTIFY_EVENT
 const toggleEvent = (t: Target, event: NotificationEvent, on: boolean): NotificationEvent[] =>
   NOTIFY_EVENTS.map(([e]) => e).filter((e) => (e === event ? on : wants(t, e)));
 
-const TABS = ["metadata", "folders", "subtitles", "quasarr", "refresh", "notifications", "account", "api", "desktop"] as const;
+const TABS = ["metadata", "folders", "subtitles", "tracks", "quasarr", "refresh", "notifications", "account", "api", "desktop"] as const;
 type Tab = (typeof TABS)[number];
 const searchTab = searchEnum(TABS);
 
@@ -66,6 +67,7 @@ function SettingsPage() {
     { id: "metadata", label: m.settings_metadata() },
     { id: "folders", label: m.settings_folders() },
     { id: "subtitles", label: m.subtitles_title() },
+    { id: "tracks", label: m.settings_tracks() },
     { id: "quasarr", label: m.settings_quasarr() },
     { id: "refresh", label: m.settings_refresh() },
     { id: "notifications", label: m.settings_notifications() },
@@ -92,6 +94,7 @@ function SettingsPage() {
   const [publicUrl, setPublicUrl] = useState(initial.publicUrl ?? "");
   const [refresh, setRefresh] = useState<Settings["libraryRefresh"]>(initial.libraryRefresh);
   const [subtitles, setSubtitles] = useState<Settings["subtitles"]>(initial.subtitles);
+  const [keepLanguages, setKeepLanguages] = useState(initial.keepLanguages ?? []);
   const [libraryScanHours, setLibraryScanHours] = useState<number>(initial.libraryScanHours ?? 0);
   const [quasarrUrl, setQuasarrUrl] = useState(initial.quasarr?.url ?? "");
   const [quasarrApiKey, setQuasarrApiKey] = useState("");
@@ -113,6 +116,7 @@ function SettingsPage() {
     publicUrl,
     refresh,
     subtitles,
+    keepLanguages,
     libraryScanHours,
     quasarrUrl,
     quasarrApiKey,
@@ -183,6 +187,7 @@ function SettingsPage() {
           publicUrl: publicUrl.trim(),
           libraryRefresh: refresh,
           subtitles,
+          keepLanguages,
           libraryScanHours,
           quasarr: {
             url: quasarrUrl.trim(),
@@ -320,6 +325,9 @@ function SettingsPage() {
           <SubtitleSettings value={subtitles} titleLanguage={language} onChange={setSubtitles} />
         </Panel>
 
+        <Panel className="flex flex-col gap-4 p-5" {...tabPanel("tracks", tab)}>
+          <KeepLanguages value={keepLanguages} onChange={setKeepLanguages} />
+        </Panel>
         <Panel className="flex flex-col gap-4 p-5" {...tabPanel("quasarr", tab)}>
           <h2 className="m-0 text-base font-semibold">{m.settings_quasarr()}</h2>
           <p className="m-0 text-[13px] text-muted">{m.settings_quasarrHint()}</p>

@@ -35,6 +35,8 @@ export function LibrarySeasons(props: {
   onSearchSeason: (season: Season) => void;
   onSearchEpisode: (episode: Episode) => void;
   onIgnoreSeason: (season: Season) => void;
+  /** Unset without ffprobe. */
+  onRemoveTracks?: (season: Season, fileIds: number[]) => void;
   onIgnoreEpisode: (episode: Episode) => void;
   ignoring: boolean;
   /** What went wrong with one of the rows. */
@@ -172,6 +174,15 @@ export function LibrarySeasons(props: {
               {props.canSearch && s.missingCount > 0 && !s.ignored && (
                 <Button size="sm" aria-label={`${m.quasarr_searchSeason()}: ${s.season}`} onClick={() => props.onSearchSeason(s)}>
                   {m.quasarr_searchSeason()}
+                </Button>
+              )}
+              {props.onRemoveTracks && s.episodes.some((ep) => ep.files.some((f) => /\.mkv$/i.test(f.path))) && (
+                <Button
+                  size="sm"
+                  aria-label={`${m.remove_action()}: ${m.library_season({ n: s.season })}`}
+                  onClick={() => props.onRemoveTracks?.(s, [...new Set(s.episodes.flatMap((ep) => ep.files.map((f) => f.id)))])}
+                >
+                  {m.remove_action()}
                 </Button>
               )}
               {view !== "issues" && (

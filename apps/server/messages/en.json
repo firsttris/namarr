@@ -188,14 +188,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} file", "nPlural=other": "{n} files" }
+      "match": {
+        "nPlural=one": "{n} file",
+        "nPlural=other": "{n} files"
+      }
     }
   ],
   "inbox_groupUnmatched": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} file without a match", "nPlural=other": "{n} files without a match" }
+      "match": {
+        "nPlural=one": "{n} file without a match",
+        "nPlural=other": "{n} files without a match"
+      }
     }
   ],
   "inbox_showFiles": "Show files",
@@ -223,14 +229,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} file ignored. It stays where it is.", "nPlural=other": "{n} files ignored. They stay where they are." }
+      "match": {
+        "nPlural=one": "{n} file ignored. It stays where it is.",
+        "nPlural=other": "{n} files ignored. They stay where they are."
+      }
     }
   ],
   "inbox_restored": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} file is back in the inbox.", "nPlural=other": "{n} files are back in the inbox." }
+      "match": {
+        "nPlural=one": "{n} file is back in the inbox.",
+        "nPlural=other": "{n} files are back in the inbox."
+      }
     }
   ],
   "inbox_more": "Show more ({n})",
@@ -335,7 +347,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} file, {size}", "nPlural=other": "{n} files, {size}" }
+      "match": {
+        "nPlural=one": "{n} file, {size}",
+        "nPlural=other": "{n} files, {size}"
+      }
     }
   ],
   "backups_keep": "Keep",
@@ -347,7 +362,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Delete {n} backup?", "nPlural=other": "Delete {n} backups?" }
+      "match": {
+        "nPlural=one": "Delete {n} backup?",
+        "nPlural=other": "Delete {n} backups?"
+      }
     }
   ],
   "backups_confirmOne": "Delete the backup of {file}?",
@@ -357,7 +375,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} backup deleted, {size} free.", "nPlural=other": "{n} backups deleted, {size} free." }
+      "match": {
+        "nPlural=one": "{n} backup deleted, {size} free.",
+        "nPlural=other": "{n} backups deleted, {size} free."
+      }
     }
   ],
   "backups_kept": "{n} were kept.",
@@ -722,6 +743,25 @@
   "fileops_undo_targetChanged": "Target file changed since it was renamed",
   "fileops_undo_sourceExists": "Source exists again: {path}",
   "fileops_undo_lastCopy": "Source is missing, the target is the last copy",
+  "fileops_undo_noBackup": "The old version was deleted: there is nothing to go back to",
+  "tracks_refused_container": "Tracks can only be removed from MKV files",
+  "tracks_refused_longName": "The file name is too long for a backup next to it",
+  "tracks_refused_unreadable": "The file cannot be read completely",
+  "tracks_refused_truncated": "The file is cut off",
+  "tracks_refused_symlink": "The file is a symbolic link",
+  "tracks_refused_matroska": "No track can safely be taken out of this file ({what})",
+  "tracks_refused_changed": "The file has changed: please look at it again",
+  "tracks_refused_choice": "These are no tracks of the file that can be removed",
+  "tracks_refused_lastAudio": "At least one audio track has to stay",
+  "tracks_refused_busy": "The file is being worked on",
+  "tracks_refused_gone": "The file is not (or no longer) part of the library",
+  "tracks_error_noFfprobe": "This needs ffprobe, which is missing",
+  "tracks_error_nameTaken": "Another file appeared under the name; the original is kept as {path}",
+  "tracks_error_noSpace": "Not enough free space",
+  "tracks_error_cancelled": "Cancelled",
+  "tracks_error_differs": "The new file differs ({what}), the old one stays",
+  "tracks_error_stalled": "The drive made no progress for too long; given up, the old file stays",
+  "actions_tracks": "Tracks removed",
   "quality_resolution": "Resolution",
   "quality_source": "Source",
   "quality_videoCodec": "Video codec",
@@ -1334,7 +1374,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{date}: {n} entry", "nPlural=other": "{date}: {n} entries" }
+      "match": {
+        "nPlural=one": "{date}: {n} entry",
+        "nPlural=other": "{date}: {n} entries"
+      }
     }
   ],
   "library_upcomingEmpty": "No upcoming episodes known.",
@@ -1392,7 +1435,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} file", "nPlural=other": "{n} files" }
+      "match": {
+        "nPlural=one": "{n} file",
+        "nPlural=other": "{n} files"
+      }
     }
   ],
   "library_play": "Play",
@@ -1419,7 +1465,7 @@
   "library_reassignHint": "Search for the right entry if this title was matched incorrectly during scanning.",
   "library_reassignSearch": "Search title…",
   "library_reassignApply": "Apply",
-  "library_tracks": "Tracks",
+  "library_tracks": "View tracks",
   "library_tracksLoading": "Reading tracks…",
   "library_tracksUnavailable": "ffprobe is not installed on this system.",
   "library_tracksEmpty": "No tracks detected.",
@@ -1477,14 +1523,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "Fix {n} name", "nPlural=other": "Fix {n} names" }
+      "match": {
+        "nPlural=one": "Fix {n} name",
+        "nPlural=other": "Fix {n} names"
+      }
     }
   ],
   "library_issuesLabel": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} episode needs a look", "nPlural=other": "{n} episodes need a look" }
+      "match": {
+        "nPlural=one": "{n} episode needs a look",
+        "nPlural=other": "{n} episodes need a look"
+      }
     }
   ],
   "library_issues": "Needs a look",
@@ -1492,14 +1544,20 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} season", "nPlural=other": "{n} seasons" }
+      "match": {
+        "nPlural=one": "{n} season",
+        "nPlural=other": "{n} seasons"
+      }
     }
   ],
   "library_namesDiffer": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} different name", "nPlural=other": "{n} different names" }
+      "match": {
+        "nPlural=one": "{n} different name",
+        "nPlural=other": "{n} different names"
+      }
     }
   ],
   "library_issuesHint": "What is missing, duplicated or damaged, or has no {language} audio",
@@ -1511,7 +1569,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} other file", "nPlural=other": "{n} other files" }
+      "match": {
+        "nPlural=one": "{n} other file",
+        "nPlural=other": "{n} other files"
+      }
     }
   ],
   "library_issuesNone": "No episode is missing, duplicated or damaged.",
@@ -1540,7 +1601,10 @@
     {
       "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "in {shown} file", "nPlural=other": "in {shown} files" }
+      "match": {
+        "nPlural=one": "in {shown} file",
+        "nPlural=other": "in {shown} files"
+      }
     }
   ],
   "library_storageDuplicates": "Clean up duplicates",
@@ -1576,7 +1640,10 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} more", "nPlural=other": "{n} more" }
+      "match": {
+        "nPlural=one": "{n} more",
+        "nPlural=other": "{n} more"
+      }
     }
   ],
   "library_spaceOpen": "Open title page",
@@ -1589,10 +1656,119 @@
     {
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
-      "match": { "nPlural=one": "{n} match", "nPlural=other": "{n} matches" }
+      "match": {
+        "nPlural=one": "{n} match",
+        "nPlural=other": "{n} matches"
+      }
     }
   ],
   "library_matchesHint": "Episodes and files in {format}.",
   "library_matchesNone": "No file in {format}.",
-  "library_spaceLargest": "Largest titles"
+  "library_spaceLargest": "Largest titles",
+  "remove_action": "Remove tracks",
+  "remove_title": "Remove tracks: {name}",
+  "remove_loading": "Reading the files…",
+  "remove_loadingOf": "{n} of {total} files read…",
+  "remove_which": "Which files",
+  "remove_default": "Default",
+  "remove_forced": "forced",
+  "remove_unknownLanguage": "Unknown language",
+  "remove_lastAudio": "One audio track has to stay.",
+  "remove_ticked": "Ticked tracks are removed.",
+  "remove_noneKept": "No audio track is in a language to keep: nothing is ticked.",
+  "remove_saves": "saves about {size}",
+  "remove_savesAtLeast": "saves at least {size}",
+  "remove_savesUnknown": "saving unknown",
+  "remove_savesNothing": "frees no space",
+  "remove_nothing": "Nothing selected",
+  "remove_impossible": "Not possible here",
+  "remove_noKeep": "With languages to keep set, the suggestion comes ticked.",
+  "remove_setLanguages": "Set the languages",
+  "remove_backupDays": "The originals stay as backups and are deleted after {days} days. Only then is the space free.",
+  "remove_backupKept": "The originals stay as backups. The space is only free once you delete them under “Check”.",
+  "remove_extra": "Until then about {size} of extra space is needed.",
+  "remove_hardlinked": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file has a second name (such as a download that is still seeding): its space is not freed even then.",
+        "nPlural=other": "{n} files have a second name (such as downloads that are still seeding): their space is not freed even then."
+      }
+    }
+  ],
+  "remove_start": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Remove {n} track",
+        "nPlural=other": "Remove {n} tracks"
+      }
+    }
+  ],
+  "tasks_progress": "{done} of {total} done",
+  "tasks_cancel": "Cancel",
+  "tasks_hide": "Hide",
+  "tasks_saved": [
+    {
+      "declarations": ["input n", "input size", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file written anew, {size} smaller. The space is free once the backup is deleted.",
+        "nPlural=other": "{n} files written anew, {size} smaller. The space is free once the backups are deleted."
+      }
+    }
+  ],
+  "tasks_cancelled": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file cancelled: it is as before.",
+        "nPlural=other": "{n} files cancelled: they are as before."
+      }
+    }
+  ],
+  "removed_audio": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} audio track",
+        "nPlural=other": "{n} audio tracks"
+      }
+    }
+  ],
+  "removed_subtitles": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} subtitle track",
+        "nPlural=other": "{n} subtitle tracks"
+      }
+    }
+  ],
+  "removed_done": "{tracks} removed",
+  "storage_tracks": "Audio tracks not needed",
+  "storage_tracksHint": "No loss of quality: audio tracks in other languages than those to keep.",
+  "storage_tracksFirst": "Under converting only what that frees on top is counted.",
+  "storage_tracksNoKeep": "This needs the languages to keep.",
+  "storage_tracksNoTool": "Removing needs ffprobe; it is missing on this system or does not start.",
+  "storage_tracksShow": "Show the files",
+  "storage_tracksNothing": "None found.",
+  "storage_tracksUnknown": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file that names no bit rate",
+        "nPlural=other": "{n} files that name no bit rate"
+      }
+    }
+  ],
+  "settings_tracks": "Audio tracks",
+  "settings_keepLanguages": "Languages to keep",
+  "settings_keepHint": "Audio tracks in other languages are ticked for removal, never commentaries, audio descriptions, tracks without a language or the original language where the file marks it as such. Subtitles are never ticked. Only what you confirm is removed. With nothing set there is no suggestion."
 }
