@@ -2432,5 +2432,7 @@
   "sort_omdb_http": "OMDb does not answer as expected (status {status}). namarr tries again in an hour at the earliest.",
   "settings_omdbKey": "OMDb key (critics’ ratings)",
   "settings_omdbHelp": "Only for the critics’ ratings under “Sort out”. Free at omdbapi.com.",
-  "settings_omdbStored": "Stored. Leave empty to keep it, “-” removes it."
+  "settings_omdbStored": "Stored. Leave empty to keep it, “-” removes it.",
+  "sort_filterDiffer": "Divided",
+  "sort_criticsFromBoth": "namarr uses what OMDb says, otherwise what your media server has stored."
 }

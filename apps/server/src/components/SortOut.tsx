@@ -133,7 +133,7 @@ function Loaded({
     never: m.gone_never(),
     long: m.sort_filterLong(),
     givenUp: m.sort_filterGivenUp(),
-    differ: m.sort_differ(),
+    differ: m.sort_filterDiffer(),
   };
   const SORT_NAMES: Record<Sort, string> = { reasons: m.sort_byReasons(), rating: m.sort_byRating(), size: m.sort_bySize() };
 

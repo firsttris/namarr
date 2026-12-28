@@ -2438,5 +2438,7 @@
   "sort_omdb_http": "OMDb antwortet nicht wie erwartet (Status {status}). namarr versucht es frühestens in einer Stunde wieder.",
   "settings_omdbKey": "OMDb-Schlüssel (Kritikerwertungen)",
   "settings_omdbHelp": "Nur für die Kritikerwertungen unter „Aussortieren“. Kostenlos bei omdbapi.com.",
-  "settings_omdbStored": "Gespeichert. Leer lassen zum Behalten, „-“ zum Entfernen."
+  "settings_omdbStored": "Gespeichert. Leer lassen zum Behalten, „-“ zum Entfernen.",
+  "sort_filterDiffer": "Uneinig",
+  "sort_criticsFromBoth": "Genutzt wird, was OMDb sagt, sonst was dein Medienserver gespeichert hat."
 }

@@ -113,7 +113,7 @@ export class OmdbRatings {
   forget(): void {
     // A limit OMDb named may be the old key's; asking once more says it again if not
     const limited = getSettings(this.deps.db).critics?.error?.includes("omdb_limit");
-    this.note({ error: undefined, failedAt: undefined, rejected: undefined, ...(limited ? { used: 0 } : {}) });
+    this.note({ error: undefined, failedAt: undefined, rejected: undefined, pending: undefined, ...(limited ? { used: 0 } : {}) });
     this.skipped.clear();
   }
 
@@ -204,6 +204,8 @@ export class OmdbRatings {
       this.note({ error: undefined, failedAt: undefined });
       asked++;
     }
+    // Without films (nobody chosen yet, the server gone) nothing is known about what is missing
+    if (films.length) this.note({ pending: this.fresh(films).size < new Set(films.map((f) => f.imdbId)).size });
     if (asked) log.info({ asked }, "Critics' ratings read from OMDb");
   }
 }

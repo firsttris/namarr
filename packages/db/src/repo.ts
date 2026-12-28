@@ -115,6 +115,8 @@ export type Settings = {
     error?: string;
     /** OMDb turned the key down: nothing is asked until it changes or somebody says to try again. */
     rejected?: boolean;
+    /** Films were left without an answer: worth looking again without the page being open. */
+    pending?: boolean;
     /** When OMDb last failed to answer. */
     failedAt?: number;
   };

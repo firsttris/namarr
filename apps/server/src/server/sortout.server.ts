@@ -205,7 +205,8 @@ export class SortOutService {
   /** Asks OMDb for what is missing, without the page being open; the day's requests go on the next day. */
   async loadCritics(): Promise<void> {
     const { critics, omdbApiKey } = getSettings(this.deps.db);
-    if (!critics?.enabled || !omdbApiKey) return;
+    // All answered last time: what is new since is asked for when the page is opened
+    if (!critics?.enabled || !omdbApiKey || critics.pending === false) return;
     const state = await this.deps.watched.read(false);
     await this.deps.omdb?.load(this.collect(state).wanted);
   }

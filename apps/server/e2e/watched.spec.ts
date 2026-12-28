@@ -363,7 +363,7 @@ test("Kritikerwertungen kommen erst nach dem Einschalten dazu, mit Quelle, und d
   await shot(page, "critics-desktop-light");
   await page.emulateMedia({ colorScheme: "dark" });
   await shot(page, "critics-desktop-dark");
-  await page.getByRole("button", { name: /Die Meinungen gehen auseinander/ }).click();
+  await page.getByRole("button", { name: /Uneinig/ }).click();
   await expect(page.getByRole("heading", { name: /1 Eintrag/ })).toBeVisible();
   await page.getByRole("button", { name: /^Alle \d/ }).click();
   await page.getByRole("button", { name: /Einzeln durchgehen/ }).click();

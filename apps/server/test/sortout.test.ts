@@ -971,4 +971,31 @@ describe("Aussortieren: Kritikerwertungen", () => {
     expect(o.critics).toMatchObject({ hasKey: true, loaded: 3, wanted: 3 });
     expect(JSON.stringify(o)).not.toContain("k3ysecre");
   });
+
+  it("fragt ohne offene Seite den Medienserver nur, solange bei OMDb noch etwas fehlt", async () => {
+    await film("Schwach", { rating: 3, watch: seen(SOME_TIME_AGO) });
+    on();
+    setSettings(db, { omdbApiKey: "k3ysecre" });
+    let limit = true;
+    const omdb = () =>
+      new OmdbRatings({
+        db,
+        log: quiet,
+        now: () => NOW,
+        fetch: async () =>
+          new Response(JSON.stringify({ Response: "False", Error: limit ? "Request limit reached!" : "Movie not found!" })),
+      });
+    const reads = async () => {
+      // As after a restart: nothing of the server is held
+      services();
+      jellyfin.calls = [];
+      await new SortOutService({ db, watched, omdb: omdb(), now: () => NOW }).loadCritics();
+      return jellyfin.calls.length;
+    };
+    expect(await reads()).toBeGreaterThan(0);
+    limit = false;
+    setSettings(db, { critics: { ...getSettings(db).critics!, used: 0, error: undefined } });
+    expect(await reads()).toBeGreaterThan(0);
+    expect(await reads()).toBe(0);
+  });
 });

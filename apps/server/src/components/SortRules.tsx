@@ -147,7 +147,9 @@ export function SortRules({ data }: { data: SortOverview }) {
             {critics ? m.sort_imdbDisable() : m.sort_criticsEnable()}
           </Button>
         </div>
-        {critics && data.configured && <span className="text-muted">{m.sort_criticsFromServer()}</span>}
+        {critics && data.configured && (
+          <span className="text-muted">{critics.hasKey ? m.sort_criticsFromBoth() : m.sort_criticsFromServer()}</span>
+        )}
         {critics && !critics.hasKey && (
           <span className="text-muted">
             {m.sort_criticsNoKey()} <Link to="/settings">{m.sort_criticsKeyLink()}</Link>

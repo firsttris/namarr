@@ -497,7 +497,7 @@ What they change:
 |---|---|
 | Badly rated at IMDb, and every critics' rating there is lies below 40 % positive or Metascore 40 | *Viewers and critics both find it weak*; under *Badly rated* these come first. |
 | Only the critics find it weak, IMDb below 6.5 | The film is listed as **only a hint**, never a clear case on its own. |
-| IMDb times ten and every critics' rating are 30 points or more apart | *Opinions differ*, with a filter over the listed films. It alone lists no film. |
+| IMDb times ten and every critics' rating are 30 points or more apart | *Opinions differ*, with the filter *Divided* over the listed films. It alone lists no film. |
 
 A film with an IMDb rating of 6.5 or more is never listed because of critics. Neither is one whose IMDb rating is unknown
 or has too few votes, so without IMDb ratings turned on the critics list nothing. All four numbers can be changed beside
