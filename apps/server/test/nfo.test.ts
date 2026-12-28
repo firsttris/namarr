@@ -343,7 +343,8 @@ describe("Umbenennen nach Regeln", () => {
     await jobs.idle();
     expect(allItems(db, job.id).map((i) => [i.state, path.basename(i.targetPath ?? ""), i.error])).toEqual(
       expect.arrayContaining([
-        ["done", "Show - S01E05.nfo", null],
+        // namarr's own is not moved as a file of its own: it is written anew where its video went
+        ["skipped", "Show - S01E05.nfo", null],
         ["done", "Show - S01E05.mkv", null],
       ]),
     );
@@ -388,16 +389,16 @@ describe("was schiefgehen kann", () => {
   it("holt nach einem Absturz zwischen Umbenennen und Infodatei die Datei nach", async () => {
     await writeAll(await library());
     const { job } = await stopBeforeInfoFiles({ [video(1)]: ep(2) });
-    expect(await read(info(2))).toContain("<episode>1</episode>");
+    expect(await names("Show/Season 01")).not.toContain("Show - S01E02.nfo");
     await restart();
     expect(allItems(db, job.id)[0]!.state).toBe("done");
     expect(await read(info(2))).toContain("<episode>2</episode>");
   });
 
   it("vergisst, was nur vorgemerkt und nie geschrieben wurde", async () => {
-    const titleId = await library();
+    await library();
     insertOperation(db, { action: "nfo", fromPath: at(info(1)), toPath: at(info(1)), size: 1, inode: 0, digest: "x", undoneAt: OPEN });
-    await nfo.preview(titleId);
+    await restart();
     expect(db.$client.query("SELECT count(*) AS n FROM operations").get()).toEqual({ n: 0 });
   });
 
@@ -477,6 +478,7 @@ describe("was schiefgehen kann", () => {
       digest: "x",
       undoneAt: OPEN,
     });
+    await restart();
     expect((await nfo.preview(titleId)).rows[0]!.state).toBe("same");
     expect(await read(info(1))).toBe(old);
   });
@@ -505,7 +507,7 @@ describe("was schiefgehen kann", () => {
   it("nimmt das Neuschreiben allein nicht zurück, solange das Video umbenannt ist", async () => {
     await writeAll(await library());
     await rename(video(1), 2);
-    const renewed = listOperations(db).find((o) => o.action === "nfo-renew")!;
+    const renewed = listOperations(db).find((o) => o.action.startsWith("nfo") && o.jobId !== null)!;
     expect((await jobs.undo({ operationIds: [renewed.id] })).failed).toHaveLength(1);
     expect(await read(info(2))).toContain("<episode>2</episode>");
   });
@@ -649,5 +651,123 @@ describe("durcheinander", () => {
       expect(await Promise.all(there.map((n) => read(`Show/Season 01/${n}`))), at_).toContain("by hand");
       for (const n of [1, 2, 3]) if (await isOwnNfo(db, at(info(n)))) expect(await read(info(n)), at_).toContain(`<episode>${n}</episode>`);
     }
+  });
+});
+
+/** The second round of the review: what was undone or caught up in steps that could part. */
+describe("Video und Infodatei gehen nicht auseinander", () => {
+  const E = "Show/Season {s00}/Show - S{s00}E{e00}";
+  const ep = (episode: number) => ({ provider: "tvdb", kind: "series", id: "7", episodes: [{ season: 1, episode }] });
+  const run = async (decided: Record<string, object>, template = E, by = jobs, wait = true) => {
+    const named = Object.fromEntries(Object.entries(decided).map(([f, d]) => [at(f), d]));
+    const config = {
+      mode: "media",
+      action: "move",
+      conflictPolicy: "skip",
+      targetRoot: tmp,
+      template: { episode: template },
+      decided: named,
+    };
+    const job = await by.create({ paths: Object.keys(named), config: config as never });
+    await by.idle();
+    const running = by.executeNow(job.id);
+    if (wait) await running;
+    return job;
+  };
+  const beside = (file: string) => fs.readFile(file.replace(/\.mkv$/, ".nfo"), "utf8").catch(() => "");
+  const visible = async () => (await names("Show/Season 01")).filter((n) => !n.includes(".namarr-"));
+  /** A service that stops for good where it would look after the info files. */
+  const stopping = () => {
+    let asked = () => {};
+    const reached = new Promise<void>((r) => (asked = r));
+    const dead = new JobService({ db, bus: new EventBus(), log, provider: () => provider(source) });
+    (dead as unknown as { followInfoFiles: () => Promise<void> }).followInfoFiles = () => {
+      asked();
+      return new Promise(() => {});
+    };
+    return { dead, reached };
+  };
+
+  it("nimmt nach geleerten Sicherungen nichts weg, wenn das Video nicht zurück kann", async () => {
+    await writeAll(await library());
+    const job = await run({ [video(1)]: ep(2) });
+    await jobs.deleteBackups({ olderThanDays: -1 });
+    await put(video(1), "ein anderes Video");
+    await jobs.undo({ jobId: job.id });
+    expect(await visible()).toContain("Show - S01E02.mkv");
+    expect(await read(info(2))).toContain("<episode>2</episode>");
+  });
+
+  it("warnt bei einer von Hand geschriebenen Datei nur mit Titel nicht vor falschen Nummern", async () => {
+    await put("other/x.mkv");
+    await put("other/x.nfo", "<episodedetails><title>Mein Titel</title></episodedetails>");
+    await writeAll(await library([3]));
+    const { items } = await rename("other/x.mkv", 2);
+    expect(await read(info(2))).toContain("Mein Titel");
+    expect(items[0]!.error).toBeNull();
+  });
+
+  it("lässt bei einem Tausch, der nicht zurückgehen kann, neben keinem Video die falsche Folge", async () => {
+    await writeAll(await library([1, 2]));
+    const job = await run({ [video(1)]: ep(2), [video(2)]: ep(1) });
+    await fs.appendFile(at(info(2)), "<!-- mine -->");
+    await jobs.undo({ jobId: job.id });
+    expect(await beside(at(video(1)))).not.toContain("<episode>2</episode>");
+    expect(await read(info(2))).toContain("<!-- mine -->");
+  });
+
+  it("holt die Infodatei auch nach zwei Stopps nach", async () => {
+    await writeAll(await library());
+    const first = stopping();
+    await run({ [video(1)]: ep(2) }, E, first.dead, false);
+    await first.reached;
+    const second = stopping();
+    void second.dead.resume(failInterruptedJobs(db));
+    await second.reached;
+    await jobs.resume(failInterruptedJobs(db));
+    await jobs.idle();
+    expect(await read(info(2))).toContain("<episode>2</episode>");
+  });
+
+  it("holt beim Zurücknehmen nach einem Stopp die Infodatei beim nächsten Start nach", async () => {
+    await writeAll(await library());
+    const job = await run({ [video(1)]: ep(2) });
+    const { dead, reached } = stopping();
+    void dead.undo({ jobId: job.id });
+    await reached;
+    await jobs.resume(failInterruptedJobs(db));
+    await jobs.idle();
+    expect((await visible()).sort()).toEqual(["Show - S01E01.mkv", "Show - S01E01.nfo"]);
+    expect(await read(info(1))).toContain("<episode>1</episode>");
+  });
+
+  it("nimmt die Datei mit zurück, die nicht mehr gepasst hatte, auch wenn sie schon wieder da ist", async () => {
+    await writeAll(await library());
+    const before = await read(info(1));
+    const job = await run({ [video(1)]: ep(2) }, "Show/Season 01/{t}");
+    await put(info(1), before);
+    await jobs.undo({ jobId: job.id });
+    expect((await visible()).sort()).toEqual(["Show - S01E01.mkv", "Show - S01E01.nfo"]);
+  });
+
+  it("ändert beim Ansehen der Vorschau nichts auf der Platte, auch nach einem Stopp nicht", async () => {
+    const titleId = await library();
+    await writeAll(titleId);
+    const backup = `${at(info(1))}.namarr-bak-1`;
+    await fs.rename(at(info(1)), backup);
+    await fs.writeFile(partialOf(at(info(1))), "new");
+    insertOperation(db, {
+      action: "nfo-renew",
+      fromPath: at(info(1)),
+      toPath: at(info(1)),
+      size: 3,
+      inode: 0,
+      backupPath: backup,
+      digest: "x",
+      undoneAt: OPEN,
+    });
+    const before = (await names("Show/Season 01")).join();
+    await nfo.preview(titleId);
+    expect((await names("Show/Season 01")).join()).toBe(before);
   });
 });

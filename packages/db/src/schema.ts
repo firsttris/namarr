@@ -132,6 +132,11 @@ export type JobConfig = {
   files?: string[];
   /** Files of decided names are on their way, forth or back: looked at again until history, items and library are true. */
   unsettled?: "run" | "undo";
+  /**
+   * The info files of the videos this job moves. `before`: by video path, namarr's own that lay there before (null:
+   * none), so that undo needs no backup. `pending`: set before the first file moves, off once each video has what fits.
+   */
+  info?: { pending?: boolean; before: Record<string, string | null> };
   /** What these files are, decided before the job began (check of the content): by path, instead of matching. */
   decided?: Record<string, DecidedMatch>;
   /** The archives the job looked into, and how they looked then: with another content the same path is new. */

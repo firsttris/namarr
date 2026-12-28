@@ -436,7 +436,8 @@ export const operationsOfItem = (db: AnyDb, itemId: number): Operation[] =>
   db
     .select()
     .from(operations)
-    .where(and(eq(operations.jobItemId, itemId), isNull(operations.undoneAt)))
+    // Info files are no moves of the item
+    .where(and(eq(operations.jobItemId, itemId), isNull(operations.undoneAt), notInArray(operations.action, NFO_ACTIONS)))
     .all();
 
 const NFO_ACTIONS = ["nfo", "nfo-renew", "nfo-remove"];
@@ -449,14 +450,23 @@ export const openNfoOperations = (db: AnyDb): Operation[] =>
     .where(and(eq(operations.undoneAt, OPEN), inArray(operations.action, NFO_ACTIONS)))
     .all();
 
-/** What the history says lies at this path, newest first: moved, copied or written there. */
-export const operationsTo = (db: AnyDb, file: string): Operation[] =>
+/** The info files of the history at this path, newest first; `includeAll`: taken back or only noted too. */
+export const nfoOperationsAt = (db: AnyDb, file: string, includeAll = false): Operation[] =>
   db
     .select()
     .from(operations)
-    .where(and(eq(operations.toPath, file), isNull(operations.undoneAt)))
+    .where(and(eq(operations.toPath, file), inArray(operations.action, NFO_ACTIONS), includeAll ? undefined : isNull(operations.undoneAt)))
     .orderBy(desc(operations.id))
     .all();
+
+/** Jobs whose videos moved and whose info files are not yet known to fit them. */
+export const jobsWithPendingInfo = (db: AnyDb): number[] =>
+  db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(sql`json_extract(${jobs.config}, '$.info.pending') = 1`)
+    .all()
+    .map((j) => j.id);
 
 /** Whether namarr wrote any info file at all: else there is none of its own to look after. */
 export const hasNfoWrites = (db: AnyDb): boolean =>

@@ -45,7 +45,7 @@ export type RecordedAction =
  * The file was written anew under its name (tracks removed, chapters added), the old one is the backup: the same video,
  * not a rename.
  */
-export const isNewVersion = (action: string) => action === "tracks" || action === "chapters" || action === "nfo-renew";
+export const isNewVersion = (action: string) => action === "tracks" || action === "chapters";
 
 /** An info file written, rewritten or set aside: no renaming. */
 export const isNfoWrite = (action: string) => action === "nfo" || action === "nfo-renew" || action === "nfo-remove";
@@ -808,15 +808,18 @@ export async function writeNfo(file: string, content: string, over?: string, onS
   try {
     const before = await fs.lstat(to);
     if (!before.isFile() || !(await isUnchanged(to, over))) throw new FileOpError(msg("nfo_error_changed"));
+    // Noted before anything of it is on the disk, the partial file included
+    const at = Date.now();
+    onStep?.(backupNameOf(to, at));
     await fs.rm(part, { force: true });
     await fs.writeFile(part, data, { flag: "wx", flush: true });
     // Not every file system takes them
     await fs.chmod(part, before.mode & 0o7777).catch(() => {});
     await fs.chown(part, before.uid, before.gid).catch(() => {});
     const record = await replaceFile(to, part, {
+      now: () => at,
       expected: before,
       retimed: { digest: digestOf(data) },
-      onStep: ({ backup }) => onStep?.(backup),
       changedMessage: msg("nfo_error_changed"),
     });
     return { status: "done", record: { ...record, action: "nfo-renew" } };
@@ -826,15 +829,20 @@ export async function writeNfo(file: string, content: string, over?: string, onS
   }
 }
 
-/** Moves our own info file into the backup, only while it is as we wrote it (`over`). */
-export async function removeNfo(file: string, over: string, onStep?: (backup: string) => void): Promise<NfoResult> {
+/**
+ * Takes our own info file away, only while it is as we wrote it (`over`): into the backup, or for good when its
+ * content lives on elsewhere (`keep` false).
+ */
+export async function removeNfo(file: string, over: string, onStep?: (backup?: string) => void, keep = true): Promise<NfoResult> {
   const to = path.resolve(file);
   try {
     const before = await fs.lstat(to);
-    const backup = backupNameOf(to, Date.now());
-    if (!before.isFile() || !(await isUnchanged(to, over)) || (await exists(backup))) throw new FileOpError(msg("nfo_error_changed"));
+    const backup = keep ? backupNameOf(to, Date.now()) : undefined;
+    if (!before.isFile() || !(await isUnchanged(to, over)) || (backup && (await exists(backup))))
+      throw new FileOpError(msg("nfo_error_changed"));
     onStep?.(backup);
-    await fs.rename(to, backup);
+    if (backup) await fs.rename(to, backup);
+    else await fs.unlink(to);
     const record: OperationRecord = {
       action: "nfo-remove",
       from: to,

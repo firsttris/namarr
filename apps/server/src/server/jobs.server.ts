@@ -5,7 +5,6 @@ import {
   type AlbumFile,
   assignParts,
   assignTracks,
-  backupNameOf,
   buildPreviewPaced,
   type ConflictPolicy,
   circleBreakers,
@@ -79,6 +78,7 @@ import {
   type JobItem,
   type JobKind,
   jobsWithFailedSource,
+  jobsWithPendingInfo,
   knownFiles,
   listDownloads,
   listOperations,
@@ -87,6 +87,7 @@ import {
   markQuasarrDownloadImported,
   markUndone,
   movedOn,
+  nfoOperationsAt,
   type Operation,
   openOperations,
   operationsOfItem,
@@ -176,7 +177,7 @@ import {
   watchOff,
 } from "./job-recovery.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
-import { keepsOurNfo, nfoAfterRename, settleNfo } from "./nfo.server.ts";
+import { caresForNfo, followsItsVideo, keepsOurNfo, noteInfo, settleInfo, settleNfo, takeAway } from "./nfo.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
 import { byteReporter } from "./transfer.server.ts";
@@ -411,12 +412,8 @@ export class JobService {
         }
       }
       await this.takeBack();
-      // Stopped while renaming: the info files of what got there are looked after now
-      for (const old of reachable) {
-        const job = getJob(db, old.id);
-        if (old.status !== "executing" || !job || BUSY.includes(job.status)) continue;
-        await this.followInfoFiles(job, [...itemsIn(db, job.id, "done")]);
-      }
+      // Videos moved and their info files not yet looked after, however the server stopped
+      for (const id of jobsWithPendingInfo(db)) if (!BUSY.includes(getJob(db, id)!.status)) await this.followInfoFiles(id);
       for (const { id } of waiting) {
         const job = getJob(db, id);
         const step = job?.config.step;
@@ -1476,6 +1473,7 @@ export class JobService {
         blocked.add(item.id);
       }
     }
+    if (action !== "test" && caresForNfo(db, job)) await this.leaveInfoFiles(job, wanted);
     const circles = planCircles(
       job.config.decided && action !== "copy" ? wanted.filter((i) => !taken.has(i.id) && !blocked.has(i.id)) : [],
     );
@@ -1720,10 +1718,19 @@ export class JobService {
           updateItem(db, id, { error: msg("jobs_error_parkedElsewhere", { file: o.toPath }) });
     }
 
-    // Once all are at their places: swapped names have their info files back by now. After a stop, those of an
-    // earlier run too: nobody has looked after theirs
-    const stopped = before.config.interrupted || before.config.resumed;
-    if (action !== "test") await this.followInfoFiles(job, stopped ? [...itemsIn(db, jobId, "done")] : renamed);
+    // Once all are at their places
+    if (action !== "test") {
+      await this.followInfoFiles(jobId);
+      // A folder a video left may have held nothing but our info file
+      if (action === "move")
+        for (const id of renamed) {
+          const item = getItem(db, id)!;
+          if (!packedIn(item.sourcePath))
+            await cleanupStop(job, item.sourcePath, settings)
+              .then((stop) => cleanupEmptyDirs(path.dirname(item.sourcePath), stop))
+              .catch(() => []);
+        }
+    }
 
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
     setStep(db, undefined);
@@ -1742,49 +1749,41 @@ export class JobService {
     return summary;
   }
 
-  /** namarr's info files say what their videos are called now; what did not work is noted at the file. */
-  private async followInfoFiles(job: Job, itemIds: number[]) {
-    const { db, bus } = this.deps;
-    for (const [id, reason] of await nfoAfterRename(this.deps, job, itemIds)) {
+  /**
+   * namarr's own info files are not moved with their videos: each place gets what fits the video there (`settleInfo`).
+   * Taken out of what moves along, and noted before the first file does.
+   */
+  private async leaveInfoFiles(job: Job, wanted: JobItem[]) {
+    const { db } = this.deps;
+    const names = new Set(wanted.map((i) => pathKey(i.sourcePath.slice(0, -path.extname(i.sourcePath).length))));
+    const videos = wanted.flatMap((i) => [i.sourcePath, i.targetPath!, job.config.replace?.[i.id]?.old.file ?? ""]);
+    for (const item of [...wanted]) {
+      // By rules every file is one of its own: ours still follows its video
+      if (names.has(pathKey(item.sourcePath.slice(0, -4))) && (await followsItsVideo(db, item.sourcePath))) {
+        updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, msg("nfo_reason_follows")] });
+        wanted.splice(wanted.indexOf(item), 1);
+        continue;
+      }
+      const companions = [];
+      for (const c of item.companions) if (!(await followsItsVideo(db, c.from))) companions.push(c);
+      if (companions.length === item.companions.length) continue;
+      item.companions = companions;
+      updateItem(db, item.id, { companions });
+    }
+    await noteInfo(db, job.id, videos);
+    // A copy leaves its source as it is
+    if (job.config.action !== "copy") for (const item of wanted) await takeAway(db, job.id, item.sourcePath, item.id);
+  }
+
+  /** Settles the info files of a job's videos; what did not work is noted at the file. */
+  private async followInfoFiles(jobId: number) {
+    const { db, bus, log } = this.deps;
+    for (const [id, reason] of await settleInfo(db, log, jobId)) {
       const note = msg("nfo_error_item", { reason });
       const before = getItem(db, id)?.error;
       if (!before?.includes(note)) updateItem(db, id, { error: [before, note].filter(Boolean).join("; ") });
-      bus.emit({ type: "item.updated", jobId: job.id, itemIds: [id] });
+      bus.emit({ type: "item.updated", jobId, itemIds: [id] });
     }
-  }
-
-  /**
-   * An info file never holds up the videos of a swap. One that is gone, or no longer the one the rename put there, is
-   * not moved back: what is there goes into the backup, as an entry of its own in the history.
-   */
-  private async withoutLostInfoFiles(circle: Operation[], undone: number[]): Promise<Operation[]> {
-    const { db } = this.deps;
-    const infos = circle.filter((o) => /\.nfo$/i.test(o.toPath));
-    // Where each lies now: not those that a later move of the same file took on
-    const last = infos.filter((o) => !infos.some((n) => n.id > o.id && n.fromPath === o.toPath));
-    const dropped = new Set<number>();
-    for (const op of last) {
-      const now = await fs.lstat(op.toPath).catch(() => undefined);
-      if (now?.ino === op.inode && now.size === op.size) continue;
-      if (now) {
-        const backup = backupNameOf(op.toPath, Date.now());
-        await fs.rename(op.toPath, backup);
-        insertOperation(db, {
-          action: "nfo-remove",
-          fromPath: op.toPath,
-          toPath: op.toPath,
-          size: now.size,
-          inode: now.ino,
-          backupPath: backup,
-          createdDirs: [],
-          executedAt: new Date(),
-        });
-      }
-      for (const gone of [op, ...movesTo(circle, { ...op, toPath: op.fromPath })]) dropped.add(gone.id);
-    }
-    markUndone(db, [...dropped]);
-    undone.push(...dropped);
-    return circle.filter((o) => !dropped.has(o.id));
   }
 
   // ---------- files that take each other's places ----------
@@ -1995,7 +1994,10 @@ export class JobService {
     const { db, bus } = this.deps;
     await this.settleFirst();
     if (target.jobId !== undefined) await this.takeBack(target.jobId);
-    const ops = this.operationsOf(target);
+    const all = this.operationsOf(target);
+    // Info files a renaming wrote are not undone one by one: they follow their videos (`settleInfo`)
+    const ofRenaming = (o: Operation) => isNfoWrite(o.action) && o.jobId !== null;
+    const ops = all.filter((o) => !ofRenaming(o));
     const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) =>
@@ -2016,29 +2018,22 @@ export class JobService {
       unsettled(db, jobId, "undo");
     }
     const isNoted = (o: Operation) => o.jobId !== null && decided.has(o.jobId) && (o.action === "move" || o.action === "rename");
-    // A rewrite or removal whose backup is gone cannot be taken back. Where the renaming is, our file goes instead of
-    // blocking it or saying at the old name what belongs to the new one; it can be written again
-    for (const op of ops) {
-      if (op.action !== "nfo-renew" && op.action !== "nfo-remove") continue;
-      if (op.backupPath && (await exists(op.backupPath))) continue;
-      const moves = movesTo(ops, op);
-      if (!moves.length) continue;
-      if (op.action === "nfo-renew") {
-        if (!(await isUnchanged(op.toPath, op.digest ?? ""))) continue;
-        await fs.rm(op.toPath);
-      }
-      for (const gone of [op, ...moves]) {
-        markUndone(db, [gone.id]);
-        undone.push(gone.id);
-      }
-    }
+    /** Jobs whose videos may move: noted before the first one does. */
+    const videoJobs = [...new Set(all.flatMap((o) => o.jobId ?? []))];
+    for (const jobId of videoJobs)
+      await noteInfo(
+        db,
+        jobId,
+        ops.filter((o) => o.jobId === jobId).flatMap((o) => [o.fromPath, o.toPath]),
+      );
+    for (const o of ops)
+      if (o.jobId !== null && o.jobItemId !== null && (o.action === "move" || o.action === "rename"))
+        await takeAway(db, o.jobId, o.toPath, o.jobItemId);
     const undoOne = async (op: Operation): Promise<void> => {
-      // On its own, a rewrite would put the old numbers next to the renamed video
-      if (op.action === "nfo-renew" || op.action === "nfo-remove") {
-        const renaming = operationsOfItem(db, op.jobItemId ?? -1).find(
-          (o) => (o.action === "move" || o.action === "rename") && o.toPath === op.toPath && !ops.some((x) => x.id === o.id),
-        );
-        if (renaming) return void failed.push({ id: op.id, reason: msg("fileops_undo_laterFirst") });
+      // An earlier writing of an info file waits for the later one
+      if (isNfoWrite(op.action)) {
+        const later = nfoOperationsAt(db, op.toPath).some((o) => o.id > op.id && !ops.some((x) => x.id === o.id));
+        if (later) return void failed.push({ id: op.id, reason: msg("fileops_undo_laterFirst") });
       }
       // A subtitle goes back with its earlier times: what was done to them since is taken back first
       let record = toRecord(op);
@@ -2085,7 +2080,7 @@ export class JobService {
       };
       // A download that is gone counts as undone, but this one is only somewhere else
       const result =
-        (op.action === "download" || op.action === "nfo" || op.action === "nfo-renew") && (await this.isElsewhere(op))
+        op.action === "download" && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
           : isNoted(op)
             ? await undoNoted(db, op, () => undoOperation(record, compare, whenBack))
@@ -2132,7 +2127,7 @@ export class JobService {
     /** New versions already taken back, ahead of their turn. */
     const early = new Set<number>();
     for (const op of ops) {
-      if (early.has(op.id) || undone.includes(op.id)) continue;
+      if (early.has(op.id)) continue;
       const circle = circles.get(op.id);
       if (!circle) {
         if (undone.includes(op.id)) continue;
@@ -2167,8 +2162,20 @@ export class JobService {
           touched.push(retimed);
           await undoOne(retimed);
         }
-        await undoCircle(await this.withoutLostInfoFiles(circle, undone));
+        await undoCircle(circle);
       }
+    }
+    // Whether all, some or none went back: every video gets what fits it where it is now
+    for (const jobId of videoJobs) await this.followInfoFiles(jobId);
+    // The folders a renaming made may be empty only now
+    for (const o of ops)
+      if (undone.includes(o.id))
+        for (const dir of [...o.createdDirs].sort((a, b) => b.length - a.length)) await fs.rmdir(dir).catch(() => {});
+    // A rewrite taken on its own while its video is renamed: said, not done
+    for (const o of all.filter(ofRenaming)) {
+      const moved = operationsOfItem(db, o.jobItemId ?? -1).some((m) => !ops.some((x) => x.id === m.id));
+      const alone = !ops.some((x) => x.jobItemId === o.jobItemId);
+      if (moved && alone) failed.push({ id: o.id, reason: msg("fileops_undo_laterFirst") });
     }
     const done = new Set(undone);
     // Read before the consent goes with the undo: the library gets its entry of the old file back from it
@@ -2308,18 +2315,6 @@ export class JobService {
     }
     return { applied, gone };
   }
-}
-
-/** The moves of the same file of a job that brought it to where this rewrite happened, the last one first. */
-function movesTo(ops: Operation[], write: Operation): Operation[] {
-  const found: Operation[] = [];
-  let at = write.toPath;
-  for (const o of ops)
-    if (o.id < write.id && o.jobItemId === write.jobItemId && (o.action === "move" || o.action === "rename") && o.toPath === at) {
-      found.push(o);
-      at = o.fromPath;
-    }
-  return found;
 }
 
 function grouped<T, K>(all: T[], keyOf: (one: T) => K): Map<K, T[]> {

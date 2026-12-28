@@ -2576,7 +2576,7 @@
   "nfo_writeOne": "Write 1 info file",
   "nfo_nothing": "There is nothing to write here.",
   "nfo_done": "Written: {n}. Your media server picks it up at its next library scan. You can undo it in the history.",
-  "nfo_refreshHint": "If Jellyfin still shows the old titles, scan the library there with “Scan for new and updated files”. Use “Replace all metadata” only if Jellyfin does not save NFO files itself for this library: otherwise it ignores the files and overwrites them, hand-written ones too.",
+  "nfo_refreshHint": "If your media server still shows the old titles, scan the library in Jellyfin first. If that does not help: “Refresh metadata” with “Replace all metadata” on the series, but only if Jellyfin does not save NFO files itself for this library. Otherwise it ignores the files and overwrites them, hand-written ones too.",
   "settings_episodeNfo": "Write info files for episodes when renaming",
   "settings_episodeNfoHint": "Only needed if your media server shows other episode titles. Applies to series that do not come from TMDB or are not in aired order. Your own info files are left alone.",
   "actions_nfoRemove": "Info file set aside",
@@ -2656,5 +2656,6 @@
   "sample_unsure": "The scenes differ so much that the size cannot be estimated",
   "sample_reducedColor": "This file has more colour resolution (4:2:2 or 4:4:4) than a converted one gets (4:2:0).",
   "sample_error_oddSize": "H.265 cannot write a picture with an odd width or height. Try AV1.",
-  "nfo_error_setAside": "namarr's info file no longer fitted and is in the backup now"
+  "nfo_error_setAside": "namarr's info file no longer fitted and is in the backup now",
+  "nfo_reason_follows": "namarr's info file belongs to its video and is written anew there"
 }

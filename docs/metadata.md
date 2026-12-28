@@ -181,11 +181,12 @@ it is called. **You only need this if your media server shows other titles than 
   needed to read the episode files.
 - **Your own files stay.** An info file namarr did not write, or one that was changed since, is never overwritten or
   deleted. namarr knows its own by the history and a checksum of the content.
-- **Renaming later:** the info file moves with its video. If namarr's own would then say something else, it is written
-  anew; the old content is kept as a [backup](library.md#backups-of-replaced-and-deleted-files), and undo brings it
-  back. If it can no longer be written (the file is a film now, or its new name has no number), it goes into the backup,
-  and the file says so. Once that backup is deleted, undoing the renaming removes namarr's file instead; you can write it again. A renaming
-  *by rules only* changes info files only if you pick them along with the videos.
+- **Renaming later:** namarr's own info file is not moved as a file of its own: once the videos are where they belong,
+  each gets the one that fits it, and undo gives the earlier content back. This is also done after an undo that only
+  partly worked, and at the next start after a stop. Where it can no longer be written (the video is a film now, or its
+  new name has no number), the old content goes into a backup next to the video, and the file says so. A renaming *by
+  rules only* keeps title and plot and writes the new numbers. The history entries of a renaming are undone with it, not
+  one by one.
 - **Said at the file:** an info file that moved along but has other numbers than the name (moved by hand before, or not
   from namarr), and another `.nfo` that keeps namarr from writing one when renaming. A download's `.nfo` without episode
   details does not replace namarr's file, whatever the conflict setting.
@@ -196,7 +197,7 @@ What media servers do with them:
 
 | Server | |
 |---|---|
-| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). The ordinary library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is newer than what Jellyfin last saved of it (recent versions want more than a minute); that is the first thing to try, also by hand (*Scan for new and updated files*). *Search for missing metadata* does not replace a title. *Replace all metadata* helps only if Jellyfin does not save NFO files itself for this library: if it does, it ignores the files and overwrites them, hand-written ones too; there, what helps is a newer modification time of the file, then the ordinary scan. Jellyfin 10.11 takes the episode number from the file but keeps the season of the folder; newer versions take both. Pictures, and a plot the source does not have, still come from TMDB by number and may be those of another episode. If the library saves NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
+| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). The ordinary library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is newer than what Jellyfin last saved of it (recent versions want more than a minute); that is the first thing to try, also by hand (*Scan for new and updated files*, German *Nach neuen und aktualisierten Dateien scannen*). *Search for missing metadata* does not replace a title. *Replace all metadata* helps only if Jellyfin does not save NFO files itself for this library: if it does, it ignores the files and overwrites them, hand-written ones too; there, what helps is a newer modification time of the file, then the ordinary scan. Jellyfin 10.11 takes the episode number from the file but keeps the season of the folder; newer versions take both. Pictures, and a plot the source does not have, still come from TMDB by number and may be those of another episode. If the library saves NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
 | Kodi | Reads them when it adds a video; for one that is there, use *Refresh* on the episode. Newer versions may read only the first episode of a file with two. |
 | Emby | Uses the same names. Reports say it takes season and episode from the file name, and only the first episode of a file with two. |
 | Plex | Reads them only with its NFO agent (Plex Media Server 1.43.1 or later). |
