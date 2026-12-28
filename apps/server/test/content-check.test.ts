@@ -6,12 +6,14 @@ import {
   allItems,
   createJob,
   type Db,
+  getJob,
   insertItems,
   insertOperation,
   listLibraryFiles,
   listOperations,
   openDatabase,
   setSettings,
+  updateJob,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
@@ -307,6 +309,22 @@ describe("Umbenennen aus dem Ergebnis", () => {
     expect(allItems(db, jobId).map((i) => i.error)).toContainEqual(expect.stringContaining(path.basename(visible)));
     expect(listLibraryFiles(db, titleId).map((f) => f.path)).toContain(visible);
     expect(listOperations(db, { jobId }).map((o) => o.toPath)).toContain(visible);
+  });
+
+  it("löscht jemand nach einem Absturz den Ordner der Serie, wartet der Auftrag nicht ewig auf ein Laufwerk", async () => {
+    await put(1, 1, "two", sure(1, 2));
+    await put(1, 2, "one", sure(1, 1));
+    // The library folder is there and holds other things
+    await fs.mkdir(path.join(root, "Other"));
+    await fs.writeFile(path.join(root, "Other/other.mkv"), "other");
+    const { jobId } = await preview(await check(1));
+    await run(jobId);
+    // Stopped after the last move, before the job was closed
+    updateJob(db, jobId, { config: { ...getJob(db, jobId)!.config, unsettled: "run" } });
+    await fs.rm(path.join(root, "Severance"), { recursive: true });
+    await jobs.resume([]);
+    expect(getJob(db, jobId)!.config.unsettled).toBeUndefined();
+    expect(listLibraryFiles(db, titleId)).toEqual([]);
   });
 
   it("kommt das Laufwerk wieder, legt namarr die geparkte Datei zurück", async () => {
