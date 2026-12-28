@@ -7,6 +7,7 @@ import {
   mapLimit,
   type ProbeVerdict,
   resolveInRoots,
+  seasonDoubts,
   sidecarLanguages,
   suggestRemoval,
   trackLanguage,
@@ -86,7 +87,12 @@ const SEASON_FILES = 4;
  * How long each file should run, in seconds: a movie as the source says, an episode like the others of its season. Only
  * for files where that can be told.
  */
-export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, files: LibraryFileRow[]): Map<LibraryFileRow, number> {
+export function runningTimes(
+  title: Pick<LibraryTitleRow, "kind" | "runtime">,
+  files: LibraryFileRow[],
+  /** Files that hold several episodes (`longFiles`): they say nothing about how long one runs. */
+  long: Set<LibraryFileRow> = new Set(),
+): Map<LibraryFileRow, number> {
   const out = new Map<LibraryFileRow, number>();
   if (title.kind === "movie") {
     for (const f of files) if (title.runtime && f.part === null) out.set(f, title.runtime * 60);
@@ -96,7 +102,7 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
   const count = (f: LibraryFileRow) => episodesOf(f).length;
   const seasons = new Map<number, LibraryFileRow[]>();
   for (const f of files) {
-    if (f.season === null || f.season < 1 || f.part !== null || !f.media?.duration) continue;
+    if (f.season === null || f.season < 1 || f.part !== null || !f.media?.duration || long.has(f)) continue;
     seasons.set(f.season, [...(seasons.get(f.season) ?? []), f]);
   }
   for (const own of seasons.values()) {
@@ -111,6 +117,67 @@ export function runningTimes(title: Pick<LibraryTitleRow, "kind" | "runtime">, f
 export const tooShort = (f: LibraryFileRow, expected: number | undefined): boolean =>
   Boolean(expected && f.media?.duration && f.media.duration < expected * SHORT);
 
+export type SeasonHint = {
+  season: number;
+  files: number;
+  /** Files that run a multiple of their episode's time. */
+  long: number;
+  times: number;
+  /** Files filed as parts that are each as long as a whole episode. */
+  parts: number;
+};
+
+type Runtimes = { season: number; episode: number; runtime: number | null }[];
+
+/** The doubts about the filed files of each season, by the running times the source names. */
+function filedDoubts(files: LibraryFileRow[], episodes: Runtimes) {
+  const runtimes = new Map(episodes.map((e) => [`${e.season}x${e.episode}`, e.runtime]));
+  const seasons = new Map<number, LibraryFileRow[]>();
+  for (const f of files) {
+    if (f.season === null || f.season < 1 || f.episode === null) continue;
+    seasons.set(f.season, [...(seasons.get(f.season) ?? []), f]);
+  }
+  return [...seasons].map(([season, own]) => {
+    const size = episodes.filter((e) => e.season === season).length;
+    const { files: found } = seasonDoubts(
+      own.map((f) => {
+        const times = episodesOf(f).map((key) => runtimes.get(key) ?? 0);
+        return {
+          name: path.basename(f.path),
+          numbers: episodesOf(f).join(),
+          count: episodesOf(f).length,
+          part: f.part ?? undefined,
+          duration: f.media?.duration,
+          // An extended cut is as long as it is
+          expected: !f.edition && times.every(Boolean) ? times.reduce((sum, t) => sum + t * 60, 0) : undefined,
+        };
+      }),
+      size,
+    );
+    return { season, own, found };
+  });
+}
+
+/** Files whose numbers are in doubt, by what they run: a multiple of their time, or parts as long as a whole one. */
+export function doubtfulFiles(files: LibraryFileRow[], episodes: Runtimes): Set<LibraryFileRow> {
+  return new Set(filedDoubts(files, episodes).flatMap(({ own, found }) => own.filter((_, i) => found[i])));
+}
+
+/** Files that run a multiple of their episodes' time. */
+export function longFiles(files: LibraryFileRow[], episodes: Runtimes): Set<LibraryFileRow> {
+  return new Set(filedDoubts(files, episodes).flatMap(({ own, found }) => own.filter((_, i) => found[i]?.cause === "long")));
+}
+
+/** The same doubt as before renaming, for what is filed already. */
+export function doubtfulSeasons(files: LibraryFileRow[], episodes: Runtimes): SeasonHint[] {
+  return filedDoubts(files, episodes).flatMap(({ season, own, found }) => {
+    const long = found.flatMap((d) => (d?.cause === "long" ? [d.times] : []));
+    const parts = found.filter((d) => d && d.cause !== "long").length;
+    if (!long.length && !parts) return [];
+    return [{ season, files: own.length, long: long.length, times: Math.max(2, ...long), parts }];
+  });
+}
+
 const flagged = (f: LibraryFileRow, broken: Set<string>) => (broken.has(f.path) ? { ...f, check: { state: "damaged" as const } } : f);
 
 /**
@@ -121,6 +188,8 @@ export function spareFiles(
   files: LibraryFileRow[],
   expected: Map<LibraryFileRow, number>,
   broken: Set<string> = new Set(),
+  /** A file that runs a multiple of its episode's time may be something else: nothing is deleted because of a doubt. */
+  long: Set<LibraryFileRow> = new Set(),
 ): Set<LibraryFileRow> {
   const isWhole = (f: LibraryFileRow) => !f.media?.problem && !tooShort(f, expected.get(f)) && !broken.has(f.path);
   // Only files that share an episode can stand in: a long series is not compared file by file
@@ -137,7 +206,7 @@ export function spareFiles(
     const others = episodesOf(f)
       .flatMap((e) => holding.get(e)!)
       // A part of a film does not replace a whole one
-      .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)));
+      .filter((o) => !spare.has(o) && (isWhole(o) || !isWhole(f)) && long.has(o) === long.has(f));
     // A broken file does not stand in for a whole one (`isSpare` knows it by its `check`)
     if (
       isSpare(
@@ -237,11 +306,12 @@ export function libraryHealth(
   keep: string[] = [],
   /** Paths the file check found damaged or unreadable. */
   broken: Set<string> = new Set(),
+  long: Set<LibraryFileRow> = new Set(),
 ): LibraryHealth {
   const inspected = files.filter((f) => f.media);
   // A cut-off file may have lost the part that lists its tracks
   const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
-  const expected = runningTimes(title, files);
+  const expected = runningTimes(title, files, long);
   const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
   const formats = new Map<string, LibraryHealth["formats"][number]>();
   const seasons = new Map<number | null, LibraryHealth["seasons"][number]>();

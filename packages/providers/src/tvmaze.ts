@@ -28,6 +28,7 @@ type TvmazeEpisode = {
   name?: string | null;
   airdate?: string | null;
   type?: string;
+  runtime?: number | null;
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -140,6 +141,7 @@ export class TvmazeProvider implements MetadataProvider {
         // TVmaze writes its summaries as HTML
         overview: plainText(e.summary),
         id: e.id ? String(e.id) : undefined,
+        runtime: e.runtime || undefined,
       };
       out.push(info);
     }

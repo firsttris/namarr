@@ -23,7 +23,7 @@ import { episodesOf } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
 import { BUSY, driveThere, isFilledFolder } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
-import { addFromCheck, isSureItem, libraryFolders } from "./library.server.ts";
+import { addFromCheck, isSureItem, libraryFolders, proposedName } from "./library.server.ts";
 import { checkConfig } from "./library-check.server.ts";
 
 /** What reading a title's files again came to, in numbers of files. */
@@ -414,7 +414,8 @@ export class TitleChecks {
           // Only the name or place changed: the entry goes with it, with all that was decided about it
           const owner = getLibraryTitle(db, before.titleId)!;
           const right = sure && match?.id === owner.externalId;
-          moveLibraryFilePath(db, before.path, item.sourcePath, right && item.targetPath !== item.sourcePath ? item.targetPath : null);
+          const proposed = right ? proposedName(item) : null;
+          moveLibraryFilePath(db, before.path, item.sourcePath, proposed !== item.sourcePath ? proposed : null);
           gone.delete(before.id);
           if (before.titleId === title.id) outcome.renamed++;
           continue;

@@ -51,12 +51,16 @@ const isCovered = (f: Copy, others: Copy[]) => {
 /** Damaged or unreadable for sure by the file check; a shaky read is not. */
 export const isBroken = (f: { check?: { state: string | null } | null }) => f.check?.state === "damaged" || f.check?.state === "unreadable";
 
-/** Whether it can go: a damaged file does not stand in for a whole one. */
-export const isSpare = (f: Copy, files: Copy[]): boolean => {
+/**
+ * Whether it can go: a damaged file does not stand in for a whole one. `long`: files that run a multiple of their
+ * episode's time and may hold something else; nothing goes because of such a doubt, so they and the others never stand
+ * in for each other.
+ */
+export const isSpare = (f: Copy, files: Copy[], long: number[] = []): boolean => {
   const bad = (o: Copy) => Boolean(o.media?.problem) || isBroken(o);
   return isCovered(
     f,
-    files.filter((o) => !bad(o) || bad(f)),
+    files.filter((o) => (!bad(o) || bad(f)) && long.includes(o.id) === long.includes(f.id)),
   );
 };
 
@@ -67,11 +71,18 @@ const audioOf = (f: Rated) => [...new Set(f.media?.audio.map((a) => a.language ?
 const lines = (f: Rated) => Number.parseInt(f.media?.resolution ?? f.quality ?? "0", 10) || 0;
 
 /** Of several files for the same thing the one to keep first: whole, in the language, the most lines, the largest. */
-export function bestFirst<F extends Rated>(files: F[], language: string, tooShort: Record<number, number>) {
+export function bestFirst<F extends Rated>(
+  files: F[],
+  language: string,
+  tooShort: Record<number, number>,
+  /** Files that run a multiple of their episode's time: they may hold something else. */
+  long: number[] = [],
+) {
   const isWhole = (f: F) => !f.media?.problem && !tooShort[f.id] && !isBroken(f);
   const rank = (f: F) => [
     f.season === null && isExtra(f.path) ? 0 : 1,
     isWhole(f) ? 1 : 0,
+    long.includes(f.id) ? 0 : 1,
     audioOf(f).length && lacks(audioOf(f), language) ? 0 : 1,
     lines(f),
   ];
@@ -85,6 +96,8 @@ export function bestFirst<F extends Rated>(files: F[], language: string, tooShor
     return (
       copies.length > 0 &&
       isWhole(f) &&
+      // Next to a file that may hold something else nobody says which one can go
+      ![f, ...copies].some((o) => long.includes(o.id)) &&
       [f, ...copies].every((o) => o.media && isCovered(o, files) && (lines(o) > 0 || !isWhole(o))) &&
       (audioOf(f).includes(language) || copies.every((o) => audioOf(o).join() === audioOf(f).join())) &&
       copies.every((o) => compare(f, o) < 0)

@@ -45,4 +45,4 @@ export const changedByHand = (items: JobItem[]) =>
 
 /** Also in the inbox, where a match is chosen before the file is approved. */
 const matchedByHand = (i: JobItem) =>
-  Boolean((i.matchJson as MatchResult | null)?.reasons?.some((r) => r.includes("jobs_reason_chosenManually")));
+  Boolean((i.matchJson as MatchResult | null)?.reasons?.some((r) => /jobs_reason_chosenManually|jobs_doubt_numbered/.test(r)));

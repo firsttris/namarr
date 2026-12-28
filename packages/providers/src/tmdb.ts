@@ -106,6 +106,7 @@ type TmdbEpisode = {
   name?: string;
   air_date?: string | null;
   order?: number;
+  runtime?: number | null;
 };
 type TmdbEpisodeGroup = { id: string; type: number; name: string; episode_count: number };
 
@@ -476,6 +477,7 @@ export class TmdbProvider implements MetadataProvider {
       airDate: e.air_date || undefined,
       overview: e.overview?.trim() || undefined,
       id: e.id ? String(e.id) : undefined,
+      runtime: e.runtime || undefined,
     };
   }
 

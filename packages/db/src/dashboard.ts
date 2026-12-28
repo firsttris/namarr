@@ -74,13 +74,13 @@ export function dashboardStats(db: AnyDb, now = new Date()): DashboardStats {
 }
 
 /**
- * The open inbox in three parts: sure (a target and at least `minConfidence`, approved together
+ * The open inbox in three parts: sure (a target and at least `minConfidence`, no doubtful season, approved together
  * on the start page), to check (a target, less sure) and without a match (no target yet).
  */
 export function inboxShares(db: AnyDb, minConfidence: number) {
   const row = db
     .select({
-      sure: sql<number>`coalesce(sum(case when ${jobItems.targetPath} is not null and ${jobItems.confidence} >= ${minConfidence} then 1 else 0 end), 0)`,
+      sure: sql<number>`coalesce(sum(case when ${jobItems.targetPath} is not null and ${jobItems.confidence} >= ${minConfidence} and ${jobItems.reasons} not like '%jobs_doubt_%' then 1 else 0 end), 0)`,
       matched: count(jobItems.targetPath),
       n: count(),
     })

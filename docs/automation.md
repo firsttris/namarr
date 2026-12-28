@@ -79,13 +79,13 @@ Resolution and codec come from the names: ffprobe cannot look into an archive.
 ## Inbox
 
 Uncertain matches from watch folders and the hook wait here with the reason (two candidates with a
-similar score, a double episode, a season guessed from an absolute number …). A
+similar score, a double episode, a season guessed from an absolute number, a [doubtful season](workbench.md#doubtful-seasons) …). A
 [notification](#notifications) can tell you when something new arrives.
 
 The files of one season or album are one entry, also when they came in one by one; files without a match
 are grouped by the title in their names. For the whole group, or for a single file after *Show files*:
 
-- **Approve** renames them. *Approve all above 80 %* does it for every sure match in the inbox.
+- **Approve** renames them. *Approve all above 80 %* does it for every sure match in the inbox, never for a [doubtful season](workbench.md#doubtful-seasons).
 - **Assign** picks the right series, movie or album, for a single file without a match also on the dashboard. The
   files stay in the inbox with their new names until you approve them. *Change* opens a file that has a match in the
   workbench, *Open in the workbench* one that has none.

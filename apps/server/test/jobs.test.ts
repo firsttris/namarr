@@ -676,7 +676,9 @@ describe("JobService: ffprobe", () => {
     const probe = vi.fn(async () => ({ resolution: "2160p", videoCodec: "H.265", audio: [] }));
     jobs = new JobService({ db, bus, provider: () => new DemoProvider(), log, notify, probe });
     const { by } = await analyzed({ template: { episode: "{n} {s00e00} {vf} {vc}" } });
-    expect(probe).toHaveBeenCalledTimes(2); // only the two names without codec
+    // The two names without codec, the rest of the small season for its running time, and no file twice
+    expect(probe).toHaveBeenCalledTimes(4);
+    expect(new Set(probe.mock.calls.map((c) => (c as unknown as string[])[0])).size).toBe(4);
     expect(by("severance.204-205.720p.mkv").targetPath).toBe(path.join(media(), "Severance S02E04-E05 720p H.265.mkv"));
     expect(by("Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv").targetPath).toBe(path.join(media(), "Severance S02E01 1080p H.264.mkv"));
   });
@@ -686,7 +688,7 @@ describe("JobService: ffprobe", () => {
     const probe = vi.fn(async () => (calls++ === 0 ? undefined : { resolution: "2160p", videoCodec: "H.265", audio: [] }));
     jobs = new JobService({ db, bus, provider: () => new DemoProvider(), log, notify, probe });
     const { items } = await analyzed();
-    expect(probe).toHaveBeenCalledTimes(2);
+    expect(probe).toHaveBeenCalledTimes(4);
     // The second file still gets what ffprobe read.
     expect(items.filter((i) => (i.parsedJson as Parsed).release.videoCodec === "H.265")).toHaveLength(1);
   });

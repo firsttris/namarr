@@ -3,13 +3,17 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type MediaCandidate, type MetadataProvider, partialOf, scan } from "@namarr/core";
 import {
+  allItems,
   type Db,
   insertOperation,
+  listLibraryFiles,
   listOperations,
   OPEN,
   openDatabase,
+  setFileMedia,
   setSettings,
   syncLibraryEpisodes,
+  updateItem,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
@@ -178,6 +182,51 @@ describe("Infodateien schreiben", () => {
     };
     await nfo.preview(titleId);
     expect(listed).toBe(1);
+  });
+});
+
+describe("Folgen mit zweifelhaften Nummern bekommen keine", () => {
+  const listed = (titleId: number) =>
+    syncLibraryEpisodes(
+      db,
+      titleId,
+      EPISODES.map((e) => ({
+        season: e.season,
+        episode: e.episode,
+        title: e.title,
+        absolute: e.absolute ?? null,
+        airDate: null,
+        runtime: 45,
+      })),
+    );
+
+  it("nicht, wenn die Datei doppelt so lang läuft wie ihre Folge, und zählt dann auch nicht als fehlend", async () => {
+    const titleId = await library([1, 2]);
+    listed(titleId);
+    await writeAll(titleId);
+    await fs.rm(at(info(2)));
+    const two = listLibraryFiles(db, titleId).find((f) => f.episode === 2)!;
+    setFileMedia(db, two, { duration: 90 * 60, audio: [], subtitles: [] } as never, []);
+    const row = (await nfo.preview(titleId)).rows.find((r) => r.fileId === two.id)!;
+    expect(row).toMatchObject({ state: "skip" });
+    expect(row.reason).toContain("nfo_reason_doubt");
+    expect(row.content).toBeUndefined();
+    expect(await nfo.check(titleId)).toBeUndefined();
+  });
+
+  it("nicht, wenn die Datei beim Prüfen wegen eines Zweifels wartet, bis der Benutzer sie bestätigt", async () => {
+    const titleId = await library();
+    const job = await jobs.create({
+      paths: [at(video(1))],
+      config: { mode: "media", action: "test", conflictPolicy: "skip", template: { episode: "Show - S{s00}E{e00}" } },
+    });
+    await jobs.idle();
+    const [item] = allItems(db, job.id);
+    updateItem(db, item!.id, { approved: false, reasons: ['\u0002["jobs_doubt_names",{}]\u0003'] });
+    db.$client.run("UPDATE library_files SET job_item_id = ?", [item!.id]);
+    expect((await nfo.preview(titleId)).rows[0]!.reason).toContain("nfo_reason_doubt");
+    updateItem(db, item!.id, { approved: true });
+    expect((await nfo.preview(titleId)).rows[0]!.state).toBe("write");
   });
 });
 

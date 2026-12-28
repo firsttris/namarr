@@ -91,7 +91,7 @@ export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Pr
       </div>
       {open && (
         <div id={listId} className="border-t border-row bg-panel-2 sm:pl-6">
-          <GroupFiles itemIds={group.itemIds.slice(0, limit)} busy={busy} onApprove={onApprove} onIgnore={onIgnore} />
+          <GroupFiles itemIds={group.itemIds.slice(0, limit)} shared={group.reason} busy={busy} onApprove={onApprove} onIgnore={onIgnore} />
           {group.itemIds.length > limit && (
             <div className="px-4 py-3 sm:px-5">
               <Button size="sm" onClick={() => setLimit(limit + INBOX_PAGE)}>
@@ -105,7 +105,13 @@ export function InboxGroupRow({ group, busy, onApprove, onIgnore, onAssign }: Pr
   );
 }
 
-function GroupFiles({ itemIds, busy, onApprove, onIgnore }: { itemIds: number[] } & Pick<Props, "busy" | "onApprove" | "onIgnore">) {
+function GroupFiles({
+  itemIds,
+  shared,
+  busy,
+  onApprove,
+  onIgnore,
+}: { itemIds: number[]; shared: string | null } & Pick<Props, "busy" | "onApprove" | "onIgnore">) {
   const { data, error } = useQuery({
     queryKey: ["inbox", "items", itemIds],
     queryFn: async () => {
@@ -121,6 +127,7 @@ function GroupFiles({ itemIds, busy, onApprove, onIgnore }: { itemIds: number[] 
     <InboxRow
       key={entry.item.id}
       grouped
+      shared={shared}
       entry={entry}
       last={i === data.length - 1}
       busy={busy}

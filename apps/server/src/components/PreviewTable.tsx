@@ -9,7 +9,16 @@ import { Arrow } from "./icons";
 import { Button, cx, PathName, Poster, tableHeadClass } from "./ui";
 
 type Row =
-  | { kind: "group"; key: string; match: MatchResult; count: number /** Files that can be approved together. */; waiting: number[] }
+  | {
+      kind: "group";
+      key: string;
+      match: MatchResult;
+      count: number;
+      /** Files that can be approved together. */
+      waiting: number[];
+      /** Why the whole season waits; said here once. */
+      doubt?: { reason: string; itemId: number };
+    }
   | { kind: "item"; key: string; item: JobItem; index: number /** Its group has a button for all of them. */; shared?: boolean }
   | { kind: "companion"; key: string; item: JobItem; from: string; to: string };
 
@@ -31,6 +40,8 @@ export function buildRows(items: JobItem[]): Row[] {
       if (group?.kind === "group") {
         group.count++;
         if (item.state === "needs_review" && item.targetPath) group.waiting.push(item.id);
+        const reason = item.state === "needs_review" && item.reasons?.find((r) => /"jobs_doubt_(season|numbered)/.test(r));
+        if (reason) group.doubt ??= { reason, itemId: item.id };
       }
     } else lastKey = undefined;
     rows.push({ kind: "item", key: `i-${item.id}`, item, index });
@@ -58,6 +69,9 @@ type Props = {
   onSearch?: (item: JobItem) => void;
   onApprove?: (itemIds: number[]) => void;
   approving?: boolean;
+  /** Numbers a season in order, several episodes per file. */
+  onNumber?: (itemId: number) => void;
+  numbering?: boolean;
   /** Scrolled to when the files are there (a link from the inbox). */
   reveal?: number;
   /** What the list is narrowed down to: another filter starts at its top. */
@@ -85,6 +99,8 @@ export function PreviewTable({
   onSearch,
   onApprove,
   approving,
+  onNumber,
+  numbering,
   reveal,
   filter,
 }: Props) {
@@ -198,6 +214,11 @@ export function PreviewTable({
                   waiting={row.waiting.length}
                   onApprove={onApprove && row.waiting.length > 1 ? () => onApprove(row.waiting) : undefined}
                   approving={approving}
+                  doubt={row.doubt?.reason}
+                  onNumber={
+                    onNumber && row.doubt?.reason.includes('"jobs_doubt_seasonFits"') ? () => onNumber(row.doubt!.itemId) : undefined
+                  }
+                  numbering={numbering}
                 />
               )}
               {row.kind === "item" && (
@@ -260,6 +281,9 @@ function GroupRow({
   waiting,
   onApprove,
   approving,
+  doubt,
+  onNumber,
+  numbering,
 }: {
   match: MatchResult;
   count: number;
@@ -267,7 +291,11 @@ function GroupRow({
   waiting: number;
   onApprove?: () => void;
   approving?: boolean;
+  doubt?: string;
+  onNumber?: () => void;
+  numbering?: boolean;
 }) {
+  const localize = useLocalize();
   const best = match.best!;
   const season = match.episodes[0]?.season;
   return (
@@ -299,6 +327,16 @@ function GroupRow({
           </Button>
         )}
       </div>
+      {doubt && (
+        <div role="gridcell" className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 md:col-span-3">
+          <p className="m-0 min-w-0 flex-grow basis-64 text-[13px] text-accent-soft">{localize(doubt)}</p>
+          {onNumber && (
+            <Button size="sm" disabled={numbering} onClick={onNumber}>
+              {m.preview_numberInOrder()}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

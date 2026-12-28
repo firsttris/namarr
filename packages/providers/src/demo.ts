@@ -13,10 +13,10 @@ import { msg } from "@namarr/core/i18n";
 
 type Entry = MediaCandidate & { episodes?: EpisodeInfo[] };
 
-const series = (id: string, title: string, year: number, seasons: Record<number, string[]>): Entry => {
+const series = (id: string, title: string, year: number, runtime: number, seasons: Record<number, string[]>): Entry => {
   let abs = 0;
   const episodes = Object.entries(seasons).flatMap(([s, titles]) =>
-    titles.map((t, i) => ({ season: Number(s), episode: i + 1, title: t, absolute: ++abs })),
+    titles.map((t, i) => ({ season: Number(s), episode: i + 1, title: t, absolute: ++abs, runtime })),
   );
   return { provider: "tmdb", id, kind: "series", title, year, episodes, episodeCount: episodes.length };
 };
@@ -26,7 +26,7 @@ const series = (id: string, title: string, year: number, seasons: Record<number,
  * TMDB key. Enabled with `NAMARR_DEMO=1`.
  */
 const CATALOG: Entry[] = [
-  series("95396", "Severance", 2022, {
+  series("95396", "Severance", 2022, 50, {
     1: [
       "Gute Neuigkeiten über die Hölle",
       "Halb-Lokal",
@@ -51,10 +51,12 @@ const CATALOG: Entry[] = [
       "Cold Harbor",
     ],
   }),
-  series("2316", "The Office", 2005, { 3: ["Gay Witch Hunt", "The Convention", "The Coup", "Grief Counseling", "Initiation", "Diwali"] }),
-  series("2996", "The Office", 2001, { 1: ["Downsize", "Work Experience", "The Quiz", "Training", "New Girl", "Judgement"] }),
-  series("209867", "Frieren", 2023, { 1: Array.from({ length: 28 }, (_, i) => `Episode ${i + 1}`) }),
-  series("70523", "Dark", 2017, {
+  series("2316", "The Office", 2005, 22, {
+    3: ["Gay Witch Hunt", "The Convention", "The Coup", "Grief Counseling", "Initiation", "Diwali"],
+  }),
+  series("2996", "The Office", 2001, 30, { 1: ["Downsize", "Work Experience", "The Quiz", "Training", "New Girl", "Judgement"] }),
+  series("209867", "Frieren", 2023, 24, { 1: Array.from({ length: 28 }, (_, i) => `Episode ${i + 1}`) }),
+  series("70523", "Dark", 2017, 50, {
     1: ["Geheimnisse", "Lügen", "Vergangenheit und Gegenwart", "Doppelleben", "Wahrheiten", "Sic Mundus Creatus Est"],
   }),
   { provider: "tmdb", id: "387", kind: "movie", title: "Das Boot", year: 1981 },

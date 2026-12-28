@@ -60,6 +60,7 @@ type TvdbEpisode = {
   absoluteNumber?: number;
   name?: string | null;
   aired?: string | null;
+  runtime?: number | null;
 };
 type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] }; links?: { next?: string | null } };
 
@@ -361,6 +362,7 @@ export class TvdbProvider implements MetadataProvider {
       airDate: e.aired || undefined,
       overview: e.overview?.trim() || undefined,
       id: e.id ? String(e.id) : undefined,
+      runtime: e.runtime || undefined,
     };
   }
 }

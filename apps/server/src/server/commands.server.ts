@@ -127,7 +127,9 @@ const ANSWER_WITHIN = 20_000;
  */
 export async function approveInbox(rt: Runtime, data: z.infer<typeof approveInboxInput>) {
   const asked = data.itemIds && new Set(data.itemIds);
-  const chosen = inboxIdsFrom(rt.db, data.minConfidence ?? 0).filter((id) => !asked || asked.has(id));
+  // By a threshold, nobody has looked at the files
+  const threshold = data.minConfidence !== undefined;
+  const chosen = inboxIdsFrom(rt.db, data.minConfidence ?? 0, { doubted: !threshold }).filter((id) => !asked || asked.has(id));
   const busy: number[] = [];
   const byJob = await rt.jobs.approve(chosen, busy);
   let refused = busy.length ? new JobError(JOB_BUSY) : undefined;

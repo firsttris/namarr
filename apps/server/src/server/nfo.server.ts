@@ -19,6 +19,7 @@ import {
   allowedRoots,
   type Db,
   dropOperation,
+  getItem,
   getLibraryTitle,
   getSettings,
   hasNfoWrites,
@@ -35,6 +36,8 @@ import {
   wroteNfoAt,
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
+import { isDoubtReason } from "./job-common.server.ts";
+import { doubtfulFiles } from "./library-health.server.ts";
 
 /**
  * Info files (`<video>.nfo`) for the episodes of a series, so that a media server shows the titles namarr filed them
@@ -183,6 +186,20 @@ function keysOf(file: LibraryFileRow): Keys {
   return Array.from({ length: last - file.episode + 1 }, (_, i) => ({ season: file.season!, episode: file.episode! + i }));
 }
 
+/**
+ * The files whose number is not sure: by their running time, or because a check holds them back for a doubt until the
+ * user has said so. No info file is offered for them.
+ */
+function doubtsOf(db: Db, titleId: number): Set<number> {
+  const files = listLibraryFiles(db, titleId);
+  const long = doubtfulFiles(files, listLibraryEpisodes(db, titleId));
+  const held = files.filter((f) => {
+    const item = f.jobItemId === null ? undefined : getItem(db, f.jobItemId);
+    return item && item.state !== "done" && !item.approved && item.reasons.some(isDoubtReason);
+  });
+  return new Set([...long, ...held].map((f) => f.id));
+}
+
 export type NfoRow = {
   fileId: number;
   /** The video. */
@@ -251,6 +268,7 @@ export class NfoService {
     const roots = allowedRoots(getSettings(db));
     const taken = new Set<string>();
     const inFolder = folders(this.listing);
+    const doubts = doubtsOf(db, titleId);
     const rows: Planned[] = [];
     for (const file of this.filesOf(titleId, wanted)) {
       const there = namesIn(await inFolder(path.dirname(file.path)), file.path);
@@ -268,6 +286,10 @@ export class NfoService {
       const stop = (state: "kept" | "skip", reason: string) => Object.assign(row, { state, reason });
       if (isExtra(file.path)) {
         stop("skip", msg("nfo_reason_extra"));
+        continue;
+      }
+      if (doubts.has(file.id)) {
+        stop(there.length ? "kept" : "skip", msg("nfo_reason_doubt"));
         continue;
       }
       // Two videos of one name share their info file
@@ -325,7 +347,8 @@ export class NfoService {
     const inFolder = folders(this.listing);
     const found: NfoCheck = { wrong: [], missing: [] };
     let own = 0;
-    for (const file of this.filesOf(titleId, (f) => !isExtra(f.path))) {
+    const doubts = doubtsOf(db, titleId);
+    for (const file of this.filesOf(titleId, (f) => !isExtra(f.path) && !doubts.has(f.id))) {
       const folder = await inFolder(path.dirname(file.path));
       if (!folder.has(folded(path.basename(file.path)))) continue;
       const there = namesIn(folder, file.path);

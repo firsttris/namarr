@@ -42,6 +42,7 @@ import {
   getSettings,
   type LibraryFileRow,
   type LibraryTitleRow,
+  listLibraryEpisodes,
   listLibraryFiles,
   listOverrides,
   type Operation,
@@ -53,7 +54,7 @@ import { movieHash } from "@namarr/providers";
 import { episodesOf, isExtra } from "~/lib/library-copies";
 import { CHOSEN, type JobServiceDeps } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
-import { runningTimes } from "./library-health.server.ts";
+import { longFiles, runningTimes } from "./library-health.server.ts";
 
 // "Check the content": what the files of a title are by what speaks of them besides their names. It changes nothing;
 // a suggestion only becomes a decision for the file in a preview job (`fix`).
@@ -309,7 +310,7 @@ export class ContentCheckService {
     const checked = files.filter(inSeason);
     run.total = checked.length;
 
-    const times = runningTimes(title, files);
+    const times = runningTimes(title, files, longFiles(files, listLibraryEpisodes(db, title.id)));
     const { subtitles } = settings;
     run.lookups = !subtitles.apiKey ? "nokey" : subtitles.identify ? "on" : "off";
     const source = run.lookups === "on" ? this.deps.identify?.(subtitles) : undefined;

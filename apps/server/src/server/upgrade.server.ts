@@ -29,9 +29,11 @@ import {
   getLibraryTitle,
   type JobItem,
   type KeptRow,
+  type LibraryEpisodeRow,
   type LibraryFileRow,
   type LibraryTitleRow,
   listKept,
+  listLibraryEpisodes,
   listLibraryFiles,
   listLibraryTitles,
   listQuasarrDownloads,
@@ -44,7 +46,7 @@ import { lacks } from "~/lib/library-health";
 import type { Reason, Threshold, UpgradeSort } from "~/lib/upgrade";
 import { fetchedFor } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
-import { runningTimes, tooShort } from "./library-health.server.ts";
+import { longFiles, runningTimes, tooShort } from "./library-health.server.ts";
 import type { ParsedQuasarrRelease, QuasarrService, SearchContext } from "./quasarr.server.ts";
 
 /** "Could be better": what of the library is below what the user wants, and replacing it with a download. */
@@ -144,11 +146,23 @@ function haveOf(files: LibraryFileRow[]): Have {
 
 const union = (all: Reason[][]) => (["resolution", "language", "damaged"] as const).filter((r) => all.some((some) => some.includes(r)));
 
-type Wanting = { kept: Set<string>; broken: Set<string>; below: number; wanted: string };
+type Wanting = {
+  kept: Set<string>;
+  broken: Set<string>;
+  below: number;
+  wanted: string;
+  /** Running times of the episodes, by title. */
+  episodes: Map<number, LibraryEpisodeRow[]>;
+};
 
-function foundOf(title: LibraryTitleRow, files: LibraryFileRow[], { kept, broken, below, wanted }: Wanting): Found | undefined {
+function foundOf(
+  title: LibraryTitleRow,
+  files: LibraryFileRow[],
+  { kept, broken, below, wanted, episodes: runtimes }: Wanting,
+): Found | undefined {
   const isKept = (season: number) => kept.size > 0 && kept.has(keptKey({ ...title, season }));
-  const expected = runningTimes(title, files);
+  const long = longFiles(files, runtimes.get(title.id) ?? []);
+  const expected = runningTimes(title, files, long);
   const reasons = new Map(files.map((f) => [f, fileReasons(f, below, wanted, expected.get(f), broken)]));
   if (title.kind === "movie") {
     const film = files.filter((f) => !isExtra(f.path));
@@ -191,8 +205,10 @@ export function survey(
   o: Pick<ListOptions, "below" | "wanted">,
   /** Paths the file check found damaged or unreadable. */
   broken: Set<string> = new Set(),
+  episodes: LibraryEpisodeRow[] = [],
 ): Survey {
   const byTitle = grouped(files, (f) => f.titleId);
+  const runtimes = grouped(episodes, (e) => e.titleId);
   const kept = new Set(keptRows.map(keptKey));
   const below = rankOf("resolution", o.below)!;
   const known = new Map(titles.map((t) => [titleKey(t), t]));
@@ -203,7 +219,9 @@ export function survey(
     else for (const a of f.media.audio) if (a.language) languages.add(a.language);
   }
   return {
-    found: titles.flatMap((t) => (t.ignored ? [] : (foundOf(t, byTitle.get(t.id) ?? [], { kept, broken, below, wanted: o.wanted }) ?? []))),
+    found: titles.flatMap((t) =>
+      t.ignored ? [] : (foundOf(t, byTitle.get(t.id) ?? [], { kept, broken, below, wanted: o.wanted, episodes: runtimes }) ?? []),
+    ),
     kept: keptRows
       .flatMap((k) => {
         const t = known.get(titleKey(k));
@@ -410,7 +428,10 @@ export class UpgradeService {
     const elsewhere = db.$client.query("PRAGMA data_version").get() as { data_version: number };
     const key = `${written.n}|${elsewhere.data_version}|${o.below}|${o.wanted}`;
     if (this.surveyed?.key !== key)
-      this.surveyed = { key, survey: survey(listLibraryTitles(db), listLibraryFiles(db), listKept(db), o, brokenFiles(db)) };
+      this.surveyed = {
+        key,
+        survey: survey(listLibraryTitles(db), listLibraryFiles(db), listKept(db), o, brokenFiles(db), listLibraryEpisodes(db)),
+      };
     return this.surveyed.survey;
   }
 
@@ -545,7 +566,7 @@ export class UpgradeService {
 
   private async compare(dl: QuasarrDownloadRow, title: Wished, items: JobItem[], wanted: string): Promise<Candidate[]> {
     const files = listLibraryFiles(this.deps.db, title.id);
-    const expected = runningTimes(title, files);
+    const expected = runningTimes(title, files, longFiles(files, listLibraryEpisodes(this.deps.db, title.id)));
     const planned = items.map((item) => this.planned(dl, title, item, files));
     const uses = new Map<number, number>();
     for (const p of planned) if (p.old) uses.set(p.old.id, (uses.get(p.old.id) ?? 0) + 1);

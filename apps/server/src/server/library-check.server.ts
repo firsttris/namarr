@@ -15,6 +15,7 @@ import {
 } from "@namarr/db";
 import { AUTO_APPROVE } from "~/lib/constants";
 import { deletedEpisode, isExtra } from "~/lib/library-copies";
+import { isDoubtReason } from "./job-common.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
 /** Files or titles sent to the page per list; the counts are always complete. */
@@ -77,7 +78,9 @@ export async function libraryReport(
   // Stopped before anything was recognized: that says nothing about the folder
   if (job.status === "cancelled" && !items.some((i) => i.matchJson)) return null;
   const sure = items.filter(isSure);
-  const wrong = items.filter((i) => i.state !== "done" && i.targetPath && i.targetPath !== i.sourcePath && isSure(i));
+  // A name in doubt is not listed as the right one
+  const doubted = (i: JobItem) => !i.approved && i.reasons.some(isDoubtReason);
+  const wrong = items.filter((i) => i.state !== "done" && i.targetPath && i.targetPath !== i.sourcePath && isSure(i) && !doubted(i));
 
   const copies = new Map<string, { title: string; year?: number; episode?: string; files: CheckFile[] }>();
   const bySeries = new Map<string, { match: MatchResult; items: JobItem[] }>();

@@ -129,6 +129,9 @@ nearly the file's then waits for your approval; the search with "ä" is repeated
 
 ## Split episodes
 
+Files that each hold a whole episode are not parts, whatever their names say: they wait for you
+([doubtful seasons](workbench.md#doubtful-seasons)).
+
 An episode in several files gets one `part` per file, which the built-in formats append (`- pt1`,
 `- pt2` for Plex). A letter behind the number is always a part (`S08E20a`, `1x05b`), so is `CD1` in one word. `Teil 2`,
 `Part 2`, `CD 2` or a bare number before the language (`S01E02.Title.2.GERMAN`) counts only when a job holds several
@@ -173,6 +176,8 @@ it is called. **You only need this if your media server shows other titles than 
 - **Writing:** *Write info files for Jellyfin* on the page of a series (not offered when only Plex is set up). A preview
   shows which video gets one, what is in it, which are left as they are and why. Nothing is written before you click,
   and namarr writes none on its own.
+- **Doubtful numbers:** a file that [waits because of a doubt](workbench.md#doubtful-seasons), or that runs about
+  double or is filed as a part though it is as long as an episode, gets none: nobody is sure of its number.
 - **What is in it:** per episode of the file an `<episodedetails>` with title, season, episode, air date, plot and the
   source's ID of that episode, in the language for titles. Season and episode are those of the file name; for
   `Show - 014`, as the source counts them. No `lockdata`, so the media server still adds pictures and whatever the file

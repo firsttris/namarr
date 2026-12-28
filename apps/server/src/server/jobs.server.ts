@@ -3,6 +3,7 @@ import * as path from "node:path";
 import {
   type Action,
   type AlbumFile,
+  ASSUMED,
   assignParts,
   assignTracks,
   buildPreviewPaced,
@@ -10,6 +11,8 @@ import {
   circleBreakers,
   circleGroups,
   cleanupEmptyDirs,
+  DOUBLE_EPISODE,
+  EPISODE_NOT_FOUND,
   type ExecuteOptions,
   entryParsed,
   executeOperation,
@@ -48,6 +51,7 @@ import {
   resolveInRoots,
   type ScannedFile,
   scan,
+  seasonFacts,
   type UnpackSource,
   undoOperation,
 } from "@namarr/core";
@@ -130,6 +134,7 @@ import {
   fetchedFor,
   hasTwin,
   inboxEntry,
+  isDoubtReason,
   isNote,
   isOtherPartReason,
   isSubtitleOf,
@@ -149,6 +154,7 @@ import {
   titleOf,
   toRecord,
 } from "./job-common.server.ts";
+import { judged, markDoubts, measureRunningTimes, NUMBERED, seasonAround, type Unread } from "./job-doubts.server.ts";
 import { askFiles } from "./job-evidence.server.ts";
 import { probeMissing, probeMusic, probeOnce, qualityOfFile } from "./job-media.server.ts";
 import {
@@ -279,6 +285,8 @@ export class JobService {
   private readonly metaCache = new Map<string, FileMeta>();
   /** Work on files that runs or waits. */
   private changing = 0;
+  /** Files whose running time could not be read, by item. */
+  private readonly unread = new Map<number, Unread>();
 
   constructor(private readonly deps: JobServiceDeps) {}
 
@@ -659,11 +667,18 @@ export class JobService {
       }
 
       this.progress(job, "previewing", 0, files.length);
-      await this.computePreview(jobId, undefined, undefined, 1, (done, total) => {
-        // 100 % is only reached when the job transitions to "ready"
-        const capped = total > 0 ? Math.min(done, total - 1) : 0;
-        this.progress(job, "previewing", capped, total);
-      });
+      await this.computePreview(
+        jobId,
+        undefined,
+        undefined,
+        1,
+        (done, total) => {
+          // 100 % is only reached when the job transitions to "ready"
+          const capped = total > 0 ? Math.min(done, total - 1) : 0;
+          this.progress(job, "previewing", capped, total);
+        },
+        probe,
+      );
       // The source may have taken its time for the details
       if (signal.aborted) return this.finishCancelled(job);
       const counts = countItemsByState(db, jobId);
@@ -731,6 +746,7 @@ export class JobService {
           results.set(input.key, {
             best: hintedCandidate,
             episodes: matchedEpisodes,
+            ...(hint.kind === "series" ? seasonFacts(input.parsed, matchedEpisodes, allEpisodes, input.file) : {}),
             alternatives: [],
             confidence: contradicts ? 0.4 : 0.95,
             reasons: contradicts ? ["Filename contradicts expected Quasarr download"] : [],
@@ -839,10 +855,29 @@ export class JobService {
     return total - answered.length;
   }
 
+  /** Why a file waits, as the inbox says it. */
+  private inboxReason(reasons: string[], job: Job): string {
+    const reason = reasons[0] ?? msg("jobs_reason_belowThreshold");
+    return job.config.alwaysReview ? (reasons[0] ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
+  }
+
+  /** A doubt comes and goes with the other files of the season: the inbox must not keep saying an old one. */
+  private refreshInbox(job: Job, items: JobItem[], updates: { id: number; values: { reasons?: string[] } }[]) {
+    const { db } = this.deps;
+    const before = new Map(items.map((i) => [i.id, i]));
+    const changed = updates.filter(({ id, values }) => [...(values.reasons ?? []), ...before.get(id)!.reasons].some(isDoubtReason));
+    const waiting = new Set(
+      inboxItems(
+        db,
+        changed.map((c) => c.id),
+      ).map((e) => e.item.id),
+    );
+    for (const { id, values } of changed) if (waiting.has(id)) addToInbox(db, id, this.inboxReason(values.reasons!, job));
+  }
+
   /** Puts a file into the inbox and returns the reason shown there. */
   private park(item: JobItem, job: Job): string {
-    const reason = item.reasons[0] ?? msg("jobs_reason_belowThreshold");
-    const shown = job.config.alwaysReview ? (item.reasons[0] ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
+    const shown = this.inboxReason(item.reasons, job);
     addToInbox(this.deps.db, item.id, shown);
     updateItem(this.deps.db, item.id, { state: "needs_review" });
     return shown;
@@ -918,6 +953,8 @@ export class JobService {
     const job = getJob(this.deps.db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
+    // Asked for the preview as such, not for a change of it: what could not be read is read again
+    if (!patch) for (const { id } of allItems(this.deps.db, jobId)) this.unread.delete(id);
     return this.computePreview(jobId, patch && { ...patch, order: ++this.patches });
   }
 
@@ -932,13 +969,15 @@ export class JobService {
     only?: Set<number>,
     round = 1,
     onProgress?: (done: number, total: number) => void,
+    /** What the analysis read already is not read again. */
+    probe = this.deps.probe,
   ): Promise<ReturnType<typeof countItemsByState>> {
     const { db } = this.deps;
     let job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     const again = () => {
       if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
-      return this.computePreview(jobId, change, only, round + 1, onProgress);
+      return this.computePreview(jobId, change, only, round + 1, onProgress, probe);
     };
     job = this.dropStaleConsent(job);
     const { order = 0, ...asked } = change ?? {};
@@ -991,10 +1030,29 @@ export class JobService {
           return again();
       }
     }
+    // Reading takes up to half of what is left of the way
+    const from = detailsRan ? 0.7 : 0;
+    let read = false;
+    if (judged(job))
+      await measureRunningTimes({ db, probe }, allItems(db, jobId), {
+        failed: this.unread,
+        // The analysis that runs; there is none for a change by hand
+        signal: this.aborts.get(jobId)?.signal,
+        onProgress:
+          onProgress && total
+            ? (done, n) => {
+                read = true;
+                onProgress(Math.round((from + ((1 - from) / 2) * (done / n)) * total), total);
+              }
+            : undefined,
+      });
+    // Read anew: the running times are with the files now
+    const wanted = new Set(items.map((i) => i.id));
+    items = open().filter((i) => wanted.has(i.id));
     const written = writes(db);
     const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
     if (job.config.mode !== "media" && needsMetadata(job.config.rules ?? [])) await loadMetadata(this.deps, this.metaCache, inputs);
-    const base = detailsRan ? Math.round(total * 0.7) : 0;
+    const base = Math.round(total * (read ? from + (1 - from) / 2 : from));
     const span = total - base;
     const preview = await buildPreviewPaced(
       inputs,
@@ -1002,7 +1060,8 @@ export class JobService {
       onProgress && total ? (done, n) => onProgress(base + Math.round((done / n) * span), total) : undefined,
     );
     await markExisting(preview, job.config.action, Boolean(job.config.decided));
-    const outdated = replacesFiles(job.config.conflictPolicy) ? await markOtherParts(db, preview, items) : new Set<number>();
+    const outdated = markDoubts(job, preview, items, allItems(db, jobId), this.unread);
+    if (replacesFiles(job.config.conflictPolicy)) for (const id of await markOtherParts(db, preview, items)) outdated.add(id);
     const changed: number[] = [];
     const current = db.transaction(() => {
       // Other rules or another target meanwhile: these names belong to neither
@@ -1051,6 +1110,7 @@ export class JobService {
         changed.push(item.id);
       });
       updatePreviews(db, updates);
+      this.refreshInbox(job, items, updates);
       return true;
     });
     if (!current) return again();
@@ -1120,14 +1180,70 @@ export class JobService {
   ) {
     const best = await provider.details(chosen.kind, chosen.id, { language });
     const list = best.kind === "series" ? await provider.episodes(best.id, { language, order }) : [];
-    return (item: JobItem): StoredMatch => ({
-      best,
-      episodes: best.kind === "series" ? resolveEpisodes(entryParsed(best, item.parsedJson as Parsed), list) : [],
-      alternatives: (item.matchJson as StoredMatch | null)?.alternatives ?? [],
-      confidence: 1,
-      reasons: [CHOSEN],
-      overridden: true,
+    return (item: JobItem): StoredMatch => {
+      const parsed = entryParsed(best, item.parsedJson as Parsed);
+      const episodes = best.kind === "series" ? resolveEpisodes(parsed, list) : [];
+      // Chosen by hand is the title; what the numbers and names say about it stays as doubtful as before
+      const unlisted = best.kind === "series" && episodes.length < parsed.episodes.length;
+      return {
+        best,
+        episodes,
+        ...(best.kind === "series" ? seasonFacts(parsed, episodes, list, item.sourcePath) : {}),
+        alternatives: (item.matchJson as StoredMatch | null)?.alternatives ?? [],
+        confidence: 1,
+        reasons: unlisted ? [CHOSEN, EPISODE_NOT_FOUND] : [CHOSEN],
+        overridden: true,
+      };
+    };
+  }
+
+  /**
+   * Numbers a season whose files each hold as many episodes, in their order: file 1 is E01E02, file 2 E03E04. A proposal
+   * in the preview, which the user approves like any other doubtful match.
+   */
+  async numberInOrder(jobId: number, itemId: number): Promise<void> {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    if (!job) throw new JobError(JOB_NOT_FOUND);
+    this.assertIdle(job);
+    const season = seasonAround(db, jobId, itemId);
+    const times = season?.times;
+    if (!season || !times) throw new JobError(msg("jobs_error_changed"));
+    const settings = this.settings();
+    const { best } = season.items[0]!.match;
+    const provider = this.deps.provider(settings, { series: best.provider as JobConfig["provider"] });
+    if (!provider) throw new JobError(NO_PROVIDER);
+    const list = (
+      await provider.episodes(best.id, {
+        season: season.season,
+        language: job.config.language ?? settings.language,
+        order: job.config.order,
+      })
+    )
+      .filter((e) => e.season === season.season)
+      .sort((a, b) => a.episode - b.episode);
+    if (list.length !== times * season.items.length) throw new JobError(msg("jobs_error_changed"));
+    const ordered = [...season.items].sort(
+      (a, b) =>
+        a.parsed.episodes[0]! - b.parsed.episodes[0]! || a.item.sourcePath.localeCompare(b.item.sourcePath, undefined, { numeric: true }),
+    );
+    for (const { item } of ordered) this.assertUnchanged(item);
+    db.transaction(() => {
+      ordered.forEach(({ item, match }, i) => {
+        updateItem(db, item.id, {
+          approved: false,
+          matchJson: {
+            ...match,
+            episodes: list.slice(i * times, (i + 1) * times),
+            confidence: Math.min(match.confidence, ASSUMED),
+            reasons: [NUMBERED, DOUBLE_EPISODE],
+            otherTitle: undefined,
+            overridden: true,
+          },
+        });
+      });
     });
+    await this.computePreview(jobId);
   }
 
   /** Inbox files by job, without the ones already renamed; throws when one of the jobs is busy. */

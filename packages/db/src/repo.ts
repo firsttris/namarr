@@ -16,6 +16,7 @@ import {
   max,
   ne,
   notInArray,
+  notLike,
   or,
   type SQL,
   sql,
@@ -1164,6 +1165,7 @@ export function inboxGroups(db: AnyDb, sureFrom: number): { total: number; sure:
       folder: parsed<string>("music.folder"),
       loose: parsed<number>("music.loose"),
       reason: inbox.reason,
+      doubted: sql<number>`${jobItems.reasons} like '%jobs_doubt_%'`,
     })
     .from(inbox)
     .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
@@ -1204,7 +1206,7 @@ export function inboxGroups(db: AnyDb, sureFrom: number): { total: number; sure:
     group.confidence = Math.min(group.confidence, r.confidence);
     if (r.ready) {
       group.ready.push(r.id);
-      if (r.confidence >= sureFrom) sure++;
+      if (r.confidence >= sureFrom && !r.doubted) sure++;
     }
   }
   // Within a group in the order the files were found: E01, E02, …
@@ -1227,13 +1229,13 @@ export function inboxItems(db: AnyDb, itemIds: number[]) {
   return itemIds.flatMap((id) => found.get(id) ?? []);
 }
 
-/** The files at or above a confidence. */
-export function inboxIdsFrom(db: AnyDb, minConfidence: number): number[] {
+/** The files at or above a confidence. A doubtful season is never approved by a threshold, however sure. */
+export function inboxIdsFrom(db: AnyDb, minConfidence: number, { doubted = true } = {}): number[] {
   return db
     .select({ id: inbox.jobItemId })
     .from(inbox)
     .innerJoin(jobItems, eq(inbox.jobItemId, jobItems.id))
-    .where(gte(jobItems.confidence, minConfidence))
+    .where(and(gte(jobItems.confidence, minConfidence), doubted ? undefined : notLike(jobItems.reasons, "%jobs_doubt_%")))
     .all()
     .map((r) => r.id);
 }

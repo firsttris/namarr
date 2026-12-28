@@ -13,6 +13,7 @@ export const NO_MATCH = msg("matcher_reason_noMatch");
 /** The source did not answer; files of watch folders and the hook are looked up again later. */
 export const SOURCE_FAILED = msg("matcher_reason_sourceFailed");
 export const DOUBLE_EPISODE = msg("matcher_reason_doubleEpisode");
+export const EPISODE_NOT_FOUND = msg("matcher_reason_episodeNotFound");
 export const ID_FROM_FOLDER = msg("matcher_reason_idFromFolder");
 /** Requests for details at once; the source's own limiter keeps its rate. */
 const DETAILS_CONCURRENCY = 8;
@@ -50,6 +51,10 @@ export type MatchResult = {
   track?: AlbumTrack;
   /** Albums: the file is on no track of the release (a hidden or bonus track); `track` holds its own numbering. */
   extraTrack?: boolean;
+  /** Series: how many episodes the source lists for the season of this file. */
+  seasonSize?: number;
+  /** Series: the name carries the title of another episode of the season. */
+  otherTitle?: boolean;
   /** The source did not answer for this title (network, limit, key): not "no match", but "not known yet". */
   sourceFailed?: boolean;
   /** The template needs details of the title that the source did not give yet, or that nobody is there to ask for. */
@@ -64,7 +69,7 @@ export type MatchOverride = {
   seasonOffset?: number;
 };
 
-export type MatchInput = { key: string; parsed: Parsed };
+export type MatchInput = { key: string; parsed: Parsed /** Path of the file, for what its name says beyond `parsed`. */; file?: string };
 
 export type MatchOptions = {
   language?: string;
@@ -400,6 +405,44 @@ function locateEpisodes(
   // "Season 2/Show - 15" can be both the 15th of the season and the 15th of the show.
   const other = parsed.absolute !== undefined && counted[0] !== undefined && counted[0].episode !== inSeason[0]?.episode;
   return { episodes: inSeason, assumed: other };
+}
+
+/** A title shorter than this is too often just a word of a release name. */
+const TELLING_TITLE = 8;
+const AFTER_NUMBER = /(?:s\d{1,2}[ ._-]?e\d{1,3}(?:[ ._-]?-?e\d{1,3})*|\b\d{1,2}x\d{2,3}\b)(.*)$/i;
+
+const plainTitles = new WeakMap<EpisodeInfo, string>();
+
+/** What the season of a file says about its number and name, however its title was found. */
+export function seasonFacts(
+  parsed: Parsed,
+  own: EpisodeInfo[],
+  all: EpisodeInfo[],
+  file?: string,
+): Pick<MatchResult, "seasonSize" | "otherTitle"> {
+  const season = own[0]?.season ?? parsed.season;
+  const listed = all.filter((e) => e.season === season);
+  return {
+    ...(listed.length ? { seasonSize: listed.length } : {}),
+    ...(file && namesAnother(file, own, listed) ? { otherTitle: true } : {}),
+  };
+}
+
+/** Whether what follows the number in the name is the title of another episode of the season, not of its own. */
+export function namesAnother(file: string, own: EpisodeInfo[], season: EpisodeInfo[]): boolean {
+  const rest = AFTER_NUMBER.exec(file.slice(file.lastIndexOf("/") + 1))?.[1];
+  if (!rest || !own.length) return false;
+  const words = ` ${normalizeTitle(rest)} `;
+  const named = (e: EpisodeInfo) => {
+    // A long-running show has hundreds of titles, asked for by every file
+    let title = plainTitles.get(e);
+    if (title === undefined) {
+      title = e.title ? normalizeTitle(e.title) : "";
+      plainTitles.set(e, title);
+    }
+    return title.length >= TELLING_TITLE && words.includes(` ${title} `);
+  };
+  return !own.some(named) && season.some((e) => !own.some((o) => o.episode === e.episode) && named(e));
 }
 
 /** Maps the parsed numbering onto the provider's episode list. */
@@ -796,7 +839,7 @@ async function matchByName(
         }
         if (result.episodes.length < wanted) {
           result.confidence *= item.parsed.episodes.length === 0 && !item.parsed.date ? 0.5 : 0.7;
-          result.reasons.push(item.parsed.episodes.length === 0 ? msg("matcher_reason_noEpisode") : msg("matcher_reason_episodeNotFound"));
+          result.reasons.push(item.parsed.episodes.length === 0 ? msg("matcher_reason_noEpisode") : EPISODE_NOT_FOUND);
         }
         // With one entry per season (AniDB) the absolute number is exact, nothing is estimated.
         if (located.assumed && !best.seasonsAsEntries) {
@@ -804,6 +847,7 @@ async function matchByName(
           result.confidence = Math.min(result.confidence, ASSUMED);
         }
         if (item.parsed.episodes.length > 1) result.reasons.push(DOUBLE_EPISODE);
+        Object.assign(result, seasonFacts(parsed, result.episodes, episodes, item.file));
       }
       if (item.parsed.folderGuess && !override && !byId) {
         const isSure = best !== undefined && namesFilm(item.parsed, best);
