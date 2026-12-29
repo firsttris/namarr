@@ -432,7 +432,7 @@ view and the month are part of the address.
 
 The estimate compares the bit rate of a file (size by running time) with what H.265 usually needs for its resolution:
 about 17 Mbit/s for 2160p, 6 for 1080p, 3 for 720p, 1.8 for 576p and 1.5 for 480p, plus the sound tracks, which would
-stay as they are. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
+stay as they are. For AV1 the picture is taken to need about 85 % of that. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
 (told by the name only), DivX, XviD and VVC, damaged or too short files, extras of movies, files without a running time
 or resolution (or with one that cannot be right), and the spare copies of duplicates. A copy is spare only if the files
 that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
