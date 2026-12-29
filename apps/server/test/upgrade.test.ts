@@ -4,16 +4,19 @@ import * as path from "node:path";
 import { type ProbeVerdict, partialOf, replaceFile } from "@namarr/core";
 import {
   allItems,
+  createJob,
   type Db,
   deleteItems,
   failInterruptedJobs,
   getChecksum,
   getJob,
   getSettings,
+  insertItems,
   listLibraryFiles,
   listOperations,
   openDatabase,
   removeLibraryFileByPath,
+  replaceImdbRatings,
   resolveTargets,
   saveChecksum,
   setFileMedia,
@@ -27,6 +30,8 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanupSearch } from "../src/lib/cleanup.ts";
+import { upgradeSearch } from "../src/lib/upgrade.ts";
 import { automaticConfig } from "../src/server/automation.server.ts";
 import { EventBus } from "../src/server/events.server.ts";
 import { JobService } from "../src/server/jobs.server.ts";
@@ -44,13 +49,24 @@ const probe = async (file: string): Promise<ProbeVerdict> => {
   if (text.startsWith("broken")) return { unreadable: true };
   const [resolution, languages = "", ...more] = text.split(/\s+/);
   const subs = more.find((w) => w.startsWith("subs="))?.slice(5);
+  const of = (key: string) => more.find((w) => w.startsWith(`${key}=`))?.slice(key.length + 1);
+  const rate = of("rate");
   return {
     info: {
       resolution,
-      videoCodec: "H.264",
-      videoBitRate: 5_000_000,
+      videoCodec: of("codec") ?? "H.264",
+      // `rate=?`: the file names no bit rate
+      ...(rate === "?" ? {} : { videoBitRate: Number(rate ?? 5) * 1e6 }),
       duration: Number(more.find((w) => w.startsWith("min="))?.slice(4) ?? 60) * 60,
-      audio: languages.split(",").map((language) => ({ codec: "ac3", channels: 6, language })),
+      // What ffprobe says of an ordinary file
+      bitDepth: 8,
+      frameRate: 23.976,
+      width: 1920,
+      height: 1080,
+      interlaced: false,
+      chapters: 0,
+      fonts: 0,
+      audio: languages.split(",").map((language) => ({ codec: "ac3", channels: 6, language, sampleRate: 48_000, bitRate: 640_000 })),
       subtitles: subs ? subs.split(",").map((language) => ({ language, forced: false })) : [],
     },
   };
@@ -117,7 +133,7 @@ async function inLibrary(
   kind: "movie" | "series",
   file: string,
   text: string,
-  more: { season?: number; episode?: number; episodeEnd?: number } = {},
+  more: { season?: number; episode?: number; episodeEnd?: number; part?: number; edition?: string } = {},
 ) {
   await write(file, text);
   const movie = kind === "movie";
@@ -142,7 +158,21 @@ async function inLibrary(
       mtime: Math.round(st.mtimeMs),
       audio: info?.audio ?? [],
       subtitles: info?.subtitles ?? [],
-      ...(info ? { resolution: info.resolution, duration: info.duration } : { problem: "unreadable" }),
+      ...(info
+        ? {
+            resolution: info.resolution,
+            duration: info.duration,
+            videoCodec: info.videoCodec,
+            videoBitRate: info.videoBitRate,
+            bitDepth: info.bitDepth,
+            frameRate: info.frameRate,
+            width: info.width,
+            height: info.height,
+            interlaced: info.interlaced,
+            chapters: info.chapters,
+            fonts: info.fonts,
+          }
+        : { problem: "unreadable" }),
     },
     [],
   );
@@ -150,10 +180,16 @@ async function inLibrary(
 }
 
 /** The download of a wish arrives and is taken in. */
-async function arrive(titleId: number, files: Record<string, string>, about: { season?: number; episode?: number } = {}) {
-  for (const [name, text] of Object.entries(files)) await write(`dl/pack/${name}`, text);
-  const row = { id: "d1", releaseId: "r1", title: "Release", category: "movies", state: "completed", importReady: true };
-  const dl = upsertQuasarrDownload(db, { ...row, ...about, titleId, wish: true, outputPath: at("dl/pack") });
+async function arrive(
+  titleId: number,
+  files: Record<string, string>,
+  about: { season?: number; episode?: number; title?: string } = {},
+  id = "d1",
+) {
+  const folder = id === "d1" ? "dl/pack" : `dl/${id}`;
+  for (const [name, text] of Object.entries(files)) await write(`${folder}/${name}`, text);
+  const row = { id, releaseId: "r1", title: "Release", category: "movies", state: "completed", importReady: true };
+  const dl = upsertQuasarrDownload(db, { ...row, ...about, titleId, wish: true, outputPath: at(folder) });
   const jobId = (await quasarr.importDownload(dl))!;
   await expect.poll(() => getJob(db, jobId)?.status, { timeout: 10_000 }).toBe("ready");
   return jobId;
@@ -166,7 +202,7 @@ const arrived = async () => {
 };
 const replaceAll = async () => {
   const picks = (await arrived()).map((c) => ({ itemId: c.itemId, seen: c.seen! }));
-  await upgrade.replace("d1", "de", picks);
+  await upgrade.replace("d1", "de", picks, true);
   await jobs.idle();
 };
 
@@ -176,38 +212,37 @@ const NEW = "Dune.2021.German.DL.1080p.BluRay.h264-GRP.mkv";
 describe("Liste: was besser sein könnte", () => {
   const list = (over = {}) => upgrade.list({ below: "1080p", wanted: "de", limit: 50, ...over });
 
-  it("nennt je Film und Staffel die Gründe", async () => {
+  it("nennt je Film und je Staffel die Gründe", async () => {
     await inLibrary("movie", OLD, "720p en");
     await inLibrary("series", "tv/Dark/1.mkv", "1080p de", { season: 1, episode: 1 });
     await inLibrary("series", "tv/Dark/2.mkv", "broken", { season: 1, episode: 2 });
     await inLibrary("series", "tv/Dark/3.mkv", "480p de", { season: 2, episode: 1 });
-    const { entries, counts } = list();
-    expect(entries.map((e) => [e.title, e.reasons])).toEqual([
-      ["Dark", ["resolution", "damaged"]],
-      ["Dune", ["resolution", "language"]],
+    const films = list();
+    expect(films.kind).toBe("movie");
+    expect(films.rows.map((e) => [e.title, e.reasons])).toEqual([["Dune", ["language", "resolution"]]]);
+    expect(films.counts).toMatchObject({ resolution: 1, language: 1, damaged: 0 });
+    const series = list({ kind: "series", sort: "name" });
+    expect(series.rows.map((r) => [r.title, r.season, r.reasons, r.episodes])).toEqual([
+      ["Dark", 1, ["damaged"], { affected: 1, total: 2 }],
+      ["Dark", 2, ["resolution"], { affected: 1, total: 1 }],
     ]);
-    const dark = entries[0]!;
-    expect(dark.kind === "series" && dark.seasons.map((s) => [s.season, s.episodes])).toEqual([
-      [1, 1],
-      [2, 1],
-    ]);
-    const one = upgrade.episodes({ below: "1080p", wanted: "de", titleId: dark.titleId, season: 1 });
+    expect(series.counts).toMatchObject({ resolution: 1, language: 0, damaged: 1 });
+    const one = upgrade.episodes({ below: "1080p", wanted: "de", titleId: series.rows[0]!.titleId, season: 1 });
     expect(one).toMatchObject([{ episode: 2, reasons: ["damaged"] }]);
-    expect(counts).toEqual({ resolution: 2, language: 1, damaged: 1 });
   });
 
   it("richtet sich nach der gewählten Auflösung, dem Grund und dem Titel", async () => {
     await inLibrary("movie", OLD, "720p de");
-    expect(list({ below: "720p" }).entries).toEqual([]);
-    expect(list({ reason: "language" }).entries).toEqual([]);
-    expect(list({ q: "dar" }).entries).toEqual([]);
+    expect(list({ below: "720p" }).rows).toEqual([]);
+    expect(list({ reason: "language" }).rows).toEqual([]);
+    expect(list({ q: "dar" }).rows).toEqual([]);
     expect(list({ q: "dun", reason: "resolution" }).total).toBe(1);
   });
 
   it("führt nicht auf, was neben einer guten Datei liegt", async () => {
     await inLibrary("movie", OLD, "720p de");
     await inLibrary("movie", "mv/Dune (2021)/Dune 1080.mkv", "1080p de");
-    expect(list().entries).toEqual([]);
+    expect(list().rows).toEqual([]);
   });
 
   it("„So lassen“ blendet aus, auch nachdem der Titel weg war, und lässt sich zurücknehmen", async () => {
@@ -215,10 +250,193 @@ describe("Liste: was besser sein könnte", () => {
     upgrade.keep(id, 1, true);
     db.$client.query("DELETE FROM library_titles").run();
     id = await inLibrary("series", "tv/Dark/1.mkv", "720p de", { season: 1, episode: 1 });
-    expect(list().entries).toEqual([]);
-    expect(list().kept).toMatchObject([{ title: "Dark", season: 1 }]);
+    expect(list().rows).toEqual([]);
+    expect(list({ kind: "series" }).keptCount).toBe(1);
+    expect(list({ kind: "series", kept: true }).rows).toMatchObject([{ title: "Dark", season: 1, reasons: ["resolution"] }]);
     upgrade.keep(id, 1, false);
     expect(list().total).toBe(1);
+  });
+
+  it("zeigt Gelassenes auch ohne Problem, damit man es zurücknehmen kann", async () => {
+    const id = await inLibrary("movie", OLD, "1080p de");
+    upgrade.keep(id, null, true);
+    expect(list({ kept: true }).rows).toMatchObject([{ title: "Dune", reasons: [], have: { size: "1080p de".length } }]);
+    expect(list().keptCount).toBe(1);
+  });
+
+  it("zeigt eine gelassene Staffel auch, wenn keine Datei mehr da ist", async () => {
+    const id = await inLibrary("series", "tv/Dark/1.mkv", "720p de", { season: 1, episode: 1 });
+    await inLibrary("series", "tv/Dark/2.mkv", "1080p de", { season: 2, episode: 1 });
+    upgrade.keep(id, 1, true);
+    removeLibraryFileByPath(db, at("tv/Dark/1.mkv"));
+    expect(list({ kind: "series", kept: true }).rows).toMatchObject([
+      { title: "Dark", season: 1, reasons: [], have: { size: 0 }, episodes: { affected: 0, total: 0 } },
+    ]);
+    expect(upgrade.episodes({ below: "1080p", wanted: "de", titleId: id, season: 1, kept: true })).toEqual([]);
+    upgrade.keep(id, 1, false);
+    expect(list({ kind: "series" }).keptCount).toBe(0);
+  });
+});
+
+describe("Stark komprimiert und im Kino abgefilmt", () => {
+  const rows = (over = {}) => upgrade.list({ below: "720p", wanted: "de", limit: 50, ...over }).rows;
+  const reasonsOf = async (text: string, file = OLD) => {
+    await inLibrary("movie", file, text);
+    const found = rows().flatMap((r) => r.reasons);
+    db.$client.query("DELETE FROM library_titles").run();
+    return found;
+  };
+
+  it("nennt eine Datei stark komprimiert, deren Bild weit unter dem Üblichen liegt", async () => {
+    // H.264 at 1080p: 6 Mbit/s of H.265 are 9.6 of H.264, a quarter of that is the limit
+    expect(await reasonsOf("1080p de rate=2")).toEqual(["compressed"]);
+    expect(await reasonsOf("1080p de rate=3")).toEqual([]);
+    expect(await reasonsOf("1080p de codec=H.265 rate=1.6")).toEqual([]);
+    expect(await reasonsOf("1080p de codec=AV1 rate=1.4")).toEqual([]);
+    expect(await reasonsOf("720p de codec=H.265 rate=0.5")).toEqual(["compressed"]);
+  });
+
+  it("sagt ohne Datenrate oder bei unbekanntem Codec nichts", async () => {
+    expect(await reasonsOf("1080p de rate=?")).toEqual([]);
+    expect(await reasonsOf("1080p de codec=ProRes rate=0.1")).toEqual([]);
+  });
+
+  it("erkennt den Kinomitschnitt am Dateinamen, nicht am Titel oder an der Endung", async () => {
+    expect(await reasonsOf("1080p de", "mv/Dune (2021)/Dune (2021) TS.mkv")).toEqual(["cam"]);
+    expect(await reasonsOf("1080p de", "mv/Dune (2021)/Dune (2021) HDCAM.mkv")).toEqual(["cam"]);
+    expect(await reasonsOf("1080p de", "mv/Dune (2021)/Dune (2021).ts")).toEqual([]);
+    expect(await reasonsOf("1080p de", "mv/Dune (2021)/Dune.mkv")).toEqual([]);
+  });
+
+  it("nennt den schlimmsten Grund zuerst und zählt ihn nur, wenn jede Datei ihn hat", async () => {
+    await inLibrary("movie", "mv/Dune (2021)/Dune (2021) TS.mkv", "480p en rate=0.1");
+    expect(rows({ below: "1080p" })[0]!.reasons).toEqual(["cam", "language", "resolution", "compressed"]);
+    await inLibrary("movie", "mv/Dune (2021)/Dune.mkv", "1080p de");
+    expect(rows({ below: "1080p" })).toEqual([]);
+  });
+});
+
+describe("Die Tabelle: sortieren, filtern, blättern", () => {
+  async function films() {
+    const add = async (externalId: string, title: string, text: string, imdbId?: string) => {
+      const file = `mv/${title}/${title}.mkv`;
+      await write(file, text);
+      const row = upsertLibraryTitle(db, {
+        provider: "tmdb",
+        externalId,
+        kind: "movie",
+        title,
+        year: 2000,
+        imdbId,
+        rootFolder: at("mv"),
+      });
+      const fileId = upsertLibraryFile(db, { titleId: row.id, path: at(file), size: text.length * 1000 });
+      const st = await fs.stat(at(file));
+      const found = await probe(at(file));
+      const info = found && "info" in found ? found.info : undefined;
+      setFileMedia(db, fileId, { size: st.size, mtime: Math.round(st.mtimeMs), ...info!, subtitles: info!.subtitles ?? [] }, []);
+    };
+    await add("1", "Alpha", "720p de rate=5", "tt1");
+    await add("2", "Beta", "480p de rate=1", "tt2");
+    await add("3", "Gamma", "720p de rate=3 pad-pad-pad-pad-pad");
+  }
+  const names = (over = {}) => upgrade.list({ below: "1080p", wanted: "de", limit: 50, ...over }).rows.map((r) => r.title);
+
+  it("stellt die schlechteste Qualität nach oben und dreht auf Wunsch um", async () => {
+    await films();
+    // 480p first; within 720p the leaner picture first
+    expect(names()).toEqual(["Beta", "Gamma", "Alpha"]);
+    expect(names({ sort: "quality", dir: "desc" })).toEqual(["Alpha", "Gamma", "Beta"]);
+  });
+
+  it("sortiert nach Name, Größe und IMDb, Unbewertetes immer ans Ende", async () => {
+    await films();
+    setSettings(db, { ...getSettings(db), imdb: { enabled: true } });
+    replaceImdbRatings(db, [
+      { imdbId: "tt1", rating: 8, votes: 10 },
+      { imdbId: "tt2", rating: 6, votes: 10 },
+    ]);
+    expect(names({ sort: "name", dir: "desc" })).toEqual(["Gamma", "Beta", "Alpha"]);
+    expect(names({ sort: "size", dir: "desc" })[0]).toBe("Gamma");
+    expect(names({ sort: "imdb", dir: "desc" })).toEqual(["Alpha", "Beta", "Gamma"]);
+    expect(names({ sort: "imdb", dir: "asc" })).toEqual(["Beta", "Alpha", "Gamma"]);
+    expect(upgrade.list({ below: "1080p", wanted: "de", limit: 50, sort: "name" }).rows.map((r) => r.rating)).toEqual([8, 6, undefined]);
+  });
+
+  it("zeigt Bewertungen nur, wenn sie eingeschaltet sind", async () => {
+    await films();
+    replaceImdbRatings(db, [{ imdbId: "tt1", rating: 8, votes: 10 }]);
+    expect(upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).rows.every((r) => r.rating === undefined)).toBe(true);
+  });
+
+  it("sortiert vor dem Blättern", async () => {
+    await films();
+    const found = upgrade.list({ below: "1080p", wanted: "de", limit: 1, sort: "name", dir: "desc" });
+    expect(found.rows.map((r) => r.title)).toEqual(["Gamma"]);
+    expect(found.total).toBe(3);
+  });
+
+  it("zeigt Serien, wenn es nur dort etwas gibt, und zählt nur den gewählten Grund", async () => {
+    await inLibrary("series", "tv/Dark/1.mkv", "720p en", { season: 1, episode: 1 });
+    await inLibrary("series", "tv/Dark/2.mkv", "720p de", { season: 1, episode: 2 });
+    const all = upgrade.list({ below: "1080p", wanted: "de", limit: 50 });
+    expect(all.kind).toBe("series");
+    expect(all.rows).toMatchObject([{ season: 1, episodes: { affected: 2, total: 2 } }]);
+    const language = upgrade.list({ below: "1080p", wanted: "de", limit: 50, reason: "language" });
+    expect(language.rows).toMatchObject([{ episodes: { affected: 1, total: 2 }, have: { size: "720p en".length } }]);
+  });
+});
+
+describe("Releases: ein Urteil je Zeile", () => {
+  const offer = (title: string, size_bytes: number | null = 5e9) => ({ id: title, title, size_bytes });
+  const verdicts = async (text: string, items: object[]) => {
+    const id = await inLibrary("movie", OLD, text);
+    releases = items;
+    const found = await upgrade.search({ titleId: id, wanted: "de", below: "1080p" });
+    return found.items.map((i) => [i.title, i.verdict.kind, i.verdict.why]);
+  };
+
+  it("sagt je Release, ob es besser ist, und stellt das Beste nach oben", async () => {
+    expect(
+      await verdicts("480p de", [
+        offer("Dune.2021.German.TS.1080p.x264-GRP"),
+        offer("Dune.2021.German.480p.WEB.h264-GRP", 1e9),
+        offer("Dune.2021.German.2160p.UHD.BluRay.x265-GRP", 40e9),
+        offer("Dune.2021.German.1080p.BluRay.x264-GRP"),
+        offer("Dune.2021.German.x264-GRP"),
+      ]),
+    ).toEqual([
+      ["Dune.2021.German.1080p.BluRay.x264-GRP", "better", "resolution"],
+      ["Dune.2021.German.2160p.UHD.BluRay.x265-GRP", "large", "resolution"],
+      ["Dune.2021.German.x264-GRP", "unknown", "unknown"],
+      ["Dune.2021.German.480p.WEB.h264-GRP", "notBetter", "same"],
+      ["Dune.2021.German.TS.1080p.x264-GRP", "caution", "cam"],
+    ]);
+  });
+
+  it("verschweigt nicht, dass der Ton fehlen würde", async () => {
+    expect(await verdicts("480p de,en", [offer("Dune.2021.German.1080p.BluRay.x264-GRP")])).toEqual([
+      ["Dune.2021.German.1080p.BluRay.x264-GRP", "unknown", "losesLanguage"],
+    ]);
+  });
+
+  it.each([
+    ["Dune.2021.German.3D.HSBS.1080p.BluRay.x264-GRP", "threeD"],
+    ["Dune.2021.German.MD.1080p.BluRay.x264-GRP", "dubbed"],
+    ["Dune.2021.German.LD.1080p.WEB.x264-GRP", "dubbed"],
+    ["Dune.2021.German.1080p.DVDSCR.x264-GRP", "screener"],
+  ])("nennt %s nie besser, sondern unsicher", async (name, why) => {
+    expect(await verdicts("480p de", [offer(name)])).toEqual([[name, "unknown", why]]);
+  });
+
+  it("zählt die gesuchte Sprache und eine kaputte Datei als Gewinn", async () => {
+    expect(await verdicts("1080p en", [offer("Dune.2021.German.DL.1080p.BluRay.x264-GRP")])).toEqual([
+      ["Dune.2021.German.DL.1080p.BluRay.x264-GRP", "better", "language"],
+    ]);
+    db.$client.query("DELETE FROM library_titles").run();
+    expect(await verdicts("broken", [offer("Dune.2021.German.1080p.BluRay.x264-GRP")])).toEqual([
+      ["Dune.2021.German.1080p.BluRay.x264-GRP", "better", "repaired"],
+    ]);
   });
 });
 
@@ -276,8 +494,8 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     await arrive(id, { [NEW]: "1080p de" });
     const [c] = await arrived();
     // As it comes back from the browser: the validator puts the keys into its own order
-    const back = JSON.parse(JSON.stringify(c!.seen, ["source", "old", "size", "mtime", "file", "inode"]));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: back }]);
+    const back = JSON.parse(JSON.stringify(c!.seen, ["judged", "source", "old", "size", "mtime", "file", "inode"]));
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: back }], true);
     await jobs.idle();
     expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
   });
@@ -337,7 +555,7 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     const [c] = await arrived();
     let release!: () => void;
     void jobs.inFileQueue(() => new Promise<void>((done) => (release = done)));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     await write(OLD, "eine ganz andere");
     release();
     await jobs.idle();
@@ -369,7 +587,7 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     } else {
       let release!: () => void;
       void jobs.inFileQueue(() => new Promise<void>((done) => (release = done)));
-      await upgrade.replace("d1", "de", pick);
+      await upgrade.replace("d1", "de", pick, true);
       await addChapters();
       release();
       await jobs.idle();
@@ -392,7 +610,7 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     const [c] = await arrived();
     // The server stops while the replacement still waits its turn
     void jobs.inFileQueue(() => new Promise<void>(() => {}));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     const again = new JobService({
       db,
       bus: new EventBus(),
@@ -458,7 +676,7 @@ describe("Nichts Falsches ersetzen, nichts verschweigen", () => {
     let id = 0;
     for (const e of [1, 2, 3, 4])
       id = await inLibrary("series", `tv/Dark/Season 01/e${e}.mkv`, `1080p de min=${e === 1 ? 5 : 50}`, { season: 1, episode: e });
-    const dark = upgrade.list({ below: "1080p", wanted: "de", limit: 5 }).entries[0]!;
+    const dark = upgrade.list({ below: "1080p", wanted: "de", limit: 5 }).rows[0]!;
     expect(dark.reasons).toEqual(["damaged"]);
     await arrive(id, { "Dark.S01E01.German.1080p.WEB.h264-GRP.mkv": "1080p de min=50" }, { season: 1, episode: 1 });
     expect(await arrived()).toMatchObject([{ old: { file: "e1.mkv" }, judgement: { verdict: "better" } }]);
@@ -609,6 +827,160 @@ const hook = async (file: string) => {
 };
 const REL = "Dune.2021.German.DL.1080p.BluRay.h264-GRP";
 
+describe("Nach dem Ersetzen: zurücknehmen oder die Sicherung löschen", () => {
+  const replaced = async (id = "d1") => {
+    const [arrival] = await upgrade.arrivals("de", id);
+    if (arrival?.state !== "arrived") throw new Error("not arrived");
+    const picks = arrival.files.map((c) => ({ itemId: c.itemId, seen: c.seen! }));
+    await upgrade.replace(id, "de", picks, true);
+    await jobs.idle();
+    return upgrade.replaced(
+      id,
+      picks.map((p) => p.itemId),
+    );
+  };
+
+  it("nennt, was ersetzt wurde, und löscht nur diese Sicherung", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    const done = await replaced();
+    expect(done).toMatchObject({ title: "Dune", year: 2021, running: false, bytes: "720p de".length });
+    expect(done.operationIds).toHaveLength(1);
+    expect(done.backups).toEqual(done.operationIds);
+    expect(await jobs.deleteBackups({ operationIds: done.backups })).toMatchObject({ deleted: 1, kept: 0 });
+    expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).mkv"]);
+    expect((await upgrade.replaced("d1", [])).backups).toEqual([]);
+  });
+
+  it("lässt die Sicherung einer früheren Ersetzung liegen", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    await replaced();
+    await new LibraryInspector({
+      db,
+      bus: new EventBus(),
+      log: log as never,
+      probe,
+      hasProbe: async () => true,
+      provider: () => new DemoProvider(),
+    } as never).run();
+    await arrive(id, { "Dune.2021.German.DL.2160p.BluRay.h265-GRP.mkv": "2160p de" }, {}, "d2");
+    const second = await replaced("d2");
+    expect(second.backups).toHaveLength(1);
+    await jobs.deleteBackups({ operationIds: second.backups });
+    const left = (await names("mv/Dune (2021)")).filter((n) => n.includes(".namarr-bak-"));
+    expect(left).toHaveLength(1);
+    expect(await read(`mv/Dune (2021)/${left[0]}`)).toBe("720p de");
+  });
+
+  it("behält die letzte Kopie, wenn die neue Datei fehlt", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    const done = await replaced();
+    await fs.rm(at("mv/Dune (2021)/Dune (2021).mkv"));
+    expect(await jobs.deleteBackups({ operationIds: done.backups })).toMatchObject({ deleted: 0, kept: 1 });
+    expect((await names("mv/Dune (2021)")).filter((n) => n.includes(".namarr-bak-"))).toHaveLength(1);
+  });
+
+  it("nimmt mit „Rückgängig“ genau diese Ersetzung zurück", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    const done = await replaced();
+    await jobs.undo({ operationIds: done.operationIds });
+    expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).avi"]);
+    expect((await upgrade.replaced("d1", [])).operationIds).toEqual([]);
+  });
+});
+
+describe("Ohne Rückfrage nur das eindeutig Bessere, auch beim Server", () => {
+  /** Large enough for the rates the fake probe names, over a running time of a moment. */
+  const full = (text: string) => `${text} min=0.001`.padEnd(42_000);
+  /** What namarr read in the name a file had before it was renamed. */
+  const renamed = (from: string, edition: string) => {
+    const job = createJob(db, { kind: "manual", sourcePaths: [], config: {} as never });
+    const [item] = insertItems(db, [{ jobId: job.id, sourcePath: at(from), size: 1 } as never]);
+    updateItem(db, item!.id, { state: "done", targetPath: at(OLD), parsedJson: { edition, release: {}, episodes: [] } as never });
+  };
+
+  it("kennt die Fassung der alten Datei aus dem Verlauf, wenn ihr Name sie nicht mehr sagt", async () => {
+    const id = await inLibrary("movie", OLD, full("720p de"));
+    renamed("dl/Dune.Extended.avi", "Extended");
+    await arrive(id, { [NEW]: full("1080p de,en") });
+    expect(await arrived()).toMatchObject([{ asks: ["edition"], free: false, otherEdition: true }]);
+  });
+
+  it("merkt eine andere Fassung auch bei einer Folge", async () => {
+    const id = await inLibrary("series", "tv/Dark/Dark - S01E01.avi", "720p de", { season: 1, episode: 1 });
+    await arrive(id, { "Dark.S01E01.UNCUT.German.1080p.BluRay.h264-GRP.mkv": "1080p de" }, { season: 1, episode: 1 });
+    expect((await arrived())[0]!.asks).toContain("edition");
+  });
+
+  it("nennt das Wort im Namen, das niemand liest", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { "Dune.2021.German.1080p.BluRay.ZZTOP.h264-GRP.mkv": "1080p de" });
+    expect(await arrived()).toMatchObject([{ words: ["ZZTOP"], free: false }]);
+  });
+
+  const seenNow = async () => (await arrived()).map((c) => ({ itemId: c.itemId, seen: c.seen! }));
+
+  it("ersetzt nicht, wenn sich das Urteil seit dem Blick geändert hat, obwohl beide Dateien gleich blieben", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    const picks = await seenNow();
+    db.$client.query("UPDATE library_files SET edition = 'extended'").run();
+    expect(await arrived()).toMatchObject([{ judgement: { verdict: "unsure" } }]);
+    await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_changed/);
+    await expect(upgrade.replace("d1", "de", picks, true)).rejects.toThrow(/upgrade_error_changed/);
+    expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).avi"]);
+  });
+
+  it("ersetzt ohne Bestätigung nichts, was nicht eindeutig besser ist", async () => {
+    const id = await inLibrary("movie", OLD, "720p de,en");
+    await arrive(id, { [NEW]: "1080p de" });
+    const picks = await seenNow();
+    await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_confirm/);
+    expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).avi"]);
+    await upgrade.replace("d1", "de", picks, true);
+    await jobs.idle();
+    expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
+  });
+
+  it("ersetzt das eindeutig Bessere auch ohne Bestätigung", async () => {
+    const id = await inLibrary("movie", OLD, full("720p de"));
+    await arrive(id, { [NEW]: full("1080p de,en") });
+    await upgrade.replace("d1", "de", await seenNow());
+    await jobs.idle();
+    expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
+  });
+
+  it("liest beim Ersetzen neu und fragt mit den neuen Gründen", async () => {
+    const id = await inLibrary("movie", OLD, full("720p de"));
+    await arrive(id, { [NEW]: full("1080p de,en") });
+    expect(await arrived()).toMatchObject([{ free: true, asks: [] }]);
+    const picks = await seenNow();
+    // The same size and time, but another content: only reading it again can tell
+    const file = at(`dl/pack/${NEW}`);
+    const st = await fs.stat(file);
+    await fs.writeFile(file, full("1080p en,en"));
+    await fs.utimes(file, st.atime, st.mtime);
+    await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_changed/);
+    expect(await arrived()).toMatchObject([{ free: false }]);
+  });
+
+  it("merkt die andere Fassung auch, wenn nur der Name des Release sie nennt", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" }, { title: "Dune.2021.Directors.Cut.German.1080p.BluRay.x264-GRP" });
+    expect(await arrived()).toMatchObject([{ otherEdition: true, judgement: { verdict: "unsure" } }]);
+  });
+
+  it("fragt, wenn nur eine von zwei CDs ersetzt würde", async () => {
+    await inLibrary("movie", "mv/Dune (2021)/Dune CD1.avi", "720p de", { part: 1 });
+    const id = await inLibrary("movie", "mv/Dune (2021)/Dune CD2.avi", "720p de", { part: 2 });
+    await arrive(id, { "Dune.2021.German.CD1.1080p.BluRay.h264-GRP.mkv": "1080p de" });
+    expect(await arrived()).toMatchObject([{ onePart: true, judgement: { verdict: "unsure" } }]);
+  });
+});
+
 describe("Wünsche und andere Downloads", () => {
   it("ein fehlgeschlagener Wunsch hält dasselbe Release nicht auf, das der Nutzer anders lädt", async () => {
     const id = await inLibrary("movie", OLD, "720p de");
@@ -744,7 +1116,7 @@ describe("Die Zustimmung hält", () => {
     );
     for (const n of [1, 2]) {
       const c = (await arrived()).find((f) => f.episodes[0] === n)!;
-      await upgrade.replace("d1", "de", [{ itemId: c.itemId, seen: c.seen! }]);
+      await upgrade.replace("d1", "de", [{ itemId: c.itemId, seen: c.seen! }], true);
       await jobs.idle();
       setSettings(db, { language: "en-US" });
     }
@@ -781,7 +1153,7 @@ describe("Absturz mitten im Ersetzen", () => {
     const jobId = await arrive(id, { [NEW]: "1080p de" });
     const [c] = await arrived();
     void jobs.inFileQueue(() => new Promise<void>(() => {}));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     // What `executeOperation` notes and does until the power goes
     const to = at("mv/Dune (2021)/Dune (2021).mkv");
     const from = at("dl/pack", NEW);
@@ -818,11 +1190,11 @@ describe("Absturz mitten im Ersetzen", () => {
 });
 
 describe("Die gemerkte Liste", () => {
-  const count = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).entries.map((e) => e.reasons.join());
+  const count = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).rows.map((e) => e.reasons.join());
   it("folgt Scan, Lassen, Ignorieren, Löschen und anderem Wunsch", async () => {
     const id = await inLibrary("movie", OLD, "720p de");
     expect(count()).toEqual(["resolution"]);
-    expect(upgrade.list({ below: "720p", wanted: "en", limit: 50 }).entries).toMatchObject([{ reasons: ["language"] }]);
+    expect(upgrade.list({ below: "720p", wanted: "en", limit: 50 }).rows).toMatchObject([{ reasons: ["language"] }]);
     await inLibrary("movie", OLD, "1080p de");
     expect(count()).toEqual([]);
     await inLibrary("movie", OLD, "480p de");
@@ -879,7 +1251,7 @@ describe("Jede Schicht der Zustimmung für sich", () => {
     const [c] = await arrived();
     let go!: () => void;
     void jobs.inFileQueue(() => new Promise<void>((done) => (go = done)));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     return { jobId, itemId: c!.itemId, go };
   }
   const untouched = async () => expect(await read(OLD)).toBe("720p de");
@@ -965,7 +1337,7 @@ describe("Die Dateiprüfung: eine beschädigte Datei ersetzen", () => {
     const known = { algorithm: "xxh3", value: "1", size: st.size, mtime: Math.round(st.mtimeMs), inode: st.ino };
     saveChecksum(db, at(file), { ...known, state: "damaged" });
   }
-  const list = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).entries.map((e) => e.reasons.join());
+  const list = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).rows.map((e) => e.reasons.join());
 
   it("steht als defekt in der Liste, und eine heile gleicher Güte ist wirklich besser", async () => {
     const id = await inLibrary("movie", OLD, "1080p de");
@@ -1000,5 +1372,16 @@ describe("Die Dateiprüfung: eine beschädigte Datei ersetzen", () => {
     expect(getChecksum(db, at(old))).toMatchObject({ state: "damaged" });
     expect(getChecksum(db, backup)).toBeUndefined();
     if (next !== at(old)) expect(getChecksum(db, next)).toBeUndefined();
+  });
+});
+
+describe("Die Adresse der Mediathek", () => {
+  it("„Geht besser“ und „Aufräumen“ teilen sich keinen Namen, sonst nähme eines dem anderen die Wahl", () => {
+    const all = { kind: "series", sort: "rating", of: "series", by: "name", dir: "desc", note: "old", genre: "x", year: "2000", q: "y" };
+    const [mine, theirs] = [upgradeSearch(all), cleanupSearch(all)];
+    const set = (s: object) => Object.entries(s).flatMap(([k, v]) => (v === undefined ? [] : [k]));
+    expect(set(mine).filter((k) => set(theirs).includes(k))).toEqual([]);
+    expect(Object.keys(mine).filter((k) => k in theirs)).toEqual([]);
+    expect(mine).toMatchObject({ of: "series", by: "name", dir: "desc" });
   });
 });

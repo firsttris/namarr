@@ -217,7 +217,7 @@ async function life(seed: number) {
       const mode = random(4);
       let release = () => {};
       if (mode >= 2) void jobs.inFileQueue(() => new Promise<void>((done) => (release = done)));
-      await upgrade.replace(arrival.downloadId, "de", [{ itemId: c.itemId, seen: c.seen }]);
+      await upgrade.replace(arrival.downloadId, "de", [{ itemId: c.itemId, seen: c.seen }], true);
       if (mode === 2) {
         // Changed between the click and the move: nothing may happen to it
         trail.push("(old changes)");

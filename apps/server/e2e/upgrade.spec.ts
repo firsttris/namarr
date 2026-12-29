@@ -192,24 +192,33 @@ async function signIn(page: Page) {
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
 }
 
-/** The list as the next two find it: three titles. */
+/** The list as the next ones find it: two films, and the series with two seasons. */
 async function openList(page: Page) {
   await signIn(page);
   await page.goto("/library?tab=upgrade");
-  await expect(page.getByText("3 Titel")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "2 Filme" })).toBeVisible();
   await page.waitForLoadState("networkidle");
 }
 
-test("„So lassen“ mit der Tastatur: der Fokus bleibt in der Liste", async ({ page }) => {
+test("„So lassen“ mit der Tastatur: der Fokus bleibt in der Liste, und es geht zurück", async ({ page }) => {
   await openList(page);
+  // Tall enough to hit with a finger or a shaky hand
+  const box = await page.getByRole("button", { name: "So lassen: Quiet Harbour" }).boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(24);
   await page.getByRole("button", { name: "So lassen: Quiet Harbour" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("2 Titel")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1 Film" })).toBeVisible();
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
-  await expect(page.getByText("Ohne IMDb-ID keine Suche").first()).toBeVisible();
-  await page.getByRole("button", { name: /So gelassen/ }).click();
-  await page.getByRole("button", { name: "Wieder aufführen: Quiet Harbour" }).click();
-  await expect(page.getByText("0 Titel")).toBeVisible();
+  await expect(page.getByText("Quiet Harbour (2020) bleibt so und steht nicht mehr in der Liste.")).toBeVisible();
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(page.getByRole("heading", { name: "2 Filme" })).toBeVisible();
+  await page.getByRole("button", { name: "So lassen: Quiet Harbour" }).click();
+  await page.getByRole("button", { name: "1 so gelassen" }).click();
+  await expect(page.getByRole("heading", { name: "So gelassen: 1 Film" })).toBeVisible();
+  await page.getByRole("button", { name: "Zurück in die Liste: Quiet Harbour" }).click();
+  await expect(page.getByRole("heading", { name: "So gelassen: 0 Filme" })).toBeVisible();
+  await page.getByRole("button", { name: "‹ Zurück zur Liste" }).click();
+  await expect(page.getByRole("heading", { name: "2 Filme" })).toBeVisible();
 });
 
 test("Titel suchen: nicht jeder Buchstabe liest die ganze Mediathek", async ({ page }) => {
@@ -219,43 +228,117 @@ test("Titel suchen: nicht jeder Buchstabe liest die ganze Mediathek", async ({ p
     if (decodeURIComponent(r.url()).includes('"below"')) asked++;
   });
   await page.getByLabel("Titel suchen").pressSequentially("quiet ha", { delay: 60 });
-  await expect(page.getByText("1 Titel")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1 Film" })).toBeVisible();
   expect(asked).toBeLessThanOrEqual(3);
 });
 
-test("Geht besser: suchen, vergleichen, ersetzen und zurücknehmen", async ({ page }) => {
+test("Sortieren über die Spaltenköpfe: aria-sort und die Reihenfolge in Worten; eine alte Adresse geht auf", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/library?tab=upgrade&order=most");
+  const titles = () => page.getByRole("row").getByRole("link");
+  await expect(page.getByRole("heading", { name: "2 Filme" })).toBeVisible();
+  await expect(page.getByText("Schlechteste Qualität zuerst")).toBeVisible();
+  await expect(titles()).toHaveText(["Quiet Harbour", "Dune"]);
+  await page.getByRole("button", { name: /^Qualität/ }).click();
+  await expect(page.getByRole("columnheader", { name: /Qualität/ })).toHaveAttribute("aria-sort", "descending");
+  await expect(titles()).toHaveText(["Dune", "Quiet Harbour"]);
+  await page.getByRole("button", { name: "Film", exact: true }).click();
+  await expect(page.getByText("A bis Z")).toBeVisible();
+  await expect(page).toHaveURL(/by=name/);
+  await expect(titles()).toHaveText(["Dune", "Quiet Harbour"]);
+});
+
+test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig löschen", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
   await page.goto("/library?tab=upgrade");
   // The files are read in the background; the page asks again meanwhile
-  const dune = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Dune (2021)" }) });
-  await expect(dune.getByText("Ohne Ton in Deutsch")).toBeVisible({ timeout: 30_000 });
+  const dune = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Dune" }) });
+  await expect(dune.getByText("Kein Ton auf Deutsch")).toBeVisible({ timeout: 30_000 });
   await expect(dune.getByText("Unter 1080p")).toBeVisible();
 
-  await page.getByRole("button", { name: /Folgen.*Dark/ }).click();
-  await page.getByRole("button", { name: /^Staffel 2/ }).click();
-  await expect(page.getByText("S02E01")).toBeVisible();
+  await page.getByRole("button", { name: "Serien" }).click();
+  await page.getByRole("button", { name: "Folgen zeigen: Dark · Staffel 2" }).click();
+  await expect(page.getByRole("rowheader", { name: "Folge 1" })).toBeVisible();
   await page.getByRole("button", { name: "So lassen: Dark · Staffel 2" }).click();
-  await expect(page.getByRole("button", { name: /^Staffel 2/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /So gelassen/ }).click();
-  await page.getByRole("button", { name: "Wieder aufführen: Dark · Staffel 2" }).click();
-  await page.getByRole("button", { name: /So gelassen/ }).click();
+  await expect(page.getByRole("button", { name: "So lassen: Dark · Staffel 2" })).toHaveCount(0);
+  await page.getByRole("button", { name: "1 so gelassen" }).click();
+  await page.getByRole("button", { name: "Zurück in die Liste: Dark · Staffel 2" }).click();
+  await page.getByRole("button", { name: "‹ Zurück zur Liste" }).click();
+  await page.getByRole("button", { name: "Filme", exact: true }).click();
 
-  await page.getByRole("button", { name: "Release suchen: Dune" }).click();
+  await page.getByRole("button", { name: "Bessere Version suchen: Dune" }).click();
   await expect(page.getByText("Was ein Name verspricht, ist nicht geprüft")).toBeVisible();
   const hit = page.getByRole("listitem").filter({ hasText: release }).last();
+  await expect(hit.getByText("Besser: 1080p statt 720p")).toBeVisible();
+  await hit.getByText("Vergleich").click();
   await expect(hit.getByText("besser").first()).toBeVisible();
-  await hit.getByRole("button", { name: "Herunterladen" }).click();
+  await hit.getByRole("button", { name: `Laden: ${release}` }).click();
 
   const arrived = page.getByRole("region", { name: "Angekommen: vergleichen" });
-  await expect(arrived.getByText("Wirklich besser")).toBeVisible({ timeout: 30_000 });
+  // What ffmpeg made names no bit rate: better, but not all of it proven
+  await expect(arrived.getByText("Besser, aber nicht alles ist sicher")).toBeVisible({ timeout: 30_000 });
+  await expect(arrived.getByText("Nicht belegt, dass das Bild so viel hergibt")).toBeVisible();
   expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
-  await arrived.getByRole("button", { name: /ersetzen/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Ersetzen" }).click();
-  await expect(arrived).toHaveCount(0, { timeout: 30_000 });
-  expect(fs.readdirSync(path.dirname(old)).filter((n) => n.includes(".namarr-bak-"))).toHaveLength(1);
+  const backups = () => fs.readdirSync(path.dirname(old)).filter((n) => n.includes(".namarr-bak-"));
 
-  await expect(page.getByRole("link", { name: "Dune (2021)" })).toHaveCount(0, { timeout: 30_000 });
+  const replace = async () => {
+    await arrived.getByRole("button", { name: "Ersetzen" }).press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Nicht belegt, dass das Bild so viel hergibt")).toBeVisible();
+    await dialog.getByRole("button", { name: "Ersetzen" }).press("Enter");
+  };
+  // The file changes while the question is open: the server refuses, and the question comes again
+  await arrived.getByRole("button", { name: "Ersetzen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const pack = path.join(root, "pack", `${release}.mkv`);
+  fs.utimesSync(pack, new Date(), new Date(Date.now() - 3_600_000));
+  await dialog.getByRole("button", { name: "Ersetzen" }).click();
+  await expect(page.getByText("Seit dem Vergleich hat sich etwas geändert")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+
+  // The question names why, and the focus does not get lost with the card
+  await replace();
+  const head = page.getByRole("heading", { name: /Filme?$/ });
+  await expect(head).toBeFocused();
+  await expect(page.getByText("Dune (2021) ist ersetzt")).toBeVisible({ timeout: 30_000 });
+  expect(backups()).toHaveLength(1);
+  await page.getByRole("button", { name: "Rückgängig" }).press("Enter");
+  await expect(head).toBeFocused();
+  await expect(page.getByText("Die Ersetzung ist zurückgenommen.")).toBeVisible({ timeout: 30_000 });
+  expect(backups()).toHaveLength(0);
+
+  await expect(arrived.getByText("Besser, aber nicht alles ist sicher")).toBeVisible({ timeout: 30_000 });
+  await replace();
+  await page.getByRole("button", { name: "Endgültig löschen" }).click({ timeout: 30_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).press("Enter");
+  await expect(head).toBeFocused();
+  await expect(page.getByText("Die alte Datei ist endgültig gelöscht.")).toBeVisible();
+  expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
+
+  await expect(page.getByRole("link", { name: "Dune" })).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("Leer wegen Suche: die Seite behauptet nicht, alles passe", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/library?tab=upgrade&q=gibtesnicht");
+  await expect(page.getByText("Nichts passt zur Suche oder zum gewählten Grund.")).toBeVisible();
+});
+
+test("Die gestapelte Tabelle sagt ihre Rollen selbst, damit kein Browser sie vergisst", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page);
+  await page.goto("/library?tab=upgrade&kept=false");
+  const table = page.locator('table[role="table"]');
+  await expect(table).toBeVisible();
+  // Display rules take the built-in meaning of table elements away in some browsers
+  const bare = await table.evaluate(
+    (t) => [...t.querySelectorAll("thead, tbody, tr, th, td")].filter((e) => !e.hasAttribute("role")).length,
+  );
+  expect(bare).toBe(0);
 });
 
 test("„Geht besser“ behält seine Wahl in der Adresse, auch wenn man „Aufräumen“ ansieht, auch am Telefon", async ({ page }) => {
