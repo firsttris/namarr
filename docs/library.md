@@ -741,7 +741,7 @@ them, and they still take their space until you delete them there.
 
 There is one entry for each thing you did: a deleted film with its pictures and info file is one, episodes replaced or
 deleted together are one per season. It shows what happened (deleted under *Clean up*, replaced by a new file, a
-duplicate, tracks removed, made smaller, chapters written, subtitle times adjusted, an info file written anew), since when, and the
+duplicate, tracks removed, made smaller, chapters written, subtitle times adjusted, tags written, an info file written anew), since when, and the
 size; the files and where they lie unfold.
 
 - **Bring back** is the ordinary undo, with all its checks. Where something newer is in the way it says why.
@@ -756,6 +756,8 @@ size; the files and where they lie unfold.
 - A replaced file may be deleted when the new one is the link namarr made (action *Symlink*) and it still leads to a real,
   undamaged file outside the trash.
   Files behind a linked folder inside a library folder are listed and never deleted.
+- The version from before [tags were written](workbench.md#writing-tags) is the same music and goes by the same rules.
+  Deleting it does not stop the undo: the history keeps the old tags.
 - Of a replaced file namarr's history records no identity: it checks the size where one is known and that the file was
   not written after the replacement, and keeps the file when in doubt.
 

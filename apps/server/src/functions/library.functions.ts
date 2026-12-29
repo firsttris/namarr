@@ -313,6 +313,8 @@ export const saveWatchFolder = createServerFn({ method: "POST" })
         ruleSet: z.string().max(40).optional(),
         poll: z.boolean().optional(),
         unpack: z.boolean().optional(),
+        tags: z.boolean().optional(),
+        cover: z.boolean().optional(),
       }),
       autoThreshold: z.number().min(0).max(1).nullable(),
       stableSeconds: z.number().int().min(1).max(3600),

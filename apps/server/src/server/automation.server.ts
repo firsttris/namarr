@@ -22,6 +22,9 @@ export function automaticConfig(
     mode: ruleSet?.rules.length ? "both" : "media",
     rules: ruleSet?.rules.length ? ruleSet.rules : undefined,
     media: media === "music" ? "music" : undefined,
+    // Only what was surely recognised runs by itself; the rest waits in the inbox, untouched
+    tags: media === "music" ? options.tags : undefined,
+    cover: media === "music" ? options.cover : undefined,
     template: { movie: formats.movie.template, episode: formats.series.template, album: formats.album.template },
     formats: { movie: formats.movie.id, series: formats.series.id, album: formats.album.id },
     action: options.action ?? "move",

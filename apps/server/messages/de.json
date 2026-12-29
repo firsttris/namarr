@@ -1131,6 +1131,8 @@
   "unpack_error_stalled": "7-Zip reagiert nicht mehr und wurde beendet",
   "unpack_error_empty": "Im Archiv ist nichts, was namarr umbenennt (Archive im Archiv werden nicht geöffnet)",
   "unpack_reason_present": "Liegt schon entpackt neben dem Archiv",
+  "watch_writeTags": "Tags schreiben, bei sicher erkannten Alben",
+  "watch_loadCover": "Cover laden, wenn keins da ist",
   "watch_unpack": "Archive entpacken",
   "watch_unpackHint": "Videos aus RAR-, ZIP- und 7z-Archiven holen. Die Archive bleiben unverändert liegen.",
   "unpack_error_name": "Ein Dateiname im Archiv ist nicht lesbar (andere Zeichenkodierung oder Steuerzeichen), entpacke es von Hand: {name}",

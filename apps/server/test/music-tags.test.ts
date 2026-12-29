@@ -10,17 +10,20 @@ import {
   failInterruptedJobs,
   type JobConfig,
   knownSourcePaths,
+  listJobs,
   listOperations,
   openDatabase,
   placedByNamarr,
   restoredByUndo,
   setSettings,
+  type WatchOptions,
 } from "@namarr/db";
 import { CoverArtError, DemoMusicProvider, MusicOnlyProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteBackups, listBackups } from "~/server/backups.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
+import { WatchService } from "~/server/watch.server";
 
 /** `other`: files of this name lie on another drive; `full`: the partial file of a tag write finds no room. */
 const disk = vi.hoisted(() => ({
@@ -412,6 +415,74 @@ describe("Tags beim Umbenennen", () => {
     }
     expect(knownSourcePaths(db, p("media/music")).size).toBe(4);
     expect((await fs.readdir(p(TARGET))).filter((f) => !f.includes(".namarr-bak-"))).toHaveLength(4);
+  });
+});
+
+describe("Überwachter Ordner für Musik", () => {
+  let watch: WatchService | undefined;
+  afterEach(async () => {
+    await watch?.stop();
+    watch = undefined;
+    await jobs.idle();
+  });
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const watched = () => listJobs(db, 50).filter((j) => j.kind === "watch");
+
+  /** The library folder is watched too: every write lands where the watcher looks. */
+  async function watching(autoThreshold: number, options: WatchOptions = { media: "music", tags: true, cover: true }) {
+    createWatchFolder(db, {
+      name: "Musik",
+      path: p("media/music"),
+      options,
+      autoThreshold,
+      stableSeconds: 1,
+      targets: { music: p("media/music") },
+    });
+    watch = new WatchService({ db, bus: new EventBus(), jobs, log: { info: () => {}, error: () => {} } }, 50, 200, async () => false);
+    await watch.reload();
+    await pause(300);
+    await album("media/music/incoming");
+  }
+
+  it("schreibt bei sicher erkannten Alben und nimmt das Geschriebene nicht wieder als neu", { timeout: 40_000 }, async () => {
+    await watching(0.5);
+    await expect.poll(() => exists(`${TARGET}/cover.jpg`), { timeout: 20_000 }).toBe(true);
+    await jobs.idle();
+    for (let n = 0; n < 4; n++) expect(await titleOf(target(n))).toBe(TITLES[n]);
+    // Several rounds of the watcher and its looks for missed files
+    await pause(5000);
+    await jobs.idle();
+    expect(watched()).toHaveLength(1);
+    expect(listOperations(db, { jobId: watched()[0]!.id }).filter((o) => o.action === "tags")).toHaveLength(4);
+    expect(covers).toHaveBeenCalledTimes(1);
+  });
+
+  it("ändert bei einem unsicheren Album nichts, bis es freigegeben ist", { timeout: 40_000 }, async () => {
+    await watching(1.01);
+    await expect.poll(() => watched().flatMap((j) => allItems(db, j.id)).length, { timeout: 20_000 }).toBe(4);
+    await jobs.idle();
+    await pause(1000);
+    for (const name of NAMES) expect(await bytes(`media/music/incoming/${name}.flac`)).toEqual(await fs.readFile(FIXTURE));
+    expect(covers).not.toHaveBeenCalled();
+    // As the inbox does it: approve, then run
+    const approved = await jobs.approve(
+      watched()
+        .flatMap((job) => allItems(db, job.id))
+        .map((item) => item.id),
+    );
+    for (const [jobId, itemIds] of approved) await jobs.executeNow(jobId, { itemIds });
+    await jobs.idle();
+    await expect.poll(() => exists(`${TARGET}/cover.jpg`), { timeout: 10_000 }).toBe(true);
+    await jobs.idle();
+    expect(await titleOf(target(0))).toBe("Opening");
+  });
+
+  it("schreibt ohne die Schalter nichts", { timeout: 40_000 }, async () => {
+    await watching(0.5, { media: "music" });
+    await expect.poll(() => exists(target(3)), { timeout: 20_000 }).toBe(true);
+    await jobs.idle();
+    expect(await bytes(target(0))).toEqual(await fs.readFile(FIXTURE));
+    expect(covers).not.toHaveBeenCalled();
   });
 });
 

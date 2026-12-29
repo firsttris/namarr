@@ -19,6 +19,9 @@ A watch folder renames new downloads on its own:
 - A watch folder can apply a saved [rule](workbench.md#rules) to the matched names
   (*Rules afterwards*), for example to change the case or the separators. The job then runs in
   *Both* mode.
+- A **music** folder can also [write tags](workbench.md#writing-tags) into surely recognised albums and
+  [fetch a cover](workbench.md#covers) where there is none. Both are off by default. An album that waits in the inbox
+  is not touched until you approve it, and what namarr wrote is not taken for a new download.
 - The action is **move** unless the folder says **copy**. Copy leaves the download where it is, for
   a torrent client that still seeds it.
 - **Unpack archives** also takes the videos out of packed releases, see [Packed downloads](#packed-downloads). Off

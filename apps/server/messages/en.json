@@ -1131,6 +1131,8 @@
   "unpack_error_stalled": "7-Zip stopped responding and was ended",
   "unpack_error_empty": "The archive holds nothing namarr renames (archives inside it are not opened)",
   "unpack_reason_present": "Already unpacked next to the archive",
+  "watch_writeTags": "Write tags, for surely recognised albums",
+  "watch_loadCover": "Fetch a cover where there is none",
   "watch_unpack": "Unpack archives",
   "watch_unpackHint": "Takes videos out of RAR, ZIP and 7z archives. The archives stay as they are.",
   "unpack_error_name": "A file name in the archive cannot be read (another encoding, or control characters), unpack it by hand: {name}",

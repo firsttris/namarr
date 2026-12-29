@@ -105,7 +105,7 @@ Plex, Jellyfin, Emby and Kodi built in, your own template, or the format detecte
 <div markdown>
 **Music**
 
-Albums matched against MusicBrainz by tags, track count and lengths; files are never changed.
+Albums matched against MusicBrainz by tags, track count and lengths; files are only changed when you ask for tags.
 [Music](workbench.md#music)
 </div>
 <div markdown>

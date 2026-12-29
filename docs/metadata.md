@@ -215,6 +215,10 @@ that, retries when the service is busy and caches the answers) and identifies it
 User-Agent of its own (namarr's version and the repository URL). A music job asks only MusicBrainz:
 no TMDB or TheTVDB key is needed.
 
+Covers come from the **Cover Art Archive** (`coverartarchive.org`, which serves its pictures from `archive.org`),
+only when you ask for them (see [Covers](workbench.md#covers)). It needs no key; it is told the release ID and
+namarr's User-Agent, nothing else.
+
 A **folder of tracks is one unit**, like a season pack: it is matched as a whole, so all tracks end
 up on the same release. Disc folders (`CD 1`, `Disc 2`) belong to the album folder above them. A
 track without an album folder is a release with one track.
