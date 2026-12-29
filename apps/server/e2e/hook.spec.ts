@@ -30,7 +30,12 @@ test("Download-Client-Hook: POST /api/jobs benennt sichere Treffer sofort um", a
 
   // Shown on the dashboard with its trigger
   await page.goto("/");
-  await expect(page.getByText("Download-Client").first()).toBeVisible();
+  await expect(
+    page
+      .getByRole("table")
+      .getByRole("cell", { name: /^Download/ })
+      .first(),
+  ).toBeVisible();
 
   // Errors are plain JSON
   const bad = await request.post("/api/jobs", { data: { path: "/etc", target: path.join(data, "media/hook") } });

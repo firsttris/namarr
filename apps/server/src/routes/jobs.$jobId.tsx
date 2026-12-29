@@ -1,6 +1,6 @@
 import { type ItemStateName, jobTargetRoots } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
@@ -11,13 +11,22 @@ import { Button, buttonClass, cx, ErrorNote, PageHeader, StatusNote } from "~/co
 import { getJob, getJobItems, undoJob } from "~/functions/jobs.functions";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
+import type { HistorySearch } from "~/lib/history-search";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
+import { finished, OUTCOMES } from "~/lib/outcomes";
 import { type Search, searchEnum } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
 const FILTERS: ItemStateName[] = ["ready", "needs_review", "done", "skipped", "failed", "undone"];
 const itemState = searchEnum<ItemStateName>([...FILTERS, "parsed", "matched"]);
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The list of jobs a job was opened from: its address, and where in the browser's history it is. */
+    jobsList?: { search: HistorySearch; index: number };
+  }
+}
 
 export const Route = createFileRoute("/jobs/$jobId")({
   ssr: false,
@@ -53,6 +62,7 @@ function JobDetail({ jobId }: { jobId: number }) {
   const counts = job.data?.counts;
   const live = progress[jobId];
   const status = live?.status ?? j?.status ?? "";
+  const outcome = finished(status, job.data?.outcome);
   const done = live?.done ?? j?.progressDone ?? 0;
   const total = live?.total ?? j?.progressTotal ?? 0;
   const undoAsk = async () => {
@@ -66,12 +76,13 @@ function JobDetail({ jobId }: { jobId: number }) {
 
   return (
     <>
+      <BackToJobs />
       <PageHeader
         title={m.job_title({ id: jobId })}
         subtitle={
           j ? (
             <span className="[overflow-wrap:anywhere]">
-              {`${pickMsg(msgGroup.jobStatus, status)} · ${pickMsg(msgGroup.actions, j.config.action) ?? j.config.action} · ${j.sourcePaths.join(", ")}`}
+              {`${outcome ? OUTCOMES[outcome].label() : pickMsg(msgGroup.jobStatus, status)} · ${pickMsg(msgGroup.actions, j.config.action) ?? j.config.action} · ${j.sourcePaths.join(", ")}`}
             </span>
           ) : (
             "…"
@@ -85,6 +96,7 @@ function JobDetail({ jobId }: { jobId: number }) {
           {m.job_undoJob()}
         </Button>
       </PageHeader>
+      {j && (status === "failed" || (counts?.failed ?? 0) > 0) && <Failure error={j.error} failures={job.data?.failures ?? []} />}
       {isAnalyzing(status) && (
         <div className="rounded-xl border border-line bg-panel px-4 py-3 sm:px-5">
           <AnalysisProgress status={status} done={done} total={total} mode={j?.config.mode} />
@@ -108,6 +120,7 @@ function JobDetail({ jobId }: { jobId: number }) {
           to="/jobs/$jobId"
           params={{ jobId: String(jobId) }}
           search={{}}
+          state={true}
           className={chip(!state)}
           aria-current={!state ? "page" : undefined}
         >
@@ -119,6 +132,7 @@ function JobDetail({ jobId }: { jobId: number }) {
             to="/jobs/$jobId"
             params={{ jobId: String(jobId) }}
             search={{ state: s }}
+            state={true}
             className={chip(state === s)}
             aria-current={state === s ? "page" : undefined}
           >
@@ -141,6 +155,50 @@ function JobDetail({ jobId }: { jobId: number }) {
       </section>
       {confirmDialog}
     </>
+  );
+}
+
+/**
+ * Up to the list of jobs. From that list, it is the way back: with its filters and the place in it, however many
+ * filters of this page were clicked since.
+ */
+function BackToJobs() {
+  const router = useRouter();
+  const location = useLocation();
+  const from = location.state.jobsList;
+  return (
+    <Link
+      to="/history"
+      search={from?.search ?? { view: "jobs" }}
+      onClick={(e) => {
+        if (!from || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const back = location.state.__TSR_index - from.index;
+        if (back < 1) return;
+        e.preventDefault();
+        router.history.go(-back);
+      }}
+      className="-mb-3 inline-flex min-h-6 items-center gap-1.5 self-start text-[13px] font-medium no-underline pointer-coarse:min-h-11"
+    >
+      <span aria-hidden="true">←</span>
+      {m.job_allJobs()}
+    </Link>
+  );
+}
+
+/** Why the job failed: its own error, else those of its failed files. */
+function Failure({ error, failures }: { error: string | null; failures: { error: string; n: number }[] }) {
+  const localize = useLocalize();
+  const reasons = error ? [{ error, n: 1 }] : failures;
+  if (!reasons.length) return null;
+  return (
+    <div role="alert" className="flex flex-col gap-1 rounded-[10px] border border-danger/40 bg-danger/10 px-4 py-3 text-[13px] text-danger">
+      {reasons.map((r) => (
+        <span key={r.error} className="[overflow-wrap:anywhere]">
+          {localize(r.error)}
+          {r.n > 1 && ` (${m.result_files({ n: r.n })})`}
+        </span>
+      ))}
+    </div>
   );
 }
 
