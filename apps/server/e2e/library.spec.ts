@@ -284,7 +284,10 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   // Kind and sorting stay
   await page.getByRole("button", { name: "Alle Filter entfernen" }).click();
   await expect(search).toHaveValue("");
-  await expect(page).not.toHaveURL(/year=|q=/);
+  await expect(page).not.toHaveURL(/year=|find=/);
+  // Nor after a new load
+  await page.reload();
+  await expect(search).toHaveValue("");
   await expect(page).toHaveURL(/kind=movie/);
   await expect(page).toHaveURL(/sort=year/);
 });

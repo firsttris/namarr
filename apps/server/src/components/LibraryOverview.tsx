@@ -345,7 +345,8 @@ export function LibraryOverview({
     clearTimeout(pending.current);
     setQuery("");
     sent.current = "";
-    const all = { q: undefined, genre: undefined, year: undefined, until: undefined };
+    // Typed, so that a name that is not of this address does not pass
+    const all: Partial<Filtered> = { find: undefined, genre: undefined, year: undefined, until: undefined };
     change(collections ? all : { ...all, health: undefined, language: undefined, format: undefined });
   };
   const shown = collections ? listedFilmSeries.length : listed.length;
