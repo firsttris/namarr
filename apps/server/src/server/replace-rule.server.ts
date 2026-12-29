@@ -72,6 +72,8 @@ export const MEDIA: Record<keyof Required<MediaInfo>, Fact | string> = {
   captions: "subtitles",
   chapters: "chapters",
   fonts: "fonts",
+  otherBytes: "bitrate",
+  otherUnsized: "bitrate",
   audio: "audio",
   subtitles: "subtitles",
   duration: "runtime",
@@ -154,7 +156,7 @@ export const FFPROBE: Record<"stream" | "disposition" | "streamTags" | "format" 
     {
       resolution: "width height coded_width coded_height",
       shape: "sample_aspect_ratio display_aspect_ratio",
-      bitrate: "codec_name bit_rate",
+      bitrate: "codec_name bit_rate extradata_size codec_tag_string",
       hdr: "color_transfer side_data_list",
       bitDepth: "pix_fmt bits_per_raw_sample",
       frameRate: "avg_frame_rate r_frame_rate",
@@ -165,8 +167,8 @@ export const FFPROBE: Record<"stream" | "disposition" | "streamTags" | "format" 
     },
     {
       "how the stream is numbered and timed": "index id codec_type time_base start_pts start_time nb_frames nb_read_frames nb_read_packets",
-      "names the codec, which codec_name does": "codec_long_name codec_tag_string codec_tag",
-      "inner workings of the encoding": "level refs has_b_frames is_avc nal_length_size extradata_size initial_padding film_grain",
+      "names the codec, which codec_name does": "codec_long_name codec_tag",
+      "inner workings of the encoding": "level refs has_b_frames is_avc nal_length_size initial_padding film_grain",
       "a peak of the rate, which the average stands for": "max_bit_rate",
       "go with the kind of HDR or with how it was mastered": "color_range color_space color_primaries chroma_location",
       "sections listed on their own": "disposition tags",
@@ -254,18 +256,41 @@ export const STARVED = 0.25;
 const namesOf = (v: Version) => [v.name ?? []].flat();
 const warningsOf = (v: Version) => new Set(namesOf(v).flatMap((n) => nameWarnings(n, v.titles)));
 
+/** Without loss, so a rate far below this is no sound of that kind. */
+const isLossless = (t: Track) => /^(truehd|mlp|flac|alac|pcm_)/.test(t.codec) || /HD MA/i.test(t.profile ?? "");
+
 /**
- * The most a sound track can plausibly take, in bit/s, where the file does not say: by its codec, per channel for
+ * The most a sound track can take, in bit/s, where the file does not say: what its format allows, per channel for
  * what grows with them. Set high on purpose: what the sound may take is not the picture's for sure.
  */
-function mostSound({ codec, profile, channels = 8 }: Track): number {
+function mostSound(t: Track): number {
+  const { codec, profile, channels = 8, sampleRate } = t;
   if (codec === "ac3") return 640_000;
-  if (codec === "eac3") return 1_700_000;
+  if (codec === "eac3") return 6_144_000;
   if (codec === "dts" && !/hd|x/i.test(profile ?? "")) return 1_536_000;
-  if (codec === "mp3" || codec === "mp2") return 400_000;
-  if (codec === "aac" || codec === "opus" || codec === "vorbis") return 128_000 * channels;
-  // Lossless, and whatever is not known: uncompressed at 24 bit and 96 kHz
-  return 2_304_000 * channels;
+  if (codec === "mp3" || codec === "mp2") return 640_000;
+  // 6144 bits for every 1024 samples of a channel
+  if (codec === "aac") return 6 * (sampleRate ?? 96_000) * channels;
+  if (codec === "opus") return 510_000 * channels;
+  if (codec === "vorbis") return 500_000 * channels;
+  // Without loss, and whatever is not known: no more than uncompressed
+  return (sampleRate ?? 192_000) * 24 * channels;
+}
+
+/** Below this per channel a named rate cannot be right. */
+const LEAST_LOSSY = 8_000;
+const LEAST_LOSSLESS = 100_000;
+
+/**
+ * What to take off the file for a sound track. Uncompressed sound is calculated; a named rate that cannot be right,
+ * as a tag copied from another file is, counts as none.
+ */
+function soundRate(t: Track): number {
+  const channels = t.channels ?? 8;
+  const pcm = /^pcm_[a-z]+(\d+)/.exec(t.codec);
+  if (pcm) return (t.sampleRate ?? 192_000) * Number(pcm[1]) * channels;
+  const least = (isLossless(t) ? LEAST_LOSSLESS : LEAST_LOSSY) * channels;
+  return t.bitRate && t.bitRate >= least ? t.bitRate : mostSound(t);
 }
 
 /** Of a file's size, what headers and the index may take, and what each subtitle track in it may. */
@@ -273,18 +298,21 @@ const OVERHEAD = 0.02;
 const SUBTITLE_RATE = 50_000;
 
 /**
- * What the picture takes, in bit/s, at least and at most. From its size and running time: at most all of it, at least
- * what is left after the most everything else can take. A rate the file names (ffprobe's, or mkvmerge's statistics)
- * counts only where it fits into that: a tag copied from another file does not.
+ * What the picture takes, in bit/s, at least and at most; proven, not estimated. From the size of the file without
+ * what is known to lie beside the streams, and its running time: at most all of it, at least what is left after the
+ * most everything else can take. A rate the file names (ffprobe's, or mkvmerge's statistics) counts only between the
+ * two. Undefined for a damaged file: what is on the disk is not what its running time speaks of.
  */
 export function pictureBounds(v: Pick<Version, "media" | "size">): { low: number; high: number } | undefined {
   const media = v.media;
-  if (!media?.duration) return undefined;
-  const high = (v.size * 8) / media.duration;
-  const rest = media.audio.reduce((sum, t) => sum + (t.bitRate ?? mostSound(t)), (media.subtitles?.length ?? 0) * SUBTITLE_RATE);
+  if (!media?.duration || media.problem) return undefined;
+  const high = (Math.max(0, v.size - (media.otherBytes ?? 0)) * 8) / media.duration;
+  // What nobody can size may be nearly all of it
+  if (media.otherUnsized) return { low: 0, high };
+  const rest = media.audio.reduce((sum, t) => sum + soundRate(t), (media.subtitles?.length ?? 0) * SUBTITLE_RATE);
   const low = Math.max(0, high * (1 - OVERHEAD) - rest);
   const named = media.videoBitRate;
-  return named && named >= low * 0.95 && named <= high ? { low: named, high: named } : { low, high };
+  return named && named >= low && named <= high ? { low: named, high: named } : { low, high };
 }
 
 /**
@@ -320,9 +348,6 @@ const known = (t: Track) => Boolean(t.language && t.language !== "und" && t.chan
 
 /** Object sound over the channels: Atmos, DTS:X. ffprobe names it in the profile. */
 const objectsOf = (t: Track) => /atmos|dts:x/i.exec(`${t.profile ?? ""}`)?.[0].toLowerCase();
-/** Nothing is thrown away: the rate says nothing of how good it sounds. */
-const isLossless = (t: Track) => /^(truehd|mlp|flac|alac|pcm_)/.test(t.codec) || /HD MA/i.test(t.profile ?? "");
-
 /** At least as much of a track: channels, format, objects, and for lossy sound about as much data. */
 function covers(next: Track, old: Track): boolean {
   if (next.channels! < old.channels! || next.sampleRate! < old.sampleRate!) return false;

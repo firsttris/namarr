@@ -403,6 +403,10 @@ export type ProbeInfo = {
   /** How many chapters and attached fonts; unset: not asked for. */
   chapters?: number;
   fonts?: number;
+  /** Bytes of what lies in the file beside picture, sound and subtitles, where ffprobe names them (attachments). */
+  otherBytes?: number;
+  /** Something lies in the file whose size nobody names: a cover, a data or a second video stream. */
+  otherUnsized?: boolean;
   audio: AudioTrack[];
   /** Subtitles inside the file; unset: none. */
   subtitles?: SubtitleTrack[];
@@ -429,6 +433,8 @@ type FfprobeStream = {
   field_order?: string;
   sample_aspect_ratio?: string;
   closed_captions?: number;
+  extradata_size?: number;
+  codec_tag_string?: string;
   sample_rate?: string;
   disposition?: Record<string, number>;
   tags?: Record<string, string>;
@@ -495,6 +501,19 @@ function pixelAspectOf(video: FfprobeStream): number | undefined {
 
 const isFont = (s: FfprobeStream) => /font|truetype|opentype|\.(ttf|otf|ttc)$/i.test(`${s.tags?.mimetype ?? ""} ${s.tags?.filename ?? ""}`);
 
+/** What takes room in a file beside picture, sound and subtitles: it is no part of the picture's bit rate. */
+function otherContent(streams: FfprobeStream[], video: FfprobeStream | undefined): { otherBytes?: number; otherUnsized?: boolean } {
+  let bytes = 0;
+  let unsized = false;
+  for (const s of streams) {
+    if (s === video || s.codec_type === "audio" || s.codec_type === "subtitle") continue;
+    if (s.codec_type === "attachment" && s.extradata_size !== undefined) bytes += s.extradata_size;
+    // The chapter names and the timecode of an MP4 are next to nothing
+    else if (!(s.codec_type === "data" && /^(text|tmcd)$/.test(s.codec_tag_string ?? ""))) unsized = true;
+  }
+  return { ...(bytes ? { otherBytes: bytes } : {}), ...(unsized ? { otherUnsized: true } : {}) };
+}
+
 const audioFlags = (d: FfprobeStream["disposition"] = {}) => ({
   ...(d.karaoke ? { karaoke: true } : {}),
   ...(d.clean_effects ? { cleanEffects: true } : {}),
@@ -551,6 +570,7 @@ export function parseFfprobe(json: {
     ...(pixelAspect === undefined ? {} : { pixelAspect }),
     ...(dvProfile === undefined ? {} : { dvProfile }),
     ...(video?.closed_captions ? { captions: true } : {}),
+    ...(json.chapters ? otherContent(streams, video) : {}),
     // Asked for together: a run without chapters says nothing about attachments either
     ...(json.chapters
       ? { chapters: json.chapters.length, fonts: streams.filter((s) => s.codec_type === "attachment" && isFont(s)).length }

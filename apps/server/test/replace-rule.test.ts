@@ -4,7 +4,16 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { inspectVideo, type MediaInfo, probeFrames, type Version } from "@namarr/core";
 import { describe, expect, it } from "vitest";
-import { FACTS, type Fact, mayReplaceUnasked, type Proof, unknownWords, unlisted, unproven } from "../src/server/replace-rule.server.ts";
+import {
+  FACTS,
+  type Fact,
+  mayReplaceUnasked,
+  type Proof,
+  pictureBounds,
+  unknownWords,
+  unlisted,
+  unproven,
+} from "../src/server/replace-rule.server.ts";
 
 type Track = MediaInfo["audio"][number];
 const de: Track = { codec: "ac3", channels: 6, language: "de", bitRate: 640_000, sampleRate: 48_000 };
@@ -13,14 +22,14 @@ const commentary: Track = { ...en, channels: 2, commentary: true };
 
 const file = (media: Partial<MediaInfo> = {}, more: Partial<Version> = {}): Version => ({
   // As large as its picture and sound make it: a rate that does not fit the size is not believed
-  size: (((media.videoBitRate ?? 9e6) + 1.4e6) * (media.duration ?? 7200)) / 8,
+  size: (((media.videoBitRate ?? 9e6) + 1.35e6) * (media.duration ?? 7200)) / 8,
   release: { languages: [], source: "BluRay" },
   name: "Dune.mkv",
   titles: ["Dune"],
   sidecars: [],
   ...more,
   media: {
-    size: more.size ?? (((media.videoBitRate ?? 9e6) + 1.4e6) * (media.duration ?? 7200)) / 8,
+    size: more.size ?? (((media.videoBitRate ?? 9e6) + 1.35e6) * (media.duration ?? 7200)) / 8,
     mtime: 1,
     resolution: "1080p",
     videoCodec: "H.264",
@@ -406,7 +415,51 @@ describe.skipIf(!has)("Was ffprobe über eine echte Datei sagt", () => {
     const frames = await probeFrames(out);
     fs.rmSync(dir, { recursive: true, force: true });
     expect(media).toMatchObject({ chapters: 1, fonts: 1, interlaced: false, width: 320, height: 240 });
+    // The attached font is sized, so it comes off the picture
+    expect(media).toMatchObject({ otherBytes: "not really a font".length });
+    expect(media!.otherUnsized).toBeUndefined();
     expect(media!.audio[0]).toMatchObject({ sampleRate: 48_000, title: "Kommentar", bitRate: expect.any(Number) });
     expect(frames).toEqual({ hdr10plus: false, interlaced: false });
+  });
+});
+
+describe("Die Grenzen der Bildrate sind belegt, nicht geschätzt", () => {
+  const bounds = (media: Partial<MediaInfo>, size = 8e9) => pictureBounds(file(media, { size }));
+  const silent = (track: Partial<Track>) => ({ videoBitRate: undefined, audio: [{ ...de, bitRate: undefined, ...track }] });
+  const total = (8e9 * 8) / 7200;
+
+  it("zieht angehängte Dateien ab, wo ihre Größe zu lesen ist", () => {
+    const found = bounds({ videoBitRate: undefined, otherBytes: 7.9e9 })!;
+    expect(found.high).toBeLessThan(120_000);
+    expect(found.low).toBe(0);
+  });
+
+  it("weiß nichts, wo etwas in der Datei steckt, dessen Größe niemand nennt", () => {
+    expect(bounds({ videoBitRate: undefined, otherUnsized: true })).toMatchObject({ low: 0 });
+    // A named rate proves nothing then either: there is nothing to hold it against
+    expect(bounds({ videoBitRate: 9e6, otherUnsized: true })).toMatchObject({ low: 0 });
+  });
+
+  it.each([
+    ["aac", 320_000],
+    ["opus", 510_000],
+    ["vorbis", 500_000],
+  ])("rechnet für %s in Stereo mit mindestens %d bit/s", (codec, most) => {
+    expect(bounds(silent({ codec, channels: 2 }))!.low).toBeLessThanOrEqual(total * 0.98 - most);
+  });
+
+  it("sagt über das Bild einer abgeschnittenen alten Datei nichts aus ihrer Größe", () => {
+    const old = older({ videoBitRate: undefined, problem: "truncated" }, { size: 2e9 });
+    expect(unproven(proof({ old, next: file({ videoBitRate: undefined }, { size: 4e9 }), expected: 7200 }))).toContain("bitrate");
+  });
+
+  it("rechnet unkomprimierten Ton aus, was immer ein Tag behauptet", () => {
+    const pcm = silent({ codec: "pcm_s24le", channels: 6, sampleRate: 48_000, bitRate: 64_000 });
+    expect(bounds(pcm)!.low).toBeLessThan(total - 6 * 24 * 48_000 + 1);
+  });
+
+  it("glaubt dem Ton keine Rate, die nicht stimmen kann", () => {
+    const tagged = bounds(silent({ codec: "truehd", channels: 8, bitRate: 1000 }))!;
+    expect(tagged.low).toBeLessThanOrEqual(bounds(silent({ codec: "truehd", channels: 8 }))!.low);
   });
 });

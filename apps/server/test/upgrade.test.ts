@@ -892,7 +892,7 @@ describe("Nach dem Ersetzen: zurücknehmen oder die Sicherung löschen", () => {
 
 describe("Ohne Rückfrage nur das eindeutig Bessere, auch beim Server", () => {
   /** Large enough for the rates the fake probe names, over a running time of a moment. */
-  const full = (text: string) => `${text} min=0.001`.padEnd(44_000);
+  const full = (text: string) => `${text} min=0.001`.padEnd(42_000);
   /** What namarr read in the name a file had before it was renamed. */
   const renamed = (from: string, edition: string) => {
     const job = createJob(db, { kind: "manual", sourcePaths: [], config: {} as never });

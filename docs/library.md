@@ -171,7 +171,7 @@ why. The server decides this again from the files at the moment of replacing. Wh
 
 Where a file names no bit rate for its picture, or one that does not fit its size and running time, namarr works with
 what is certain: the picture takes at most the whole file and at least what is left after the most its sound and
-subtitles can take; the least of the new one has to beat the most of the old one. A season pack
+subtitles can take; the least of the new one has to beat the most of the old one. Attached files are taken off where their size is named; with a cover picture or another stream of unknown size, or an old file that is cut off, nothing is certain and it asks. A season pack
 keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like

@@ -29,6 +29,8 @@ export type MediaInfo = {
   captions?: boolean;
   chapters?: number;
   fonts?: number;
+  otherBytes?: number;
+  otherUnsized?: boolean;
   /** Set where it was looked for, which is only done to compare two files. */
   hdr10plus?: boolean;
   /** Languages as `de`, `en`; unset: the track does not say. */
@@ -102,6 +104,8 @@ export async function inspectVideo(
       captions: info.captions,
       chapters: info.chapters,
       fonts: info.fonts,
+      otherBytes: info.otherBytes,
+      otherUnsized: info.otherUnsized,
       audio: info.audio.slice(0, MAX_TRACKS).map((a) => ({ ...a, language: trackLanguage(a.language) })),
       subtitles: (info.subtitles ?? []).slice(0, MAX_TRACKS).map((s) => ({ ...s, language: trackLanguage(s.language) })),
       duration: Number.isFinite(info.duration) ? info.duration : undefined,
