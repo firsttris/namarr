@@ -1,15 +1,22 @@
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
 import {
   addToInbox,
   createJob,
   type Db,
   insertItems,
   listQuasarrDownloads,
+  markQuasarrDownloadImported,
   openDatabase,
+  setSettings,
   updateJob,
   upsertQuasarrDownload,
 } from "@namarr/db";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearFinishedDownloads, describeDownloads, downloadsNeedingYou } from "~/server/downloads.server";
+import { EventBus } from "~/server/events.server";
+import { QuasarrService } from "~/server/quasarr.server";
 
 let db: Db;
 const rt = () =>
@@ -80,5 +87,42 @@ describe("Downloads im Eingang", () => {
     download("counted", "failed", job("ready", "needs_review"));
     download("queued", "queued");
     expect(downloadsNeedingYou(rt())).toBe(2);
+  });
+});
+
+describe("Ein Download, den namarr nicht übernehmen konnte", () => {
+  let tmp: string;
+  beforeEach(async () => {
+    tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-import-")));
+    await fs.mkdir(path.join(tmp, "dl"));
+    await fs.mkdir(path.join(tmp, "else"));
+  });
+  afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
+
+  const service = () => {
+    const log = { info: () => {}, warn: () => {}, error: () => {} };
+    const jobs = { create: async () => ({ id: 1 }) } as never;
+    return new QuasarrService({ db, bus: new EventBus(), jobs, envPathMap: [], log });
+  };
+  const load = async (folder: string) => {
+    const values = { id: "d1", releaseId: "d1", title: "Dark.S01E01-GRP", category: "tv", state: "completed", importReady: true };
+    await service().importDownload(upsertQuasarrDownload(db, { ...values, outputPath: path.join(tmp, folder) }));
+  };
+
+  it.each([
+    ["ohne Zielordner", "dl"],
+    ["außerhalb der freigegebenen Ordner", "else"],
+  ])("braucht dich: %s", async (_, folder) => {
+    setSettings(db, {
+      folders: [{ path: path.join(tmp, "dl"), name: "dl", kind: "folder" }],
+      quasarr: { url: "http://quasarr.test", apiKey: "k" },
+    });
+    await load(folder);
+    const [row] = describeDownloads(db, listQuasarrDownloads(db));
+    expect(row).toMatchObject({ group: "attention", result: "failed" });
+    expect(downloadsNeedingYou(rt())).toBe(1);
+    // Imported after all: it no longer counts
+    markQuasarrDownloadImported(db, "d1", job("done", "done"));
+    expect(downloadsNeedingYou(rt())).toBe(0);
   });
 });

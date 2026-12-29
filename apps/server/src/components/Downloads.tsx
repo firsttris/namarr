@@ -69,7 +69,11 @@ export function Downloads() {
                     <span
                       className={cx(
                         "font-medium",
-                        d.state === "failed" ? "text-danger" : d.group === "attention" ? "text-accent" : "text-strong",
+                        d.state === "failed" || (d.group === "attention" && d.result === "failed")
+                          ? "text-danger"
+                          : d.group === "attention"
+                            ? "text-accent"
+                            : "text-strong",
                       )}
                     >
                       {d.group === "finished" && d.state !== "removed"

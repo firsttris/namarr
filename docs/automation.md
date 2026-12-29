@@ -79,7 +79,8 @@ Resolution and codec come from the names: ffprobe cannot look into an archive.
 ## Inbox
 
 With [Quasarr](https://github.com/rix1337/Quasarr) connected, the inbox has two views: **To check** (below) and
-**Downloads**. The number at *Inbox* counts what needs you: files to check, failed downloads and captchas.
+**Downloads**. The number at *Inbox* counts what needs you: files to check, failed downloads (also those that arrived but namarr
+could not take in) and captchas.
 
 *Downloads* lists what Quasarr loads for namarr: first what needs you (captcha, failed), then what is loading, waiting
 and finished, with what became of each. **Retry**, **Solve CAPTCHA in Quasarr**, **Open job** and **Remove from list**

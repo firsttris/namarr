@@ -18,7 +18,11 @@ export type DownloadGroup = (typeof DOWNLOAD_GROUPS)[number];
 /** What became of a finished download. */
 export type DownloadResult = "renaming" | "review" | "renamed" | "failed" | "undone" | "cancelled" | "compare" | "skipped";
 
-const needsUser = (d: QuasarrDownloadRow) => d.state === "failed" || d.state === "awaiting_interaction";
+/** Loaded, but namarr could not take it in (no target folder, a path it may not read): no job, and why. */
+const notImported = (d: QuasarrDownloadRow) =>
+  !d.importedJobId && Boolean(d.error) && d.state !== "removed" && (d.importReady || d.state === "completed");
+
+const needsUser = (d: QuasarrDownloadRow) => d.state === "failed" || d.state === "awaiting_interaction" || notImported(d);
 
 function groupOf(d: QuasarrDownloadRow): DownloadGroup {
   if (needsUser(d)) return "attention";
@@ -71,7 +75,7 @@ export function describeDownloads(db: Db, downloads: QuasarrDownloadRow[]) {
   const rows = downloads.map((d) => {
     const group = groupOf(d);
     const job = d.importedJobId ? jobs.get(d.importedJobId) : undefined;
-    const result = group === "finished" ? resultOf(d, job?.row) : undefined;
+    const result = group === "finished" || notImported(d) ? resultOf(d, job?.row) : undefined;
     const reason =
       result === "failed" ? (job?.row.reasons[0]?.error ?? (d.error ? reasonOf(d.error) : null)) : d.error ? reasonOf(d.error) : null;
     return {
@@ -88,8 +92,8 @@ export function describeDownloads(db: Db, downloads: QuasarrDownloadRow[]) {
 }
 
 /**
- * The downloads that need the user: failed, or waiting for a captcha. One whose files wait in the inbox is counted
- * there already.
+ * The downloads that need the user: failed, waiting for a captcha, or loaded but not taken in. One whose files wait
+ * in the inbox is counted there already.
  */
 export function downloadsNeedingYou(rt: Pick<Runtime, "db" | "quasarr">): number {
   if (!rt.quasarr.isConfigured()) return 0;
