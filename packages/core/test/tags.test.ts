@@ -380,6 +380,18 @@ describe("Die Dateien des Nutzers", () => {
     expect(await left()).toEqual(["rich.flac"]);
   });
 
+  it("macht auch in derselben Millisekunde rückgängig, in der geschrieben wurde", async () => {
+    const file = await copy("rich.flac");
+    const before = await sha(file);
+    const now = () => 1_700_000_000_000;
+    const result = await writeTags(file, NEW, { now });
+    if (result.status !== "written") throw new Error(result.status);
+    const { record } = await restoreTags(file, result.undo, { now });
+    expect(record.backup).not.toBe(result.record.backup);
+    expect(await sha(file)).toBe(before);
+    expect(await sha(result.record.backup!)).toBe(before);
+  });
+
   it("ändert keinen anderen Namen derselben Datei (Hardlink eines Seeds)", async () => {
     const file = await copy("v24.mp3");
     const seed = path.join(dir, "seed.mp3");

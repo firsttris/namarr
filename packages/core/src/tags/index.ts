@@ -5,7 +5,7 @@
  */
 import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
-import { type OperationRecord, partialOf, type ReplaceStep, replaceFile } from "../fileops/index.ts";
+import { backupNameOf, exists, type OperationRecord, partialOf, type ReplaceStep, replaceFile } from "../fileops/index.ts";
 import { parseFlac } from "./flac.ts";
 import { type Parsed, unreadable, unsupported } from "./format.ts";
 import { parseMp3, syncsafe } from "./id3.ts";
@@ -176,7 +176,10 @@ async function swap(
     check(made);
     const undo = undoOf?.(made);
     const onStep = options.onStep && ((step: ReplaceStep) => options.onStep!(step, undo));
-    const replaced = await replaceFile(file, part, { now: options.now, onStep, expected: stat });
+    // The backup is named by the time, and a write and its undo can fall into one millisecond
+    let at = (options.now ?? Date.now)();
+    while (await exists(backupNameOf(file, at))) at++;
+    const replaced = await replaceFile(file, part, { now: () => at, onStep, expected: stat });
     return { record: { ...replaced, action: "tags" }, made, undo };
   } catch (e) {
     await fs.rm(part, { force: true });
