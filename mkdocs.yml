@@ -27,7 +27,7 @@ nav:
   - Overview: overview.md
   - Installation: installation.md
   - On a NAS: nas.md
-  - Workbench: workbench.md
+  - Rename: workbench.md
   - Automation: automation.md
   - Library: library.md
   - Metadata sources: metadata.md

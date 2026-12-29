@@ -86,10 +86,7 @@ test("Inhalt prüfen: zwei vertauschte Folgen über die Vorschau zurücktauschen
   await check.getByRole("button", { name: "Vorschau für 2 Dateien" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);
   // Only once the preview is there: it brings the action of the job with it
-  await expect(page.getByRole("button", { name: "2 Dateien testen" })).toBeVisible();
-  await page.getByLabel("Aktion").selectOption("move");
   await page.getByRole("button", { name: "2 Dateien verschieben" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "2 Dateien verschieben" }).click();
   const content = () =>
     fs
       .readdirSync(season)

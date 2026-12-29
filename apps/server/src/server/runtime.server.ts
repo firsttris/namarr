@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { hasFfprobe, type MetadataProvider, prober, probeVerdict, Unpacker } from "@namarr/core";
+import { hasFfprobe, type MetadataProvider, probeFrames, prober, probeVerdict, Unpacker } from "@namarr/core";
 import {
   createUser,
   type Db,
@@ -21,6 +21,7 @@ import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
 import { setupGuard } from "./auth.server.ts";
 import { ChecksumService } from "./checksums.server.ts";
+import { CleanupService } from "./cleanup.server.ts";
 import { ContentCheckService } from "./content-check.server.ts";
 import { ConvertService } from "./convert.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
@@ -39,7 +40,6 @@ import { PlayLinks } from "./play-links.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
 import { SampleService } from "./sample.server.ts";
-import { SortOutService } from "./sortout.server.ts";
 import { SubsyncService } from "./subsync.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
 import { TitleChecks } from "./title-check.server.ts";
@@ -77,7 +77,7 @@ export type Runtime = {
   tracks: TracksService;
   subsync: SubsyncService;
   watched: WatchedService;
-  sortOut: SortOutService;
+  cleanup: CleanupService;
   omdb: OmdbRatings;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
@@ -264,7 +264,11 @@ export function runtime(): Runtime {
     jobs,
     provider: (choice) => provider(getSettings(db), choice),
     log,
-    changed: inspect,
+    changed: () => {
+      inspect();
+      // New titles: what genres they have
+      void filmInfo.fillAll();
+    },
   });
   const content = new ContentCheckService({
     db,
@@ -293,7 +297,13 @@ export function runtime(): Runtime {
     tidy: () => tracks.tidy(),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
-  const upgrade = new UpgradeService({ db, jobs, quasarr, probe: (file) => probeVerdict(file, env.ffprobe) });
+  const upgrade = new UpgradeService({
+    db,
+    jobs,
+    quasarr,
+    probe: (file) => probeVerdict(file, env.ffprobe),
+    frames: (file) => probeFrames(file, env.ffprobe),
+  });
   const subtitles = new SubtitleService({
     db,
     bus,
@@ -340,10 +350,15 @@ export function runtime(): Runtime {
     settleFirst: () => jobs.settleFirst(),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
-  const filmInfo = new FilmInfo({ db, provider: (movies) => provider(getSettings(db), { movies }), log });
+  const filmInfo = new FilmInfo({
+    db,
+    provider: (source, kind) => provider(getSettings(db), kind === "movie" ? { movies: source } : { series: source }),
+    log,
+    learned: () => bus.emit({ type: "library.updated" }),
+  });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
   const omdb = new OmdbRatings({ db, log });
-  const sortOut = new SortOutService({ db, watched, ratings, omdb, info: filmInfo });
+  const cleanup = new CleanupService({ db, watched, ratings, omdb, info: filmInfo });
   const watch = new WatchService({
     db,
     bus,
@@ -418,7 +433,7 @@ export function runtime(): Runtime {
     tracks,
     subsync,
     watched,
-    sortOut,
+    cleanup,
     omdb,
     subtitleSource: source,
     unpacker,
@@ -442,6 +457,9 @@ export function runtime(): Runtime {
   setInterval(() => void library.refreshDueSeries(), EPISODES_REFRESH_MS).unref();
   // A library from before an update, or files changed while namarr was off; not at once, a drive may still be mounting
   setTimeout(inspect, INSPECT_FIRST_MS).unref();
+  // Genres of titles from before this was asked, and what is due again
+  setTimeout(() => void filmInfo.fillAll(), INSPECT_FIRST_MS).unref();
+  setInterval(() => void filmInfo.fillAll(), EPISODES_REFRESH_MS).unref();
   // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
   // though: a drive that hangs must not keep the other folders from being watched.
   const resumed = jobs
@@ -459,7 +477,7 @@ export function runtime(): Runtime {
     // Downloads only when turned on, and at most once a day
     void ratings.refresh();
     // Only with critics' ratings on and a key; what the day's limit left over goes on here
-    void sortOut.loadCritics().catch((err) => log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded"));
+    void cleanup.loadCritics().catch((err) => log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded"));
     try {
       const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
       if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");

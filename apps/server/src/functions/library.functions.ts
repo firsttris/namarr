@@ -54,10 +54,12 @@ import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { downloadsNeedingYou } from "~/server/downloads.server";
 import { firstSteps } from "~/server/first-steps.server";
+import { formatFiles, ownFormatFile } from "~/server/format-files.server";
 import { prepareUndo, runPreparedUndo } from "~/server/history.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
+import { ruleProblem } from "~/server/rule-problem.server";
 import { hideAccess, hideTokens, restoreAccess, restoreToken } from "~/server/secrets.server";
 import { testSource } from "~/server/source-test.server";
 import { isOn, testSubtitles } from "~/server/subtitles.server";
@@ -273,11 +275,26 @@ export const inferLibraryFormat = createServerFn({ method: "POST" })
   .validator(z.object({ path: z.string().min(1).max(4096) }))
   .handler(async ({ data, context: { rt } }) => libraryFormat(rt, data.path));
 
+/** Files of the library to show a format on. */
+export const getFormatFiles = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ kind: z.enum(FORMAT_KINDS) }))
+  .handler(async ({ data, context: { rt } }) => formatFiles(rt, data.kind));
+
+/** A file of the user's choice, recognised like in the workbench. */
+export const recognizeFormatFile = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ kind: z.enum(FORMAT_KINDS), path: z.string().min(1).max(4096) }))
+  .handler(async ({ data, context: { rt } }) => ownFormatFile(rt, data.kind, data.path));
+
 // ---------- watch folders ----------
 
 export const getWatchFolders = createServerFn({ method: "GET" })
   .middleware([authed])
-  .handler(async ({ context: { rt } }) => listWatchFolders(rt.db));
+  .handler(async ({ context: { rt } }) => {
+    const settings = getSettings(rt.db);
+    return listWatchFolders(rt.db).map((folder) => ({ ...folder, problem: ruleProblem(settings, folder) }));
+  });
 
 export const saveWatchFolder = createServerFn({ method: "POST" })
   .middleware([authed])

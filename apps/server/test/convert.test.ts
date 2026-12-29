@@ -184,6 +184,35 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     expect((await service.list()).items.map((i) => i.undone)).toEqual([false, true]);
   }, 90_000);
 
+  it("listet die Dateien sofort aus der Mediathek, ohne eine zu lesen, und reiht ohne ffprobe ein", async () => {
+    const [dv, gone, unread] = [await add("DV.mkv", { hdr: "DV" }), await add("Weg.mkv"), await add("Neu.mkv")];
+    setFileMedia(db, getLibraryFileById(db, unread)!, null, []);
+    await fs.rm(film("Weg.mkv"));
+    // Any call of ffprobe would fail
+    service = make({ ffprobe: path.join(tmp, "no-ffprobe") });
+    service.pause();
+    const { files } = service.listed([dv, gone, unread, 999], choice);
+    expect(files.map((f) => [f.file, f.blocked ?? false, f.estimate !== undefined])).toEqual([
+      ["DV.mkv", true, false],
+      ["Weg.mkv", false, true],
+      ["Neu.mkv", false, false],
+      ["", true, false],
+    ]);
+    expect(await service.add([unread], choice)).toMatchObject({ queued: 1 });
+    // Once queued, it says so
+    expect(service.listed([unread], choice).files[0]).toMatchObject({ queued: true });
+  }, 90_000);
+
+  it("die Liste kennt, was die Prüfung aus einer noch nicht gelesenen Datei erfahren hat", async () => {
+    const id = await add("Neu.mkv");
+    setFileMedia(db, getLibraryFileById(db, id)!, null, []);
+    service.pause();
+    expect(service.listed([id], choice).files[0]!.estimate).toBeUndefined();
+    const [looked] = (await service.preview([id], choice)).files;
+    expect(looked!.estimate).toBeDefined();
+    expect(service.listed([id], choice).files[0]!.estimate).toBe(looked!.estimate);
+  }, 90_000);
+
   it("lässt aus, was nicht geht oder sich nicht lohnt, und sagt warum", async () => {
     const dv = await add("DV.mkv", { hdr: "DV" });
     const good = await add();

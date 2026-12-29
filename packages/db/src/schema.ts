@@ -501,6 +501,8 @@ export const libraryTitles = sqliteTable(
     infoAt: integer("info_at", { mode: "timestamp_ms" }),
     /** The language genres and plot were asked in. */
     infoLanguage: text("info_language"),
+    /** When namarr took the title in; null: not known, then the date of its oldest file stands for it. */
+    addedAt: integer("added_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [

@@ -80,20 +80,73 @@ export function spacePath(root: SpaceNode, space: Space | undefined): SpaceNode[
   return [root];
 }
 
-/** A slice of a ring: a node, or the small ones of a node together. Angles in turns, clockwise from the top. */
+/** A range of sizes in GB, as `formatBytes` counts them: from `from` on, below `to`. */
+export type SizeRange = { from: number; to?: number };
+
+/** The small ones of a node in one slice: all of them, or those of one range of sizes. */
+export type Others = { parent: SpaceNode; nodes: SpaceNode[]; bytes: number; range?: SizeRange };
+
+/** A slice of a ring: a node, or small ones of a node together. Angles in turns, clockwise from the top. */
 export type Arc = {
   key: string;
   kind: SpaceNode["kind"];
   depth: number;
   from: number;
   to: number;
-} & ({ node: SpaceNode; other?: undefined } | { node?: undefined; other: { parent: SpaceNode; nodes: SpaceNode[]; bytes: number } });
+} & ({ node: SpaceNode; other?: undefined } | { node?: undefined; other: Others });
 
 /** Below about 4°, a slice can neither be told apart nor be hit. */
 export const MIN_TURN = 1 / 90;
 const RINGS = 3;
 
-/** The rings inside `level`. What is too small to see becomes one slice per node, itself wide enough to see. */
+/*
+ * Many small films or series that are a large part of their ring say nothing in one slice: they are divided by size. A group is
+ * wide enough to carry its label.
+ */
+const GROUPED_SHARE = 0.25;
+const GROUPED_COUNT = 20;
+export const MIN_GROUP = 1 / 14;
+const BOUNDS = [20, 15, 10, 7, 5, 4, 3, 2, 1];
+const GB = 1024 ** 3;
+
+/** In the range of the number that stands next to it: 9,97 GB reads as "10,0 GB", 0,999 GB as "1.023 MB". */
+const rangeOf = (bytes: number): SizeRange => {
+  const shown = bytes < GB ? bytes / GB : Math.round((bytes / GB) * 10) / 10;
+  const at = BOUNDS.findIndex((bound) => shown >= bound);
+  return at < 0 ? { from: 0, to: BOUNDS.at(-1)! } : { from: BOUNDS[at]!, to: BOUNDS[at - 1] };
+};
+
+/** `nodes` (largest first) by ranges of size; a group narrower than `MIN_GROUP` joins its narrower neighbour. */
+function bySize(parent: SpaceNode, nodes: SpaceNode[], turn: (bytes: number) => number): Others[] {
+  const groups: (Others & { range: SizeRange })[] = [];
+  for (const node of nodes) {
+    const range = rangeOf(node.bytes);
+    const last = groups.at(-1);
+    if (last?.range.from === range.from) {
+      last.nodes.push(node);
+      last.bytes += node.bytes;
+    } else groups.push({ parent, nodes: [node], bytes: node.bytes, range });
+  }
+  const width = (i: number) => (groups[i] ? turn(groups[i].bytes) : Number.POSITIVE_INFINITY);
+  while (groups.length > 1) {
+    const narrowest = groups.reduce((found, _, i) => (width(i) < width(found) ? i : found), 0);
+    if (width(narrowest) >= MIN_GROUP) break;
+    const first = width(narrowest - 1) < width(narrowest + 1) ? narrowest - 1 : narrowest;
+    const [larger, smaller] = [groups[first]!, groups[first + 1]!];
+    groups.splice(first, 2, {
+      parent,
+      nodes: [...larger.nodes, ...smaller.nodes],
+      bytes: larger.bytes + smaller.bytes,
+      range: { from: smaller.range.from, to: larger.range.to },
+    });
+  }
+  return groups;
+}
+
+/**
+ * The rings inside `level`. What is too small to see becomes one slice per node, itself wide enough to see; where that
+ * would be a large part of the ring and many films or series, it is divided by size; seasons never are.
+ */
 export function sunburst(level: SpaceNode): Arc[] {
   const arcs: Arc[] = [];
   const ring = (parent: SpaceNode, start: number, span: number, depth: number) => {
@@ -101,7 +154,7 @@ export function sunburst(level: SpaceNode): Arc[] {
     const turn = (bytes: number) => (bytes / parent.bytes) * span;
     let shown = parent.children.findIndex((c) => turn(c.bytes) < MIN_TURN);
     if (shown < 0) shown = parent.children.length;
-    // The largest one always stays, even if that leaves only a sliver for the rest
+    // Of those that can be seen the largest stays, even if that leaves only a sliver for the rest
     let rest = parent.children.slice(shown).reduce((n, c) => n + c.bytes, 0);
     while (shown > 1 && rest > 0 && turn(rest) < MIN_TURN) rest += parent.children[--shown]!.bytes;
     let from = start;
@@ -111,9 +164,17 @@ export function sunburst(level: SpaceNode): Arc[] {
       ring(node, from, to - from, depth + 1);
       from = to;
     }
-    if (rest > 0) {
-      const other = { parent, nodes: parent.children.slice(shown), bytes: rest };
-      arcs.push({ key: `${parent.key}/~`, kind: parent.kind, depth, from, to: from + turn(rest), other });
+    if (rest <= 0) return;
+    const small = parent.children.slice(shown);
+    // Films and series; the seasons of a series are an order of their own, which ranges of size would take apart
+    const bySizes = parent.key === "/movie" || parent.key === "/series";
+    const many = bySizes && small.length > GROUPED_COUNT && rest > parent.bytes * GROUPED_SHARE;
+    const groups = many ? bySize(parent, small, turn) : [];
+    // One group alone would say no more than "the rest"
+    for (const other of groups.length > 1 ? groups : [{ parent, nodes: small, bytes: rest }]) {
+      const to = from + turn(other.bytes);
+      arcs.push({ key: `${parent.key}/~${other.range?.from ?? ""}`, kind: parent.kind, depth, from, to, other });
+      from = to;
     }
   };
   ring(level, 0, 1, 0);

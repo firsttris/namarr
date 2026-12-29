@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -171,7 +172,8 @@ describe.skipIf(!hasFfmpeg)("Kapitel für Vorspann und Abspann", { timeout: 60_0
       intro: INTRO,
       seen,
       tools,
-      onPart: () => void fs.writeFile(file, "someone else's"),
+      // At once: a write still on its way could land after the new file took the place
+      onPart: () => writeFileSync(file, "someone else's"),
     });
     await expect(work).rejects.toThrow();
     expect(await fs.readdir(dir)).toEqual(["e.mkv"]);
@@ -180,10 +182,39 @@ describe.skipIf(!hasFfmpeg)("Kapitel für Vorspann und Abspann", { timeout: 60_0
     const file = await video();
     const { seen } = await scanChapters(file, tools);
     const gone = `${dir}-weg`;
-    const work = writeChapters(file, { intro: INTRO, seen, tools, onPart: () => void fs.rename(dir, gone) });
+    // At once: a rename still on its way can land after the new file was begun, and then that one goes with the drive
+    const work = writeChapters(file, { intro: INTRO, seen, tools, onPart: () => renameSync(dir, gone) });
     await expect(work).rejects.toThrow();
     await fs.rename(gone, dir).catch(() => {});
     expect((await fs.readdir(dir)).sort()).toEqual(["e.mkv"]);
+  });
+  it("räumt das Halbe von einem beim Schreiben weggefallenen Laufwerk auf, sobald es wieder da ist", async () => {
+    // Large enough that progress is told while the new file is being written
+    const file = await video("e.mkv", [], ["-c:a", "pcm_s16le"]);
+    const before = await fs.readFile(file);
+    const { seen } = await scanChapters(file, tools);
+    const gone = `${dir}-weg`;
+    let part = "";
+    let cut = false;
+    const work = writeChapters(file, {
+      intro: INTRO,
+      seen,
+      tools,
+      onPart: (p) => (part = p),
+      onProgress: () => {
+        if (cut || !existsSync(part)) return;
+        cut = true;
+        renameSync(dir, gone);
+      },
+    });
+    await expect(work).rejects.toThrow();
+    expect(cut).toBe(true);
+    // Out of reach while the drive is gone; the server keeps the note until it can look again
+    await fs.rename(gone, dir);
+    expect((await fs.readdir(dir)).sort()).toEqual([path.basename(part), "e.mkv"]);
+    expect(await recoverReplace({ file, part })).toEqual({ done: true });
+    expect(await fs.readdir(dir)).toEqual(["e.mkv"]);
+    expect((await fs.readFile(file)).equals(before)).toBe(true);
   });
   it("bringt nach einem Absturz beim Tausch die Datei wieder in Ordnung", async () => {
     const file = await video();

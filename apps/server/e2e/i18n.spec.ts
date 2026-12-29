@@ -33,14 +33,13 @@ test.describe("Englischer Browser", () => {
 
   test("Server-Meldungen kommen in der gewählten Sprache", async ({ page }) => {
     await page.goto("/rename");
-    await page.getByRole("button", { name: /\/data$/ }).click();
-    await page.getByRole("button", { name: "downloads", exact: true }).click();
-    await page.getByRole("button", { name: "tv", exact: true }).click();
-    await page.getByRole("button", { name: "Create preview" }).click();
+    await page.getByRole("button", { name: "Open downloads" }).click();
+    await page.getByRole("checkbox", { name: "tv", exact: true }).click();
+    await page.getByRole("button", { name: "See the new names" }).click();
     const grid = page.getByRole("grid");
     await expect(grid.getByText("Skipped: sample file")).toBeVisible();
-    await expect(grid.getByRole("button", { name: "Search manually" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Test \d+ files/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Search yourself" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Move \d+ files/ })).toBeVisible();
   });
 
   test("keine deutschen UI-Texte auf englischen Seiten", async ({ page }) => {

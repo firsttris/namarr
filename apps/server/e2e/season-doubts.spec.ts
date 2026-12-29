@@ -54,16 +54,16 @@ test("Zweifelhafte Staffel: ein Grund an der Gruppe, der Reihe nach nummerieren,
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/rename");
   // The one allowed folder, then the release folder in it
-  await page.getByRole("button", { name: path.join(root, "data"), exact: true }).click();
-  await page.getByRole("button", { name: path.basename(download), exact: true }).click();
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("checkbox", { name: path.basename(download), exact: true }).click();
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);
-  const reason = page.getByRole("grid").getByText("Bitte Staffel prüfen: 5 von 5 Dateien");
-  await expect(reason).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /Dateien testen/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Der Reihe nach nummerieren" }).click();
+  const card = page.getByRole("region", { name: "Stimmen die Folgen von Severance?" });
+  const reason = card.getByText("Bitte Staffel prüfen: 5 von 5 Dateien");
+  await expect(reason).toBeVisible();
+  await expect(page.getByRole("button", { name: /Dateien verschieben/ })).toBeDisabled();
+  await card.getByRole("button", { name: "Je zwei Folgen" }).click();
   await expect(page.getByText("S02E09-E10").first()).toBeVisible();
   await expect(reason).toHaveCount(0);
   await page.getByRole("button", { name: "Alle 5 wartenden Dateien von Severance freigeben" }).click();
-  await expect(page.getByRole("button", { name: "5 Dateien testen" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "5 Dateien verschieben" })).toBeEnabled();
 });

@@ -36,6 +36,7 @@ import {
 } from "~/functions/collection.functions";
 import { listConversionsFn } from "~/functions/convert.functions";
 import { checkNfoFn } from "~/functions/nfo.functions";
+import { type CleanupSearch, cleanupSearch } from "~/lib/cleanup";
 import { localeOf } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
 import { type Filtered, filteredSearch } from "~/lib/library-health";
@@ -48,9 +49,10 @@ import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/library_/$titleId")({
-  validateSearch: (s: Search): Filtered & { season?: SeasonView; from?: "storage"; space?: Space } => ({
+  validateSearch: (s: Search): Filtered & CleanupSearch & { season?: SeasonView; from?: "storage" | "cleanup"; space?: Space } => ({
     // Where the title was opened from, for the way back
-    from: s.from === "storage" ? "storage" : undefined,
+    from: s.from === "storage" || s.from === "cleanup" ? s.from : undefined,
+    ...cleanupSearch(s),
     space: searchSpace(s.space),
     ...filteredSearch(s),
     season: s.season === "issues" ? "issues" : searchNumber(s.season),
@@ -90,7 +92,8 @@ const subtitleLabel = (sub: SidecarSubtitle) =>
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
   const { titleId } = Route.useParams();
-  const { season: seasonView, from, space, ...filtered } = Route.useSearch();
+  const { season: seasonView, from, space, genre, year, note, sort, ...filtered } = Route.useSearch();
+  const cleanup = { genre, year, note, sort };
   const numericId = Number(titleId);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -373,7 +376,15 @@ function LibraryTitlePage() {
       <div className="flex items-center justify-between gap-3">
         <Link
           to="/library"
-          search={from === "storage" ? { tab: "storage", space } : { tab: "overview", ...filtered }}
+          search={
+            from === "storage"
+              ? { tab: "storage", space }
+              : from === "cleanup"
+                ? { tab: "cleanup", ...cleanup }
+                : { tab: "overview", ...filtered }
+          }
+          // The overview and "Clean up" come back to where they were; the overview scrolls there itself
+          resetScroll={from !== "storage" && from !== "cleanup" ? false : undefined}
           className={buttonClass({ variant: "ghost", size: "sm" })}
         >
           ← {m.library_backToLibrary()}
@@ -651,7 +662,7 @@ function LibraryTitlePage() {
             void navigate({
               to: "/library/$titleId",
               params: { titleId },
-              search: { ...filtered, from, space, season },
+              search: { ...filtered, ...cleanup, from, space, season },
               replace: true,
               resetScroll: false,
             });

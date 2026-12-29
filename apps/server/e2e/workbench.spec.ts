@@ -6,6 +6,13 @@ const data = path.resolve("e2e/.tmp/data");
 const media = path.join(data, "media/tv");
 const movies = path.join(data, "media/movies");
 
+/** The tick list of the rename page: open the folders on the way, tick the last one, ask for the names. */
+async function pick(page: Page, ...segments: string[]) {
+  for (const folder of segments.slice(0, -1)) await page.getByRole("button", { name: `${folder} öffnen`, exact: true }).click();
+  await page.getByRole("checkbox", { name: segments.at(-1)!, exact: true }).click();
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+}
+
 async function openFolder(page: Page, ...segments: string[]) {
   await page.getByRole("button", { name: data, exact: true }).click();
   for (const s of segments) await page.getByRole("button", { name: s, exact: true }).click();
@@ -47,58 +54,63 @@ test("Einstellungen: Serien-Mediathek per Datei-Explorer anlegen", async ({ page
   await expect(page.getByText("Gespeichert.")).toBeVisible();
 });
 
-test("Werkbank: Modus Medien, Vorschau, Treffer korrigieren, ausführen, rückgängig", async ({ page }) => {
+test("Umbenennen: Serien ansehen, Treffer korrigieren, ausführen, rückgängig", async ({ page }) => {
   await page.goto("/rename");
-  await openFolder(page, "downloads", "tv");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await pick(page, "downloads", "tv");
 
-  // Preview like in the design: series header, matched files, review badge, sample skipped
-  await expect(page.getByText("Serie erkannt · 6 Dateien")).toBeVisible();
+  // One group per title with its target folder once, a doubtful file waiting, the sample skipped
   const grid = page.getByRole("grid");
+  await expect(grid.getByRole("heading", { name: "Severance (2022)" }).first()).toBeVisible();
   await expect(grid.getByText("Severance (2022)/Season 02/").first()).toBeVisible();
   await expect(grid.getByText("Hallo, Frau Cobel").first()).toBeVisible();
   // The double episode (compact numbering) waits for review; "Severance/Staffel 2/06.mkv" does
   // not: season folder and episode are confirmed by the source.
   await expect(grid.getByText(/% prüfen/)).toHaveCount(1);
   await expect(grid.getByText("Übersprungen: Sample-Datei")).toBeVisible();
-  await expect(grid.getByText("Kein Treffer gefunden")).toBeVisible();
-  await expect(page.getByRole("button", { name: /4 Dateien testen/ })).toBeVisible();
-  // One file waits for approval, one for a match: each counted once, two in all that will not run
-  await expect(page.getByText("1 prüfen", { exact: true })).toBeVisible();
-  await expect(page.getByText("1 ohne Treffer", { exact: true })).toBeVisible();
-  await expect(page.getByText("2 weitere warten auf Freigabe oder einen Treffer und werden nicht ausgeführt")).toBeVisible();
+  await expect(page.getByRole("button", { name: "4 Dateien verschieben" })).toBeVisible();
+  await expect(page.getByText("2 Dateien warten noch auf dich und bleiben solange liegen.")).toBeVisible();
 
-  // Template editor: live example at the selected file
-  await expect(page.getByText("Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv").first()).toBeVisible();
+  // Where the parts of a new name come from, at a click on the file
+  const first = grid.getByRole("row").filter({ hasText: "Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv" }).first();
+  await first.getByRole("button", { expanded: false }).first().click();
+  await expect(first.getByText("Kommt mit:")).toBeVisible();
+  await first.getByRole("button", { expanded: true }).first().click();
 
-  // Keyboard: the first matched file is selected, arrow down moves to the next one
-  await expect(page.getByRole("heading", { name: /S02E06/ })).toBeVisible();
+  // Keyboard: arrow down moves to the next file, space leaves it out, space takes it back
   await grid.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("heading", { name: /S02E04/ })).toBeVisible();
+  // The first one is the sample, which stays out either way
+  await page.keyboard.press("ArrowDown");
+  await expect(grid.locator('[role="row"][aria-selected="true"]')).toHaveCount(1);
+  await page.keyboard.press("Space");
+  await expect(grid.locator('[role="row"][aria-selected="true"]').getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Space");
+  await expect(grid.locator('[role="row"][aria-selected="true"]').getByRole("checkbox")).not.toHaveAttribute("aria-checked", "false");
 
-  // Manual search for the unknown file: pick a movie in the MatchPicker
-  await grid.getByRole("button", { name: "Manuell suchen" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Suchbegriff").fill("Matrix");
-  await dialog.getByLabel("Art").selectOption("movie");
-  await dialog.getByRole("button", { name: "Suchen" }).click();
-  await dialog.getByRole("button", { name: /The Matrix/ }).click();
-  await expect(dialog).toBeHidden();
+  // The unknown file asks: search for it by hand
+  const card = page.getByRole("region", { name: /ist das\? video_2024_final_v2\.mp4/ });
+  await card.getByRole("button", { name: "Selbst suchen" }).click();
+  await card.getByLabel("Art").selectOption("movie");
+  await card.getByLabel("Suchbegriff").fill("Matrix");
+  await card.getByRole("button", { name: /The Matrix/ }).click();
+  await expect(card).toBeHidden();
   await expect(grid.getByText("The Matrix (1999)/").first()).toBeVisible();
 
-  // Approve the review item in its row, next to its "% prüfen"
+  // A test run changes nothing and says for every file what it found
+  await page.getByLabel("Aktion").selectOption("test");
+  await page.getByRole("button", { name: /Dateien testen/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Testlauf fertig: nichts geändert." })).toBeVisible();
+  await expect(grid.getByText("Test: OK").first()).toBeVisible();
+  expect(fs.existsSync(path.join(media, "Severance (2022)"))).toBe(false);
+
+  // Approve the review item in its row
   await grid.getByRole("button", { name: "severance.204-205.720p.mkv freigeben" }).click();
   await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
 
-  // Execute as copy: the button names the action, a summary asks first
+  // Copy: the button names action and number; nothing is replaced, so it runs at once
   await page.getByLabel("Aktion").selectOption("copy");
   await page.getByRole("button", { name: "6 Dateien kopieren" }).click();
-  const confirm = page.getByRole("dialog", { name: "Kopieren?" });
-  await expect(confirm.getByText("6 Dateien werden umbenannt kopiert, die Originale bleiben")).toBeVisible();
-  await confirm.getByRole("button", { name: "6 Dateien kopieren" }).click();
-  await expect(confirm).toBeHidden();
-  await expect(grid.getByText("erledigt").first()).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect
     .poll(() => fs.existsSync(path.join(media, "Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv")))
     .toBe(true);
@@ -106,9 +118,8 @@ test("Werkbank: Modus Medien, Vorschau, Treffer korrigieren, ausführen, rückg�
     .poll(() => fs.existsSync(path.join(media, "Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.de.srt")))
     .toBe(true);
   await expect.poll(() => fs.existsSync(path.join(movies, "The Matrix (1999)/The Matrix (1999).mp4"))).toBe(true);
-  await expect(page.getByText("6 erledigt", { exact: true })).toBeVisible();
-  // The note above the preview says what became of the click.
-  await expect(page.getByRole("status").filter({ hasText: "Fertig: 6 erledigt." })).toBeVisible();
+  // The note above the list says what became of the click.
+  await expect(page.getByRole("status").filter({ hasText: "6 Dateien umbenannt" })).toBeVisible();
   // Copy: the download stays
   expect(fs.existsSync(path.join(data, "downloads/tv/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv"))).toBe(true);
 
@@ -121,116 +132,53 @@ test("Werkbank: Modus Medien, Vorschau, Treffer korrigieren, ausführen, rückg�
   await expect(page.getByRole("status").filter({ hasText: "rückgängig gemacht" })).toBeVisible();
 });
 
-test("Regel-Modus: Fotos nummerieren", async ({ page }) => {
-  await page.goto("/rename?mode=rules");
-  await openFolder(page, "photos");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
-  await expect(page.getByText("ORIGINAL · 3 DATEIEN")).toBeVisible();
+test("Ersetzen fragt vorher, Abbrechen führt nichts aus", async ({ page }) => {
+  const dir = path.join(data, "ersetzen");
+  fs.mkdirSync(path.join(movies, "Dune (2021)"), { recursive: true });
+  fs.writeFileSync(path.join(movies, "Dune (2021)/Dune (2021).mkv"), "old");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "Dune.2021.German.1080p.BluRay.mkv"), "new");
+  await page.goto(`/rename?path=${encodeURIComponent(dir)}`);
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  const grid = page.getByRole("grid");
+  await expect(grid.getByText("Liegt schon am Ziel. Bleibt hier liegen", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "0 Dateien verschieben" })).toBeDisabled();
 
-  await page.getByRole("button", { name: "Regel hinzufügen" }).click();
-  await page.getByRole("button", { name: "Nummerierung" }).click();
-  await page.getByRole("button", { name: "Regel hinzufügen" }).click();
-  await page.getByRole("button", { name: "Erweiterung" }).click();
+  await page.getByLabel("Konflikte").selectOption("overwrite");
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  const confirm = page.getByRole("dialog", { name: "Verschieben?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Abbrechen" }).click();
+  expect(fs.readFileSync(path.join(movies, "Dune (2021)/Dune (2021).mkv"), "utf8")).toBe("old");
+  fs.rmSync(path.join(movies, "Dune (2021)"), { recursive: true });
+});
+
+test("Regeln: eigene Regel mit zwei Schritten, Fotos nummerieren", async ({ page }) => {
+  await page.goto("/rename?mode=rules");
+  await pick(page, "photos");
+  await expect(page.getByRole("radio", { name: "Regeln" })).toHaveAttribute("aria-checked", "true");
+
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await expect(page.getByRole("heading", { name: "Eigene Regel" })).toBeVisible();
+  await page.getByLabel("Was soll passieren?").selectOption("numbering");
+  await expect(page.getByRole("status").filter({ hasText: "Ändert 3 von 3 Dateien" })).toBeVisible();
+  await page.getByRole("button", { name: "+ Weiterer Schritt" }).click();
+  await page.getByLabel("Was soll passieren?").selectOption("extension");
+  await expect(page.getByText("01 - IMG_0001.jpg").first()).toBeVisible();
+  await page.getByRole("button", { name: "Nur dieses Mal benutzen" }).click();
+
   const grid = page.getByRole("grid");
   await expect(grid.getByText("01 - IMG_0001.jpg")).toBeVisible();
   await expect(grid.getByText("03 - IMG_0003.jpg")).toBeVisible();
-
-  // Rule mode shows no matching: what the rules change instead of "matched"
+  await expect(page.getByRole("button", { name: /^Regel Eigene Regel, nur dieses Mal/ })).toBeVisible();
+  // By rules there is nothing to look up
   await expect(page.getByRole("button", { name: /Neu zuordnen/ })).toHaveCount(0);
-  await expect(page.getByText("geändert", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Abgleich/ })).toHaveCount(0);
 
-  await page.getByLabel("Aktion").selectOption("rename");
   await page.getByRole("button", { name: "3 Dateien umbenennen" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "3 Dateien umbenennen" }).click();
   await expect
     .poll(() => fs.readdirSync(path.join(data, "photos")).sort())
     .toEqual(["01 - IMG_0001.jpg", "02 - IMG_0002.jpg", "03 - IMG_0003.jpg"]);
-});
-
-test("Beliebige Dateien: Vorlage übernehmen, als Regelsatz speichern und wieder laden", async ({ page }) => {
-  await page.goto("/rename");
-  await page.getByRole("radio", { name: /^Beliebige Dateien/ }).click();
-  await openFolder(page, "photos");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
-  await expect(page.getByText("ORIGINAL · 3 DATEIEN")).toBeVisible();
-  // In rule mode the bar of sources is gone; adding files moves up next to the mode
-  await expect(page.getByRole("button", { name: /Neu zuordnen/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Dateien hinzufügen" })).toBeVisible();
-
-  await page.getByRole("button", { name: /^Webtauglich/ }).click();
-  const grid = page.getByRole("grid");
-  await expect(grid.getByText("img-0001.jpg")).toBeVisible();
-  await expect(page.getByText("Schreibweise: klein")).toBeVisible();
-
-  await page.getByRole("button", { name: "Als Regelsatz speichern …" }).click();
-  await page.getByRole("dialog").getByRole("textbox").fill("Web");
-  await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByLabel("Regelsatz laden …")).toHaveValue(/^r-/);
-
-  // A new job starts empty; the saved set brings the rules back
-  await page.goto("/rename?mode=rules");
-  await openFolder(page, "photos");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
-  await expect(grid.getByText("IMG_0001.jpg").first()).toBeVisible();
-  await page.getByLabel("Regelsatz laden …").selectOption({ label: "Web" });
-  await expect(grid.getByText("img-0001.jpg")).toBeVisible();
-
-  // The formats page lists it with what it does
-  await page.goto("/formats");
-  await expect(page.getByRole("group", { name: "Regelsätze" }).getByText("Web", { exact: true })).toBeVisible();
-});
-
-test("Regelsatz: direkt nach dem Speichern gibt es nichts mehr zu speichern", async ({ page }) => {
-  await page.goto("/rename?mode=rules");
-  await openFolder(page, "photos");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
-  await page.getByRole("button", { name: /^Webtauglich/ }).click();
-  await expect(page.getByText("Schreibweise: klein")).toBeVisible();
-  // Eine Regel abschalten, dann den Stapel als Regelsatz speichern
-  await page.getByLabel("Regel 2 aktiv").uncheck();
-
-  await page.getByRole("button", { name: "Als Regelsatz speichern …" }).click();
-  await page.getByRole("dialog").getByRole("textbox").fill("Web ohne klein");
-  await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByLabel("Regelsatz laden …")).toHaveValue(/^r-/);
-  await expect(page.getByLabel("Regelsatz laden …").locator("option:checked")).toHaveText("Web ohne klein");
-  // Der geladene Satz ist genau der Stapel: „Speichern“ bleibt aus
-  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeDisabled();
-});
-
-test("Regel-Modus: Zahlen auffüllen, Regeln exportieren und wieder importieren", async ({ page }) => {
-  await page.goto("/rename?mode=rules");
-  await openFolder(page, "photos");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
-  await expect(page.getByText("ORIGINAL · 3 DATEIEN")).toBeVisible();
-
-  await page.getByRole("button", { name: "Regel hinzufügen" }).click();
-  await page.getByRole("button", { name: "Zahlen auffüllen" }).click();
-  await page.getByLabel("Stellen").fill("3");
-  const grid = page.getByRole("grid");
-  await expect(grid.getByText("001 - IMG_0001.jpg")).toBeVisible();
-
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportieren" }).click()]);
-  expect(download.suggestedFilename()).toBe("namarr-rules.yaml");
-  const yaml = fs.readFileSync(await download.path(), "utf8");
-  expect(yaml).toContain("namarr: rules/1");
-  expect(yaml).toContain("type: pad");
-  expect(yaml).toContain("digits: 3");
-
-  await page.getByRole("button", { name: "Regel 1 entfernen" }).click();
-  await expect(grid.getByText("001 - IMG_0001.jpg")).toHaveCount(0);
-  // Removed by mistake: one click brings it back
-  await page.getByRole("status").filter({ hasText: "Regel entfernt" }).getByRole("button", { name: "Rückgängig" }).click();
-  await expect(grid.getByText("001 - IMG_0001.jpg")).toBeVisible();
-  await page.getByRole("button", { name: "Regel 1 entfernen" }).click();
-  await expect(grid.getByText("001 - IMG_0001.jpg")).toHaveCount(0);
-  await page.getByLabel("Importieren").setInputFiles({ name: "rules.yaml", mimeType: "application/yaml", buffer: Buffer.from(yaml) });
-  await expect(grid.getByText("001 - IMG_0001.jpg")).toBeVisible();
-
-  await page
-    .getByLabel("Importieren")
-    .setInputFiles({ name: "bad.yaml", mimeType: "application/yaml", buffer: Buffer.from("rules: [{type: nope}]") });
-  await expect(page.getByRole("alert")).toContainText("Import fehlgeschlagen");
 });
 
 test("History: einzelne Operation rückgängig", async ({ page }) => {
@@ -257,12 +205,13 @@ test("Health und Events antworten, mit der Version", async ({ request, page }) =
 
 test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Folder wählen", async ({ page }) => {
   await page.goto("/formats");
+  await page.getByRole("tab", { name: "Serien" }).click();
   const series = page.getByRole("group", { name: "Serien" });
   await expect(series.getByText("Jellyfin")).toBeVisible();
   await series.getByRole("button", { name: "+ Neu" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Kurz");
   await page.getByLabel("Namensschema").fill("{n}/{s00e00}");
-  await expect(page.getByText("Severance/S02E01.mkv")).toBeVisible();
+  await expect(page.getByTestId("new-name")).toHaveText(/^[^/]+\/S\d\dE\d\d(-E\d\d)?\.\w+$/);
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(series.getByRole("link", { name: /Kurz/ })).toBeVisible();
 
@@ -270,7 +219,7 @@ test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Fold
   await expect(series.getByRole("link", { name: /Kurz/ }).getByText("Standard")).toBeVisible();
   // Built-in formats stay as they are: copy, not edit.
   await series.getByRole("link", { name: /Plex/ }).click();
-  await expect(page.getByText("Eingebautes Format")).toBeVisible();
+  await expect(page.getByText("Eingebaut. Kopieren, um es zu ändern.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Speichern" })).toHaveCount(0);
 
   await page.goto("/watch");
@@ -297,14 +246,15 @@ test("Formate: Filme einer Reihe in einem Ordner, mit einem Klick", async ({ pag
   await expect(page.getByRole("option")).toHaveCount(0);
 });
 
-test("Werkbank: {collection} im Namensschema holt die Filmreihe und legt den Ordner an", async ({ page }) => {
+test("Umbenennen: {collection} im Namensschema holt die Filmreihe und legt den Ordner an", async ({ page }) => {
   fs.mkdirSync(path.join(data, "reihe"), { recursive: true });
   fs.writeFileSync(path.join(data, "reihe/Dune.2021.German.1080p.BluRay.mkv"), "x");
   await page.goto(`/rename?path=${encodeURIComponent(path.join(data, "reihe"))}`);
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  await page.getByRole("button", { name: /^Format / }).click();
   await page.getByRole("button", { name: "Filme einer Reihe in einem Ordner" }).click();
   await expect(page.getByRole("grid").getByText("Dune Filmreihe/", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "1 Datei testen" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "1 Datei verschieben" })).toBeEnabled();
 });
 
 test("Formate: Format einer bestehenden Mediathek erkennen und übernehmen", async ({ page }) => {
@@ -341,19 +291,17 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
 
   // The album folder is one unit: sure match through the ID in the folder name.
   await page.goto("/rename");
-  await page.getByRole("radio", { name: /^Musik/ }).click();
-  await openFolder(page, "downloads", "music");
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  // Audio files alone: the lookup, as music
+  await pick(page, "downloads", "music");
   const grid = page.getByRole("grid");
-  await expect(grid.getByText("The Sample Band/First Light (2019)/01 - Opening.flac")).toBeVisible();
-  await expect(grid.getByText("The Sample Band/First Light (2019)/04 - Last Light.flac")).toBeVisible();
+  await expect(grid.getByText("The Sample Band/First Light (2019)/")).toBeVisible();
+  await expect(grid.getByText("01 - Opening.flac").last()).toBeVisible();
+  await expect(grid.getByText("04 - Last Light.flac").last()).toBeVisible();
   await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /4 Dateien testen/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "4 Dateien verschieben" })).toBeVisible();
   expect(fs.existsSync(album)).toBe(false);
 
-  await page.getByLabel("Aktion").selectOption("move");
   await page.getByRole("button", { name: "4 Dateien verschieben" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "4 Dateien verschieben" }).click();
   await expect.poll(() => fs.existsSync(path.join(album, "01 - Opening.flac"))).toBe(true);
   await expect.poll(() => fs.existsSync(path.join(album, "04 - Last Light.flac"))).toBe(true);
   expect(
@@ -378,4 +326,171 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
     .toBe(true);
   // The folder goes after the last file is back
   await expect.poll(() => fs.existsSync(path.join(music, "The Sample Band"))).toBe(false);
+});
+
+test("Regeln: fertige Regel öffnen, als eigene speichern, wieder wählen, unter Formate finden", async ({ page }) => {
+  await page.goto("/rename?mode=rules");
+  await pick(page, "photos");
+  await page.getByRole("button", { name: "Webtauglich öffnen" }).click();
+  await page.getByLabel("Name der Regel").fill("Web");
+  await page.getByRole("button", { name: "Speichern und benutzen" }).click();
+  // Back to the same files, with the rule on
+  const grid = page.getByRole("grid");
+  await expect(grid.getByText("img-0002.jpg")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Regel Web$/ })).toBeVisible();
+
+  // A new job starts without a rule; one click takes the saved one, a second one lets it go
+  await page.goto("/rename?mode=rules");
+  await pick(page, "photos");
+  await page.getByRole("button", { name: /^Web eigene/ }).click();
+  await expect(grid.getByText("img-0002.jpg")).toBeVisible();
+  await page.getByRole("button", { name: /^Web eigene/ }).click();
+  await expect(grid.getByText("img-0002.jpg")).toHaveCount(0);
+
+  // Opened again with nothing changed there is nothing to use "only this time", and cancelling changes nothing
+  await page.getByRole("button", { name: "Web öffnen", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Nur dieses Mal benutzen" })).toHaveCount(0);
+  await page.getByLabel("Name der Regel").fill("Web 2");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.getByLabel("Name der Regel")).toHaveValue("Web 2");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Verlassen" }).click();
+  await expect(grid).toBeVisible();
+
+  await page.goto("/formats?kind=rules");
+  await expect(page.getByRole("list", { name: "Regeln" }).getByRole("button", { name: /^Web eigene/ })).toBeVisible();
+});
+
+test("Regeln: Zahlen auffüllen, speichern, exportieren, löschen und wieder importieren", async ({ page }) => {
+  await page.goto("/formats?kind=rules");
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await page.getByLabel("Was soll passieren?").selectOption("pad");
+  await page.getByLabel("Stellen").fill("3");
+  await page.getByLabel("Name der Regel").fill("Stellen");
+  // A second step, removed by mistake and brought back
+  await page.getByRole("button", { name: "+ Weiterer Schritt" }).click();
+  await page.getByRole("button", { name: "Schritt 2 löschen" }).click();
+  await page.getByRole("status").filter({ hasText: "Schritt entfernt" }).getByRole("button", { name: "Rückgängig" }).click();
+  await page.getByRole("button", { name: "Schritt 2 löschen" }).click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+
+  await page.getByRole("button", { name: /^Stellen eigene/ }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportieren" }).click()]);
+  expect(download.suggestedFilename()).toBe("namarr-rules.yaml");
+  const yaml = fs.readFileSync(await download.path(), "utf8");
+  expect(yaml).toContain("namarr: rules/1");
+  expect(yaml).toContain("type: pad");
+  expect(yaml).toContain("digits: 3");
+
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
+  await expect(page.getByRole("button", { name: /^Stellen eigene/ })).toHaveCount(0);
+
+  await page
+    .getByLabel("Importieren")
+    .setInputFiles({ name: "Meine Stellen.yaml", mimeType: "application/yaml", buffer: Buffer.from(yaml) });
+  await expect(page.getByLabel("Name der Regel")).toHaveValue("Meine Stellen");
+  await expect(page.getByLabel("Stellen")).toHaveValue("3");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("button", { name: /^Meine Stellen eigene/ })).toBeVisible();
+
+  await page
+    .getByLabel("Importieren")
+    .setInputFiles({ name: "bad.yaml", mimeType: "application/yaml", buffer: Buffer.from("rules: [{type: nope}]") });
+  await expect(page.getByRole("alert")).toContainText("Import fehlgeschlagen");
+});
+
+test("Regeln: ein kaputtes Suchmuster wird erklärt", async ({ page }) => {
+  await page.goto("/formats?kind=rules");
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await page.getByLabel("Mit Suchmuster (Regex)").check();
+  await page.getByRole("button", { name: "Ziffern" }).click();
+  await expect(page.getByRole("list", { name: "Was das Muster sucht" })).toContainText("eine Ziffer, einmal oder öfter");
+  await page.getByLabel("Suche", { exact: true }).fill("(");
+  await expect(page.getByText("Das Suchmuster ist noch nicht vollständig.")).toBeVisible();
+  await page.getByLabel("Suche", { exact: true }).fill("(a+)+$");
+  await expect(page.getByRole("alert")).toContainText("zu lange suchen");
+  await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
+});
+
+test("Nach dem Lauf bleiben offene Fragen beantwortbar, und die Antwort lässt sich ausführen", async ({ page }) => {
+  const dir = path.join(data, "offen");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "Severance.S02E05.German.DL.1080p.WEB.h264-GRP.mkv"), "five");
+  fs.writeFileSync(path.join(dir, "zzz_clip_final.mp4"), "unknown");
+  await page.goto(`/rename?path=${encodeURIComponent(dir)}`);
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  const done = page.getByRole("status").filter({ hasText: "1 Datei umbenannt" });
+  await expect(done.getByRole("button", { name: "1 ohne Treffer" })).toBeVisible();
+
+  const card = page.getByRole("region", { name: /ist das\? zzz_clip_final\.mp4/ });
+  await card.getByRole("button", { name: "Selbst suchen" }).click();
+  await card.getByLabel("Art").selectOption("movie");
+  await card.getByLabel("Suchbegriff").fill("Matrix");
+  await card.getByRole("button", { name: /The Matrix/ }).click();
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  await expect.poll(() => fs.existsSync(path.join(movies, "The Matrix (1999)/The Matrix (1999).mp4"))).toBe(true);
+});
+
+test("Regeln: eine späte Antwort holt niemanden zurück, und was gespeichert wird, ändert sich nicht mehr", async ({ page }) => {
+  await page.goto("/rename?mode=rules");
+  await pick(page, "photos");
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await page.getByLabel("Suche", { exact: true }).fill("0");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // The new names take a while (a big job)
+  await page.route("**/_serverFn/**", async (r) => {
+    if ((r.request().postData() ?? "").includes("rules")) await held;
+    await r.continue();
+  });
+  await page.getByRole("button", { name: "Nur dieses Mal benutzen" }).click();
+  // What is on its way cannot be edited any more: it would be lost without a word
+  await expect(page.getByLabel("Suche", { exact: true })).toBeDisabled();
+  // Meanwhile the user goes elsewhere
+  await page.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("link", { name: "Verlauf" }).click();
+  const leave = page.getByRole("dialog").getByRole("button", { name: "Verlassen" });
+  if (await leave.isVisible().catch(() => false)) await leave.click();
+  await expect(page).toHaveURL(/\/history/);
+  release();
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/\/history/);
+});
+
+test("Anderer Treffer: eine späte Antwort schließt nicht die Suche, die inzwischen offen ist", async ({ page }) => {
+  const dir = path.join(data, "zwei-gruppen");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "Severance.S02E06.German.DL.1080p.WEB.h264-GRP.mkv"), "six");
+  fs.writeFileSync(path.join(dir, "Dune.2021.German.1080p.BluRay.mkv"), "dune");
+  await page.goto(`/rename?path=${encodeURIComponent(dir)}`);
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  const others = page.getByRole("grid").getByRole("button", { name: "Anderer Treffer" });
+  await expect(others).toHaveCount(2);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/_serverFn/**", async (r) => {
+    if ((r.request().postData() ?? "").includes("itemIds")) await held;
+    await r.continue();
+  });
+  await others.first().click();
+  const query = page.getByRole("grid").getByRole("searchbox", { name: "Suchbegriff" });
+  await page
+    .getByRole("grid")
+    .getByRole("button", { name: /jetzt gewählt/ })
+    .click();
+  // The other group's search, while the first choice is still on its way
+  await others.last().click();
+  await expect(query).toHaveCount(1);
+  const asked = await query.inputValue();
+  const answered = page.waitForResponse((r) => (r.request().postData() ?? "").includes("itemIds"));
+  release();
+  await answered;
+  await page.waitForTimeout(1000);
+  await expect(query).toHaveValue(asked);
 });

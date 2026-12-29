@@ -21,7 +21,7 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { filterItems } from "~/lib/preview-filter";
+import { isUnsure } from "~/lib/preview-filter";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
 import { archiveDuplicate, LibraryService } from "~/server/library.server";
@@ -90,7 +90,7 @@ describe("Mediathek aktualisieren", () => {
     const job = await refresh();
     const items = allItems(db, job);
     expect(checkTallies(rt(), job).unsure).toBe(1);
-    expect(filterItems(items, "", "unsure").map((i) => path.basename(i.sourcePath))).toEqual(["qqq.unknown.thing.mkv"]);
+    expect(items.filter(isUnsure).map((i) => path.basename(i.sourcePath))).toEqual(["qqq.unknown.thing.mkv"]);
   });
 });
 

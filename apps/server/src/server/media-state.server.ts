@@ -27,17 +27,13 @@ export type UserState = {
   started: boolean;
   /** How often it was played; unset: the server does not say. */
   plays?: number;
-  /** `plays` counts every start, finished or not (Jellyfin and Emby). */
-  starts?: boolean;
-  /** Started and for sure never watched to the end. */
-  unfinished?: boolean;
   favorite: boolean;
   /** Any sign of it: seen, played, started. */
   touched: boolean;
 };
 
-/** The critics' rating the server has stored, in percent. `tomatoes`: the server says it is from Rotten Tomatoes. */
-export type Critic = { percent: number; tomatoes?: boolean };
+/** The critics' rating the server has stored, in percent. */
+export type Critic = { percent: number };
 
 export type ServerItem = {
   id: string;
@@ -250,9 +246,6 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
           lastSeen,
           started,
           plays: data.PlayCount > 0 ? data.PlayCount : undefined,
-          starts: true,
-          // Every start takes "played" back (SessionManager.OnPlaybackStart), so after a second one nobody knows
-          unfinished: !data.Played && (data.PlayCount === 1 || (data.PlayCount === 0 && started)),
           favorite: data.IsFavorite,
           touched: data.Played || started || data.PlayCount > 0 || lastSeen !== undefined,
         });
@@ -323,7 +316,7 @@ function plexCritic({ rating, ratingImage }: PlexItem): Critic | undefined {
   // "upright" and "spilled" are the audience's
   if (typeof rating !== "number" || !/^rottentomatoes:\/\/image\.rating\.(ripe|rotten)$/.test(ratingImage ?? "")) return undefined;
   const percent = rating * 10;
-  return inPercent(percent) ? { percent: Math.round(percent), tomatoes: true } : undefined;
+  return inPercent(percent) ? { percent: Math.round(percent) } : undefined;
 }
 
 const seconds = (s: number | undefined) => (s ? s * 1000 : undefined);
@@ -340,9 +333,7 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       const started = own && (raw.viewOffset ?? 0) > 0;
       // Of others than the owner only the history says how often
       const plays = own && raw.viewCount ? raw.viewCount : undefined;
-      // A position to resume from and nothing in the history (looked at below): never finished
-      const unfinished = own && started && !seen;
-      users.set(id, { seen, lastSeen, started, plays, unfinished, favorite: false, touched: seen || started || lastSeen !== undefined });
+      users.set(id, { seen, lastSeen, started, plays, favorite: false, touched: seen || started || lastSeen !== undefined });
     }
     items.set(raw.ratingKey, {
       id: raw.ratingKey,
@@ -393,7 +384,6 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       state.plays = (state.plays ?? 0) + 1;
     }
     state.touched = true;
-    state.unfinished = false;
     if (at !== undefined) state.lastSeen = Math.max(state.lastSeen ?? 0, at);
   }
   return { items, since, lostHistory };

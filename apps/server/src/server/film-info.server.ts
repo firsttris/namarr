@@ -1,4 +1,4 @@
-/** Genres, plot and a missing IMDb ID of the films, asked from the source of each, one after the other. */
+/** Genres, plot and a missing IMDb ID of the films and series, asked from the source of each, one after the other. */
 import type { MetadataProvider } from "@namarr/core";
 import { type Db, getSettings, listLibraryTitles, type SeriesProvider, setFilmInfo } from "@namarr/db";
 
@@ -8,13 +8,22 @@ const GIVE_UP = 3;
 
 type Deps = {
   db: Db;
-  provider: (movies: SeriesProvider) => MetadataProvider | undefined;
+  provider: (source: SeriesProvider, kind: "movie" | "series") => MetadataProvider | undefined;
   log: { warn: (o: object, m?: string) => void };
   now?: () => number;
+  /** Between two series: they are many, and nobody waits for them. */
+  pause?: () => Promise<void>;
+  /** Something new is known. */
+  learned?: () => void;
 };
+
+const SERIES_PAUSE_MS = 250;
 
 export class FilmInfo {
   private running?: Promise<void>;
+  private series?: Promise<void>;
+  /** Asked again during a run: there may be titles that came meanwhile. */
+  private readonly again = new Set<"movie" | "series">();
   readonly state = { done: 0, total: 0 };
 
   constructor(private readonly deps: Deps) {}
@@ -23,8 +32,10 @@ export class FilmInfo {
     return Boolean(this.running);
   }
 
+  /** The films; what sorting out waits for. */
   fill(): Promise<void> {
-    this.running ??= this.run()
+    if (this.running) this.again.add("movie");
+    this.running ??= this.run("movie")
       .catch((err) => this.deps.log.warn({ err }, "Details of the films could not be read"))
       .finally(() => {
         this.running = undefined;
@@ -32,33 +43,80 @@ export class FilmInfo {
     return this.running;
   }
 
-  private async run(): Promise<void> {
+  fillSeries(): Promise<void> {
+    if (this.series) this.again.add("series");
+    this.series ??= this.run("series")
+      .catch((err) => this.deps.log.warn({ err }, "Details of the series could not be read"))
+      .finally(() => {
+        this.series = undefined;
+      });
+    return this.series;
+  }
+
+  /** Films first, then series. */
+  async fillAll(): Promise<void> {
+    await this.fill();
+    await this.fillSeries();
+  }
+
+  private async run(kind: "movie" | "series"): Promise<void> {
+    // Each title once a run, and a source that keeps failing is left alone; the others are not
+    const asked = new Set<number>();
+    const failed = new Map<SeriesProvider, number>();
+    // The progress shown while sorting out is about films
+    const state = kind === "movie" ? this.state : { done: 0, total: 0 };
+    Object.assign(state, { done: 0, total: 0 });
+    let learned = false;
+    do {
+      this.again.delete(kind);
+      learned = (await this.pass(kind, asked, failed, state)) || learned;
+    } while (this.again.has(kind));
+    if (learned) this.deps.learned?.();
+  }
+
+  private async pass(
+    kind: "movie" | "series",
+    asked: Set<number>,
+    failed: Map<SeriesProvider, number>,
+    state: { done: number; total: number },
+  ): Promise<boolean> {
     const { db, log } = this.deps;
     const now = this.deps.now ?? Date.now;
     const { language } = getSettings(db);
     // Also after another language was chosen: genres of two languages do not filter together
     const due = listLibraryTitles(db).filter(
-      (t) => t.kind === "movie" && (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language),
+      // AniDB names no genres and bans whoever asks a lot
+      (t) =>
+        t.kind === kind &&
+        t.provider !== "anidb" &&
+        !asked.has(t.id) &&
+        (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language),
     );
-    Object.assign(this.state, { done: 0, total: due.length });
-    let failed = 0;
+    state.total += due.length;
+    let learned = false;
     for (const title of due) {
-      const provider = this.deps.provider(title.provider);
-      if (!provider) continue;
+      asked.add(title.id);
+      const provider = this.deps.provider(title.provider, kind);
+      if (!provider || (failed.get(title.provider) ?? 0) >= GIVE_UP) continue;
+      if (kind === "series") await (this.deps.pause ?? (() => new Promise<void>((r) => setTimeout(r, SERIES_PAUSE_MS).unref())))();
       try {
-        const found = await provider.details("movie", title.externalId, { language, full: true });
+        const found = await provider.details(kind, title.externalId, { language, full: true });
         const { genres, overview } = found.details ?? {};
         setFilmInfo(db, title, { genres, overview, imdbId: found.ids?.imdb, language });
-        failed = 0;
+        learned ||= Boolean(genres?.length);
+        failed.set(title.provider, 0);
       } catch (err) {
         // The source is there, it only does not have this one
         if ((err as { status?: number }).status === 404) setFilmInfo(db, title, { language });
-        else if (++failed === GIVE_UP) {
-          log.warn({ err }, "The metadata source does not answer, details of films wait");
-          return;
+        else {
+          const times = (failed.get(title.provider) ?? 0) + 1;
+          failed.set(title.provider, times);
+          if (times === GIVE_UP) log.warn({ err }, "A metadata source does not answer, details of its titles wait");
+          continue;
         }
       }
-      this.state.done++;
+      state.done++;
     }
+    return learned;
   }
 }

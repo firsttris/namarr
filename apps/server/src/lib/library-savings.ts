@@ -40,6 +40,21 @@ const CHOICE_FACTOR: Record<Format, Record<ConvertQuality, number>> = {
   av1: { original: 1.35, balanced: 0.85, small: 0.55 },
 };
 
+/**
+ * How many times the bit rate of "balanced" H.265 a codec needs for the same picture: H.264 about 60 % more, AV1 as
+ * much less as the AV1 setting above takes. What is not here is not judged.
+ */
+const CODEC_NEED: Record<string, number> = { "H.264": 1.6, "H.265": 1, VP9: 1.1, AV1: CHOICE_FACTOR.av1.balanced };
+
+export const codecNeed = (codec: string | undefined): number | undefined => CODEC_NEED[codec ?? ""];
+
+/** Video bit rate, in bit/s, a usual picture of this resolution and codec has. Undefined where nothing can be said. */
+export function usualVideoRate(resolution: string | undefined, codec: string | undefined): number | undefined {
+  const video = VIDEO_MBIT[resolution ?? ""];
+  const need = CODEC_NEED[codec ?? ""];
+  return video && need ? video * need * 1e6 : undefined;
+}
+
 type Sized = { size: number; path: string; media: MediaInfo | null };
 
 /** What says that a file is not to be estimated or converted at all, from what the library knows of it. */
@@ -58,7 +73,7 @@ export function convertRefusal({
 
 /**
  * About what a file would take after converting it, never more than it takes now; undefined where that cannot be
- * told. The storage page and the dialog show this same number.
+ * told. Whatever shows a size after converting takes it from here, so that the same file has the same number everywhere.
  */
 export function convertedSize(file: Sized, { format, quality }: Choice): number | undefined {
   const { media } = file;

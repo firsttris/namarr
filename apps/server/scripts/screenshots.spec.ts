@@ -8,7 +8,7 @@ import { shotsData } from "./screenshots-setup";
  * metadata in packaging/appimage), in English,
  * from the demo backend (offline catalog) and the fake files of scripts/screenshots-setup.ts:
  * two libraries, two watch folders, three hook jobs (one renamed right away, two waiting in the
- * inbox), a season of Severance in the workbench. Run: bun run docs:screenshots
+ * inbox), a season of Severance on the rename page. Run: bun run docs:screenshots
  */
 
 test.describe.configure({ mode: "serial" });
@@ -76,19 +76,20 @@ test("download-client hook: one renamed, two for the inbox", async ({ page }) =>
   }
 });
 
-test("workbench with a season of Severance", async ({ page }) => {
+test("rename page with a season of Severance", async ({ page }) => {
   await page.goto("/rename");
-  await page.getByRole("button", { name: shotsData, exact: true }).click();
-  for (const s of ["downloads", "tv", "Severance.S02.German.DL.1080p.WEB-GRP"])
-    await page.getByRole("button", { name: s, exact: true }).click();
-  await page.getByRole("button", { name: "Create preview" }).click();
+  // Into the downloads, down to the season
+  for (const s of ["downloads", "tv"]) await page.getByRole("button", { name: `Open ${s}`, exact: true }).click();
+  await page.getByRole("checkbox", { name: "Severance.S02.German.DL.1080p.WEB-GRP", exact: true }).click();
+  await page.getByRole("button", { name: "See the new names" }).click();
   const grid = page.getByRole("grid");
   await expect(grid.getByText("Skipped: sample file")).toBeVisible();
   await expect(grid.getByText("Hallo, Frau Cobel").first()).toBeVisible();
   await page.mouse.move(0, 0);
   await shot(page, "workbench");
 
-  // A test run, so the dashboard lists a workbench job too
+  // A test run, so the dashboard lists a job of the rename page too
+  await page.getByLabel("Action").selectOption("test");
   await page.getByRole("button", { name: /^Test \d+ files$/ }).click();
   await expect(page.getByText("Test: OK").first()).toBeVisible();
 });

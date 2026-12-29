@@ -20,7 +20,6 @@
   "watch_formatAlbums": "Format for music",
   "watch_media": "What is watched",
   "picker_tracks": " · {n} tracks",
-  "common_mode": "Mode",
   "common_conflicts": "Conflicts",
   "common_language": "Language",
   "common_token": "Token",
@@ -41,7 +40,7 @@
   "providers_anidb": "AniDB",
   "nav_main": "Main navigation",
   "nav_dashboard": "Dashboard",
-  "nav_workbench": "Workbench",
+  "nav_workbench": "Rename",
   "nav_inbox": "Inbox",
   "nav_history": "History",
   "nav_watch": "Watch folders",
@@ -143,7 +142,7 @@
   ],
   "dashboard_search": "Search",
   "dashboard_searchPlaceholder": "File, series or #12",
-  "dashboard_newJob": "New job",
+  "dashboard_newJob": "Rename files",
   "dashboard_stats": "Key figures",
   "dashboard_renamedToday": "Renamed today",
   "dashboard_files": "files",
@@ -254,8 +253,8 @@
   "first_title": "Ready in three steps",
   "first_intro": "After that namarr finds your downloads and suggests new names. You can change everything later in the settings.",
   "first_doneTitle": "All set up",
-  "first_doneText": "New downloads appear in the inbox. Rename what is already there in the workbench.",
-  "first_toWorkbench": "To the workbench",
+  "first_doneText": "New downloads appear in the inbox. Rename what is already there under “Rename”.",
+  "first_toWorkbench": "To renaming",
   "first_hide": "Hide",
   "first_next": "Save and continue",
   "first_stepDone": "done",
@@ -276,7 +275,7 @@
   "library_subtitle": "Shows what is already there: wrong names, missing episodes, duplicate files. Refreshing moves nothing.",
   "library_noFolders": "No folder for movies or series yet.",
   "library_addFolder": "Add a folder",
-  "library_wrongHint": "With your format these files would have another name. The workbench shows the preview and renames them.",
+  "library_wrongHint": "With your format these files would have another name. “Rename” shows the new names and renames them.",
   "library_firstOnly": "The first {n} are shown.",
   "library_unanswered": "No episode list from the source for: {titles}",
   "backups_confirmKeep": "Empty the trash on its own after {days} days?",
@@ -317,25 +316,20 @@
   "history_undone": "undone",
   "history_undoFile": "Undo {file}",
   "job_title": "Job #{id}",
-  "job_openWorkbench": "Open in workbench",
+  "job_openWorkbench": "Open in “Rename”",
   "job_undoJob": "Undo job",
   "job_filter": "Filter by state",
   "job_all": "All",
   "job_files": "Files",
   "job_undoResult": "{undone} undone",
   "job_undoFailed": ", {n} failed: {reason}",
-  "workbench_title": "Workbench",
-  "workbench_intro": "Pick a folder: namarr creates a preview, nothing changes without your approval.",
   "workbench_creating": "Creating…",
   "workbench_createPreview": "Create preview",
-  "workbench_changeFolder": "Change folder",
   "workbench_order": "Episode order",
   "workbench_orderAired": "As aired",
   "workbench_orderDvd": "As on the DVD",
   "workbench_orderAbsolute": "Counted on (anime)",
-  "workbench_addFiles": "Add files",
   "workbench_rematch": "Match again",
-  "workbench_preview": "Preview",
   "workbench_original": [
     {
       "declarations": ["input n", "input count", "local countPlural = count: plural"],
@@ -348,7 +342,6 @@
   ],
   "workbench_newName": "NEW NAME",
   "workbench_review": "to review",
-  "workbench_skipped": "skipped",
   "workbench_conflicts": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
@@ -359,8 +352,6 @@
       }
     }
   ],
-  "workbench_done": "{n} done",
-  "workbench_failed": "{n} failed",
   "workbench_inPlace": "In place (next to the source)",
   "workbench_run": [
     {
@@ -378,17 +369,9 @@
       }
     }
   ],
-  "workbench_sidebar": "Format and rules",
-  "workbench_rules": "Rules",
-  "workbench_rulesAfter": "Rules afterwards",
-  "workbench_rulesNote": "Rules apply in order to every file name.",
-  "workbench_rulesAfterNote": "Rules apply to every new name after the format.",
-  "workbench_noRelease": "No resolution or codec found",
   "workbench_confidence": "Confidence {pct}",
-  "workbench_otherMatch": "Choose another match",
   "workbench_targetOverride": "Custom target for this file",
   "workbench_targetPlaceholder": "Custom target…",
-  "workbench_targetClear": "Save empty to remove the custom target",
   "workbench_set": "Set",
   "preview_grid": "Preview: arrow keys select, space includes or excludes, enter searches another match",
   "preview_seriesFound": [
@@ -417,28 +400,26 @@
   "template_pickFile": "Select a file in the preview",
   "template_tokens_n": "Name",
   "template_tokens_y": "Year",
-  "template_tokens_t": "Title",
-  "template_tokens_s00e00": "S01E02",
-  "template_tokens_s00": "Season 01",
-  "template_tokens_e00": "Episode 02",
-  "template_tokens_sxe": "1x02",
+  "template_tokens_t": "Episode title",
+  "template_tokens_s00e00": "Season + episode",
+  "template_tokens_s00": "Season, 2 digits",
+  "template_tokens_e00": "Episode, 2 digits",
+  "template_tokens_sxe": "Short: 1x02",
   "template_tokens_vf": "Resolution",
-  "template_tokens_vc": "Video codec",
-  "template_tokens_ac": "Audio",
+  "template_tokens_vc": "Video format",
+  "template_tokens_ac": "Audio format",
   "template_tokens_lang": "Languages",
   "template_tokens_edition": "Edition",
-  "template_tokens_group": "Group",
+  "template_tokens_group": "Release group",
   "template_tokens_part": "Part",
-  "template_tokens_absolute": "Absolute no.",
-  "template_tokens_d": "Date",
+  "template_tokens_absolute": "Absolute episode",
+  "template_tokens_d": "Air date",
   "template_tokens_source": "Source",
-  "template_tokens_orig": "Original",
-  "rules_add": "Add rule",
-  "rules_none": "No rules.",
-  "rules_drag": "Drag to reorder",
-  "rules_active": "Rule {n} active",
-  "rules_remove": "Remove rule {n}",
-  "rules_types_replace": "Replace",
+  "template_tokens_orig": "Old file name",
+  "rules_drag": "Drag to sort",
+  "rules_active": "Step {n} active",
+  "rules_remove": "Remove step {n}",
+  "rules_types_replace": "Replace text",
   "rules_types_insert": "Insert",
   "rules_types_remove": "Delete",
   "rules_types_case": "Case",
@@ -461,15 +442,15 @@
   "rules_position": "Position",
   "rules_start": "Start",
   "rules_end": "End",
-  "rules_find": "Find",
-  "rules_replace": "Replace",
-  "rules_regex": "Regex",
+  "rules_find": "Search",
+  "rules_replace": "Write instead",
+  "rules_regex": "With a search pattern (regex)",
   "rules_caseSensitive": "Match case",
   "rules_text": "Text",
   "rules_from": "From character",
   "rules_count": "Count",
   "rules_fromEnd": "From the end",
-  "rules_mode": "Mode",
+  "rules_mode": "Write as",
   "rules_caseTitle": "Title",
   "rules_caseSentence": "Sentence",
   "rules_caseLower": "lower",
@@ -486,7 +467,6 @@
   "rules_unchanged": "unchanged",
   "rules_extensionRemoved": "removed",
   "rules_stripDiacritics": "Also remove accents (é → e)",
-  "rules_pattern": "Pattern",
   "rules_keepMatch": "Keep match",
   "rules_digits": "Digits",
   "rules_brackets": "Brackets with content: [ ] ( ) \\{ \\}",
@@ -502,7 +482,6 @@
   "rules_template": "Template",
   "rules_metadataHint": "\\{date:YYYY-MM-DD HH-mm-ss\\} capture date (photo: EXIF, video: container) · \\{artist\\} \\{albumartist\\} \\{title\\} \\{album\\} \\{track\\} \\{disc\\} \\{year\\} \\{genre\\}. If a value is missing, the file stays unchanged.",
   "rules_replaceName": "Replace name",
-  "rules_exportRules": "Export",
   "rules_importRules": "Import",
   "rules_importError": "Import failed: {error}",
   "picker_title": "Assign a match",
@@ -515,7 +494,6 @@
   "picker_remember": "Remember decision (“{title}” is always this match)",
   "picker_thisTitle": "this title",
   "folders_choose": "Choose this folder",
-  "folders_add": "Add",
   "folders_roots": "Folders",
   "folders_noRoots": "No folders set up yet.",
   "folders_setRoots": "Add them in the settings",
@@ -820,7 +798,6 @@
   "transfer_amount": "{done} of {total}",
   "transfer_leftMinutes": "~{n} min left",
   "transfer_leftSeconds": "~{n} s left",
-  "workbench_finished": "Done: {n} finished.",
   "workbench_cancelled": "Cancelled. What was finished stays finished; the file being copied is still where it was.",
   "settings_error_folderInUse": "{path} is still used by: {users}. Choose another target there first.",
   "jobs_reason_noMovieLibrary": "No default target for movies: stays in the source folder",
@@ -834,23 +811,19 @@
   "dashboard_noFoldersAction": "Set up folders",
   "nav_formats": "Formats",
   "formats_title": "Formats",
-  "formats_subtitle": "How movies and series are named. Copy a built-in format to adjust it.",
+  "formats_subtitle": "How films, series and albums are named",
   "formats_add": "+ New",
   "formats_new": "New format",
   "formats_copyOf": "{name} (copy)",
   "formats_default": "Default",
-  "formats_builtin": "Built-in",
-  "formats_builtinNote": "Built-in format: cannot be changed. Copy it to adjust it.",
-  "formats_kind": "For",
   "formats_makeDefault": "Make default for {kind}",
   "formats_copy": "Copy",
   "formats_delete": "Delete",
   "formats_confirmDelete": "Delete format “{name}”?",
-  "formats_pick": "Pick a format from the list or create a new one.",
   "formats_error_duplicate": "Two formats with the same id",
   "formats_error_inUse": "Watch folders still use this format: {users}",
-  "ruleSets_error_duplicate": "Two rule sets with the same id",
-  "ruleSets_error_inUse": "Watch folders still use this rule set: {users}",
+  "ruleSets_error_duplicate": "Two rules with the same id",
+  "ruleSets_error_inUse": "Watch folders still use this rule: {users}",
   "template_custom": "Custom",
   "template_saveAsFormat": "Save as format",
   "template_saveAsName": "Name of the new format",
@@ -879,9 +852,9 @@
   "settings_refreshCheck_token": "The server rejects the token (HTTP {status})",
   "settings_refreshCheck_http": "The server answers with HTTP {status}",
   "settings_refreshCheck_wrongKind": "The server answers, but not like a {kind} server. Check type and address.",
-  "template_tokens_imdb": "IMDb ID",
-  "template_tokens_tmdb": "TMDB ID",
-  "template_tokens_tvdb": "TVDB ID",
+  "template_tokens_imdb": "IMDb number",
+  "template_tokens_tmdb": "TMDB number",
+  "template_tokens_tvdb": "TheTVDB number",
   "template_tokens_rating": "Rating",
   "formats_inferRatingDiffers": "Fits, only the rating is a different one today. namarr would write: {path}",
   "settings_error_folderForbidden": "{path} cannot be a folder: the whole file system, a system folder or namarr's own database",
@@ -920,7 +893,6 @@
   ],
   "confirm_runTitle": "{action}?",
   "confirm_runTarget": "Target: {target}",
-  "confirm_noConflicts": "No conflicts with existing files",
   "confirm_undoHint": "Everything can be undone in the history as long as the files are unchanged.",
   "actionVerbs_test": "Test",
   "actionVerbs_move": "Move",
@@ -1027,9 +999,9 @@
   "preview_waitsApproval": "Waits for approval",
   "preview_waitsMatch": "Waits for a match",
   "preview_numberInOrder": "Number in order",
-  "rules_moveUp": "Move rule {n} up",
-  "rules_moveDown": "Move rule {n} down",
-  "rules_removed": "Rule removed: {rule}",
+  "rules_moveUp": "Move step {n} up",
+  "rules_moveDown": "Move step {n} down",
+  "rules_removed": "Step removed: {rule}",
   "settings_anidbVersionHelp": "The version number you registered the client under at AniDB (usually 1).",
   "settings_ntfyPlaceholder": "https://ntfy.sh/my-topic",
   "targets_noLibrary": "No library folder set up for these: the files stay in the watched folder.",
@@ -1049,8 +1021,6 @@
   "unsaved_leave": "Discard and leave",
   "unsaved_note": "Unsaved changes",
   "watch_confirmRemoveBody": "New files there are no longer sorted. Files already renamed and their history stay.",
-  "workbench_changed": "changed",
-  "workbench_unchanged": "unchanged",
   "workbench_noLibrary": "No library folder for {kinds}: these files stay in their source folder.",
   "workbench_noMatch": "without a match",
   "workbench_orderHint": "Episode order: as aired, as on the DVD, or counted on across all seasons (anime). Changes apply on “Match again”.",
@@ -1066,37 +1036,16 @@
       }
     }
   ],
-  "rules_preset_intro": "No rules yet. Start from a preset and adjust it, or add a single rule with + above.",
   "rules_preset_tidy": "Tidy up",
-  "rules_preset_tidyHint": "Brackets out, dots and underscores to spaces, title case, lower-case extension",
   "rules_preset_photos": "Photos by capture date",
-  "rules_preset_photosHint": "2024-07-14 18-03-22.jpg from EXIF or the video container",
   "rules_preset_music": "Music into folders by tags",
-  "rules_preset_musicHint": "Artist/Album/01 Title.mp3 from the files’ tags",
   "rules_preset_numbering": "Number in order",
-  "rules_preset_numberingHint": "01 - Name, 02 - Name … in natural order",
   "rules_preset_web": "Web-safe",
-  "rules_preset_webHint": "Umlauts and accents replaced, lower case, dashes instead of spaces",
-  "ruleSets_load": "Load a rule set …",
-  "ruleSets_noneYet": "No rule sets yet",
-  "ruleSets_saveAs": "Save as rule set …",
-  "ruleSets_name": "Name of the rule set",
-  "ruleSets_title": "Rule sets",
-  "ruleSets_hint": "Saved rules for the workbench and for watch folders. Put them together and save them in the workbench’s rules mode.",
-  "ruleSets_empty": "No rule sets yet.",
-  "ruleSets_rename": "Rename",
-  "ruleSets_deleteTitle": "Delete rule set “{name}”?",
-  "ruleSets_deleteBody": "Jobs that used it already keep their rules.",
   "watch_ruleSet": "Rules afterwards",
   "watch_ruleSetNone": "None",
-  "watch_ruleSetHint": "A rule set polishes the matched names, like the workbench’s “both” mode.",
-  "workbench_what": "What do you want to rename?",
+  "watch_ruleSetHint": "A rule polishes the matched names.",
   "workbench_kindVideo": "Movies & series",
-  "workbench_kindVideoHint": "Matched against TMDB, TheTVDB, TVmaze and AniDB, named for Plex, Jellyfin, Emby and Kodi",
   "workbench_kindMusic": "Music",
-  "workbench_kindMusicHint": "Albums matched against MusicBrainz, one folder per album",
-  "workbench_kindFiles": "Any files",
-  "workbench_kindFilesHint": "With rules like in ReNamer: photos, documents, scans, everything else",
   "notify_test": "Test message from namarr. Notifications arrive.",
   "settings_notifyTest": "Send test",
   "settings_remembered": "Remembered matches",
@@ -1123,9 +1072,7 @@
   "workbench_computing": "Computing the preview …",
   "workbench_filter": "Filter files",
   "workbench_filterState": "State",
-  "workbench_shown": "{n} of {total} files",
   "workbench_filterNone": "No file fits the filter.",
-  "workbench_filterReset": "Show all",
   "watch_existing": [
     {
       "declarations": ["input n", "input name", "local countPlural = n: plural"],
@@ -1151,7 +1098,7 @@
       }
     }
   ],
-  "inbox_openInWorkbench": "Open in the workbench",
+  "inbox_openInWorkbench": "Open in “Rename”",
   "unsaved_replaceBody": "What you changed here is not saved yet.",
   "unsaved_discard": "Discard",
   "watch_never": "no new file yet",
@@ -1185,7 +1132,7 @@
   "template_collectionFolder": "Films of a series in one folder",
   "jobs_reason_detailsFailed": "Film series, genre or ID in the naming format are still missing: the metadata source did not answer. namarr asks again with the next preview",
   "library_noDetails": "Without a name, because the source did not give what the format needs: {titles}",
-  "jobs_reason_detailsNoSource": "The naming format needs details from {source}, and that source is not set up any more. “Match again” in the workbench asks the current one, or set it up again in the settings",
+  "jobs_reason_detailsNoSource": "The naming format needs details from {source}, and that source is not set up any more. “Match again” under “Rename” asks the current one, or set it up again in the settings",
   "actions_download": "Downloaded",
   "providers_opensubtitles": "OpenSubtitles",
   "providers_opensubtitles_address": "OpenSubtitles gave an address that is not on opensubtitles.com. It was not opened",
@@ -1249,7 +1196,7 @@
   "settings_quasarrTestFailed": "Quasarr unreachable: {error}",
   "library_tabOverview": "Overview",
   "library_tabUpcoming": "Upcoming",
-  "library_filterAll": "All",
+  "library_filterAll": "Everything",
   "library_filterIncomplete": "Incomplete",
   "library_filterDuplicates": "Duplicates",
   "library_filterWrong": "Wrong name",
@@ -1430,18 +1377,16 @@
   "quasarr_retry": "Retry",
   "quasarr_removeEntry": "Remove from list",
   "library_kindLabel": "Kind",
-  "library_sortLabel": "Sort by",
   "library_kindAll": "All",
   "library_kindSeries": "Series",
   "library_kindMovies": "Movies",
-  "library_filterSearch": "Filter titles…",
-  "library_noMatches": "No titles match this filter.",
+  "library_noMatches": "Nothing found. Remove a filter or search for something else.",
   "library_viewMode": "View",
   "library_viewPoster": "Poster",
   "library_viewCompact": "Cards",
   "library_viewList": "List",
-  "library_fixWrongNames": "Fix all in workbench",
-  "library_openTitleWorkbench": "Open in workbench",
+  "library_fixWrongNames": "Fix all in “Rename”",
+  "library_openTitleWorkbench": "Open in “Rename”",
   "library_archiveDuplicate": "Trash & remove",
   "library_archiveDuplicateTitle": "Move the duplicate to the trash?",
   "library_archiveDuplicateBody": "The file goes to the trash. You can bring it back from there or in the history.",
@@ -1494,7 +1439,7 @@
   "player_error_notLocal": "This only works on the computer namarr runs on as a desktop program.",
   "library_trailer": "Trailer",
   "library_sortAlpha": "A–Z",
-  "library_sortYear": "Year",
+  "library_sortYear": "Newest year first",
   "library_sortIssues": "Issues first",
   "library_colTitle": "Title",
   "library_colYear": "Year",
@@ -1543,7 +1488,6 @@
   "library_historyHeading": "Recent activity",
   "library_historyOpen": "Open in History",
   "library_historyUndone": "undone",
-  "library_tabFilmSeries": "Film series",
   "library_tabStorage": "Storage",
   "library_healthFilter": "Condition of the files",
   "library_healthAny": "Any condition",
@@ -1632,14 +1576,12 @@
   "library_filmSeriesHint": "Film series of which you have at least one film, according to TMDB. Announced films do not count.",
   "library_filmSeriesEmpty": "No film series found yet. This needs movies in the library and a TMDB key.",
   "library_filmSeriesProgress": "{have} of {total} films",
-  "library_filmSeriesComplete": "Complete ({n})",
   "library_filmSeriesAllComplete": "All your film series are complete.",
   "library_filmSeriesNoGaps": "No open gaps.",
   "library_filmSeriesNowIgnored": "Ignored: {name}",
   "library_filmSeriesNowWatched": "Watched again: {name}",
   "quasarr_resultCount": "Results: {n}",
   "quasarr_error_noImdb": "No IMDb ID is known for this title, and Quasarr cannot search without it.",
-  "library_filmSeriesIgnored": "Ignored ({n})",
   "library_filmSeriesIgnore": "Ignore series: {name}",
   "library_filmSeriesUnignore": "Watch series again: {name}",
   "library_filmSearch": "Search {title}",
@@ -1802,7 +1744,7 @@
   "content_why_border": "Others are shifted, but from where is not known.",
   "content_why_end": "The others are {off}, but there is no episode to go to.",
   "content_unanswered": "The metadata source did not answer.",
-  "content_unfixable": "The metadata source does not know this title: assign it by hand in the workbench.",
+  "content_unfixable": "The metadata source does not know this title: assign it by hand under “Rename”.",
   "content_sent": "OpenSubtitles only got a checksum of each file’s size, beginning and end.",
   "content_off": "OpenSubtitles was not asked: “Look up videos at OpenSubtitles” is off in the settings.",
   "content_nokey": "Without an OpenSubtitles API key: checked with what is left.",
@@ -1991,22 +1933,15 @@
   "upgrade_intro": "Films and episodes that are not what you want them to be. Nothing is replaced until you have compared the two files and agreed.",
   "upgrade_search": "Search titles",
   "upgrade_below": "Resolution",
-  "upgrade_belowOption": "Below {resolution}",
   "upgrade_language": "Audio language",
   "upgrade_reason": "Reason",
   "upgrade_reasonAny": "All reasons",
   "upgrade_reasonResolution": "Below {resolution}",
   "upgrade_reasonLanguage": "No {language} audio",
-  "upgrade_reasonDamaged": "Damaged or too short",
+  "upgrade_reasonDamaged": "Broken or too short",
   "upgrade_reasonCount": "{reason} ({n})",
-  "upgrade_sort": "Sort",
-  "upgrade_sortTitle": "Title",
-  "upgrade_sortMost": "Most files",
-  "upgrade_showKept": "Left as they are ({n})",
   "upgrade_keep": "Leave it",
   "upgrade_keepName": "Leave as it is: {name}",
-  "upgrade_takeBack": "List again",
-  "upgrade_takeBackName": "List again: {name}",
   "upgrade_keptEmpty": "You have not left anything as it is.",
   "upgrade_empty": "Nothing found. Either everything is fine, or a folder has not been refreshed yet.",
   "upgrade_unread": "Files not read yet: {n}. For those only the name counts.",
@@ -2017,10 +1952,6 @@
   "upgrade_oneEpisode": "1 episode",
   "upgrade_season": "Season {season}",
   "upgrade_more": "Show {n} more",
-  "upgrade_total": "Titles: {n}",
-  "upgrade_findRelease": "Find a release",
-  "upgrade_findSeason": "Find a season pack",
-  "upgrade_findName": "Find a release: {name}",
   "upgrade_promise": "What a name promises is not checked. The file is only read once it is here.",
   "upgrade_present": "Now: {what}",
   "upgrade_propResolution": "Resolution",
@@ -2039,7 +1970,7 @@
   "upgrade_smaller": "smaller",
   "upgrade_arrivals": "Arrived: compare",
   "upgrade_waiting": "Still downloading",
-  "upgrade_waitingPercent": "Still downloading: {percent} %",
+  "upgrade_waitingPercent": "Loading, {percent} %",
   "upgrade_downloadFailed": "Download failed",
   "upgrade_reading": "Being read …",
   "upgrade_noFiles": "The download holds no video file to compare.",
@@ -2061,7 +1992,7 @@
   "upgrade_newTruncated": "The new file is cut off.",
   "upgrade_newShort": "The new file is far too short.",
   "upgrade_otherEdition": "Another cut than the present one.",
-  "upgrade_obstacleUnsure": "Not sure what this file is. Have a look at it in the workbench.",
+  "upgrade_obstacleUnsure": "Not sure what this file is. Have a look at it under “Rename”.",
   "upgrade_obstaclePacked": "Still packed: nothing can be compared before unpacking.",
   "upgrade_obstacleSeveral": "No single file to replace (several files or parts).",
   "upgrade_obstacleOldGone": "The present file is gone. Nothing will be replaced.",
@@ -2070,12 +2001,12 @@
   "upgrade_tickNew": "Take in {name}",
   "upgrade_replace": "Replace selected ({n})",
   "upgrade_confirmTitle": "Replace files?",
-  "upgrade_confirmBody": "New files for the library: {n}. They take the folder and name of the old ones, which are then in the trash. You can undo everything in the history.",
+  "upgrade_confirmBody": "New files for the library: {n}. They take the folder and name of the old ones, which go to the trash. You can undo everything in the history.",
   "upgrade_confirmLosses": "This loses:",
   "upgrade_confirm": "Replace",
   "upgrade_keepOld": "Keep the old ones",
   "upgrade_keepOldHint": "The download stays where it is.",
-  "upgrade_job": "View in the workbench",
+  "upgrade_job": "Open in “Rename”",
   "upgrade_replacing": "Replacing …",
   "upgrade_error_changed": "Something changed since the comparison. Look at it again.",
   "upgrade_error_notBetter": "This file is not better. The old one stays.",
@@ -2099,8 +2030,129 @@
   "upgrade_doubtShort": "Shorter than the others, but as long as the old one: that may be how it is",
   "upgrade_dismissed": "“{name}” is not shown any more and not filed by itself. The files are in {folder}.",
   "upgrade_dismissedLater": "“{name}” is not shown any more and not filed by itself. The files stay in Quasarr's download folder.",
-  "upgrade_oldDeleted": "You deleted the old one under “Sort out”.",
+  "upgrade_oldDeleted": "You deleted the old one under “Clean up”.",
+  "upgrade_error_confirm": "This is not clearly better: it is only replaced once you confirm it.",
+  "upgrade_lostCommentary": "A commentary ({language}) is lost.",
+  "upgrade_lostDescription": "An audio description ({language}) is lost.",
+  "upgrade_lost3d": "A 3D picture by its name (two pictures in one).",
+  "upgrade_lostDubbed": "Poorer sound by its name (MD, LD, mic or line dubbed).",
+  "upgrade_lostScreener": "An early copy by its name (screener).",
+  "upgrade_doubtNoRuntime": "The new file names no running time: whether it is whole stays open",
+  "upgrade_onePart": "The film is in parts and only one would be replaced. They need not be cut at the same place.",
+  "upgrade_verdictBetterOpen": "Better, but not everything is certain",
+  "upgrade_emptyFiltered": "Nothing matches the search or the chosen reason.",
+  "upgrade_open_runtime": "Not proven to be whole: the running time is missing or does not fit.",
+  "upgrade_open_resolution": "The resolution is not proven equal or higher.",
+  "upgrade_open_bitrate": "Not proven that the picture holds as much as the old one (bit rate).",
+  "upgrade_open_hdr": "HDR is not proven equal or better.",
+  "upgrade_open_audio": "Not every audio track is proven replaced as well.",
+  "upgrade_open_subtitles": "Not every subtitle is proven to be still there.",
+  "upgrade_open_edition": "Perhaps another cut.",
+  "upgrade_open_threeD": "3D on one of the two sides only.",
+  "upgrade_open_parts": "Only one part of the film would be replaced.",
+  "upgrade_open_identity": "Not surely the same title or episode.",
+  "upgrade_open_warnings": "The name warns: filmed in a cinema, an early copy or poorer sound.",
+  "upgrade_open_claims": "The file does not hold what its name says.",
+  "upgrade_unsureThreeD": "Uncertain: a 3D picture (two pictures in one)",
+  "upgrade_unsureDubbed": "Uncertain: poorer sound by its name (MD, LD, mic or line dubbed)",
+  "upgrade_unsureScreener": "Uncertain: an early copy (screener)",
+  "upgrade_unsureAltered": "Uncertain: burnt-in subtitles or an upscaled picture",
+  "upgrade_lostAltered": "Altered by its name (burnt-in subtitles, upscaled).",
+  "upgrade_open_bitDepth": "The colour depth is not proven equal or higher.",
+  "upgrade_open_frameRate": "Fewer or unknown frames per second.",
+  "upgrade_open_shape": "The picture has another shape: perhaps cropped or stretched.",
+  "upgrade_open_interlaced": "Perhaps interlaced.",
+  "upgrade_open_chapters": "Chapters would be lost or are unknown.",
+  "upgrade_open_fonts": "Fonts of the subtitles would be lost.",
+  "upgrade_open_source": "Not proven that the source is as good as the old one.",
+  "upgrade_open_words": "Unknown in the name: {words}",
   "upgrade_cancelled": "Reading was cancelled.",
+  "upgrade_reasonCompressed": "Heavily compressed",
+  "upgrade_reasonCam": "Filmed in a cinema",
+  "upgrade_episodeBroken": "Episode {episode} is broken or too short",
+  "upgrade_episodesBroken": "{n} episodes are broken or too short",
+  "upgrade_wishStart": "I want at least",
+  "upgrade_wishAudio": "with audio in",
+  "upgrade_kinds": "Films or series",
+  "upgrade_films": "Films",
+  "upgrade_series": "Series",
+  "upgrade_headFilm": "1 film",
+  "upgrade_headFilms": "{n} films",
+  "upgrade_headSeason": "1 season",
+  "upgrade_headSeasons": "{n} seasons",
+  "upgrade_headKept": "Left as they are: {what}",
+  "upgrade_orderNameAsc": "A to Z",
+  "upgrade_orderNameDesc": "Z to A",
+  "upgrade_orderWhyAsc": "Worst first",
+  "upgrade_orderWhyDesc": "Mildest first",
+  "upgrade_orderQualityAsc": "Worst quality first",
+  "upgrade_orderQualityDesc": "Best quality first",
+  "upgrade_orderSizeAsc": "Smallest first",
+  "upgrade_orderSizeDesc": "Largest first",
+  "upgrade_orderImdbAsc": "Lowest rating first",
+  "upgrade_orderImdbDesc": "Highest rating first",
+  "upgrade_table": "What could be better",
+  "upgrade_colFilm": "Film",
+  "upgrade_colSeries": "Series",
+  "upgrade_colWhy": "What is wrong",
+  "upgrade_colQuality": "Quality",
+  "upgrade_colSize": "Size",
+  "upgrade_colImdb": "IMDb",
+  "upgrade_colActions": "Actions",
+  "upgrade_seasonAll": "Season {season}, {episodes}",
+  "upgrade_seasonSome": "Season {season}, {affected} of {total} episodes",
+  "upgrade_showEpisodes": "Show episodes",
+  "upgrade_hideEpisodes": "Hide episodes",
+  "upgrade_actionFor": "{action}: {name}",
+  "upgrade_episodeName": "Episode {episode}",
+  "upgrade_fine": "Fine by now",
+  "upgrade_find": "Find better",
+  "upgrade_findBetter": "Find a better version: {name}",
+  "upgrade_fold": "Close",
+  "upgrade_justKept": "{name} stays as it is and is off the list.",
+  "upgrade_undo": "Undo",
+  "upgrade_keptLink": "{n} left as they are",
+  "upgrade_backToList": "‹ Back to the list",
+  "upgrade_putBack": "Back into the list",
+  "upgrade_found": "Releases found: {n}, the best first.",
+  "upgrade_load": "Download",
+  "upgrade_loaded": "Downloading",
+  "upgrade_loadName": "Download: {name}",
+  "upgrade_compare": "Comparison",
+  "upgrade_betterResolution": "Better: {to} instead of {from}",
+  "upgrade_betterLanguage": "Better: with {language} audio",
+  "upgrade_betterSource": "Better: {to} instead of {from}",
+  "upgrade_betterRepaired": "Better: the present file is broken or too short",
+  "upgrade_betterNotCam": "Better: not filmed in a cinema",
+  "upgrade_betterCompressed": "Better: less heavily compressed",
+  "upgrade_veryLarge": "Better, but very large",
+  "upgrade_unclearLosesLanguage": "Unclear: {to}, but audio would be lost",
+  "upgrade_unclearNoLanguage": "Unclear: {to}, but no {language} audio either",
+  "upgrade_unclearUnknown": "Unclear: the name says too little",
+  "upgrade_noGainLower": "Not better: only {to}",
+  "upgrade_noGainLanguage": "Not better: audio would be lost",
+  "upgrade_noGainSame": "Not better: also only {to}",
+  "upgrade_carefulCam": "Careful: filmed in a cinema",
+  "upgrade_carefulTitle": "Careful: looks like another title",
+  "upgrade_carefulSeason": "Careful: another season",
+  "upgrade_carefulEpisode": "Careful: another episode",
+  "upgrade_thenCompare": "Then you compare the two here.",
+  "upgrade_arrivedHead": "{name} is here",
+  "upgrade_replaceOne": "Replace",
+  "upgrade_backupStays": "The old file goes to the trash.",
+  "upgrade_replaced": "{name} is replaced",
+  "upgrade_replacedBackup": "The old file is in the trash, {size}.",
+  "upgrade_replacedBackups": "The old files are in the trash ({n}), {size}.",
+  "upgrade_replacedNew": "The new files are in the library.",
+  "upgrade_dropBackup": "Delete for good",
+  "upgrade_dropTitle": "Delete the old file for good?",
+  "upgrade_dropBody": "Old files of this replacement: {n}, {size}. This cannot be taken back, undo then no longer brings the old file back.",
+  "upgrade_dropped": "The old file is deleted for good.",
+  "upgrade_dropKept": "Not deleted, as it may be the last copy: {n}.",
+  "upgrade_undone": "The replacement is taken back.",
+  "upgrade_undoFailed": "Not taken back: {why}",
+  "upgrade_noFile": "No file any more",
+  "upgrade_putBackName": "Back into the list: {name}",
   "checksum_title": "File check",
   "checksum_intro": "namarr remembers a checksum of every video file in the library and reads it again later. That is how a file is noticed that changes although nobody touched it. The first checksum says nothing about whether the file was intact before. The check only reads: it repairs, deletes and moves nothing.",
   "checksum_enable": "Read a part of the library every night",
@@ -2159,75 +2211,23 @@
   "notify_unstable": "unstable read",
   "notify_unreadable": "not readable",
   "actions_delete": "Deleted",
-  "library_tabGone": "Sort out",
   "library_doubtLong": "Files about {times} times as long as their episode: {n}. They probably hold several episodes – look with “Check the content”.",
   "library_doubtParts": "Files filed as parts that are each as long as an episode: {n}. They are probably different episodes – look with “Check the content”.",
   "gone_error_server": "{server}: {reason}",
   "gone_error_answer": "The answer cannot be read.",
   "gone_error_half": "{why} These files could not be moved back; they are in the history: {files}",
-  "gone_skip_changed": "No longer on the list: watched, made a favourite, kept or changed since.",
+  "gone_skip_changed": "Changed in the meantime: watched, made a favourite, kept or other files.",
   "gone_skip_files": "The files changed since the preview.",
   "gone_skip_busy": "namarr is working on one of the files.",
   "gone_skip_missing": "A file is gone. Refresh the folder.",
   "gone_skip_notFile": "Not a file: {path}",
-  "gone_setupLink": "Set up a media server",
   "gone_asking": "Asking the media servers …",
-  "gone_refresh": "Ask again",
   "gone_people": "Whose state counts",
   "gone_peopleNone": "Choose at least one person.",
   "gone_mode": "When something counts as watched",
   "gone_modeAll": "All have watched it",
   "gone_modeAny": "One person is enough",
-  "gone_never": "Never watched",
-  "gone_seenSince": "Last watched",
-  "gone_neverSince": "Unwatched",
-  "gone_halfYear": "more than 6 months ago",
-  "gone_ago": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "more than 1 year ago",
-        "nPlural=other": "more than {n} years ago"
-      }
-    }
-  ],
-  "gone_here": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "for more than 1 year",
-        "nPlural=other": "for more than {n} years"
-      }
-    }
-  ],
-  "gone_total": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} entry, {size}",
-        "nPlural=other": "{n} entries, {size}"
-      }
-    }
-  ],
-  "gone_unmatched": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "1 film or season could not be matched or judged for sure and is left out.",
-        "nPlural=other": "{n} films and seasons could not be matched or judged for sure and are left out."
-      }
-    }
-  ],
-  "gone_plex": "While people of Plex are chosen, the newest season of every series stays: Plex does not say whether it has ended. Plex has no favourites, and namarr sees what was started there only for the owner.",
-  "gone_lastSeen": "last watched {date}",
   "gone_keep": "Keep",
-  "gone_keepOf": "Keep {name}",
-  "gone_more": "Show more",
-  "gone_review": "Review files",
   "gone_previewTitle": "Move these files to the trash",
   "gone_reading": "Reading the files …",
   "gone_kindVideo": "Video",
@@ -2259,23 +2259,18 @@
   "gone_toBackups": "Go to the trash",
   "gone_undone": "Brought back.",
   "gone_undoFailed": "Not everything could be brought back: {reason}",
-  "gone_keptTitle": "Kept ({n})",
-  "gone_unkeep": "Suggest again",
-  "gone_unkeepOf": "Suggest {name} again",
   "gone_move": "Move to trash",
   "gone_fateKept": "The files are not deleted at once but moved to the trash. You can bring them back until you delete them there for good; only then is the space free.",
-  "gone_fateDays": "The files are not deleted at once but moved to the trash. You can bring them back in the history for {days} days, or from the trash. After that namarr deletes them for good on its own; only then is the space free.",
+  "gone_fateDays": "The files are not deleted at once but moved to the trash. You can bring them back in the history for {days} days. After that namarr deletes them for good on its own; only then is the space free.",
   "gone_notFreeYetDays": "The space ({size}) is free in {days} days, when namarr deletes them from the trash for good.",
   "gone_olderBackup": "An older version stays in the trash until you empty it: {path} ({size})",
   "gone_newUsers": "New on the server and not counted: {names}",
-  "gone_stale": "A chosen person or a server is missing from the answer, so nothing is listed here. Check the choice and confirm it.",
+  "gone_stale": "A chosen person or a server is missing from the answer, so nothing is deleted. Check the choice and confirm it.",
   "gone_confirmChoice": "Confirm choice",
-  "gone_neverOff": "Plex: the history has entries that match no film or episode any more. Whether something was really never watched cannot be told, so this list stays empty while people of Plex are chosen.",
   "gone_skip_people": "The chosen people no longer match the server. Choose again.",
   "gone_skip_stale": "namarr was busy and the media server's answer is no longer fresh. Try again.",
   "gone_skip_name": "A file name is too long for the trash. Shorten it first.",
-  "gone_confirmFirst": "Choose whose state counts and confirm the choice. Nothing is listed before that.",
-  "gone_manyServers": "Only what is found on every server with chosen people is counted. If a server has a different library, untick its people.",
+  "gone_confirmFirst": "Choose whose state counts and confirm the choice. “Clean up” deletes nothing before that.",
   "gone_skip_retention": "When the trash empties itself has changed meanwhile. Review the files again.",
   "gone_olderGoes": "An older version of this file is then deleted along with it, after {days} days: {path} ({size})",
   "gone_olderStays": "An older version stays in the trash; it may be the last copy of something else: {path} ({size})",
@@ -2340,111 +2335,10 @@
   "subsync_noSound": "The video has no sound",
   "subsync_atStart": "{shift} at the start",
   "fileops_undo_timesKept": "Its times were changed and the old version is deleted: the file stays",
-  "upgrade_keptNotSorted": "“Leave it” is only about picture and sound. Whether something is suggested for sorting out is what “Keep” under “Sort out” decides.",
-  "sort_filters": "Reason",
-  "sort_filterAll": "All",
-  "sort_filterRating": "Badly rated",
-  "sort_filterLong": "Not watched for long",
-  "sort_filterGivenUp": "Given up",
-  "sort_reasonLanguage": "No language you understand",
-  "sort_reasonQuality": "Poor picture (only with another reason)",
-  "sort_genre": "Genre",
-  "sort_genreAny": "All genres",
-  "sort_year": "Year",
-  "sort_yearAny": "All years",
-  "sort_decade": "{from}–{to}",
-  "sort_size": "Size",
-  "sort_sizeAny": "Any size",
-  "sort_sizeFrom": "{n} GB or more",
-  "sort_byReasons": "Reasons",
-  "sort_byRating": "Rating",
-  "sort_bySize": "Size",
-  "sort_noServer": "Without a media server namarr does not know what was watched or is a favourite. Only what the files and the ratings say is shown.",
-  "sort_protected": "Never suggested: favourites, and what was started, watched or added in the last 6 months. namarr ticks nothing on its own.",
-  "sort_heldBack": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "One chosen film is protected or changed by now: the choice is gone.",
-        "nPlural=other": "{n} chosen films are protected or changed by now: the choice is gone."
-      }
-    }
-  ],
-  "sort_needPeople": "First choose above whose watching counts, and confirm the choice.",
-  "sort_empty": "There is nothing to sort out here.",
-  "sort_goOf": "{name} can go",
-  "sort_putOff": "put off until later",
-  "sort_hint": "Only a hint, not a clear case",
-  "sort_pass": "One by one ({n} open)",
-  "sort_passTitle": "One by one",
-  "sort_passStop": "Stop",
-  "sort_passDone": "All decided. You find your choice below the list.",
-  "sort_passKeys": "Keys: ← can go, → keep, ↓ later, Backspace undo",
-  "sort_passSwipe": "Swipe left: can go, right: keep",
-  "sort_progress": "{done} of {total} · {size} would be freed",
-  "sort_go": "Can go",
-  "sort_later": "Later",
-  "sort_undoStep": "Undo last step",
-  "sort_reasons": "Reasons",
-  "sort_noPlot": "No description known.",
-  "sort_chosen": "{n} chosen · {size}",
-  "sort_overview": "Show the chosen",
-  "sort_overviewTitle": "What can go",
-  "sort_takeOut": "Take out",
-  "sort_takeOutOf": "Take out {name}",
-  "sort_firstOnly": "{n} at a time: the first {n} come next",
-  "sort_cannotTell": "Rating unknown ({n})",
-  "sort_noId": "no IMDb ID",
-  "sort_noRating": "no rating",
-  "sort_fewVotes": "too few votes",
-  "sort_imdb": "IMDb {rating} with {votes} votes",
-  "sort_usualFor": "usual for {genre}",
-  "sort_weakFor": "weak for {genre} too",
-  "sort_givenUp": "given up on {date}",
-  "sort_language": "audio only in {languages}, no subtitles you understand",
-  "sort_never": "never watched, here since {date}",
-  "sort_quality": "picture only {resolution}",
-  "sort_seenOnce": "watched once, on {date}",
-  "sort_plays": "watched {n} times",
-  "sort_addedUnknown": "added: unknown",
+  "upgrade_keptNotSorted": "“Leave it” is only about picture and sound. What “Clean up” lists is what “Keep” there decides.",
   "sort_unsure": "Not clear on the media server, could be a favourite there",
-  "sort_download": "A download for “Could be better” is on its way",
-  "sort_keptNotLeft": "Keep means: never suggested for sorting out again. “Leave it” under “Could be better” is something else: it is only about picture and sound.",
-  "sort_undated": "watched, date unknown",
-  "sort_neverCounted": "never watched, counted from {date}",
-  "sort_neverSinceCounted": "never watched, here since {added}, counted from {date}",
-  "sort_starts": "started {n} times",
-  "sort_undone": "Taken back: {name}",
-  "sort_languagesPrefilled": "Prefilled from “languages to keep” in the settings.",
-  "sort_setup": "Who counts, IMDb and reasons",
-  "sort_narrow": "Filter and sort",
-  "sort_serverGone": "The media server is no longer set up. namarr does not know favourites or what was watched any more, so nothing is listed.",
   "sort_goOnWithout": "Go on without a media server",
-  "sort_watchUnknown": "watched: unknown",
-  "sort_watchNever": "never watched",
-  "sort_watchStarted": "started",
-  "sort_watchSeen": "watched",
-  "sort_ratingUnknown": "IMDb rating unknown",
-  "sort_part": "part {index} of {total} of “{name}”, you own {owned}",
-  "sort_rules": "Reasons and thresholds",
-  "sort_rulesReasons": "These reasons count",
-  "sort_minRating": "Weak below",
-  "sort_minVotes": "Minimum votes",
-  "sort_below": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "That is 1 film.",
-        "nPlural=other": "That is {n} films."
-      }
-    }
-  ],
-  "sort_languages": "Languages you understand (audio or subtitles)",
-  "sort_languagesNone": "No file was read for languages yet.",
-  "sort_languagesUnset": "Without a choice, language is no reason.",
-  "sort_imdbOff": "IMDb ratings are off. Turned on, your server downloads the daily file title.ratings.tsv.gz from datasets.imdbws.com and keeps only your films.",
+  "sort_imdbOff": "IMDb ratings are off. Turned on, your server downloads the daily file title.ratings.tsv.gz from datasets.imdbws.com and keeps only the titles of your library.",
   "sort_imdbLoading": "Loading the IMDb ratings …",
   "sort_imdbAt": "IMDb ratings, downloaded on {date}.",
   "sort_imdbNone": "IMDb ratings are on but not loaded yet.",
@@ -2458,40 +2352,22 @@
   "sort_imdb_unreachable": "IMDb cannot be reached ({detail}).",
   "sort_imdb_http": "IMDb answers with error {status}.",
   "sort_imdb_file": "The file from IMDb could not be read. If it stays like this, turn the ratings off and on again.",
-  "sort_criticsBoth": "Viewers and critics both find it weak",
-  "sort_criticsWeak": "Critics find it weak",
-  "sort_criticsLine": "Critics: {values}",
-  "sort_criticsPercent": "{n}% positive ({source})",
-  "sort_criticsMetascore": "Metascore {n} (OMDb)",
-  "sort_criticsVia": "Rotten Tomatoes via {via}",
-  "sort_differ": "Opinions differ",
-  "sort_reasonCritics": "Weak with critics",
-  "sort_criticsOff": "On top of IMDb: critics’ ratings (share of positive reviews and Metascore).",
+  "sort_criticsOff": "On top of IMDb: the Metacritic rating through OMDb, or else the critics’ rating of your media server.",
   "sort_criticsEnable": "Turn on critics’ ratings",
-  "sort_criticsOn": "Critics’ ratings are on.",
-  "sort_criticsFromServer": "namarr uses what your media server has stored.",
-  "sort_criticsNumber": "rating {n} ({source})",
-  "sort_criticsNoKey": "The Metascore and more films come from OMDb, with your own key:",
-  "sort_criticsKeyLink": "Enter the key",
+  "sort_criticsOn": "Critics’ ratings are on. Where OMDb has none, your media server’s is shown.",
+  "sort_criticsNoKey": "Metacritic comes from OMDb, with your own key. Enter it above and save.",
   "sort_criticsLoaded": "OMDb: {loaded} of {wanted} films loaded.",
   "sort_criticsTomorrow": "Today’s limit is used up, it goes on tomorrow.",
   "sort_criticsLoading": "Loading …",
   "sort_criticsTerms": "OMDb’s terms apply to its data.",
   "sort_criticsTermsLink": "omdbapi.com",
-  "sort_criticBelow": "Critics weak below (% positive)",
-  "sort_metaBelow": "and Metascore below",
-  "sort_goodRating": "Critics alone count only with IMDb below",
-  "sort_apart": "Opinions differ from (points out of 100)",
-  "sort_criticsNeedImdb": "Without IMDb ratings no film is listed because of critics.",
   "sort_omdb_key": "OMDb turns the key down. Check it under Settings → Metadata (a new key has to be confirmed by e-mail) and try again.",
   "sort_omdb_limit": "OMDb takes no more requests today. It goes on by itself tomorrow.",
   "sort_omdb_unreachable": "OMDb cannot be reached ({detail}). namarr tries again in an hour at the earliest.",
   "sort_omdb_http": "OMDb does not answer as expected (status {status}). namarr tries again in an hour at the earliest.",
   "settings_omdbKey": "OMDb key (critics’ ratings)",
-  "settings_omdbHelp": "Only for the critics’ ratings under “Sort out”. Free at omdbapi.com.",
+  "settings_omdbHelp": "Only for the Metacritic ratings under “Clean up”. Free at omdbapi.com.",
   "settings_omdbStored": "Stored. Leave empty to keep it, “-” removes it.",
-  "sort_filterDiffer": "Divided",
-  "sort_criticsFromBoth": "namarr uses what OMDb says, otherwise what your media server has stored.",
   "intro_error_noFfmpeg": "This needs ffmpeg, which is missing",
   "intro_error_noSound": "The sound of the file cannot be read",
   "intro_refused_container": "Chapters can only be written into MKV files",
@@ -2752,7 +2628,7 @@
   "type_all": "All types",
   "type_download": "Downloads",
   "type_watch": "Watch folders",
-  "type_workbench": "Workbench",
+  "type_workbench": "Rename",
   "type_check": "Refreshes",
   "typeName_download": "Download",
   "typeName_watch": "Watch folder",
@@ -2970,6 +2846,835 @@
     }
   ],
   "storage_convertTo": "Convert to",
+  "library_searchTitles": "Search films and series",
+  "library_searchCollections": "Search film series or films",
+  "library_kindCollections": "Film series",
+  "library_genre": "Genre",
+  "library_genreAny": "All genres",
+  "clean_year": "Release year",
+  "clean_yearAny": "All years",
+  "clean_yearsEarlier": "Earlier years",
+  "clean_yearsLater": "Later years",
+  "clean_yearHint": "Click a second year for a period.",
+  "clean_yearSpan": "{from} to {to}",
+  "library_status": "Status",
+  "library_collectionComplete": "Complete",
+  "library_sortBy": "Sort by",
+  "library_sortAdded": "Recently added",
+  "library_sortRating": "Best rated first",
+  "library_sortNear": "Almost complete first",
+  "library_sortNewest": "Newest film first",
+  "library_resultTitles": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} title",
+        "countPlural=other": "{n} titles"
+      }
+    }
+  ],
+  "library_resultCollections": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} film series",
+        "countPlural=other": "{n} film series"
+      }
+    }
+  ],
+  "library_chipSearch": "“{query}”",
+  "library_chipRemove": "Remove filter: {name}",
+  "library_chipsClear": "Remove all filters",
+  "library_filmsSearch": "Search for:",
+  "library_filmsMissing": "Missing:",
+  "library_colGenre": "Genre",
+  "library_colRating": "IMDb",
+  "library_colResolution": "Resolution",
+  "template_tokens_albumartist": "Artist",
+  "template_tokens_album": "Album",
+  "template_tokens_s": "Season",
+  "template_tokens_disc": "Disc",
+  "template_tokens_track": "Number",
+  "template_tokens_title": "Track title",
+  "template_tokens_hdr": "HDR",
+  "template_tokens_artist": "Track artist",
+  "template_tokens_e": "Episode",
+  "template_tokens_abs": "Absolute, 2 digits",
+  "template_tokens_discs": "Number of discs",
+  "template_tokens_af": "Audio channels",
+  "template_tokens_id": "Number at the source",
+  "template_tokens_provider": "Name of the source",
+  "template_tokens_mbid": "MusicBrainz number",
+  "template_tokens_ext": "Extension",
+  "template_tokens_kind": "Film or episode",
+  "formats_tabs": "Formats",
+  "formats_format": "Format",
+  "formats_unsaved": "Not saved yet",
+  "formats_hintType": "Type, or click a building block on the right",
+  "formats_hintBuiltin": "Built in. Copy it to change it.",
+  "formats_file": "File",
+  "formats_becomes": "Becomes",
+  "formats_why": "Why is it called that?",
+  "formats_whyEmpty": "The format has no building blocks.",
+  "formats_testFiles": "Test files",
+  "formats_ownFile": "Choose a file of your own",
+  "formats_ownFileRunning": "Recognising the file…",
+  "formats_loadingFiles": "Looking for test files…",
+  "formats_samples": "Examples, while the library is empty.",
+  "formats_notRecognised": "No metadata found for this file: when renaming it would wait for you to check it.",
+  "formats_fixFirst": "Fix the mistake in the format first",
+  "formats_appliesTo": "Applies to new renames. What is in the library already stays until you rename it in the check.",
+  "formats_copyAndAdapt": "Copy and adapt",
+  "formats_blocks": "Building blocks",
+  "formats_blocksClick": "Click to insert. The value for this file is on the right.",
+  "formats_blocksLook": "The value for this file is on the right.",
+  "formats_less": "Show fewer",
+  "formats_missing": "missing",
+  "formats_unloaded": "not loaded",
+  "formats_group_name": "Name",
+  "formats_group_num": "Numbers",
+  "formats_group_title": "Titles",
+  "formats_group_qual": "Quality",
+  "formats_group_info": "Details",
+  "formats_group_id": "IDs",
+  "formats_group_file": "File",
+  "formats_error_notAudio": "Choose a music file in one of the folders from the settings",
+  "formats_error_not_movie": "This is not a film. Choose the tab the file belongs to.",
+  "formats_error_not_series": "This is not an episode of a series. Choose the tab the file belongs to.",
+  "formats_error_not_album": "This is not music. Choose the tab the file belongs to.",
+  "why_condition": "Condition",
+  "why_used": "is used",
+  "why_unused": "left out",
+  "why_onlyIf": "Only if {name} is known",
+  "why_onlyIfNot": "Only if {name} is missing",
+  "why_name": "From the file name: “{quote}”",
+  "why_nameOnly": "From the file name",
+  "why_folder": "From the folder name: “{quote}”",
+  "why_folderOnly": "From the folder name",
+  "why_media": "Read from the file itself",
+  "why_read": "From the name of the file or its folders",
+  "why_file": "From the file itself",
+  "why_source": "From {source}",
+  "why_sourceFound": "From {source}, found by “{quote}”",
+  "why_fallback": "Fallback value from the format",
+  "why_missing": "Not known for this file, left out",
+  "why_unloaded": "The source did not deliver it. When renaming, the file then waits to be checked.",
+  "why_unknown": "There is no such building block, it writes nothing",
+  "why_characters": "Characters such as “?”, “:” and “/” are not allowed in file names and were replaced.",
+  "why_shortened": "Shortened, as the name would be too long otherwise.",
+  "why_filter_lower": "in lower case",
+  "why_filter_upper": "in upper case",
+  "why_filter_title": "words capitalised",
+  "why_filter_trim": "without outer spaces",
+  "why_filter_replace": "with replacement",
+  "why_filter_default": "with fallback value",
+  "why_filter_pad": "padded",
+  "why_filter_truncate": "cut off",
+  "why_filter_ascii": "without umlauts and accents",
+  "why_filter_space": "spaces replaced",
+  "why_filter_first": "first part only",
+  "mistake_missingClose": "The end is missing here: \\}",
+  "mistake_unexpectedClose": "The start is missing here: \\{",
+  "mistake_endWithoutBlock": "\\{/\\} ends something that never started.",
+  "mistake_unclosedBlock": "The end \\{/\\} is missing after \\{?{name}\\}.",
+  "mistake_unknownFilter": "There is no filter “{name}”.",
+  "mistake_unknownToken": "There is no building block \\{{name}\\}.",
+  "mistake_didYouMean": "Did you mean \\{{name}\\}?",
+  "mistake_invalid": "\\{{name}\\} is not a building block.",
+  "formats_more": "Show {n} more",
+  "library_tabCleanup": "Clean up",
+  "clean_head": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} film · {size}",
+        "countPlural=other": "{n} films · {size}"
+      }
+    }
+  ],
+  "clean_orderTop": "On top: {words}",
+  "clean_orderNone": "Click one or more columns",
+  "clean_orderNameAsc": "from A to Z",
+  "clean_orderNameDesc": "from Z to A",
+  "clean_orderRatingAsc": "low on IMDb",
+  "clean_orderRatingDesc": "high on IMDb",
+  "clean_orderMetaAsc": "low on Metacritic",
+  "clean_orderMetaDesc": "high on Metacritic",
+  "clean_orderQualityAsc": "poor quality",
+  "clean_orderQualityDesc": "good quality",
+  "clean_orderSizeAsc": "small",
+  "clean_orderSizeDesc": "large",
+  "clean_genre": "Genre",
+  "clean_genreAny": "All genres",
+  "clean_note": "Note",
+  "clean_noteAny": "All films",
+  "clean_noteWeak": "Weak for the genre",
+  "clean_noteDuplicate": "Duplicates",
+  "clean_noteForeign": "Foreign language",
+  "clean_noteOld": "Old format",
+  "clean_noteNever": "Never watched",
+  "clean_noteLong": "Not watched for long",
+  "clean_noteKept": "Kept",
+  "clean_film": "Film",
+  "clean_quality": "Quality",
+  "clean_size": "Size",
+  "clean_selectAll": "Select all",
+  "clean_tick": "Select {name}",
+  "clean_tickVersion": "{name}, version {n}",
+  "clean_minutes": "{n} min",
+  "clean_version": "Version {n}",
+  "clean_sound": "Sound: {languages}",
+  "clean_unknown": "unknown",
+  "clean_hintWeak": "Weak for {genre}",
+  "clean_hintDuplicate": "Duplicate: {n} versions",
+  "clean_hintForeign": "Only {languages}",
+  "clean_hintFavorite": "Favourite",
+  "clean_hintRecent": "Watched recently",
+  "clean_hintLong": "Last watched {year}",
+  "clean_empty": "No film matches.",
+  "clean_selection": "Selection",
+  "clean_nothing": "Nothing selected yet",
+  "clean_selected": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} selected · {size}",
+        "countPlural=other": "{n} selected · {size}"
+      }
+    }
+  ],
+  "clean_versionsOther": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} version selected, the other stays",
+        "nPlural=other": "{n} versions selected, the other stays"
+      }
+    }
+  ],
+  "clean_versionsOthers": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} version selected, the others stay",
+        "nPlural=other": "{n} versions selected, the others stay"
+      }
+    }
+  ],
+  "clean_noneLeftOne": "Careful: no version of {name} stays",
+  "clean_noneLeft": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Careful: no version of {n} film stays",
+        "nPlural=other": "Careful: no version of {n} films stays"
+      }
+    }
+  ],
+  "clean_remove": "Remove",
+  "clean_removeSize": "Remove −{size}",
+  "clean_unkeep": "Stop keeping",
+  "clean_stays": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} other version stays",
+        "nPlural=other": "{n} other versions stay"
+      }
+    }
+  ],
+  "clean_noRatings": "IMDb ratings are not turned on.",
+  "clean_toSettings": "Open settings",
+  "clean_ratingsTitle": "Ratings",
+  "clean_serverGone": "The media server is no longer set up. namarr does not know favourites any more, so it deletes nothing.",
+  "clean_plex": "Plex has no favourites, and namarr only sees what the owner started there.",
+  "clean_neverOff": "Plex: the history names items that no longer match a film. So it cannot be told whether something was never watched.",
+  "gone_skip_version": "Another version of this film is no longer there, so nothing was deleted.",
+  "clean_shrink": "Shrink",
+  "clean_shrinkSize": "Shrink −{size}",
+  "clean_films": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film",
+        "nPlural=other": "{n} films"
+      }
+    }
+  ],
+  "clean_part": "Part {index} of {total}",
+  "clean_hidden": "{n} of them not shown right now",
+  "clean_fewVotes": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "only {n} vote",
+        "countPlural=other": "only {n} votes"
+      }
+    }
+  ],
+  "clean_damaged": "Damaged",
+  "clean_damagedStays": "Careful: what stays is damaged.",
+  "clean_firstRemove": "“Remove” takes {n} films at a time, the first {n} now",
+  "clean_warnUnreachable": "The media server does not answer. Favourites and what was watched are missing: “All” takes no film, and nothing is deleted.",
+  "clean_warnUnconfirmed": "Whose state counts is not confirmed yet. Favourites are missing, and nothing is deleted.",
+  "clean_warnStale": "A chosen person or the media server is missing. Favourites may be missing, and nothing is deleted.",
+  "clean_warnNewUsers": "New on the media server and not counted, their favourites neither: {names}",
+  "clean_hintFresh": "Added lately",
+  "clean_hintUnsure": "Watch state unknown",
+  "clean_hintUndated": "Watched, date unknown",
+  "clean_hintComing": "A better version is on its way",
+  "clean_countFavorite": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} favourite",
+        "nPlural=other": "{n} favourites"
+      }
+    }
+  ],
+  "clean_countRecent": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film watched recently",
+        "nPlural=other": "{n} films watched recently"
+      }
+    }
+  ],
+  "clean_countUnsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film with an unknown watch state",
+        "nPlural=other": "{n} films with an unknown watch state"
+      }
+    }
+  ],
+  "clean_countUndated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film watched at an unknown date",
+        "nPlural=other": "{n} films watched at an unknown date"
+      }
+    }
+  ],
+  "clean_countFresh": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film added lately",
+        "nPlural=other": "{n} films added lately"
+      }
+    }
+  ],
+  "clean_leftOut": "“All” leaves out: {list}",
+  "clean_among": [
+    {
+      "declarations": ["input count", "input list", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Among them is {list}.",
+        "countPlural=other": "Among them are {list}."
+      }
+    }
+  ],
+  "clean_notListed": "Not listed right now",
+  "clean_askAgain": "Ask again",
+  "clean_unmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film could not be matched surely on the media server. Whether it was watched or is a favourite is unknown.",
+        "nPlural=other": "{n} films could not be matched surely on the media server. Whether they were watched or are favourites is unknown."
+      }
+    }
+  ],
+  "clean_criticStored": "Critics’ rating {n} out of 100, from {source}",
+  "clean_criticTomatoes": "Rotten Tomatoes {n}%, from Plex",
+  "clean_kind": "Kind",
+  "clean_kindFilms": "Films",
+  "clean_kindSeries": "Series",
+  "clean_noteAnySeries": "All series",
+  "clean_series": "Series",
+  "clean_seriesTable": "Series and seasons",
+  "clean_lastSeen": "Last watched",
+  "clean_season": "Season {n}",
+  "clean_specials": "Specials",
+  "clean_episodes": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 episode",
+        "nPlural=other": "{n} episodes"
+      }
+    }
+  ],
+  "clean_seasons": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 season",
+        "countPlural=other": "{n} seasons"
+      }
+    }
+  ],
+  "clean_seasonsOf": [
+    {
+      "declarations": ["input count", "input n", "input total", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 season of {total}",
+        "countPlural=other": "{n} seasons of {total}"
+      }
+    }
+  ],
+  "clean_allSeasons": "{name}, all seasons",
+  "clean_unfold": "Seasons of {name}",
+  "clean_never": "Never",
+  "clean_dateUnknown": "Date unknown",
+  "clean_noServer": "no media server connected",
+  "clean_lockFavorite": "Favourite, stays",
+  "clean_lockStarted": "Started, stays",
+  "clean_lockPartial": "Not finished, stays",
+  "clean_lockRunning": "Newest season, stays",
+  "clean_lockShared": "A file holds episodes of two seasons, stays",
+  "clean_seriesHead": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 series · {size}",
+        "countPlural=other": "{n} series · {size}"
+      }
+    }
+  ],
+  "clean_seriesHeadSeasons": "{series} · {seasons} · {size}",
+  "clean_seriesCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 series",
+        "nPlural=other": "{n} series"
+      }
+    }
+  ],
+  "clean_selectedSeasons": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 season selected · {size}",
+        "countPlural=other": "{n} seasons selected · {size}"
+      }
+    }
+  ],
+  "clean_seriesEmpty": "No series matches.",
+  "clean_orderSeenAsc": "watched longest ago",
+  "clean_orderSeenDesc": "watched lately",
+  "clean_unmatchedSeasons": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 season could not be matched for sure on the media server. Whether it was watched is unknown.",
+        "nPlural=other": "{n} seasons could not be matched for sure on the media server. Whether they were watched is unknown."
+      }
+    }
+  ],
+  "clean_confirmSeasons": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Delete 1 season? {size}",
+        "countPlural=other": "Delete {n} seasons? {size}"
+      }
+    }
+  ],
+  "clean_notMissing": "Deleted seasons do not count as missing afterwards.",
+  "clean_seasonSeen": "last watched {year}",
+  "clean_seasonNever": "never watched",
+  "clean_seasonSeenUnknown": "Watching unknown",
+  "clean_seasonCountRecent": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 season watched lately",
+        "nPlural=other": "{n} seasons watched lately"
+      }
+    }
+  ],
+  "clean_seasonCountUnsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 season of unknown state",
+        "nPlural=other": "{n} seasons of unknown state"
+      }
+    }
+  ],
+  "clean_seasonCountUndated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 season watched at an unknown time",
+        "nPlural=other": "{n} seasons watched at an unknown time"
+      }
+    }
+  ],
+  "clean_seasonCountFresh": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 newly added season",
+        "nPlural=other": "{n} newly added seasons"
+      }
+    }
+  ],
+  "clean_firstRemoveSeasons": "“Remove” takes {n} seasons at a time, the first {n} now",
+  "clean_convertDone": "Shrink: {done} of {total} done",
+  "clean_convertFailed": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 failed",
+        "nPlural=other": "{n} failed"
+      }
+    }
+  ],
+  "clean_incomplete": "Incomplete",
+  "clean_incompleteStays": "Careful: what stays is incomplete or damaged. No whole copy stays.",
+  "clean_noneWholeOne": "Careful: no complete version of {name} stays",
+  "clean_noneWhole": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Careful: no complete version of {n} film stays",
+        "nPlural=other": "Careful: no complete version of {n} films stays"
+      }
+    }
+  ],
+  "convert_checked": "{n} of {total} checked. The sums still change.",
+  "convert_noTime": "Missing from the time: {n}.",
+  "convert_brokeOff": "In the queue: {n}. It did not go on with the rest: {reason} The button queues only the rest.",
+  "jobs_error_outdated": "The names have changed in the meantime. Nothing was run. Please look at them and run again.",
+  "jobs_error_episodeUnknown": "The source has no such episode.",
+  "rules_error_slowRegex": "This pattern would search too long: inside a group with + or * not everything may repeat by itself, as in (a+)+.",
+  "rename_intro": "Tick what needs a new name. Nothing changes yet.",
+  "rename_subReady": "Nothing changes until you press the button below.",
+  "rename_subRunning": "You can close the page, it keeps running.",
+  "rename_subDone": "Done.",
+  "rename_chooseFiles": "Choose files",
+  "rename_tickAll": "Select all",
+  "rename_tickNone": "Clear selection",
+  "rename_openFolder": "Open {name}",
+  "rename_episodes": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} episode",
+        "countPlural=other": "{n} episodes"
+      }
+    }
+  ],
+  "rename_videos": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} video",
+        "countPlural=other": "{n} videos"
+      }
+    }
+  ],
+  "rename_songs": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} song",
+        "countPlural=other": "{n} songs"
+      }
+    }
+  ],
+  "rename_others": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} other file",
+        "countPlural=other": "{n} other files"
+      }
+    }
+  ],
+  "rename_files": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file",
+        "countPlural=other": "{n} files"
+      }
+    }
+  ],
+  "rename_packed": "still packed",
+  "rename_empty": "empty",
+  "rename_titleSeason": "{title}, season {season}",
+  "rename_tickSomething": "Tick what needs a new name.",
+  "rename_picked": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} selected",
+        "countPlural=other": "{n} selected"
+      }
+    }
+  ],
+  "rename_pickedFiles": [
+    {
+      "declarations": ["input n", "input files", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} selected, {files} file",
+        "countPlural=other": "{n} selected, {files} files"
+      }
+    }
+  ],
+  "rename_tooMany": "Too many entries at once (2000 at most). Choose the folder above them instead.",
+  "rename_showNames": "See the new names",
+  "rename_how": "How to rename?",
+  "rename_howNames": "How the names come about",
+  "rename_wayMedia": "Films, series, music",
+  "rename_wayRules": "Rules",
+  "rename_wayMediaNote": "Looks up titles and episodes and builds the name from them.",
+  "rename_wayRulesNote": "Changes only the file name and asks no source on the internet.",
+  "rename_rulesAfter": "Looks up titles and episodes. The rules this job carries run afterwards.",
+  "rename_fieldFiles": "Files",
+  "rename_filesFrom": [
+    {
+      "declarations": ["input n", "input folders", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} from {folders} folder",
+        "countPlural=other": "{n} from {folders} folders"
+      }
+    }
+  ],
+  "rename_fieldMatch": "Lookup",
+  "rename_kindOf": "These are",
+  "rename_finishPick": "Done",
+  "rename_formatFor": "Format for",
+  "rename_allBlocks": "All building blocks",
+  "rename_original": "Original name",
+  "rename_newName": "New name",
+  "rename_goesTo": "to",
+  "rename_staysIn": "stays in",
+  "rename_season": "Season {n}",
+  "rename_withCompanions": "with companion files",
+  "rename_noTitle": "No match",
+  "rename_otherMatch": "Other match",
+  "rename_chosenNow": "chosen now",
+  "rename_remember": "Remember for this file name",
+  "rename_whichMovie": "Which film is this?",
+  "rename_whichSeries": "Which series is this?",
+  "rename_whichAlbum": "Which album is this?",
+  "rename_searchSelf": "Search yourself",
+  "rename_dontRename": "Do not rename",
+  "rename_doubtTitle": "Are the episodes of {title} right?",
+  "rename_namesFit": "The names are fine",
+  "rename_twoEach": "Two episodes each",
+  "rename_manyEach": "{n} episodes each",
+  "rename_comesAlong": "Comes along: {files}",
+  "rename_otherEpisode": "Other episode",
+  "rename_otherFolder": "Other target folder",
+  "rename_folderReset": "Remove own target",
+  "rename_existsSkip": "Already at the target. Stays here as long as “Skip” is chosen below.",
+  "rename_existsOverwrite": "Already at the target and will be replaced. The old file goes to the trash.",
+  "rename_existsSuffix": "Already at the target. Both are kept, the new one gets a number.",
+  "rename_existsBetter": "Already at the target. The better of the two stays, the other goes to the trash.",
+  "rename_duplicate": "Several files would get this name: approve the one you mean.",
+  "rename_leftover": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file that is not part of this",
+        "countPlural=other": "{n} files that are not part of this"
+      }
+    }
+  ],
+  "rename_notFoundStays": "not looked up, stays",
+  "rename_andMore": "and {n} more",
+  "rename_writing": "running",
+  "rename_waitsTurn": "waiting its turn",
+  "rename_stays": "stays",
+  "rename_filterReady": "Ready",
+  "rename_filterWaiting": "Waiting",
+  "rename_filterExists": "Already there",
+  "rename_filterChanged": "Changed",
+  "rename_filterUnchanged": "Unchanged",
+  "rename_waiting": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file is still waiting for you and stays where it is.",
+        "countPlural=other": "{n} files are still waiting for you and stay where they are."
+      }
+    }
+  ],
+  "rename_whenThere": "If there: {what}",
+  "rename_done": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file renamed",
+        "countPlural=other": "{n} files renamed"
+      }
+    }
+  ],
+  "rename_allPlaced": "Everything is in its place.",
+  "rename_stayed": "Left behind:",
+  "rename_showAll": "Show all",
+  "rename_onlyThisFile": "this file only",
+  "rename_rest_failed": "{n} failed",
+  "rename_rest_partial": "{n} incomplete",
+  "rename_rest_skipped": "{n} skipped",
+  "rename_rest_unmatched": "{n} without a match",
+  "rename_rest_unnamed": "{n} without a new name",
+  "rename_rest_waiting": "{n} not approved",
+  "rename_rest_open": "{n} not run yet",
+  "rename_rest_others": "{n} other files not looked up",
+  "rename_toHistory": "See in the history",
+  "rename_more": "Rename more",
+  "rename_failed": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file failed",
+        "countPlural=other": "{n} files failed"
+      }
+    }
+  ],
+  "rename_tryAgain": "Try again",
+  "rename_running": "{action}: {done} of {total}",
+  "rules_title": "Rules",
+  "rules_one": "Rule",
+  "rules_search": "Search rules",
+  "rules_new": "+ Own rule",
+  "rules_own": "own",
+  "rules_ownTitle": "Own rule",
+  "rules_open": "Open ›",
+  "rules_openNamed": "Open {name}",
+  "rules_noneFound": "No rule matches the search.",
+  "rules_choose": "Choose a rule",
+  "rules_changedName": "{name}, changed",
+  "rules_onlyOnce": "Own rule, only this time",
+  "rules_nothingHere": "changes nothing here",
+  "rules_patternUnfinished": "The search pattern is not complete yet.",
+  "rules_patternBroken": "The pattern cannot search like this.",
+  "rules_tabHint": "Rules change only the file name. They are used when renaming and in watch folders.",
+  "rules_backToList": "‹ All rules",
+  "rules_backToRename": "‹ Back to renaming",
+  "rules_subtitleFiles": "The names below follow at once. No file changes yet.",
+  "rules_subtitleSamples": "The names below show examples and follow at once.",
+  "rules_name": "Name of the rule",
+  "rules_nameExample": "for example Holiday in Crete",
+  "rules_builtinNote": "Built-in rule. What you change is saved as your own.",
+  "rules_what": "What should happen?",
+  "rules_findExample": "for example IMG_",
+  "rules_replaceExample": "leave empty to delete",
+  "rules_cutFrom": "Cut from",
+  "rules_newOrder": "New order",
+  "rules_firstOnly": "Only the first match",
+  "rules_more": "More",
+  "rules_less": "Less",
+  "rules_addStep": "+ Another step",
+  "rules_close": "Close",
+  "rules_up": "Move up",
+  "rules_down": "Move down",
+  "rules_removeStep": "Remove step",
+  "rules_typeSearch": "Type above what should be replaced in the name.",
+  "rules_changes": [
+    {
+      "declarations": ["input n", "input total", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Changes {n} of {total} file",
+        "countPlural=other": "Changes {n} of {total} files"
+      }
+    }
+  ],
+  "rules_changesNone": "Changes no file yet",
+  "rules_preview": "Old and new names",
+  "rules_useOnce": "Use only this time",
+  "rules_saveAndUse": "Save and use",
+  "rules_export": "Export",
+  "rules_replaceTitle": "There is a rule “{name}” already",
+  "rules_replaceBody": "Replace the existing rule with this one? Without replacing nothing changes, and you can change the name.",
+  "rules_replaceConfirm": "Replace",
+  "rules_builtinTitle": "A built-in rule has this name: “{name}”",
+  "rules_builtinBody": "The built-in one stays as it is. Give yours a name of its own.",
+  "rules_ownCopy": "{name} 2",
+  "rules_deleteTitle": "Delete the rule “{name}”?",
+  "rules_deleteBody": "Jobs that used it already keep its steps.",
+  "regex_blockDigits": "Digits",
+  "regex_blockLetters": "Letters",
+  "regex_blockAnything": "Anything",
+  "regex_blockSpace": "Space",
+  "regex_blockStart": "Start",
+  "regex_blockEnd": "End",
+  "regex_blockGroup": "Keep as $1",
+  "regex_explanation": "What the pattern looks for",
+  "regex_start": "start of the name",
+  "regex_end": "end of the name",
+  "regex_or": "or",
+  "regex_open": "keep as ${n} from here",
+  "regex_group": "a group from here",
+  "regex_close": "up to here",
+  "regex_digit": "a digit",
+  "regex_letter": "a letter, digit or _",
+  "regex_space": "a space",
+  "regex_boundary": "a word boundary",
+  "regex_class": "one character of {chars}",
+  "regex_any": "any character",
+  "regex_text": "exactly “{text}”",
+  "regex_times": "{times} times",
+  "regex_oneOrMore": "once or more",
+  "regex_anyNumber": "or not at all",
+  "regex_optional": "may be missing",
+  "rename_shown": "{n} of {total} files",
+  "rename_tested": "Test run done: nothing changed.",
   "download_state_notImported": "Not taken in",
   "convert_about": "about {value}",
   "convert_hardlySmaller": "Gets hardly smaller: then the original stays.",
@@ -2989,6 +3694,12 @@
   "actions_convert": "Converted",
   "convert_refused_languages": "The tracks carry more precise languages (Brazilian Portuguese, say) that converting would lose. namarr leaves this file alone.",
   "convert_now": "now {size}",
+  "jobs_error_rule": "Rule “{rule}”, step {step}: {why}",
+  "jobs_error_diskFull": "There is no space left on {folder}. Make room and try again.",
+  "jobs_error_sourceGone": "{file} is not there any more.",
+  "rename_originalStays": "The original is still where it was.",
+  "rename_notAlong": "Did not come along: {error}",
+  "rules_tooSlow": "This search pattern searches too long.",
   "convert_after": "Afterwards",
   "convert_youSave": "You save",
   "convert_duration": "Time on your server",
@@ -3013,10 +3724,11 @@
   "convert_freeNote": "The space is only free once you delete the original.",
   "convert_deleteRefused": "namarr did not delete the original: it may be the last copy, or the drive does not allow it.",
   "convert_nowThen": "{now} → {after}",
-  "convert_looking": "Looking at the files ({n}) …",
   "convert_start": "Make smaller ({n})",
   "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
   "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
+  "storage_under": "under {size}",
+  "storage_atLeast": "{size} and more",
   "refresh_asOf": "As of: {when}",
   "refresh_never": "never",
   "refresh_action": "Refresh",
@@ -3069,8 +3781,8 @@
   "refresh_noVideos": "There are no videos in “{name}”.",
   "refresh_hide": "Hide",
   "library_readFirst": "Read for the first time",
-  "library_fixWrongNamesIn": "Fix in the workbench: {name}",
-  "workbench_unsure": "not recognized for sure",
+  "library_fixWrongNamesIn": "Fix in “Rename”: {name}",
+  "workbench_unsure": "Only files not recognized for sure: {n} of {total}",
   "library_tabTrash": "Trash",
   "trash_heading": [
     {
@@ -3197,5 +3909,6 @@
   "trash_stayBusy": "This file is being worked on. It stays.",
   "trash_stayChanged": "It is no longer the file namarr put there. It stays.",
   "trash_undo_more": "Not brought back: that would move more than this entry. Undo it in the history.",
-  "trash_undo_gone": "Deleted for good: the file was removed from the trash, there is nothing to bring back."
+  "trash_undo_gone": "Deleted for good: the file was removed from the trash, there is nothing to bring back.",
+  "workbench_unsureAll": "Show all files"
 }

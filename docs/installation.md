@@ -189,7 +189,7 @@ docker compose stop && tar czf namarr-config-$(date +%F).tar.gz config && docker
 ## Folders and libraries
 
 Under **Settings → Folders** you list every folder namarr may use. namarr reads and writes only
-inside them, and you pick files from them in the workbench and for watch folders. Every path field
+inside them, and you pick files from them on the rename page and for watch folders. Every path field
 has a **Browse …** button that opens a folder browser; in the settings it shows the whole container,
 so you can find your mounts.
 
@@ -205,7 +205,7 @@ Each folder has a type:
 Matched files go to the **default** library of their kind: a movie to the default movie library, an
 episode to the default series library, an album to the default music library. Mark one library per kind as default; the first one is it
 automatically. Watch folders can choose another library per kind (an anime download folder with
-its own series library, say), and the workbench can put a whole job into one folder or rename
+its own series library, say), and the rename page can put a whole job into one folder or rename
 in place. Rule mode does not use libraries: it renames in place unless you choose a folder.
 
 Example with movies and series on separate mounts:

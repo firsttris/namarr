@@ -6,7 +6,7 @@ Requires [Bun](https://bun.sh/) 1.5.
 bun install
 bun run dev          # TanStack Start on http://localhost:8420 (NAMARR_DEMO=1 for the demo catalog)
 bun run test         # Vitest: core, providers, db, server (under the Bun runtime because of bun:sqlite)
-bun run e2e          # build + Playwright: workbench flows against the demo backend with fake files
+bun run e2e          # build + Playwright: rename flows against the demo backend with fake files
 bun run lint         # Biome
 bun run typecheck
 bun run corpus       # parser against the release name corpus, hit rate per category
@@ -62,7 +62,7 @@ only create jobs; scanning, matching and execution run in two queues
 (analysis and files, one job at a time each), progress arrives over SSE.
 The server functions (UI) and the MCP tools (`server/mcp.server.ts`, agents) are both thin adapters:
 they validate with the same inputs (`lib/inputs.ts`) and run the same code (`server/commands.server.ts`). The
-workbench renders on the client (`ssr: false`).
+rename page renders on the client (`ssr: false`).
 
 The build writes `.br` and `.gz` next to the client assets (`apps/server/scripts/precompress.ts`);
 `server.ts` serves the variant the browser accepts, answers HEAD and 304 (ETag, Last-Modified) and gzips the
@@ -112,7 +112,7 @@ comes out, in `matches.yaml` next to it.
 The README pictures `docs/screenshot-dashboard.png` and `docs/screenshot-workbench.png` come from the
 demo backend, in English: `apps/server/scripts/screenshots.spec.ts` sets up two libraries, two watch
 folders and three download-client jobs (one renamed, two in the inbox) on the fake files of
-`scripts/screenshots-setup.ts`, then takes the workbench with a season of Severance and the
+`scripts/screenshots-setup.ts`, then takes the rename page with a season of Severance and the
 dashboard. `bun run docs:screenshots` builds, takes them and renders `docs/social-preview.png` from
 them (`bun run docs:social-preview` alone renders only that). The fake files go to `/data`, like in
 the container, so the paths in the pictures read as in real use; `SHOTS_DATA=/tmp/namarr-shots`
@@ -203,7 +203,7 @@ Run workflow).
 - **M0 foundation, M1 core, M2 web UI and Docker**: done.
 - **M3 automation**: watch folders, inbox, learned overrides, library refresh, notifications and the
   download client hook are done.
-- **M4 rule mode**: rule engine, rule stack UI, media + rules and YAML export and import are done.
+- **M4 rule mode**: rule engine, rules UI, rules after the lookup and YAML export and import are done.
 - **M5 anime**: absolute numbers, TMDB episode groups, TheTVDB and AniDB are done; mapping AniDB
   entries onto TVDB seasons (anime lists) is open.
 - **M6 libraries and formats**: folders with movie and series libraries, naming formats instead of

@@ -67,7 +67,7 @@ test("Erster Start: ein Ordner für Serien und Filme gilt für beides", async ({
   await expect(page.getByText(`Serien landen in ${media}`)).toBeVisible();
 });
 
-test("Werkbank: scheitert die Freigabe, steht der Grund da", async ({ page }) => {
+test("Umbenennen: scheitert die Freigabe, steht der Grund da", async ({ page }) => {
   for (const n of [1, 2]) fs.writeFileSync(path.join(dl, `Dark.S02E0${n}.mkv`), `${n}`);
   const res = await fetch(`${base}/api/jobs`, {
     method: "POST",

@@ -9,11 +9,13 @@ import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
 import { KeepLanguages } from "~/components/KeepLanguages";
 import { ScanOptions } from "~/components/LibraryRefresh";
+import { RatingSources } from "~/components/RatingSources";
 import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { SubtitleSettings } from "~/components/SubtitleSettings";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
+import { WatchPeople } from "~/components/WatchPeople";
 import { authStatus, changePassword } from "~/functions/auth.functions";
 import { desktopInfo, quitDesktop, setDesktopAutostart } from "~/functions/desktop.functions";
 import { getSettingsFn, saveSettings, testLibraryRefresh, testNotification, testQuasarrFn } from "~/functions/library.functions";
@@ -641,7 +643,9 @@ function SettingsPage() {
         </div>
       </form>
       {initial.account && <AccountPanel user={initial.account} hidden={tab !== "account"} />}
+      {tab === "metadata" && <RatingSources />}
       {tab === "metadata" && <RememberedMatches />}
+      {tab === "refresh" && <WatchPeople />}
       <Panel className="flex flex-col gap-4 p-5" {...tabPanel("api", tab)}>
         <ApiTokens />
       </Panel>
