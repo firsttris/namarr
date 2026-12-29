@@ -310,12 +310,16 @@ describe("Aufräumen: mehr, als auf einmal geht", () => {
     expect(batch.more).toBe(true);
   });
 
-  it("nimmt fürs Verkleinern höchstens so viele Dateien, wie es auf einmal geht, und lässt Wartende aus", () => {
-    const first = shrinkBatch(picked().chosen, 100);
-    expect([first.fileIds.length, first.films, first.savings, first.more]).toEqual([100, 100, 100e8, true]);
-    for (const { versions } of picked().chosen.slice(0, 100)) versions[0]!.queued = true;
-    const next = shrinkBatch(picked().chosen, 100);
-    expect([next.fileIds[0], next.films, next.more]).toEqual([1100, 30, false]);
+  it("nimmt fürs Verkleinern alle angehakten Dateien und lässt Wartende aus: der Dialog reiht in Portionen ein", () => {
+    const big = Array.from({ length: 1100 }, (_, i) =>
+      film(`G${i}`, { versions: [version(5000 + i, { size: 1e9, files: [5000 + i], savings: 1e8 })] }),
+    );
+    const chosen = selection(big, new Set(big.map((f) => f.versions[0]!.id))).chosen;
+    const all = shrinkBatch(chosen);
+    expect([all.fileIds.length, all.films, all.savings]).toEqual([1100, 1100, 1100e8]);
+    for (const { versions } of chosen.slice(0, 100)) versions[0]!.queued = true;
+    const rest = shrinkBatch(chosen);
+    expect([rest.fileIds[0], rest.films]).toEqual([5100, 1000]);
   });
 });
 

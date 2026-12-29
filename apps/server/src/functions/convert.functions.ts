@@ -14,6 +14,11 @@ export const getConvertEstimatesFn = createServerFn({ method: "GET" })
   .validator(z.object({ fileId: id }))
   .handler(({ data, context: { rt } }) => rt.convert.estimates(data.fileId));
 
+export const listConvertFilesFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(files)
+  .handler(({ data: { fileIds, format, quality }, context: { rt } }) => rt.convert.listed(fileIds, { format, quality }));
+
 export const previewConvertFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(files)

@@ -176,7 +176,7 @@ test("Beliebige Dateien: Vorlage übernehmen, als Regelsatz speichern und wieder
   await expect(grid.getByText("img-0001.jpg")).toBeVisible();
 
   // The formats page lists it with what it does
-  await page.goto("/formats");
+  await page.goto("/formats?kind=rules");
   await expect(page.getByRole("group", { name: "Regelsätze" }).getByText("Web", { exact: true })).toBeVisible();
 });
 
@@ -257,12 +257,13 @@ test("Health und Events antworten, mit der Version", async ({ request, page }) =
 
 test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Folder wählen", async ({ page }) => {
   await page.goto("/formats");
+  await page.getByRole("tab", { name: "Serien" }).click();
   const series = page.getByRole("group", { name: "Serien" });
   await expect(series.getByText("Jellyfin")).toBeVisible();
   await series.getByRole("button", { name: "+ Neu" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Kurz");
   await page.getByLabel("Namensschema").fill("{n}/{s00e00}");
-  await expect(page.getByText("Severance/S02E01.mkv")).toBeVisible();
+  await expect(page.getByTestId("new-name")).toHaveText(/^[^/]+\/S\d\dE\d\d(-E\d\d)?\.\w+$/);
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(series.getByRole("link", { name: /Kurz/ })).toBeVisible();
 
@@ -270,7 +271,7 @@ test("Formate: eigenes Serien-Format anlegen, als Standard setzen, im Watch-Fold
   await expect(series.getByRole("link", { name: /Kurz/ }).getByText("Standard")).toBeVisible();
   // Built-in formats stay as they are: copy, not edit.
   await series.getByRole("link", { name: /Plex/ }).click();
-  await expect(page.getByText("Eingebautes Format")).toBeVisible();
+  await expect(page.getByText("Eingebaut. Kopieren, um es zu ändern.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Speichern" })).toHaveCount(0);
 
   await page.goto("/watch");

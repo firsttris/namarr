@@ -310,9 +310,8 @@ export function selection(films: CleanupFilm[], ticks: ReadonlySet<number>) {
 
 type Chosen = ReturnType<typeof selection>["chosen"];
 
-/** As the server deletes, and the dialog for converting takes, at once. */
+/** As the server deletes at once. */
 export const REMOVE_AT_ONCE = 100;
-export const SHRINK_AT_ONCE = 1000;
 
 /** What "remove" takes now: the first films; `more`: others have to wait for the next time. */
 export function removeBatch(chosen: Chosen, limit = REMOVE_AT_ONCE) {
@@ -324,25 +323,20 @@ export function removeBatch(chosen: Chosen, limit = REMOVE_AT_ONCE) {
   };
 }
 
-/** What "shrink" takes now: whole versions up to the limit, none that already waits for it. */
-export function shrinkBatch(chosen: Chosen, limit = SHRINK_AT_ONCE) {
+/** What "shrink" takes: every chosen version, none that already waits for it. */
+export function shrinkBatch(chosen: Chosen) {
   const fileIds: number[] = [];
   const films = new Set<number>();
   /** The first film that really goes in; a ticked one before it may already wait. */
   let name: string | undefined;
   let savings = 0;
-  let more = false;
   for (const { film, versions } of chosen)
     for (const version of versions) {
       if (version.queued) continue;
-      if (fileIds.length + version.files.length > limit) {
-        more = true;
-        continue;
-      }
       fileIds.push(...version.files);
       films.add(film.id);
       name ??= film.title;
       savings += version.savings ?? 0;
     }
-  return { fileIds, films: films.size, name, savings, more };
+  return { fileIds, films: films.size, name, savings };
 }

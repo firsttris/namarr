@@ -66,6 +66,15 @@
   --color-ok: var(--ok);
   /* Light takes --err-text: --err misses 4.5:1 on its own 10 % tint over the page (4.39); dark keeps --err */
   --color-danger: light-dark(var(--err-text), var(--err));
+  /* One colour per group of naming tokens (formats page, template field); at least 4.5:1, test/theme.test.ts */
+  --color-tok-name: light-dark(#7a4100, #ffc36e);
+  --color-tok-num: light-dark(#164e8f, #7cc0ff);
+  --color-tok-title: light-dark(#12582f, #8fe0b0);
+  --color-tok-qual: light-dark(#6b3fa8, #c9a7ff);
+  --color-tok-info: light-dark(#0a5350, #6fd3d0);
+  --color-tok-id: light-dark(#a3234a, #ff9fb0);
+  --color-tok-file: light-dark(#675731, #d3c3a5);
+  --color-selected: var(--selected);
   --color-shadow: var(--shadow);
   --color-backdrop: var(--backdrop);
   --font-sans: var(--font);
