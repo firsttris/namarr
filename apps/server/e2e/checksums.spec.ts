@@ -69,8 +69,8 @@ test("Dateiprüfung: einschalten, ein gekipptes Bit bemerken, übernehmen", asyn
   await expect(page.getByText("Gespeichert")).toBeVisible();
 
   await page.goto("/library?tab=check");
-  await page.getByRole("button", { name: "movies prüfen" }).click();
-  await expect(page.getByRole("region", { name: "movies" }).getByText(/Zuletzt geprüft/)).toBeVisible();
+  await page.getByRole("button", { name: "movies aktualisieren" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /aktuell/ })).toBeVisible();
   await page.goto("/library?tab=overview");
   await page.getByRole("link", { name: /Dune/ }).first().click();
   // By keyboard: the focus stays on the button

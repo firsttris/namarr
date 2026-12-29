@@ -8,6 +8,7 @@ import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
 import { KeepLanguages } from "~/components/KeepLanguages";
+import { ScanOptions } from "~/components/LibraryRefresh";
 import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { SubtitleSettings } from "~/components/SubtitleSettings";
@@ -343,12 +344,7 @@ function SettingsPage() {
           <FolderList folders={folders} onChange={setFolders} />
           <Field label={m.settings_libraryScanHours()} htmlFor="s-scan-hours" hint={m.settings_libraryScanHoursHint()}>
             <Select id="s-scan-hours" value={String(libraryScanHours)} onChange={(e) => setLibraryScanHours(Number(e.target.value))}>
-              <option value="0">{m.settings_libraryScanOff()}</option>
-              <option value="6">{m.settings_libraryScanEvery({ hours: 6 })}</option>
-              <option value="12">{m.settings_libraryScanEvery({ hours: 12 })}</option>
-              <option value="24">{m.settings_libraryScanEvery({ hours: 24 })}</option>
-              <option value="72">{m.settings_libraryScanEvery({ hours: 72 })}</option>
-              <option value="168">{m.settings_libraryScanEvery({ hours: 168 })}</option>
+              <ScanOptions />
             </Select>
           </Field>
         </Panel>

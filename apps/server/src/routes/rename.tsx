@@ -58,16 +58,18 @@ import { useTitle } from "~/lib/title";
 import * as m from "~/paraglide/messages";
 
 type Mode = "media" | "rules" | "both";
+const searchShow = searchEnum(["unsure"] as const);
 const searchMode = searchEnum<Mode>(["media", "rules", "both"]);
 
 export const Route = createFileRoute("/rename")({
   // Tens of thousands of virtualized rows: SSR brings nothing here.
   ssr: false,
-  validateSearch: (s: Search): { path?: string; job?: number; item?: number; mode?: Mode } => ({
+  validateSearch: (s: Search): { path?: string; job?: number; item?: number; mode?: Mode; show?: "unsure" } => ({
     path: searchString(s.path),
     job: searchNumber(s.job),
     item: searchNumber(s.item),
     mode: searchMode(s.mode),
+    show: searchShow(s.show),
   }),
   component: Workbench,
 });
@@ -75,7 +77,11 @@ export const Route = createFileRoute("/rename")({
 function Workbench() {
   const search = Route.useSearch();
   useTitle(m.workbench_title());
-  return search.job ? <JobWorkbench key={search.job} jobId={search.job} initialItem={search.item} /> : <NewJob />;
+  return search.job ? (
+    <JobWorkbench key={`${search.job}${search.show ?? ""}`} jobId={search.job} initialItem={search.item} show={search.show} />
+  ) : (
+    <NewJob />
+  );
 }
 
 function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
@@ -234,7 +240,7 @@ function isBroken({ mode, template, rules }: Config): boolean {
   }
 }
 
-function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: number }) {
+function JobWorkbench({ jobId, initialItem, show }: { jobId: number; initialItem?: number; show?: "unsure" }) {
   const localize = useLocalize();
   const n = (x: number) => num(x, localeOf());
   const qc = useQueryClient();
@@ -437,7 +443,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
 
   const list = items.data ?? [];
   const [q, setQ] = useState("");
-  const [only, setOnly] = useState<PreviewState>();
+  const [only, setOnly] = useState<PreviewState | undefined>(show);
   const shown = useMemo(() => filterItems(list, q, only), [list, q, only]);
   const filtering = q.trim() !== "" || only !== undefined;
   const selected = shown.find((i) => i.id === selectedId) ?? shown.find((i) => i.targetPath) ?? shown[0];
@@ -445,7 +451,19 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const search = useRef<HTMLInputElement>(null);
 
   const counts = useMemo(() => {
-    const c = { ready: 0, review: 0, noMatch: 0, conflicts: 0, skipped: 0, done: 0, failed: 0, undone: 0, changed: 0, unchanged: 0 };
+    const c = {
+      ready: 0,
+      review: 0,
+      noMatch: 0,
+      conflicts: 0,
+      skipped: 0,
+      done: 0,
+      failed: 0,
+      undone: 0,
+      unsure: 0,
+      changed: 0,
+      unchanged: 0,
+    };
     for (const i of list) {
       const states = statesOf(i);
       for (const s of states) c[s]++;
@@ -806,7 +824,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
               >
                 <option value="">{m.job_all()}</option>
                 {(Object.keys(PREVIEW_STATES) as PreviewState[])
-                  .filter((s) => counts[s] > 0 || s === only)
+                  .filter((s) => (s !== "unsure" && counts[s] > 0) || s === only)
                   .map((s) => (
                     <option key={s} value={s}>
                       {PREVIEW_STATES[s]()}

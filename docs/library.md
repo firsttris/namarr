@@ -2,31 +2,41 @@
 
 The page **Library** shows what is already there and what is wrong with it. Looking at it moves nothing.
 
-## Check a folder
+## Refresh the library
 
-**Check** goes through one library folder (type *Movies* or *Series* under **Settings → Folders**) and
-recognizes every video in it, like the preview in the workbench. Then it shows:
+**Refresh** at the top of the overview reads every library folder again (type *Movies* or *Series* under **Settings →
+Folders**) and recognizes each video in it, like the preview in the workbench. It moves nothing. While it runs, the
+header shows the folder and how far it is, **Cancel** stops it, and the page stays usable; several folders are read one
+after the other.
 
-- **Different names:** files that your format would name differently. **View in the workbench** opens the
-  same files there, with the preview, the actions and undo.
-- **Series with missing episodes:** compared with the episode list of the source. Specials and episodes that
-  have not aired do not count.
-- **Duplicates:** the same movie or episode in several files, with resolution and size. The parts of a movie
-  (CD1, CD2) and different editions are no duplicates. namarr deletes none of them.
+Next to the button, **Stand** says from when the list is. With several folders that is the oldest of them, so that it
+never promises too much. Behind it, per folder: its path and time, **Refresh** for this folder alone, and the files that
+were not recognized for sure, which the link shows in the workbench. There you also choose **Refresh on its own** (off
+until you do; the same setting as under **Settings → Folders**) and get to the folder settings.
 
-Files without a sure match are left out of all three and counted below. The result stays until the next
-check. If the source did not answer for a series, the page names it instead of guessing.
+Afterwards a line says how many files are new and how many are gone, how many were not recognized for sure, and whether
+a folder could not be read, is empty although it had files, a source did not answer for a series or did not give the
+details a name needs. *Everything is up to date* is only said when nothing of that is the case. The numbers of new and
+gone files are not kept over a restart of namarr.
 
-**Rescan** in the overview checks all of these folders again. namarr also does that on its own if you choose how
-often under **Settings → Folders → Automatic library rescan**; it is off until you do, and the overview says so.
+What a refresh finds is in the **Overview**:
+
+- **Wrong name:** files that your format would name differently. **Fix in the workbench** opens the files of a folder
+  there, with the preview, the actions and undo.
+- **Incomplete:** series with missing episodes, compared with the episode list of the source. Specials and episodes that
+  have not aired do not count. The page of a title says which ones.
+- **Duplicates:** the same movie or episode in several files. The parts of a movie (CD1, CD2) and different editions are
+  no duplicates. namarr deletes none of them on its own.
+
+Files without a sure match are not listed there.
 
 ## Read one title again
 
-After you added, renamed or deleted files of one series or film outside namarr, **Read files again** on its page
+After you added, renamed or deleted files of one series or film outside namarr, **Refresh** on its page
 looks only at the folders of that title and tells what came of it, for example "3 new files, 1 missing". It moves
 nothing.
 
-- New files are recognized like in the check of a folder. A file that belongs to another title goes there. In a
+- New files are recognized like in a refresh of the folder. A file that belongs to another title goes there. In a
   folder that several titles share, such as the library folder itself, only files that read like this title or look
   like one of its renamed files are taken.
 - A new file that reads like the title's files next to it goes to that title, also if you assigned it by hand.
@@ -34,18 +44,18 @@ nothing.
   its entry too if its size and what its name says stayed the same, or if nothing can be made of the new name and it
   is the only missing file of that size.
 - A file leaves the library only if it is gone while its folder can still be read. If the drive is away, the folder
-  cannot be read or is left empty, or the source does not answer about a new file, the files stay. **Rescan** checks
+  cannot be read or is left empty, or the source does not answer about a new file, the files stay. **Refresh** in the overview reads
   the whole folder.
-- A file moved into another library folder where the title had no file is only reported as missing; **Rescan** finds
+- A file moved into another library folder where the title had no file is only reported as missing; **Refresh** in the overview finds
   it there.
-- It does not count as a check of the library folder: that one's result and time stay as they were.
+- It does not count as a refresh of the library folder: that one's time stays as it was.
 
 **Reload episode list**, for a series, asks the source for the episodes again and says what changed. AniDB is the
 exception: it bans who asks too often, so its answer may be up to a week old.
 
 ## Condition of the files
 
-After a check and after every rename, namarr looks into the videos in the background, with the `ffprobe` that comes with
+After a refresh and after every rename, namarr looks into the videos in the background, with the `ffprobe` that comes with
 the container. It reads each file once and again only when it changed. In the **Overview**, the list next to the other
 filters then shows the titles where at least one file
 
@@ -126,7 +136,7 @@ it; where they are not known either, the bit rate is not compared.
 
 Everything that would be lost or stays open is named, also in the question before replacing. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
-[backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like
+file in the [trash](#trash), and **History** can undo it. The old name stays as it is, so a label like
 `[720p]` in it is pointed out. Your consent holds for exactly these two files: if either changed, if you undo it, or
 choose another match or target in the workbench, it is gone and nothing is replaced. **Keep the old ones** ends the
 comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
@@ -145,7 +155,7 @@ Not replaced: files still packed in an archive, symbolic links, a double episode
 as such), and a
 title with several files or parts where it cannot be told which one is meant. These stay a job in the workbench. A
 season pack replaces episode by episode and can bring episodes you did not have. Subtitle files you put next to a video
-stay, also when the new one brings its own; those namarr downloaded for the old file go into the backup with it.
+stay, also when the new one brings its own; those namarr downloaded for the old file go into the trash with it.
 
 ## Check the content
 
@@ -234,7 +244,7 @@ can:
 
 **Check for damage** on the page of a title reads its files right away, also with the nightly check turned off.
 
-The checksum goes with a file through renaming, moving, undo and backups done by namarr. After removing tracks there is a
+The checksum goes with a file through renaming, moving, undo and the trash of namarr. After removing tracks there is a
 new one. A copy, and a file moved to another drive, count as not read until the check has read them there. A file
 renamed outside namarr starts over. The checksum of a file that is gone from the library and the disk is dropped after
 three months; not while its drive looks to be away. Music and subtitle files are not checked. The value is computed in
@@ -373,8 +383,8 @@ film, taken one by one, agree. Shifts of more than five minutes are not looked f
 
 **Before you change anything** compare a few lines with old and new time, move them by hand in steps of 0.1 and 1 s, and
 play the video with the new times. **Adjust** rewrites only the times; text, encoding, line ends and styles stay byte for
-byte. The old file stays as a [backup](#backups-of-replaced-and-deleted-files), the change is in the history and can be undone, and
-undoing the rename or download of the file takes the new times back first. If you have deleted the backup in the
+byte. The old file is in the [trash](#trash), the change is in the history and can be undone, and
+undoing the rename or download of the file takes the new times back first. If you have emptied it from the trash in the
 meantime, a renamed file goes back with its video and keeps the adjusted times, and a downloaded one is not deleted but
 stays. Video files that swapped names are the exception: there nothing is undone. A file that changed since the check is left
 alone.
@@ -496,9 +506,9 @@ leaves the library or is matched anew; *Keep* moves along with a new match.
   film's or season's alone. At most 100 entries at once.
 - Right before, the media server is asked again. What was watched lately, made a favourite, kept or changed is
   skipped.
-- How long backups are kept is said before you confirm; if it was changed meanwhile, the deletion is refused.
-- The files are not deleted at once: they **move to the backup** as `*.namarr-bak-*` (see below), a name media servers
-  do not read as a video. **Undo** here or in **History** brings them back, until the backup is deleted, by you or after
+- When the trash empties itself is said before you confirm; if it was changed meanwhile, the deletion is refused.
+- The files are not deleted at once: they **move to the [trash](#trash)** as `*.namarr-bak-*` (see below), a name media servers
+  do not read as a video. **Undo** here or in **History** brings them back, until they are deleted from the trash, by you or after
   the time set under *Keep*. **The space is free only then.** A file with a second name (hard link, a download still
   seeding) frees nothing even then.
 - What was deleted here is not reported as missing: not in the episode counts, the library check, the calendar or the
@@ -582,16 +592,25 @@ or has too few votes, so without IMDb ratings turned on the critics list nothing
 the IMDb ones. Critics never protect, tick or delete anything, and a rating that arrives or changes does not undo what
 you chose.
 
-## Backups of replaced and deleted files
+## Trash
 
-When *Overwrite* or *keep better* replaces a file, or *Sort out* deletes one, the old one stays next to it as
-`*.namarr-bak-*`, so undo can bring it back. The page shows how many there are and how much space they take.
+What you delete or replace with namarr is not gone at once. It stays next to where it was as `*.namarr-bak-*`, a name
+media servers do not read, so undo can bring it back. **The files stay where they are:** the tab **Trash** is a view of
+them, and they still take their space until you delete them there.
 
-- Delete a single one or all of them. After that, undo only moves the new file back.
-- **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.
-- When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never
-  deletes it, but shows where it is. The one exception: you deleted exactly that file under *Sort out*, under the title
-  the old one was replaced by. Then the older version goes with it, after the same time counted from that deletion.
+There is one entry for each thing you did: a deleted film with its pictures and info file is one, episodes replaced or
+deleted together are one per season. It shows what happened (deleted under *Sort out*, replaced by a new file, a
+duplicate, tracks removed, chapters written, subtitle times adjusted, an info file written anew), since when, and the
+size; the files and where they lie unfold.
+
+- **Bring back** is the ordinary undo, with all its checks. Where something newer is in the way it says why.
+- **Delete for good** and **Empty the trash** ask first and name the size. Afterwards nothing brings the files back.
+- **Empty on its own** deletes after 30, 90, 180 days or 1 year what was deleted or replaced. By default it stays until
+  you delete it. Duplicates you set aside and subtitles you removed are never deleted on their own.
+- When the new file is no longer there, or was given another title since, the old one may be the last copy. namarr never
+  deletes it, and says so; the same for a duplicate when namarr finds no other file of it in the library. The one
+  exception: you deleted exactly that file under *Sort out*, under the title the old one was replaced by. Then the older
+  version goes with it, after the same time counted from that deletion.
 
 ## Remove tracks that are not needed
 
@@ -608,7 +627,7 @@ whole season. It needs `ffprobe` (in the Docker image and the AppImage; without 
 - Refused: files that are damaged or cut off (damage inside a picture or a sound frame is copied as it is), encrypted
   tracks, a track or chapter that needs a removed track (3D from two tracks, joined tracks), and elements namarr does
   not know where they could name a track.
-- The old file stays as a backup (see above), and **History** can undo it. The space is free only once the backup is
+- The old file is in the [trash](#trash), and **History** can undo it. The space is free only once it is
   deleted, and until then both versions need room. A file with a second name (a download that is still seeding) frees
   nothing even then.
 - Owner, permissions and times are carried over, **extended attributes and ACLs are not**.
@@ -645,9 +664,9 @@ namarr says so). Nothing runs on its own: only when you press the button.
 - **Check it:** each result can be played at its start and end and corrected by hand. The result is kept until the next
   search or a restart.
 - **Writing:** only MKV. The file is copied byte for byte with the chapters added, then read again and compared, as for
-  [removing tracks](#remove-tracks-that-are-not-needed): backup, History with undo, check of the free space. **Every
-  ticked file is written anew once** (a whole season is copied once), and the backups take that space until you delete
-  them. A file with a second name (a download that is still seeding) does not free it even then.
+  [removing tracks](#remove-tracks-that-are-not-needed): trash, History with undo, check of the free space. **Every
+  ticked file is written anew once** (a whole season is copied once), and the old files take that space in the trash until you
+  delete them. A file with a second name (a download that is still seeding) does not free it even then.
 - **Sort out afterwards:** a file written anew carries the date of that day. So it counts as *added* and is not
   suggested there for 6 months, as after removing tracks.
 - **Chapters the file has** are kept. If it already has an intro or credits chapter (by name), that one stays and

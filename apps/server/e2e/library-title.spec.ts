@@ -145,9 +145,7 @@ test("Tonspuren: bei zwölf ist der Rest eingeklappt, auch auf 320 px läuft nic
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("Folgenliste neu laden und Dateien neu einlesen sagen, was herauskam; der Hinweis zum Scan führt zur Einstellung", async ({
-  page,
-}) => {
+test("Folgenliste neu laden und Aktualisieren sagen, was herauskam", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");
   await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
@@ -162,11 +160,11 @@ test("Folgenliste neu laden und Dateien neu einlesen sagen, was herauskam; der H
   await outcome(/^Keine Änderungen$/);
   // Nothing of it is on the disk, and the library folder is empty: as if the drive were gone
   await page.goto(`${base}/library/${film}`);
-  await page.getByRole("button", { name: "Dateien neu einlesen" }).click();
+  await page.getByRole("button", { name: "Aktualisieren", exact: true }).click();
   await outcome(/nicht erreichbar/);
 
   await page.goto("/library?tab=overview");
-  await expect(page.getByText("Automatischer Scan ist aus")).toBeVisible();
-  await page.getByRole("link", { name: /Einstellen/ }).click();
-  await expect(page.getByLabel("Automatischer Bibliotheks-Scan")).toBeVisible();
+  await page.getByRole("button", { name: /^Stand:/ }).click();
+  await page.getByRole("link", { name: "Ordner hinzufügen oder ändern" }).click();
+  await expect(page.getByLabel("Von selbst aktualisieren")).toBeVisible();
 });

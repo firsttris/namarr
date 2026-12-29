@@ -46,7 +46,7 @@ test.afterAll(() => {
   proc.kill("SIGTERM");
 });
 
-test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async ({ page }) => {
+test("Mediathek: zum ersten Mal einlesen, Filter ansehen, zur Werkbank wechseln", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");
   await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
@@ -59,15 +59,18 @@ test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async
   await expect(page.getByText("Gespeichert")).toBeVisible();
 
   await page.goto("/library");
-  const panel = page.getByRole("region", { name: "tv" });
-  await panel.getByRole("button", { name: "tv prüfen" }).click();
-  await expect(panel.getByText("Mehrfach vorhanden")).toBeVisible();
-  await panel.getByText("Mehrfach vorhanden").click();
-  await expect(panel.getByText("Dark (2017) · S01E01")).toBeVisible();
-  await panel.getByText("Serien mit fehlenden Folgen").click();
-  await expect(panel.getByText("Staffel 1: Folge 2, 4–6")).toBeVisible();
-  await panel.getByText("Abweichende Namen").click();
-  await panel.getByRole("link", { name: "In der Werkbank ansehen" }).click();
+  await expect(page.getByRole("button", { name: /^Stand: noch nie/ })).toBeVisible();
+  await page.getByRole("button", { name: "Zum ersten Mal einlesen" }).click();
+  const line = page.getByRole("status").filter({ hasText: "Alles aktuell" });
+  await expect(line).toContainText("3 neue Dateien");
+  await expect(page.getByRole("button", { name: /^Stand: heute/ })).toBeVisible();
+  await line.locator("..").getByRole("button", { name: "Ausblenden" }).click();
+  await expect(line).toHaveCount(0);
+  // What the result page showed: missing episodes, duplicates and different names are filters of the overview
+  await expect(page.getByRole("button", { name: /^Unvollständig\s*1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Doppelt\s*1/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Falscher Name/ }).click();
+  await page.getByRole("link", { name: "Alle in der Werkbank korrigieren" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);
   await expect(page.getByRole("grid")).toBeVisible();
 
@@ -96,9 +99,10 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Gespeichert")).toBeVisible();
 
+  // An old link to the check: the overview with the folders opened
   await page.goto("/library?tab=check");
-  await page.getByRole("button", { name: "movies prüfen" }).click();
-  await expect(page.getByRole("region", { name: "movies" }).getByText(/Zuletzt geprüft/)).toBeVisible();
+  await page.getByRole("button", { name: "movies aktualisieren" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /aktuell/ })).toBeVisible();
   // Looked up in the background after the check
   await expect
     .poll(async () => {
@@ -335,4 +339,86 @@ test("Kalender: Fokus, Grenzen, Heute, schmale Ansicht und ein gescheitertes Lad
   await expect(page.getByText("An diesem Tag erscheint nichts.")).toHaveCount(0);
   await expect(page.getByRole("alert")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("An diesem Tag erscheint nichts.")).toHaveCount(0);
+});
+
+test("Mediathek: die Ordner unter „Stand“, mit der Tastatur auf und zu", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library");
+  const stand = page.getByRole("button", { name: /^Stand:/ });
+  const panel = page.getByRole("group", { name: "Mediathek aktualisieren" });
+  await stand.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button", { name: "tv aktualisieren" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(stand).toBeFocused();
+  await stand.click();
+  await page.getByRole("heading", { name: "Mediathek", level: 1 }).click();
+  await expect(panel).toHaveCount(0);
+  // The focus leaves it
+  await stand.click();
+  await panel.getByRole("link", { name: "Ordner hinzufügen oder ändern" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(panel).toHaveCount(0);
+  // Saved at once, and the settings show the same
+  await stand.click();
+  await panel.getByLabel("Von selbst aktualisieren").selectOption("24");
+  await expect(panel.getByLabel("Von selbst aktualisieren")).toHaveValue("24");
+  await page.goto("/settings?tab=folders");
+  await expect(page.getByLabel("Von selbst aktualisieren")).toHaveValue("24");
+  // A narrow screen: the panel stays on it
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/library?tab=check");
+  await expect(panel).toBeInViewport({ ratio: 0.5 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("Papierkorb: ein Duplikat hineinlegen, zurückholen, endgültig löschen", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=trash");
+  await expect(page.getByRole("heading", { name: "Der Papierkorb ist leer" })).toBeVisible();
+
+  const putAway = async () => {
+    await page.goto("/library?tab=overview");
+    await page.getByRole("link", { name: /Dark/ }).first().click();
+    await page.getByRole("button", { name: /E01.*Geheimnisse/ }).click();
+    await page.getByRole("button", { name: "In den Papierkorb: Dark.S01E01.German.720p.WEB.mkv" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "In den Papierkorb" }).click();
+    await expect.poll(() => fs.readdirSync(tv).some((f) => f.includes(".namarr-bak-"))).toBe(true);
+    await page.goto("/library?tab=trash");
+  };
+  await putAway();
+  await expect(page.getByRole("heading", { name: /^1 Eintrag, / })).toBeVisible();
+  const table = page.getByRole("table", { name: "Papierkorb" });
+  await expect(table.getByRole("cell", { name: /Doppelt/ })).toBeVisible();
+  await table.getByRole("button", { name: /Dateien zeigen/ }).click();
+  await expect(table.getByText(/liegt als .*namarr-bak-/)).toBeVisible();
+  await table.getByRole("button", { name: /zurückholen$/ }).click();
+  await expect(page.getByText("Zurückgeholt: 1 von 1 Dateien.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Der Papierkorb ist leer" })).toBeVisible();
+  expect(fs.readdirSync(tv)).toHaveLength(3);
+
+  await putAway();
+  // Sorting, told to screen readers
+  const size = table.getByRole("columnheader", { name: "Größe" });
+  await size.getByRole("button").click();
+  await expect(size).toHaveAttribute("aria-sort", "descending");
+  await table.getByRole("button", { name: /endgültig löschen$/ }).click();
+  const ask = page.getByRole("dialog", { name: /Dark, S01E01 endgültig löschen\?/ });
+  await expect(ask).toContainText("Das wird frei:");
+  await ask.getByRole("button", { name: "Abbrechen" }).click();
+  expect(fs.readdirSync(tv)).toHaveLength(3);
+  await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+  await page.getByRole("dialog", { name: "Papierkorb leeren?" }).getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(page.getByRole("heading", { name: "Der Papierkorb ist leer" })).toBeVisible();
+  expect(fs.readdirSync(tv)).toHaveLength(2);
 });

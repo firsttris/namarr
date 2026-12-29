@@ -280,6 +280,8 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
     insertOperation(rt.db, {
       jobId: null,
       jobItemId: target.jobItemId ?? null,
+      // What it was, for the trash: the job that added it may be gone by then. Undo puts the entry back, too
+      restore: restoreOf(title, target),
       action: "move",
       fromPath: resolved,
       toPath: backupPath,
@@ -295,6 +297,32 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
     rt.log.info({ from: resolved, to: backupPath }, "Duplicate library file moved to backup");
     return { ok: true, backupPath };
   });
+}
+
+/** The library entry of a file that is set aside. */
+function restoreOf(title: LibraryTitleRow, file: LibraryFileRow): LibraryRestore {
+  const { provider, externalId, kind, year, poster, imdbId, tmdbId, tvdbId, order, seasonsAsEntries, rootFolder } = title;
+  const { path, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget } = file;
+  const { ignored, ignoredSeasons } = title;
+  return {
+    title: {
+      provider,
+      externalId,
+      kind,
+      title: title.title,
+      year,
+      poster,
+      imdbId,
+      tmdbId,
+      tvdbId,
+      order,
+      seasonsAsEntries,
+      rootFolder,
+      ignored,
+      ignoredSeasons,
+    },
+    file: { path, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget },
+  };
 }
 
 const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -372,8 +400,19 @@ function owningRoot(db: Db, filePath: string): string | undefined {
   return sorted.find((f) => filePath === f.path || filePath.startsWith(`${f.path}/`))?.path;
 }
 
+/** What a check of a folder changed in the library. */
+export type CheckChanges = {
+  added: number;
+  gone: number;
+  /** No video at all was found where files were before: the drive may not be there. */
+  empty: boolean;
+};
+
 export class LibraryService {
   constructor(private readonly deps: Deps) {}
+
+  /** Per check job, for the line that says what a refresh brought; gone with a restart, then nothing is claimed. */
+  readonly checked = new Map<number, CheckChanges>();
 
   /** Populates or updates the persistent library from a finished library-check job. */
   async syncFromCheckJob(jobId: number): Promise<void> {
@@ -393,6 +432,9 @@ export class LibraryService {
     const seriesToSync = new Map<number, LibraryTitleRow>();
     const now = new Date();
 
+    const inRoot = (p: string) => p === root || p.startsWith(`${root.replace(/\/+$/, "")}/`);
+    const before = new Set(listLibraryFiles(db).flatMap((f) => (inRoot(f.path) ? [f.path] : [])));
+
     for (const item of sure) {
       const added = addFromCheck(db, job, item, root, now);
       if (!added) continue;
@@ -400,9 +442,15 @@ export class LibraryService {
       if (added.title.kind === "series") seriesToSync.set(added.title.id, added.title);
     }
 
-    if (job.status !== "cancelled" && job.status !== "failed") {
-      pruneLibraryFolder(db, root, presentPaths);
-    }
+    const whole = job.status !== "cancelled" && job.status !== "failed";
+    if (whole) pruneLibraryFolder(db, root, presentPaths);
+    this.checked.set(jobId, {
+      added: [...presentPaths].filter((p) => !before.has(p)).length,
+      gone: whole ? [...before].filter((p) => !presentPaths.has(p)).length : 0,
+      empty: items.length === 0 && before.size > 0,
+    });
+    // Only the latest are ever asked about
+    for (const old of [...this.checked.keys()].slice(0, -50)) this.checked.delete(old);
 
     // Not after the episode lists: those can take a while
     this.deps.changed?.();

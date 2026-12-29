@@ -139,7 +139,7 @@ export function Deleted({ reviewing, onClose }: { reviewing?: string[]; onClose:
                   ? m.gone_notFreeYetDays({ size: formatBytes(freed, locale), days: backupDays })
                   : m.gone_notFreeYet({ size: formatBytes(freed, locale) })}
               </span>
-              <Link to="/library" search={{ tab: "check" }} hash="backups" className="pointer-coarse:py-3">
+              <Link to="/library" search={{ tab: "trash" }} className="pointer-coarse:py-3">
                 {m.gone_toBackups()} →
               </Link>
               <Button size="sm" disabled={undo.isPending} onClick={() => undo.mutate(deleted.flatMap((r) => r.operationIds ?? []))}>

@@ -1,5 +1,7 @@
+import { msg } from "@namarr/core/i18n";
 import type { MatchResult } from "@namarr/core/matcher";
 import type { JobItem } from "@namarr/db/types";
+import { AUTO_APPROVE } from "~/lib/constants";
 import * as m from "~/paraglide/messages";
 
 /** What the preview can be narrowed down to, in the order and the words of the counts below it. */
@@ -12,8 +14,23 @@ export const PREVIEW_STATES = {
   done: m.states_done,
   failed: m.states_failed,
   undone: m.states_undone,
+  unsure: m.workbench_unsure,
 };
 export type PreviewState = keyof typeof PREVIEW_STATES;
+
+const TAKEN = msg("jobs_reason_takenByOtherJob");
+
+/** Skipped is also what has the right name already, was left out by hand or found its target taken: still there. */
+export const isThere = (i: JobItem) => {
+  const parsed = i.parsedJson as { sample?: boolean; extra?: boolean } | null;
+  return i.state !== "skipped" || !(parsed?.sample || parsed?.extra || i.reasons.includes(TAKEN));
+};
+
+/** Recognized well enough to count in the library. */
+export function isSure(item: JobItem): boolean {
+  const match = item.matchJson as MatchResult | null;
+  return Boolean(match?.best) && (match!.overridden || item.approved || match!.confidence >= AUTO_APPROVE);
+}
 
 /** The states a file counts for; a failed one without a match counts twice. */
 export function statesOf(i: JobItem): PreviewState[] {
@@ -33,7 +50,8 @@ export function filterItems(items: JobItem[], q: string, state?: PreviewState): 
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length && !state) return items;
   return items.filter((i) => {
-    if (state && !statesOf(i).includes(state)) return false;
+    // "unsure" is what a refresh of the library links to: no count of the preview, only shown by that link
+    if (state === "unsure" ? !(isThere(i) && !isSure(i)) : state && !statesOf(i).includes(state)) return false;
     const text = `${i.sourcePath}\n${i.targetPath ?? ""}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });

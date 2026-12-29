@@ -64,19 +64,19 @@ function replaced(name: string) {
   return `${to}.namarr-bak-1`;
 }
 
-test("„Alle löschen“ löscht so viele, wie die Rückfrage nennt, nicht was inzwischen dazukam", async ({ page }) => {
+test("„Papierkorb leeren“ löscht so viele, wie die Rückfrage nennt, nicht was inzwischen dazukam", async ({ page }) => {
   const shown = replaced("a.mkv");
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("review");
   await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page).toHaveURL(`${base}/`);
-  await page.goto("/library");
-  await page.getByRole("button", { name: "Alle löschen" }).click();
-  await expect(page.getByText("1 Sicherung löschen?")).toBeVisible();
+  await page.goto("/library?tab=trash");
+  await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+  await expect(page.getByRole("dialog")).toContainText("1 Eintrag, ");
   // A watch folder replaces another file while the question is open
   const later = replaced("b.mkv");
-  await page.getByRole("dialog").getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
   await expect(page.getByText(/gelöscht, /)).toBeVisible();
   expect([fs.existsSync(shown), fs.existsSync(later)]).toEqual([false, true]);
 });

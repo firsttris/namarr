@@ -197,15 +197,15 @@ test("„Aussortieren“ zeigt Gründe, löscht nach Übersicht, Vorschau und R�
   await expect(overview.getByRole("button", { name: /herausnehmen/ })).toHaveCount(2);
   await shot(page, "overview-phone", false);
   await overview.getByRole("button", { name: "Dateien ansehen" }).click();
-  const dialog = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
-  await expect(dialog).toContainText("bis du die Sicherung löschst");
+  const dialog = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
+  await expect(dialog).toContainText("bis du sie dort endgültig löschst");
   await expect(dialog.getByText("Der lange Weg nach Norden (2014).de.srt")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const move = "In die Sicherung verschieben";
+  const move = "In den Papierkorb";
   await dialog.getByRole("button", { name: move, exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "2 Einträge in die Sicherung verschieben?" });
+  const confirm = page.getByRole("dialog", { name: "2 Einträge in den Papierkorb legen?" });
   await confirm.getByRole("button", { name: move, exact: true }).click();
-  await expect(page.getByText("2 Einträge in die Sicherung verschoben.")).toBeVisible();
+  await expect(page.getByText("2 Einträge in den Papierkorb gelegt.")).toBeVisible();
   const film = path.join(movies, "Der lange Weg nach Norden (2014)");
   expect(fs.readdirSync(film).every((f) => f.includes(".namarr-bak-"))).toBe(true);
   await shot(page, "deleted");
@@ -215,8 +215,8 @@ test("„Aussortieren“ zeigt Gründe, löscht nach Übersicht, Vorschau und R�
   expect(fs.readdirSync(film).sort()).toHaveLength(3);
   await expect(page.getByRole("heading", { name: /4 Einträge/ })).toBeVisible();
   await expect(go(page, /Der lange Weg/)).not.toBeChecked();
-  await page.goto("/library?tab=check#backups");
-  await expect(page.getByRole("heading", { name: "Sicherungen ersetzter und gelöschter Dateien" })).toBeVisible();
+  await page.goto("/library?tab=trash");
+  await expect(page.getByRole("tab", { name: "Papierkorb" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("der Durchgang geht mit Tasten, Knöpfen und Wischen, merkt sich alles und nimmt den letzten Schritt zurück", async ({
@@ -278,10 +278,10 @@ test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgü
   await page.goto("/library?tab=gone");
   await page.getByRole("button", { name: "Auswahl ansehen" }).click();
   await page.getByRole("dialog", { name: "Das kann weg" }).getByRole("button", { name: "Dateien ansehen" }).click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview).toContainText("30 Tage lang im Verlauf zurückholen");
-  await preview.getByRole("button", { name: "In die Sicherung verschieben", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: /in die Sicherung verschieben\?/ })).toContainText("30 Tage");
+  await preview.getByRole("button", { name: "In den Papierkorb", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /in den Papierkorb legen\?/ })).toContainText("30 Tage");
 });
 
 test("die Vorschau kennt eine Aufbewahrung, die eben erst unter „Prüfung“ eingestellt wurde", async ({ page }) => {
@@ -302,7 +302,7 @@ test("die Vorschau kennt eine Aufbewahrung, die eben erst unter „Prüfung“ e
   await go(page, /Der lange Weg/).check();
   await page.getByRole("button", { name: "Auswahl ansehen" }).click();
   await page.getByRole("dialog", { name: "Das kann weg" }).getByRole("button", { name: "Dateien ansehen" }).click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview.getByText("Der lange Weg nach Norden (2014).de.srt")).toBeVisible();
   await expect(preview).toContainText("30 Tage lang im Verlauf zurückholen", { timeout: 3000 });
 });

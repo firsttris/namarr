@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, resolveInRoots } from "@namarr/core";
+import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
 import {
   allowedRoots,
   type Db,
@@ -8,11 +8,17 @@ import {
   forgetBackup,
   getItem,
   getSettings,
+  type LibraryFileRow,
+  listLibraryFiles,
+  listLibraryTitles,
   movedOn,
   type Operation,
+  operationsSetAside,
   operationsWithBackup,
   replacedBy,
 } from "@namarr/db";
+import { isExtra } from "~/lib/library-copies";
+import { isVideo } from "./job-common.server.ts";
 
 export type Backup = {
   operationId: number;
@@ -27,6 +33,8 @@ export type Backup = {
   replaced: boolean;
   /** Set aside because the user deleted it: nothing takes its place, and deleting it is what was wanted. */
   deleted: boolean;
+  /** Moved aside by hand (a duplicate, a subtitle): namarr never deletes it on its own. */
+  aside?: boolean;
 };
 
 const DAY = 24 * 3600 * 1000;
@@ -37,7 +45,7 @@ const alongOf = (op: Operation) => (op.along ?? []).filter((f) => NAME.test(f) &
 
 /** The ones a period of `days` would delete now. */
 export const olderThan = (all: Backup[], days: number, now = Date.now()) =>
-  all.filter((b) => b.replaced && b.at.getTime() <= now - days * DAY);
+  all.filter((b) => b.replaced && !b.aside && b.at.getTime() <= now - days * DAY);
 
 /** A real file with content; a dead link, a folder or an empty file replaces nothing. */
 const isFilled = (file: string) =>
@@ -103,11 +111,92 @@ export async function olderBackups(
   return out;
 }
 
-/** The replaced files that are still on disk, newest first. */
+/** What was replaced, deleted or moved aside and is still on disk, newest first. */
 export async function listBackups(db: Db): Promise<Backup[]> {
   const roots = allowedRoots(getSettings(db));
-  const found = await mapLimit(operationsWithBackup(db), 8, (op) => check(db, op, roots));
-  return found.filter((b): b is Backup => Boolean(b));
+  const titles = new Map(listLibraryTitles(db).map((t) => [`${t.provider}:${t.kind}:${t.externalId}`, t.id]));
+  const [replaced, aside] = await Promise.all([
+    mapLimit(operationsWithBackup(db), 8, (op) => check(db, op, roots)),
+    mapLimit(operationsSetAside(db), 8, (op) => checkAside(db, op, roots, titles)),
+  ]);
+  return [...replaced, ...aside].filter((b): b is Backup => Boolean(b)).sort((a, b) => b.operationId - a.operationId);
+}
+
+type Episodes = Pick<LibraryFileRow, "season" | "episode" | "episodeEnd" | "episodes">;
+
+const episodesIn = (f: Episodes): string[] => {
+  if (f.episodes?.length) return f.episodes;
+  if (f.season === null || f.episode === null) return [];
+  return Array.from({ length: (f.episodeEnd ?? f.episode) - f.episode + 1 }, (_, i) => `${f.season}x${f.episode! + i}`);
+};
+
+/** What the file that was moved aside is: from its entry, or from the job that put it there. */
+function asideOf(db: Db, op: Operation) {
+  if (op.restore) {
+    const { title, file } = op.restore;
+    return { ...title, episodes: episodesIn(file), part: file.part, edition: file.edition };
+  }
+  const item = op.jobItemId === null ? undefined : getItem(db, op.jobItemId);
+  const best = item?.matchJson?.best;
+  if (!best) return undefined;
+  const parsed = item.parsedJson as Parsed | null;
+  const episodes = (item.matchJson?.episodes ?? []).map((e) => `${best.seasonsAsEntries ? (parsed?.season ?? 1) : e.season}x${e.episode}`);
+  const edition = /\{edition-([^}]+)\}/i.exec(op.fromPath)?.[1] ?? parsed?.edition ?? null;
+  return { provider: best.provider, kind: best.kind, externalId: best.id, episodes, part: parsed?.part ?? null, edition };
+}
+
+/**
+ * Whether what a duplicate holds is still there in another file of the library. Where that cannot be told, the
+ * duplicate counts as the last copy.
+ */
+async function hasOtherCopy(db: Db, op: Operation, titles: Map<string, number>): Promise<boolean> {
+  const aside = asideOf(db, op);
+  const titleId = aside && titles.get(`${aside.provider}:${aside.kind}:${aside.externalId}`);
+  if (!aside || !titleId) return false;
+  const series = aside.kind === "series";
+  if (series && !aside.episodes.length) return false;
+  const others = listLibraryFiles(db, titleId).filter(
+    (f) =>
+      f.path !== op.toPath &&
+      (series || !isExtra(f.path)) &&
+      (f.part === null || f.part === aside.part) &&
+      (f.edition?.toLowerCase() ?? null) === (aside.edition?.toLowerCase() ?? null),
+  );
+  const covered = new Set<string>();
+  let there = false;
+  for (const f of others) {
+    if (!(await isFilled(f.path))) continue;
+    there = true;
+    for (const e of episodesIn(f)) covered.add(e);
+  }
+  return series ? aside.episodes.every((e) => covered.has(e)) : there;
+}
+
+async function checkAside(db: Db, op: Operation, roots: string[], titles: Map<string, number>): Promise<Backup | undefined> {
+  const file = op.toPath;
+  if (!NAME.test(file)) return;
+  try {
+    await resolveInRoots(path.dirname(file), roots);
+    const st = await fs.lstat(file);
+    // The very file that was moved there
+    if ((!st.isFile() && !st.isSymbolicLink()) || st.size !== op.size) return;
+    // A subtitle was removed because it was not wanted; a duplicate only while the other copy is there
+    const video = isVideo(op.fromPath);
+    const replaced = !video || (await hasOtherCopy(db, op, titles));
+    return {
+      operationId: op.id,
+      file: op.fromPath,
+      path: file,
+      along: [],
+      size: st.size,
+      at: op.executedAt,
+      replaced,
+      deleted: !video,
+      aside: true,
+    };
+  } catch {
+    return;
+  }
 }
 
 async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | undefined> {
@@ -156,12 +245,13 @@ export async function deleteBackups(db: Db, which: { operationIds?: number[]; ol
   if (!ids && before === undefined && which.upTo === undefined) return result;
   for (const b of await listBackups(db)) {
     if (which.upTo !== undefined && b.operationId > which.upTo) continue;
-    if ((ids && !ids.has(b.operationId)) || (before !== undefined && b.at.getTime() > before)) continue;
+    if ((ids && !ids.has(b.operationId)) || (before !== undefined && (b.aside || b.at.getTime() > before))) continue;
     try {
       if (!b.replaced) throw new Error("last copy");
       for (const f of b.along) await fs.rm(f, { force: true });
       await fs.unlink(b.path);
-      forgetBackup(db, b.operationId);
+      // Moved aside by hand: the history has nothing to forget, the file is just gone
+      if (!b.aside) forgetBackup(db, b.operationId);
       if (b.deleted) await tidyFolder(db, b.path);
       result.deleted++;
       result.bytes += b.size;
