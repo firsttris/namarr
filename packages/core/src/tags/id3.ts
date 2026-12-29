@@ -19,7 +19,22 @@ const FREE: Partial<Record<Field, string>> = {
 const LISTS = new Set<Field>(["artist", "albumArtist", "artistIds", "albumArtistIds"]);
 const PADDING = 1024;
 
-type Frame = { at: number; end: number; id: string; flags: number };
+/** The format flags of a frame: unsynchronised, and its length before that or compression in front (2.4). */
+const UNSYNCHRONISED = 0x02;
+const LENGTH_GIVEN = 0x01;
+/** Grouping, compression and encryption (2.4): such a frame is kept as it is and never read. */
+const OPAQUE_24 = 0x4c;
+
+type Frame = {
+  id: string;
+  /** Format flags still to be applied to `content`: 0 means it can be read. */
+  flags: number;
+  content: Buffer;
+  /** Header and content as they are without unsynchronisation: what is compared after writing. */
+  whole: Buffer;
+  /** What is written where the frame is kept. */
+  piece: Piece;
+};
 
 export const syncsafe = (data: Buffer, at: number) => {
   const bytes = data.subarray(at, at + 4);
@@ -34,26 +49,103 @@ const size = (version: number, length: number) => {
   return out;
 };
 
+/** Takes out the zero that unsynchronisation puts behind 0xFF. What looks like the start of sound was never done. */
+function resynchronise(data: Buffer): Buffer {
+  const out = Buffer.alloc(data.length);
+  let length = 0;
+  for (let i = 0; i < data.length; i++) {
+    out[length++] = data[i]!;
+    if (data[i] !== 0xff) continue;
+    if (data[i + 1]! >= 0xe0) throw unsupported("tag marked as unsynchronised that is not");
+    if (data[i + 1] === 0) i++;
+  }
+  return out.subarray(0, length);
+}
+
+const frameOf = (version: number, id: string, flags: number, content: Buffer, status = 0) =>
+  Buffer.concat([Buffer.from(id, "latin1"), size(version, content.length), Buffer.from([status, flags]), content]);
+
+/** The tag at the start of the file. `framesEnd`: where its padding starts in the file. */
 function parseTag(data: Buffer) {
-  if (data.toString("latin1", 0, 3) !== "ID3") return { version: 4, frames: [] as Frame[], end: 0 };
+  if (data.toString("latin1", 0, 3) !== "ID3") return { version: 4, frames: [] as Frame[], end: 0, framesEnd: 0 };
   const version = data[3]!;
   if (version !== 3 && version !== 4) throw unsupported(`ID3v2.${version}`);
-  // Unsynchronisation, an extended header or a footer: rare, and each changes how the frames are to be written
-  if (data[5] !== 0) throw unsupported("ID3 tag with unsynchronisation, extended header or footer");
+  // An extended header or a footer are rare, and each changes how the frames are to be written
+  if (data[5]! & 0x7f) throw unsupported("ID3 tag with an extended header, a footer or another flag");
+  const unsynchronised = Boolean(data[5]! & 0x80);
   const end = 10 + syncsafe(data, 6);
   if (end > data.length) throw unreadable("ID3 tag is cut off");
+  // 2.3 unsynchronises the tag as a whole, 2.4 each frame by itself
+  const whole23 = unsynchronised && version === 3;
+  const body = whole23 ? resynchronise(data.subarray(10, end)) : data.subarray(10, end);
   const frames: Frame[] = [];
-  let at = 10;
-  while (at + 10 <= end && data[at] !== 0) {
-    const id = data.toString("latin1", at, at + 4);
+  let at = 0;
+  while (at + 10 <= body.length && body[at] !== 0) {
+    const id = body.toString("latin1", at, at + 4);
     if (!/^[A-Z0-9]{4}$/.test(id)) throw unreadable("invalid ID3 frame");
-    const length = version === 4 ? syncsafe(data, at + 4) : data.readUInt32BE(at + 4);
-    if (at + 10 + length > end) throw unreadable("ID3 frame is cut off");
-    frames.push({ at, end: at + 10 + length, id, flags: data[at + 9]! });
+    const length = version === 4 ? syncsafe(body, at + 4) : body.readUInt32BE(at + 4);
+    if (at + 10 + length > body.length) throw unreadable("ID3 frame is cut off");
+    const [status, format] = [body[at + 8]!, body[at + 9]!];
+    let content = body.subarray(at + 10, at + 10 + length);
+    let flags = format;
+    if (version === 4) {
+      if (unsynchronised && !(format & UNSYNCHRONISED)) throw unsupported("tag and frames disagree about unsynchronisation");
+      if (format & UNSYNCHRONISED) {
+        content = resynchronise(content);
+        flags &= ~UNSYNCHRONISED;
+      }
+      if (flags & LENGTH_GIVEN && !(flags & OPAQUE_24)) {
+        if (content.length < 4 || syncsafe(content, 0) !== content.length - 4) throw unreadable("ID3 frame with a wrong length");
+        content = content.subarray(4);
+        flags &= ~LENGTH_GIVEN;
+      }
+    }
+    const canonical = flags === format ? body.subarray(at, at + 10 + length) : frameOf(version, id, flags, content, status);
+    frames.push({ id, flags, content, whole: canonical, piece: unsynchronised ? canonical : span(10 + at, 10 + at + 10 + length) });
     at += 10 + length;
   }
-  if (data.subarray(at, end).some((b) => b !== 0)) throw unreadable("data between the ID3 frames");
-  return { version, frames, end };
+  if (body.subarray(at).some((b) => b !== 0)) throw unreadable("data between the ID3 frames");
+  return { version, frames, end, framesEnd: unsynchronised ? end : 10 + at };
+}
+
+/** Another tag than the one at the start would keep the old values, and some players would show those. */
+function checkOtherTags(data: Buffer, end: number) {
+  let at = end;
+  while (data[at] === 0) at++;
+  if (data.toString("latin1", at, at + 3) === "ID3" && data[at + 3]! < 5) throw unsupported("a second ID3 tag");
+  for (const back of [10, 138])
+    if (data.length > back && data.toString("latin1", data.length - back, data.length - back + 3) === "3DI")
+      throw unsupported("an ID3v2 tag at the end of the file");
+}
+
+/**
+ * What an ID3v1 tag holds, as ID3v2.4 frames: a player reads a v2 tag first, so a new one has to take over what v1
+ * says, or it would vanish from view. The v1 block itself stays.
+ */
+function framesOfV1(data: Buffer): Frame[] {
+  const tag = data.subarray(-128);
+  if (data.length < 128 || tag.toString("latin1", 0, 3) !== "TAG") return [];
+  const field = (from: number, to: number) => tag.toString("latin1", from, to).split("\0")[0]!.trimEnd();
+  const utf8 = (text: string) => Buffer.concat([Buffer.from([3]), Buffer.from(text, "utf8")]);
+  // v1.1: a zero and then the track number in the last two bytes of the comment
+  const track = tag[125] === 0 ? tag[126]! : 0;
+  const year = field(93, 97);
+  const comment = field(97, track ? 125 : 127);
+  const found: [string, Buffer | undefined][] = [
+    ["TIT2", field(3, 33) ? utf8(field(3, 33)) : undefined],
+    ["TPE1", field(33, 63) ? utf8(field(33, 63)) : undefined],
+    ["TALB", field(63, 93) ? utf8(field(63, 93)) : undefined],
+    ["TDRC", /^\d{4}$/.test(year) ? utf8(year) : undefined],
+    ["TRCK", track ? utf8(String(track)) : undefined],
+    // 2.4 takes the v1 genre by its number
+    ["TCON", tag[127] === 255 ? undefined : utf8(String(tag[127]))],
+    ["COMM", comment ? Buffer.concat([Buffer.from("\x03XXX\0", "latin1"), Buffer.from(comment, "utf8")]) : undefined],
+  ];
+  return found.flatMap(([id, content]) => {
+    if (!content) return [];
+    const whole = frameOf(4, id, 0, content);
+    return [{ id, flags: 0, content, whole, piece: whole }];
+  });
 }
 
 /** Where the string at `from` ends, and where the next one begins. */
@@ -89,19 +181,23 @@ function strings(body: Buffer): string[] {
 }
 
 export function parseMp3(data: Buffer): Parsed {
-  const { version, frames, end } = parseTag(data);
+  const found = parseTag(data);
+  const { version, end, framesEnd } = found;
+  checkOtherTags(data, end);
+  const frames = end ? found.frames : framesOfV1(data);
   // Junk or zeros may stand before the first frame, not a whole other file
   const head = data.subarray(end, end + 65536);
   if (!head.some((b, i) => b === 0xff && (head[i + 1]! & 0xe0) === 0xe0 && (head[i + 1]! & 0x06) !== 0)) throw unreadable("no MPEG audio");
 
-  const body = (f: Frame) => data.subarray(f.at + 10, f.end);
   /** Which field a frame holds. */
   const fieldsOf = (f: Frame): Field[] => {
     if (f.id === "TXXX") {
-      const description = strings(body(f))[0]?.toLowerCase();
+      // Unreadable, it is none that could be told: see `check`
+      if (f.flags) return [];
+      const description = strings(f.content)[0]?.toLowerCase();
       return (Object.keys(FREE) as Field[]).filter((field) => FREE[field]!.toLowerCase() === description);
     }
-    if (f.id === "UFID") return body(f).toString("latin1").startsWith(`${UFID_OWNER}\0`) ? ["recordingId"] : [];
+    if (f.id === "UFID") return !f.flags && f.content.toString("latin1").startsWith(`${UFID_OWNER}\0`) ? ["recordingId"] : [];
     if (f.id === "TRCK") return ["track", "trackTotal"];
     if (f.id === "TPOS") return ["disc", "discTotal"];
     if (f.id === "TDRC" || f.id === "TYER" || f.id === "TDAT") return ["date"];
@@ -109,7 +205,10 @@ export function parseMp3(data: Buffer): Parsed {
   };
   // A compressed or encrypted frame cannot be read: its value is unknown
   const readable = frames.filter((f) => f.flags === 0);
-  const textOf = (id: string) => readable.filter((f) => f.id === id).map((f) => strings(body(f)))[0] ?? [];
+  const textOf = (id: string) => readable.filter((f) => f.id === id).map((f) => strings(f.content))[0] ?? [];
+  /** The fields a frame that cannot be read may hold. */
+  const hidden = (f: Frame): Field[] =>
+    f.id === "TXXX" ? (Object.keys(FREE) as Field[]) : f.id === "UFID" ? ["recordingId"] : fieldsOf(f);
 
   const read = (): TagValues => {
     const values: Record<string, unknown> = {};
@@ -120,12 +219,12 @@ export function parseMp3(data: Buffer): Parsed {
     for (const field of Object.keys(FREE) as Field[]) {
       const frame = readable.find((f) => f.id === "TXXX" && fieldsOf(f).includes(field));
       // ID3v2.3 has no list: Picard joins with a slash, which no ID holds
-      let all = frame ? strings(body(frame)).slice(1) : [];
+      let all = frame ? strings(frame.content).slice(1) : [];
       if (version === 3) all = all.flatMap((v) => v.split("/"));
       values[field] = LISTS.has(field) ? all : all[0];
     }
     const ufid = readable.find((f) => f.id === "UFID" && fieldsOf(f).length);
-    values.recordingId = ufid && body(ufid).toString("latin1", UFID_OWNER.length + 1);
+    values.recordingId = ufid && ufid.content.toString("latin1", UFID_OWNER.length + 1);
     [values.track, values.trackTotal] = numberPair(textOf("TRCK")[0]);
     [values.disc, values.discTotal] = numberPair(textOf("TPOS")[0]);
     let date = textOf("TDRC")[0]?.slice(0, 10);
@@ -138,8 +237,7 @@ export function parseMp3(data: Buffer): Parsed {
     return clean(values as TagValues);
   };
 
-  const frame = (id: string, content: Buffer) =>
-    Buffer.concat([Buffer.from(id, "latin1"), size(version, content.length), Buffer.alloc(2), content]);
+  const frame = (id: string, content: Buffer) => frameOf(version, id, 0, content);
 
   const textFrame = (id: string, texts: string[], description?: string) => {
     const all = description === undefined ? texts : [description, ...texts];
@@ -172,6 +270,10 @@ export function parseMp3(data: Buffer): Parsed {
   return {
     format: "mp3",
     tags: read(),
+    check(fields) {
+      if (frames.some((f) => f.flags && hidden(f).some((field) => fields.has(field))))
+        throw unsupported("a tag to be changed sits in a compressed or encrypted frame");
+    },
     stored(values) {
       const out = { ...values };
       // The number and its total share a frame
@@ -201,7 +303,7 @@ export function parseMp3(data: Buffer): Parsed {
       for (const f of frames) {
         const changed = fieldsOf(f).find((field) => fields.has(field));
         if (changed) add(slotOf(changed));
-        else list.push(span(f.at, f.end));
+        else list.push(f.piece);
       }
       for (const slot of [...added.keys()]) add(slot);
       const length = list.reduce((sum, piece) => sum + piece.length, 0);
@@ -209,7 +311,6 @@ export function parseMp3(data: Buffer): Parsed {
       const room = end && length <= end - 10 ? end - 10 : length + PADDING;
       if (room >= 1 << 28) throw unsupported("tag too large for ID3");
       const header = Buffer.from([0x49, 0x44, 0x33, version, 0, 0, ...size(4, room)]);
-      const framesEnd = frames.at(-1)?.end ?? Math.min(10, end);
       const spare = Math.min(room - length, Math.max(end - framesEnd, 0));
       return [
         header,
@@ -221,7 +322,7 @@ export function parseMp3(data: Buffer): Parsed {
     },
     kept: (fields) => [
       `2.${version}`,
-      ...frames.filter((f) => !fieldsOf(f).some((field) => fields.has(field))).map((f) => sha256(data.subarray(f.at, f.end))),
+      ...frames.filter((f) => !fieldsOf(f).some((field) => fields.has(field))).map((f) => sha256(f.whole)),
     ],
     audio: () => sha256(data.subarray(end)),
   };

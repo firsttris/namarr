@@ -461,13 +461,10 @@ describe("Die Dateien des Nutzers", () => {
     await expect(writeTags(file, NEW)).rejects.toMatchObject({ code: "unsupported" });
   });
 
-  it("lässt von zwei gleichzeitigen Schreibern derselben Datei nur einen ran", async () => {
+  it("schreibt zwei Änderungen an derselben Datei nacheinander", async () => {
     const file = await copy("rich.flac");
-    const results = await Promise.allSettled([writeTags(file, { title: "Eins" }), writeTags(file, { title: "Zwei" })]);
-    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
-    expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { code: "changed" } });
-    expect(["Eins", "Zwei"]).toContain((await readTags(file)).tags.title);
-    expect((await left()).filter((name) => name.endsWith(".part"))).toEqual([]);
+    await Promise.all([writeTags(file, { title: "Eins" }), writeTags(file, { album: "Zwei" })]);
+    expect((await readTags(file)).tags).toMatchObject({ title: "Eins", album: "Zwei" });
   });
 
   it("schreibt nicht durch einen symbolischen Link", async () => {

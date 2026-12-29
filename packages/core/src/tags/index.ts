@@ -17,15 +17,24 @@ import { FIELDS, type Field, type TagChange, type TagDiff, TagError, type TagFor
 export * from "./types.ts";
 
 /** A music file is read as a whole; no sensible one is larger. */
-const MAX_SIZE = 1024 ** 3;
+const MAX_SIZE = 512 * 1024 ** 2;
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** On globalThis: server.ts and the Start bundle each carry a copy of this module. */
-const holder = globalThis as { [key: symbol]: Set<string> | undefined };
+/**
+ * One file at a time: old and new one are both in memory, and a folder of large files must not need gigabytes. It
+ * also keeps two writers of one file apart. On globalThis: server.ts and the Start bundle each carry a copy.
+ */
+const holder = globalThis as { [key: symbol]: { last: Promise<unknown> } | undefined };
 const WRITING = Symbol.for("namarr.tagWrites");
-holder[WRITING] ??= new Set();
+holder[WRITING] ??= { last: Promise.resolve() };
 const writing = holder[WRITING];
+
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = writing.last.then(run);
+  writing.last = next.catch(() => {});
+  return next;
+}
 
 /** What `restoreTags` needs, small enough for the history: only the bytes that changed. */
 export type TagUndo = {
@@ -72,7 +81,7 @@ function parseFile(data: Buffer): Parsed {
 async function load(file: string): Promise<{ stat: Stats; data: Buffer }> {
   const stat = await fs.lstat(file);
   if (!stat.isFile()) throw new TagError("not-a-file", `Not a regular file: ${file}`);
-  if (stat.size > MAX_SIZE) throw unsupported("file over 1 GB");
+  if (stat.size > MAX_SIZE) throw unsupported("file over 512 MB");
   return { stat, data: await fs.readFile(file) };
 }
 
@@ -102,15 +111,19 @@ function wanted(tags: TagValues, change: TagChange): TagValues {
   return out as TagValues;
 }
 
+const PAIRS = [
+  ["track", "trackTotal"],
+  ["disc", "discTotal"],
+] as const;
+
 /** `fields`: those the change makes different, with the number and total that are written together. */
 function compare(parsed: Parsed, change: TagChange) {
+  const asked = new Set<Field>(FIELDS.filter((field) => change[field] !== undefined));
+  for (const pair of PAIRS) if (pair.some((field) => asked.has(field))) for (const field of pair) asked.add(field);
+  parsed.check?.(asked);
   const stored = parsed.stored(wanted(parsed.tags, change));
   const fields = new Set<Field>(FIELDS.filter((field) => change[field] !== undefined && !equal(parsed.tags[field], stored[field])));
-  for (const pair of [
-    ["track", "trackTotal"],
-    ["disc", "discTotal"],
-  ] as const)
-    if (pair.some((field) => fields.has(field))) for (const field of pair) fields.add(field);
+  for (const pair of PAIRS) if (pair.some((field) => fields.has(field))) for (const field of pair) fields.add(field);
   // Every other field stays as the file has it, even where namarr would write it differently
   const values: Record<string, unknown> = { ...parsed.tags };
   for (const field of fields) values[field] = stored[field];
@@ -145,11 +158,8 @@ async function swap(
   options: WriteOptions,
 ): Promise<{ record: OperationRecord; made: Buffer }> {
   const part = partialOf(file);
-  // Two writers would share the partial file, and one could swap in what the other has only half written
-  if (writing.has(part)) throw new TagError("changed", "The tags of this file are being written already");
-  writing.add(part);
+  await fs.rm(part, { force: true });
   try {
-    await fs.rm(part, { force: true });
     const handle = await fs.open(part, "wx", (stat.mode & 0o666) | 0o600);
     try {
       for (const chunk of chunks(data, pieces)) await handle.writeFile(chunk);
@@ -168,12 +178,13 @@ async function swap(
   } catch (e) {
     await fs.rm(part, { force: true });
     throw e;
-  } finally {
-    writing.delete(part);
   }
 }
 
-export async function writeTags(file: string, change: TagChange, options: WriteOptions = {}): Promise<WriteResult> {
+export const writeTags = (file: string, change: TagChange, options: WriteOptions = {}): Promise<WriteResult> =>
+  inTurn(() => write(file, change, options));
+
+async function write(file: string, change: TagChange, options: WriteOptions): Promise<WriteResult> {
   const loaded = await load(file);
   const parsed = parseFile(loaded.data);
   const { values, fields, diff } = compare(parsed, change);
@@ -205,7 +216,10 @@ export async function writeTags(file: string, change: TagChange, options: WriteO
 }
 
 /** Gives the file its old tags back, bit for bit; only while it is as `writeTags` left it. */
-export async function restoreTags(file: string, undo: TagUndo, options: WriteOptions = {}): Promise<{ record: OperationRecord }> {
+export const restoreTags = (file: string, undo: TagUndo, options: WriteOptions = {}): Promise<{ record: OperationRecord }> =>
+  inTurn(() => restore(file, undo, options));
+
+async function restore(file: string, undo: TagUndo, options: WriteOptions): Promise<{ record: OperationRecord }> {
   const loaded = await load(file);
   if (loaded.data.length !== undo.after.size || sha256(loaded.data) !== undo.after.sha256)
     throw new TagError("changed", "The file was changed since its tags were written");

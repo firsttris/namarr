@@ -7,6 +7,8 @@ export type Parsed = {
   tags: TagValues;
   /** `values` as this file can hold and give them back; `undefined`: it holds nothing of that field. */
   stored(values: TagValues): TagValues;
+  /** Throws when one of `fields` cannot be read, and so must not be replaced. */
+  check?(fields: ReadonlySet<Field>): void;
   /** The new file, with `fields` as in `values`. Everything else is taken over. */
   write(values: TagValues, fields: ReadonlySet<Field>): Piece[];
   /** A digest of every part that holds none of `fields`, in order: the same before and after writing. */
