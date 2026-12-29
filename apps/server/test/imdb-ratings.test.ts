@@ -62,6 +62,13 @@ describe("IMDb-Wertungen", () => {
     expect(getSettings(db).imdb).toMatchObject({ enabled: true, at: now });
   });
 
+  it("holt auch die Wertung einer Serie, für die Spalte unter „Geht besser“", async () => {
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: "7", kind: "series", title: "Dark", imdbId: "tt0000007", rootFolder: "/t" });
+    answer = () => ok([["tt0000007", 8.7, 400]]);
+    await ratings.refresh();
+    expect(held()).toMatchObject({ tt0000007: 8.7 });
+  });
+
   it("nimmt eine Zeile ohne Angabe (\\N) als keine Wertung", async () => {
     answer = () => new Response(gzipSync("tconst\taverageRating\tnumVotes\ntt0000001\t\\N\t\\N\ntt0000002\t6.1\t12\n"));
     await ratings.refresh();

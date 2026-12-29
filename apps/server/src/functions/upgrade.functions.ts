@@ -1,7 +1,7 @@
 import { getSettings } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { REASONS, THRESHOLDS, UPGRADE_PAGE, UPGRADE_SORTS } from "~/lib/upgrade";
+import { DIRECTIONS, KINDS, REASONS, THRESHOLDS, UPGRADE_PAGE, UPGRADE_SORTS } from "~/lib/upgrade";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -24,7 +24,10 @@ export const getUpgradeList = createServerFn({ method: "GET" })
       wanted: language.optional(),
       reason: z.enum(REASONS).optional(),
       q: z.string().max(200).optional(),
-      order: z.enum(UPGRADE_SORTS).optional(),
+      kind: z.enum(KINDS).optional(),
+      sort: z.enum(UPGRADE_SORTS).optional(),
+      dir: z.enum(DIRECTIONS).optional(),
+      kept: z.boolean().optional(),
       limit: z.number().int().min(1).max(100_000).optional(),
     }),
   )
@@ -49,6 +52,7 @@ export const getUpgradeEpisodes = createServerFn({ method: "GET" })
       below: z.enum(THRESHOLDS),
       wanted: language,
       reason: z.enum(REASONS).optional(),
+      kept: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context: { rt } }) => rt.upgrade.episodes(data));
@@ -66,7 +70,13 @@ export const getUpgradeArrivals = createServerFn({ method: "GET" })
 export const searchUpgradeFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(
-    z.object({ titleId: id, season: z.number().int().min(0).optional(), episode: z.number().int().min(0).optional(), wanted: language }),
+    z.object({
+      titleId: id,
+      season: z.number().int().min(0).optional(),
+      episode: z.number().int().min(0).optional(),
+      wanted: language,
+      below: z.enum(THRESHOLDS).optional(),
+    }),
   )
   .handler(async ({ data, context: { rt } }) => rt.upgrade.search(data));
 
@@ -93,3 +103,9 @@ export const dismissArrivalFn = createServerFn({ method: "POST" })
     rt.upgrade.dismiss(data.downloadId);
     return { ok: true };
   });
+
+/** What a replacement did, for the note that offers to take it back or to delete the backups. */
+export const getReplaced = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ downloadId, itemIds: z.array(id).max(1000) }))
+  .handler(async ({ data, context: { rt } }) => rt.upgrade.replaced(data.downloadId, data.itemIds));

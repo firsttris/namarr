@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
-import { Button, buttonClass, cx, ErrorNote, Panel, Progress } from "~/components/ui";
+import type { Replacing } from "~/components/UpgradeReplaced";
+import { Button, buttonClass, cx, ErrorNote, Panel, Poster, Progress } from "~/components/ui";
 import { dismissArrivalFn, getUpgradeArrivals, replaceFilesFn } from "~/functions/upgrade.functions";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
@@ -11,12 +12,19 @@ import { formatName } from "~/lib/library-savings";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
-type Arrival = Awaited<ReturnType<typeof getUpgradeArrivals>>[number];
+export type Arrival = Awaited<ReturnType<typeof getUpgradeArrivals>>[number];
 type Candidate = Extract<Arrival, { state: "arrived" }>["files"][number];
 type Facts = Candidate["next"];
 type Judgement = Exclude<Candidate["judgement"], "new" | undefined>;
 
 const two = (n: number) => String(n).padStart(2, "0");
+
+/** "Title (year)", with the season or episode that was asked for. */
+export const nameOf = (a: Arrival) => {
+  const title = a.year ? `${a.title} (${a.year})` : a.title;
+  if (a.season === undefined) return title;
+  return a.episode === undefined ? `${title}, ${m.upgrade_season({ season: a.season })}` : `${title} S${two(a.season)}E${two(a.episode)}`;
+};
 
 const codeOf = (c: Candidate) =>
   c.season === undefined ? c.next.file : `S${two(c.season)}${c.episodes.map((e) => `E${two(e)}`).join("")}`;
@@ -111,12 +119,71 @@ function rows(old: Facts | undefined, next: Facts, locale: string) {
 
 const formatChannels = (n: number) => (n === 6 ? "5.1" : n === 8 ? "7.1" : `${n}.0`);
 
-function CandidateCard({ c, ticked, onTick }: { c: Candidate; ticked: boolean; onTick: (on: boolean) => void }) {
-  const locale = localeOf();
+/** Everything that gets lost or stays open, said before the facts. */
+function Notes({ c }: { c: Candidate }) {
   const localize = useLocalize();
+  const j = c.judgement !== "new" ? c.judgement : undefined;
+  return (
+    <>
+      {c.obstacle && <p className="m-0 text-xs text-accent">{OBSTACLES[c.obstacle]()}</p>}
+      {j?.damaged && <p className="m-0 text-xs font-medium text-danger">{DAMAGED[j.damaged]()}</p>}
+      {c.deleted && <p className="m-0 text-xs text-accent">{m.upgrade_oldDeleted()}</p>}
+      {c.otherEdition && <p className="m-0 text-xs text-accent">{m.upgrade_otherEdition()}</p>}
+      {j && j.losses.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-0.5 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
+          {j.losses.map((loss) => (
+            <li key={JSON.stringify(loss)}>{lossText(loss)}</li>
+          ))}
+        </ul>
+      )}
+      {doubtsOf(c).map((d) => (
+        <p key={d} className="m-0 text-xs text-accent">
+          {DOUBTS[d]()}
+        </p>
+      ))}
+      {c.label && <p className="m-0 text-xs text-accent">{m.upgrade_staleLabel({ label: c.label })}</p>}
+      {c.error && <p className="m-0 text-xs text-danger">{localize(c.error)}</p>}
+    </>
+  );
+}
+
+/** What there is and what arrived, property by property. */
+function Facts({ c }: { c: Candidate }) {
+  const locale = localeOf();
+  return (
+    <table className="w-full max-w-3xl table-fixed border-collapse text-left text-[13px]">
+      <thead>
+        <tr className="text-muted">
+          <td className="w-[26%] py-1 pr-2" />
+          <th scope="col" className="py-1 pr-2 font-medium">
+            {m.upgrade_now()}
+          </th>
+          <th scope="col" className="py-1 font-medium">
+            {m.upgrade_new()}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows(c.old, c.next, locale).map((r) => (
+          <tr key={r.name} className="border-t border-row align-top">
+            <th scope="row" className="py-1.5 pr-2 font-normal text-muted">
+              {r.name}
+            </th>
+            <td className="py-1.5 pr-2 text-soft [overflow-wrap:anywhere]">{r.old || "–"}</td>
+            <td className={cx("py-1.5 [overflow-wrap:anywhere]", r.old === r.next ? "text-soft" : "font-medium text-strong")}>
+              {r.next || "–"}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** One of several files, with its tick. */
+function CandidateCard({ c, ticked, onTick }: { c: Candidate; ticked: boolean; onTick: (on: boolean) => void }) {
   const verdict = verdictOf(c);
   const name = codeOf(c);
-  const j = c.judgement !== "new" ? c.judgement : undefined;
   return (
     <li className="flex flex-col gap-2 border-t border-row px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -136,47 +203,20 @@ function CandidateCard({ c, ticked, onTick }: { c: Candidate; ticked: boolean; o
         )}
         {verdict && <span className={cx("text-sm font-semibold", verdict.tone)}>{verdict.text}</span>}
       </div>
-      {c.obstacle && <p className="m-0 text-xs text-accent">{OBSTACLES[c.obstacle]()}</p>}
-      {j?.damaged && <p className="m-0 text-xs font-medium text-danger">{DAMAGED[j.damaged]()}</p>}
-      {c.deleted && <p className="m-0 text-xs text-accent">{m.upgrade_oldDeleted()}</p>}
-      {c.otherEdition && <p className="m-0 text-xs text-accent">{m.upgrade_otherEdition()}</p>}
-      {j && j.losses.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-0.5 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
-          {j.losses.map((loss) => (
-            <li key={JSON.stringify(loss)}>{lossText(loss)}</li>
-          ))}
-        </ul>
-      )}
-      {doubtsOf(c).map((d) => (
-        <p key={d} className="m-0 text-xs text-accent">
-          {DOUBTS[d]()}
-        </p>
-      ))}
-      {c.label && <p className="m-0 text-xs text-accent">{m.upgrade_staleLabel({ label: c.label })}</p>}
-      {c.error && <p className="m-0 text-xs text-danger">{localize(c.error)}</p>}
-      <table className="w-full table-fixed border-collapse text-left text-xs">
-        <thead>
-          <tr className="text-dim">
-            <th className="w-[26%] py-0.5 pr-2 font-medium" />
-            <th className="py-0.5 pr-2 font-medium">{m.upgrade_now()}</th>
-            <th className="py-0.5 font-medium">{m.upgrade_new()}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows(c.old, c.next, locale).map((r) => (
-            <tr key={r.name} className="align-top">
-              <th className="py-0.5 pr-2 font-normal text-muted">{r.name}</th>
-              <td className="py-0.5 pr-2 text-muted [overflow-wrap:anywhere]">{r.old || "–"}</td>
-              <td className={cx("py-0.5 [overflow-wrap:anywhere]", r.old === r.next ? "text-muted" : "font-medium text-ink")}>
-                {r.next || "–"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <Notes c={c} />
+      <Facts c={c} />
     </li>
   );
 }
+
+/** Clearly better, nothing lost and nothing open: then the card itself is the question. */
+const plain = (c: Candidate) =>
+  c.judgement !== "new" &&
+  c.judgement?.verdict === "better" &&
+  !c.judgement.losses.length &&
+  !c.judgement.doubts?.length &&
+  !c.deleted &&
+  !c.label;
 
 /** A download that was put away, for the note that says where its files are. */
 type Put = Pick<Arrival, "release" | "folder">;
@@ -185,21 +225,26 @@ function ArrivalPanel({
   arrival,
   wanted,
   onPut,
+  onReplacing,
 }: {
   arrival: Extract<Arrival, { state: "arrived" }>;
   wanted?: string;
   onPut: (put: Put) => void;
+  onReplacing: (r: Replacing) => void;
 }) {
   const qc = useQueryClient();
   const localize = useLocalize();
   const [ask, dialog] = useConfirm();
   const [chosen, setChosen] = useState<Record<number, boolean>>({});
-  const isTicked = (c: Candidate) => tickable(c) && (chosen[c.itemId] ?? sure(c));
+  // Where only one file arrived, the card is about it: no tick, the button says it
+  const single = arrival.files.length === 1 ? arrival.files[0] : undefined;
+  const isTicked = (c: Candidate) => tickable(c) && (Boolean(single) || (chosen[c.itemId] ?? sure(c)));
   const picked = arrival.files.filter(isTicked);
   const refresh = () => qc.invalidateQueries({ queryKey: ["library"] });
   const replace = useMutation({
     mutationFn: (files: Candidate[]) =>
       replaceFilesFn({ data: { downloadId: arrival.downloadId, wanted, picks: files.map((c) => ({ itemId: c.itemId, seen: c.seen! })) } }),
+    onSuccess: (_, files) => onReplacing({ downloadId: arrival.downloadId, itemIds: files.map((c) => c.itemId), name: nameOf(arrival) }),
     onSettled: () => {
       setChosen({});
       void refresh();
@@ -214,6 +259,8 @@ function ArrivalPanel({
   });
 
   const confirm = async () => {
+    // A click on a card that loses nothing is the answer; what was seen still holds for exactly these two files
+    if (picked.length === 1 && plain(picked[0]!)) return replace.mutate(picked);
     const losses = picked.flatMap((c) =>
       c.judgement && c.judgement !== "new" ? c.judgement.losses.map((l) => `${codeOf(c)}: ${lossText(l)}`) : [],
     );
@@ -257,10 +304,32 @@ function ArrivalPanel({
     if (ok !== null) replace.mutate(picked);
   };
 
+  const verdict = single && verdictOf(single);
+  const name = nameOf(arrival);
   return (
-    <Panel>
-      <Head arrival={arrival} />
-      {arrival.files.length === 0 ? (
+    <Panel aria-label={name} className="overflow-hidden border-accent/50">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5">
+        <Poster title={arrival.title} src={arrival.poster ?? undefined} />
+        <div className="flex min-w-0 flex-grow basis-56 flex-col gap-0.5">
+          <h2 className="m-0 text-[17px] font-semibold [overflow-wrap:anywhere]">
+            {arrival.titleId ? (
+              <Link to="/library/$titleId" params={{ titleId: String(arrival.titleId) }} className="text-strong no-underline">
+                {m.upgrade_arrivedHead({ name })}
+              </Link>
+            ) : (
+              m.upgrade_arrivedHead({ name })
+            )}
+          </h2>
+          <span className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{arrival.release}</span>
+        </div>
+        {verdict && <span className={cx("text-[15px] font-semibold", verdict.tone)}>{verdict.text}</span>}
+      </div>
+      {single ? (
+        <div className="flex flex-col gap-2 border-t border-row px-4 py-3 sm:px-5">
+          <Notes c={single} />
+          <Facts c={single} />
+        </div>
+      ) : arrival.files.length === 0 ? (
         <p className={cx("m-0 px-4 pb-3 text-[13px] sm:px-5", arrival.error ? "text-danger" : "text-muted")}>
           {arrival.error ? m.upgrade_nothing({ why: localize(arrival.error) }) : m.upgrade_noFiles()}
         </p>
@@ -273,19 +342,21 @@ function ArrivalPanel({
       )}
       <div className="flex flex-col gap-2 border-t border-line px-4 py-3 sm:px-5">
         <ErrorNote error={replace.error ?? dismiss.error} />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="accent" size="sm" disabled={!picked.length || replace.isPending} onClick={() => void confirm()}>
-            {replace.isPending ? m.upgrade_replacing() : m.upgrade_replace({ n: picked.length })}
-          </Button>
-          <Button size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
-            {m.upgrade_keepOld()}
-          </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="flex-grow basis-64 text-[13px] text-muted">
+            {m.upgrade_backupStays()} {m.upgrade_keepOldHint()}
+          </span>
           {arrival.jobId && (
             <Link to="/jobs/$jobId" params={{ jobId: String(arrival.jobId) }} className={buttonClass({ size: "sm" })}>
               {m.upgrade_job()}
             </Link>
           )}
-          <span className="text-xs text-dim">{m.upgrade_keepOldHint()}</span>
+          <Button size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+            {m.upgrade_keepOld()}
+          </Button>
+          <Button variant="accent" size="sm" disabled={!picked.length || replace.isPending} onClick={() => void confirm()}>
+            {replace.isPending ? m.upgrade_replacing() : single ? m.upgrade_replaceOne() : m.upgrade_replace({ n: picked.length })}
+          </Button>
         </div>
       </div>
       {dialog}
@@ -293,23 +364,8 @@ function ArrivalPanel({
   );
 }
 
-const Head = ({ arrival }: { arrival: Arrival }) => (
-  <div className="flex flex-col gap-0.5 px-4 py-3 sm:px-5">
-    <h3 className="m-0 text-sm font-semibold">
-      {arrival.titleId ? (
-        <Link to="/library/$titleId" params={{ titleId: String(arrival.titleId) }} className="text-strong">
-          {arrival.title}
-        </Link>
-      ) : (
-        arrival.title
-      )}
-    </h3>
-    <span className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{arrival.release}</span>
-  </div>
-);
-
 /** Still on its way, or not coming: then it says why and can be put away. */
-function Loading({ arrival, onPut }: { arrival: Extract<Arrival, { state: "loading" }>; onPut: (put: Put) => void }) {
+function Loading({ arrival, onPut }: { arrival: Exclude<Arrival, { state: "arrived" }>; onPut: (put: Put) => void }) {
   const qc = useQueryClient();
   const localize = useLocalize();
   const dismiss = useMutation({
@@ -319,77 +375,79 @@ function Loading({ arrival, onPut }: { arrival: Extract<Arrival, { state: "loadi
       return qc.invalidateQueries({ queryKey: ["library"] });
     },
   });
+  const loading = arrival.state === "loading" ? arrival : undefined;
+  const coming = loading && !loading.failed && !loading.gone;
+  const name = nameOf(arrival);
   return (
-    <div role="status" className="flex flex-col items-start gap-1.5 px-4 pb-3 text-xs text-muted sm:px-5">
-      {arrival.gone ? (
-        <span className="text-danger">{m.upgrade_downloadGone()}</span>
-      ) : arrival.failed ? (
-        <span className="text-danger">{m.upgrade_downloadFailed()}</span>
-      ) : arrival.progress === null ? (
-        m.upgrade_waiting()
-      ) : (
-        <>
-          <span>{m.upgrade_waitingPercent({ percent: Math.round(arrival.progress) })}</span>
-          <div className="w-full">
-            <Progress value={arrival.progress / 100} label={arrival.title} />
-          </div>
-        </>
+    <Panel role="status" className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
+      <div className="flex min-w-0 flex-grow basis-56 flex-col gap-0.5">
+        <span className="font-medium text-strong [overflow-wrap:anywhere]">{name}</span>
+        <span className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{arrival.release}</span>
+      </div>
+      <div className="flex min-w-0 flex-grow basis-56 flex-col gap-1.5 text-[13px] text-muted">
+        {!loading ? (
+          <span>{m.upgrade_reading()}</span>
+        ) : loading.gone ? (
+          <span className="text-danger">{m.upgrade_downloadGone()}</span>
+        ) : loading.failed ? (
+          <span className="text-danger">{m.upgrade_downloadFailed()}</span>
+        ) : loading.progress === null ? (
+          <span>{m.upgrade_waiting()}</span>
+        ) : (
+          <>
+            <span>{m.upgrade_waitingPercent({ percent: Math.round(loading.progress) })}</span>
+            <Progress value={loading.progress / 100} label={name} tone="info" />
+          </>
+        )}
+        {arrival.error && <span className="text-danger [overflow-wrap:anywhere]">{localize(arrival.error)}</span>}
+      </div>
+      {coming && <span className="text-[13px] text-muted">{m.upgrade_thenCompare()}</span>}
+      {loading && (
+        <Button
+          size="sm"
+          aria-label={m.upgrade_dismissName({ name: arrival.release })}
+          disabled={dismiss.isPending}
+          onClick={() => dismiss.mutate()}
+        >
+          {m.upgrade_dismiss()}
+        </Button>
       )}
-      {arrival.error && <span className="text-danger [overflow-wrap:anywhere]">{localize(arrival.error)}</span>}
       <ErrorNote error={dismiss.error} />
-      <Button
-        size="sm"
-        aria-label={m.upgrade_dismissName({ name: arrival.release })}
-        disabled={dismiss.isPending}
-        onClick={() => dismiss.mutate()}
-      >
-        {m.upgrade_dismiss()}
-      </Button>
-    </div>
+    </Panel>
   );
 }
 
-/** The downloads asked for here: what still loads, and what arrived to be compared. Gone once there is none. */
-export function UpgradeArrivals({ wanted }: { wanted?: string }) {
-  const query = useQuery({
+/** The downloads asked for here, asked for once: the table and the cards above it read the same. */
+export function useArrivals(wanted?: string) {
+  return useQuery({
     queryKey: ["library", "upgrade", "arrivals", wanted],
     queryFn: () => getUpgradeArrivals({ data: { wanted } }),
     refetchInterval: (q) => (q.state.data?.some((a) => a.state !== "arrived") ? 5000 : 30_000),
   });
+}
+
+/** What still loads, and what arrived to be compared. Gone once there is none. */
+export function UpgradeArrivals({ wanted, onReplacing }: { wanted?: string; onReplacing: (r: Replacing) => void }) {
+  const query = useArrivals(wanted);
   const [put, setPut] = useState<Put>();
   const arrivals = query.data ?? [];
-  const note = put && (
-    <p role="status" className="m-0 text-xs text-muted [overflow-wrap:anywhere]">
-      {put.folder ? m.upgrade_dismissed({ name: put.release, folder: put.folder }) : m.upgrade_dismissedLater({ name: put.release })}
-    </p>
-  );
-  if (!arrivals.length)
-    return (
-      <>
-        {note}
-        <ErrorNote error={query.error} />
-      </>
-    );
+  const arrived = arrivals.flatMap((a) => (a.state === "arrived" ? [a] : []));
   return (
-    <section aria-label={m.upgrade_arrivals()} className="flex flex-col gap-2.5">
-      <h2 className="m-0 text-base font-semibold">{m.upgrade_arrivals()}</h2>
-      {note}
-      {arrivals.map((a) =>
-        a.state === "arrived" ? (
-          <ArrivalPanel key={a.downloadId} arrival={a} wanted={wanted} onPut={setPut} />
-        ) : (
-          <Panel key={a.downloadId}>
-            <Head arrival={a} />
-            {a.state === "reading" ? (
-              <p role="status" className="m-0 px-4 pb-3 text-xs text-muted sm:px-5">
-                {m.upgrade_reading()}
-              </p>
-            ) : (
-              <Loading arrival={a} onPut={setPut} />
-            )}
-          </Panel>
-        ),
+    <>
+      {put && (
+        <p role="status" className="m-0 text-xs text-muted [overflow-wrap:anywhere]">
+          {put.folder ? m.upgrade_dismissed({ name: put.release, folder: put.folder }) : m.upgrade_dismissedLater({ name: put.release })}
+        </p>
       )}
-    </section>
+      <ErrorNote error={query.error} />
+      {arrived.length > 0 && (
+        <section aria-label={m.upgrade_arrivals()} className="flex flex-col gap-2.5">
+          {arrived.map((a) => (
+            <ArrivalPanel key={a.downloadId} arrival={a} wanted={wanted} onPut={setPut} onReplacing={onReplacing} />
+          ))}
+        </section>
+      )}
+      {arrivals.map((a) => a.state !== "arrived" && <Loading key={a.downloadId} arrival={a} onPut={setPut} />)}
+    </>
   );
 }

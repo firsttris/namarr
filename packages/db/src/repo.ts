@@ -951,6 +951,24 @@ export function findDoneItemByTarget(db: AnyDb, targetPath: string): JobItem | u
   return items.find((i) => i.id === last?.id) ?? items[0];
 }
 
+/**
+ * For every file namarr put somewhere: what the name it had before said its source is, and that name. The latest run
+ * wins. One query for the whole library, where `findDoneItemByTarget` asks for one file.
+ */
+export function listNamesBefore(db: AnyDb): Map<string, { from: string; source: string | null }> {
+  const rows = db
+    .select({
+      to: jobItems.targetPath,
+      from: jobItems.sourcePath,
+      source: sql<string | null>`json_extract(${jobItems.parsedJson}, '$.release.source')`,
+    })
+    .from(jobItems)
+    .where(and(eq(jobItems.state, "done"), isNotNull(jobItems.targetPath)))
+    .orderBy(jobItems.id)
+    .all();
+  return new Map(rows.map((r) => [r.to!, { from: r.from, source: r.source }]));
+}
+
 /** The file whose run put this one there, also as its companion (a subtitle). */
 export function findItemByOperation(db: AnyDb, toPath: string): JobItem | undefined {
   return db

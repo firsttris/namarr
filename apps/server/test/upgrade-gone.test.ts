@@ -173,7 +173,7 @@ const replaced = async (id: number) => {
   await jobs.idle();
   return jobId;
 };
-const listed = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).entries.map((e) => e.title);
+const listed = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).rows.map((e) => e.title);
 const backups = async () => (await names(DIR)).filter((n) => n.includes(".namarr-bak-"));
 const deletion = () => listOperations(db, {}).find((o) => o.action === "delete")!;
 

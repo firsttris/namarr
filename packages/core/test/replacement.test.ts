@@ -174,6 +174,25 @@ describe("Mitschnitt aus dem Kino", () => {
   );
 });
 
+describe("Aus dem Kino, in der Mediathek: ein Titel ist kein Kinomitschnitt", () => {
+  it.each([
+    ["Dark - S01E01 - The Cam.mkv", ["Dark", "The Cam"]],
+    ["My TS Story.mkv", ["My TS Story"]],
+    ["Show S02E03 TC 2000.mkv", ["Show", "TC 2000"]],
+    ["Inside the Cam (2019).mkv", ["Inside the Cam"]],
+  ])("hält %s nicht dafür, wenn die Titel bekannt sind", (name, titles) => {
+    expect(isCamRip(name, titles)).toBe(false);
+  });
+  it.each([
+    ["Dune (2021) TS.mkv", ["Dune"]],
+    ["Dune.2021.HDCAM.mkv", ["Dune"]],
+    ["Dark - S01E01 - The Cam TELESYNC.mkv", ["Dark", "The Cam"]],
+    ["Cam (2018) CAM.mkv", ["Cam"]],
+  ])("erkennt %s trotz des Titels", (name, titles) => {
+    expect(isCamRip(name, titles)).toBe(true);
+  });
+});
+
 type Spec = {
   res: string;
   codec: string;

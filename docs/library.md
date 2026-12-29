@@ -91,26 +91,49 @@ the next time. Until a file has all of it, **View tracks** reads it on the spot.
 
 ## Could be better
 
-One list over films and series of what is below what you want, from the same readings as above:
+One table of what is below what you want, from the same readings as above. **Films** and **Series** switch between the
+two, and the sentence next to it is your wish: at least a resolution (1080p unless you change it) with audio in a
+language (that of your titles at first). Series are listed by season, "Season 3, 8 episodes" or "Season 4, 2 of 8
+episodes"; **Show episodes** unfolds them, each with its own search.
 
-- below a resolution you pick (1080p unless you change it),
-- without audio in the language you pick (that of your titles at first),
-- damaged, cut off or too short, also what the [file check](#silent-damage) found damaged or unreadable.
+A row says what is wrong with it, the worst first:
 
-A film or episode is listed only when every file you have of it has the problem. Series unfold into seasons and
-episodes. **Leave it** hides a film or a season for good; *Left as they are* lists them and takes that back. Titles and
-seasons you ignore in the overview are not listed. The list works without Quasarr.
+- **Broken or too short:** damaged, cut off or too short, also what the [file check](#silent-damage) found damaged or
+  unreadable.
+- **Filmed in a cinema:** the file name says CAM, TS or TELESYNC (and the like), now or before namarr renamed it. The
+  words of the title and the episode title do not count, nor the ending `.ts`.
+- **No audio** in your language.
+- **Below** your resolution.
+- **Heavily compressed:** the picture has less than a quarter of the video bit rate usual for its resolution and codec.
+  Usual is what the storage page estimates a "balanced" H.265 with (2160p 17, 1080p 6, 720p 3, 576p 1.8, 480p 1.5
+  Mbit/s), times 1.6 for H.264, 1.1 for VP9 and 0.85 for AV1. At 1080p that is below 2.4 Mbit/s for H.264, 1.5 for
+  H.265 and 1.3 for AV1. The limit is set low on purpose, so that efficient files and calm pictures are not listed by
+  the dozen. Where the bit rate, the resolution or the codec is not known (also the older codecs), nothing is said.
 
-With [Quasarr](https://github.com/rix1337/Quasarr) connected, **Find a release** searches one film or episode, **Find a
-season pack** one season, only when you click. A title without an IMDb ID cannot be searched. Each release is put next
-to what you have: resolution, audio, source, codec and size, each better, worse, the same or unknown. That is what the
-name says, nothing is checked yet; a name that says it was filmed in a cinema (CAM, TS, TELESYNC) is marked. Nothing is
+A film or episode is listed only when every file you have of it has the problem. Titles and seasons you ignore in the
+overview are not listed. The list works without Quasarr.
+
+The table is sorted by quality, worst first: resolution, then source, then picture bit rate, then size. A click on a
+column head sorts by it, a second click turns it round; the line above the table says the order in words. Filtering is
+apart from that: by reason and by title. **Size** is that of the affected files. **IMDb** shows a rating only where the
+[IMDb ratings](#imdb-ratings) are turned on.
+
+**Leave it** hides a film or a season for good; the line that appears takes that back, and later the link **left as
+they are** lists them, also those that have nothing wrong any more, with **Back into the list**. A title that left the
+library altogether is not listed there, and is left as it is again if it comes back.
+
+With [Quasarr](https://github.com/rix1337/Quasarr) connected, **Find better** searches one film or episode, or the
+season pack of a season, only when you click. A title without an IMDb ID cannot be searched. Each release starts with a
+verdict: better (and what), better but very large (20 GB and more, and four times what is there), not better, unclear,
+or careful (filmed in a cinema, or another title, season or episode). The best comes first, and only the best one that
+is really better has the filled button. **Comparison** puts each next to what you have: resolution, audio, source,
+codec and size, each better, worse, the same or unknown. That is what the name says, nothing is checked yet. Nothing is
 downloaded until you click **Download**.
 
 A download asked for here never runs by itself, also not when the download client's hook or a watch folder reports it
-(also through a symbolic link), or when the title has left the library meanwhile. It stays on the page until you decide: while it loads, when it failed
-or Quasarr no longer knows it, and once it is here. Then namarr reads both files with `ffprobe` and shows them side by
-side, under **Arrived: compare**:
+(also through a symbolic link), or when the title has left the library meanwhile. It stays on the page until you decide:
+while it loads (above the table and in its row), when it failed or Quasarr no longer knows it, and once it is here. Then
+namarr reads both files with `ffprobe` and shows them side by side, **Now** and **New**:
 
 - **Really better:** more resolution, HDR or channels, the missing language, or a whole file for a damaged one, and
   nothing lost or open. Only these are ticked for you.
@@ -124,7 +147,9 @@ side, under **Arrived: compare**:
 The bit rate compared is that of the picture. Where a file only names its total, the known rates of the sound come off
 it; where they are not known either, the bit rate is not compared.
 
-Everything that would be lost or stays open is named, also in the question before replacing. **Replace** then runs a
+Everything that would be lost or stays open is named. Where exactly one file is replaced, it is clearly better and
+nothing is lost or open, the click on **Replace** is your consent; in every other case namarr asks first. A season pack
+keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like
 `[720p]` in it is pointed out. Your consent holds for exactly these two files: if either changed, if you undo it, or
@@ -132,6 +157,11 @@ choose another match or target in the workbench, it is gone and nothing is repla
 comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
 download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
 download from **Downloads**.
+
+After replacing, a note offers **Undo**, the same as in the history, and **Delete backup**. The latter asks first, is
+final and deletes only the backups of this replacement; a backup whose new file is gone stays, as it may be the last
+copy. The note stays for this tab of the browser; [backups](#backups-of-replaced-and-deleted-files) and **History**
+offer both later.
 
 A film or season you have deleted under [Sort out](#sort-out) is not listed and nothing new is loaded for it. A download
 that was already on its way says that you deleted the old one.
@@ -543,7 +573,7 @@ Off until you turn them on in the tab. namarr then downloads `title.ratings.tsv.
 [IMDb's datasets](https://developer.imdb.com/non-commercial-datasets/) (`datasets.imdbws.com`, no key) on your server,
 at most once a day and only if it changed, and keeps only the titles of your library. The data is for **personal and
 non-commercial use** and is not part of namarr. *Information courtesy of IMDb (https://www.imdb.com). Used with
-permission.* Turning them off deletes the ratings held; turning them on again downloads them anew. The download was written against the documented format and tested with generated files, not yet with the
+permission.* [Could be better](#could-be-better) shows them too, for films and series. Turning them off deletes the ratings held; turning them on again downloads them anew. The download was written against the documented format and tested with generated files, not yet with the
 real one.
 
 Genre and plot come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the

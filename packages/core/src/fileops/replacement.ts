@@ -49,16 +49,45 @@ const LEAN_NEWER = 0.3;
 
 const CAM = /^(cam|camrip|hdcam|ts|hdts|telesync|tc|hdtc|telecine)$/i;
 
-/** Filmed in a cinema or copied from a reel, as the name says it behind the title. */
-export function isCamRip(name: string): boolean {
-  const words = name.replace(/\.(mkv|mp4|avi|m4v|ts|m2ts|mov|wmv)$/i, "").split(/[. _()[\]-]+/);
+const MAYBE_CAM = /cam|ts|tc|telesync|telecine/i;
+
+const wordsOf = (name: string) => name.split(/[. _()[\]-]+/).filter(Boolean);
+/** As two names of one title compare: case, accents and punctuation aside. */
+const plain = (word: string) =>
+  word
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Takes the first run of the words of each title out of `words`. */
+function without(words: string[], titles: string[]): string[] {
+  let left = words;
+  for (const title of titles) {
+    const parts = wordsOf(title).map(plain).filter(Boolean);
+    if (!parts.length) continue;
+    const at = left.findIndex((_, i) => parts.every((part, j) => plain(left[i + j] ?? "") === part));
+    if (at >= 0) left = [...left.slice(0, at), ...left.slice(at + parts.length)];
+  }
+  return left;
+}
+
+/**
+ * Filmed in a cinema or copied from a reel, as the name says it behind the title. `titles`: what the library knows the
+ * film, or the series and its episode, by; their words are no tags, wherever they stand.
+ */
+export function isCamRip(name: string, titles: string[] = []): boolean {
+  // Said for nearly every name, so that a whole library is checked in no time
+  if (!MAYBE_CAM.test(name)) return false;
+  const all = wordsOf(name.replace(/\.(mkv|mp4|avi|m4v|ts|m2ts|mov|wmv)$/i, ""));
+  const words = without(all, titles);
   // Before the year or the episode it is the title ("Cam (2018)")
   const from = words.findIndex((w) => /^((19|20)\d\d|s\d\d(e\d+)*|\d{3,4}[pi])$/i.test(w));
-  return words.slice(from < 0 ? 1 : from + 1).some((w) => CAM.test(w));
+  // Without such a mark the first word is the title, unless the title is already taken out
+  return words.slice(from < 0 ? (words.length < all.length ? 0 : 1) : from + 1).some((w) => CAM.test(w));
 }
 
 /** Of the picture. Where only the file's total is known, the sound comes off it: unset where that cannot be told. */
-function videoRate(v: Version): number | undefined {
+export function videoRate(v: Pick<Version, "media" | "size">): number | undefined {
   const m = v.media;
   if (m?.videoBitRate) return m.videoBitRate;
   if (!m?.duration || m.audio.some((a) => !a.bitRate)) return undefined;
