@@ -402,8 +402,10 @@ An opened track in the list names them under *comes along*; it is the first trac
   `.nfo`, `.txt`, `.pdf`) keep their names and go to the album's target folder. So do those in subfolders called
   `Scans`, `Artwork`, `Art`, `Covers`, `Booklet` or `Images`, which keep their names too.
 - **Several discs** (`CD1`, `CD2`): files in the album folder above them belong to the album, those in a disc
-  folder go where the tracks of that disc go. If all discs go into one folder, two `cover.jpg` meet there: the
-  [conflict rule](#conflicts) decides, as for a file that is at the target already.
+  folder go where the tracks of that disc go. If all discs go into one folder, two `cover.jpg` of the album meet
+  there. They never replace each other: the first one goes, the other stays in its folder and the track says that
+  the name is taken. Only *Suffix* takes both. A `cover.jpg` that was at the target before follows the
+  [conflict rule](#conflicts).
 - `.cue` and playlists name the tracks. Their content is never changed, so once the tracks have other names they
   point nowhere; the list says so.
 

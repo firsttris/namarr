@@ -8,6 +8,7 @@ import {
   type MatchResult,
   msg,
   type Parsed,
+  pathKey,
   realpathOrName,
 } from "@namarr/core";
 import {
@@ -30,9 +31,34 @@ type Companion = JobItem["companions"][number];
 type Settings = Parameters<typeof allowedRoots>[0];
 
 /** What the disk and the settings say; asked before the items are read, so deciding needs no waiting. */
-type Ground = { listings: Map<string, AlbumListing>; roots: Set<string> };
+type Ground = { listings: Map<string, AlbumListing>; roots: Set<string>; key: string };
 
-export type AlbumDue = { carrier: JobItem; moves: Companion[]; replaced: boolean };
+/** `placed`: the names this job already gave to files of the album, by `pathKey`; none of them is replaced. */
+export type AlbumDue = { carrier: JobItem; moves: Companion[]; replaced: boolean; placed: Set<string> };
+
+/** How long a preview goes by what it read of the folders: every change of the format computes one. */
+const FRESH_MS = 30_000;
+const MAX_JOBS = 10;
+
+/** What previews read of the album folders, per job. A run never goes by it. */
+export class AlbumCache {
+  private readonly jobs = new Map<number, { key: string; at: number; listings: Ground["listings"] }>();
+
+  get(jobId: number, key: string) {
+    const found = this.jobs.get(jobId);
+    return found && found.key === key && Date.now() - found.at < FRESH_MS ? found.listings : undefined;
+  }
+
+  set(jobId: number, key: string, listings: Ground["listings"]) {
+    this.jobs.delete(jobId);
+    this.jobs.set(jobId, { key, at: Date.now(), listings });
+    if (this.jobs.size > MAX_JOBS) this.jobs.delete(this.jobs.keys().next().value!);
+  }
+
+  forget(jobId: number) {
+    this.jobs.delete(jobId);
+  }
+}
 
 const PLAYLIST_NOTE = "jobs_reason_playlistNames";
 
@@ -54,7 +80,7 @@ function albums(items: JobItem[]): Map<string, JobItem[]> {
   return groups;
 }
 
-async function groundOf(db: Db, job: Job, settings: Settings): Promise<Ground> {
+async function groundOf(db: Db, job: Job, settings: Settings, cache?: AlbumCache): Promise<Ground> {
   const { targets, targetRoot } = job.config;
   const named = [
     ...allowedRoots(settings),
@@ -62,11 +88,14 @@ async function groundOf(db: Db, job: Job, settings: Settings): Promise<Ground> {
     ...[targets?.music, targetRoot].filter((r) => r !== undefined),
   ];
   const roots = new Set((await Promise.all(named.map((r) => realpathOrName(r)))).concat(named).map((r) => path.resolve(r)));
+  const items = allItems(db, job.id);
+  const key = JSON.stringify([items.map((i) => i.sourcePath), [...roots]]);
+  const cached = cache?.get(job.id, key);
+  if (cached) return { listings: cached, roots, key };
   const listings = new Map<string, AlbumListing>();
   // A library or watch folder is no album, however much lies in it
-  for (const folder of albums(allItems(db, job.id)).keys())
-    if (!roots.has(path.resolve(folder))) listings.set(folder, await listAlbumFolder(folder));
-  return { listings, roots };
+  for (const folder of albums(items).keys()) if (!roots.has(path.resolve(folder))) listings.set(folder, await listAlbumFolder(folder));
+  return { listings, roots, key };
 }
 
 /** Where the files of this album go, or none: it is not all of one folder, or not all of it goes to one place. */
@@ -141,12 +170,20 @@ function playlistNote(folder: string, group: JobItem[], moves: Companion[]): str
 
 /**
  * Writes into the items which files of their albums go with them: the first track still to run carries them. Returns
- * the changed items. `preview`: a run that began meanwhile keeps what was on screen.
+ * the changed items. `preview`: it may go by folders read shortly before, and a run that began meanwhile keeps what
+ * was on screen.
  */
-export async function planAlbums(db: Db, jobId: number, settings: Settings, preview = false): Promise<number[]> {
+export async function planAlbums(
+  db: Db,
+  jobId: number,
+  settings: Settings,
+  { cache, preview = false }: { cache: AlbumCache; preview?: boolean },
+): Promise<number[]> {
   const job = getJob(db, jobId);
   if (job?.config.media !== "music" || job.config.decided) return [];
-  const ground = await groundOf(db, job, settings);
+  const ground = await groundOf(db, job, settings, preview ? cache : undefined);
+  // Also after a run: the folders are as it left them
+  if (!preview || !cache.get(jobId, ground.key)) cache.set(jobId, ground.key, ground.listings);
   return db.transaction(() => {
     if (preview && getJob(db, jobId)?.status === "executing") return [];
     const all = allItems(db, jobId);
@@ -186,11 +223,14 @@ export async function albumsDue(db: Db, jobId: number, settings: Settings, ids: 
   return [...albums(all)].flatMap(([folder, group]) => {
     if (!group.some((i) => ids.has(i.id)) || !group.every((i) => i.state === "done")) return [];
     const now = plan(folder, group, all, ground);
-    const replaced = group.some((i) => operationsOfItem(db, i.id).some((o) => o.backupPath));
+    const done = group.flatMap((i) => operationsOfItem(db, i.id));
+    const replaced = done.some((o) => o.backupPath);
+    const extras = new Set(group.flatMap((i) => i.companions.filter((c) => c.album).map((c) => c.from)));
+    const placed = new Set(done.filter((o) => extras.has(o.fromPath)).map((o) => pathKey(o.toPath)));
     return group.flatMap((carrier) => {
       const moved = new Set(performed(db, carrier).map((m) => m.from));
       const moves = carrier.companions.filter((c) => c.album && !moved.has(c.from) && now.some((n) => n.from === c.from && n.to === c.to));
-      return moves.length ? [{ carrier, moves, replaced }] : [];
+      return moves.length ? [{ carrier, moves, replaced, placed }] : [];
     });
   });
 }

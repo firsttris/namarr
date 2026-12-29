@@ -129,7 +129,7 @@ import {
   unsettled,
 } from "./decided.server.ts";
 import { friendlyError } from "./friendly-error.server.ts";
-import { albumsDue, planAlbums } from "./job-album.server.ts";
+import { AlbumCache, albumsDue, planAlbums } from "./job-album.server.ts";
 import {
   ALWAYS_REVIEW,
   BUSY,
@@ -305,6 +305,7 @@ export class JobService {
   private changing = 0;
   /** Files whose running time could not be read, by item. */
   private readonly unread = new Map<number, Unread>();
+  private readonly albumCache = new AlbumCache();
 
   constructor(private readonly deps: JobServiceDeps) {}
 
@@ -980,7 +981,10 @@ export class JobService {
     if (!job) throw new JobError(JOB_NOT_FOUND);
     this.assertIdle(job);
     // Asked for the preview as such, not for a change of it: what could not be read is read again
-    if (!patch) for (const { id } of allItems(this.deps.db, jobId)) this.unread.delete(id);
+    if (!patch) {
+      for (const { id } of allItems(this.deps.db, jobId)) this.unread.delete(id);
+      this.albumCache.forget(jobId);
+    }
     return this.computePreview(jobId, patch && { ...patch, order: ++this.patches });
   }
 
@@ -1153,7 +1157,7 @@ export class JobService {
       return true;
     });
     if (!current) return again();
-    changed.push(...(await planAlbums(db, jobId, this.settings(), true)));
+    changed.push(...(await planAlbums(db, jobId, this.settings(), { cache: this.albumCache, preview: true })));
     if (changed.length) this.deps.bus.emit({ type: "item.updated", jobId, itemIds: changed });
     return countItemsByState(db, jobId);
   }
@@ -1987,7 +1991,7 @@ export class JobService {
     if (action !== "test") {
       await this.moveAlbumFiles(job, { signal, ids: chosen ?? new Set(all.map((i) => i.id)) });
       // What did not go along is offered to a track that still waits
-      const ids = await planAlbums(db, jobId, settings);
+      const ids = await planAlbums(db, jobId, settings, { cache: this.albumCache });
       if (ids.length) bus.emit({ type: "item.updated", jobId, itemIds: ids });
     }
 
@@ -2018,7 +2022,7 @@ export class JobService {
     const action = job.config.action;
     const policy = job.config.conflictPolicy;
     const folders = settings.folders.map((f) => f.path);
-    for (const { carrier, moves, replaced } of await albumsDue(db, job.id, settings, ids)) {
+    for (const { carrier, moves, replaced, placed } of await albumsDue(db, job.id, settings, ids)) {
       // Two covers cannot be compared: the old one gives way where a track of the album did
       const conflict = policy === "keep-better" ? (replaced ? "overwrite" : "skip") : policy;
       const errors: string[] = [];
@@ -2032,14 +2036,21 @@ export class JobService {
             failed(msg("jobs_error_driveGone"));
             continue;
           }
+          // Two of the album for one name: replaced, the first would be in the trash and soon gone. "suffix" keeps both
+          const taken = replacesFiles(conflict) && placed.has(pathKey(target));
           const result = await this.moveOf(
             { jobId: job.id, itemId: carrier.id, noted: false },
             { from, to: target, action },
-            { conflict, abort: signal, onStep: (step) => setStep(db, { ...step, jobId: job.id, itemId: carrier.id }) },
+            {
+              conflict: taken ? "skip" : conflict,
+              abort: signal,
+              onStep: (step) => setStep(db, { ...step, jobId: job.id, itemId: carrier.id }),
+            },
           );
           if (result.status === "failed" && !signal.aborted) failed(result.error);
           else if (result.status === "skipped") failed(result.reason);
-          else if (result.status === "done" && action === "move")
+          if (result.status === "done") placed.add(pathKey(result.record.to));
+          if (result.status === "done" && action === "move")
             await cleanupStop(job, from, settings)
               .then((stop) => cleanupEmptyDirs(path.dirname(from), stop))
               .catch(() => []);

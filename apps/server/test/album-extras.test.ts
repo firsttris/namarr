@@ -13,11 +13,18 @@ const disk = vi.hoisted(() => ({
   full: undefined as string | undefined,
   other: undefined as string | undefined,
   after: undefined as { name: string; run: () => unknown } | undefined,
+  /** How often this folder was listed. */
+  watched: "",
+  reads: 0,
 }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   const mocked = {
     ...real,
+    readdir: (dir: string, options?: object) => {
+      if (dir === disk.watched) disk.reads++;
+      return real.readdir(dir, options as never);
+    },
     rename: async (from: string, to: string) => {
       if ([disk.full, disk.other].includes(path.basename(from))) throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
       await real.rename(from, to);
@@ -160,6 +167,8 @@ const along = (jobId: number) =>
 
 beforeEach(async () => {
   disk.full = disk.other = disk.after = undefined;
+  disk.watched = "";
+  disk.reads = 0;
   tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-extras-")));
   db = openDatabase(":memory:");
   setSettings(db, { folders: [{ path: tmp, name: "root", kind: "folder" }] });
@@ -245,23 +254,108 @@ describe("Begleitdateien eines Albums", () => {
     expect(await read(`${dir}/CD2/cover.jpg`)).toBe(`${dir}/CD2/cover.jpg`);
   });
 
-  it.each([
-    ["skip", 1],
-    ["suffix", 3],
-    ["overwrite", 1],
-  ] as const)("zwei CDs in einen Ordner, Konfliktregel %s: kein Cover geht verloren", async (conflictPolicy, covers) => {
-    const dir = `downloads/music/Two Sides [mbid-${DOUBLE_ID}]`;
-    await album(`${dir}/CD1`, ["01 - North", "02 - East"]);
-    await album(`${dir}/CD2`, ["01 - South", "02 - West"]);
-    for (const f of ["cover.jpg", "CD1/cover.jpg", "CD2/cover.jpg"]) await touch(`${dir}/${f}`);
-    const job = await analyse(["downloads/music"], { preset: "plex", conflictPolicy });
+  const COVERS = ["cover.jpg", "CD1/cover.jpg", "CD2/cover.jpg"];
+  const TWO = `downloads/music/Two Sides [mbid-${DOUBLE_ID}]`;
+  const TWO_TARGET = "media/music/The Sample Band/Two Sides (2020)";
+
+  async function twoDiscs() {
+    await album(`${TWO}/CD1`, ["01 - North", "02 - East"]);
+    await album(`${TWO}/CD2`, ["01 - South", "02 - West"]);
+    for (const f of COVERS) await touch(`${TWO}/${f}`);
+  }
+
+  /** The first cover is at the target, the others stayed, and none was put aside as replaced. */
+  async function firstWon(jobId: number) {
+    expect((await tree(TWO_TARGET)).filter((f) => f.includes("cover"))).toEqual(["cover.jpg"]);
+    expect(await read(`${TWO_TARGET}/cover.jpg`)).toBe(`${TWO}/cover.jpg`);
+    for (const f of COVERS.slice(1)) expect(await read(`${TWO}/${f}`)).toBe(`${TWO}/${f}`);
+    expect(allItems(db, jobId).some((i) => i.error?.includes("cover.jpg"))).toBe(true);
+  }
+
+  it.each(["skip", "overwrite", "keep-better"] as const)(
+    "zwei CDs in einen Ordner, Konfliktregel %s: das erste Cover gewinnt, die anderen bleiben",
+    async (conflictPolicy) => {
+      await twoDiscs();
+      // Something for keep-better to replace, so that it would replace covers too
+      if (conflictPolicy === "keep-better") await touch(`${TWO_TARGET}/101 - North.flac`, "x");
+      const job = await analyse(["downloads/music"], { preset: "plex", conflictPolicy });
+      await jobs.executeNow(job);
+      await firstWon(job);
+      await jobs.undo({ jobId: job });
+      for (const f of COVERS) expect(await read(`${TWO}/${f}`)).toBe(`${TWO}/${f}`);
+    },
+  );
+
+  it("zwei CDs in einen Ordner, Konfliktregel suffix: alle Cover kommen an", async () => {
+    await twoDiscs();
+    const job = await analyse(["downloads/music"], { preset: "plex", conflictPolicy: "suffix" });
     await jobs.executeNow(job);
-    const all = [...(await tree("downloads/music")), ...(await tree("media/music"))].filter((f) => f.includes("cover"));
-    expect(all).toHaveLength(3);
-    const target = await tree("media/music/The Sample Band/Two Sides (2020)");
-    expect(target.filter((f) => /^cover( \(\d\))?\.jpg$/.test(f))).toHaveLength(covers);
-    await jobs.undo({ jobId: job });
-    for (const f of ["cover.jpg", "CD1/cover.jpg", "CD2/cover.jpg"]) expect(await read(`${dir}/${f}`)).toBe(`${dir}/${f}`);
+    expect((await tree(TWO_TARGET)).filter((f) => f.includes("cover"))).toEqual(["cover (1).jpg", "cover (2).jpg", "cover.jpg"]);
+  });
+
+  it.each(["overwrite", "keep-better"] as const)(
+    "auch ein späterer Lauf desselben Jobs ersetzt das Cover des Albums nicht (%s)",
+    async (conflictPolicy) => {
+      await twoDiscs();
+      if (conflictPolicy === "keep-better") await touch(`${TWO_TARGET}/101 - North.flac`, "x");
+      const job = await analyse(["downloads/music"], { preset: "plex", conflictPolicy });
+      await jobs.executeNow(job);
+      const west = allItems(db, job).find((i) => i.sourcePath.endsWith("02 - West.flac"))!;
+      await jobs.undo({ jobId: job, itemIds: [west.id] });
+      await jobs.recompute(job);
+      expect(along(job).filter((f) => f.endsWith("cover.jpg")).length).toBeGreaterThan(0);
+      await jobs.executeNow(job);
+      await firstWon(job);
+    },
+  );
+
+  it("die Vorschau liest den Albumordner nicht bei jeder Änderung neu, der Lauf schon", async () => {
+    await album();
+    await touch(`${ALBUM}/cover.jpg`);
+    const job = await analyse();
+    disk.watched = p(ALBUM);
+    await jobs.recompute(job, { preset: "plex" });
+    await jobs.recompute(job, { preset: "jellyfin" });
+    expect(disk.reads).toBe(0);
+    await touch(`${ALBUM}/notes.txt`);
+    await jobs.recompute(job, { preset: "jellyfin" });
+    expect(along(job)).toEqual(["The Sample Band - First Light/cover.jpg"]);
+    await jobs.executeNow(job);
+    expect(disk.reads).toBeGreaterThan(0);
+    expect(await exists(`${TARGET}/cover.jpg`)).toBe(true);
+    expect(await exists(`${ALBUM}/notes.txt`)).toBe(true);
+  });
+
+  it.each([
+    ["nach einer halben Minute", () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000)],
+    [
+      "nach geänderten Einstellungen",
+      () =>
+        setSettings(db, {
+          folders: [
+            { path: tmp, name: "a", kind: "folder" },
+            { path: p("media"), name: "b", kind: "folder" },
+          ],
+        }),
+    ],
+  ])("%s liest die Vorschau neu", async (_name, change) => {
+    await album();
+    await touch(`${ALBUM}/cover.jpg`);
+    const job = await analyse();
+    await touch(`${ALBUM}/notes.txt`);
+    change();
+    await jobs.recompute(job, { preset: "jellyfin" });
+    vi.restoreAllMocks();
+    expect(along(job)).toContain("The Sample Band - First Light/notes.txt");
+  });
+
+  it("ohne Änderung neu berechnen liest sofort neu", async () => {
+    await album();
+    await touch(`${ALBUM}/cover.jpg`);
+    const job = await analyse();
+    await touch(`${ALBUM}/notes.txt`);
+    await jobs.recompute(job);
+    expect(along(job)).toContain("The Sample Band - First Light/notes.txt");
   });
 
   it.each(["skip", "keep-better", "overwrite", "suffix"] as const)("ein Cover am Ziel, Konfliktregel %s", async (conflictPolicy) => {
