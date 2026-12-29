@@ -22,7 +22,6 @@ import pino from "pino";
 import { setupGuard } from "./auth.server.ts";
 import { ChecksumService } from "./checksums.server.ts";
 import { ContentCheckService } from "./content-check.server.ts";
-import { ConvertService } from "./convert.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
 import { FilmInfo } from "./film-info.server.ts";
@@ -67,8 +66,6 @@ export type Runtime = {
   intro: IntroService;
   /** Trying out what converting a video would do. */
   samples: SampleService;
-  /** The queue of videos to convert. */
-  convert: ConvertService;
   inspector: LibraryInspector;
   quasarr: QuasarrService;
   upgrade: UpgradeService;
@@ -351,32 +348,14 @@ export function runtime(): Runtime {
     mapQuasarrPath: (p) => quasarr.mapOutputPath(p),
   });
   const transcoder = new Transcoder(env.ffmpeg, log);
-  // Made further down; asked only at run time
-  let checksums!: ChecksumService;
-  const convert: ConvertService = new ConvertService({
-    db,
-    bus,
-    log,
-    ffmpeg: env.ffmpeg,
-    ffprobe: env.ffprobe,
-    inFileQueue: (work) => jobs.inFileQueue(work),
-    settleFirst: () => jobs.settleFirst(),
-    changed: (titleIds) => inspect(titleIds),
-    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
-    busy: () => transcoder.active > 0 || samples.active || checksums.watched,
-  });
   const samples = new SampleService({
-    measured: (choice, size, pixels, seconds) => {
-      // Next to a conversion it says little about this machine
-      if (!convert.active) convert.measured(choice, size, pixels, seconds, "sample");
-    },
     db,
     log,
     ffmpeg: env.ffmpeg,
     ffprobe: env.ffprobe,
     dir: path.join(env.configDir, "samples"),
   });
-  checksums = new ChecksumService({
+  const checksums = new ChecksumService({
     db,
     bus,
     log,
@@ -406,7 +385,6 @@ export function runtime(): Runtime {
     nfo,
     intro,
     samples,
-    convert,
     inspector,
     quasarr,
     upgrade,
@@ -474,8 +452,6 @@ export function runtime(): Runtime {
   };
   tidy();
   setInterval(tidy, 6 * 3600 * 1000).unref();
-  // What a stop left half done, then the queue goes on
-  void convert.start(INSPECT_FIRST_MS).catch((err) => log.error({ err }, "The conversions could not go on"));
   log.info({ configDir: env.configDir, demo: env.demo }, "namarr ready");
   return rt;
 }

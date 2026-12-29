@@ -38,7 +38,7 @@ function renamedByDay(db: AnyDb, now: Date, days: number) {
       and(
         gte(operations.executedAt, first),
         isNull(operations.undoneAt),
-        notInArray(operations.action, ["tracks", "chapters", "convert", "delete", "retime", "nfo", "nfo-renew"]),
+        notInArray(operations.action, ["tracks", "chapters", "delete", "retime", "nfo", "nfo-renew"]),
       ),
     )
     .all();

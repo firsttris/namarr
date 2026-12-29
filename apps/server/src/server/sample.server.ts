@@ -113,8 +113,6 @@ export type SampleDeps = {
   now?: () => number;
   maxBytes?: number;
   freeBytes?: (dir: string) => Promise<number>;
-  /** How long the scenes really took, for the estimates of this machine; not asked while a file is converted. */
-  measured?: (choice: Choice, size: [number, number], pixels: number, seconds: number) => void;
 };
 
 /** The folders namarr makes, named by the session: nothing else is ever removed. */
@@ -361,13 +359,6 @@ export class SampleService {
       const stat = await fs.stat(video.file);
       const length = scenes.reduce((sum, s) => sum + s.length, 0);
       const other = session.source.reduce((sum, s) => sum + s.otherBytes, 0) / length;
-      const pixels = measures.reduce((sum, m) => sum + m.encodedFrames, 0) * video.width * video.height;
-      this.deps.measured?.(
-        variant.choice,
-        [video.width, video.height],
-        pixels,
-        measures.reduce((sum, m) => sum + m.seconds, 0),
-      );
       variant.scenes = made;
       variant.estimate = estimate({ size: stat.size, duration: video.duration, otherBytesPerSecond: other }, measures);
       variant.state = "done";

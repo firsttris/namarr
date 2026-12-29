@@ -67,7 +67,7 @@ export async function measureSource(video: VideoSource, scene: Scene, { ffprobe,
 }
 
 /** Sound that Matroska cannot hold as it is. */
-export const UNPACKABLE = new Set(["pcm_bluray", "pcm_dvd", "pcm_s8", "pcm_f32be", "pcm_f64be", "adpcm_ima_qt"]);
+const UNPACKABLE = new Set(["pcm_bluray", "pcm_dvd", "pcm_s8", "pcm_f32be", "pcm_f64be", "adpcm_ima_qt"]);
 
 export type Encoded = Pick<Measure, "encodedBytes" | "encodedFrames" | "seconds">;
 

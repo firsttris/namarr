@@ -159,8 +159,6 @@ async function shutdown(signal: string) {
   rt.log.info({ signal }, "Stopping namarr");
   rt.transcoder.stop();
   rt.samples.stop();
-  // Ends ffmpeg; the file it was converting is as it was
-  await Promise.race([rt.convert.stop(), new Promise((r) => setTimeout(r, 5_000))]);
   rt.subsync.stop();
   rt.checksums.stop();
   await rt.watch.stop();

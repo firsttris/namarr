@@ -206,7 +206,7 @@ of the library again at night and compares. **Settings → File check** turns it
   waits for its turn. A library folder that is not there is left out, and its files do not count as read. After three
   read errors in a row, a folder is left alone for that night.
 - **Kind to the disks:** one file at a time from start to end, at most as fast as you allow. It waits while namarr
-  renames, copies, unpacks or removes tracks, while the preview converts a video or a sample runs, and while one plays in namarr. It does not
+  renames, copies, unpacks or removes tracks, while a video or a sample is converted, and while one plays in namarr. It does not
   notice other programs playing from the same disk. A large file may take more than one window: it goes on where it
   stopped, also after a restart.
 - **The first checksum proves nothing** about what happened before it. It is what later readings are compared with.
@@ -260,10 +260,11 @@ see [Installation](installation.md)). Without them the file is played as it is.
 If the converted preview does not play, **Play the original** shows the file as it is, possibly without sound. The
 converted preview was only tried in Chromium; Safari and iOS may refuse it, because it cannot be read in parts.
 
-## Make a video smaller
+## Try out a smaller version
 
-**Make smaller** on a file of a film or episode (page of its title; from *Worth it most* on the storage page, open the
-title) converts it. Nothing is ever converted that you did not start.
+**Try smaller** on a file of a film or episode (page of its title; from *Worth it most* on the storage page, open the
+title) shows what converting it would do, before anything is converted. namarr converts a few short scenes and only
+reads your file. It does not convert whole files yet.
 
 | Choice | Options (the first is preselected) |
 |---|---|
@@ -271,26 +272,8 @@ title) converts it. Nothing is ever converted that you did not start.
 | Quality | **Balanced** · **Like the original** (usually hardly a difference, saves less) · **Small** (visibly smoother) |
 
 Quality is a constant quality (CRF) of `libx265` (preset medium) or `libsvtav1` (preset 6), not a fixed size: a calm
-picture gets smaller by itself than a grainy one. 10-bit video stays 10 bit, HDR10 and HLG stay HDR; resolution and
-frame rate are kept; colour resolution of 4:2:2 or 4:4:4 becomes 4:2:0, and the page says so.
-
-### What the dialog says at once
-
-The size now, **about** what it becomes, what that saves and how long it takes, for the chosen format and quality; each
-quality shows its own size.
-
-- **Size:** running time × the usual video bit rate for the resolution, plus the sound tracks; the same figure as on the
-  storage page. It is a guess from the outside: a grainy film can come out several times as large, a calm or small
-  picture much smaller. It is never more than the file has now.
-- **Time:** frames and resolution of the file over the speed of this machine. namarr keeps what it really measured, from
-  samples and finished conversions, per format, quality and resolution. Before there is anything, it encodes two seconds
-  of a generated picture per format, once, with low priority and only while nothing plays and nothing is converted. Until
-  then the dialog says that it is still measuring. 10-bit and grainy films take longer than that first figure says.
-
-### Look at the picture first
-
-Optional. namarr converts a few short scenes and only reads your file; what it measures replaces the guess for that
-choice, and the dialog says which of the two it shows. You can try several combinations one after the other.
+picture gets smaller by itself than a grainy one. 10-bit video stays 10 bit, HDR10 and HLG stay HDR; resolution, sound
+tracks and frame rate are kept; colour resolution of 4:2:2 or 4:4:4 becomes 4:2:0, and the page says so. You can try several combinations one after the other and compare them.
 
 - **Scenes:** up to five of five seconds, spread between 8 % and 88 % of the running time (not the opening or the end
   credits), the same every time for the same file. A short video has fewer.
@@ -304,46 +287,16 @@ choice, and the dialog says which of the two it shows. You can try several combi
   estimated. *Worth it* means at least 30 % smaller; *rather not* 10 to 30 %; below that it is not worth it.
 - **Time:** how long the scenes took, for the whole running time, on this machine with low priority. A range too.
 
-One sample runs at a time. You can cancel it, or close the window: it goes on (at most two hours) and its result waits.
-Everything is written to `samples` in the config folder (at most 2 GB, three videos), in folders of its own (other files
-there are left alone), and removed on **Delete sample**, on cancel or error, six hours after you last looked at it, and
-when namarr stops or starts. namarr checks the free space before a sample starts and never writes into the last 200 MB.
-Trying a combination again keeps the result before until the new one is there.
+**Not tried, with the reason:** Dolby Vision and HDR10+ (their picture data would be lost), interlaced video (DVD, TV
+recordings, also where only the storage is interlaced), damaged or incomplete files, files without a running time or resolution. If a device only cannot open the
+kind of file (MP4, TS), no conversion is needed: repacking into MKV loses nothing (namarr does not do that yet).
 
-### While it runs, and after
-
-One file at a time, with low priority; files you start meanwhile wait their turn. The file on the page of the title shows
-its progress and about how long is left, with **Pause** (ffmpeg stops where it is, and the queue with it) and
-**Cancel**. You can close the page. After a restart the queue goes on; the file that was being converted starts again
-from the beginning.
-
-When it is done the file shows the size before and after, with **Play the new file**, **Undo**, **Delete the original**
-and **Hide**.
-
-The new file is written next to the old one, under a hidden name that no scan and no media server takes for a video.
-All sound tracks, subtitles, chapters, attachments and covers, their languages and default and forced marks, HDR10 and
-HLG data, resolution and frame rate are kept; sound that MKV cannot hold as it is (Blu-ray and DVD PCM) becomes FLAC
-without loss, and MP4 subtitles become SRT. Before it takes the place of the old file, namarr checks that all of this is
-there, that the running time and the number of pictures and packets are the same, and that the new file can be read to
-its end. **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
-the new file is too large.
-
-The original stays next to it as a [backup](#backups-of-replaced-and-deleted-files), and the history can undo the
-conversion. **The space is only free once the backup is deleted.** A file that another name still holds (a hard link, a
-download that is still seeding) frees nothing, and the dialog says so.
-
-A file that is not MKV (MP4, TS, AVI …) becomes MKV with the same name otherwise; undo brings the old one back. The
-rest of the name stays as it is, even if it names the old codec (`x264`).
-
-**Not converted, with the reason:** Dolby Vision and HDR10+ (their picture data would be lost), interlaced video (DVD,
-TV recordings, also where only the storage is interlaced), damaged or incomplete files, files without a running time or
-resolution, symbolic links, several video tracks, a picture marked as rotated, chapters in an order of their own, and
-MKV tracks with a more precise language than ffmpeg can write (`pt-BR` next to `por`). A file that changed, moved or
-disappeared since you started it, or whose folder cannot be reached, is left out and the queue goes on. namarr checks the
-free space before each file and while it runs, and never writes into the last 200 MB.
-
-H.265 cannot take a picture of an odd width or height. It needs `ffmpeg` and `ffprobe`, with `libx265` and `libsvtav1`
-(the image and the AppImage bring them; AV1 is greyed out if the encoder is missing).
+**Limits and temporary files:** one sample runs at a time. You can cancel it, or close the window: it goes on (at most
+two hours) and its result waits. Everything is written to `samples` in the config folder (at most 2 GB, three videos),
+in folders of its own (other files there are left alone), and removed on **Delete sample**, on cancel or error, six hours after you last looked at it, and when namarr stops or
+starts. namarr checks the free space before a sample starts and never writes into the last 200 MB. Trying a combination
+again keeps the result before until the new one is there. H.265 cannot take a picture of an odd width or height. It needs `ffmpeg` and `ffprobe`, with `libx265` and
+`libsvtav1` (the image and the AppImage bring them; AV1 is greyed out if the encoder is missing).
 
 ## In an external player
 
@@ -465,10 +418,10 @@ view and the month are part of the address.
   too small to see is one slice with its number; the list has all of it, and does everything the chart does, by keyboard
   too.
 - Everything below follows the level chosen above, the whole library or one series:
-  - **What you can save:** converting large files to H.265 or AV1 (an estimate), audio tracks that are not needed (with the
+  - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
     files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
-    changes every estimate on the page. On the page of a title, [Make smaller](#make-a-video-smaller) converts the files;
-    the sizes there are the same as here (both for the quality *balanced*).
+    changes every estimate on the page. namarr does not convert whole files yet; on the page of a title you can first
+    [try it on a few scenes](#try-out-a-smaller-version).
   - **By format** and **by resolution:** a format leads to the titles that have files in it, ignored ones included. The
     overview can filter by format too, and a series then lists its episodes in that format.
   - **Worth it most:** sorted by the estimated saving, with resolution, format, bit rate and the size now and

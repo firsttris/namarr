@@ -36,10 +36,8 @@ export type FileActions = {
   check?: CheckActions;
   /** Unset without ffprobe. */
   removeTracks?: (id: number, name: string) => void;
-  /** Make it smaller. `label`: what it is, as the page names it. */
-  sample?: (id: number, label: string) => void;
-  /** What is being made of the file, or became of it. `instead`: it stands in place of the buttons. */
-  conversion?: (file: TitleFile, name: string) => { box: ReactNode; instead: boolean } | undefined;
+  /** Try out what converting it would do. */
+  sample?: (id: number, name: string) => void;
 };
 
 const within = (root: string, file: string) => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
@@ -95,7 +93,6 @@ function LibraryFileCard(props: {
   // With everything read, the card says all that reading it again would
   const complete = file.media?.version === MEDIA_VERSION;
   const probe = complete ? undefined : actions.probes[file.id];
-  const conversion = actions.conversion?.(file, name);
   return (
     <div className="flex flex-col gap-2 text-xs">
       <div className="flex flex-col gap-0.5">
@@ -118,8 +115,7 @@ function LibraryFileCard(props: {
       {actions.check && <FileCheckNote file={file} actions={actions.check} />}
       <FileCondition file={file} expected={actions.tooShort[file.id]} language={actions.language} filtered={actions.filtered} />
       {actions.sidecars(file.id)}
-      {conversion?.box}
-      <div className={conversion?.instead ? "hidden" : "flex flex-wrap items-center gap-2"}>
+      <div className="flex flex-wrap items-center gap-2">
         {props.children}
         <Button
           size="sm"
@@ -151,7 +147,7 @@ function LibraryFileCard(props: {
           </Button>
         )}
         {actions.sample && (
-          <Button size="sm" variant="marked" aria-label={`${m.sample_open()}: ${name}`} onClick={() => actions.sample?.(file.id, label)}>
+          <Button size="sm" aria-label={`${m.sample_open()}: ${name}`} onClick={() => actions.sample?.(file.id, name)}>
             {m.sample_open()}
           </Button>
         )}

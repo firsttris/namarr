@@ -4,11 +4,9 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
-import { ConvertDialog } from "~/components/ConvertDialog";
 import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
-import { conversionOf, FileConversion, takesOver, useConversionsEnd } from "~/components/FileConversion";
 import { InfoFiles } from "~/components/InfoFiles";
 import { FindIntroButton, IntroFinder } from "~/components/IntroFinder";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
@@ -16,6 +14,7 @@ import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/Libra
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
+import { SampleDialog } from "~/components/SampleDialog";
 import { SubtitleCheck, SubtitleCheckButton } from "~/components/SubtitleCheck";
 import { TitleFilesOutcome, useTitleFiles } from "~/components/TitleFiles";
 import { TrackTasks } from "~/components/TrackTasks";
@@ -34,7 +33,6 @@ import {
   setSeasonIgnoredFn,
   setTitleIgnoredFn,
 } from "~/functions/collection.functions";
-import { listConversionsFn } from "~/functions/convert.functions";
 import { checkNfoFn } from "~/functions/nfo.functions";
 import { localeOf } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
@@ -95,13 +93,6 @@ function LibraryTitlePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [ask, confirmDialog] = useConfirm();
-  const conversions = useQuery({
-    queryKey: ["convert"],
-    queryFn: () => listConversionsFn(),
-    // For the remaining time, also where an event got lost
-    refetchInterval: (q) => (q.state.data?.items.some((i) => i.state === "running") ? 5000 : false),
-  });
-  useConversionsEnd(conversions.data);
 
   const query = useQuery({
     queryKey: ["library", "title", numericId],
@@ -186,7 +177,7 @@ function LibraryTitlePage() {
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [removing, setRemoving] = useState<{ fileIds: number[]; name: string } | null>(null);
-  const [converting, setConverting] = useState<{ fileId: number; name: string } | null>(null);
+  const [sampling, setSampling] = useState<{ fileId: number; name: string } | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
 
   const search = useMutation({
@@ -356,16 +347,7 @@ function LibraryTitlePage() {
     },
     // Without ffprobe there is nothing to offer; the storage page says why
     removeTracks: tracks.available ? (id, name) => setRemoving({ fileIds: [id], name }) : undefined,
-    sample: (fileId, label) => setConverting({ fileId, name: title.kind === "movie" && title.year ? `${label} (${title.year})` : label }),
-    conversion: (file, name) => {
-      const item = conversionOf(conversions.data, file.id);
-      if (!item) return undefined;
-      const play = () => setPlayingFile({ id: file.id, label: title.title, path: file.path, quality: file.quality, size: file.size });
-      return {
-        instead: takesOver(item),
-        box: <FileConversion item={item} waiting={conversions.data?.waiting} name={name} onPlay={play} />,
-      };
-    },
+    sample: (fileId, name) => setSampling({ fileId, name }),
   };
 
   return (
@@ -712,13 +694,11 @@ function LibraryTitlePage() {
                 <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-muted uppercase">
                   {op.action === "chapters"
                     ? m.intro_history()
-                    : op.action === "convert"
-                      ? m.actions_convert()
-                      : op.action === "tracks" && op.removed
-                        ? removedText(op.removed)
-                        : op.action === "retime"
-                          ? m.actions_retime()
-                          : op.action}
+                    : op.action === "tracks" && op.removed
+                      ? removedText(op.removed)
+                      : op.action === "retime"
+                        ? m.actions_retime()
+                        : op.action}
                   {op.shift && ` · ${shiftText(op.shift, localeOf())}`}
                 </span>
                 <span className="min-w-0 flex-grow truncate font-mono text-ink" title={`${op.fromPath} → ${op.toPath}`}>
@@ -777,7 +757,7 @@ function LibraryTitlePage() {
           onClose={() => setRemoving(null)}
         />
       )}
-      {converting && <ConvertDialog fileId={converting.fileId} name={converting.name} onClose={() => setConverting(null)} />}
+      {sampling && <SampleDialog fileId={sampling.fileId} name={sampling.name} onClose={() => setSampling(null)} />}
       {confirmDialog}
     </div>
   );

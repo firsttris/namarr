@@ -33,8 +33,6 @@ export type RecordedAction =
   | "hardlink"
   | "symlink"
   | "tracks"
-  /** A video converted to another format, the old one kept as backup. */
-  | "convert"
   | "chapters"
   | "delete"
   | "retime"
@@ -45,7 +43,7 @@ export type RecordedAction =
  * The file was written anew under its name (tracks removed, chapters added), the old one is the backup: the same video,
  * not a rename.
  */
-export const isNewVersion = (action: string) => action === "tracks" || action === "chapters" || action === "convert";
+export const isNewVersion = (action: string) => action === "tracks" || action === "chapters";
 
 /** An info file written or written anew: no renaming. */
 export const isNfoWrite = (action: string) => action === "nfo" || action === "nfo-renew";
@@ -375,7 +373,7 @@ export async function flushed(file: string): Promise<void> {
 export type RemovedTracks = { audio: number; subtitles: number; size?: number };
 
 /** What `replaceFile` is about to do, noted before it does it (`recoverReplace`). */
-export type ReplaceStep = { file: string; part: string; backup: string; size: number; retimed?: Retimed; to?: string };
+export type ReplaceStep = { file: string; part: string; backup: string; size: number; retimed?: Retimed };
 /** What makes the new version a subtitle with other times. */
 export type Retimed = Pick<OperationRecord, "digest" | "shift">;
 
@@ -391,7 +389,6 @@ export const backupNameOf = (file: string, now: number) => `${file}${BACKUP_MARK
 /**
  * Puts a new version of a file, written next to it, in its place. The old one stays as a backup, so undo brings it
  * back. With hard links the name is never empty; without them it is for the moment between two renames.
- * `to`: the new version has another name (another container); nothing that has that name is ever replaced.
  */
 export async function replaceFile(
   file: string,
@@ -402,20 +399,10 @@ export async function replaceFile(
     expected,
     retimed,
     changedMessage = msg("tracks_refused_changed"),
-    to = file,
-  }: {
-    now?: () => number;
-    onStep?: (step: ReplaceStep) => void;
-    expected?: Stats;
-    retimed?: Retimed;
-    changedMessage?: string;
-    to?: string;
-  } = {},
+  }: { now?: () => number; onStep?: (step: ReplaceStep) => void; expected?: Stats; retimed?: Retimed; changedMessage?: string } = {},
 ): Promise<OperationRecord> {
   const backup = backupNameOf(file, now());
   if (await exists(backup)) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: backup }));
-  const renamed = to !== file;
-  if (renamed && (await lstatOrUndefined(to))) throw new FileOpError(msg("fileops_error_targetExistsAt", { path: to }));
   // The version the new one was made from: writing that to the disk took a while
   const was = expected ?? (await fs.lstat(file));
   const asExpected = async (at: string) => sameFile(await lstatOrUndefined(at), was);
@@ -426,7 +413,7 @@ export async function replaceFile(
     const before = { size: was.size, inode: was.ino, mtime: Math.floor(was.mtimeMs), digest: digestOf(await fs.readFile(file)) };
     retimed = { ...retimed, shift: { ...retimed.shift, before } };
   }
-  onStep?.({ file, part, backup, size, ...(retimed ? { retimed } : {}), ...(renamed ? { to } : {}) });
+  onStep?.({ file, part, backup, size, ...(retimed ? { retimed } : {}) });
   // No hard links (exFAT, some SMB and FUSE mounts): aside first
   const linked = await fs.link(file, backup).then(
     () => true,
@@ -440,18 +427,7 @@ export async function replaceFile(
       // rename() would replace it, and there is no other way here
       throw new FileOpError(msg("tracks_error_nameTaken", { path: backup }));
     }
-    if (!renamed) await fs.rename(part, file);
-    else {
-      const made = await fs.lstat(part);
-      await publish(part, to);
-      try {
-        // The old version lives on as the backup: its own name goes
-        if (linked) await fs.rm(file);
-      } catch (e) {
-        if (sameFile(await lstatOrUndefined(to), made)) await fs.rm(to, { force: true });
-        throw e;
-      }
-    }
+    await fs.rename(part, file);
   } catch (e) {
     const [there, aside] = [await lstatOrUndefined(file), await lstatOrUndefined(backup)];
     if (sameFile(there, aside)) await fs.rm(backup, { force: true });
@@ -459,9 +435,9 @@ export async function replaceFile(
     throw e;
   }
   await syncDir(path.dirname(file));
-  const after = await fs.lstat(to);
+  const after = await fs.lstat(file);
   const action = retimed ? "retime" : "tracks";
-  return { action, ...retimed, from: file, to, size, inode: after.ino, mtime: after.mtimeMs, backup, createdDirs: [] };
+  return { action, ...retimed, from: file, to: file, size, inode: after.ino, mtime: after.mtimeMs, backup, createdDirs: [] };
 }
 
 /** The new names on the disk; not every file system can. */
@@ -485,9 +461,7 @@ export async function recoverReplace({
   backup,
   size,
   retimed,
-  to,
 }: Omit<ReplaceStep, "backup" | "size"> & Partial<ReplaceStep>): Promise<{ done: boolean; record?: OperationRecord }> {
-  if (to && to !== file) return recoverRenamed({ file, part, backup, size, to });
   const [there, half] = [await lstatOrUndefined(file), await lstatOrUndefined(part)];
   const aside = backup ? await lstatOrUndefined(backup) : undefined;
   if (!there) {
@@ -524,47 +498,6 @@ export async function recoverReplace({
     createdDirs: [],
   };
   return { done: true, record };
-}
-
-/** `recoverReplace` for a new version with another name: the old name goes only once the new one is complete. */
-async function recoverRenamed({
-  file,
-  part,
-  backup,
-  size,
-  to,
-}: {
-  file: string;
-  part: string;
-  backup?: string;
-  size?: number;
-  to: string;
-}): Promise<{ done: boolean; record?: OperationRecord }> {
-  const [old, half, made] = [await lstatOrUndefined(file), await lstatOrUndefined(part), await lstatOrUndefined(to)];
-  const aside = backup ? await lstatOrUndefined(backup) : undefined;
-  // Ours: the size that was noted, and no other file than the partial one where that is still there
-  const complete = made && made.size === size && (!half || sameFile(made, half));
-  if (complete && aside && (!old || sameFile(old, aside))) {
-    await fs.rm(part, { force: true });
-    if (old) await fs.rm(file, { force: true });
-    const record: OperationRecord = {
-      action: "tracks",
-      from: file,
-      to,
-      size: made.size,
-      inode: made.ino,
-      mtime: made.mtimeMs,
-      backup,
-      createdDirs: [],
-    };
-    return { done: true, record };
-  }
-  if (!old) {
-    if (!aside) return { done: false };
-    await fs.rename(backup!, file);
-  } else if (sameFile(old, aside)) await fs.rm(backup!, { force: true });
-  await fs.rm(part, { force: true });
-  return { done: true };
 }
 
 /** Gives a finished copy its name without ever replacing a file that appeared meanwhile. */
@@ -1026,14 +959,8 @@ export async function undoOperation(
         // Changed without changing its size (mkvpropedit): the backup does not have that
         if (record.mtime !== undefined && Math.floor(current.mtimeMs) !== Math.floor(record.mtime))
           return { status: "failed", reason: msg("fileops_undo_targetChanged") };
-        if (home === record.to) {
-          // In one step: the name is never empty
-          await fs.rename(record.backup, record.to);
-        } else {
-          // Another container: the old file gets its name back before the new one goes
-          await fs.rename(record.backup, home!);
-          await fs.unlink(record.to);
-        }
+        // In one step: the name is never empty
+        await fs.rename(record.backup, record.to);
       } else if (record.action === "unpack") {
         const gone = (e: unknown) => ({
           status: "failed" as const,

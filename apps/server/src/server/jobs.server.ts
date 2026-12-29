@@ -2249,8 +2249,7 @@ export class JobService {
       const back = touched.filter((o) => done.has(o.id) && !decided.has(o.jobId!));
       this.deps.onUndone?.(
         back
-          // A converted file of another container has its old name again: the library follows like after a rename
-          .filter((o) => (!isNewVersion(o.action) || o.fromPath !== o.toPath) && o.action !== "retime")
+          .filter((o) => !isNewVersion(o.action) && o.action !== "retime")
           .map((o) => ({
             fromPath: o.fromPath,
             toPath: o.toPath,
@@ -2258,7 +2257,7 @@ export class JobService {
             ...(replaced.has(o.id) ? { restored: replaced.get(o.id)!.old.file, entry: replaced.get(o.id)!.entry } : {}),
           })),
       );
-      const versions = back.filter((o) => isNewVersion(o.action)).map((o) => o.fromPath);
+      const versions = back.filter((o) => isNewVersion(o.action)).map((o) => o.toPath);
       if (versions.length) this.deps.onVersionsRestored?.(versions);
       // An open check of subtitle times shows them as they were again
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });

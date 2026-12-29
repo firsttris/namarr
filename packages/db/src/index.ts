@@ -80,4 +80,3 @@ export function openDatabase(file: string, options: { migrationsFolder?: string;
   migrate(db, { migrationsFolder });
   return db;
 }
-export * from "./conversions.ts";

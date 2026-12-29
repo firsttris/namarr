@@ -178,7 +178,7 @@ export function suggestRemoval(tracks: Track[], keep: string[]): number[] {
 }
 
 /** `ger`, `de-AT`, `deu` → `de`. */
-export function mainLanguage(code: string): string {
+function mainLanguage(code: string): string {
   const main = code.split("-")[0]!;
   try {
     return new Intl.Locale(trackLanguage(main) ?? main).language;

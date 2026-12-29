@@ -45,9 +45,6 @@ export class Refresher {
       case "tracks.progress":
         this.add(["tracks"]);
         break;
-      case "convert.progress":
-        this.add(["convert"]);
-        break;
       case "subsync.progress":
         this.add(["subsync"]);
         break;
