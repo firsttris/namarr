@@ -157,7 +157,7 @@ Images are published to `ghcr.io/firsttris/namarr` and `tristanteu/namarr` for `
 A new version is published by pushing a tag `vX.Y.Z` (see [Releases](development.md#releases));
 `edge` is built by hand with the *Release* workflow on `main`. The image contains static builds of `ffprobe` and `ffmpeg`:
 resolution and codecs are read even from files whose names say nothing about them, the video preview plays audio
-browsers cannot, and you can [try out a smaller version](library.md#try-out-a-smaller-version) of a film.
+browsers cannot, and you can [make a video smaller](library.md#make-a-video-smaller).
 
 ## Updates and backup
 
@@ -246,7 +246,7 @@ target becomes the default library for movies and series.
 | `NAMARR_DEMO` | – | `1`: offline demo catalog instead of TMDB, to try the UI and for the E2E tests. |
 | `NAMARR_LOG_LEVEL` | `info` | pino log level. |
 | `NAMARR_FFPROBE` | `ffprobe` | The ffprobe to run; the AppImage sets its own. |
-| `NAMARR_FFMPEG` | `ffmpeg` | The ffmpeg that converts audio for the [video preview](library.md#video-preview), finds [openings](library.md#find-intro) and makes [samples](library.md#try-out-a-smaller-version); the AppImage sets its own. |
+| `NAMARR_FFMPEG` | `ffmpeg` | The ffmpeg that converts audio for the [video preview](library.md#video-preview), finds [openings](library.md#find-intro) and [converts videos](library.md#make-a-video-smaller); the AppImage sets its own. |
 | `NAMARR_7ZIP` | `7zz`, then `7z` | The [7-Zip](#7-zip) to run for packed downloads. |
 | `NAMARR_BROWSER` | – | AppImage only: the browser for the window, e.g. `/usr/bin/chromium`. |
 
