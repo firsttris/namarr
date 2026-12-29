@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import {
   type ChecksumState,
   isParked,
@@ -518,7 +519,15 @@ export class LibraryService {
 
   /** Updates the persistent library immediately after an undo restores files. */
   syncUndoneOperations(
-    ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null; restored?: string; entry?: Replacement["entry"] }[],
+    ops: {
+      fromPath: string;
+      toPath: string;
+      restore?: LibraryRestore | null;
+      restored?: string;
+      entry?: Replacement["entry"];
+      /** A conversion that changed the container: the same file, not a rename to take back. */
+      converted?: boolean;
+    }[],
   ): void {
     if (!ops.length) return;
     // Deleted videos are back: their entries too, and the episode list of a series that had gone with them
@@ -540,6 +549,10 @@ export class LibraryService {
     const before = new Map<string, string>();
     for (const op of ops) {
       if (op.restore) continue;
+      if (op.converted) {
+        this.putContainerBack(op.fromPath, op.toPath);
+        continue;
+      }
       // A replaced file is back: it takes the entry of the one that leaves the library
       if (op.restored && op.entry && !owningRoot(this.deps.db, op.fromPath) && this.putBack(op.toPath, op.restored, op.entry)) continue;
       if (isParked(op.fromPath)) before.set(op.fromPath, op.toPath);
@@ -553,6 +566,17 @@ export class LibraryService {
       }
     }
     this.deps.bus.emit({ type: "library.updated" });
+  }
+
+  /** What was known of a wrong name stays known, with the old extension again. */
+  private putContainerBack(from: string, to: string): void {
+    const { db } = this.deps;
+    const there = getLibraryFileByPath(db, to);
+    if (!there) return;
+    const wrong = there.wrongTarget && `${there.wrongTarget.slice(0, -path.extname(to).length)}${path.extname(from)}`;
+    // Listed under the old name although it was gone: that entry says nothing
+    removeLibraryFileByPath(db, from);
+    moveLibraryFilePath(db, to, from, wrong === from ? null : wrong);
   }
 
   private putBack(gone: string, back: string, entry: Replacement["entry"]): boolean {

@@ -443,12 +443,15 @@ export async function replaceFile(
     if (!renamed) await fs.rename(part, file);
     else {
       const made = await fs.lstat(part);
-      await publish(part, to);
       try {
+        await publish(part, to);
         // The old version lives on as the backup: its own name goes
         if (linked) await fs.rm(file);
       } catch (e) {
-        if (sameFile(await lstatOrUndefined(to), made)) await fs.rm(to, { force: true });
+        // A call can do its work and still fail: what got the name is taken back, as long as the old file is there
+        if (sameFile(await lstatOrUndefined(to), made) && ((await exists(file)) || (await exists(backup)))) {
+          await fs.rm(to, { force: true });
+        }
         throw e;
       }
     }
@@ -1021,17 +1024,24 @@ export async function undoOperation(
         if (!(await isContent(record.to, record.digest))) return { status: "failed", reason: msg("fileops_undo_targetChanged") };
         await fs.rename(record.backup, record.to);
       } else if (isNewVersion(record.action)) {
+        // Stopped between giving the old file its name back and removing the new one: only the second is left to do
+        const halfBack =
+          home !== record.to &&
+          Boolean(record.backup) &&
+          !(await exists(record.backup!)) &&
+          (await lstatOrUndefined(home!))?.size === record.removed?.size;
         // Without the old version there is nothing to go back to: the new one must not be deleted
-        if (!record.backup || !(await exists(record.backup))) return { status: "failed", reason: msg("fileops_undo_noBackup") };
+        if (!halfBack && (!record.backup || !(await exists(record.backup))))
+          return { status: "failed", reason: msg("fileops_undo_noBackup") };
         // Changed without changing its size (mkvpropedit): the backup does not have that
         if (record.mtime !== undefined && Math.floor(current.mtimeMs) !== Math.floor(record.mtime))
           return { status: "failed", reason: msg("fileops_undo_targetChanged") };
         if (home === record.to) {
           // In one step: the name is never empty
-          await fs.rename(record.backup, record.to);
+          await fs.rename(record.backup!, record.to);
         } else {
           // Another container: the old file gets its name back before the new one goes
-          await fs.rename(record.backup, home!);
+          if (!halfBack) await fs.rename(record.backup!, home!);
           await fs.unlink(record.to);
         }
       } else if (record.action === "unpack") {

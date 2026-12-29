@@ -46,6 +46,25 @@ export async function removeConversionLeftovers(file: string): Promise<void> {
   for (let n = 0; n < 16; n++) await fs.rm(coverPartOf(file, n), { force: true });
 }
 
+/**
+ * Ends an ffmpeg that still writes the file of a conversion of this one: after namarr was killed it goes on by itself,
+ * next to the one that starts anew. Linux only; elsewhere there is nothing to look in.
+ */
+export async function endOrphanedConversion(file: string): Promise<void> {
+  const writes = `file:${conversionPartOf(file)}`;
+  for (const pid of await fs.readdir("/proc").catch(() => [])) {
+    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
+    const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+    const list = args.split("\0");
+    if (!list.includes(writes) || !list.includes("matroska")) continue;
+    try {
+      process.kill(Number(pid), "SIGKILL");
+    } catch {
+      // gone by itself
+    }
+  }
+}
+
 export type ConvertOptions = {
   choice: Choice;
   tools: { ffmpeg: string; ffprobe: string };
@@ -100,7 +119,7 @@ type Stream = {
   side_data_list?: { rotation?: number }[];
 };
 type Chapter = { start_time: string; end_time: string; tags?: Record<string, string> };
-type Probe = { streams: Stream[]; chapters: Chapter[]; format: { duration?: string; start_time?: string } };
+type Probe = { streams: Stream[]; chapters: Chapter[]; format: { duration?: string; start_time?: string; format_name?: string } };
 
 const probe = async (file: string, ffprobe: string, signal?: AbortSignal): Promise<Probe> => {
   const found = await ffprobeJson<Partial<Probe>>(ffprobe, ["-show_streams", "-show_format", "-show_chapters"], file, signal);
@@ -117,26 +136,34 @@ export const freeBytes = async (dir: string): Promise<number | undefined> => {
   return found && found.blocks > 0 ? found.bavail * found.bsize : undefined;
 };
 
+type Packets = { counts: Map<number, number> /** When the pictures are shown, where the file says. */; times: number[] };
+
 /** Packets per stream, read from the whole file: that it can be read to its end is part of what this shows. */
 function countPackets(
   file: string,
   ffprobe: string,
+  picture: number,
   signal?: AbortSignal,
-  /** A stream whose tiny packets are stand-ins between the frames (MPEG-4 in AVI), no pictures of their own. */
-  padded?: number,
-): Promise<Map<number, number>> {
+  /** The picture has tiny stand-ins between its frames (MPEG-4 in AVI), no pictures of their own. */
+  padded = false,
+): Promise<Packets> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ffprobe, ["-v", "error", "-show_entries", "packet=stream_index,size", "-of", "csv=p=0", ...inputArgs(file)], {
-      stdio: ["ignore", "pipe", "pipe"],
-      signal,
-      killSignal: "SIGKILL",
-    });
+    const child = spawn(
+      ffprobe,
+      ["-v", "error", "-show_entries", "packet=stream_index,pts_time,size", "-of", "csv=p=0", ...inputArgs(file)],
+      { stdio: ["ignore", "pipe", "pipe"], signal, killSignal: "SIGKILL" },
+    );
     const counts = new Map<number, number>();
+    const times: number[] = [];
     let rest = "";
     let errors = "";
     const take = (line: string) => {
-      const [stream, size] = line.split(",");
-      if (stream && (Number(stream) !== padded || Number(size) > 8)) counts.set(Number(stream), (counts.get(Number(stream)) ?? 0) + 1);
+      const [index, time, size] = line.split(",");
+      if (!index) return;
+      const stream = Number(index);
+      if (stream === picture && padded && !(Number(size) > 8)) return;
+      counts.set(stream, (counts.get(stream) ?? 0) + 1);
+      if (stream === picture) times.push(Number.parseFloat(time ?? ""));
     };
     child.stdout.on("data", (chunk: Buffer) => {
       const lines = (rest + chunk.toString()).split("\n");
@@ -149,7 +176,7 @@ function countPackets(
     child.once("error", reject);
     child.once("close", (code) => {
       take(rest);
-      if (code === 0) resolve(counts);
+      if (code === 0) resolve({ counts, times });
       else reject(new ConvertError(msg("sample_error_ffmpeg", { why: errors.trim() })));
     });
   });
@@ -225,19 +252,34 @@ function compare(before: Probe, after: Probe, video: VideoSource): void {
   if (!(Math.abs(length - length2) <= Math.max(1, length * 0.002))) throw differs("running time");
 }
 
+/** Rounding to the steps of a container, and no more. */
+const TIME_SLACK = 0.005;
+
+/** Each picture is shown when it was: the same count at the same average rate can still be another rhythm. */
+function compareTimes(old: number[], fresh: number[]): void {
+  if (!old.every(Number.isFinite) || !fresh.every(Number.isFinite)) return;
+  const sorted = (times: number[]) => times.toSorted((a, b) => a - b);
+  const [a, b] = [sorted(old), sorted(fresh)];
+  const distinct = (times: number[]) => new Set(times.map((t) => Math.round(t * 1000))).size;
+  if (distinct(b) < distinct(a) - Math.max(2, a.length * 0.001)) throw differs("times of the pictures");
+  if (a.length !== b.length) return;
+  if (a.some((t, i) => Math.abs(t - a[0]! - (b[i]! - b[0]!)) > TIME_SLACK)) throw differs("times of the pictures");
+}
+
 /** Every track has all it had: a source ffmpeg could not read in places comes out with less. */
-function comparePackets(before: Probe, after: Probe, video: VideoSource, old: Map<number, number>, fresh: Map<number, number>): void {
+function comparePackets(before: Probe, after: Probe, video: VideoSource, old: Packets, fresh: Packets): void {
   const check = (a: number | undefined, b: number | undefined, spare: number, what: string) => {
     if (Math.abs((a ?? 0) - (b ?? 0)) > spare) throw differs(what);
   };
-  const frames = old.get(video.videoIndex) ?? 0;
-  check(frames, fresh.get(of(after, "video")[0]!.index), Math.max(2, frames * 0.001), "number of pictures");
+  const frames = old.counts.get(video.videoIndex) ?? 0;
+  check(frames, fresh.counts.get(of(after, "video")[0]!.index), Math.max(2, frames * 0.001), "number of pictures");
+  compareTimes(old.times, fresh.times);
   for (const type of ["audio", "subtitle"]) {
     of(before, type).forEach((o, i) => {
       // Written anew in another format, the packets are others
       if (UNPACKABLE.has(o.codec_name ?? "") || o.codec_name === "mov_text") return;
-      const n = old.get(o.index) ?? 0;
-      check(n, fresh.get(of(after, type)[i]!.index), Math.max(2, n * 0.002), `${type} ${i + 1}`);
+      const n = old.counts.get(o.index) ?? 0;
+      check(n, fresh.counts.get(of(after, type)[i]!.index), Math.max(2, n * 0.002), `${type} ${i + 1}`);
     });
   }
 }
@@ -260,10 +302,12 @@ export async function lookToConvert(file: string, choice: Choice, ffprobe: strin
   const before = await probe(file, ffprobe, signal);
   const pictures = of(before, "video");
   if (pictures.length !== 1) throw new FileOpError(msg("convert_refused_videos"));
+  if (video.captions && choice.format === "av1") throw new FileOpError(msg("convert_refused_captions"));
   // ffmpeg would turn the picture, and the new file could not say that it is to be turned
   const rotation = pictures[0]!.side_data_list?.find((d) => d.rotation)?.rotation ?? Number(tag(pictures[0]!, "rotate") ?? 0);
   if (rotation % 360) throw new FileOpError(msg("convert_refused_rotated"));
-  if (path.extname(file).toLowerCase() === ".mkv") {
+  // By what it is, not by its name: a WebM is Matroska too
+  if (before.format.format_name?.includes("matroska")) {
     try {
       const matroska = await readMatroska(file, { signal, quick: true });
       // ffmpeg knows only the old language field: "pt-BR" would be plain Portuguese, and a corrected language wrong
@@ -377,7 +421,7 @@ export async function convertVideo(file: string, options: ConvertOptions): Promi
           signal: stop.signal,
           pause: options.pause,
           stallMs: options.stallMs,
-          onTime: (at) => options.onProgress?.(Math.min(0.97, (at / video.duration) * 0.97)),
+          onTime: (at) => options.onProgress?.(Math.min(0.9, (at / video.duration) * 0.9)),
         });
       } finally {
         unwatch?.();
@@ -400,11 +444,27 @@ export async function convertVideo(file: string, options: ConvertOptions): Promi
 
     const after = await probe(part, tools.ffprobe, signal);
     compare(before, after, video);
-    const padded = before.streams[video.videoIndex]!.codec_name === "mpeg4" ? video.videoIndex : undefined;
-    const old = await countPackets(file, tools.ffprobe, signal, padded);
-    const fresh = await countPackets(part, tools.ffprobe, signal);
+    const padded = before.streams[video.videoIndex]!.codec_name === "mpeg4";
+    const old = await countPackets(file, tools.ffprobe, video.videoIndex, signal, padded);
+    const fresh = await countPackets(part, tools.ffprobe, of(after, "video")[0]!.index, signal);
     comparePackets(before, after, video, old, fresh);
     await checkHdr(video, part, { ...tools, signal });
+    if (video.captions) {
+      const made = await readVideo(part, { ffprobe: tools.ffprobe });
+      if ("refused" in made || !made.captions) throw differs("closed captions");
+    }
+    // Every picture decoded once: what only reads well may still not play, and the old file's backup may go. The sound
+    // is the old one byte for byte, faults and all: it was counted
+    // Times as they are: rounded to a frame rate they would collide, and that is complained about too
+    const asTimed = ["-fps_mode:v", "passthrough", "-enc_time_base:v", "demux"];
+    await runFfmpeg(["-xerror", ...inputArgs(part), "-map", "0:V", ...asTimed, "-f", "null", "-"], {
+      strict: true,
+      ffmpeg: tools.ffmpeg,
+      signal,
+      pause: options.pause,
+      stallMs: options.stallMs,
+      onTime: (at) => options.onProgress?.(0.9 + Math.min(0.09, (at / video.duration) * 0.09)),
+    });
     options.onProgress?.(0.99);
 
     await flushed(part);
@@ -434,7 +494,7 @@ export async function convertVideo(file: string, options: ConvertOptions): Promi
       kept: false,
       record: { ...record, action: "convert", removed: { audio: 0, subtitles: 0, size } },
       seconds,
-      pixels: (old.get(video.videoIndex) ?? 0) * video.width * video.height,
+      pixels: (old.counts.get(video.videoIndex) ?? 0) * video.width * video.height,
     };
   } catch (e) {
     // Once the exchange began and the name is empty, the new file may be all there is: `recoverReplace` decides

@@ -24,6 +24,8 @@ export type RunOptions = {
   onTime?: (seconds: number) => void;
   /** Stops and continues ffmpeg where it is, without losing what was done. */
   pause?: Pause;
+  /** Anything it complains about is a failure: ffmpeg decodes past damaged pictures and still ends well. */
+  strict?: boolean;
 };
 
 /** Says whether ffmpeg is to wait, and tells when that changes. */
@@ -51,7 +53,7 @@ export class Pause {
  * One run of ffmpeg, with low priority. It gets a process group of its own, so that cancelling also ends whatever it
  * started. Arguments are handed over as they are, never through a shell.
  */
-export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STALL_MS, onTime, pause }: RunOptions): Promise<void> {
+export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STALL_MS, onTime, pause, strict }: RunOptions): Promise<void> {
   const nice = await hasNice();
   signal?.throwIfAborted();
   const all = ["-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", ...args];
@@ -113,7 +115,7 @@ export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STAL
       if (failed) return reject(failed);
       // `nice` answers 127 where the program it should start is not there
       if (error?.code === "ENOENT" || (nice && code === 127)) return reject(new ConvertError(msg("sample_error_noFfmpeg")));
-      if (error || code !== 0) {
+      if (error || code !== 0 || (strict && errors.trim())) {
         const why = error?.message ?? errors.trim().split("\n").slice(-3).join(" · ");
         return reject(new ConvertError(msg("sample_error_ffmpeg", { why })));
       }

@@ -222,15 +222,21 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     expect((await fs.readFile(film("A.mkv"))).equals(before)).toBe(true);
   }, 90_000);
 
-  it("eine verschwundene Mediathek: Fehler mit Grund, nichts angefasst", async () => {
+  it("eine verschwundene Mediathek: wartet, nichts angefasst, und macht weiter, wenn sie wieder da ist", async () => {
     const id = await add();
     service.pause();
     await service.add([id], choice);
     await fs.rename(movies(), `${movies()}-away`);
+    // As an unmounted drive leaves it: the folder, empty
+    await fs.mkdir(movies());
     service.resume();
-    await settled(["failed"]);
+    await service.tick();
+    expect(states()).toEqual(["queued"]);
+    expect(await listing()).toEqual([]);
+    await fs.rmdir(movies());
     await fs.rename(`${movies()}-away`, movies());
-    expect(await listing()).toEqual(["Film.mkv"]);
+    await service.tick();
+    await settled(["done"]);
   }, 90_000);
 
   it("ein getötetes ffmpeg und eine volle Platte lassen das Original und nichts Halbes", async () => {
@@ -258,17 +264,10 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     expect((await listing()).filter((f) => f.startsWith("."))).toEqual([]);
   }, 90_000);
 
-  it("Pause hält an, Weiter macht fertig; außerhalb der Nachtzeit beginnt nichts", async () => {
+  it("Pause hält an, Weiter macht fertig", async () => {
     const id = await add();
-    let now = new Date(2026, 0, 1, 12, 0);
-    service = make({ now: () => now });
-    service.setNight({ enabled: true, from: "23:00", to: "07:00" });
-    await service.add([id], choice);
-    await service.tick();
-    expect(states()).toEqual(["queued"]);
-    expect(await service.list()).toMatchObject({ waiting: "night" });
-    now = new Date(2026, 0, 1, 23, 30);
     service.pause();
+    await service.add([id], choice);
     await service.tick();
     expect(states()).toEqual(["queued"]);
     expect(await service.list()).toMatchObject({ waiting: "paused" });

@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
-import type { AnyDb } from "./repo.ts";
+import { and, asc, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { type AnyDb, CONVERT_LEFTOVERS, CONVERT_PAUSED } from "./repo.ts";
 import { conversions, encodeSpeeds, operations, settings } from "./schema.ts";
 
 export type Conversion = typeof conversions.$inferSelect;
@@ -19,30 +19,30 @@ export const setConversion = (db: AnyDb, id: number, values: Partial<NewConversi
 export const nextConversion = (db: AnyDb): Conversion | undefined =>
   db.select().from(conversions).where(eq(conversions.state, "queued")).orderBy(asc(conversions.id)).limit(1).get();
 
-/** Finished ones leave the list; those that wait or run stay. */
+/** Finished ones leave the list; those that wait, run or have an exchange to settle stay. */
 export function removeConversions(db: AnyDb, ids: number[]): void {
   db.delete(conversions)
-    .where(and(inArray(conversions.id, ids), notInArray(conversions.state, ["queued", "running"])))
+    .where(and(inArray(conversions.id, ids), notInArray(conversions.state, ["queued", "running"]), isNull(conversions.step)))
     .run();
 }
 
-export type ConvertSchedule = { paused: boolean; night: { enabled: boolean; from: string; to: string } };
+const stored = <T>(db: AnyDb, key: string): T | undefined =>
+  db.select().from(settings).where(eq(settings.key, key)).get()?.valueJson as T | undefined;
 
-const SCHEDULE = "convertSchedule";
-const UNSET: ConvertSchedule = { paused: false, night: { enabled: false, from: "23:00", to: "07:00" } };
-
-export const getConvertSchedule = (db: AnyDb): ConvertSchedule => ({
-  ...UNSET,
-  ...(db.select().from(settings).where(eq(settings.key, SCHEDULE)).get()?.valueJson as Partial<ConvertSchedule> | undefined),
-});
-
-export function setConvertSchedule(db: AnyDb, values: Partial<ConvertSchedule>): void {
-  const next = { ...getConvertSchedule(db), ...values };
-  db.insert(settings)
-    .values({ key: SCHEDULE, valueJson: next })
-    .onConflictDoUpdate({ target: settings.key, set: { valueJson: next } })
+const store = (db: AnyDb, key: string, value: unknown): void =>
+  void db
+    .insert(settings)
+    .values({ key, valueJson: value })
+    .onConflictDoUpdate({ target: settings.key, set: { valueJson: value } })
     .run();
-}
+
+export const isConvertPaused = (db: AnyDb): boolean => stored<boolean>(db, CONVERT_PAUSED) === true;
+export const setConvertPaused = (db: AnyDb, paused: boolean): void => store(db, CONVERT_PAUSED, paused);
+
+/** Files next to which a conversion may have left something: until that is seen to be gone, however long. */
+export const convertLeftovers = (db: AnyDb): string[] => stored<string[]>(db, CONVERT_LEFTOVERS) ?? [];
+export const noteConvertLeftover = (db: AnyDb, file: string, there: boolean): void =>
+  store(db, CONVERT_LEFTOVERS, [...convertLeftovers(db).filter((f) => f !== file), ...(there ? [file] : [])]);
 
 export const listEncodeSpeeds = (db: AnyDb): EncodeSpeed[] => db.select().from(encodeSpeeds).all();
 

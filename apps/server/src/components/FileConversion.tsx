@@ -82,14 +82,21 @@ export function FileConversion({
 
   if (item.state === "queued" || item.state === "running") {
     const running = item.state === "running";
-    const title =
-      waiting === "paused"
-        ? m.convert_held({ choice })
-        : waiting === "night"
-          ? m.convert_waitsNight({ choice })
-          : running
-            ? m.convert_running({ choice })
-            : m.convert_queued({ choice });
+    const held = waiting === "paused";
+    const title = held ? m.convert_held({ choice }) : running ? m.convert_running({ choice }) : m.convert_queued({ choice });
+    // One that waits for its turn needs a line, no more
+    if (!running && !held) {
+      return box(
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="m-0 text-sm font-medium text-strong">
+            {title}
+          </p>
+          <Button className={SMALL} disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+            {m.common_cancel()}
+          </Button>
+        </div>,
+      );
+    }
     return box(
       <>
         <div role="status" className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
@@ -105,11 +112,9 @@ export function FileConversion({
         {running && <Progress value={item.progress} label={title} />}
         <p className="m-0 text-[13px] text-muted">{m.convert_goesOn()}</p>
         <div className="flex flex-wrap gap-2">
-          {(running || waiting === "paused") && (
-            <Button className={SMALL} disabled={pause.isPending} onClick={() => pause.mutate(waiting !== "paused")}>
-              {waiting === "paused" ? m.convert_resume() : m.convert_pause()}
-            </Button>
-          )}
+          <Button className={SMALL} disabled={pause.isPending} onClick={() => pause.mutate(!held)}>
+            {held ? m.convert_resume() : m.convert_pause()}
+          </Button>
           <Button className={SMALL} disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             {m.common_cancel()}
           </Button>
