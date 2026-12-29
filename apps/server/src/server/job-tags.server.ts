@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { isNewVersion, type MatchResult, msg, type OperationRecord, recoverDownload, recoverReplace, saveDownload } from "@namarr/core";
 import { planTags, readTags, restoreTags, type TagChange, TagError, type TagErrorCode, type TagValues, writeTags } from "@namarr/core/tags";
 import {
+  allItems,
   type Db,
   getItem,
   insertOperation,
@@ -20,8 +21,8 @@ import {
   updateItem,
 } from "@namarr/db";
 import type { CoverArtProvider } from "@namarr/providers";
-import { albumsPlaced } from "./job-album.server.ts";
-import type { JobServiceDeps } from "./job-common.server.ts";
+import { AlbumCache, albumsComing, albumsPlaced } from "./job-album.server.ts";
+import { JobError, type JobServiceDeps } from "./job-common.server.ts";
 
 // The tags of music files and the covers of albums: written after the files are at their place, each on its own.
 
@@ -67,10 +68,47 @@ export function tagChangeFor(item: Pick<JobItem, "matchJson">, current: TagValue
   return Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined));
 }
 
+/** What the opened file of the rename page shows: the tags a run would change, or why it would write none. */
+export async function tagPreview(db: Db, jobId: number, itemId: number) {
+  const item = getItem(db, itemId);
+  if (item?.jobId !== jobId) throw new JobError(msg("jobs_error_fileNotFound"));
+  try {
+    return { ...(await previewTags(item, item.sourcePath)), problem: undefined };
+  } catch (e) {
+    return { current: {}, diff: [], problem: tagProblem(e) };
+  }
+}
+
+const comingCache = new AlbumCache();
+
+/** The files a run would fetch a cover next to: the first track of each whole album that has none. */
+export async function coversDue(db: Db, jobId: number, settings: Parameters<typeof albumsPlaced>[2]) {
+  const due: number[] = [];
+  for (const { release, target, folder, group } of await albumsComing(db, jobId, settings, comingCache)) {
+    const comes = group.some((i) => i.companions.some((c) => c.album && c.to && PICTURE.test(path.basename(c.to))));
+    if (!release.ids?.musicbrainz || comes || (await hasPicture(target)) || (await hasPicture(folder))) continue;
+    due.push(...group.map((i) => i.id));
+  }
+  return due;
+}
+
+/** What a run did besides the tracks, as far as it is not undone: for the line under "moved". */
+export function runExtras(db: Db, jobId: number) {
+  const done = listOperations(db, { jobId, limit: 100_000 });
+  const moved = new Set(done.map((o) => o.fromPath));
+  const items = allItems(db, jobId);
+  return {
+    tagged: new Set(done.filter((o) => o.action === "tags").map((o) => o.toPath)).size,
+    cover: done.some((o) => o.action === "cover"),
+    along: items.flatMap((i) => i.companions.filter((c) => c.album && moved.has(c.from)).map((c) => path.basename(c.from))),
+  };
+}
+
 /** Old and new of each tag, as a run would write them; nothing is written. */
 export async function previewTags(item: JobItem, file: string) {
-  const change = tagChangeFor(item, (await readTags(file)).tags);
-  return change ? (await planTags(file, change)).diff : [];
+  const current = (await readTags(file)).tags;
+  const change = tagChangeFor(item, current);
+  return { current, diff: change ? (await planTags(file, change)).diff : [] };
 }
 
 const PROBLEMS: Record<TagErrorCode, () => string> = {

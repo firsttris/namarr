@@ -72,7 +72,13 @@ export async function previewWatchFolder(rt: Runtime, id: number) {
 
 /** Queues the execution; it runs in the worker, progress arrives over SSE. Resolves when it is done. */
 export function executeJob(rt: Runtime, data: z.infer<typeof executeJobInput>): Promise<unknown> {
-  return rt.jobs.executeNow(data.jobId, { action: data.action, conflictPolicy: data.conflictPolicy, itemIds: data.itemIds });
+  return rt.jobs.executeNow(data.jobId, {
+    action: data.action,
+    conflictPolicy: data.conflictPolicy,
+    itemIds: data.itemIds,
+    tags: data.tags,
+    cover: data.cover,
+  });
 }
 
 export function undo(rt: Runtime, data: z.infer<typeof undoInput>) {

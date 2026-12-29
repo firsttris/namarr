@@ -3527,6 +3527,66 @@
   "rename_twoEach": "Two episodes each",
   "rename_manyEach": "{n} episodes each",
   "rename_comesAlong": "Comes along: {files}",
+  "rename_writeTags": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "Write tags, {n} song", "countPlural=other": "Write tags, {n} songs" }
+    }
+  ],
+  "rename_loadCover": "Fetch a cover where there is none",
+  "rename_summaryTags": "write tags",
+  "rename_summaryCover": "fetch covers",
+  "tags_heading": "Tags in the file",
+  "tags_title": "Title",
+  "tags_artist": "Artist",
+  "tags_album": "Album",
+  "tags_albumArtist": "Album artist",
+  "tags_number": "Number",
+  "tags_disc": "Disc",
+  "tags_year": "Year",
+  "tags_numberOf": "{n} of {total}",
+  "tags_empty": "empty",
+  "tags_ids": "MusicBrainz IDs",
+  "tags_idsOther": "others",
+  "tags_idsNew": "from the match",
+  "tags_kept": "Genre, comments, loudness and picture in the file stay as they are.",
+  "tags_same": "The tags are right already.",
+  "rename_coverNone": "no cover in the folder yet",
+  "rename_coverWill": "will be fetched from the Cover Art Archive",
+  "rename_along": "comes along",
+  "rename_moreFiles": "Show {n} more",
+  "rename_songsMoved": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song moved", "countPlural=other": "{n} songs moved" }
+    }
+  ],
+  "rename_songsCopied": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song copied", "countPlural=other": "{n} songs copied" }
+    }
+  ],
+  "rename_songsRenamed": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song renamed", "countPlural=other": "{n} songs renamed" }
+    }
+  ],
+  "rename_tagsWritten": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "tags written in {n} song", "countPlural=other": "tags written in {n} songs" }
+    }
+  ],
+  "rename_coverFetched": "cover fetched",
+  "rename_takenAlong": "{files} taken along",
+  "rename_undoAlsoTags": "Undo, tags too",
   "rename_companionTaken": "{file}: Already at the target. Stays here as long as “Skip” is chosen below.",
   "rename_otherEpisode": "Other episode",
   "rename_otherFolder": "Other target folder",

@@ -415,6 +415,27 @@ describe("Tags beim Umbenennen", () => {
   });
 });
 
+describe("Vorschau der Tags", () => {
+  it("nennt die Änderungen und was die Datei jetzt hat, damit eine Nummer nie als leer erscheint", async () => {
+    const { tagPreview } = await import("~/server/job-tags.server");
+    await album();
+    const job = await analyse();
+    const preview = await tagPreview(db, job, allItems(db, job)[2]!.id);
+    expect(preview.problem).toBeUndefined();
+    expect(preview.current).toMatchObject({ track: 3, trackTotal: 9 });
+    expect(preview.diff.map((d) => d.field)).toContain("trackTotal");
+    expect(await bytes(source(2))).toEqual(await fs.readFile(FIXTURE));
+  });
+
+  it("sagt, warum eine Datei nicht geschrieben würde", async () => {
+    const { tagPreview } = await import("~/server/job-tags.server");
+    await album();
+    await fs.writeFile(p(source(0)), "not audio at all".repeat(50));
+    const job = await analyse();
+    expect((await tagPreview(db, job, allItems(db, job)[0]!.id)).problem).toContain("tags_error_unsupported");
+  });
+});
+
 describe("Cover beim Umbenennen", () => {
   const COVER = `${TARGET}/cover.jpg`;
 

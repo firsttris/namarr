@@ -13,6 +13,7 @@ import * as m from "~/paraglide/messages";
 import { Why } from "../format/Why";
 import { PathInput } from "../PathInput";
 import { Button, ErrorNote, Select } from "../ui";
+import { TagDiff } from "./TagDiff";
 
 type Props = {
   item: JobItem;
@@ -26,6 +27,8 @@ type Props = {
   onSearch?: () => void;
   /** A run is still ahead and leaves alone what is at the target. */
   skipsTaken?: boolean;
+  /** Music: a run would write tags. */
+  tags?: boolean;
 };
 
 export const explanationOf = (item: JobItem, template: string | undefined) => {
@@ -47,7 +50,7 @@ export const explanationOf = (item: JobItem, template: string | undefined) => {
 const code = (e: { season: number; episode: number }) => `S${String(e.season).padStart(2, "0")}E${String(e.episode).padStart(2, "0")}`;
 
 /** Below a file: where the parts of its new name come from, what goes with it, another episode, another folder. */
-export function FileDetails({ item, media, template, onChange, busy, onSearch, skipsTaken }: Props) {
+export function FileDetails({ item, media, template, onChange, busy, onSearch, skipsTaken, tags }: Props) {
   const localize = useLocalize();
   const [hot, setHot] = useState("");
   const [episode, setEpisode] = useState(false);
@@ -90,9 +93,16 @@ export function FileDetails({ item, media, template, onChange, busy, onSearch, s
       )}
       {item.reasons.length > 0 && <p className="m-0 text-[13px] text-muted">{localize(item.reasons.join(" · "))}</p>}
       {item.error && <p className="m-0 text-[13px] text-danger [overflow-wrap:anywhere]">{localize(item.error)}</p>}
-      {item.companions.length > 0 && (
+      {tags && match?.track && !match.extraTrack && item.state !== "done" && <TagDiff item={item} />}
+      {/* The files of the album have rows of their own at its end */}
+      {item.companions.some((c) => !c.album) && (
         <p className="m-0 text-[13px] text-muted [overflow-wrap:anywhere]">
-          {m.rename_comesAlong({ files: item.companions.map((c) => companionName(item, c)).join(", ") })}
+          {m.rename_comesAlong({
+            files: item.companions
+              .filter((c) => !c.album)
+              .map((c) => companionName(item, c))
+              .join(", "),
+          })}
         </p>
       )}
       {skipsTaken &&

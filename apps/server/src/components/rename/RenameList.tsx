@@ -10,6 +10,7 @@ import { msgGroup } from "~/lib/msg-groups";
 import { dirOf, fileOf, type Group, isSeasonReason, matchOf, type RowState, stateOf, testNote, type Way } from "~/lib/rename-view";
 import * as m from "~/paraglide/messages";
 import { Button, cx, Poster } from "../ui";
+import { AlbumFiles } from "./AlbumFiles";
 import { explanationOf, FileDetails } from "./FileDetails";
 import { TitleSearch } from "./TitleSearch";
 import { Tick } from "./ui";
@@ -18,6 +19,7 @@ import { Tick } from "./ui";
 export type Leftover = { folder: string; count: number; names: string[] };
 
 type Row =
+  | { type: "album"; key: string; group: Group; cover: boolean }
   | { type: "group"; key: string; group: Group }
   | { type: "file"; key: string; group: Group; item: JobItem; dir: string; last: boolean }
   | { type: "left"; key: string; left: Leftover };
@@ -44,6 +46,9 @@ export type ListProps = {
   reveal?: number;
   /** What the list is narrowed down to: another filter starts at its top. */
   filter: string;
+  /** Music: a run would write tags; the files of the albums a cover would be fetched for. */
+  tags?: boolean;
+  coverDue?: ReadonlySet<number>;
   /** The files whose names are fixed while a group of them is open. */
   searchFor?: number;
 };
@@ -81,6 +86,8 @@ export function RenameList({
   writing,
   reveal,
   filter,
+  tags,
+  coverDue,
 }: ListProps) {
   const [open, setOpen] = useState<number | undefined>(reveal);
   const [selected, setSelected] = useState<number | undefined>(reveal);
@@ -91,12 +98,16 @@ export function RenameList({
     for (const group of groups) {
       const dir = commonDir(group.items);
       rows.push({ type: "group", key: group.key, group });
+      const cover = group.items.some((i) => coverDue?.has(i.id));
+      // An album that has files of its own, or gets one, ends with their rows
+      const files = group.match?.best?.kind === "album" && (cover || group.items.some((i) => i.companions.some((c) => c.album)));
       for (const [i, item] of group.items.entries())
-        rows.push({ type: "file", key: `i${item.id}`, group, item, dir, last: i === group.items.length - 1 });
+        rows.push({ type: "file", key: `i${item.id}`, group, item, dir, last: !files && i === group.items.length - 1 });
+      if (files) rows.push({ type: "album", key: `a:${group.key}`, group, cover });
     }
     for (const left of leftovers) rows.push({ type: "left", key: `l:${left.folder}`, left });
     return rows;
-  }, [groups, leftovers]);
+  }, [groups, leftovers, coverDue]);
   const fileRows = useMemo(() => rows.flatMap((r, i) => (r.type === "file" ? [i] : [])), [rows]);
 
   const list = useRef<HTMLDivElement>(null);
@@ -281,8 +292,10 @@ export function RenameList({
                   busy={busy}
                   signs={signs}
                   writing={writing !== undefined && fileOf(row.item.sourcePath) === writing}
+                  tags={tags}
                 />
               )}
+              {row.type === "album" && <AlbumFiles items={row.group.items} cover={row.cover} rowIndex={v.index + 2} />}
               {row.type === "left" && <LeftoverCard left={row.left} rowIndex={v.index + 2} />}
             </div>
           );
@@ -452,6 +465,7 @@ function FileRow({
   busy,
   signs,
   writing,
+  tags,
 }: {
   row: Extract<Row, { type: "file" }>;
   rowIndex: number;
@@ -465,6 +479,7 @@ function FileRow({
   search?: ReactNode;
   signs?: boolean;
   writing: boolean;
+  tags?: boolean;
 } & Pick<ListProps, "onToggle" | "onApprove" | "onChange" | "busy">) {
   const localize = useLocalize();
   const { item, dir } = row;
@@ -594,6 +609,7 @@ function FileRow({
           busy={busy}
           onSearch={onSearch}
           onChange={onChange && state !== "done" ? (change) => onChange(item, change) : undefined}
+          tags={tags}
           skipsTaken={conflictPolicy === "skip" && (state === "ready" || state === "waiting" || state === "exists")}
         />
       )}

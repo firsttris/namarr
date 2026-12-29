@@ -80,6 +80,9 @@ export const executeJobInput = z.object({
   action: z.enum(ACTIONS).optional(),
   conflictPolicy: z.enum(CONFLICT_POLICIES).optional(),
   itemIds: z.array(id).optional(),
+  /** Music: write tags into the files, fetch a cover where an album has none. */
+  tags: z.boolean().optional(),
+  cover: z.boolean().optional(),
   /** `runFingerprint` of the names on screen: the run is refused when the job holds others by now. */
   seen: z.string().max(20).optional(),
 });

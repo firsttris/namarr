@@ -169,7 +169,13 @@ export class DemoProvider implements MetadataProvider {
   }
 }
 
-const mb = (n: number, title: string, lengthMs: number, disc = 1) => ({ disc, position: n, title, lengthMs });
+const mb = (n: number, title: string, lengthMs: number, disc = 1) => ({
+  disc,
+  position: n,
+  title,
+  lengthMs,
+  recordingId: `5f3a6d0c-1b52-4e0f-9a4e-00000000000${n}`,
+});
 
 /** Albums of an invented band, for the demo and the Playwright tests: no network, no real recordings. */
 const ALBUMS: MediaCandidate[] = [
@@ -180,6 +186,7 @@ const ALBUMS: MediaCandidate[] = [
     title: "First Light",
     artist: "The Sample Band",
     year: 2019,
+    date: "2019-05-03",
     trackCount: 4,
     discCount: 1,
     ids: { musicbrainz: "5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01" },

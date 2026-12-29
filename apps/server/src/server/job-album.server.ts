@@ -150,6 +150,29 @@ function movesOfAlbum(folder: string, group: JobItem[], others: JobItem[], groun
 }
 
 /**
+ * The albums a run would complete, of which nothing is done yet: what may be said before a run, with no request made.
+ */
+export async function albumsComing(db: Db, jobId: number, settings: Settings, cache: AlbumCache) {
+  const job = getJob(db, jobId);
+  if (job?.config.media !== "music" || job.config.decided) return [];
+  const ground = await groundOf(db, job, settings, cache);
+  cache.set(jobId, ground.key, ground.listings);
+  const all = allItems(db, jobId);
+  return [...albums(all)].flatMap(([folder, group]) => {
+    const listing = ground.listings.get(folder);
+    if (!listing || listing.blocked || !group.some((i) => i.state === "ready")) return [];
+    const members = new Set(group.map((i) => i.id));
+    const found = targetOfAlbum(
+      group,
+      all.filter((i) => !members.has(i.id)),
+      listing.audio,
+      ground,
+    );
+    return found ? [{ ...found, folder, group }] : [];
+  });
+}
+
+/**
  * The albums that are complete at their target after a run, of which one of these items is a track. `carrier`: the
  * track that what is made for the whole album is noted with.
  */

@@ -1,6 +1,8 @@
+import { getSettings } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { chooseMatchInput, id } from "~/lib/inputs";
+import { coversDue, runExtras, tagPreview } from "~/server/job-tags.server";
 import { jobLeftovers, listEpisodes, listSources, takenCompanions, wouldReplace } from "~/server/rename.server";
 import { authed } from "./middleware";
 
@@ -43,3 +45,18 @@ export const getTakenCompanions = createServerFn({ method: "GET" })
   .middleware([authed])
   .validator(z.object({ jobId: id, itemId: id }))
   .handler(async ({ data, context: { rt } }) => takenCompanions(rt.db, data.jobId, data.itemId));
+
+export const getTagPreview = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id, itemId: id }))
+  .handler(async ({ data, context: { rt } }) => tagPreview(rt.db, data.jobId, data.itemId));
+
+export const getCoversDue = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id }))
+  .handler(async ({ data, context: { rt } }) => coversDue(rt.db, data.jobId, getSettings(rt.db)));
+
+export const getRunExtras = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id }))
+  .handler(async ({ data, context: { rt } }) => runExtras(rt.db, data.jobId));

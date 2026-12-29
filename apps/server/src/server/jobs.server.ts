@@ -2096,7 +2096,7 @@ export class JobService {
   private async hasNewTags(item: JobItem, file: string): Promise<boolean> {
     // A file that cannot be read says why when it is written
     return previewTags(item, file).then(
-      (diff) => diff.length > 0,
+      ({ diff }) => diff.length > 0,
       () => true,
     );
   }

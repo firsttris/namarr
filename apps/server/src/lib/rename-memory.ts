@@ -8,6 +8,9 @@ import type { Rule } from "@namarr/core/rules";
 export type RenameMemory = {
   action?: Action;
   conflict?: ConflictPolicy;
+  /** Music: the two boxes above the choices. */
+  tags?: boolean;
+  cover?: boolean;
   /** Id of the rule that was picked, to name it even after "only this time". */
   rule?: string;
 };

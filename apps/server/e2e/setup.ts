@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { writeTags } from "../../../packages/core/src/tags/index.ts";
 import { fake7z, RAR_MAGIC } from "../../../packages/core/test/unpack-helpers.ts";
 
 /** Fresh config and fake media files before every run (run by the webServer command). */
@@ -31,11 +32,28 @@ export default async function setup() {
   const photos = path.join(root, "data/photos");
   fs.mkdirSync(photos, { recursive: true });
   for (const f of ["IMG_0003.JPG", "IMG_0001.JPG", "IMG_0002.JPG"]) fs.writeFileSync(path.join(photos, f), f);
-  // An album folder with the MusicBrainz ID of the demo catalog: no tags or lengths needed (no ffprobe).
+  // An album folder with the MusicBrainz ID of the demo catalog. Real FLAC files, so that their tags can be written;
+  // the ID in the folder name decides, so ffprobe is not needed.
   const album = path.join(root, "data/downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]");
   fs.mkdirSync(album, { recursive: true });
-  for (const f of ["01 - Opening.flac", "02 - Morning Run.flac", "03 - Long Way Home.flac", "04 - Last Light.flac"]) {
-    fs.writeFileSync(path.join(album, f), `fake ${f}`);
+  for (const [i, title] of ["Opening", "Morning Run", "Long Way Home", "Last Light"].entries()) {
+    const file = path.join(album, `0${i + 1} - ${title}.flac`);
+    fs.copyFileSync(path.resolve("../../packages/core/test/fixtures/tags/rich.flac"), file);
+    // Tags as a ripper left them: some to correct, some to add
+    await writeTags(file, {
+      title: title.toLowerCase(),
+      artist: ["Sample Band"],
+      albumArtist: null,
+      album: "First Light",
+      track: i + 1,
+      trackTotal: null,
+      disc: null,
+      discTotal: null,
+      date: null,
+      recordingId: null,
+      releaseId: null,
+    });
+    for (const name of fs.readdirSync(album)) if (name.includes(".namarr-bak-")) fs.rmSync(path.join(album, name));
   }
   fs.writeFileSync(path.join(album, "cover.jpg"), "fake cover");
   const hook = path.join(root, "data/hook/Dark.S01.German.DL.1080p.WEB-GRP");
