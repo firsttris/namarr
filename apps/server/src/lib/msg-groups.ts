@@ -38,6 +38,7 @@ export const msgGroup = {
     symlink: m.actions_symlink,
     tracks: m.actions_tracks,
     retime: m.actions_retime,
+    convert: m.actions_convert,
     delete: m.actions_delete,
     nfo: m.actions_nfo,
     "nfo-renew": m.actions_nfoRenew,
