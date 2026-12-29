@@ -55,6 +55,41 @@ test("Formate: Vorschläge nach {, auch über den Klartext, und {? schließt sic
   await expect(field(page)).toHaveValue("{vf}{?y}x{/}");
 });
 
+// A slow machine runs callbacks late: what the page put off must not overrule what happened since.
+test("Formate: nach einem Vorschlag bleibt der Cursor, wo weitergetippt wird, auch wenn das nächste Bild spät kommt", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (run) => window.setTimeout(() => run(performance.now()), 1000);
+  });
+  await copyOfJellyfin(page);
+  await field(page).fill("");
+  await field(page).pressSequentially("{vf");
+  await field(page).press("Enter");
+  await field(page).pressSequentially("{?y");
+  await page.waitForTimeout(1500);
+  await field(page).pressSequentially("}");
+  await expect(field(page)).toHaveValue("{vf}{?y}");
+});
+
+test("Formate: das Verlassen des Felds schließt nicht die Vorschläge, die danach aufgehen", async ({ page }) => {
+  await copyOfJellyfin(page);
+  await page.clock.install();
+  await field(page).fill("");
+  await field(page).blur();
+  await field(page).pressSequentially("{y");
+  await page.clock.runFor(500);
+  await expect(page.getByRole("option", { name: /^\{y\}/ })).toBeVisible();
+});
+
+test("Formate: ein verspätetes Ereignis des verlassenen Felds nimmt den Fehler nicht zurück", async ({ page }) => {
+  await copyOfJellyfin(page);
+  await field(page).fill("{n} {?t}");
+  await field(page).blur();
+  await expect(newName(page)).toHaveText("Erst den Fehler im Format beheben");
+  await field(page).dispatchEvent("focusin");
+  await expect(page.getByRole("alert")).toContainText("Nach {?t} fehlt das Ende {/}.");
+  await expect(newName(page)).toHaveText("Erst den Fehler im Format beheben");
+});
+
 test("Formate: Fehler werden in Worten gesagt, ein unbekannter Baustein bleibt speicherbar", async ({ page }) => {
   await copyOfJellyfin(page);
   await field(page).fill("{n} {tt}");

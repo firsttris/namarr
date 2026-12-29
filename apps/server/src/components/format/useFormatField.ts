@@ -25,22 +25,28 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   if (!broken) valid.current = value;
 
   const options = suggest ? suggestions(kind, suggest.query) : [];
-  const typing = (p: Problem) => options.length > 0 || beingTyped(p, value, caret);
+  // Nobody is typing in a field that is left, whatever the last event said
+  const focused = typeof document !== "undefined" && document.activeElement === area.current;
+  const typing = (p: Problem) => focused && (options.length > 0 || beingTyped(p, value, caret));
   const shown = problems.filter((p) => !typing(p));
   const error = broken && !typing(broken) ? broken : undefined;
 
-  /** Writes like typing does, so Ctrl+Z takes it back. */
+  /**
+   * Writes like typing does, so Ctrl+Z takes it back. The cursor is placed at once: put off to the next frame, it
+   * would jump back over whatever was typed until then.
+   */
   const write = (text: string, from: number, to: number, cursor: number) => {
     const el = area.current;
     if (!el) return;
     el.focus();
     el.setSelectionRange(from, to);
     // The one way a browser keeps a change in its undo history
-    if (!document.execCommand("insertText", false, text)) onChange(value.slice(0, from) + text + value.slice(to));
-    requestAnimationFrame(() => {
-      el.setSelectionRange(cursor, cursor);
-      setCaret(cursor);
-    });
+    if (!document.execCommand("insertText", false, text)) {
+      el.setRangeText(text, from, to);
+      onChange(el.value);
+    }
+    el.setSelectionRange(cursor, cursor);
+    setCaret(cursor);
   };
 
   /** A token at the cursor, as from a button. */
@@ -99,11 +105,13 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
     take,
     input,
     keyDown,
-    select: () => setCaret(area.current?.selectionStart ?? null),
+    // An event can arrive after the field was left
+    select: () => setCaret(document.activeElement === area.current ? (area.current?.selectionStart ?? null) : null),
+    // At once: a click on a suggestion does not take the focus (preventDefault), and put off, this would close
+    // the suggestions of whoever is back by then
     blur: () => {
       setCaret(null);
-      // After a click on a suggestion
-      setTimeout(() => setSuggest(null), 150);
+      setSuggest(null);
     },
   };
 }
