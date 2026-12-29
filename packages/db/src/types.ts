@@ -4,7 +4,8 @@ export type { ChecksumRow } from "./checksums.ts";
 export type { DashboardStats } from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
-export type { ActionStateFilter, JobList, JobListRow, JobOutcome, JobStateFilter, JobType } from "./history.ts";
+export type { ActionStateFilter, JobList, JobListRow, JobOutcome, JobStateFilter } from "./history.ts";
+export * from "./job-type.ts";
 export type {
   LibraryEpisodeRow,
   LibraryFileRow,

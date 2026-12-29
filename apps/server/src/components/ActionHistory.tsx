@@ -41,7 +41,7 @@ export function ActionHistory({
     placeholderData: (previous) => previous,
   });
   /** The question of "take all of these back", with the list the server holds for it. */
-  const [asked, setAsked] = useState<{ key: string; n: number; period: string }>();
+  const [asked, setAsked] = useState<{ key: string; n: number; along: number; period: string }>();
   const undo = useMutation({
     mutationFn: (v: { operationIds: number[] } | { key: string }) => ("key" in v ? runActionUndo({ data: v }) : undoJob({ data: v })),
     onSettled: () => qc.invalidateQueries({ queryKey: ["history"] }),
@@ -137,6 +137,7 @@ export function ActionHistory({
             </div>
             <div id="undo-ask-body" className="text-[13px] text-muted">
               {m.history_askBody()}
+              {asked.along > 0 && ` ${m.history_askAlong({ n: asked.along })}`}
             </div>
           </div>
           <Button ref={cancel} onClick={close}>

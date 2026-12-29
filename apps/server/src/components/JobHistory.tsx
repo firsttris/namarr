@@ -7,16 +7,10 @@ import { HISTORY_PAGE } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { type HistorySearch, isFiltered, jobQuery } from "~/lib/history-search";
-import { localeOf, useLocalize } from "~/lib/i18n";
+import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
+import { msgGroup } from "~/lib/msg-groups";
 import * as m from "~/paraglide/messages";
 import { HistoryFilters } from "./HistoryFilters";
-
-const TYPES = {
-  download: m.typeName_download,
-  watch: m.typeName_watch,
-  workbench: m.type_workbench,
-  check: m.typeName_check,
-};
 
 const OUTCOMES: Record<JobListRow["outcome"], { label: () => string; tone: string }> = {
   running: { label: m.outcome_running, tone: "text-info" },
@@ -157,7 +151,7 @@ export function JobHistory({
                     >
                       <span className="font-mono text-soft">#{job.id}</span>
                       <span className="min-w-0 [overflow-wrap:anywhere] max-md:col-span-2 max-md:row-start-2">{job.name}</span>
-                      <span className="text-soft max-md:text-xs">{TYPES[job.type]()}</span>
+                      <span className="text-soft max-md:text-xs">{pickMsg(msgGroup.jobTypes, job.type)}</span>
                       <span className="text-soft max-md:text-xs">{dt.format(new Date(job.createdAt))}</span>
                       <span className="flex min-w-0 flex-col max-md:col-span-3 max-md:row-start-3">
                         <span className={cx("font-medium", state.tone)}>{state.label()}</span>

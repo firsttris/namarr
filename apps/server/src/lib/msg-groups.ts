@@ -80,6 +80,12 @@ export const msgGroup = {
     compare: m.download_result_compare,
     skipped: m.download_result_skipped,
   },
+  jobTypes: {
+    download: m.typeName_download,
+    watch: m.typeName_watch,
+    workbench: m.type_workbench,
+    check: m.typeName_check,
+  },
   modes: {
     media: m.modes_media,
     rules: m.modes_rules,

@@ -168,10 +168,6 @@
   "dashboard_trigger": "Auslöser",
   "dashboard_progress": "Fortschritt",
   "dashboard_noJobs": "Noch keine Jobs.",
-  "dashboard_triggerWatch": "Überwachter Ordner",
-  "dashboard_triggerHook": "Download-Client",
-  "dashboard_triggerRules": "Regel-Modus",
-  "dashboard_triggerWorkbench": "Werkbank",
   "inbox_title": "Eingang",
   "inbox_subtitle": [
     {
@@ -2989,5 +2985,15 @@
   "download_result_compare": "wartet auf den Vergleich",
   "download_result_skipped": "nicht umbenannt",
   "quasarr_error_outsideFolders": "Liegt außerhalb der freigegebenen Ordner: {path}",
-  "quasarr_error_noTarget": "Es ist kein Zielordner für Filme oder Serien eingerichtet."
+  "quasarr_error_noTarget": "Es ist kein Zielordner für Filme oder Serien eingerichtet.",
+  "history_askAlong": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Dazu {n} Aktion, die dazugehört.",
+        "nPlural=other": "Dazu {n} Aktionen, die dazugehören."
+      }
+    }
+  ]
 }

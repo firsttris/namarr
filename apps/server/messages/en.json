@@ -168,10 +168,6 @@
   "dashboard_trigger": "Trigger",
   "dashboard_progress": "Progress",
   "dashboard_noJobs": "No jobs yet.",
-  "dashboard_triggerWatch": "Watch folder",
-  "dashboard_triggerHook": "Download client",
-  "dashboard_triggerRules": "Rule mode",
-  "dashboard_triggerWorkbench": "Workbench",
   "inbox_title": "Inbox",
   "inbox_subtitle": [
     {
@@ -2989,5 +2985,15 @@
   "download_result_compare": "waiting to be compared",
   "download_result_skipped": "not renamed",
   "quasarr_error_outsideFolders": "Outside the allowed folders: {path}",
-  "quasarr_error_noTarget": "No target folder for movies or series is set up."
+  "quasarr_error_noTarget": "No target folder for movies or series is set up.",
+  "history_askAlong": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Plus {n} action that belongs to them.",
+        "nPlural=other": "Plus {n} actions that belong to them."
+      }
+    }
+  ]
 }

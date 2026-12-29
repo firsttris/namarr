@@ -89,7 +89,7 @@ export type Runtime = {
   log: pino.Logger;
   startedAt: Date;
   /** Lists of actions the user was asked about and may now take back, by the key the question carries. */
-  preparedUndos: Map<string, number[]>;
+  preparedUndos: Map<string, { ids: number[]; along: number[] }>;
 };
 
 /** A preview of the workbench nobody ran goes after this time. */

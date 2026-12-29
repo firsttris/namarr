@@ -4,6 +4,7 @@
  */
 import { and, desc, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { type JobType, jobTypeOf } from "./job-type.ts";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
 import { inbox, type JobKind, jobItems, jobs, operations } from "./schema.ts";
@@ -15,13 +16,24 @@ export type Period = { from?: Date; to?: Date };
 
 /** `%` and `_` in what was typed are letters, not wildcards. */
 const pattern = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+/**
+ * Whether the column contains the text, however either is written. `like` folds only A to Z, so the other capitals
+ * the text can stand for (Ü, É) are lowered in the column first.
+ */
+function contains(column: SQL, text: string): SQL {
+  const lower = text.toLowerCase();
+  let folded = column;
+  for (const c of new Set(lower)) {
+    const upper = c.toUpperCase();
+    if (c.charCodeAt(0) > 127 && upper !== c && upper.length === 1) folded = sql`replace(${folded}, ${upper}, ${c})`;
+  }
+  return sql`${folded} like ${pattern(lower)} escape '\\'`;
+}
 /** `#12`: the job with that number. */
 const jobNumber = (search: string) => /^#(\d{1,15})$/.exec(search)?.[1];
 
 // ---------- jobs ----------
 
-export const JOB_TYPES = ["download", "watch", "workbench", "check"] as const;
-export type JobType = (typeof JOB_TYPES)[number];
 export const JOB_STATES = ["review", "done", "failed"] as const;
 export type JobStateFilter = (typeof JOB_STATES)[number];
 
@@ -98,6 +110,7 @@ const outcome = sql`case
   when j.status = 'ready' and j.done = 0 and j.check_dir is null then 'idle'
   else 'done' end`;
 
+/** `jobTypeOf` in SQL, for filtering. */
 const type = sql`case
   when j.check_dir is not null then 'check'
   when j.kind in ('quasarr', 'hook') then 'download'
@@ -115,12 +128,11 @@ const STATE_IS: Record<JobStateFilter, SQL> = {
 function named(search: string): SQL {
   const id = jobNumber(search);
   if (id) return sql`j.id = ${Number(id)}`;
-  const q = pattern(search);
   const titled = sql`exists (select 1 from ${jobItems} i where i.job_id = j.id and (${label}) is not null)`;
-  const bySource = sql`exists (select 1 from json_each(j.source_paths) s where ${basename(sql`s.value`)} like ${q} escape '\\')`;
+  const bySource = sql`exists (select 1 from json_each(j.source_paths) s where ${contains(basename(sql`s.value`), search)})`;
   return sql`case
-    when j.check_dir is not null and j.title_check is null then ${basename(sql`j.check_dir`)} like ${q} escape '\\'
-    when ${titled} then exists (select 1 from ${jobItems} i where i.job_id = j.id and (${label}) like ${q} escape '\\')
+    when j.check_dir is not null and j.title_check is null then ${contains(basename(sql`j.check_dir`), search)}
+    when ${titled} then exists (select 1 from ${jobItems} i where i.job_id = j.id and ${contains(label, search)})
     else ${bySource} end`;
 }
 
@@ -139,7 +151,6 @@ const whereOf = (parts: SQL[]) => (parts.length ? sql`where ${sql.join(parts, sq
 type RawJob = {
   id: number;
   kind: JobKind;
-  type: JobType;
   status: string;
   outcome: JobOutcome;
   created_at: number;
@@ -156,7 +167,7 @@ type RawJob = {
   progress_total: number;
 };
 
-const columns = sql`j.*, (${outcome}) as outcome, (${type}) as type`;
+const columns = sql`j.*, (${outcome}) as outcome`;
 
 const lastPart = (p: string) => p.replace(/\/+$/, "").split("/").at(-1) || p;
 
@@ -187,7 +198,7 @@ function describe(db: AnyDb, raw: RawJob[]): JobListRow[] {
     return {
       id: r.id,
       kind: r.kind,
-      type: r.type,
+      type: jobTypeOf(r.kind, r.check_dir),
       status: r.status,
       outcome: r.outcome,
       name: folder ?? (found ? found.join(", ") : fallback),
@@ -275,10 +286,7 @@ function actionWhere(filter: ActionFilter): SQL[] {
     where.push(
       id
         ? eq(operations.jobId, Number(id))
-        : or(
-            sql`${operations.fromPath} like ${pattern(search)} escape '\\'`,
-            sql`${operations.toPath} like ${pattern(search)} escape '\\'`,
-          )!,
+        : or(contains(sql`${operations.fromPath}`, search), contains(sql`${operations.toPath}`, search))!,
     );
   }
   return where;

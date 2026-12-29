@@ -115,6 +115,9 @@ test("Downloads im Eingang: was dich braucht zuerst, fertige räumen, alte Links
   await expect(page.getByText("1 zu prüfen · 2 Downloads")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("link", { name: /Eingang/ })).toContainText("3");
   await expect(page.getByText("1 Datei wartet auf deine Freigabe")).toBeVisible();
+  // A Quasarr job is a download here as in the list of jobs
+  const recent = page.getByRole("table", { name: "Letzte Jobs" });
+  await expect(recent.getByRole("cell", { name: /^Download/ })).toHaveCount(2);
 
   await page.goto("/library?tab=downloads");
   await expect(page).toHaveURL(/\/inbox\?tab=downloads/);

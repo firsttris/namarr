@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type Db, insertOperation, listActionHistory, openDatabase, setSettings } from "@namarr/db";
+import { createJob, type Db, insertItems, insertOperation, listActionHistory, openDatabase, setSettings } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventBus } from "~/server/events.server";
@@ -42,6 +42,20 @@ async function moved(from: string, to: string, action = "move") {
           .digest("hex")
       : undefined;
   return insertOperation(db, { action, fromPath: at(from), toPath: at(to), size: stat.size, inode: stat.ino, digest }).id;
+}
+
+/** The times of a subtitle changed later: the old file is kept as a backup. */
+async function retimed(name: string) {
+  const file = at(name);
+  const before = await fs.stat(file);
+  const backup = `${file}.namarr-bak-1`;
+  await fs.rename(file, backup);
+  await fs.writeFile(file, "retimed");
+  const now = await fs.stat(file);
+  const digest = createHash("sha256").update("retimed").digest("hex");
+  const shift = { offsetMs: 1000, scale: 1, before: { size: before.size, inode: before.ino, mtime: null } };
+  const values = { action: "retime", fromPath: file, toPath: file, size: now.size, inode: now.ino, backupPath: backup };
+  return insertOperation(db, { ...values, digest, shift }).id;
 }
 
 describe("Gefiltertes rückgängig machen", () => {
@@ -94,16 +108,66 @@ describe("Gefiltertes rückgängig machen", () => {
     expect(() => runPreparedUndo(rt, "nope")).toThrow("history_error_expired");
   });
 
-  it("zieht den später geladenen Untertitel nicht mit, wenn er nicht zum Filter passt", async () => {
+  it("nimmt den geladenen Untertitel des Videos mit und sagt das vorher", async () => {
+    await moved("dl/a.mkv", "lib/a.mkv");
+    await moved("lib/a.de.srt", "lib/a.de.srt", "download");
+    const asked = prepareUndo(rt, { action: "move" });
+    expect(asked).toMatchObject({ n: 1, along: 1 });
+    expect(await runPreparedUndo(rt, asked.key)).toEqual({ undone: 2, failed: [] });
+    expect([await there("dl/a.mkv"), await there("lib/a.de.srt")]).toEqual([true, false]);
+  });
+
+  it("nimmt eine spätere Zeitverschiebung des Untertitels mit", async () => {
+    await moved("dl/a.de.srt", "lib/a.de.srt");
+    const retime = await retimed("lib/a.de.srt");
+    const asked = prepareUndo(rt, { action: "move" });
+    expect(asked).toMatchObject({ n: 1, along: 1 });
+    expect(await runPreparedUndo(rt, asked.key)).toEqual({ undone: 2, failed: [] });
+    expect(await fs.readFile(at("dl/a.de.srt"), "utf8")).toBe("lib/a.de.srt");
+    expect(listActionHistory(db, {}, 10).rows.find((r) => r.id === retime)?.undoneAt).not.toBeNull();
+  });
+
+  it("nimmt den Untertitel nicht mit, wenn das Video nicht zurückkann", async () => {
     const video = await moved("dl/a.mkv", "lib/a.mkv");
     await moved("lib/a.de.srt", "lib/a.de.srt", "download");
+    await fs.appendFile(at("lib/a.mkv"), "changed");
     const { key } = prepareUndo(rt, { action: "move" });
+    expect(await runPreparedUndo(rt, key)).toMatchObject({ undone: 0, failed: [{ id: video }] });
+    expect(await there("lib/a.de.srt")).toBe(true);
+  });
+
+  it("nimmt einen Untertitel nicht mit, der erst nach der Frage kam: dann bleibt auch das Video", async () => {
+    const video = await moved("dl/a.mkv", "lib/a.mkv");
+    const { key } = prepareUndo(rt, { action: "move" });
+    await moved("lib/a.de.srt", "lib/a.de.srt", "download");
     const result = await runPreparedUndo(rt, key);
     expect(result).toEqual({ undone: 0, failed: [{ id: video, reason: expect.stringContaining("history_error_outside") }] });
     expect([await there("lib/a.mkv"), await there("lib/a.de.srt")]).toEqual([true, true]);
-    // With both in the filter they go back together
-    const both = prepareUndo(rt, {});
-    expect(await runPreparedUndo(rt, both.key)).toEqual({ undone: 2, failed: [] });
-    expect([await there("dl/a.mkv"), await there("lib/a.de.srt")]).toEqual([true, false]);
+  });
+
+  it("weigert sich bei getauschten Namen, wenn der Tausch nicht ganz zum Filter passt", async () => {
+    const job = createJob(db, { sourcePaths: [tmp], config: { mode: "media", action: "rename", conflictPolicy: "skip" } });
+    const [a, b] = insertItems(
+      db,
+      ["a", "b"].map((n) => ({ jobId: job.id, sourcePath: at(`lib/${n}`), state: "done" as const })),
+    );
+    await fs.mkdir(at("lib"), { recursive: true });
+    await fs.writeFile(at("lib/x"), "was y");
+    await fs.writeFile(at("lib/y"), "was x");
+    const swap = async (item: number, from: string, to: string, file: string) => {
+      const stat = await fs.stat(at(file));
+      const values = { jobId: job.id, jobItemId: item, action: "rename", fromPath: at(from), toPath: at(to) };
+      return insertOperation(db, { ...values, size: stat.size, inode: stat.ino }).id;
+    };
+    const parked = "lib/namarr-swap-1.tmp";
+    await swap(a!.id, "lib/x", parked, "lib/y");
+    const other = await swap(b!.id, "lib/y", "lib/x", "lib/x");
+    await swap(a!.id, parked, "lib/y", "lib/y");
+    const asked = prepareUndo(rt, { search: "/lib/y" });
+    const result = await runPreparedUndo(rt, asked.key);
+    expect(result.undone).toBe(0);
+    expect(result.failed.every((f) => f.reason.includes("history_error_outside"))).toBe(true);
+    expect(await fs.readFile(at("lib/x"), "utf8")).toBe("was y");
+    expect(other).toBeGreaterThan(0);
   });
 });

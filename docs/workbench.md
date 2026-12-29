@@ -127,8 +127,9 @@ The filters are part of the address.
 
 With a filter set, **Undo all** takes back exactly the actions it matches that are not undone yet, also those further
 down the list. namarr asks first, and the list is fixed at that moment. It uses the same checks as a single undo, newest
-first, and says how many it refused and why. An action that would take something outside the filter along, such as a
-subtitle downloaded for a video, is refused too: undo it on its own, or widen the filter.
+first, and says how many it refused and why. What belongs to the same file goes along, as with a single undo: a
+subtitle namarr downloaded for a video, or times changed in it since; the question says how many. Anything else that
+would be taken along, such as the other half of two swapped names, is refused: widen the filter.
 
 ## What comes along, what is skipped
 

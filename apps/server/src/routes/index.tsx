@@ -1,3 +1,4 @@
+import { jobTypeOf } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
@@ -329,13 +330,7 @@ function Dashboard() {
                     {job.sourcePaths.join(", ")}
                   </div>
                   <div role="cell" className="text-soft max-md:text-xs">
-                    {job.kind === "watch"
-                      ? m.dashboard_triggerWatch()
-                      : job.kind === "hook"
-                        ? m.dashboard_triggerHook()
-                        : job.config.mode === "rules"
-                          ? m.dashboard_triggerRules()
-                          : m.dashboard_triggerWorkbench()}
+                    {pickMsg(msgGroup.jobTypes, jobTypeOf(job.kind, job.config.check))}
                     <span className="block text-xs text-faint max-md:inline max-md:before:content-['_·_']">
                       {pickMsg(msgGroup.actions, job.config.action) ?? job.config.action}
                     </span>

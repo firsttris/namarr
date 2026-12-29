@@ -110,6 +110,19 @@ describe("Jobs im Verlauf", () => {
     expect(listJobHistory(db, { search: "/d/" }, 10).total).toBe(0);
   });
 
+  it("findet Umlaute und Akzente, egal wie groß geschrieben", () => {
+    const db = fresh();
+    const titled = job(db, { status: "done" }, [{ state: "done", match: movie("Über den Wolken", 2019) }]);
+    const folder = job(db, { status: "done", sourcePaths: ["/d/ÉTOILE.Öde.1080p"] });
+    insertOperation(db, { action: "move", fromPath: "/d/Ärger.mkv", toPath: "/m/ÄRGER.mkv", size: 1, inode: 1 });
+    const ids = (search: string) => listJobHistory(db, { search }, 10).rows.map((r) => r.id);
+    expect(ids("über")).toEqual([titled]);
+    expect(ids("ÜBER DEN")).toEqual([titled]);
+    expect(ids("étoile.öde")).toEqual([folder]);
+    expect(listActionHistory(db, { search: "ärger" }, 10).total).toBe(1);
+    expect(undoableActions(db, { search: "/M/ärger" })).toHaveLength(1);
+  });
+
   it("filtert nach Zeitraum: ab dem Anfang, vor dem Ende", () => {
     const db = fresh();
     const made = job(db, { status: "done" });
