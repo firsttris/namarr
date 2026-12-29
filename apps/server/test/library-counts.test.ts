@@ -39,25 +39,25 @@ const library = { titles, series };
 const base: Selection = { titleLanguage: "de" };
 const SELECTIONS: Selection[] = [
   base,
-  { ...base, genre: "Drama" },
-  { ...base, year: 1990, until: 2005 },
+  { ...base, topic: "Drama" },
+  { ...base, since: 1990, until: 2005 },
   { ...base, find: "haus" },
   { ...base, filter: "duplicates" },
   { ...base, format: "hevc" },
-  { ...base, health: "lowres", genre: "Krimi" },
-  { ...base, kind: "series", year: 1984 },
-  { ...base, kind: "collections", genre: "Drama" },
-  { ...base, kind: "collections", filter: "complete", find: "haus" },
+  { ...base, health: "lowres", topic: "Krimi" },
+  { ...base, show: "series", since: 1984 },
+  { ...base, show: "collections", topic: "Drama" },
+  { ...base, show: "collections", filter: "complete", find: "haus" },
 ];
 
 /** What is shown below the bar. */
-const length = (s: Selection) => (s.kind === "collections" ? listedSeries(library, s) : listedTitles(library, s)).length;
+const length = (s: Selection) => (s.show === "collections" ? listedSeries(library, s) : listedTitles(library, s)).length;
 
 describe("Die Zahlen an der Leiste", () => {
   it.each(SELECTIONS)("sind die Länge der Liste, die die Auswahl ergibt: %o", (selection) => {
     const counts = choiceCounts(library, selection);
     for (const kind of KINDS) expect(counts.kinds[kind], kind).toBe(length(chosenKind(selection, kind)));
-    if (selection.kind === "collections") {
+    if (selection.show === "collections") {
       for (const filter of COLLECTION_STATES) expect(counts.states[filter], filter).toBe(length({ ...selection, filter }));
       return;
     }

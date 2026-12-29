@@ -1,8 +1,9 @@
 /**
- * What the media servers say was watched, what is kept, and deleting the films and seasons the user picked in "Sort
- * out". Deleting moves the files aside like a replaced file (`*.namarr-bak-*`); they are deleted for
+ * What the media servers say was watched, and deleting the films and versions of films the user ticked in
+ * "Clean up". Deleting moves the files aside like a replaced file (`*.namarr-bak-*`); they are deleted for
  * good where the backups are. Nothing is picked or deleted on its own, and nothing is written to the media servers.
  */
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { backupNameOf, mapLimit, resolveInRoots } from "@namarr/core";
@@ -16,52 +17,70 @@ import {
   insertOperation,
   isBeingHandled,
   type LibraryFileRow,
-  type LibraryKeepKey,
   type LibraryRestore,
-  listKeeps,
+  type LibraryTitleRow,
+  listConversions,
   listLibraryFiles,
   listLibraryTitles,
   OPEN,
   openDeletes,
   putBackLibraryFile,
-  removeKeep,
   removeLibraryFileByPath,
   setOperation,
   setSettings,
   titlesWithEpisodesAfter,
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
-import type { Unit, WatchedMode } from "~/lib/watched";
+import type { WatchedMode } from "~/lib/watched";
 import { olderBackups } from "./backups.server.ts";
 import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
 import { type FetchLike, type MediaServer, readItems, readUsers, serverName } from "./media-state.server.ts";
 import { filesOf, freedBytes, linked, signatureOf, type UnitFile } from "./watched-files.server.ts";
-import { filmWatches, keepKey, type MatchInput, matchLibrary, type ServerData, type UnitFiles } from "./watched-match.server.ts";
+import { filmWatches, type ServerData, seasonWatches } from "./watched-match.server.ts";
 
 /** How long the answers of the media servers are kept; deleting asks again in any case. */
 const KEEP_STATE_MS = 5 * 60_000;
 export const MAX_DELETE = 100;
 
 export type PreviewFile = { path: string; kind: UnitFile["kind"]; size: number; linked: boolean };
-export type PreviewUnit = Pick<Unit, "key" | "title" | "year" | "season"> &
-  /** `older`: backups of earlier versions of these files, which stay. */
-  (
-    | {
-        signature: string;
-        files: PreviewFile[];
-        frees: number;
-        older: { path: string; size: number; goes: boolean }[];
-        /** As said before the click; deleting is refused if it is another by then. */
-        backupDays?: number;
-      }
-    | { refused: string }
-  );
+/** A film, or some versions of it, about to be deleted. */
+export type DeleteUnit = {
+  key: string;
+  titleId: number;
+  title: string;
+  year: number | null;
+  /** Of a series: the season that goes. */
+  season?: number;
+  row: LibraryTitleRow;
+  fileRows: LibraryFileRow[];
+  /** Video files of the same film that stay. */
+  staying: LibraryFileRow[];
+  /** What the list showed: the files and what was known about watching. */
+  mark: string;
+};
+
+export type PreviewUnit = {
+  key: string;
+  title: string;
+  year: number | null;
+  season?: number;
+} /** `older`: backups of earlier versions of these files, which stay. */ & (
+  | {
+      signature: string;
+      files: PreviewFile[];
+      frees: number;
+      older: { path: string; size: number; goes: boolean }[];
+      /** As said before the click; deleting is refused if it is another by then. */
+      backupDays?: number;
+    }
+  | { refused: string }
+);
 
 export type DeleteResult = {
   key: string;
   title: string;
-  season: number | null;
+  season?: number;
   status: "deleted" | "skipped" | "failed";
   reason?: string;
   frees?: number;
@@ -69,7 +88,7 @@ export type DeleteResult = {
 };
 
 /** What may be deleted right now, by key. */
-export type Eligible = (state: WatchedState) => Map<string, UnitFiles>;
+export type Eligible = (state: WatchedState) => Map<string, DeleteUnit>;
 
 type Deps = {
   db: Db;
@@ -155,24 +174,10 @@ export class WatchedService {
       if (unchosen || stale || !users.length) continue;
       const { items, since, lostHistory } = await readItems(s.target, users, fetchImpl);
       neverOff ||= Boolean(lostHistory);
-      data.push({ kind: s.target.kind, users, items, since: lostHistory ? undefined : since });
+      data.push({ kind: s.target.kind, users, items, since: lostHistory ? undefined : since, lostHistory });
     }
     this.state = { readAt: this.now(), at, for: signature, servers, data, chosen, unchosen, stale, newUsers, neverOff };
     return this.state;
-  }
-
-  match(state: WatchedState): { units: UnitFiles[]; unmatched: number } {
-    const { db, pathMap } = this.deps;
-    const input: MatchInput = {
-      titles: listLibraryTitles(db),
-      files: listLibraryFiles(db),
-      servers: state.data,
-      mode: getSettings(db).watched?.mode ?? "all",
-      pathMap,
-      upcoming: titlesWithEpisodesAfter(db, new Date(this.now()).toISOString().slice(0, 10)),
-      kept: new Set(listKeeps(db).map((k) => keepKey(k, k.season))),
-    };
-    return matchLibrary(input);
   }
 
   /** What the servers say about each film, by title id. */
@@ -180,6 +185,19 @@ export class WatchedService {
     const { db, pathMap } = this.deps;
     const mode = getSettings(db).watched?.mode ?? "all";
     return filmWatches({ titles: listLibraryTitles(db), files: listLibraryFiles(db), servers: state.data, pathMap, mode });
+  }
+
+  /** What the servers say about each season, by `titleId:season`. */
+  seasons(state: WatchedState) {
+    const { db, pathMap } = this.deps;
+    return seasonWatches({
+      titles: listLibraryTitles(db),
+      files: listLibraryFiles(db),
+      servers: state.data,
+      pathMap,
+      mode: getSettings(db).watched?.mode ?? "all",
+      upcoming: titlesWithEpisodesAfter(db, new Date(this.now()).toISOString().slice(0, 10)),
+    });
   }
 
   /** Saved at once; who is on the servers is noted with it, asked first if namarr does not know since its start. */
@@ -203,14 +221,6 @@ export class WatchedService {
     if (!getSettings(this.deps.db).libraryRefresh.length) setSettings(this.deps.db, { watched: undefined });
   }
 
-  kept() {
-    return listKeeps(this.deps.db);
-  }
-
-  unkeep(key: LibraryKeepKey): void {
-    removeKeep(this.deps.db, key);
-  }
-
   /** Every library file under the real path of its folder; the file itself may be a link and stays one. */
   private async realFiles(): Promise<{ id: number; titleId: number; path: string }[]> {
     const folders = new Map<string, Promise<string>>();
@@ -221,8 +231,11 @@ export class WatchedService {
     }));
   }
 
-  /** The files of a unit, and the library entry behind each video (by its real path). */
-  private async collect(unit: UnitFiles, all: { id: number; titleId: number; path: string }[]) {
+  /**
+   * The files of a unit, the library entry behind each video (by its real path), and what the preview and the moving
+   * have to find the same: the files, what the list showed, and the versions that stay.
+   */
+  private async collect(unit: DeleteUnit, all: { id: number; titleId: number; path: string }[]) {
     const roots = await Promise.all(allowedRoots(getSettings(this.deps.db)).map((r) => fs.realpath(r).catch(() => r)));
     const folders = new Map<string, Promise<string>>();
     const rows = new Map(await Promise.all(unit.fileRows.map(async (f) => [await realFile(f.path, folders), f] as const)));
@@ -235,16 +248,32 @@ export class WatchedService {
     const others: string[] = [];
     for (const f of all) {
       if (own.has(f.id)) continue;
-      if (unit.kind === "movie" && f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
+      if (unit.row.kind === "movie" && f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
       else others.push(f.path);
     }
-    const files = await filesOf({ kind: unit.kind, videos, others, roots });
+    const files = await filesOf({ kind: unit.row.kind, videos, others, roots });
+    const going = new Set(files.map((f) => `${f.device}:${f.inode}`));
+    // A version that stays has to be there: the list said it does, and it may be the only one left
+    const staying: { file: string; seen: string }[] = [];
+    for (const f of unit.staying) {
+      const file = await realFile(f.path, folders);
+      const st = await fs.stat(file).catch(() => undefined);
+      // Empty replaces nothing. A link to a file that goes, or that file itself seen through a second mount of its
+      // folder (one name, so no hard link), is no other version
+      if (!st?.isFile() || !st.size || rows.has(await fs.realpath(file)) || (st.nlink < 2 && going.has(`${st.dev}:${st.ino}`)))
+        throw new Error(msg("gone_skip_version"));
+      staying.push({ file, seen: `${file}\0${st.size}\0${st.ino}` });
+    }
     for (const f of files) {
       const id = extras.get(f.path);
       const row = id === undefined ? undefined : getLibraryFileById(this.deps.db, id);
       if (row) rows.set(f.path, row);
     }
-    return { files, rows };
+    const signature = createHash("sha256")
+      .update(JSON.stringify([signatureOf(files), unit.mark, staying.map((s) => s.seen).sort()]))
+      .digest("hex")
+      .slice(0, 32);
+    return { files, rows, signature, staying: staying.map((s) => s.file) };
   }
 
   private describe(e: unknown): string {
@@ -255,23 +284,25 @@ export class WatchedService {
   }
 
   /** Every file that deleting these would move aside, of what `eligible` allows. Changes nothing. */
-  async preview(keys: string[], eligible: Eligible): Promise<PreviewUnit[]> {
+  async preview(keys: string[], eligible: Eligible, unsure = false): Promise<PreviewUnit[]> {
     const state = await this.read(false);
     const units = eligible(state);
     const all = await this.realFiles();
     const { backupDays } = getSettings(this.deps.db);
     return mapLimit(keys, 4, async (key): Promise<PreviewUnit> => {
       const unit = units.get(key);
-      const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season ?? null };
+      const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season };
       try {
+        // Without the people whose watching counts, nothing is deleted
+        if (unsure) throw new Error(msg("gone_skip_people"));
         if (!unit) throw new Error(msg("gone_skip_changed"));
-        const { files, rows } = await this.collect(unit, all);
+        const { files, rows, signature } = await this.collect(unit, all);
         const held = linked(files);
         const going = new Map(files.map((f) => [f.path, { inode: f.inode, size: f.size, title: this.restoreOf(unit, rows.get(f.path)) }]));
         const older = await olderBackups(this.deps.db, going);
         return {
           ...named,
-          signature: signatureOf(files),
+          signature,
           files: files.map((f) => ({ path: f.path, kind: f.kind, size: f.size, linked: held.has(f.path) })),
           frees: freedBytes(files),
           older: older.map(({ path: p, size, goes }) => ({ path: p, size, goes })),
@@ -285,7 +316,7 @@ export class WatchedService {
 
   /**
    * Moves the files of these aside. The media servers are asked again first; what is not on the list any more, or
-   * whose files are not as the preview showed them, is skipped. A film or season goes as a whole or not at all.
+   * whose files are not as the preview showed them, is skipped. What is ticked goes as a whole or not at all.
    */
   async remove(chosen: { key: string; signature: string }[], eligible: Eligible, backupDays?: number): Promise<DeleteResult[]> {
     // Asked outside the file queue: a slow server holds up no rename. If one does not answer, nothing is deleted
@@ -294,7 +325,7 @@ export class WatchedService {
       await this.tidy();
       await this.deps.settleFirst?.();
       const refused =
-        state.stale || state.unchosen
+        state.stale || state.unchosen || (getSettings(this.deps.db).libraryRefresh.length && !state.chosen.size)
           ? msg("gone_skip_people")
           : getSettings(this.deps.db).backupDays !== backupDays
             ? msg("gone_skip_retention")
@@ -303,19 +334,27 @@ export class WatchedService {
               : this.now() - state.readAt > STALE_MS
                 ? msg("gone_skip_stale")
                 : undefined;
-      if (refused) return chosen.map(({ key }): DeleteResult => ({ key, title: "", season: null, status: "skipped", reason: refused }));
+      if (refused) return chosen.map(({ key }): DeleteResult => ({ key, title: "", status: "skipped", reason: refused }));
       const units = eligible(state);
       const all = await this.realFiles();
       const out: DeleteResult[] = [];
       for (const { key, signature } of chosen.slice(0, MAX_DELETE)) {
         const unit = units.get(key);
-        const named = { key, title: unit?.title ?? "", season: unit?.season ?? null };
+        const named = { key, title: unit?.title ?? "", season: unit?.season };
         try {
           if (!unit) throw new Skip(msg("gone_skip_changed"));
-          const { files, rows } = await this.collect(unit, all);
-          if (signatureOf(files) !== signature) throw new Skip(msg("gone_skip_files"));
-          if (files.some((f) => isBeingHandled(this.deps.db, f.path))) throw new Skip(msg("gone_skip_busy"));
-          const operationIds = await this.moveAside(unit, files, rows);
+          const found = await this.collect(unit, all);
+          const { files, rows } = found;
+          if (found.signature !== signature) throw new Skip(msg("gone_skip_files"));
+          const converting = new Set(
+            listConversions(this.deps.db)
+              // Also one whose exchange of the files is still to be settled
+              .filter((c) => c.state === "queued" || c.state === "running" || c.step)
+              .map((c) => c.fileId),
+          );
+          if (files.some((f) => isBeingHandled(this.deps.db, f.path)) || unit.fileRows.some((f) => converting.has(f.id)))
+            throw new Skip(msg("gone_skip_busy"));
+          const operationIds = await this.moveAside(unit, files, rows, found.staying);
           out.push({ ...named, status: "deleted", frees: freedBytes(files), operationIds });
         } catch (e) {
           out.push({ ...named, status: e instanceof Failed ? "failed" : "skipped", reason: this.describe(e) });
@@ -330,7 +369,7 @@ export class WatchedService {
     return results;
   }
 
-  private restoreOf(unit: UnitFiles, row: LibraryFileRow | undefined): LibraryRestore | null {
+  private restoreOf(unit: DeleteUnit, row: LibraryFileRow | undefined): LibraryRestore | null {
     if (!row) return null;
     const {
       provider,
@@ -367,11 +406,13 @@ export class WatchedService {
         ignoredSeasons,
       },
       file: { path: p, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget },
+      // Another version stays: the film is not one that was deleted on purpose
+      ...(unit.staying.length ? { wanted: true } : {}),
     };
   }
 
   /** The videos last: stopped half way, the film still plays. All of them or none. */
-  private async moveAside(unit: UnitFiles, files: UnitFile[], rows: Map<string, LibraryFileRow>): Promise<number[]> {
+  private async moveAside(unit: DeleteUnit, files: UnitFile[], rows: Map<string, LibraryFileRow>, staying: string[]): Promise<number[]> {
     const { db, log } = this.deps;
     const ordered = [...files].sort((a, b) => Number(a.kind === "video") - Number(b.kind === "video"));
     const moved: { id: number; from: string; backup: string }[] = [];
@@ -415,6 +456,14 @@ export class WatchedService {
         }
         this.noteAside(id, row?.path);
         moved.push(entry);
+      }
+      // Where a mount and a hard link together hid that it was the same file, it is gone now: everything goes back
+      for (const file of staying) {
+        const there = await fs.stat(file).then(
+          (st) => st.isFile() && st.size > 0,
+          () => false,
+        );
+        if (!there) throw new Error(msg("gone_skip_version"));
       }
     } catch (e) {
       const stuck: string[] = [];

@@ -231,7 +231,7 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
     }
     for (const order of ["year", "added", "issues"]) {
       await sorts.selectOption(order);
-      await expect(page).toHaveURL(new RegExp(`sort=${order}`));
+      await expect(page).toHaveURL(new RegExp(`rank=${order}`));
       expect(await places()).toEqual(before);
     }
     // With the colours of the system (high contrast) the chosen one still differs
@@ -262,7 +262,7 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   const picker = page.getByRole("group", { name: "Erscheinungsjahr" });
   await expect(picker.getByRole("button", { name: "2020" })).toBeDisabled();
   await picker.getByRole("button", { name: "2021" }).click();
-  await expect(page).toHaveURL(/year=2021/);
+  await expect(page).toHaveURL(/since=2021/);
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
   // Left with the keyboard, it closes too
@@ -278,18 +278,18 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
   await expect(search).toHaveValue("du");
   await expect(page.getByLabel("Sortieren")).toHaveValue("year");
-  await expect(page).toHaveURL(/kind=movie/);
-  await expect(page).toHaveURL(/year=2021/);
+  await expect(page).toHaveURL(/show=movie/);
+  await expect(page).toHaveURL(/since=2021/);
 
   // Kind and sorting stay
   await page.getByRole("button", { name: "Alle Filter entfernen" }).click();
   await expect(search).toHaveValue("");
-  await expect(page).not.toHaveURL(/year=|find=/);
+  await expect(page).not.toHaveURL(/since=|find=/);
   // Nor after a new load
   await page.reload();
   await expect(search).toHaveValue("");
-  await expect(page).toHaveURL(/kind=movie/);
-  await expect(page).toHaveURL(/sort=year/);
+  await expect(page).toHaveURL(/show=movie/);
+  await expect(page).toHaveURL(/rank=year/);
 });
 
 test("Mediathek: Filmreihen in drei Ansichten, gefunden auch über einen fehlenden Film", async ({ page }) => {

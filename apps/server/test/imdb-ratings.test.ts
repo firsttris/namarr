@@ -1,8 +1,8 @@
 import { gzipSync } from "node:zlib";
 import { type Db, getSettings, listImdbRatings, openDatabase, setSettings, upsertLibraryTitle } from "@namarr/db";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CleanupService } from "~/server/cleanup.server";
 import { ImdbRatings, RATINGS_URL } from "~/server/imdb.server";
-import { SortOutService } from "~/server/sortout.server";
 
 /** As IMDb documents title.ratings.tsv: a header line, tab separated. Generated, not the real file. */
 const tsv = (rows: [string, number, number][]) => `tconst\taverageRating\tnumVotes\n${rows.map((r) => r.join("\t")).join("\n")}\n`;
@@ -62,6 +62,13 @@ describe("IMDb-Wertungen", () => {
     expect(getSettings(db).imdb).toMatchObject({ enabled: true, at: now });
   });
 
+  it("holt auch die Wertung einer Serie, für die Spalte unter „Geht besser“", async () => {
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: "7", kind: "series", title: "Dark", imdbId: "tt0000007", rootFolder: "/t" });
+    answer = () => ok([["tt0000007", 8.7, 400]]);
+    await ratings.refresh();
+    expect(held()).toMatchObject({ tt0000007: 8.7 });
+  });
+
   it("nimmt eine Zeile ohne Angabe (\\N) als keine Wertung", async () => {
     answer = () => new Response(gzipSync("tconst\taverageRating\tnumVotes\ntt0000001\t\\N\t\\N\ntt0000002\t6.1\t12\n"));
     await ratings.refresh();
@@ -79,6 +86,12 @@ describe("IMDb-Wertungen", () => {
     expect(calls[1]!.headers).toMatchObject({ "if-modified-since": "Mon, 30 Nov 2026 01:00:00 GMT", "if-none-match": '"a"' });
     expect(held()).toEqual({ tt0000001: 5.7, tt0000002: null });
     expect(getSettings(db).imdb!.at).toBe(now);
+  });
+
+  it("holt auch die Wertungen von Serien", async () => {
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: "9", kind: "series", title: "Serie", imdbId: "tt0000009", rootFolder: "/s" });
+    await ratings.refresh();
+    expect(held()).toHaveProperty("tt0000009", 9.9);
   });
 
   it("holt die Datei ganz, wenn inzwischen ein Film dazugekommen ist", async () => {
@@ -188,7 +201,7 @@ describe("Keiner der bewerteten Filme steht in der neuen Datei", () => {
     await ratings.refresh();
     expect(held().tt0000001).toBe(5.7);
     expect(getSettings(db).imdb!.error).toContain("sort_imdb_file");
-    const service = new SortOutService({ db, watched: undefined as never, ratings });
+    const service = new CleanupService({ db, watched: undefined as never, ratings });
     await service.setRatings(false);
     await service.setRatings(true);
     await ratings.refresh();

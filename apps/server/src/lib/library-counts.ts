@@ -33,9 +33,9 @@ export const stateChosen = (s: Filtered) => COLLECTION_STATES.find((f) => f === 
 const narrowed = <T extends Title>(titles: T[], s: Selection): T[] =>
   narrowTitles(titles, {
     q: s.find,
-    kind: s.kind,
-    genre: s.genre,
-    year: s.year,
+    kind: s.show,
+    genre: s.topic,
+    year: s.since,
     until: s.until,
     format: s.format,
     affects: s.health && ((t) => affected(t.health, s.health!, s.language ?? s.titleLanguage) > 0),
@@ -57,7 +57,7 @@ export function genresByTitle(titles: Title[]): Map<number, string[]> {
 }
 
 const narrowedSeries = <C extends ListedCollection>({ titles, series }: Library<Title, C>, s: Selection): C[] =>
-  narrowCollections(series, { q: s.find, genre: s.genre, year: s.year, until: s.until }, genresByTitle(titles));
+  narrowCollections(series, { q: s.find, genre: s.topic, year: s.since, until: s.until }, genresByTitle(titles));
 
 export function listedSeries<C extends ListedCollection>(library: Library<Title, C>, s: Selection): C[] {
   const state = stateChosen(s);
@@ -66,12 +66,12 @@ export function listedSeries<C extends ListedCollection>(library: Library<Title,
 
 /** What choosing a kind changes. Between titles and series of films, state and sorting are not the same: they start anew. */
 export function chosenKind<S extends Filtered>(s: S, kind: Kind): S {
-  const crosses = (kind === "collections") !== (s.kind === "collections");
-  return { ...s, kind: kind === "all" ? undefined : kind, ...(crosses ? { filter: undefined, sort: undefined } : {}) };
+  const crosses = (kind === "collections") !== (s.show === "collections");
+  return { ...s, show: kind === "all" ? undefined : kind, ...(crosses ? { filter: undefined, rank: undefined } : {}) };
 }
 
 export function choiceCounts(library: Library<Title, ListedCollection>, s: Selection) {
-  const collections = s.kind === "collections";
+  const collections = s.show === "collections";
   const kinds = Object.fromEntries(
     KINDS.map((kind) => {
       const then = chosenKind(s, kind);

@@ -75,7 +75,7 @@ function EntryLink({
       </span>
     );
   return entry.titleId === null ? (
-    <Link to="/library" search={{ tab: "overview", kind: "collections" }} className={className} title={title}>
+    <Link to="/library" search={{ tab: "overview", show: "collections" }} className={className} title={title}>
       {children}
     </Link>
   ) : (

@@ -91,8 +91,8 @@ export function LibraryOverview({
   autoScan: boolean;
   onOpenCheck: () => void;
 }) {
-  const { health, language = titleLanguage, format, genre, year, until } = search;
-  const kind: Kind = search.kind ?? "all";
+  const { health, language = titleLanguage, format, topic: genre, since: year, until } = search;
+  const kind: Kind = search.show ?? "all";
   const collections = kind === "collections";
   const [view, setView] = useState<ViewMode>(readViewMode);
   const rated = useMemo(() => titles.some((t) => t.rating !== undefined), [titles]);
@@ -132,15 +132,26 @@ export function LibraryOverview({
   };
 
   const titleSorts = TITLE_SORTS.filter((s) => s !== "rating" || rated);
-  const titleSort: TitleSort = titleSorts.find((s) => s === search.sort) ?? "az";
-  const collectionSort: CollectionSort = COLLECTION_SORTS.find((s) => s === search.sort) ?? "az";
+  const titleSort: TitleSort = titleSorts.find((s) => s === search.rank) ?? "az";
+  const collectionSort: CollectionSort = COLLECTION_SORTS.find((s) => s === search.rank) ?? "az";
   const status: OverviewFilter = OVERVIEW_FILTERS.find((s) => s === search.filter) ?? "all";
   const state: CollectionState = COLLECTION_STATES.find((s) => s === search.filter) ?? "incomplete";
 
   const library = useMemo(() => ({ titles, series: filmSeries }), [titles, filmSeries]);
   const selection = useMemo<Selection>(
-    () => ({ kind: search.kind, filter: search.filter, genre, year, until, health, language, format, find: q, titleLanguage }),
-    [search.kind, search.filter, genre, year, until, health, language, format, q, titleLanguage],
+    () => ({
+      show: search.show,
+      filter: search.filter,
+      topic: genre,
+      since: year,
+      until,
+      health,
+      language,
+      format,
+      find: q,
+      titleLanguage,
+    }),
+    [search.show, search.filter, genre, year, until, health, language, format, q, titleLanguage],
   );
   const listed = useMemo(
     () => sortTitles(listedTitles(library, selection), titleSort, titleLanguage),
@@ -184,7 +195,7 @@ export function LibraryOverview({
   }, [jump, sortedByName]);
   const pickLetter = (letter: string) => {
     setJump(letter);
-    if (!sortedByName) change({ sort: undefined });
+    if (!sortedByName) change({ rank: undefined });
   };
 
   // With what is typed, and new only when something else of it is: each card is drawn anew with it
@@ -280,7 +291,7 @@ export function LibraryOverview({
   }));
   const changeKind = (next: Kind) => {
     const then = chosenKind(search, next);
-    change({ kind: then.kind, filter: then.filter, sort: then.sort });
+    change({ show: then.show, filter: then.filter, rank: then.rank });
   };
 
   // Room for the largest number each can get, so that none moves the others
@@ -329,13 +340,13 @@ export function LibraryOverview({
           },
         ]
       : []),
-    ...(genre ? [{ name: genre, remove: () => change({ genre: undefined }) }] : []),
+    ...(genre ? [{ name: genre, remove: () => change({ topic: undefined }) }] : []),
     ...(year === undefined
       ? []
       : [
           {
             name: until && until !== year ? m.clean_yearSpan({ from: year, to: until }) : String(year),
-            remove: () => change({ year: undefined, until: undefined }),
+            remove: () => change({ since: undefined, until: undefined }),
           },
         ]),
     ...(health && !collections ? [{ name: HEALTH_NAMES[health], remove: () => change({ health: undefined, language: undefined }) }] : []),
@@ -346,7 +357,7 @@ export function LibraryOverview({
     setQuery("");
     sent.current = "";
     // Typed, so that a name that is not of this address does not pass
-    const all: Partial<Filtered> = { find: undefined, genre: undefined, year: undefined, until: undefined };
+    const all: Partial<Filtered> = { find: undefined, topic: undefined, since: undefined, until: undefined };
     change(collections ? all : { ...all, health: undefined, language: undefined, format: undefined });
   };
   const shown = collections ? listedFilmSeries.length : listed.length;
@@ -366,10 +377,10 @@ export function LibraryOverview({
         onKind={changeKind}
         genres={genres}
         genre={genre ?? ""}
-        onGenre={(next) => change({ genre: next || undefined })}
+        onGenre={(next) => change({ topic: next || undefined })}
         years={years}
         period={{ year, until }}
-        onPeriod={(next) => change({ year: next.year, until: next.until })}
+        onPeriod={(next) => change({ since: next.year, until: next.until })}
         fileFilters={
           collections ? undefined : (
             <>
@@ -447,7 +458,7 @@ export function LibraryOverview({
         onState={(next) => change({ filter: next === (collections ? "incomplete" : "all") ? undefined : (next as Filtered["filter"]) })}
         sorts={sorts}
         sort={collections ? collectionSort : titleSort}
-        onSort={(next) => change({ sort: next === "az" ? undefined : next })}
+        onSort={(next) => change({ rank: next === "az" ? undefined : next })}
         chips={chips}
         result={
           collections

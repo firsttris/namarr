@@ -15,8 +15,11 @@ export type CollectionState = (typeof COLLECTION_STATES)[number];
 /** A year, or with `until` a period. */
 export type Years = { year?: number; until?: number };
 
-/** `find` and not `q`: that is the search of "Could be better", which has its own. */
-export type Listed = Years & { find?: string; kind?: Kind; genre?: string; sort?: Sort };
+/**
+ * The overview's names in the address. Not `q`, `kind`, `genre`, `year` or `sort`: those are of "Could be better" and
+ * "Clean up", which share it.
+ */
+export type Listed = { find?: string; show?: Kind; topic?: string; since?: number; until?: number; rank?: Sort };
 
 const searchKind = searchEnum(KINDS);
 const searchSort = searchEnum([...TITLE_SORTS, "near", "newest"] as const);
@@ -26,15 +29,15 @@ export function listedSearch(s: Search): Listed {
   // A search like "1917" comes parsed as a number
   const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "") || undefined;
   // The tab of the series of films is a kind now
-  const kind = s.tab === "series" ? "collections" : searchKind(s.kind);
-  const year = searchNumber(s.year);
+  const show = s.tab === "series" ? "collections" : searchKind(s.show);
+  const since = searchNumber(s.since);
   const found: Listed = {
     find: text(s.find),
-    kind: kind === "all" ? undefined : kind,
-    genre: text(s.genre),
-    year,
-    until: year === undefined ? undefined : searchNumber(s.until),
-    sort: searchSort(s.sort),
+    show: show === "all" ? undefined : show,
+    topic: text(s.topic),
+    since,
+    until: since === undefined ? undefined : searchNumber(s.until),
+    rank: searchSort(s.rank),
   };
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined));
 }

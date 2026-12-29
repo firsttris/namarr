@@ -1,10 +1,9 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
 import {
-  type ChoiceBefore,
   imdbRatings,
   libraryChoices,
   libraryCollections,
@@ -618,61 +617,6 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
       .run();
   });
 
-export type LibraryChoiceRow = typeof libraryChoices.$inferSelect;
-export type LibraryChoice = LibraryChoiceRow["choice"];
-
-/** In the order they were made. */
-export const listChoices = (db: AnyDb): LibraryChoiceRow[] => db.select().from(libraryChoices).orderBy(asc(libraryChoices.id)).all();
-
-export const dropChoice = (db: AnyDb, k: LibraryKeepKey): void => void db.delete(libraryChoices).where(sameUnit(libraryChoices, k)).run();
-
-/** How many replaced choices of one film are remembered. */
-const REMEMBERED = 5;
-
-const trimmed = (b: ChoiceBefore | null, depth: number): ChoiceBefore | null =>
-  b && depth > 0 ? { ...b, before: trimmed(b.before, depth - 1) } : null;
-
-/** A new choice for a film or season becomes the latest; `keep` is kept for good. */
-export function setChoice(db: AnyDb, k: LibraryKeepKey & { title: string }, choice: LibraryChoice, mark: string | null = null): void {
-  const { title, provider, kind, externalId, season } = k;
-  db.transaction((tx) => {
-    const old = tx.select().from(libraryChoices).where(sameUnit(libraryChoices, k)).get();
-    const before = old ? trimmed({ choice: old.choice, mark: old.mark, before: old.before }, REMEMBERED) : null;
-    dropChoice(tx, k);
-    tx.delete(libraryKeeps).where(sameUnit(libraryKeeps, k)).run();
-    tx.insert(libraryChoices).values({ provider, kind, externalId, season, choice, mark, before }).run();
-    if (choice === "keep") addKeep(tx, { provider, kind, externalId, season, title });
-  });
-}
-
-/** Takes back one choice, the latest unless named: what it replaced is there again. */
-export function undoChoice(db: AnyDb, unit?: LibraryKeepKey): LibraryChoiceRow | undefined {
-  return db.transaction((tx) => {
-    const last = tx
-      .select()
-      .from(libraryChoices)
-      .where(unit ? sameUnit(libraryChoices, unit) : undefined)
-      .orderBy(desc(libraryChoices.id))
-      .limit(1)
-      .get();
-    if (!last) return undefined;
-    const { provider, kind, externalId, season } = last;
-    const key = { provider, kind, externalId, season };
-    const titled = and(eq(libraryTitles.provider, provider), eq(libraryTitles.kind, kind), eq(libraryTitles.externalId, externalId));
-    const name = tx.select().from(libraryTitles).where(titled).get()?.title ?? "";
-    dropChoice(tx, key);
-    if (last.choice === "keep") tx.delete(libraryKeeps).where(sameUnit(libraryKeeps, last)).run();
-    const { before } = last;
-    if (before) {
-      tx.insert(libraryChoices)
-        .values({ ...key, ...before })
-        .run();
-      if (before.choice === "keep") addKeep(tx, { ...key, title: name });
-    }
-    return last;
-  });
-}
-
 export function setFilmInfo(
   db: AnyDb,
   title: Pick<LibraryTitleRow, "id" | "externalId">,
@@ -951,4 +895,21 @@ export function isQuasarrManagedPath(db: AnyDb, filePath: string, mapFn: (p: str
     if (filePath === mapped || filePath.startsWith(`${mapped}/`)) return true;
   }
   return false;
+}
+
+/** The newest files of the library with their titles, for showing what a naming format makes of them. */
+export function recentLibraryFiles(
+  db: AnyDb,
+  kind: "movie" | "series",
+  limit: number,
+  options: { multi?: boolean } = {},
+): { file: LibraryFileRow; title: LibraryTitleRow }[] {
+  return db
+    .select({ file: libraryFiles, title: libraryTitles })
+    .from(libraryFiles)
+    .innerJoin(libraryTitles, eq(libraryFiles.titleId, libraryTitles.id))
+    .where(and(eq(libraryTitles.kind, kind), options.multi ? isNotNull(libraryFiles.episodeEnd) : undefined))
+    .orderBy(desc(libraryFiles.id))
+    .limit(limit)
+    .all();
 }

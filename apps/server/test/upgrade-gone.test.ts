@@ -6,10 +6,12 @@ import {
   allItems,
   type Db,
   getJob,
+  insertOperation,
   listLibraryFiles,
   listOperations,
   openDatabase,
   reassignLibraryTitle,
+  removeLibraryFileByPath,
   setFileMedia,
   setSettings,
   upsertLibraryFile,
@@ -165,7 +167,7 @@ const candidates = async () => {
 };
 const replace = async () => {
   const [c] = await candidates();
-  await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+  await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
 };
 const replaced = async (id: number) => {
   const jobId = await arrive(id);
@@ -173,7 +175,7 @@ const replaced = async (id: number) => {
   await jobs.idle();
   return jobId;
 };
-const listed = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).entries.map((e) => e.title);
+const listed = () => upgrade.list({ below: "1080p", wanted: "de", limit: 50 }).rows.map((e) => e.title);
 const backups = async () => (await names(DIR)).filter((n) => n.includes(".namarr-bak-"));
 const deletion = () => listOperations(db, {}).find((o) => o.action === "delete")!;
 
@@ -268,7 +270,41 @@ describe("Eine Staffel", () => {
     const dl = upsertQuasarrDownload(db, { ...row, titleId: title.id, season: 1, wish: true, outputPath: at("dl/pack") });
     const jobId = (await quasarr.importDownload(dl))!;
     await expect.poll(() => getJob(db, jobId)?.status, { timeout: 10_000 }).toBe("ready");
-    expect(await remove()).toMatchObject([{ status: "deleted" }]);
+    // Deleted as "Sort out" deleted seasons before: it is still not reported as missing
+    const gone = at("tv/Dark/Season 01/Dark - S01E01.avi");
+    const { provider, externalId, kind, title: name, year, poster, imdbId, tmdbId, tvdbId, order } = title;
+    const { seasonsAsEntries, rootFolder, ignored, ignoredSeasons } = title;
+    const about = { provider, externalId, kind, title: name, year, poster, imdbId, tmdbId, tvdbId, order };
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "delete",
+      fromPath: gone,
+      toPath: `${gone}.namarr-bak-1`,
+      size: 7,
+      inode: 1,
+      mtime: 1,
+      backupPath: `${gone}.namarr-bak-1`,
+      restore: {
+        title: { ...about, seasonsAsEntries, rootFolder, ignored, ignoredSeasons },
+        file: {
+          path: gone,
+          size: 7,
+          season: 1,
+          episode: 1,
+          episodeEnd: null,
+          episodes: null,
+          quality: null,
+          edition: null,
+          part: null,
+          wrongTarget: null,
+        },
+      },
+      createdDirs: [],
+      executedAt: new Date(NOW),
+    });
+    await fs.rename(gone, `${gone}.namarr-bak-1`);
+    removeLibraryFileByPath(db, gone);
     expect(await candidates()).toMatchObject([{ judgement: "new", deleted: true }]);
     await expect(upgrade.search({ titleId: title.id, season: 1, wanted: "de" })).rejects.toThrow(/upgrade_error_changed/);
     await expect(quasarr.grab({ releaseId: "r1", title: "x", category: "tv", titleId: title.id, season: 1, wish: true })).rejects.toThrow(

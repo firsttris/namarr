@@ -54,6 +54,7 @@ import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
 import { downloadsNeedingYou } from "~/server/downloads.server";
 import { firstSteps } from "~/server/first-steps.server";
+import { formatFiles, ownFormatFile } from "~/server/format-files.server";
 import { prepareUndo, runPreparedUndo } from "~/server/history.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary, checkNotification } from "~/server/notify.server";
@@ -272,6 +273,18 @@ export const inferLibraryFormat = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ path: z.string().min(1).max(4096) }))
   .handler(async ({ data, context: { rt } }) => libraryFormat(rt, data.path));
+
+/** Files of the library to show a format on. */
+export const getFormatFiles = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ kind: z.enum(FORMAT_KINDS) }))
+  .handler(async ({ data, context: { rt } }) => formatFiles(rt, data.kind));
+
+/** A file of the user's choice, recognised like in the workbench. */
+export const recognizeFormatFile = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ kind: z.enum(FORMAT_KINDS), path: z.string().min(1).max(4096) }))
+  .handler(async ({ data, context: { rt } }) => ownFormatFile(rt, data.kind, data.path));
 
 // ---------- watch folders ----------
 

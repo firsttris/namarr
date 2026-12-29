@@ -2,48 +2,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
+import { Cleanup } from "~/components/Cleanup";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ChevronIcon } from "~/components/icons";
 import { LibraryOverview } from "~/components/LibraryOverview";
 import { LibraryStorage } from "~/components/LibraryStorage";
 import { LibraryUpcoming } from "~/components/LibraryUpcoming";
 import { LibraryUpgrade } from "~/components/LibraryUpgrade";
-import { SortOut } from "~/components/SortOut";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { Button, buttonClass, cx, ErrorNote, PageHeader, Panel, PathName, Select, StatusNote, splitPath } from "~/components/ui";
 import { checkLibrary, deleteBackupsFn, getBackups, getLibrary, getLibraryReport, keepBackups } from "~/functions/check.functions";
 import { getLibraryOverview } from "~/functions/collection.functions";
-import { type UpcomingSearch, upcomingSearch } from "~/lib/calendar";
+import { cleanupSearch } from "~/lib/cleanup";
 import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
-import { type Filtered, filteredSearch } from "~/lib/library-health";
-import { type Space, searchSpace } from "~/lib/library-space";
-import { type Search, searchEnum, searchString } from "~/lib/search";
-import { FILTERS, type Filter } from "~/lib/sortout";
+import { type LibraryTab, librarySearch } from "~/lib/library-address";
 import { formatBytes } from "~/lib/transfer";
-import { type UpgradeSearch, upgradeSearch } from "~/lib/upgrade";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "storage", "gone", "check"] as const;
-type LibraryTab = (typeof LIBRARY_TABS)[number];
-const searchLibraryTab = searchEnum([...LIBRARY_TABS, "downloads"]);
-const searchSortFilter = searchEnum(FILTERS);
-
 export const Route = createFileRoute("/library")({
-  validateSearch: (
-    s: Search,
-  ): Filtered & UpcomingSearch & UpgradeSearch & { folder?: string; tab?: LibraryTab | "downloads"; space?: Space; gone?: Filter } => ({
-    gone: searchSortFilter(s.gone),
-    space: searchSpace(s.space),
-    folder: searchString(s.folder),
-    // The tab of the series of films is part of the overview now
-    tab: s.tab === "series" ? "overview" : searchLibraryTab(s.tab),
-    ...filteredSearch(s),
-    ...upcomingSearch(s),
-    ...upgradeSearch(s),
-  }),
+  validateSearch: librarySearch,
   // The downloads moved to the inbox; old links follow them
   beforeLoad: ({ search }) => {
     if (search.tab === "downloads") throw redirect({ to: "/inbox", search: { tab: "downloads" } });
@@ -83,7 +63,7 @@ function Library() {
     { id: "upgrade", label: m.library_tabUpgrade() },
     { id: "upcoming", label: m.library_tabUpcoming() },
     { id: "storage", label: m.library_tabStorage() },
-    { id: "gone", label: m.library_tabGone() },
+    { id: "cleanup", label: m.library_tabCleanup() },
     { id: "check", label: m.library_tabCheck() },
   ];
   const defaultTab: LibraryTab = search.folder ? "check" : initial.overview.titles.length > 0 ? "overview" : "check";
@@ -147,11 +127,11 @@ function Library() {
           />
         </div>
       )}
-      {tab === "gone" && (
-        <div role="tabpanel" id={tabPanelId("library", "gone")} aria-labelledby={tabId("library", "gone")}>
-          <SortOut
-            filter={search.gone ?? "all"}
-            onFilter={(gone) => navigate({ search: { ...search, tab: "gone", gone: gone === "all" ? undefined : gone }, replace: true })}
+      {tab === "cleanup" && (
+        <div role="tabpanel" id={tabPanelId("library", "cleanup")} aria-labelledby={tabId("library", "cleanup")}>
+          <Cleanup
+            search={cleanupSearch(search)}
+            onSearch={(next) => navigate({ search: { ...search, tab: "cleanup", ...next }, replace: true, resetScroll: false })}
           />
         </div>
       )}
@@ -411,7 +391,7 @@ function Backups() {
   const [ask, dialog] = useConfirm();
   const { data, error } = useQuery({ queryKey: ["backups"], queryFn: () => getBackups() });
   // "Sort out" says how long backups are kept
-  const refresh = () => Promise.all(["backups", "sortout"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  const refresh = () => Promise.all(["backups", "cleanup"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const remove = useMutation({
     mutationFn: (which: { operationIds: number[] } | { upTo: number }) => deleteBackupsFn({ data: which }),
     onSuccess: refresh,

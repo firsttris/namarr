@@ -154,15 +154,15 @@ describe("Filmreihen eingrenzen", () => {
 
 describe("Was in der Adresse steht", () => {
   it("liest Suche, Art, Genre, Jahre und Sortierung und verwirft Unsinn", () => {
-    expect(listedSearch({ find: 1917, kind: "movie", genre: "Krimi", year: 1990, until: "1999", sort: "added" })).toEqual({
+    expect(listedSearch({ find: 1917, show: "movie", topic: "Krimi", since: 1990, until: "1999", rank: "added" })).toEqual({
       find: "1917",
-      kind: "movie",
-      genre: "Krimi",
-      year: 1990,
+      show: "movie",
+      topic: "Krimi",
+      since: 1990,
       until: 1999,
-      sort: "added",
+      rank: "added",
     });
-    expect(listedSearch({ find: "", kind: "books", year: "bald", until: 2000, sort: "x" })).toEqual({});
+    expect(listedSearch({ find: "", show: "books", since: "bald", until: 2000, rank: "x" })).toEqual({});
   });
 
   it("hält die Suche von der in „Geht besser“ getrennt", () => {
@@ -172,6 +172,6 @@ describe("Was in der Adresse steht", () => {
   });
 
   it("führt den alten Link auf den Reiter Filmreihen zur Auswahl Filmreihen", () => {
-    expect(listedSearch({ tab: "series" })).toEqual({ kind: "collections" });
+    expect(listedSearch({ tab: "series" })).toEqual({ show: "collections" });
   });
 });
