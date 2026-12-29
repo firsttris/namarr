@@ -803,6 +803,7 @@
   "jobs_reason_noMovieLibrary": "No default target for movies: stays in the source folder",
   "jobs_reason_noSeriesLibrary": "No default target for series: stays in the source folder",
   "jobs_reason_noMusicLibrary": "No default target for music: stays in the source folder",
+  "jobs_reason_playlistNames": "{files}: names the tracks as they were and comes along unchanged",
   "folders_pathOf": "Path: {field}",
   "nav_version": "namarr v{version}",
   "nav_releaseNotes": "What's new in this version",
