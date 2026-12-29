@@ -492,7 +492,8 @@ on it.
 
 ### The table
 
-Each film shows its poster, title, genre and running time, its IMDb rating, its Metacritic rating, the quality and video
+Each film shows its poster, title, genre, running time and, where it belongs to a series of films, which part it is
+(*Part 2 of 3*, counted among the films of the series that are out; needs TMDB details), its IMDb rating, its Metacritic rating, the quality and video
 format of its best file, and its size, with a bar against your largest film. In amber under the title:
 
 | Hint | When it holds |
@@ -503,7 +504,8 @@ format of its best file, and its size, with a bar against your largest film. In 
 | Favourite, Watched recently | Favourite on the media server, or started or watched in the last 6 months. **Select all** leaves these out; tick them one by one if you want them. |
 
 Ratings are red below 5.0 (Metacritic below 40) and green from 7.0 (from 61). **–** means no rating. An IMDb rating with
-fewer than 1,000 votes counts as none. The languages are those under **Settings → Audio tracks → Languages to keep**; a
+fewer than 1,000 votes says nothing: it is shown in plain grey with the number of votes as its explanation, the film goes
+to the end when sorting by IMDb, and it is never *weak for the genre*. The languages are those under **Settings → Audio tracks → Languages to keep**; a
 choice made earlier under *Sort out* still holds while that is empty.
 
 ### Sorting and filters
@@ -521,7 +523,12 @@ says in a way that contradicts itself, is never *never watched*.
 
 ### Ticking
 
-The bar at the bottom says how many films are ticked and their size. It acts on ticked films that are listed.
+The bar at the bottom says how many films are ticked and their size. Ticks stay when you change genre, year or note
+(switching **Duplicates** on or off clears them); the bar counts all of them, says how many are not listed right now, and
+acts on all of them. **Select all** ticks or unticks only what is listed.
+
+Filters and sorting are part of the address. From a film's page, **Back to the library** or the browser's back button
+brings you to the list as you left it, ticks and position included. Leave another way and the ticks are gone.
 
 - **Keep** takes them out of the list. The filter **Kept** shows them again, where *Stop keeping* takes it back. What you
   kept under *Sort out* is still kept.
@@ -534,7 +541,8 @@ says when no version of a film would stay. Without the filter, a tick on a dupli
 
 ### Removing
 
-- A preview lists every file: video, subtitles and extras. Art and extras of a folder go only when the folder is that
+- A preview lists every file: video, subtitles and extras. It says that the space is only free once the backup is
+  deleted, and how long backups are kept; so does the message afterwards. Art and extras of a folder go only when the folder is that
   film's alone. Of a single version only its own files go. At most 100 films at once.
 - Right before, the media server is asked again. A film that was watched, made a favourite, kept or changed since the
   preview, a file waiting to be made smaller, and a version whose other version is gone meanwhile are skipped and named.

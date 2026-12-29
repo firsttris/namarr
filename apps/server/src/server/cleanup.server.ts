@@ -13,6 +13,7 @@ import {
   type LibraryFolder,
   type LibraryKeepKey,
   type LibraryTitleRow,
+  listCollections,
   listImdbRatings,
   listKeeps,
   listLibraryFiles,
@@ -161,11 +162,24 @@ export class CleanupService {
     const minVotes = all.sortOut?.minVotes ?? MIN_VOTES;
     const unseenBefore = this.now() - (all.sortOut?.neverYears ?? NEVER_YEARS) * YEAR_MS;
 
+    const collections = new Map(listCollections(db).map((c) => [c.id, c]));
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    /** Counted among the films of the series that are out; a series of one film says nothing. */
+    const partOf = (title: LibraryTitleRow) => {
+      const parts = title.collectionId ? collections.get(title.collectionId)?.parts : undefined;
+      const released = parts
+        ?.filter((p) => p.releaseDate && p.releaseDate <= today)
+        .sort((a, b) => a.releaseDate!.localeCompare(b.releaseDate!));
+      const index = released ? released.findIndex((p) => p.id === title.tmdbId) + 1 : 0;
+      return index && released!.length > 1 ? { index, total: released!.length } : undefined;
+    };
+
     const entries = titles.flatMap((title): Entry[] => {
       const files = byTitle.get(title.id);
       if (!files) return [];
       const imdb = title.imdbId ? ratings.get(title.imdbId) : undefined;
-      const rating = imdb && imdb.rating !== null && imdb.votes !== null && imdb.votes >= minVotes ? imdb.rating : undefined;
+      const voted = imdb && imdb.rating !== null && imdb.votes !== null ? { rating: imdb.rating, votes: imdb.votes } : undefined;
+      const rating = voted && voted.votes >= minVotes ? voted.rating : undefined;
       const meta = (title.imdbId ? omdb.get(title.imdbId)?.metascore : undefined) ?? undefined;
       const versions = versionsOf(files);
       const identity = { provider: title.provider, kind: title.kind, externalId: title.externalId, season: -1 };
@@ -179,6 +193,8 @@ export class CleanupService {
         runtime: title.runtime ?? undefined,
         poster: title.poster,
         rating,
+        few: voted && rating === undefined ? voted : undefined,
+        part: partOf(title),
         meta,
         versions,
         duplicate: versions.some((v, i) => versions.findIndex((w) => w.edition === v.edition) !== i) || undefined,

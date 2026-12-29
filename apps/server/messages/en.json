@@ -2853,5 +2853,17 @@
         "nPlural=other": "{n} films"
       }
     }
+  ],
+  "clean_part": "Part {index} of {total}",
+  "clean_hidden": "{n} of them not shown right now",
+  "clean_fewVotes": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "only {n} vote",
+        "countPlural=other": "only {n} votes"
+      }
+    }
   ]
 }

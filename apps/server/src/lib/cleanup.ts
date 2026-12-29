@@ -33,6 +33,10 @@ export type CleanupFilm = {
   poster: string | null;
   rating?: number;
   meta?: number;
+  /** A rating with too few votes to say anything: shown, but it counts for nothing. */
+  few?: { rating: number; votes: number };
+  /** Which part of its series of films it is, where that is known. */
+  part?: { index: number; total: number };
   /** The genre it is among the worst tenth of. */
   weakFor?: string;
   favorite?: boolean;
@@ -181,6 +185,48 @@ export function versionGroups<F extends VersionFile>(files: F[]): F[][] {
     else out.push([file]);
   }
   return out;
+}
+
+/** How many of the ticked films the list does not show right now. */
+export function hiddenFrom(ticked: CleanupFilm[], listed: CleanupFilm[]): number {
+  const shown = new Set(listed.map((f) => f.id));
+  return ticked.filter((f) => !shown.has(f.id)).length;
+}
+
+/** What of the page stands in the address. */
+export type CleanupSearch = { genre?: string; year?: number; note?: Note; sort?: string };
+
+const isColumn = (v: string): v is Column => (COLUMNS as readonly string[]).includes(v);
+
+/** "rating:asc,size:desc"; left out as the page starts, "none" with everything switched off. */
+export function sortParam(sorting: Sorting): string | undefined {
+  const text = Object.entries(sorting)
+    .map(([column, direction]) => `${column}:${direction}`)
+    .join(",");
+  const start = Object.entries(DEFAULT_SORT)
+    .map(([column, direction]) => `${column}:${direction}`)
+    .join(",");
+  return text === start ? undefined : text || "none";
+}
+
+export function sortingOf(param: string | undefined): Sorting {
+  if (param === undefined) return DEFAULT_SORT;
+  const out: Sorting = {};
+  for (const part of param.split(",")) {
+    const [column, direction] = part.split(":");
+    if (column && isColumn(column) && (direction === "asc" || direction === "desc")) out[column] = direction;
+  }
+  return out;
+}
+
+export function cleanupSearch(s: Record<string, unknown>): CleanupSearch {
+  const year = Number(s.year);
+  return {
+    genre: typeof s.genre === "string" && s.genre ? s.genre : undefined,
+    year: s.year !== undefined && Number.isInteger(year) ? year : undefined,
+    note: NOTES.find((n) => n === s.note),
+    sort: typeof s.sort === "string" ? s.sort : undefined,
+  };
 }
 
 /** Favourites and what was watched lately are ticked one by one only. */

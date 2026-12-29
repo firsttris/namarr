@@ -3,7 +3,7 @@
  * no file, deleting goes through the preview.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Deleted } from "~/components/CleanupDelete";
@@ -12,11 +12,12 @@ import { Button, buttonClass, cx, ErrorNote, Panel, Select } from "~/components/
 import { getCleanup, keepFilms, unkeepFilms } from "~/functions/cleanup.functions";
 import {
   type CleanupFilm,
+  type CleanupSearch,
   type CleanupVersion,
   type Column,
-  DEFAULT_SORT,
   filmSize,
   filterFilms,
+  hiddenFrom,
   NOTES,
   type Note,
   nextSort,
@@ -24,7 +25,10 @@ import {
   selectable,
   selection,
   sortFilms,
+  sortingOf,
+  sortParam,
 } from "~/lib/cleanup";
+import { forget, type Parked, park, peek } from "~/lib/cleanup-return";
 import { localeOf } from "~/lib/i18n";
 import { languageName } from "~/lib/library-health";
 import { formatBytes } from "~/lib/transfer";
@@ -34,7 +38,13 @@ import type { CleanupOverview } from "~/server/cleanup.server";
 /** As the server takes at once. */
 const MAX = 100;
 
-export function Cleanup() {
+type Address = {
+  /** Filters and sorting, as they stand in the address. */
+  search: CleanupSearch;
+  onSearch: (next: CleanupSearch) => void;
+};
+
+export function Cleanup(address: Address) {
   const { data, error, refetch } = useQuery({
     queryKey: ["cleanup"],
     queryFn: () => getCleanup(),
@@ -44,21 +54,24 @@ export function Cleanup() {
   });
   if (error) return <ErrorNote error={error} onRetry={() => void refetch()} />;
   if (!data) return <p className="m-0 text-sm text-muted">{m.gone_asking()}</p>;
-  return <Loaded data={data} />;
+  return <Loaded data={data} {...address} />;
 }
 
 /** A row of the table: a film, or in "Duplicates" one of its versions under it. */
 type Row = { key: string; film: CleanupFilm; version?: CleanupVersion; index?: number };
 
-function Loaded({ data }: { data: CleanupOverview }) {
+function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address) {
   const locale = localeOf();
   const qc = useQueryClient();
-  const [genre, setGenre] = useState("");
-  const [year, setYear] = useState<number>();
-  const [note, setNote] = useState<Note>();
-  const [sorting, setSorting] = useState<Sorting>(DEFAULT_SORT);
+  const { year, note } = search;
+  const genre = search.genre ?? "";
+  const sorting = useMemo(() => sortingOf(search.sort), [search.sort]);
+  const change = (next: CleanupSearch) => onSearch({ ...search, ...next });
+  /** Set when coming back from a title page. */
+  const [back] = useState(peek);
+  useEffect(forget, []);
   /** Ticked versions, each with what the list said about its film when it was ticked. */
-  const [ticks, setTicks] = useState<ReadonlyMap<number, string>>(new Map());
+  const [ticks, setTicks] = useState<ReadonlyMap<number, string>>(() => back?.ticks ?? new Map());
   const [reviewing, setReviewing] = useState<{ id: number; versions: number[]; mark: string }[]>();
   /** The files the dialog for shrinking is open for. */
   const [converting, setConverting] = useState<{ fileIds: number[]; name: string }>();
@@ -90,7 +103,13 @@ function Loaded({ data }: { data: CleanupOverview }) {
   const years = useMemo(() => new Set(data.films.flatMap((f) => (f.year === null ? [] : [f.year]))), [data.films]);
   const largest = useMemo(() => data.films.reduce((max, f) => Math.max(max, filmSize(f)), 1), [data.films]);
 
-  const picked = selection(listed, new Set(ticks.keys()));
+  // Every ticked film counts, also those a filter hides right now; the listed ones first
+  const pickable = useMemo(() => {
+    const shown = new Set(listed.map((f) => f.id));
+    return [...listed, ...data.films.filter((f) => !shown.has(f.id) && Boolean(f.kept) === kept)];
+  }, [data.films, listed, kept]);
+  const picked = selection(pickable, new Set(ticks.keys()));
+  const hidden = hiddenFrom(picked.films, listed);
   const all = selectable(listed);
   const allOn = all.length > 0 && all.every((f) => f.versions.every((v) => ticks.has(v.id)));
   const tick = (films: { film: CleanupFilm; versions: CleanupVersion[] }[], on: boolean) =>
@@ -150,6 +169,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
           ? m.clean_versionsOthers({ n: picked.versions })
           : m.clean_versionsOther({ n: picked.versions })
       : m.clean_selected({ count: picked.films.length, n: num(picked.films.length), size: size(picked.size) });
+  const said = hidden ? `${summary}, ${m.clean_hidden({ n: num(hidden) })}` : summary;
 
   return (
     <div className="flex flex-col gap-4">
@@ -181,7 +201,12 @@ function Loaded({ data }: { data: CleanupOverview }) {
           </h2>
           <div className="flex-1 basis-60 text-[13px] text-soft">{order}</div>
           <div className="flex flex-wrap gap-2">
-            <Select aria-label={m.clean_genre()} value={genre} onChange={(e) => setGenre(e.target.value)} className="h-11">
+            <Select
+              aria-label={m.clean_genre()}
+              value={genre}
+              onChange={(e) => change({ genre: e.target.value || undefined })}
+              className="h-11"
+            >
               <option value="">{m.clean_genreAny()}</option>
               {genres.map((g) => (
                 <option key={g} value={g}>
@@ -189,13 +214,15 @@ function Loaded({ data }: { data: CleanupOverview }) {
                 </option>
               ))}
             </Select>
-            <YearPicker years={years} value={year} onChange={setYear} />
+            <YearPicker years={years} value={year} onChange={(year) => change({ year })} />
             <Select
               aria-label={m.clean_note()}
               value={chosenNote ?? ""}
               onChange={(e) => {
-                setNote((e.target.value || undefined) as Note | undefined);
-                setTicks(new Map());
+                const next = (e.target.value || undefined) as Note | undefined;
+                // Versions and whole films are ticked differently
+                if ((next === "duplicate") !== duplicates) setTicks(new Map());
+                change({ note: next });
               }}
               className="h-11"
             >
@@ -212,7 +239,9 @@ function Loaded({ data }: { data: CleanupOverview }) {
         <Table
           rows={rows}
           sorting={sorting}
-          onSort={(column) => setSorting((s) => nextSort(s, column))}
+          onSort={(column) => change({ sort: sortParam(nextSort(sorting, column)) })}
+          search={search}
+          back={back}
           ticks={ticks}
           largest={largest}
           duplicates={duplicates}
@@ -234,7 +263,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
         className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20"
       >
         <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
-          {summary}
+          {said}
           {picked.films.length > MAX && <div className="text-xs font-normal text-muted">{m.sort_firstOnly({ n: MAX })}</div>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -285,6 +314,8 @@ function Loaded({ data }: { data: CleanupOverview }) {
 const ESTIMATE = { film: 66, version: 52 };
 
 function Table({
+  search,
+  back,
   rows,
   sorting,
   onSort,
@@ -296,6 +327,8 @@ function Table({
   onAll,
   onTick,
 }: {
+  search: CleanupSearch;
+  back: Parked | undefined;
   rows: Row[];
   sorting: Sorting;
   onSort: (column: Column) => void;
@@ -321,6 +354,24 @@ function Table({
     overscan: 12,
     scrollMargin: top,
   });
+  const router = useRouter();
+  // The film that was clicked stands where it stood
+  const restored = useRef(!back);
+  useEffect(() => {
+    if (restored.current || !top || !rows.length) return;
+    restored.current = true;
+    const index = rows.findIndex((r) => r.film.id === back!.film);
+    if (index < 0) return;
+    virtual.scrollToIndex(index, { align: "start" });
+    // Once the rows around it are drawn and measured
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const row = body.current?.querySelector(`[data-film="${back!.film}"]`);
+        if (row) window.scrollBy(0, row.getBoundingClientRect().top - back!.top);
+      }),
+    );
+  }, [back, top, rows, virtual]);
+  const leave = (film: number, row: Element | null) => park({ ticks, film, top: row?.getBoundingClientRect().top ?? 0 }, router);
   const items = virtual.getVirtualItems();
   const before = items.length ? items[0]!.start - top : 0;
   const after = items.length ? virtual.getTotalSize() - (items.at(-1)!.end - top) : 0;
@@ -392,6 +443,8 @@ function Table({
                 duplicates={duplicates}
                 note={note}
                 onTick={onTick}
+                search={search}
+                onLeave={leave}
               />
             );
           })}
@@ -420,7 +473,11 @@ function TableRow({
   duplicates,
   note,
   onTick,
+  search,
+  onLeave,
 }: {
+  search: CleanupSearch;
+  onLeave: (film: number, row: Element | null) => void;
   row: Row;
   measure: (node: Element | null) => void;
   index: number;
@@ -447,10 +504,20 @@ function TableRow({
     note === "never" && m.clean_noteNever(),
     note === "long" && film.lastYear && m.clean_hintLong({ year: film.lastYear }),
   ].filter(Boolean);
-  const sub = [film.genres[0], film.runtime ? m.clean_minutes({ n: film.runtime }) : undefined].filter(Boolean);
+  const sub = [
+    film.genres[0],
+    film.runtime ? m.clean_minutes({ n: film.runtime }) : undefined,
+    film.part ? m.clean_part(film.part) : undefined,
+  ].filter(Boolean);
 
   return (
-    <tr ref={measure} data-index={index} aria-rowindex={index + 2} className={cx(box && ticked && "bg-accent/10")}>
+    <tr
+      ref={measure}
+      data-index={index}
+      data-film={version ? undefined : film.id}
+      aria-rowindex={index + 2}
+      className={cx(box && ticked && "bg-accent/10")}
+    >
       <td className="border-b border-row py-1.5 pl-2">
         {box && (
           <label className="grid size-11 place-items-center">
@@ -498,6 +565,12 @@ function TableRow({
               <Link
                 to="/library/$titleId"
                 params={{ titleId: String(film.id) }}
+                // The way back leads here as it was
+                search={{ from: "cleanup", ...search }}
+                onClick={(e) => {
+                  // A new tab leaves this page as it is
+                  if (!(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) onLeave(film.id, e.currentTarget.closest("tr"));
+                }}
                 className="inline-flex items-center text-[15px] leading-snug font-medium text-strong no-underline pointer-coarse:min-h-11"
               >
                 {name}
@@ -515,7 +588,9 @@ function TableRow({
           </span>
         )}
       </th>
-      <td className={cx(CELL, "text-right")}>{!version && <Rating value={film.rating} digits={1} low={5} high={7} />}</td>
+      <td className={cx(CELL, "text-right")}>
+        {!version && (film.few ? <FewVotes {...film.few} /> : <Rating value={film.rating} digits={1} low={5} high={7} />)}
+      </td>
       <td className={cx(CELL, "text-right")}>{!version && <Rating value={film.meta} digits={0} low={40} high={61} />}</td>
       <td className={cx(CELL, "text-right text-soft")}>
         {best && (
@@ -545,6 +620,17 @@ function Rating({ value, digits, low, high }: { value: number | undefined; digit
       )}
     >
       {value.toLocaleString(localeOf(), { minimumFractionDigits: digits, maximumFractionDigits: digits })}
+    </span>
+  );
+}
+
+/** A handful of votes: the number in plain grey, never as good or bad. */
+function FewVotes({ rating, votes }: { rating: number; votes: number }) {
+  const why = m.clean_fewVotes({ count: votes, n: votes.toLocaleString(localeOf()) });
+  return (
+    <span title={why} className="inline-block min-w-11 rounded-[7px] bg-chip py-1 text-center font-semibold text-chip-ink">
+      {rating.toLocaleString(localeOf(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+      <span className="sr-only">, {why}</span>
     </span>
   );
 }

@@ -230,6 +230,8 @@ test("zwei Spalten sortieren gemeinsam, Klick um Klick, und der alte Link führt
   await expect(header(page, /Metacritic/)).toHaveAttribute("aria-sort", "none");
   // Only two films have a rating with enough votes: the third one is last
   await expect(films(page).last()).toContainText("Die Uhrmacherin");
+  // With 40 votes: the number in plain grey, and why it counts for nothing
+  await expect(page.getByTitle("nur 40 Stimmen")).toHaveText("6,1, nur 40 Stimmen");
   await header(page, /IMDb/).getByRole("button").click();
   await expect(header(page, /IMDb/)).toHaveAttribute("aria-sort", "descending");
   await header(page, /IMDb/).getByRole("button").click();
@@ -389,4 +391,52 @@ test("Metacritic kommt erst nach dem Einschalten dazu, und der Schlüssel kommt 
   await page.goto("/library?tab=cleanup");
   await expect(page.getByRole("cell", { name: "31", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "70", exact: true })).toBeVisible();
+});
+
+test("vom Titel zurück steht alles wie vorher: Filter, Sortierung, Kreuze; später ist nichts mehr angekreuzt", async ({ page }) => {
+  await open(page);
+  await page.getByRole("combobox", { name: "Genre" }).selectOption("Drama");
+  await header(page, /Größe/).getByRole("button").click();
+  await tick(page, /Der lange Weg/).check();
+  await expect(page).toHaveURL(/genre=Drama/);
+  await expect(page).toHaveURL(/sort=/);
+  const sorted = page.url();
+  await page.getByRole("link", { name: /Der lange Weg/ }).click();
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
+  await expect(page).toHaveURL(sorted);
+  await expect(tick(page, /Der lange Weg/)).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Genre" })).toHaveValue("Drama");
+  await page.getByRole("link", { name: /Der lange Weg/ }).click();
+  await page.goBack();
+  await expect(tick(page, /Der lange Weg/)).toBeChecked();
+  // By way of another page the ticks are gone
+  await page.getByRole("tab", { name: "Prüfung" }).click();
+  await page.getByRole("tab", { name: "Aufräumen" }).click();
+  await expect(tick(page, /Der lange Weg/)).not.toBeChecked();
+});
+
+test("Kreuze bleiben unter anderen Filtern, die Leiste zählt sie, die Vorschau nennt jede Datei und sagt, wann Platz wird", async ({
+  page,
+}) => {
+  const store = db();
+  setSettings(store, { backupDays: 30, watched: { users: [`jellyfin:127.0.0.1:${jellyfinPort}:anna`], mode: "all" } });
+  store.$client.close();
+  await open(page);
+  await tick(page, /Der lange Weg/).check();
+  await tick(page, /Die Uhrmacherin/).check();
+  await page.getByRole("combobox", { name: "Genre" }).selectOption("Komödie");
+  await expect(bar(page)).toContainText("2 davon gerade nicht zu sehen");
+  await tick(page, /^Alle auswählen/).check();
+  await expect(bar(page)).toContainText("3 ausgewählt");
+  await tick(page, /^Alle auswählen/).uncheck();
+  await expect(bar(page)).toContainText("2 ausgewählt");
+  await bar(page)
+    .getByRole("button", { name: /Weg damit/ })
+    .click();
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  await expect(preview.getByRole("heading", { level: 3 })).toHaveCount(2);
+  await expect(preview).toContainText(
+    "30 Tage lang im Verlauf zurückholen. Danach löscht namarr sie von selbst endgültig; erst dann ist der Platz frei.",
+  );
+  await expect(preview).toContainText("Frei, sobald endgültig gelöscht");
 });

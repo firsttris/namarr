@@ -35,6 +35,7 @@ import {
   retryQuasarrDownloadFn,
 } from "~/functions/collection.functions";
 import { type UpcomingSearch, upcomingSearch } from "~/lib/calendar";
+import { type CleanupSearch, cleanupSearch } from "~/lib/cleanup";
 import { BACKUP_DAYS } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
@@ -61,12 +62,15 @@ type LibraryTab = (typeof LIBRARY_TABS)[number];
 const searchLibraryTab = searchEnum(LIBRARY_TABS);
 
 export const Route = createFileRoute("/library")({
-  validateSearch: (s: Search): Filtered & UpcomingSearch & UpgradeSearch & { folder?: string; tab?: LibraryTab; space?: Space } => ({
+  validateSearch: (
+    s: Search,
+  ): Filtered & UpcomingSearch & UpgradeSearch & CleanupSearch & { folder?: string; tab?: LibraryTab; space?: Space } => ({
     space: searchSpace(s.space),
     folder: searchString(s.folder),
     // "Sort out" is "Clean up" now; old links lead there
     tab: s.tab === "gone" ? "cleanup" : searchLibraryTab(s.tab),
     ...filteredSearch(s),
+    ...cleanupSearch(s),
     ...upcomingSearch(s),
     ...upgradeSearch(s),
   }),
@@ -170,7 +174,10 @@ function Library() {
       )}
       {tab === "cleanup" && (
         <div role="tabpanel" id={tabPanelId("library", "cleanup")} aria-labelledby={tabId("library", "cleanup")}>
-          <Cleanup />
+          <Cleanup
+            search={cleanupSearch(search)}
+            onSearch={(next) => navigate({ search: { ...search, tab: "cleanup", ...next }, replace: true, resetScroll: false })}
+          />
         </div>
       )}
       {tab === "check" && (

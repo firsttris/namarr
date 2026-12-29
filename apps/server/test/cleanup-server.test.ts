@@ -219,6 +219,37 @@ describe("Aufräumen: was die Liste sagt", () => {
     expect((await the("Viele")).meta).toBe(31);
   });
 
+  it("nennt eine Wertung mit zu wenigen Stimmen nur als solche: nicht zum Sortieren, nicht „schwach fürs Genre“", async () => {
+    for (let n = 0; n < 20; n++) await film(`Film ${n}`);
+    await film("Kaum bewertet");
+    replaceImdbRatings(db, [
+      ...Array.from({ length: 20 }, (_, n) => ({ imdbId: `tt${n + 1}`, rating: 7, votes: 5000 })),
+      { imdbId: "tt21", rating: 1.5, votes: 40 },
+    ]);
+    const f = await the("Kaum bewertet");
+    expect([f.rating, f.weakFor]).toEqual([undefined, undefined]);
+    expect(f.few).toEqual({ rating: 1.5, votes: 40 });
+    expect((await the("Film 1")).few).toBeUndefined();
+  });
+
+  it("sagt, welcher Teil einer Filmreihe ein Film ist, und ohne Wissen nichts", async () => {
+    const one = await film("Teil eins");
+    const two = await film("Teil zwei");
+    await film("Allein");
+    const parts = [
+      { id: "1", title: "Teil eins", releaseDate: "2001-01-01" },
+      { id: "2", title: "Teil zwei", releaseDate: "2003-01-01" },
+      { id: "99", title: "Teil drei", releaseDate: "2005-01-01" },
+      { id: "100", title: "Angekündigt", releaseDate: "2030-01-01" },
+    ];
+    saveCollection(db, { id: "c", name: "Reihe", parts }, new Date(NOW));
+    for (const { title } of [one, two])
+      setMovieDetails(db, title, { collectionId: "c", runtime: null, tmdbId: title.externalId }, new Date(NOW));
+    expect((await the("Teil eins")).part).toEqual({ index: 1, total: 3 });
+    expect((await the("Teil zwei")).part).toEqual({ index: 2, total: 3 });
+    expect((await the("Allein")).part).toBeUndefined();
+  });
+
   it("nennt Fremdsprache nur ohne Ton und Untertitel in einer verstandenen Sprache", async () => {
     setSettings(db, { keepLanguages: ["de"] });
     await film("Nur Französisch", { versions: [{ audio: ["fr"] }] });

@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   type CleanupFilm,
   type CleanupVersion,
+  cleanupSearch,
   DEFAULT_SORT,
   filterFilms,
+  hiddenFrom,
   nextSort,
   selectable,
   selection,
   sortFilms,
+  sortingOf,
+  sortParam,
   versionGroups,
   weakGenre,
   weakLines,
@@ -252,5 +256,38 @@ describe("Aufräumen: ankreuzen", () => {
 
   it("zählt nichts, was nicht in der Liste steht", () => {
     expect(selection([plain], ticks(1, 3)).size).toBe(7e9);
+  });
+});
+
+describe("Aufräumen: angekreuzt, aber gerade nicht zu sehen", () => {
+  const a = film("zu sehen", { versions: [version(1, { size: 1e9 })] });
+  const b = film("weggefiltert", { versions: [version(2, { size: 2e9 })] });
+
+  it("zählt alle angekreuzten Filme und sagt, wie viele nicht in der Liste stehen", () => {
+    const picked = selection([a, b], new Set([1, 2]));
+    expect(picked.size).toBe(3e9);
+    expect(hiddenFrom(picked.films, [a])).toBe(1);
+    expect(hiddenFrom(picked.films, [a, b])).toBe(0);
+  });
+});
+
+describe("Aufräumen: Filter und Sortierung in der Adresse", () => {
+  it("lässt den Anfang aus der Adresse und liest alles andere zurück", () => {
+    expect(sortParam(DEFAULT_SORT)).toBeUndefined();
+    for (const sorting of [{}, { name: "desc" }, { meta: "asc", size: "desc" }] as const) {
+      expect(sortingOf(sortParam(sorting))).toEqual(sorting);
+    }
+    expect(sortingOf(undefined)).toEqual(DEFAULT_SORT);
+  });
+
+  it("nimmt aus der Adresse nur, was es gibt", () => {
+    expect(cleanupSearch({ genre: "Drama", year: "1999", note: "duplicate", sort: "size:desc" })).toEqual({
+      genre: "Drama",
+      year: 1999,
+      note: "duplicate",
+      sort: "size:desc",
+    });
+    expect(cleanupSearch({ note: "nonsense", year: "x" })).toEqual({ genre: undefined, year: undefined, note: undefined, sort: undefined });
+    expect(sortingOf("size:sideways,nothing:asc,rating:asc")).toEqual({ rating: "asc" });
   });
 });

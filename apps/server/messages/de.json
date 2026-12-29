@@ -2853,5 +2853,17 @@
         "nPlural=other": "{n} Filme"
       }
     }
+  ],
+  "clean_part": "Teil {index} von {total}",
+  "clean_hidden": "{n} davon gerade nicht zu sehen",
+  "clean_fewVotes": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "nur {n} Stimme",
+        "countPlural=other": "nur {n} Stimmen"
+      }
+    }
   ]
 }
