@@ -15,10 +15,12 @@ type Props = {
   scope?: "allowed" | "all";
   /** Video files can be chosen too. */
   onChooseFile?: (path: string) => void;
+  /** Which files `onChooseFile` takes; default: videos. */
+  files?: "video" | "audio";
 };
 
 /** Server-side folder browser, limited to the allowed folders unless `scope` is "all". */
-export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed", onChooseFile }: Props) {
+export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed", onChooseFile, files = "video" }: Props) {
   const [path, setPath] = useState<string | undefined>(initial);
   const q = useQuery({
     queryKey: ["browse", scope, path ?? ""],
@@ -130,12 +132,12 @@ export function FolderBrowser({ initial, onChoose, chooseLabel, scope = "allowed
               <button type="button" onClick={(ev) => enter(ev, e.path)} className={rowClass}>
                 <FolderIcon /> {e.name}
               </button>
-            ) : onChooseFile && e.video ? (
+            ) : onChooseFile && e[files] ? (
               <button type="button" onClick={() => onChooseFile(e.path)} className={rowClass}>
                 <FileIcon /> {e.name}
               </button>
             ) : (
-              <div className={cx(rowClass, "cursor-default", !e.video && "text-faint")}>
+              <div className={cx(rowClass, "cursor-default", !e[files] && "text-faint")}>
                 <FileIcon /> {e.name}
               </div>
             )}

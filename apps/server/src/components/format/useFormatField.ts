@@ -1,0 +1,111 @@
+import { firstError, type Problem, scanTemplate } from "@namarr/core/formatter";
+import type { FormatKind } from "@namarr/db/types";
+import { type KeyboardEvent, useMemo, useRef, useState } from "react";
+import { beingTyped, suggestions } from "~/lib/format-tokens";
+
+/** What is typed behind a `{` that is not escaped: `{`, `{?` or `{!` and a part of a code or name. */
+const OPEN_TOKEN = /(?<!\\)\{([?!]?)([\p{L}\p{N} ]{0,24})$/u;
+
+type Suggest = { prefix: string; query: string; at: number };
+
+/**
+ * The state of the template field: its suggestions, the mistakes worth pointing out, and the last template that could
+ * be read, so what it names does not vanish while somebody is typing.
+ */
+export function useFormatField(kind: FormatKind, value: string, onChange: (template: string) => void) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [suggest, setSuggest] = useState<Suggest | null>(null);
+  const [active, setActive] = useState(0);
+  /** Null while the field has no focus. */
+  const [caret, setCaret] = useState<number | null>(null);
+
+  const { segments, problems } = useMemo(() => scanTemplate(value), [value]);
+  const broken = firstError(problems);
+  const valid = useRef<string | undefined>(undefined);
+  if (!broken) valid.current = value;
+
+  const options = suggest ? suggestions(kind, suggest.query) : [];
+  const typing = (p: Problem) => options.length > 0 || beingTyped(p, value, caret);
+  const shown = problems.filter((p) => !typing(p));
+  const error = broken && !typing(broken) ? broken : undefined;
+
+  /** Writes like typing does, so Ctrl+Z takes it back. */
+  const write = (text: string, from: number, to: number, cursor: number) => {
+    const el = area.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(from, to);
+    // The one way a browser keeps a change in its undo history
+    if (!document.execCommand("insertText", false, text)) onChange(value.slice(0, from) + text + value.slice(to));
+    requestAnimationFrame(() => {
+      el.setSelectionRange(cursor, cursor);
+      setCaret(cursor);
+    });
+  };
+
+  /** A token at the cursor, as from a button. */
+  const insert = (token: string) => {
+    const el = area.current;
+    const from = el?.selectionStart ?? value.length;
+    const text = `{${token}}`;
+    setSuggest(null);
+    write(text, from, el?.selectionEnd ?? from, from + text.length);
+  };
+  const insertAtStart = (text: string) => write(text, 0, 0, text.length);
+
+  const take = (token: string) => {
+    if (!suggest) return;
+    const from = suggest.at;
+    const to = area.current?.selectionEnd ?? from;
+    const end = value[to] === "}" ? to + 1 : to;
+    const head = `{${suggest.prefix}${token}}`;
+    setSuggest(null);
+    // A condition gets its end, with the cursor in between
+    write(suggest.prefix ? `${head}{/}` : head, from, end, from + head.length);
+  };
+
+  const input = (text: string, at: number) => {
+    onChange(text.replace(/[\r\n]+/g, ""));
+    setCaret(at);
+    const found = OPEN_TOKEN.exec(text.slice(0, at));
+    setSuggest(found ? { prefix: found[1]!, query: found[2]!, at: at - found[0].length } : null);
+    setActive(0);
+  };
+
+  const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggest && options.length) {
+      if (e.key === "ArrowDown") setActive((a) => (a + 1) % options.length);
+      else if (e.key === "ArrowUp") setActive((a) => (a - 1 + options.length) % options.length);
+      else if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) take(options[active]!);
+      else if (e.key === "Escape") setSuggest(null);
+      else return;
+      e.preventDefault();
+    } else if (e.key === "Enter") e.preventDefault();
+  };
+
+  return {
+    area,
+    value,
+    segments,
+    shown,
+    error,
+    lastValid: valid.current,
+    suggest,
+    options,
+    active,
+    caret,
+    insert,
+    insertAtStart,
+    take,
+    input,
+    keyDown,
+    select: () => setCaret(area.current?.selectionStart ?? null),
+    blur: () => {
+      setCaret(null);
+      // After a click on a suggestion
+      setTimeout(() => setSuggest(null), 150);
+    },
+  };
+}
+
+export type FormatFieldState = ReturnType<typeof useFormatField>;

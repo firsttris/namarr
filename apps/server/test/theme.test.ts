@@ -139,3 +139,20 @@ describe("Palette", () => {
     }
   });
 });
+
+describe("Farben der Bausteine", () => {
+  const groups = ["name", "num", "title", "qual", "info", "id", "file"].map((g) => `tok-${g}`);
+
+  it.each(["light", "dark"] as const)("%s: 4.5:1 auf den Flächen der Formatseite, auch markiert (WCAG 1.4.3)", (theme) => {
+    const misses = ["bg", "panel", "panel-2", "field", "hover", "selected"].flatMap((surface) =>
+      groups.flatMap((fg) => {
+        const bg = hex(theme, surface);
+        return [bg, tint(hex(theme, fg), bg, 0.15)]
+          .map((back) => contrast(hex(theme, fg), back))
+          .filter((r) => r < 4.5)
+          .map((r) => `${fg} on ${surface}: ${r.toFixed(2)}`);
+      }),
+    );
+    expect(misses).toEqual([]);
+  });
+});

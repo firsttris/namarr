@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { realpathOrName, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
+import { AUDIO_EXTENSIONS, realpathOrName, resolveInRoots, VIDEO_EXTENSIONS } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { allowedRoots, getItem, getJob, getSettings, inboxIdsFrom, listWatchFolders, resolveFormats, resolveTargets } from "@namarr/db";
 import type { z } from "zod";
@@ -96,7 +96,12 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
   const all = data.scope === "all";
   const roots = all ? ["/"] : allowedRoots(getSettings(rt.db));
   if (!data.path && !all)
-    return { path: null, parent: null, roots, entries: [] as { name: string; path: string; dir: boolean; video: boolean }[] };
+    return {
+      path: null,
+      parent: null,
+      roots,
+      entries: [] as { name: string; path: string; dir: boolean; video: boolean; audio: boolean }[],
+    };
   // On the desktop the whole file system starts at the user's home, not at a container mount
   const start = desktop() ? os.homedir() : "/";
   const dir = all ? path.resolve(data.path ?? start) : await resolveInRoots(data.path!, roots);
@@ -109,6 +114,7 @@ export async function browseFolder(rt: Runtime, data: z.infer<typeof browseInput
       path: path.join(dir, d.name),
       dir: d.isDirectory(),
       video: VIDEO_EXTENSIONS.includes(path.extname(d.name).slice(1).toLowerCase()),
+      audio: AUDIO_EXTENSIONS.includes(path.extname(d.name).slice(1).toLowerCase()),
     }))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, "de", { numeric: true }));
   // `dir` is a real path, the settings keep the name the user gave: on Fedora Atomic /home is a

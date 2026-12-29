@@ -217,6 +217,15 @@ const DETAIL_TOKENS = {
 /** Empty IDs alone are no answer: earlier versions stored them after an error too. */
 export const idsLoaded = (c: MediaCandidate) => Boolean(c.detailsLoaded || (c.ids && Object.keys(c.ids).length));
 
+/** The tokens without a value only because the details of the title were never loaded. */
+export function unloadedTokens(match: MediaCandidate, known: Parsed["ids"] = {}): string[] {
+  if (match.kind === "album") return [];
+  return [
+    ...(match.details ? [] : DETAIL_TOKENS[match.kind]),
+    ...(idsLoaded(match) ? [] : ID_TOKENS.filter((t) => match.provider !== t && !known[t])),
+  ];
+}
+
 /**
  * What a template names that only the details of a title carry and that was not loaded for this one:
  * `full` for a collection, genre and the like, `ids` for IDs in other databases. `known`: IDs from the file's folder.

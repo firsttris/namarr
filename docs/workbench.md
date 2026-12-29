@@ -187,7 +187,13 @@ itself). It always asks the source the match came from. When that one is not set
 again* takes the current source. [Which source has what](metadata.md#collections-genres-and-more).
 
 In `(…)` and `[…]`, a value a file does not have takes its separator with it (`[{vf}, {hdr}]` gives `[720p]`, without
-either value the brackets go), while separators outside brackets stay, so put those into a condition (`{?t} - {t}{/}`).
+either value the brackets go, and the separator in front of them too: `{n} - [{vf}]` gives the name alone). Other
+separators outside brackets stay, so put those into a condition (`{?t} - {t}{/}`). A token namarr does not know writes
+nothing; the field points it out.
+
+The template field colours each token by what it is about. Typing `{`, `{?` or `{!` offers the tokens, searched by
+their code or their plain name, with the value of the file; choosing a condition also writes its `{/}`. A mistake is
+marked where it is and said in words.
 
 **The films of a series in one folder**: *Films of a series in one folder* in the template editor puts
 `{?collection}{collection}/{/}` in front of a movie format. A movie without a series stays where it was:
@@ -208,13 +214,24 @@ reserved names, 255 bytes per segment, NFC.
 
 ## Formats
 
-A format is a named template for movies, for series or for albums. Under **Formats** (`/formats`):
+A format is a named template for movies, for series or for albums. **Formats** (`/formats`) has a tab for each, and one
+for the [rule sets](#rules). Each tab opens with its default:
 
-- **Built-in** formats for Plex, Jellyfin, Emby and Kodi. They cannot be changed; *Copy* makes an
+- **Built-in** formats for Plex, Jellyfin, Emby and Kodi. They cannot be changed; *Copy and adapt* makes an
   own format from one.
-- **Own** formats: add, edit, copy and delete them, each with a live example.
+- **Own** formats: add, edit, copy and delete them.
 - One **default** per kind (movies, series, music; Jellyfin unless you choose another). New jobs, watch folders and the
   download client hook use it unless they pick another format.
+
+The format, the old file name and the new one are coloured by the same tokens, and **Why is it called that?** lists
+every token and condition with its value and where that comes from: the file name (with the words that were read), a
+folder name, the metadata source, the file itself or a fallback in the format. It says when a value was changed for the
+file name. Hover, focus or tap a place to mark its token everywhere.
+
+The files shown are yours: three of your library that differ, one with many values, one with few and, for series, a
+double episode if there is one. Built-in examples stand in while there is no file yet. *Choose a file of your own*
+reads any file of your folders like the workbench does. The **building blocks** beside it insert at the cursor
+(Ctrl+Z takes it back).
 
 **Detect from library**: pick one file of a library you already have, say
 `/tvshows/Dark/Staffel 01/Dark - S01E01 - Geheimnisse.mkv`. namarr matches it like any other file,
