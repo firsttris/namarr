@@ -3108,7 +3108,6 @@
   "library_colRating": "IMDb",
   "library_colResolution": "Auflösung",
   "download_state_notImported": "Nicht übernommen",
-  "download_state_notImported": "Nicht übernommen",
   "convert_about": "ca. {value}",
   "convert_hardlySmaller": "Wird kaum kleiner: Dann bleibt das Original.",
   "convert_newName": "Die neue Datei ist eine MKV und heißt {name}.",
