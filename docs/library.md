@@ -325,7 +325,7 @@ All sound tracks, subtitles, chapters, attachments and covers, their languages a
 HLG data, resolution and frame rate are kept; sound that MKV cannot hold as it is (Blu-ray and DVD PCM) becomes FLAC
 without loss, and MP4 subtitles become SRT. Data tracks, such as the timecode or the telemetry of a camera, are not kept. Before it takes the place of the old file, namarr checks that all of this is
 there, that the running time and the number of pictures and packets are the same, and that the new file can be read to
-its end, every picture and sound decoded once. **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
+its end, every picture decoded once (sound and subtitles are copied and counted). **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
 the new file is too large.
 
 The original stays next to it as a [backup](#backups-of-replaced-and-deleted-files), and the history can undo the

@@ -4,8 +4,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { conversionPartOf, replaceFile } from "@namarr/core";
 import {
+  createJob,
   type Db,
   getLibraryFileById,
+  insertItems,
   insertOperation,
   listConversions,
   listOperations,
@@ -254,6 +256,63 @@ describe.skipIf(!canEncode || process.platform === "win32")("Befunde der Prüfun
     await settled(["done"]);
     expect(getLibraryFileById(db, id)!.wrongTarget).toBe(film("Film (2020).mkv"));
   }, 60_000);
+
+  it("ein leerer Einhängepunkt verwirft keinen offenen Tausch", async () => {
+    const { row } = await half();
+    const before = await fs.readFile(film());
+    const step = { file: film(), part: conversionPartOf(film()), backup: `${film()}.namarr-bak-1`, size: 3 };
+    await fs.writeFile(step.part, "new");
+    await fs.rename(film(), step.backup);
+    setConversion(db, row.id, { state: "running", step });
+    await fs.rename(movies(), `${movies()}-away`);
+    await fs.mkdir(movies());
+    service = make();
+    await service.start();
+    await fs.rmdir(movies());
+    await fs.rename(`${movies()}-away`, movies());
+    await service.tick();
+    service = make();
+    await service.start();
+    expect(await listing()).toEqual(["Film.mkv"]);
+    expect((await fs.readFile(film())).equals(before)).toBe(true);
+  }, 60_000);
+
+  for (const name of ["Film.mp4", "Film.mkv"]) {
+    it(`die letzte Kopie eines anderen Films bleibt eine, auch nach dem Umwandeln (${name})`, async () => {
+      const id = await add(name);
+      const job = createJob(db, { sourcePaths: ["/dl"], config: { mode: "media", action: "move", conflictPolicy: "overwrite" } });
+      const match = (film: string) => ({ best: { provider: "tmdb", kind: "movie", id: film, title: film }, episodes: [], candidates: [] });
+      const [wrong, right] = insertItems(db, [
+        { jobId: job.id, sourcePath: "/dl/a", state: "done", matchJson: match("1") },
+        { jobId: job.id, sourcePath: "/dl/b", state: "done", matchJson: match("2") },
+      ] as never);
+      const other = film(`Eins${path.extname(name)}`);
+      await fs.writeFile(`${other}.namarr-bak-1`, "the only copy of film 1");
+      const st = await fs.stat(film(name));
+      const common = {
+        size: st.size,
+        inode: st.ino,
+        mtime: Math.floor(st.mtimeMs),
+        jobId: job.id,
+        createdDirs: [],
+        executedAt: new Date(0),
+      };
+      insertOperation(db, {
+        ...common,
+        action: "move",
+        fromPath: "/dl/a",
+        toPath: other,
+        backupPath: `${other}.namarr-bak-1`,
+        jobItemId: wrong!.id,
+      });
+      insertOperation(db, { ...common, action: "rename", fromPath: other, toPath: film(name), backupPath: null, jobItemId: right!.id });
+      const old = async () => (await listBackups(db)).find((b) => b.path === `${other}.namarr-bak-1`)!.replaced;
+      expect(await old()).toBe(false);
+      await service.add([id], choice);
+      await settled(["done"]);
+      expect(await old()).toBe(false);
+    }, 60_000);
+  }
 
   it("beim Start endet ein ffmpeg, das einen Absturz überlebt hat", async () => {
     const { row } = await half();
