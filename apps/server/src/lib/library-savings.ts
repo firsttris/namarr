@@ -21,7 +21,7 @@ const isLossless = (a: MediaInfo["audio"][number]) => /^(?:truehd|flac|pcm_)/.te
 /** Converting always costs some quality: not for less than this share of a file, nor for less than this many bytes. */
 const MIN_SHARE = 0.3;
 const MIN_BYTES = 500 * 1024 ** 2;
-/** Scarcely smaller as H.265 (XviD also stands for DivX 4 and later), or newer than it. */
+/** Scarcely smaller as H.265 (XviD also stands for DivX 4 and later), or as new as it or newer. */
 const SKIPPED = new Set(["AV1", "VVC", "XviD", "MSMPEG4V3"]);
 /** No video has more, not even from a 4K disc: the running time of such a file is wrong. */
 const MAX_MBIT = 200;
@@ -70,12 +70,22 @@ export function convertedSize(file: Sized, { format, quality }: Choice): number 
   return Math.min(file.size, Math.round(((picture + soundRate(media.audio)) * media.duration) / 8));
 }
 
-/** What a file would take as H.265; undefined where converting it is not to be suggested. */
-export function estimatedSize(file: Sized): number | undefined {
-  const codec = file.media?.videoCodec;
-  if (!codec || SKIPPED.has(codec)) return undefined;
-  const estimate = convertedSize(file, { format: "h265", quality: "balanced" });
-  if (estimate === undefined) return undefined;
+/** Why a file gets no estimate, whatever its size and the format converted to. */
+export const LEFT_OUT = ["dv", "hdr10plus", "unread", "damaged", "unknown", "format"] as const;
+export type LeftOut = (typeof LEFT_OUT)[number];
+
+export function leftOut(file: Sized): LeftOut | undefined {
+  const refusal = convertRefusal(file);
+  if (refusal) return refusal === "dolbyVision" ? "dv" : refusal === "duration" ? "unknown" : refusal;
+  const codec = file.media!.videoCodec;
+  if (codec && SKIPPED.has(codec)) return "format";
+  return codec && convertedSize(file, { format: "h265", quality: "balanced" }) !== undefined ? undefined : "unknown";
+}
+
+/** What a file would take as `format`; undefined where converting it is not to be suggested. */
+export function estimatedSize(file: Sized, format: Format = "h265"): number | undefined {
+  if (leftOut(file)) return undefined;
+  const estimate = convertedSize(file, { format, quality: "balanced" })!;
   const saved = file.size - estimate;
   return saved >= MIN_BYTES && saved >= file.size * MIN_SHARE ? estimate : undefined;
 }

@@ -186,6 +186,9 @@ waits with the reason, the other files go on, and the next preview asks again (f
 itself). It always asks the source the match came from. When that one is not set up any more, the file says so: *Match
 again* takes the current source. [Which source has what](metadata.md#collections-genres-and-more).
 
+In `(…)` and `[…]`, a value a file does not have takes its separator with it (`[{vf}, {hdr}]` gives `[720p]`, without
+either value the brackets go), while separators outside brackets stay, so put those into a condition (`{?t} - {t}{/}`).
+
 **The films of a series in one folder**: *Films of a series in one folder* in the template editor puts
 `{?collection}{collection}/{/}` in front of a movie format. A movie without a series stays where it was:
 
