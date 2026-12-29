@@ -38,6 +38,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { connected } = useLive();
   const shell = useQuery({ queryKey: ["shell"], queryFn: () => getShellInfo(), refetchInterval: 60_000 });
   const inbox = shell.data?.inboxOpen ?? 0;
+  // A job's page belongs to the history, though its address does not start with it
+  const onJob = useRouterState({ select: (s) => s.location.pathname.startsWith("/jobs/") });
   const host = useBrowserHost();
 
   return (
@@ -69,7 +71,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={item.to}
               to={item.to}
               activeOptions={{ exact: "exact" in item }}
-              className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted no-underline hover:bg-hover hover:text-strong"
+              className={cx(
+                "flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted no-underline hover:bg-hover hover:text-strong pointer-coarse:h-11",
+                onJob && item.to === "/history" && "bg-active !text-strong",
+              )}
+              aria-current={onJob && item.to === "/history" ? "page" : undefined}
               activeProps={{ className: "bg-active !text-strong", "aria-current": "page" }}
             >
               <item.icon />
@@ -168,6 +174,7 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
   const { connected } = useLive();
   const sheet = useRef<HTMLDialogElement>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const onJob = pathname.startsWith("/jobs/");
   const inMore = MORE.some((item) => pathname.startsWith(item.to));
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page closes the sheet
   useEffect(() => sheet.current?.close(), [pathname]);
@@ -182,7 +189,8 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
             key={item.to}
             to={item.to}
             activeOptions={{ exact: "exact" in item }}
-            className={barItem}
+            className={cx(barItem, onJob && item.to === "/history" && "!text-accent")}
+            aria-current={onJob && item.to === "/history" ? "page" : undefined}
             activeProps={{ className: "!text-accent", "aria-current": "page" }}
           >
             <item.icon size={20} />

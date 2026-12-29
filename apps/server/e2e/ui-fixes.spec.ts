@@ -267,7 +267,7 @@ test("Formate: ein ungespeicherter Entwurf geht nicht ohne Rückfrage verloren",
 
 test("Verlauf: das Suchfeld folgt der Adresse", async ({ page }) => {
   await page.goto("/history");
-  const field = page.getByRole("searchbox", { name: "Operationen durchsuchen" });
+  const field = page.getByRole("searchbox", { name: "Pfad oder #12" });
   await field.fill("matrix");
   await field.press("Enter");
   await expect(page).toHaveURL(/q=matrix/);
@@ -282,7 +282,7 @@ test("Verlauf: Zurück leert das Suchfeld auch, während die Suche noch läuft",
     await new Promise((done) => setTimeout(done, 1500));
     await r.continue().catch(() => {});
   });
-  const field = page.getByRole("searchbox", { name: "Operationen durchsuchen" });
+  const field = page.getByRole("searchbox", { name: "Pfad oder #12" });
   await field.fill("matrix");
   await field.press("Enter");
   await expect(page).toHaveURL(/q=matrix/);

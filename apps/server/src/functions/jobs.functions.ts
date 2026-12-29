@@ -1,4 +1,4 @@
-import { countItemsByState, getJob as findJob, getItem, type JobItem, listItems } from "@namarr/db";
+import { countItemsByState, getJob as findJob, getItem, type JobItem, jobFailures, jobOutcomes, listItems } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createJobInput, executeJobInput, jobItemsInput, recomputeInput, searchInput, undoInput, updateItemInput } from "~/lib/inputs";
@@ -21,7 +21,8 @@ export const getJob = createServerFn({ method: "GET" })
   .handler(async ({ data, context: { rt } }) => {
     const job = findJob(rt.db, data.jobId);
     if (!job) throw new Error(JOB_NOT_FOUND);
-    return { job, counts: countItemsByState(rt.db, job.id) };
+    const outcome = jobOutcomes(rt.db, [job.id]).get(job.id)?.row.outcome;
+    return { job, outcome, counts: countItemsByState(rt.db, job.id), failures: jobFailures(rt.db, job.id) };
   });
 
 export const getJobItems = createServerFn({ method: "GET" })

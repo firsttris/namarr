@@ -795,7 +795,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel px-4 py-3 text-[13px] text-muted"
         >
           <span>{m.workbench_undone({ n: n(list.filter((i) => i.state === "undone").length || list.length), count: list.length })}</span>
-          <Link to="/history" search={{ undone: true }} className="font-medium no-underline">
+          <Link to="/history" search={{ state: "undone" }} className="font-medium no-underline">
             {m.dashboard_toHistory()}
           </Link>
           <Button size="sm" onClick={() => navigate({ to: "/rename", search: {} })}>
