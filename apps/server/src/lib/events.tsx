@@ -31,9 +31,21 @@ const LiveContext = createContext<Live>({ connected: false, progress: {}, transf
  */
 export async function catchUp(qc: QueryClient): Promise<void> {
   await Promise.all(
-    ["dashboard", "inbox", "shell", "job", "jobs", "quasarr", "items", "library", "tracks", "convert", "checksums", "subsync"].map((key) =>
-      refetch(qc, { queryKey: [key] }),
-    ),
+    [
+      "dashboard",
+      "inbox",
+      "shell",
+      "job",
+      "jobs",
+      "quasarr",
+      "items",
+      "library",
+      "cleanup",
+      "tracks",
+      "convert",
+      "checksums",
+      "subsync",
+    ].map((key) => refetch(qc, { queryKey: [key] })),
   );
 }
 

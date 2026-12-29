@@ -372,9 +372,15 @@ export type AudioTrack = TrackMarks & {
   visualImpaired?: boolean;
   hearingImpaired?: boolean;
   descriptions?: boolean;
+  karaoke?: boolean;
+  cleanEffects?: boolean;
+  /** Hz. */
+  sampleRate?: number;
+  /** Bits of a sample, where the codec keeps them (lossless). */
+  bits?: number;
 };
 
-export type SubtitleTrack = TrackMarks & { codec?: string; language?: string; forced: boolean };
+export type SubtitleTrack = TrackMarks & { codec?: string; language?: string; forced: boolean; hearingImpaired?: boolean };
 
 export type ProbeInfo = {
   resolution?: string;
@@ -387,6 +393,20 @@ export type ProbeInfo = {
   frameRate?: number;
   /** Bit/s of the video stream alone. */
   videoBitRate?: number;
+  /** Unset: the file does not say. */
+  interlaced?: boolean;
+  /** Width of a pixel by its height, where it is not square. */
+  pixelAspect?: number;
+  dvProfile?: number;
+  /** Captions carried inside the picture. */
+  captions?: boolean;
+  /** How many chapters and attached fonts; unset: not asked for. */
+  chapters?: number;
+  fonts?: number;
+  /** Bytes of what lies in the file beside picture, sound and subtitles, where ffprobe names them (attachments). */
+  otherBytes?: number;
+  /** Something lies in the file whose size nobody names: a cover, a data or a second video stream. */
+  otherUnsized?: boolean;
   audio: AudioTrack[];
   /** Subtitles inside the file; unset: none. */
   subtitles?: SubtitleTrack[];
@@ -409,7 +429,13 @@ type FfprobeStream = {
   bits_per_raw_sample?: string;
   avg_frame_rate?: string;
   bit_rate?: string;
-  side_data_list?: { side_data_type?: string }[];
+  side_data_list?: { side_data_type?: string; dv_profile?: number }[];
+  field_order?: string;
+  sample_aspect_ratio?: string;
+  closed_captions?: number;
+  extradata_size?: number;
+  codec_tag_string?: string;
+  sample_rate?: string;
   disposition?: Record<string, number>;
   tags?: Record<string, string>;
 };
@@ -465,7 +491,32 @@ function trackMarks(s: FfprobeStream): TrackMarks {
   return { index: s.index, ...(title ? { title } : {}), ...(s.disposition?.default ? { default: true } : {}) };
 }
 
+/** ffprobe's `field_order`: whole pictures, or two half ones woven. */
+const INTERLACED: Record<string, boolean> = { progressive: false, tt: true, bb: true, tb: true, bt: true };
+
+function pixelAspectOf(video: FfprobeStream): number | undefined {
+  const [n, d] = (video.sample_aspect_ratio ?? "").split(":").map(Number);
+  return n && d && n !== d ? Math.round((n / d) * 1000) / 1000 : undefined;
+}
+
+const isFont = (s: FfprobeStream) => /font|truetype|opentype|\.(ttf|otf|ttc)$/i.test(`${s.tags?.mimetype ?? ""} ${s.tags?.filename ?? ""}`);
+
+/** What takes room in a file beside picture, sound and subtitles: it is no part of the picture's bit rate. */
+function otherContent(streams: FfprobeStream[], video: FfprobeStream | undefined): { otherBytes?: number; otherUnsized?: boolean } {
+  let bytes = 0;
+  let unsized = false;
+  for (const s of streams) {
+    if (s === video || s.codec_type === "audio" || s.codec_type === "subtitle") continue;
+    if (s.codec_type === "attachment" && s.extradata_size !== undefined) bytes += s.extradata_size;
+    // The chapter names and the timecode of an MP4 are next to nothing
+    else if (!(s.codec_type === "data" && /^(text|tmcd)$/.test(s.codec_tag_string ?? ""))) unsized = true;
+  }
+  return { ...(bytes ? { otherBytes: bytes } : {}), ...(unsized ? { otherUnsized: true } : {}) };
+}
+
 const audioFlags = (d: FfprobeStream["disposition"] = {}) => ({
+  ...(d.karaoke ? { karaoke: true } : {}),
+  ...(d.clean_effects ? { cleanEffects: true } : {}),
   ...(d.comment ? { commentary: true } : {}),
   ...(d.visual_impaired ? { visualImpaired: true } : {}),
   ...(d.hearing_impaired ? { hearingImpaired: true } : {}),
@@ -476,6 +527,7 @@ const audioFlags = (d: FfprobeStream["disposition"] = {}) => ({
 export function parseFfprobe(json: {
   streams?: FfprobeStream[];
   format?: { duration?: string; bit_rate?: string; tags?: Record<string, string> };
+  chapters?: unknown[];
 }): ProbeInfo {
   const streams = json.streams ?? [];
   // A cover picture is a "video" stream too, and may come first
@@ -495,7 +547,16 @@ export function parseFfprobe(json: {
         : undefined;
   const subtitles = streams
     .filter((s) => s.codec_type === "subtitle")
-    .map((s) => ({ ...trackMarks(s), codec: s.codec_name, language: s.tags?.language, forced: s.disposition?.forced === 1 }));
+    .map((s) => ({
+      ...trackMarks(s),
+      ...(s.disposition?.hearing_impaired ? { hearingImpaired: true } : {}),
+      codec: s.codec_name,
+      language: s.tags?.language,
+      forced: s.disposition?.forced === 1,
+    }));
+  const interlaced = INTERLACED[video?.field_order ?? ""];
+  const pixelAspect = video && pixelAspectOf(video);
+  const dvProfile = video?.side_data_list?.find((d) => d.dv_profile !== undefined)?.dv_profile;
   return {
     resolution,
     hdr,
@@ -505,6 +566,15 @@ export function parseFfprobe(json: {
     bitDepth: video && bitDepth(video),
     frameRate: frameRate(video?.avg_frame_rate),
     videoBitRate: video && streamBitRate(video, json.format),
+    ...(interlaced === undefined ? {} : { interlaced }),
+    ...(pixelAspect === undefined ? {} : { pixelAspect }),
+    ...(dvProfile === undefined ? {} : { dvProfile }),
+    ...(video?.closed_captions ? { captions: true } : {}),
+    ...(json.chapters ? otherContent(streams, video) : {}),
+    // Asked for together: a run without chapters says nothing about attachments either
+    ...(json.chapters
+      ? { chapters: json.chapters.length, fonts: streams.filter((s) => s.codec_type === "attachment" && isFont(s)).length }
+      : {}),
     audio: streams
       .filter((s) => s.codec_type === "audio")
       .map((s) => ({
@@ -516,6 +586,8 @@ export function parseFfprobe(json: {
         channelLayout: s.channel_layout,
         bitRate: streamBitRate(s, json.format),
         language: s.tags?.language,
+        ...(positive(s.sample_rate) ? { sampleRate: positive(s.sample_rate) } : {}),
+        ...(positive(s.bits_per_raw_sample) ? { bits: positive(s.bits_per_raw_sample) } : {}),
       })),
     ...(subtitles.length ? { subtitles } : {}),
     duration: json.format?.duration ? Number(json.format.duration) : undefined,
@@ -562,12 +634,43 @@ export async function probe(file: string, ffprobe = "ffprobe"): Promise<ProbeInf
   return new Promise((resolve) => {
     execFile(
       ffprobe,
-      ["-v", "quiet", "-print_format", "json", "-show_streams", "-show_format", file],
+      ["-v", "quiet", "-print_format", "json", "-show_streams", "-show_format", "-show_chapters", file],
       { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout) => {
         if (err) return resolve(undefined);
         try {
           resolve(parseFfprobe(JSON.parse(stdout)));
+        } catch {
+          resolve(undefined);
+        }
+      },
+    );
+  });
+}
+
+/**
+ * What only the pictures themselves say, from the first of them, as they are looked at before a conversion
+ * (convert/video.ts): HDR10+ metadata, and half pictures where the container names no field order. Undefined where
+ * ffprobe gives no answer.
+ */
+export async function probeFrames(file: string, ffprobe = "ffprobe"): Promise<{ hdr10plus: boolean; interlaced: boolean } | undefined> {
+  const { execFile } = await import("node:child_process");
+  return new Promise((resolve) => {
+    execFile(
+      ffprobe,
+      ["-v", "error", "-of", "json", "-threads", "1", "-select_streams", "V:0", "-read_intervals", "%+#5", "-show_frames", "-i", file],
+      { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return resolve(undefined);
+        try {
+          const { frames } = JSON.parse(stdout) as {
+            frames?: { interlaced_frame?: number; side_data_list?: { side_data_type?: string }[] }[];
+          };
+          if (!frames?.length) return resolve(undefined);
+          resolve({
+            hdr10plus: frames.some((f) => f.side_data_list?.some((d) => /2094-40|hdr10\+/i.test(d.side_data_type ?? ""))),
+            interlaced: frames.some((f) => Boolean(f.interlaced_frame)),
+          });
         } catch {
           resolve(undefined);
         }

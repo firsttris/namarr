@@ -98,7 +98,7 @@ export type Settings = {
   firstStepsHidden?: boolean;
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
-  /** "Sort out": thresholds, reasons switched off, and the languages the user understands. */
+  /** Stored under "Sort out"; "Clean up" still reads the languages. */
   sortOut?: {
     minRating?: number;
     minVotes?: number;
@@ -111,7 +111,7 @@ export type Settings = {
     goodRating?: number;
     apart?: number;
   };
-  /** Critics' ratings in "Sort out", off unless turned on; and what namarr asked OMDb. */
+  /** Metacritic ratings in "Clean up", off unless turned on; and what namarr asked OMDb. */
   critics?: {
     enabled: boolean;
     /** The day (UTC) of `used`, and how many requests went to OMDb on it. */
@@ -960,6 +960,24 @@ export function findDoneItemByTarget(db: AnyDb, targetPath: string): JobItem | u
   // The last one put there need not be from the newest job.
   const last = findItemByOperation(db, targetPath);
   return items.find((i) => i.id === last?.id) ?? items[0];
+}
+
+/**
+ * For every file namarr put somewhere: what the name it had before said its source is, and that name. The latest run
+ * wins. One query for the whole library, where `findDoneItemByTarget` asks for one file.
+ */
+export function listNamesBefore(db: AnyDb): Map<string, { from: string; source: string | null }> {
+  const rows = db
+    .select({
+      to: jobItems.targetPath,
+      from: jobItems.sourcePath,
+      source: sql<string | null>`json_extract(${jobItems.parsedJson}, '$.release.source')`,
+    })
+    .from(jobItems)
+    .where(and(eq(jobItems.state, "done"), isNotNull(jobItems.targetPath)))
+    .orderBy(jobItems.id)
+    .all();
+  return new Map(rows.map((r) => [r.to!, { from: r.from, source: r.source }]));
 }
 
 /** The file whose run put this one there, also as its companion (a subtitle). */

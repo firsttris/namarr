@@ -121,11 +121,11 @@ export class ImdbRatings {
     if (!state?.enabled || (!forced && state.checkedAt && time() - state.checkedAt < DAY_MS)) return;
     try {
       await this.deps.before?.();
-      const wanted = new Set(listLibraryTitles(db).flatMap((t) => (t.kind === "movie" && t.imdbId ? [t.imdbId] : [])));
+      const wanted = new Set(listLibraryTitles(db).flatMap((t) => (t.imdbId ? [t.imdbId] : [])));
       if (!wanted.size) return;
       const before = listImdbRatings(db);
       const held = new Set(before.map((r) => r.imdbId));
-      // Only what changed, unless a film is here that was not asked for last time
+      // Only what changed, unless a title is here that was not asked for last time
       const complete = [...wanted].every((id) => held.has(id));
       const headers: Record<string, string> = { "user-agent": `namarr/${APP_VERSION}` };
       if (complete && state.modified) headers["if-modified-since"] = state.modified;

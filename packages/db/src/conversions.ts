@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
 import { type AnyDb, CONVERT_LEFTOVERS, CONVERT_PAUSED } from "./repo.ts";
 import { conversions, encodeSpeeds, operations, settings } from "./schema.ts";
 
@@ -10,6 +10,17 @@ export const listConversions = (db: AnyDb): Conversion[] => db.select().from(con
 
 export const getConversion = (db: AnyDb, id: number): Conversion | undefined =>
   db.select().from(conversions).where(eq(conversions.id, id)).get();
+
+/** Whether the file has a row that is not over, one with an exchange still to be settled included. */
+export const isConversionOpen = (db: AnyDb, fileId: number): boolean =>
+  Boolean(
+    db
+      .select({ id: conversions.id })
+      .from(conversions)
+      .where(and(eq(conversions.fileId, fileId), or(inArray(conversions.state, ["queued", "running"]), isNotNull(conversions.step))))
+      .limit(1)
+      .get(),
+  );
 
 export const addConversion = (db: AnyDb, values: NewConversion): Conversion => db.insert(conversions).values(values).returning().get();
 
