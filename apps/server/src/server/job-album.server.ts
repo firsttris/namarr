@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import * as path from "node:path";
 import {
   type AlbumListing,
@@ -98,20 +99,21 @@ async function groundOf(db: Db, job: Job, settings: Settings, cache?: AlbumCache
   return { listings, roots, key };
 }
 
-/** Where the files of this album go, or none: it is not all of one folder, or not all of it goes to one place. */
-function movesOfAlbum(folder: string, group: JobItem[], others: JobItem[], { listings, roots }: Ground): Companion[] {
-  const listing = listings.get(folder);
-  if (!listing || listing.blocked || !listing.extras.length) return [];
+/**
+ * The release this whole album is, and the folder it goes to, or none: it is not all of one folder, or not all of it
+ * goes to one place.
+ */
+function targetOfAlbum(group: JobItem[], others: JobItem[], audio: string[], { roots }: Pick<Ground, "roots">) {
   const match = (i: JobItem) => (i.matchJson as MatchResult | null)?.best;
   const release = match(group[0]!);
-  if (release?.kind !== "album") return [];
+  if (release?.kind !== "album") return undefined;
   const through = (i: JobItem) =>
     (i.state === "ready" || i.state === "done") && !i.excluded && i.targetPath && i.conflict !== "duplicate" && match(i)?.id === release.id;
-  if (!group.every(through)) return [];
+  if (!group.every(through)) return undefined;
   // A single track in a folder says nothing about the pictures there, unless it is all the release has
-  if (group.length < 2 && (release.tracks?.length ?? release.trackCount) !== 1) return [];
+  if (group.length < 2 && (release.tracks?.length ?? release.trackCount) !== 1) return undefined;
   const sources = new Set(group.map((i) => path.resolve(i.sourcePath)));
-  if (listing.audio.some((f) => !sources.has(path.resolve(f)))) return [];
+  if (audio.some((f) => !sources.has(path.resolve(f)))) return undefined;
 
   // The folders of the tracks, and above disc folders the one of the album
   const above = new Set(
@@ -121,8 +123,17 @@ function movesOfAlbum(folder: string, group: JobItem[], others: JobItem[], { lis
     }),
   );
   const [target] = above;
-  if (above.size !== 1 || target === undefined || roots.has(path.resolve(target))) return [];
-  if (others.some((i) => i.targetPath && isInside(i.targetPath, target))) return [];
+  if (above.size !== 1 || target === undefined || roots.has(path.resolve(target))) return undefined;
+  if (others.some((i) => i.targetPath && isInside(i.targetPath, target))) return undefined;
+  return { release, target };
+}
+
+/** Where the files of this album go. */
+function movesOfAlbum(folder: string, group: JobItem[], others: JobItem[], ground: Ground): Companion[] {
+  const listing = ground.listings.get(folder);
+  if (!listing || listing.blocked || !listing.extras.length) return [];
+  const target = targetOfAlbum(group, others, listing.audio, ground)?.target;
+  if (target === undefined) return [];
 
   return listing.extras.flatMap((extra) => {
     let base = target;
@@ -134,6 +145,34 @@ function movesOfAlbum(folder: string, group: JobItem[], others: JobItem[], { lis
     }
     const to = path.join(base, extra.relative);
     return to === extra.path ? [] : [{ from: extra.path, to, album: true }];
+  });
+}
+
+/**
+ * The albums that are complete at their target after a run, of which one of these items is a track. `carrier`: the
+ * track that what is made for the whole album is noted with.
+ */
+export async function albumsPlaced(db: Db, jobId: number, settings: Settings, ids: ReadonlySet<number>) {
+  const job = getJob(db, jobId);
+  if (job?.config.media !== "music" || job.config.decided) return [];
+  const ground = await groundOf(db, job, settings);
+  const all = allItems(db, jobId);
+  return [...albums(all)].flatMap(([folder, group]) => {
+    if (!group.some((i) => ids.has(i.id)) || !group.every((i) => i.state === "done")) return [];
+    const members = new Set(group.map((i) => i.id));
+    const listing = ground.listings.get(folder);
+    // A folder that is gone by now was taken whole; one that is left says whether a track stayed
+    const gone = listing?.blocked && !listing.audio.length && !existsSync(folder);
+    if (!listing || (listing.blocked && !gone)) return [];
+    const found = targetOfAlbum(
+      group,
+      all.filter((i) => !members.has(i.id)),
+      listing.audio.filter((f) => !group.some((i) => i.targetPath && path.resolve(i.targetPath) === path.resolve(f))),
+      ground,
+    );
+    if (!found) return [];
+    const carrier = [...group].sort((a, b) => a.sourcePath.localeCompare(b.sourcePath, "en"))[0]!;
+    return [{ ...found, folder, carrier }];
   });
 }
 

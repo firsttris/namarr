@@ -48,7 +48,7 @@ export type TagUndo = {
 export type WriteOptions = {
   now?: () => number;
   /** Right before the new file takes the old one's place, for `recoverReplace`. */
-  onStep?: (step: ReplaceStep) => void;
+  onStep?: (step: ReplaceStep, undo?: TagUndo) => void;
 };
 
 export type WriteResult =
@@ -156,7 +156,8 @@ async function swap(
   pieces: Piece[],
   check: (made: Buffer) => void,
   options: WriteOptions,
-): Promise<{ record: OperationRecord; made: Buffer }> {
+  undoOf?: (made: Buffer) => TagUndo,
+): Promise<{ record: OperationRecord; made: Buffer; undo?: TagUndo }> {
   const part = partialOf(file);
   await fs.rm(part, { force: true });
   try {
@@ -173,8 +174,10 @@ async function swap(
     const made = await fs.readFile(part);
     if (made.length !== lengthOf(pieces)) throw new TagError("verify", "Verification failed: the new file has another size");
     check(made);
-    const record = await replaceFile(file, part, { ...options, expected: stat });
-    return { record, made };
+    const undo = undoOf?.(made);
+    const onStep = options.onStep && ((step: ReplaceStep) => options.onStep!(step, undo));
+    const replaced = await replaceFile(file, part, { now: options.now, onStep, expected: stat });
+    return { record: { ...replaced, action: "tags" }, made, undo };
   } catch (e) {
     await fs.rm(part, { force: true });
     throw e;
@@ -204,15 +207,15 @@ async function write(file: string, change: TagChange, options: WriteOptions): Pr
     if (!equal(now.kept(fields), parsed.kept(fields))) throw fail("something else changed");
     if (now.audio() !== parsed.audio()) throw fail("the audio data differs");
   };
-  const { record, made } = await swap(file, loaded, pieces, check, options);
-  const undo: TagUndo = {
+  const undoOf = (made: Buffer): TagUndo => ({
     version: 1,
     before: { size: loaded.data.length, sha256: sha256(loaded.data) },
     after: { size: made.length, sha256: sha256(made) },
     pieces: reverseOf(loaded.data, pieces),
     changes: diff,
-  };
-  return { status: "written", record, diff, undo };
+  });
+  const { record, undo } = await swap(file, loaded, pieces, check, options, undoOf);
+  return { status: "written", record, diff, undo: undo! };
 }
 
 /** Gives the file its old tags back, bit for bit; only while it is as `writeTags` left it. */

@@ -1,5 +1,7 @@
+import type { DownloadStep, ReplaceStep } from "@namarr/core/fileops";
 import { WATCH_ACTIONS, type WatchAction } from "@namarr/core/fileops";
 import { msg } from "@namarr/core/i18n";
+import type { TagUndo } from "@namarr/core/tags";
 import {
   and,
   asc,
@@ -957,6 +959,15 @@ export function downloadOf(db: AnyDb, file: string): Operation | undefined {
   return op?.action === "download" ? { ...op, digest: digest ?? op.digest } : undefined;
 }
 
+/** New tags written onto the file this operation left behind, still in place, the last first. */
+export const tagsSince = (db: AnyDb, op: Operation): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, op.toPath), eq(operations.action, "tags"), gt(operations.id, op.id), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .all();
+
 /** Later changes of the times of this file that are still in place, the last first. */
 export const retimesOf = (db: AnyDb, file: string, afterId: number): Operation[] =>
   db
@@ -1170,7 +1181,7 @@ export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" |
   db
     .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
     .from(operations)
-    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "convert", "retime"])))
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "convert", "retime", "tags"])))
     .orderBy(asc(operations.id))
     .all();
 
@@ -1424,13 +1435,37 @@ export function restoredByUndo(db: AnyDb, file: string, st: { size: number; ctim
   if (last?.undoneAt && last.size === st.size && st.ctimeMs <= last.undoneAt.getTime() + UNDO_SLACK_MS) return true;
   // The file an operation had replaced has its name back
   const over = db.select().from(operations).where(eq(operations.toPath, file)).orderBy(desc(operations.id)).limit(1).get();
-  return Boolean(over?.undoneAt && over.backupPath && st.ctimeMs <= over.undoneAt.getTime() + UNDO_SLACK_MS);
+  // Tags put back after the trash was emptied leave no backup behind
+  const gaveBack = over?.backupPath || over?.action === "tags";
+  return Boolean(over?.undoneAt && gaveBack && st.ctimeMs <= over.undoneAt.getTime() + UNDO_SLACK_MS);
 }
 
 /** Network drives round the times they give back. */
 const MTIME_SLACK_MS = 2_000;
 
 const currentStep = (db: AnyDb) => db.select().from(settings).where(eq(settings.key, STEP)).get()?.valueJson as JobStep | undefined;
+
+/**
+ * A music file whose tags are being swapped in (or back, `restore`), noted before it happens, or a cover being saved:
+ * after a crash the history gets it from here.
+ */
+export type TagStep = { jobId: number | null; itemId: number | null } & (
+  | { kind: "tags" | "restore"; file: string; replace: ReplaceStep; undo?: TagUndo; inode: number; operationId?: number }
+  | { kind: "cover"; file: string; download: DownloadStep }
+);
+const TAG_STEPS = "tagSteps";
+
+export const tagSteps = (db: AnyDb): TagStep[] =>
+  (db.select().from(settings).where(eq(settings.key, TAG_STEPS)).get()?.valueJson as TagStep[] | undefined) ?? [];
+
+/** Replaces what was noted about this file; `step` undefined: nothing is left of it. */
+export function setTagStep(db: AnyDb, file: string, step: TagStep | undefined): void {
+  const steps = [...tagSteps(db).filter((s) => s.file !== file), ...(step ? [step] : [])];
+  db.insert(settings)
+    .values({ key: TAG_STEPS, valueJson: steps })
+    .onConflictDoUpdate({ target: settings.key, set: { valueJson: steps } })
+    .run();
+}
 
 /** New versions of videos that are being written; more than one only while a drive is away. */
 export type TrackStep = { file: string; part: string; backup?: string; size?: number; chapters?: boolean };
@@ -1471,7 +1506,8 @@ export function subtitlePause(db: AnyDb, now: Date): SubtitlePause | undefined {
 }
 
 /** Right now: the file has its name, the history not yet. */
-export const isBeingPlaced = (db: AnyDb, file: string): boolean => currentStep(db)?.to === file;
+export const isBeingPlaced = (db: AnyDb, file: string): boolean =>
+  currentStep(db)?.to === file || tagSteps(db).some((s) => s.file === file);
 
 /**
  * Whether a file lies where namarr itself put it, so it is no new download. A file the user has edited or replaced

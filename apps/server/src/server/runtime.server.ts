@@ -17,8 +17,10 @@ import {
   setSettings,
 } from "@namarr/db";
 import type { ProviderCache } from "@namarr/providers";
+import { CoverArtProvider, demoCoverArt } from "@namarr/providers";
 import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
+import { APP_VERSION } from "~/lib/version";
 import { setupGuard } from "./auth.server.ts";
 import { ChecksumService } from "./checksums.server.ts";
 import { CleanupService } from "./cleanup.server.ts";
@@ -230,6 +232,8 @@ export function runtime(): Runtime {
     log,
     probe,
     identify: source,
+    // The demo asks nobody
+    coverArt: env.demo ? demoCoverArt : new CoverArtProvider({ version: APP_VERSION }),
     unpacker,
     renamed: (ids) => {
       subtitles.want(ids);

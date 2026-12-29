@@ -148,3 +148,14 @@ export class CoverArtProvider {
     }
   }
 }
+
+/** For the demo, which asks nobody: a grey dot as every album's cover. */
+export const demoCoverArt: Pick<CoverArtProvider, "front"> = {
+  front: async () => ({
+    bytes: Buffer.from(
+      "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+      "base64",
+    ),
+    type: "image/jpeg",
+  }),
+};

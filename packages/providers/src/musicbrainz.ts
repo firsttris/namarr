@@ -20,11 +20,17 @@ export const VARIOUS_ARTISTS_ID = "89ad4ac3-39f7-470e-963a-56509c546377";
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Credit = { name?: string; joinphrase?: string; artist?: { id?: string; name?: string } }[];
+
+const artistIds = (credit?: Credit) => {
+  const ids = credit?.flatMap((c) => c.artist?.id ?? []);
+  return ids?.length ? ids : undefined;
+};
 type MbMedium = {
   position?: number;
   format?: string;
   "track-count"?: number;
   tracks?: {
+    id?: string;
     position?: number;
     title?: string;
     length?: number | null;
@@ -39,7 +45,7 @@ type MbRelease = {
   country?: string;
   disambiguation?: string;
   "artist-credit"?: Credit;
-  "release-group"?: { "primary-type"?: string; "secondary-types"?: string[] };
+  "release-group"?: { id?: string; "primary-type"?: string; "secondary-types"?: string[] };
   "track-count"?: number;
   media?: MbMedium[];
 };
@@ -104,6 +110,9 @@ export class MusicBrainzProvider implements MusicProvider {
       kind: "album",
       title: r.title,
       year: yearOf(r.date),
+      date: r.date || undefined,
+      releaseGroupId: r["release-group"]?.id,
+      artistIds: artistIds(r["artist-credit"]),
       artist,
       compilation: variousId || r["release-group"]?.["secondary-types"]?.includes("Compilation") || undefined,
       edition: r.disambiguation || undefined,
@@ -124,6 +133,8 @@ export class MusicBrainzProvider implements MusicProvider {
         artist: creditName(t["artist-credit"]),
         lengthMs: t.length ?? t.recording?.length ?? undefined,
         recordingId: t.recording?.id,
+        trackId: t.id,
+        artistIds: artistIds(t["artist-credit"]),
       })),
     );
   }

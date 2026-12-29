@@ -17,7 +17,7 @@ import {
   type Unpacker,
   VIDEO_EXTENSIONS,
 } from "@namarr/core";
-
+import type { writeTags } from "@namarr/core/tags";
 import {
   allowedRoots,
   type Db,
@@ -33,7 +33,7 @@ import {
   type SubtitleSettings,
   setStep,
 } from "@namarr/db";
-import type { OpenSubtitles } from "@namarr/providers";
+import type { CoverArtProvider, OpenSubtitles } from "@namarr/providers";
 import type { EventBus } from "./events.server.ts";
 import type { InboxEntry, InboxSummary, JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
@@ -66,6 +66,9 @@ export type JobServiceDeps = {
   ) => void;
   /** Undo brought back the old version of videos whose tracks were removed. */
   onVersionsRestored?: (files: string[]) => void;
+  /** Music: the source of covers, and how tags are written (tests stop it in the middle). */
+  coverArt?: Pick<CoverArtProvider, "front">;
+  writeTags?: typeof writeTags;
   /** A Quasarr import job finished renaming. */
   /** Quasarr's paths as namarr sees them. */
   mapQuasarrPath?: (file: string) => string;

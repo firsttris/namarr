@@ -106,6 +106,7 @@ import {
   retimesSince,
   saveOverride,
   setStep,
+  tagsSince,
   takenByOtherJob,
   updateItem,
   updateJob,
@@ -186,6 +187,7 @@ import {
   tidyUp,
   watchOff,
 } from "./job-recovery.server.ts";
+import { loadCovers, previewTags, recoverTags, restoreFromHistory, wantsTags, writeItemTags } from "./job-tags.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
@@ -420,6 +422,7 @@ export class JobService {
     }
     // In the file queue, and all before the first one goes on: nothing may be tidied up under a running job
     await this.serial("files", async () => {
+      await recoverTags(this.deps);
       for (const old of reachable) {
         const job = getJob(db, old.id);
         if (!job?.config.interrupted) continue;
@@ -1662,7 +1665,10 @@ export class JobService {
    * Queues the execution. Validation errors throw synchronously, so a caller that does not
    * wait for the result still learns that the job is busy or missing.
    */
-  executeNow(jobId: number, options: { action?: Action; conflictPolicy?: ConflictPolicy; itemIds?: number[]; auto?: boolean } = {}) {
+  executeNow(
+    jobId: number,
+    options: { action?: Action; conflictPolicy?: ConflictPolicy; itemIds?: number[]; auto?: boolean; tags?: boolean; cover?: boolean } = {},
+  ) {
     const { db } = this.deps;
     const job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
@@ -1677,6 +1683,8 @@ export class JobService {
         ...job.config,
         action: options.action ?? job.config.action,
         conflictPolicy: options.conflictPolicy ?? job.config.conflictPolicy,
+        tags: options.tags ?? job.config.tags,
+        cover: options.cover ?? job.config.cover,
         // With the interrupted ones that do not run along: `execute` puts them into the inbox
         running: itemIds ? [...new Set([...itemIds, ...openBefore])] : ready().map((i) => i.id),
       },
@@ -1865,23 +1873,27 @@ export class JobService {
           conflict === "keep-better"
             ? (file: string, role: string) => qualityOfFile(this.deps, file, role === "incoming" ? item : undefined)
             : undefined;
+        // A file that is at its place already gets its tags all the same
+        const inPlace = !earlier && action !== "test" && wantsTags(job) && from === target && (await this.hasNewTags(item, from));
         const result: OperationResult = earlier
           ? { status: "done", record: toRecord(earlier) }
-          : await this.moveOf(
-              { jobId, itemId: item.id, noted },
-              { from, to: target, action },
-              {
-                unpack: packed ? await this.unpackSource(item.sourcePath, item.size, action) : undefined,
-                conflict: policy,
-                replaces: swap?.old,
-                quality,
-                // Made for the old file
-                along: (old) => fetchedFor(db, old),
-                abort,
-                onStep: note,
-                onBytes: (done) => reportBytes(name, bytesBefore + done),
-              },
-            );
+          : inPlace
+            ? { status: "done", record: { action, from, to: target, size: item.size, inode: 0, createdDirs: [] } }
+            : await this.moveOf(
+                { jobId, itemId: item.id, noted },
+                { from, to: target, action },
+                {
+                  unpack: packed ? await this.unpackSource(item.sourcePath, item.size, action) : undefined,
+                  conflict: policy,
+                  replaces: swap?.old,
+                  quality,
+                  // Made for the old file
+                  along: (old) => fetchedFor(db, old),
+                  abort,
+                  onStep: note,
+                  onBytes: (done) => reportBytes(name, bytesBefore + done),
+                },
+              );
         // Cancelled inside the copy: the file is where it was, so the item stays ready.
         if (result.status === "failed" && abort?.aborted) break;
         if (result.status === "done") {
@@ -1896,7 +1908,7 @@ export class JobService {
           // The files of an album wait for all of its tracks (`moveAlbumFiles`)
           for (const companion of item.companions.filter((c) => !c.album)) {
             const c = { to: companion.to, from: parked.get(companion.from) ?? companion.from };
-            if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
+            if (!c.to || c.to === c.from || before.some((o) => o.fromPath === c.from)) continue;
             const to = await resolveInRoots(c.to, allowedRoots(settings));
             // "Teil 2.mkv" next to "Teil 1.avi": the names of the videos are free, those of the subtitles are not
             const ofOther = companionConflict === "overwrite" && !seen ? isOfOtherPart(db, to, item.parsedJson) : undefined;
@@ -1929,6 +1941,10 @@ export class JobService {
             else if (cr.status === "skipped") companionErrors.push(`${path.basename(c.from)}: ${cr.reason}`);
           }
           if (stopped) break;
+          // Last: what fails here leaves the file where it belongs
+          const tagError =
+            wantsTags(job) && action !== "test" ? await writeItemTags(this.deps, jobId, item.id, result.record.to) : undefined;
+          if (tagError) companionErrors.push(tagError);
           updateItem(db, item.id, {
             state: "done",
             targetPath: result.record.to,
@@ -1990,6 +2006,7 @@ export class JobService {
 
     if (action !== "test") {
       await this.moveAlbumFiles(job, { signal, ids: chosen ?? new Set(all.map((i) => i.id)) });
+      await loadCovers(this.deps, getJob(db, jobId)!, chosen ?? new Set(all.map((i) => i.id)), settings, signal);
       // What did not go along is offered to a track that still waits
       const ids = await planAlbums(db, jobId, settings, { cache: this.albumCache });
       if (ids.length) bus.emit({ type: "item.updated", jobId, itemIds: ids });
@@ -2068,6 +2085,15 @@ export class JobService {
 
   // ---------- files that take each other's places ----------
 
+  /** Whether the release says anything this file does not have yet. */
+  private async hasNewTags(item: JobItem, file: string): Promise<boolean> {
+    // A file that cannot be read says why when it is written
+    return previewTags(item, file).then(
+      (diff) => diff.length > 0,
+      () => true,
+    );
+  }
+
   /** A rename of a run; with names decided it is noted before it happens. */
   private async moveOf(
     { jobId, itemId, noted }: { jobId: number; itemId: number; noted: boolean },
@@ -2128,6 +2154,7 @@ export class JobService {
 
   /** Before files are replaced, in the file queue: what was left half done is settled while the disk still tells. */
   async settleFirst(): Promise<void> {
+    await recoverTags(this.deps);
     await this.takeBack();
     // Jobs that wait for their turn are left to it, but their notes are closed now
     await closeNoted(this.deps.db);
@@ -2247,7 +2274,8 @@ export class JobService {
     const found = new Set<number>();
     const queue = liveOperations(this.deps.db, operationIds);
     for (const op of queue) {
-      const own = op.action !== "retime" && !isVideo(op.toPath) ? retimesSince(this.deps.db, op) : [];
+      const times = op.action !== "retime" && !isVideo(op.toPath) ? retimesSince(this.deps.db, op) : [];
+      const own = [...times, ...(op.action !== "tags" ? tagsSince(this.deps.db, op) : [])];
       for (const o of [...own, ...this.subtitlesOf(op, downloads)]) {
         if (chosen.has(o.id) || found.has(o.id)) continue;
         found.add(o.id);
@@ -2327,6 +2355,7 @@ export class JobService {
       const takesMore = (op: Operation) =>
         (swaps.get(op.id) ?? []).some((o) => !chosen.has(o.id) || refused.has(o.id)) ||
         (op.action !== "retime" && !isVideo(op.toPath) && retimesSince(db, op).some((o) => !allowed.has(o.id))) ||
+        (op.action !== "tags" && tagsSince(db, op).some((o) => !allowed.has(o.id))) ||
         subtitlesOf(op).some((o) => !allowed.has(o.id) || refused.has(o.id));
       for (let size = -1; size !== refused.size; ) {
         size = refused.size;
@@ -2355,10 +2384,20 @@ export class JobService {
     }
     const isNoted = (o: Operation) => o.jobId !== null && decided.has(o.jobId) && (o.action === "move" || o.action === "rename");
     const undoOne = async (op: Operation): Promise<void> => {
-      // A subtitle goes back with its earlier times: what was done to them since is taken back first
-      let record = toRecord(op);
+      // A subtitle goes back with its earlier times: what was done to them since is taken back first.
+      // Read again: putting tags back may have changed what is known of the file
+      let record = toRecord(liveOperations(db, [op.id])[0] ?? op);
       /** Changes of its times without a backup: they stay, and the file goes back as it is. */
       let kept: number[] = [];
+      // New tags written onto it since go back first: the file is then the one that was moved there
+      if (op.action !== "tags")
+        for (const tags of tagsSince(db, op)) {
+          if (undone.includes(tags.id)) continue;
+          touched.push(tags);
+          await undoOne(tags);
+          if (!undone.includes(tags.id)) return void failed.push({ id: op.id, reason: failed.find((f) => f.id === tags.id)!.reason });
+          record = toRecord(liveOperations(db, [op.id])[0] ?? op);
+        }
       if (op.action !== "retime" && !isVideo(op.toPath)) {
         const later = retimesSince(db, op);
         let last = later.at(-1);
@@ -2402,8 +2441,15 @@ export class JobService {
       if ((op.action === "delete" && !op.backupPath) || op.removed?.forGood)
         return void failed.push({ id: op.id, reason: msg("trash_undo_gone") });
       // A download that is gone counts as undone, but this one is only somewhere else
+      // The trash is emptied: the history still knows the old tags
+      if (op.action === "tags" && !(record.backup && (await exists(record.backup)))) {
+        const reason = await restoreFromHistory(this.deps, op);
+        if (reason) failed.push({ id: op.id, reason });
+        else undone.push(op.id);
+        return;
+      }
       const result =
-        (op.action === "download" || isNfoWrite(op.action)) && (await this.isElsewhere(op))
+        (op.action === "download" || op.action === "cover" || isNfoWrite(op.action)) && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
           : isNoted(op)
             ? await undoNoted(db, op, () => undoOperation(record, compare, whenBack))
@@ -2636,7 +2682,7 @@ export class JobService {
       else
         for (const o of ops) {
           if ((await exists(o.toPath)) || (await this.isElsewhere(o))) {
-            if (o.action !== "download") applied.add(id);
+            if (o.action !== "download" && o.action !== "cover") applied.add(id);
           } else if (!o.backupPath) gone.push(o.id);
         }
     }
