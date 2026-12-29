@@ -1,5 +1,6 @@
 import { splitExtension } from "../parser/index.ts";
 import type { AlbumTrack, EpisodeInfo, MediaCandidate, Parsed } from "../types.ts";
+import { dropMissing, MISSING, markValue } from "./empty.ts";
 import { type SanitizeOptions, sanitizePath } from "./sanitize.ts";
 import { render, tokensOf, type Values } from "./template.ts";
 
@@ -158,9 +159,6 @@ function albumValues(parsed: Parsed, match: MediaCandidate, track: AlbumTrack | 
   };
 }
 
-/** Marks the place of a missing value; no file name has this character. */
-const MISSING = "\uE000";
-
 export type FormatOptions = SanitizeOptions;
 
 const ID_TOKENS = ["imdb", "tmdb", "tvdb"] as const;
@@ -188,13 +186,8 @@ export function missingDetails(template: string, match: MediaCandidate, known: P
  * (`.mkv`, `.de.forced.srt`). Returns a sanitized relative path.
  */
 export function formatPath(template: string, input: FormatInput, options: FormatOptions = {}): string {
-  // A value the source does not have leaves no empty brackets: "Frieren ()". An album called "( )" keeps its own.
-  const rendered = render(template, buildValues(input), MISSING)
-    .replace(
-      new RegExp(`\\s*(?:\\([\\s${MISSING}]*${MISSING}[\\s${MISSING}]*\\)|\\[[\\s${MISSING}]*${MISSING}[\\s${MISSING}]*\\])`, "g"),
-      "",
-    )
-    .replaceAll(MISSING, "");
+  // A value the source does not have leaves no empty brackets and no separator: "Frieren ()", "[720p, ]".
+  const rendered = dropMissing(render(template, buildValues(input), MISSING, markValue));
   const { suffix } = splitExtension(input.original);
   return sanitizePath(rendered + suffix, options);
 }
