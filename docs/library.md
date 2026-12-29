@@ -500,8 +500,11 @@ view and the month are part of the address.
   same level, largest first. Every entry shows its size and what converting it would save: *saves about …*, *fine as it
   is*, or *better left as it is* with the reason (Dolby Vision, HDR10+). A slice or an entry leads into it, the middle
   and the path above lead back, and so does the browser's back button. A film or a season opens its title page. What is
-  too small to see is one slice with its number; the list has all of it, and does everything the chart does, by keyboard
-  too.
+  too small to see is one slice with its number. Where that would be many and a large part of the ring, as with
+  thousands of films, they are divided by size instead (*10 GB and more*, *3–5 GB* …), and so are very many small series;
+  the seasons of a series never are. A click on such a slice leads to them in the list; from the overview it takes two
+  clicks, the first one opens the films or series. The list has all of it, and does everything the chart does, by
+  keyboard too.
 - Everything below follows the level chosen above, the whole library or one series:
   - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
     files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
@@ -516,7 +519,7 @@ view and the month are part of the address.
 
 The estimate compares the bit rate of a file (size by running time) with what H.265 usually needs for its resolution:
 about 17 Mbit/s for 2160p, 6 for 1080p, 3 for 720p, 1.8 for 576p and 1.5 for 480p, plus the sound tracks, which would
-stay as they are. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
+stay as they are. For AV1 the picture is taken to need about 85 % of that. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
 (told by the name only), DivX, XviD and VVC, damaged or too short files, extras of movies, files without a running time
 or resolution (or with one that cannot be right), and the spare copies of duplicates. A copy is spare only if the files
 that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend

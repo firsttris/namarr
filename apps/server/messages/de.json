@@ -3208,5 +3208,7 @@
   "convert_looking": "Dateien werden angesehen ({n}) …",
   "convert_start": "Verkleinern ({n})",
   "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei.",
-  "convert_noEstimate": "Ohne Schätzung: {n}. Diese Dateien sind bei „Danach“ und „Du sparst“ nicht mitgerechnet."
+  "convert_noEstimate": "Ohne Schätzung: {n}. Diese Dateien sind bei „Danach“ und „Du sparst“ nicht mitgerechnet.",
+  "storage_under": "unter {size}",
+  "storage_atLeast": "ab {size}"
 }
