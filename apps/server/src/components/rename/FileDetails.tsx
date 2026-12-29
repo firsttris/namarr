@@ -8,7 +8,7 @@ import { getEpisodes, getTakenCompanions } from "~/functions/rename.functions";
 import { pct } from "~/lib/format";
 import { pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
-import { fileOf } from "~/lib/rename-view";
+import { companionName, fileOf } from "~/lib/rename-view";
 import * as m from "~/paraglide/messages";
 import { Why } from "../format/Why";
 import { PathInput } from "../PathInput";
@@ -92,7 +92,7 @@ export function FileDetails({ item, media, template, onChange, busy, onSearch, s
       {item.error && <p className="m-0 text-[13px] text-danger [overflow-wrap:anywhere]">{localize(item.error)}</p>}
       {item.companions.length > 0 && (
         <p className="m-0 text-[13px] text-muted [overflow-wrap:anywhere]">
-          {m.rename_comesAlong({ files: item.companions.map((c) => fileOf(c.to || c.from)).join(", ") })}
+          {m.rename_comesAlong({ files: item.companions.map((c) => companionName(item, c)).join(", ") })}
         </p>
       )}
       {skipsTaken &&
