@@ -177,7 +177,8 @@ it is called. **You only need this if your media server shows other titles than 
   shows which video gets one, what is in it, which are left as they are and why. Nothing is written before you click,
   and namarr writes none on its own.
 - **Doubtful numbers:** a file that [waits because of a doubt](workbench.md#doubtful-seasons), or that runs about
-  double or is filed as a part though it is as long as an episode, gets none: nobody is sure of its number.
+  double or is filed as a part though it is as long as an episode, gets none: nobody is sure of its number. One namarr wrote
+  before is still named on the series page when it no longer fits.
 - **What is in it:** per episode of the file an `<episodedetails>` with title, season, episode, air date, plot and the
   source's ID of that episode, in the language for titles. Season and episode are those of the file name; for
   `Show - 014`, as the source counts them. No `lockdata`, so the media server still adds pictures and whatever the file
@@ -189,8 +190,8 @@ it is called. **You only need this if your media server shows other titles than 
   opens the preview with just those.
 - **History:** every file written is an entry and can be undone there. One that was written anew keeps the old content
   as a [backup](library.md#backups-of-replaced-and-deleted-files). To undo a renaming, undo first what you wrote after
-  it: a changed file is not moved back. A swap
-  whose info files were written again needs that writing undone first, and cannot be undone once the backups are emptied.
+  it: a changed file is not moved back. A swap whose
+  info files were written again needs that writing undone first, and cannot be undone once the backups are emptied.
 
 What media servers do with them:
 

@@ -2263,7 +2263,9 @@ export class JobService {
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });
     }
     // Why a swap whose info files were written again stays: such a file is not the one the renaming put there
-    const rewritten = ops.some((o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew"));
+    const rewritten = ops.some(
+      (o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew" && w.id > o.id),
+    );
     return {
       undone: undone.length,
       failed: rewritten ? failed.map((f) => ({ ...f, reason: `${f.reason}; ${msg("nfo_undo_written")}` })) : failed,

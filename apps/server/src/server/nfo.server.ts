@@ -28,10 +28,10 @@ import {
   type LibraryFileRow,
   listLibraryEpisodes,
   listLibraryFiles,
-  nfoWritingsAt,
   OPEN,
   openNfoOperations,
   type SeriesProvider,
+  setEpisodeTitles,
   setOperation,
   wroteNfo,
   wroteNfoAt,
@@ -349,29 +349,23 @@ export class NfoService {
     const found: NfoCheck = { wrong: [], missing: [] };
     let own = 0;
     const doubts = doubtsOf(db, titleId);
-    for (const file of this.filesOf(titleId, (f) => !isExtra(f.path) && !doubts.has(f.id))) {
+    for (const file of this.filesOf(titleId, (f) => !isExtra(f.path))) {
       const folder = await inFolder(path.dirname(file.path));
       if (!folder.has(folded(path.basename(file.path)))) continue;
       const there = namesIn(folder, file.path);
       if (there.length > 1) continue;
       const built = build(file.path, keysOf(file), source, title.provider, title.seasonsAsEntries);
       if (!there.length) {
-        if ("content" in built) found.missing.push(file.id);
+        // For a file whose number is in doubt none can be written; a wrong one of ours next to it is still named
+        if ("content" in built && !doubts.has(file.id)) found.missing.push(file.id);
         continue;
       }
-      const info = path.join(path.dirname(file.path), there[0]!);
-      const data = await contentOf(info);
+      const data = await contentOf(path.join(path.dirname(file.path), there[0]!));
       if (!data || !wroteNfo(db, nfoDigest(data))) continue;
       own++;
-      const text = data.toString("utf8");
-      const numbers = (of: string) => JSON.stringify(numbersInNfo(of));
-      // What was written for this very name fits it, whatever titles the library has by now. One that came along from
-      // another name is judged by the library's titles
-      const writtenHere = nfoWritingsAt(db, info)[0]?.digest === nfoDigest(data);
-      const fits =
-        "content" in built &&
-        numbers(built.content) === numbers(text) &&
-        (writtenHere || JSON.stringify(titlesInNfo(built.content)) === JSON.stringify(titlesInNfo(text)));
+      // Numbers and titles: plot and date may be newer at the source without the file being wrong
+      const says = (text: string) => JSON.stringify([numbersInNfo(text), titlesInNfo(text)]);
+      const fits = "content" in built && says(built.content) === says(data.toString("utf8"));
       if (!fits) found.wrong.push(file.id);
     }
     return own && (found.wrong.length || found.missing.length) ? found : undefined;
@@ -383,6 +377,8 @@ export class NfoService {
     const result: NfoResult = { written: 0, failed: [] };
     // Asked before the queue: a slow source must not hold up other file work
     const source = await this.episodesOf(titleId);
+    // The page judges the files by the library's titles: they must not be older than what is written now
+    setEpisodeTitles(db, titleId, source);
     await this.deps.inFileQueue(async () => {
       await this.deps.settleFirst?.();
       await settleNfo(db);

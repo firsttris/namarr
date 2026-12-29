@@ -43,8 +43,10 @@ const provider: MetadataProvider = {
   searchMovie: async () => [],
   searchSeries: async () => [show],
   details: async () => show,
-  episodes: async () => EPISODES,
+  episodes: async () => EPISODES.map((e) => ({ ...e, title: retitled ? `${retitled} ${e.episode}` : e.title })),
 };
+/** What the source puts before every title once it says something else. */
+let retitled = "";
 const log = { info: () => {}, error: () => {} };
 
 beforeEach(async () => {
@@ -52,6 +54,7 @@ beforeEach(async () => {
   db = openDatabase(":memory:");
   setSettings(db, { folders: [{ path: tmp, name: "root", kind: "folder" }] });
   refreshed = 0;
+  retitled = "";
   jobs = new JobService({ db, bus: new EventBus(), provider: () => provider, log });
   nfo = new NfoService({
     db,
@@ -314,6 +317,31 @@ describe("Umbenennen nimmt jede .nfo mit wie jede andere Datei", () => {
     expect(failed.every((f) => f.reason.includes("nfo_undo_written"))).toBe(true);
   });
 
+  const hints = (r: { failed: { reason: string }[] }) => r.failed.filter((f) => f.reason.includes("nfo_undo_written")).length;
+
+  it("gibt keinen Hinweis, wenn das Neuschreiben selbst nicht zurückgeht", async () => {
+    const titleId = await library();
+    await writeAll(titleId);
+    retitled = "New";
+    await writeAll(titleId);
+    await fs.appendFile(at(info(1)), "<!-- mine -->");
+    const result = await jobs.undo({ operationIds: [listOperations(db)[0]!.id] });
+    expect(result.failed).toHaveLength(1);
+    expect(hints(result)).toBe(0);
+  });
+
+  it("gibt keinen Hinweis, wenn vor dem Umbenennen neu geschrieben wurde", async () => {
+    const titleId = await library([1, 2]);
+    await writeAll(titleId);
+    retitled = "New";
+    await writeAll(titleId);
+    const job = await rename({ 1: 2, 2: 1 });
+    await fs.appendFile(at(video(1)), "changed");
+    const result = await jobs.undo({ jobId: job.id });
+    expect(result.failed.length).toBeGreaterThan(0);
+    expect(hints(result)).toBe(0);
+  });
+
   it("nimmt ein Schreiben erst zurück, wenn die Datei wieder an ihrem Platz liegt", async () => {
     await writeAll(await library());
     const [write] = listOperations(db);
@@ -343,11 +371,53 @@ describe("die Zeile auf der Serienseite", () => {
     expect(await nfo.check(titleId)).toBeUndefined();
   });
 
-  it("richtet sich nach dem, was geschrieben wurde, nicht nach einem Titel, den die Mediathek seither hat", async () => {
-    const titleId = await library([1]);
+  /** What the refresh after "Neu zuordnen" puts into the library. */
+  const reassigned = (titleId: number) => {
+    retitled = "Other show";
+    syncLibraryEpisodes(
+      db,
+      titleId,
+      EPISODES.map((e) => ({
+        season: e.season,
+        episode: e.episode,
+        title: `${retitled} ${e.episode}`,
+        absolute: e.absolute ?? null,
+        airDate: null,
+      })),
+    );
+  };
+
+  it("nennt nach einer neuen Zuordnung mit denselben Nummern die Dateien mit den alten Titeln", async () => {
+    const titleId = await library([1, 2]);
     await writeAll(titleId);
-    db.$client.run("UPDATE library_episodes SET title = 'Newer title' WHERE season = 1 AND episode = 1");
-    expect(await nfo.check(titleId)).toBeUndefined();
+    reassigned(titleId);
+    expect((await nfo.preview(titleId)).rows.map((r) => r.state)).toEqual(["renew", "renew"]);
+    expect((await nfo.check(titleId))?.wrong).toHaveLength(2);
+  });
+
+  it("nennt auch die eigene Datei neben einem Video mit zweifelhafter Nummer, wenn sie nicht mehr passt", async () => {
+    const titleId = await library([1, 2]);
+    await writeAll(titleId);
+    await rename({ 1: 2, 2: 1 });
+    for (const n of [1, 2]) db.$client.run("UPDATE library_files SET path = ? WHERE episode = ?", [at(video(n)), n]);
+    syncLibraryEpisodes(
+      db,
+      titleId,
+      EPISODES.map((e) => ({
+        season: e.season,
+        episode: e.episode,
+        title: e.title,
+        absolute: e.absolute ?? null,
+        airDate: null,
+        runtime: 45,
+      })),
+    );
+    const two = listLibraryFiles(db, titleId).find((f) => f.episode === 2)!;
+    setFileMedia(db, two, { duration: 90 * 60, audio: [], subtitles: [] } as never, []);
+    expect((await nfo.check(titleId))?.wrong).toHaveLength(2);
+    const row = (await nfo.preview(titleId)).rows.find((r) => r.fileId === two.id)!;
+    expect(row).toMatchObject({ state: "kept" });
+    expect(row.reason).toContain("nfo_reason_doubt");
   });
 
   it("nennt die eigenen, die nach einem Tausch nicht mehr passen, und die Folgen ohne, ohne die Quelle zu fragen", async () => {
