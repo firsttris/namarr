@@ -170,7 +170,8 @@ would be taken along, such as the other half of two swapped names, is refused: w
 Subtitles, NFOs and artwork named like the video move with it, whatever the case of their letters. So do subtitles
 in a `Subs`, `Subtitles` or `Untertitel` folder next to it: `Subs/2_German.srt` becomes `….de.srt`. If the folder
 holds several videos, the subtitle has to name its video. Subtitles that are missing can be
-[fetched from OpenSubtitles](automation.md#missing-subtitles).
+[fetched from OpenSubtitles](automation.md#missing-subtitles). Albums also take their pictures and rip files:
+[Files next to the tracks](#files-next-to-the-tracks).
 
 Samples, trailers and other extras (`…-trailer`, `Making of`, a `Featurettes` folder) are skipped, so none takes
 the place of the movie. A name that only might be an extra ("The Big Short", `06 - Das Blind-Interview`) is treated
@@ -389,8 +390,29 @@ and undo. How they are matched is described under [Metadata sources](metadata.md
    treats every album folder as one job.
 
 Files are only renamed or moved, never changed: tags and cover art stay as they are (writing tags
-and cover art are planned). Images and other files next to the tracks (`cover.jpg`) are not
-moved yet and stay behind in the source folder.
+and cover art are planned).
+
+### Files next to the tracks
+
+A whole album takes its files with it, with the same action (move, copy), conflict rule and undo as the tracks.
+An opened track in the list names them under *comes along*; it is the first track of the album that carries them.
+
+- **Lyrics** (`.lrc`, `.nfo` and the like named like a track) go with their track and are renamed like it.
+- **Pictures** (`cover.jpg`, `folder.jpg`, booklets), **rip and text files** (`.cue`, `.log`, `.m3u`, `.m3u8`,
+  `.nfo`, `.txt`, `.pdf`) keep their names and go to the album's target folder. So do those in subfolders called
+  `Scans`, `Artwork`, `Art`, `Covers`, `Booklet` or `Images`, which keep their names too.
+- **Several discs** (`CD1`, `CD2`): files in the album folder above them belong to the album, those in a disc
+  folder go where the tracks of that disc go. If all discs go into one folder, two `cover.jpg` meet there: the
+  [conflict rule](#conflicts) decides, as for a file that is at the target already.
+- `.cue` and playlists name the tracks. Their content is never changed, so once the tracks have other names they
+  point nowhere; the list says so.
+
+The album's files move last, once all of its tracks are through. When in doubt they **stay where they are**: if a
+track is left out, unmatched, waiting, skipped or failed, or only some are ticked for the run; if the folder holds
+tracks of another album or that are not part of the run, a single track of a longer release, a video, an archive or
+an unfinished download; if the folder is a link, a library or a watch folder; or if the format would put them into
+a library folder itself or where other tracks of the run go too. Linked files and folders are never taken. Undoing
+the track that carries the album's files brings them back too; undoing the whole job brings back everything.
 
 ### Placeholders
 

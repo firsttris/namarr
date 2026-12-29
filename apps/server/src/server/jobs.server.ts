@@ -129,6 +129,7 @@ import {
   unsettled,
 } from "./decided.server.ts";
 import { friendlyError } from "./friendly-error.server.ts";
+import { albumsDue, planAlbums } from "./job-album.server.ts";
 import {
   ALWAYS_REVIEW,
   BUSY,
@@ -1123,13 +1124,14 @@ export class JobService {
         const item = items[i]!;
         if ((only && !only.has(item.id)) || done.has(item.id)) return;
         if (outdated.has(item.id)) updateItem(db, item.id, { approved: false });
+        const own = item.companions.filter((c) => !c.album);
         const next = {
           targetPath: p.target ?? null,
           state: p.state === "parsed" ? ("needs_review" as const) : p.state,
           confidence: p.confidence,
-          reasons: p.reasons,
+          reasons: [...p.reasons, ...item.reasons.filter((r) => r.includes('"jobs_reason_playlistNames"'))],
           conflict: p.conflict ?? null,
-          companions: p.companions.map((c, k) => ({ ...c, suffix: item.companions[k]?.suffix })),
+          companions: [...p.companions.map((c, k) => ({ ...c, suffix: own[k]?.suffix })), ...item.companions.filter((c) => c.album)],
         };
         // Every template keystroke in the workbench recomputes: write and announce only what moved.
         const before = {
@@ -1151,6 +1153,7 @@ export class JobService {
       return true;
     });
     if (!current) return again();
+    changed.push(...(await planAlbums(db, jobId, this.settings(), true)));
     if (changed.length) this.deps.bus.emit({ type: "item.updated", jobId, itemIds: changed });
     return countItemsByState(db, jobId);
   }
@@ -1831,7 +1834,7 @@ export class JobService {
           await resolveInRoots(swap.old.file, allowedRoots(settings));
         }
         if (overwrites && action !== "test")
-          for (const t of [target, ...item.companions.map((c) => c.to)])
+          for (const t of [target, ...item.companions.filter((c) => !c.album).map((c) => c.to)])
             if (t && (await isWaiting(t, item))) throw new JobError(msg("jobs_error_nameInUse"));
         // Not in the preview yet: the policy was chosen with the click, or the other part came just now
         const other = overwrites && action !== "test" && !earlier ? isOtherPart(db, target, item.parsedJson) : undefined;
@@ -1886,7 +1889,8 @@ export class JobService {
           const companionConflict = swap ? "skip" : policy === "keep-better" ? (result.record.backup ? "overwrite" : "skip") : policy;
           const companionErrors: string[] = [];
           let stopped = false;
-          for (const companion of item.companions) {
+          // The files of an album wait for all of its tracks (`moveAlbumFiles`)
+          for (const companion of item.companions.filter((c) => !c.album)) {
             const c = { to: companion.to, from: parked.get(companion.from) ?? companion.from };
             if (!c.to || before.some((o) => o.fromPath === c.from)) continue;
             const to = await resolveInRoots(c.to, allowedRoots(settings));
@@ -1980,6 +1984,13 @@ export class JobService {
           updateItem(db, id, { error: msg("jobs_error_parkedElsewhere", { file: o.toPath }) });
     }
 
+    if (action !== "test") {
+      await this.moveAlbumFiles(job, { signal, ids: chosen ?? new Set(all.map((i) => i.id)) });
+      // What did not go along is offered to a track that still waits
+      const ids = await planAlbums(db, jobId, settings);
+      if (ids.length) bus.emit({ type: "item.updated", jobId, itemIds: ids });
+    }
+
     const status = action === "test" ? "ready" : signal.aborted ? "cancelled" : summary.failed && !summary.done ? "failed" : "done";
     setStep(db, undefined);
     const { running: _, resumed: __, abandoned: ___, ...rest } = getJob(db, jobId)!.config;
@@ -1995,6 +2006,53 @@ export class JobService {
       if (quasarrId && isAllPlaced(all) && !(await isResultInside(job.sourcePaths, all))) this.deps.onQuasarrJobDone?.(quasarrId);
     }
     return summary;
+  }
+
+  /**
+   * The files of the albums whose tracks are all through, last of all. A stop between two of them leaves the others
+   * where they are; each is moved like any file, and undone with the track that carries it.
+   */
+  private async moveAlbumFiles(job: Job, { signal, ids }: { signal: AbortSignal; ids: ReadonlySet<number> }) {
+    const { db, bus } = this.deps;
+    const settings = this.settings();
+    const action = job.config.action;
+    const policy = job.config.conflictPolicy;
+    const folders = settings.folders.map((f) => f.path);
+    for (const { carrier, moves, replaced } of await albumsDue(db, job.id, settings, ids)) {
+      // Two covers cannot be compared: the old one gives way where a track of the album did
+      const conflict = policy === "keep-better" ? (replaced ? "overwrite" : "skip") : policy;
+      const errors: string[] = [];
+      for (const { from, to } of moves) {
+        if (signal.aborted) break;
+        const failed = (why: string) => errors.push(`${path.basename(from)}: ${friendlyError(why, { from, to }, folders)}`);
+        try {
+          const target = await resolveInRoots(to, allowedRoots(settings));
+          // Where the drive was, an empty folder of the system disk may be left: nothing is put in there
+          if (!(await exists(carrier.targetPath!))) {
+            failed(msg("jobs_error_driveGone"));
+            continue;
+          }
+          const result = await this.moveOf(
+            { jobId: job.id, itemId: carrier.id, noted: false },
+            { from, to: target, action },
+            { conflict, abort: signal, onStep: (step) => setStep(db, { ...step, jobId: job.id, itemId: carrier.id }) },
+          );
+          if (result.status === "failed" && !signal.aborted) failed(result.error);
+          else if (result.status === "skipped") failed(result.reason);
+          else if (result.status === "done" && action === "move")
+            await cleanupStop(job, from, settings)
+              .then((stop) => cleanupEmptyDirs(path.dirname(from), stop))
+              .catch(() => []);
+        } catch (e) {
+          failed((e as Error).message);
+        }
+      }
+      if (errors.length) {
+        const before = getItem(db, carrier.id)!.error;
+        updateItem(db, carrier.id, { error: [before, ...errors].filter(Boolean).join("; ") });
+      }
+      bus.emit({ type: "item.updated", jobId: job.id, itemIds: [carrier.id] });
+    }
   }
 
   // ---------- files that take each other's places ----------
@@ -2601,7 +2659,8 @@ function planCircles(wanted: JobItem[]) {
   const plan = (i: JobItem) => ({
     source: at(i.sourcePath),
     target: i.targetPath ?? undefined,
-    companions: i.companions.map((c) => ({ from: at(c.from), to: c.to })),
+    // The files of an album move after all of this
+    companions: i.companions.filter((c) => !c.album).map((c) => ({ from: at(c.from), to: c.to })),
   });
   return { groups, aside, plan };
 }

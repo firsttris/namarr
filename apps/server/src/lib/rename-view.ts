@@ -87,6 +87,12 @@ export const matchOf = (i: JobItem) => i.matchJson as MatchResult | null | undef
 export const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 export const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+/** A file that comes along, as it is called; one of an album with its folder in it ("CD1/cover.jpg"). */
+export function companionName(item: Pick<JobItem, "parsedJson">, c: JobItem["companions"][number]) {
+  const folder = c.album ? item.parsedJson?.music?.folder : undefined;
+  return folder === undefined ? fileOf(c.to || c.from) : c.from.slice(folder.length + 1);
+}
+
 const DOUBT = /"(jobs_doubt_season\w+|jobs_doubt_numbered|jobs_doubt_unread)"/;
 /** What a test run found for the file; gone with the next change of the names. */
 export const testNote = (i: JobItem) => i.reasons.find((r) => r.includes('"jobs_test_'));

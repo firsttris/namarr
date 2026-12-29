@@ -59,7 +59,8 @@ export async function toInput(item: JobItem): Promise<PreviewInput> {
     mtime,
     birthtime,
     inode: 0,
-    companions: item.companions.map((c) => ({ path: c.from, suffix: c.suffix ?? "" })),
+    // The album's own files are not this track's: `planAlbums` puts them back
+    companions: item.companions.filter((c) => !c.album).map((c) => ({ path: c.from, suffix: c.suffix ?? "" })),
   };
   return {
     file,

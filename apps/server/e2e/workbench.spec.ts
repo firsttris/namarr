@@ -300,10 +300,14 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "4 Dateien verschieben" })).toBeVisible();
   expect(fs.existsSync(album)).toBe(false);
+  // The cover comes along, and the opened row of the first track says so before anything moves
+  await grid.getByText("01 - Opening.flac").last().click();
+  await expect(grid.getByText("Kommt mit: cover.jpg")).toBeVisible();
 
   await page.getByRole("button", { name: "4 Dateien verschieben" }).click();
   await expect.poll(() => fs.existsSync(path.join(album, "01 - Opening.flac"))).toBe(true);
   await expect.poll(() => fs.existsSync(path.join(album, "04 - Last Light.flac"))).toBe(true);
+  await expect.poll(() => fs.existsSync(path.join(album, "cover.jpg"))).toBe(true);
   expect(
     fs.existsSync(
       path.join(data, "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/01 - Opening.flac"),
@@ -324,6 +328,8 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
       ),
     )
     .toBe(true);
+  const cover = "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/cover.jpg";
+  await expect.poll(() => fs.existsSync(path.join(data, cover))).toBe(true);
   // The folder goes after the last file is back
   await expect.poll(() => fs.existsSync(path.join(music, "The Sample Band"))).toBe(false);
 });
