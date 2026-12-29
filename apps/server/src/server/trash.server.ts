@@ -112,7 +112,7 @@ function deletions(all: One[]): One[][] {
     const videos = group.filter((o) => o.video);
     const next =
       last &&
-      (one.op.executedAt.getTime() - last.op.executedAt.getTime() > SAME_ACTION_MS ||
+      (Math.abs(one.op.executedAt.getTime() - last.op.executedAt.getTime()) > SAME_ACTION_MS ||
         (last.video && !one.video) ||
         (one.video && videos.some((v) => v.op.restore && one.op.restore && titleKey(v) !== titleKey(one))));
     if (next) {

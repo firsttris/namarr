@@ -146,6 +146,12 @@ describe("Papierkorb", () => {
     ]);
   });
 
+  it("legt nichts zusammen, nur weil eine spätere Löschung einen früheren Zeitpunkt trägt (Uhr verstellt)", async () => {
+    await deleted("a.mkv", null, new Date("2026-03-01T10:00:00Z"));
+    await deleted("b.mkv", null, new Date("2026-01-01T10:00:00Z"));
+    expect(await listTrash(db)).toHaveLength(2);
+  });
+
   it("zeigt ein beiseitegelegtes Duplikat, das sich löschen lässt, solange die andere Datei da ist", async () => {
     const kept = await keptCopy("Film (2011).mkv");
     const backup = await duplicate("film-480p.mkv");

@@ -224,6 +224,7 @@ function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders
   const qc = useQueryClient();
   const locale = localeOf();
   const selectId = useId();
+  const localize = useLocalize();
   const save = useMutation({
     mutationFn: (hours: number) => setScanHours({ data: { hours } }),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["library"] }), qc.invalidateQueries({ queryKey: ["settings"] })]),
@@ -246,6 +247,8 @@ function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders
                 <span className="font-mono text-xs break-all">{f.path}</span>,{" "}
                 {f.done ? m.refresh_asOfFolder({ when: whenText(f.done.at, locale) }) : m.refresh_neverFolder()}
               </span>
+              {/* Also of a run nobody watched, as the automatic one */}
+              {f.check?.status === "failed" && <span className="text-[13px] text-danger">{localize(f.check.error ?? "")}</span>}
               {f.done && f.done.unsure > 0 && (
                 <Link
                   to="/rename"
