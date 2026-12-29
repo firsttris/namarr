@@ -29,7 +29,7 @@ import { JobError, type JobServiceDeps } from "./job-common.server.ts";
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A picture of the album that is there already: no other is fetched. */
-const PICTURE = /^(cover|folder|front)\.(jpe?g|png|webp|gif|bmp|tiff?)$/i;
+export const PICTURE = /^(cover|folder|front)\.(jpe?g|png|webp|gif|bmp|tiff?)$/i;
 
 export const wantsTags = (job: Job) => job.config.media === "music" && Boolean(job.config.tags);
 

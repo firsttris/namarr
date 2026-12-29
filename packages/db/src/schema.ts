@@ -1,4 +1,4 @@
-import type { FileState, FilmCollection, MediaInfo, PartialChecksum } from "@namarr/core";
+import type { FileState, FilmCollection, MediaCandidate, MediaInfo, PartialChecksum } from "@namarr/core";
 import { CHECKSUM_STATES } from "@namarr/core/checksum";
 import {
   ACTIONS,
@@ -11,7 +11,7 @@ import {
 } from "@namarr/core/fileops";
 import type { MatchResult } from "@namarr/core/matcher";
 import type { Rule } from "@namarr/core/rules";
-import type { TagUndo } from "@namarr/core/tags";
+import type { TagUndo, TagValues } from "@namarr/core/tags";
 import type { Parsed } from "@namarr/core/types";
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -767,4 +767,95 @@ export const encodeSpeeds = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
   (t) => [primaryKey({ columns: [t.format, t.quality, t.resolution] })],
+);
+
+/** One folder of the music library and what its last scan brought. */
+export const libraryMusicFolders = sqliteTable("library_music_folders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  path: text("path").notNull().unique(),
+  /** When a scan last read the folder to the end. */
+  scannedAt: integer("scanned_at", { mode: "timestamp_ms" }),
+  /** Counts the scans: the page tells one result from the next by it. */
+  run: integer("run").notNull().default(0),
+  added: integer("added").notNull().default(0),
+  gone: integer("gone").notNull().default(0),
+  files: integer("files").notNull().default(0),
+  /** The folder held no music although the library knows some there: nothing was dropped. */
+  empty: integer("empty", { mode: "boolean" }).notNull().default(false),
+  error: text("error"),
+});
+
+/**
+ * The albums of the music library, in tables of their own: `library_titles` is movies and series, and all that reads
+ * it (storage, ratings, API, MCP, cleanup, ...) must not see albums. An album is what its files agree on; the release of
+ * the metadata source stands beside it, and only a sure one says what is missing.
+ */
+export const libraryAlbums = sqliteTable(
+  "library_albums",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** What the files say it is (`albumKey`); `aliases`: other keys that turned out to be this release. */
+    key: text("key").notNull().unique(),
+    aliases: text("aliases_json", { mode: "json" }).$type<string[]>().notNull().default([]),
+    rootFolder: text("root_folder").notNull(),
+    /** The album folders its files lie in (disc folders count as their album's). */
+    folders: text("folders_json", { mode: "json" }).$type<string[]>().notNull().default([]),
+    title: text("title").notNull(),
+    artist: text("artist"),
+    year: integer("year"),
+    compilation: integer("compilation", { mode: "boolean" }).notNull().default(false),
+    /** The release at the source, with its tracklist. */
+    releaseId: text("release_id"),
+    release: text("release_json", { mode: "json" }).$type<MediaCandidate>(),
+    sure: integer("sure", { mode: "boolean" }).notNull().default(false),
+    /** Chosen by hand: never looked up again. */
+    manual: integer("manual", { mode: "boolean" }).notNull().default(false),
+    /** What the last lookup went by; another value: the files changed, look again. Null: not looked up. */
+    lookedUp: text("looked_up"),
+    ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
+    /** Songs there, and of the sure release how many it has. */
+    songs: integer("songs").notNull().default(0),
+    total: integer("total"),
+    missing: integer("missing").notNull().default(0),
+    duplicates: integer("duplicates").notNull().default(0),
+    wrongNames: integer("wrong_names").notNull().default(0),
+    tagsMissing: integer("tags_missing").notNull().default(0),
+    damaged: integer("damaged").notNull().default(0),
+    /** A picture file in the album folder; `embedded`: a picture inside a music file. */
+    coverFile: text("cover_file"),
+    embedded: integer("embedded", { mode: "boolean" }).notNull().default(false),
+    size: integer("size").notNull().default(0),
+    formats: text("formats_json", { mode: "json" }).$type<string[]>().notNull().default([]),
+    addedAt: integer("added_at", { mode: "timestamp_ms" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
+  },
+  (t) => [index("library_albums_root_idx").on(t.rootFolder), index("library_albums_release_idx").on(t.releaseId)],
+);
+
+/** The music files of the library, with what their tags said when they were last read. */
+export const libraryTracks = sqliteTable(
+  "library_tracks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    albumId: integer("album_id")
+      .notNull()
+      .references(() => libraryAlbums.id, { onDelete: "cascade" }),
+    path: text("path").notNull().unique(),
+    size: integer("size").notNull().default(0),
+    mtime: integer("mtime").notNull().default(0),
+    /** `flac`, `mp3`, ...: by the content where the tags could be read, else by the name. */
+    format: text("format").notNull(),
+    /** Null: a format whose tags namarr does not read. */
+    tags: text("tags_json", { mode: "json" }).$type<TagValues>(),
+    damaged: integer("damaged", { mode: "boolean" }).notNull().default(false),
+    embedded: integer("embedded", { mode: "boolean" }).notNull().default(false),
+    /** Seconds; only asked for when the album is looked up. */
+    duration: real("duration"),
+    /** Where the album's release has this file; null: not on it, or no sure release. */
+    disc: integer("disc"),
+    position: integer("position"),
+    /** The name the album format would give it; null: it is right, or nobody knows. */
+    wrongTarget: text("wrong_target"),
+  },
+  (t) => [index("library_tracks_album_idx").on(t.albumId)],
 );

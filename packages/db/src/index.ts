@@ -16,6 +16,7 @@ export * from "./formats.ts";
 export * from "./history.ts";
 export * from "./job-type.ts";
 export * from "./library.ts";
+export * from "./music-library.ts";
 export * from "./repo.ts";
 export * from "./rule-sets.ts";
 export * from "./schema.ts";

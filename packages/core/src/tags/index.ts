@@ -235,3 +235,5 @@ async function restore(file: string, undo: TagUndo, options: WriteOptions): Prom
   const { record } = await swap(file, loaded, piecesOf(undo.pieces), check, options);
   return { record };
 }
+
+export * from "./picture.ts";

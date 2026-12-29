@@ -190,6 +190,13 @@
       "when": 1798572393428,
       "tag": "0026_young_franklin_richards",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1798579493426,
+      "tag": "0027_productive_living_lightning",
+      "breakpoints": true
     }
   ]
 }
