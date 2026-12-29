@@ -56,6 +56,6 @@ describe("Speicher: nicht benötigte Tonspuren", () => {
     });
     const health = libraryHealth(movie, [big], new Set(), ["de"]);
     // The estimate keeps 3.5 Mbit/s for the lossless track: what the track takes beyond that is in both ways
-    expect(health.savings[0]).toMatchObject({ overlap: (4_000_000 - 3_500_000) * 450 });
+    expect(health.savings.h265[0]).toMatchObject({ overlap: (4_000_000 - 3_500_000) * 450 });
   });
 });

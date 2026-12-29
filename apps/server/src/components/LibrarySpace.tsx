@@ -1,7 +1,8 @@
+import { FORMATS, type Format } from "@namarr/core/convert/options";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronIcon } from "~/components/icons";
-import { Button, cx, Panel } from "~/components/ui";
+import { Button, cx, Panel, segmentClass, segmentGroupClass } from "~/components/ui";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
 import { formatName } from "~/lib/library-savings";
@@ -39,6 +40,7 @@ export const Chevron = () => (
   </span>
 );
 
+export const FORMAT_NAMES: Record<Format, string> = { h265: "H.265", av1: "AV1" };
 const REASONS = { dv: "Dolby Vision", hdr10plus: "HDR10+" };
 
 /** What converting would do, as it stands under a size. */
@@ -71,12 +73,17 @@ function useMeasure() {
 export function LibrarySpace({
   path,
   parts,
+  format,
+  onFormat,
   space,
   onSpace,
 }: {
   /** From the whole library down to the level shown. */
   path: SpaceNode[];
   parts: Map<string, Part>;
+  /** What the estimates are for. */
+  format: Format;
+  onFormat: (format: Format) => void;
   space?: Space;
   onSpace: (space?: Space) => void;
 }) {
@@ -160,7 +167,7 @@ export function LibrarySpace({
   };
 
   const row = (n: SpaceNode) => {
-    const own = tally(selection(n, parts));
+    const own = tally(selection(n, parts), format);
     const result = verdict(own);
     const described = `${id}${n.key}`;
     const on = {
@@ -218,8 +225,24 @@ export function LibrarySpace({
 
   return (
     <Panel className="flex flex-col">
-      <div className="border-b border-row px-4 py-3 sm:px-5">
-        <h2 className="m-0 text-base font-semibold">{m.library_spaceTitle()}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-row px-4 py-2 sm:px-5">
+        <h2 className="m-0 py-1 text-base font-semibold">{m.library_spaceTitle()}</h2>
+        <div className="flex items-center gap-2 text-[13px] text-muted">
+          <span id={`${id}-to`}>{m.storage_convertTo()}</span>
+          <fieldset aria-labelledby={`${id}-to`} className={cx(segmentGroupClass("sm"), "m-0 self-center")}>
+            {FORMATS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={format === f}
+                onClick={() => onFormat(f)}
+                className={cx(segmentClass(format === f, "sm"), "px-4 pointer-coarse:h-11")}
+              >
+                {FORMAT_NAMES[f]}
+              </button>
+            ))}
+          </fieldset>
+        </div>
       </div>
       <nav
         aria-label={m.library_spaceLevels()}
@@ -317,7 +340,7 @@ export function LibrarySpace({
               <Middle
                 name={about.name}
                 size={size(about.bytes)}
-                saves={verdictText(verdict(tally(aboutParts)), size)}
+                saves={verdictText(verdict(tally(aboutParts, format)), size)}
                 share={about === level ? undefined : share}
                 up={parent && (() => onSpace(parent.space))}
                 label={parent && m.library_spaceUp({ name: parent.name })}

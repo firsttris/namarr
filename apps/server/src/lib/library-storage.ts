@@ -1,3 +1,4 @@
+import { FORMATS, type Format } from "@namarr/core/convert/options";
 import type { LeftOut } from "~/lib/library-savings";
 import type { SpaceNode } from "~/lib/library-space";
 import type { LibraryHealth, Saving, TrackSaving } from "~/server/library-health.server";
@@ -13,7 +14,7 @@ export type Part = Held & {
   formats: LibraryHealth["formats"];
   resolutions: LibraryHealth["resolutions"];
   left: LibraryHealth["left"];
-  saving?: Saving;
+  savings: Partial<Record<Format, Saving>>;
   sound?: TrackSaving;
 };
 
@@ -22,10 +23,12 @@ export function partsOf(titles: Title[]): Map<string, Part> {
   const parts = new Map<string, Part>();
   for (const title of titles) {
     const { health } = title;
-    const savings = new Map(health.savings.map((s) => [s.season, s]));
+    const savings = FORMATS.map((format) => [format, new Map(health.savings[format].map((s) => [s.season, s]))] as const);
     const sounds = new Map(health.tracks.map((s) => [s.season, s]));
-    const add = (key: string, season: number | null, about: Omit<Part, "title" | "season" | "saving" | "sound">) =>
-      parts.set(key, { ...about, title, season, saving: savings.get(season), sound: sounds.get(season) });
+    const add = (key: string, season: number | null, about: Omit<Part, "title" | "season" | "savings" | "sound">) => {
+      const own = Object.fromEntries(savings.map(([format, bySeason]) => [format, bySeason.get(season)]));
+      parts.set(key, { ...about, title, season, savings: own, sound: sounds.get(season) });
+    };
     if (title.kind === "movie") {
       const files = health.formats.reduce((n, f) => n + f.files, 0);
       add(`/movie/${title.id}`, null, { ...health, files });
@@ -59,7 +62,8 @@ function addTo(shares: Map<string, Share>, key: string, more: Held) {
 
 const bySize = <T extends Held>(list: Iterable<T>) => [...list].sort((a, b) => b.bytes - a.bytes);
 
-export function tally(parts: Part[]) {
+/** The sums of a selection, for converting to `format`. */
+export function tally(parts: Part[], format: Format) {
   const formats = new Map<string, Share>();
   const resolutions = new Map<string, Share>();
   const left = new Map<LeftOut, Kept>();
@@ -68,9 +72,10 @@ export function tally(parts: Part[]) {
     sums.files += part.files;
     sums.bytes += part.bytes;
     sums.duplicates += part.duplicateBytes;
-    if (part.saving) {
-      sums.saved += part.saving.bytes - part.saving.estimate;
-      sums.overlap += part.saving.overlap;
+    const saving = part.savings[format];
+    if (saving) {
+      sums.saved += saving.bytes - saving.estimate;
+      sums.overlap += saving.overlap;
     }
     sums.sound += part.sound?.bytes ?? 0;
     sums.soundUnknown += part.sound?.unknown ?? 0;
@@ -109,10 +114,11 @@ export function verdict({ files, saved, left }: Tally): Verdict {
 }
 
 /** Films or seasons that are worth converting, the largest saving first. */
-export function worth(parts: Part[], kind: "movie" | "series") {
+export function worth(parts: Part[], kind: "movie" | "series", format: Format) {
   return parts
-    .flatMap((part) =>
-      part.title.kind === kind && part.saving ? [{ part, saving: part.saving, saved: part.saving.bytes - part.saving.estimate }] : [],
-    )
+    .flatMap((part) => {
+      const saving = part.title.kind === kind ? part.savings[format] : undefined;
+      return saving ? [{ part, saving, saved: saving.bytes - saving.estimate }] : [];
+    })
     .sort((a, b) => b.saved - a.saved);
 }

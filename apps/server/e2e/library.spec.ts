@@ -116,6 +116,12 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Ganze Mediathek" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Das kannst du sparen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Lohnt sich am meisten" })).toBeVisible();
+  // The format switched to is kept, also over a new load
+  await expect(page.getByRole("heading", { name: "Umwandeln in H.265" })).toBeVisible();
+  await page.getByRole("button", { name: "AV1", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Umwandeln in AV1" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "AV1", exact: true })).toHaveAttribute("aria-pressed", "true");
   // Dark is there twice in one episode
   await expect(page.getByRole("tabpanel").getByRole("link", { name: /Duplikate/ })).toHaveAttribute("href", /filter=duplicates/);
   // Into the series of the chart's list and back by the browser

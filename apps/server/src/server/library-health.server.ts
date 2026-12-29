@@ -12,6 +12,7 @@ import {
   suggestRemoval,
   trackLanguage,
 } from "@namarr/core";
+import { FORMATS, type Format } from "@namarr/core/convert/options";
 import {
   allowedRoots,
   type Db,
@@ -85,8 +86,8 @@ export type LibraryHealth = {
   formats: Held["formats"];
   /** The spare copies are counted as duplicates, not here. */
   left: Left[];
-  /** Files that are worth converting, summed up per season (movies: null). */
-  savings: Saving[];
+  /** Files that are worth converting, summed up per season (movies: null), by the format converted to. */
+  savings: Record<Format, Saving[]>;
   /** Empty while no language to keep is set. */
   tracks: TrackSaving[];
   /** Unreadable, cut off, or much shorter than they should be. */
@@ -278,12 +279,13 @@ function savingsOf(
   spare: Set<LibraryFileRow>,
   expected: Map<LibraryFileRow, number>,
   keep: string[],
+  format: Format,
 ): Saving[] {
   // The spare copies are for cleaning up: counted there, their bytes must not be counted here again
   const seasons = new Map<number | null, Saving>();
   for (const f of files) {
     if (spare.has(f) || tooShort(f, expected.get(f)) || (title.kind === "movie" && isExtra(f.path))) continue;
-    const estimate = estimatedSize(f);
+    const estimate = estimatedSize(f, format);
     if (estimate === undefined) continue;
     const season = title.kind === "movie" ? null : f.season;
     const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, estimate: 0, seconds: 0, resolutions: [], codecs: [], overlap: 0 };
@@ -396,7 +398,9 @@ export function libraryHealth(
       left: leftOf(title, own, spare, expected),
     })),
     left: leftOf(title, files, spare, expected),
-    savings: savingsOf(title, files, spare, expected, keep),
+    savings: Object.fromEntries(
+      FORMATS.map((format) => [format, savingsOf(title, files, spare, expected, keep, format)]),
+    ) as LibraryHealth["savings"],
     tracks: trackSavingsOf(title, files, spare, expected, keep),
     damaged: files.filter((f) => f.media?.problem || tooShort(f, expected.get(f)) || broken.has(f.path)).length,
   };

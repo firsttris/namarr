@@ -1,6 +1,7 @@
+import { FORMATS, type Format } from "@namarr/core/convert/options";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useId, useMemo, useState } from "react";
-import { Chevron, LibrarySpace, NAME, ROW, ROW_LINK } from "~/components/LibrarySpace";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { Chevron, FORMAT_NAMES, LibrarySpace, NAME, ROW, ROW_LINK } from "~/components/LibrarySpace";
 import { cx, Panel, segmentClass, segmentGroupClass } from "~/components/ui";
 import type { getLibraryOverview } from "~/functions/collection.functions";
 import { num } from "~/lib/format";
@@ -15,7 +16,7 @@ type Overview = Awaited<ReturnType<typeof getLibraryOverview>>;
 
 const SHOWN = 25;
 const NAMED = 5;
-const FORMAT = "H.265";
+const FORMAT_KEY = "namarr.storage.format";
 /** A link that stands alone in a card: no underline, the chevron says it leads somewhere. */
 const ACTION =
   "inline-flex min-h-8 items-center gap-1 self-start rounded-md text-[13px] font-medium no-underline hover:bg-hover pointer-coarse:min-h-11";
@@ -36,6 +37,7 @@ export function LibraryStorage({
   onSpace: (space?: Space) => void;
 }) {
   const locale = localeOf();
+  const [format, choose] = useFormat();
   // Once per state of the library: thousands of titles, and every hover over the rings renders again
   const { root, parts } = useMemo(
     () => ({
@@ -55,8 +57,8 @@ export function LibraryStorage({
   const level = path[path.length - 1]!;
   const chosen = useMemo(() => {
     const found = selection(level, parts);
-    return { parts: found, sum: tally(found) };
-  }, [level, parts]);
+    return { parts: found, sum: tally(found, format) };
+  }, [level, parts, format]);
   if (!titles.length) return <Panel className="px-5 py-5 text-sm text-muted">{m.library_overviewEmpty()}</Panel>;
   const { sum } = chosen;
   const scope =
@@ -69,7 +71,7 @@ export function LibraryStorage({
 
   return (
     <div className="flex flex-col gap-5">
-      <LibrarySpace path={path} parts={parts} space={space} onSpace={onSpace} />
+      <LibrarySpace path={path} parts={parts} format={format} onFormat={choose} space={space} onSpace={onSpace} />
 
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 aria-live="polite" className="m-0 text-xl font-semibold [overflow-wrap:anywhere] text-strong">
@@ -79,14 +81,46 @@ export function LibraryStorage({
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(17rem,100%),1fr))] items-start gap-5">
-        <Ways key={level.key} parts={chosen.parts} sum={sum} tracks={tracks} space={space} />
+        <Ways key={level.key} parts={chosen.parts} sum={sum} format={format} tracks={tracks} space={space} />
         <Shares title={m.library_storageByFormat()} total={sum.bytes} rows={sum.formats} linked />
         <Shares title={m.library_storageByResolution()} total={sum.bytes} rows={sum.resolutions} />
       </div>
 
-      <Worth key={level.key} parts={chosen.parts} sum={sum} inspection={inspection} choose={level.kind === "root"} space={space} />
+      <Worth
+        key={level.key}
+        parts={chosen.parts}
+        sum={sum}
+        format={format}
+        inspection={inspection}
+        choose={level.kind === "root"}
+        space={space}
+      />
     </div>
   );
+}
+
+/** The format converted to, kept over the way to a title page and back. */
+function useFormat(): [Format, (format: Format) => void] {
+  const [format, setFormat] = useState<Format>("h265");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(FORMAT_KEY);
+      if (FORMATS.includes(saved as Format)) setFormat(saved as Format);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  return [
+    format,
+    (next) => {
+      setFormat(next);
+      try {
+        window.localStorage.setItem(FORMAT_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+    },
+  ];
 }
 
 /** Before a single file was looked into, "0 B" would claim that there is nothing to gain. */
@@ -110,7 +144,19 @@ const TitleLink = ({ part, space, described }: { part: Part; space?: Space; desc
 );
 
 /** The three ways to get space back, for the selection. */
-function Ways({ parts, sum, tracks, space }: { parts: Part[]; sum: Tally; tracks: Overview["tracks"]; space?: Space }) {
+function Ways({
+  parts,
+  sum,
+  format,
+  tracks,
+  space,
+}: {
+  parts: Part[];
+  sum: Tally;
+  format: Format;
+  tracks: Overview["tracks"];
+  space?: Space;
+}) {
   const locale = localeOf();
   const id = useId();
   const size = (bytes: number) => formatBytes(bytes, locale);
@@ -125,7 +171,7 @@ function Ways({ parts, sum, tracks, space }: { parts: Part[]; sum: Tally; tracks
   return (
     <Card title={m.storage_ways()}>
       <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
-        <Way name={m.storage_convert({ format: FORMAT })} value={value(convert)} note={m.storage_convertHint()}>
+        <Way name={m.storage_convert({ format: FORMAT_NAMES[format] })} value={value(convert)} note={m.storage_convertHint()}>
           {sum.overlap > 0 && <span className="text-xs text-muted">{m.storage_tracksFirst()}</span>}
         </Way>
         <Way
@@ -246,12 +292,14 @@ const Card = ({ title, children }: { title: string; children: ReactNode }) => (
 function Worth({
   parts,
   sum,
+  format,
   inspection,
   choose,
   space,
 }: {
   parts: Part[];
   sum: Tally;
+  format: Format;
   inspection: Overview["inspection"];
   /** Films and seasons both: each has its own list, so that whole seasons do not push the films out. */
   choose: boolean;
@@ -264,7 +312,7 @@ function Worth({
   const has = { movie: parts.some((p) => p.title.kind === "movie"), series: parts.some((p) => p.title.kind === "series") };
   const [wanted, setKind] = useState<"movie" | "series">("movie");
   const kind = has[wanted] ? wanted : wanted === "movie" ? "series" : "movie";
-  const rows = worth(parts, kind);
+  const rows = worth(parts, kind, format);
 
   return (
     <Panel className="flex flex-col">

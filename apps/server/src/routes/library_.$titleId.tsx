@@ -4,6 +4,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
+import { ConvertDialog } from "~/components/ConvertDialog";
+import { ConvertQueue } from "~/components/ConvertQueue";
 import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
@@ -14,7 +16,7 @@ import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/Libra
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
-import { SampleDialog } from "~/components/SampleDialog";
+
 import { SubtitleCheck, SubtitleCheckButton } from "~/components/SubtitleCheck";
 import { TitleFilesOutcome, useTitleFiles } from "~/components/TitleFiles";
 import { TrackTasks } from "~/components/TrackTasks";
@@ -177,7 +179,7 @@ function LibraryTitlePage() {
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [removing, setRemoving] = useState<{ fileIds: number[]; name: string } | null>(null);
-  const [sampling, setSampling] = useState<{ fileId: number; name: string } | null>(null);
+  const [converting, setConverting] = useState<{ fileIds: number[]; name: string } | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
 
   const search = useMutation({
@@ -347,7 +349,7 @@ function LibraryTitlePage() {
     },
     // Without ffprobe there is nothing to offer; the storage page says why
     removeTracks: tracks.available ? (id, name) => setRemoving({ fileIds: [id], name }) : undefined,
-    sample: (fileId, name) => setSampling({ fileId, name }),
+    sample: (fileId, name) => setConverting({ fileIds: [fileId], name }),
   };
 
   return (
@@ -589,6 +591,7 @@ function LibraryTitlePage() {
 
       {title.kind === "series" && <IntroFinder titleId={numericId} />}
 
+      <ConvertQueue fileIds={files.map((f) => f.id)} />
       <TrackTasks fileIds={files.map((f) => f.id)} />
       {title.kind === "series" && <TrackTasks kind="chapters" fileIds={files.map((f) => f.id)} />}
 
@@ -655,6 +658,7 @@ function LibraryTitlePage() {
           onIgnoreEpisode={(ep) => toggleEpisode.mutate({ season: ep.season, episode: ep.episode, ignored: !ep.ignored })}
           ignoring={toggleSeason.isPending || toggleEpisode.isPending}
           resultsAt={resultsAt}
+          onConvert={(s, fileIds) => setConverting({ fileIds, name: `${title.title} · ${m.library_season({ n: s.season })}` })}
           onRemoveTracks={
             tracks.available
               ? (s, fileIds) => setRemoving({ fileIds, name: `${title.title} · ${m.library_season({ n: s.season })}` })
@@ -694,11 +698,13 @@ function LibraryTitlePage() {
                 <span className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-muted uppercase">
                   {op.action === "chapters"
                     ? m.intro_history()
-                    : op.action === "tracks" && op.removed
-                      ? removedText(op.removed)
-                      : op.action === "retime"
-                        ? m.actions_retime()
-                        : op.action}
+                    : op.action === "convert"
+                      ? m.actions_convert()
+                      : op.action === "tracks" && op.removed
+                        ? removedText(op.removed)
+                        : op.action === "retime"
+                          ? m.actions_retime()
+                          : op.action}
                   {op.shift && ` · ${shiftText(op.shift, localeOf())}`}
                 </span>
                 <span className="min-w-0 flex-grow truncate font-mono text-ink" title={`${op.fromPath} → ${op.toPath}`}>
@@ -757,7 +763,14 @@ function LibraryTitlePage() {
           onClose={() => setRemoving(null)}
         />
       )}
-      {sampling && <SampleDialog fileId={sampling.fileId} name={sampling.name} onClose={() => setSampling(null)} />}
+      {converting && (
+        <ConvertDialog
+          fileIds={converting.fileIds}
+          name={converting.name}
+          backupDays={tracks.backupDays}
+          onClose={() => setConverting(null)}
+        />
+      )}
       {confirmDialog}
     </div>
   );

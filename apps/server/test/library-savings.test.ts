@@ -2,7 +2,7 @@ import type { MediaInfo } from "@namarr/core";
 import { type Db, openDatabase, setFileMedia, setMovieDetails, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { beforeEach, describe, expect, it } from "vitest";
 import { affected } from "../src/lib/library-health.ts";
-import { estimatedSize, formatName } from "../src/lib/library-savings.ts";
+import { convertedSize, estimatedSize, formatName } from "../src/lib/library-savings.ts";
 import { EventBus } from "../src/server/events.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
 
@@ -25,6 +25,25 @@ describe("Schätzung beim Umwandeln", () => {
     const to = estimatedSize(file(37.5 * GB, { resolution: "2160p", videoCodec: "H.265", duration: 5520 }));
     expect(to! / GB).toBeGreaterThan(10);
     expect(to! / GB).toBeLessThan(14);
+  });
+
+  it("gibt je Format und Qualität eine eigene Größe, für H.265 ausgewogen dieselbe wie die Lager-Seite", () => {
+    const big = file(40 * GB);
+    const of = (format: "h265" | "av1", quality: "original" | "balanced" | "small") => convertedSize(big, { format, quality })!;
+    expect(of("h265", "balanced")).toBe(estimatedSize(big));
+    for (const format of ["h265", "av1"] as const) {
+      expect(of(format, "original")).toBeGreaterThan(of(format, "balanced"));
+      expect(of(format, "balanced")).toBeGreaterThan(of(format, "small"));
+    }
+    expect(of("av1", "balanced")).toBeLessThan(of("h265", "balanced"));
+  });
+
+  it("verspricht nie mehr, als die Datei hat, und nennt nichts, wo sich nichts sagen lässt", () => {
+    const choice = { format: "h265", quality: "original" } as const;
+    expect(convertedSize(file(0.5 * GB), choice)).toBe(0.5 * GB);
+    expect(convertedSize(file(40 * GB, { hdr: "DV" }), choice)).toBeUndefined();
+    expect(convertedSize(file(40 * GB, { duration: undefined }), choice)).toBeUndefined();
+    expect(convertedSize({ size: 40 * GB, path: "/m/Film.mkv", media: null }, choice)).toBeUndefined();
   });
 
   it("schlägt große H.264- und MPEG-2-Dateien vor, sparsame nicht", () => {
@@ -102,7 +121,7 @@ describe("Was sich beim Umwandeln lohnt", () => {
       [2, 1, 12],
     ] as const)
       add(id, `/m/S${season}E${episode}.mkv`, size * GB, { duration: 2700 }, { season, episode });
-    const { savings } = health(id);
+    const savings = health(id).savings.h265;
     expect(savings.map((s) => [s.season, s.files, s.bytes / GB])).toEqual([
       [1, 2, 20],
       [2, 1, 12],
@@ -115,7 +134,7 @@ describe("Was sich beim Umwandeln lohnt", () => {
     const { id } = title("movie", "Film");
     add(id, "/m/kaputt.mkv", 20 * GB, { problem: "truncated" });
     add(id, "/m/ganz.mkv", 15 * GB);
-    expect(health(id)).toMatchObject({ duplicateBytes: 20 * GB, savings: [{ files: 1, bytes: 15 * GB }] });
+    expect(health(id)).toMatchObject({ duplicateBytes: 20 * GB, savings: { h265: [{ files: 1, bytes: 15 * GB }] } });
   });
 
   it("behält von zwei Kopien die ganze, auch wenn die zu kurze größer ist", () => {
@@ -123,7 +142,7 @@ describe("Was sich beim Umwandeln lohnt", () => {
     setMovieDetails(db, row, { runtime: 90, collectionId: null, tmdbId: null });
     add(row.id, "/m/kurz.mkv", 20 * GB, { duration: 1000 });
     add(row.id, "/m/ganz.mkv", 15 * GB);
-    expect(health(row.id)).toMatchObject({ duplicateBytes: 20 * GB, savings: [{ files: 1, bytes: 15 * GB }] });
+    expect(health(row.id)).toMatchObject({ duplicateBytes: 20 * GB, savings: { h265: [{ files: 1, bytes: 15 * GB }] } });
   });
 
   const double = { season: 1, episode: 1, episodeEnd: 2, episodes: ["1x1", "1x2"] };
@@ -139,7 +158,7 @@ describe("Was sich beim Umwandeln lohnt", () => {
     const { id } = title("series", "Serie");
     add(id, "/m/S01E01.mkv", 20 * GB, { duration: 2700 }, { season: 1, episode: 1 });
     add(id, "/m/S01E01E02.mkv", 15 * GB, { duration: 5400 }, double);
-    expect(health(id)).toMatchObject({ duplicateBytes: 20 * GB, savings: [{ files: 1, bytes: 15 * GB }] });
+    expect(health(id)).toMatchObject({ duplicateBytes: 20 * GB, savings: { h265: [{ files: 1, bytes: 15 * GB }] } });
   });
 
   it("zählt eine zweite Folge neben der Doppelfolge als Duplikat, auch im Filter", () => {
@@ -162,7 +181,7 @@ describe("Was sich beim Umwandeln lohnt", () => {
     const { id } = title("movie", "Film");
     add(id, "/m/a.mkv", 20 * GB);
     add(id, "/m/b.mkv", 15 * GB);
-    expect(health(id)).toMatchObject({ duplicateBytes: 15 * GB, savings: [{ files: 1, bytes: 20 * GB }] });
+    expect(health(id)).toMatchObject({ duplicateBytes: 15 * GB, savings: { h265: [{ files: 1, bytes: 20 * GB }] } });
   });
 
   it("lässt Extras und zu kurze Dateien aus", () => {
@@ -171,7 +190,7 @@ describe("Was sich beim Umwandeln lohnt", () => {
     const { id } = row;
     add(id, "/m/Film-trailer.mkv", 20 * GB);
     add(id, "/m/Film.mkv", 20 * GB, { duration: 1000 });
-    expect(health(id).savings).toEqual([]);
+    expect(health(id).savings).toEqual({ h265: [], av1: [] });
   });
 
   it("zählt die Dateien je Format, nicht untersuchte ohne", () => {
@@ -211,7 +230,7 @@ describe("Warum etwas nicht in der Liste steht", () => {
     const { id } = title("movie", "Film");
     add(id, "/m/a.mkv", 4 * GB);
     add(id, "/m/b.mkv", 3 * GB, { hdr: "DV" });
-    expect(health(id)).toMatchObject({ duplicateBytes: 3 * GB, left: [], savings: [] });
+    expect(health(id)).toMatchObject({ duplicateBytes: 3 * GB, left: [], savings: { h265: [], av1: [] } });
   });
 
   it("hält bei einer Serie alles je Staffel fest, was die Seite für eine Auswahl braucht", () => {
@@ -239,5 +258,27 @@ describe("Warum etwas nicht in der Liste steht", () => {
         left: [{ reason: "dv", files: 1, bytes: 9 * GB }],
       },
     ]);
+  });
+});
+
+describe("Umwandeln in H.265 oder AV1", () => {
+  it("rechnet für beide Formate, mit derselben Größe wie die Titelseite", () => {
+    const { id } = title("movie", "Film");
+    add(id, "/m/Film.mkv", 20 * GB);
+    const { savings } = health(id);
+    for (const format of ["h265", "av1"] as const) {
+      expect(savings[format][0]!.estimate).toBe(convertedSize(file(20 * GB), { format, quality: "balanced" }));
+    }
+    expect(savings.av1[0]!.estimate).toBeLessThan(savings.h265[0]!.estimate);
+  });
+
+  it("nennt eine Datei, die sich nur als AV1 lohnt, auch nur dort", () => {
+    const { id } = title("movie", "Film");
+    // 90 minutes of 1080p: too little to gain as H.265, enough as AV1
+    const size = [...Array(100)]
+      .map((_, i) => (4 + i / 20) * GB)
+      .find((s) => estimatedSize(file(s), "h265") === undefined && estimatedSize(file(s), "av1") !== undefined)!;
+    add(id, "/m/Film.mkv", size);
+    expect(health(id).savings).toMatchObject({ h265: [], av1: [{ files: 1, bytes: size }] });
   });
 });
