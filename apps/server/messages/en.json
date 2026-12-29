@@ -2274,7 +2274,7 @@
   "gone_unkeepOf": "Suggest {name} again",
   "gone_move": "Move to trash",
   "gone_fateKept": "The files are not deleted at once but moved to the trash. You can bring them back until you delete them there for good; only then is the space free.",
-  "gone_fateDays": "The files are not deleted at once but moved to the trash. You can bring them back for {days} days. After that namarr deletes them for good on its own; only then is the space free.",
+  "gone_fateDays": "The files are not deleted at once but moved to the trash. You can bring them back in the history for {days} days, or from the trash. After that namarr deletes them for good on its own; only then is the space free.",
   "gone_notFreeYetDays": "The space ({size}) is free in {days} days, when namarr deletes them from the trash for good.",
   "gone_olderBackup": "An older version stays in the trash until you empty it: {path} ({size})",
   "gone_newUsers": "New on the server and not counted: {names}",

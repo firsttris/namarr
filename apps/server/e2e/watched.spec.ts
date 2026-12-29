@@ -284,18 +284,18 @@ test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgü
   await expect(page.getByRole("dialog", { name: /in den Papierkorb legen\?/ })).toContainText("30 Tage");
 });
 
-test("die Vorschau kennt eine Aufbewahrung, die eben erst unter „Prüfung“ eingestellt wurde", async ({ page }) => {
+test("die Vorschau kennt eine Aufbewahrung, die eben erst unter „Papierkorb“ eingestellt wurde", async ({ page }) => {
   const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
   setSettings(db, { backupDays: undefined });
   db.$client.close();
   await signIn(page);
   await page.goto("/library?tab=gone");
   await expect(page.getByRole("heading", { name: /Einträge/ })).toBeVisible();
-  // Off to the backups: from now on they are deleted for good after 30 days
-  await page.getByRole("tab", { name: "Prüfung" }).click();
-  const keep = page.locator("#backups").getByRole("combobox");
+  // Off to the trash: from now on they are deleted for good after 30 days
+  await page.getByRole("tab", { name: "Papierkorb" }).click();
+  const keep = page.getByLabel("Von selbst leeren");
   await keep.selectOption("30");
-  await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
   await expect(keep).toHaveValue("30");
   await expect(keep).toBeEnabled();
   await page.getByRole("tab", { name: "Aussortieren" }).click();

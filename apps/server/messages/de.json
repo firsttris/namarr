@@ -2274,7 +2274,7 @@
   "gone_unkeepOf": "{name} wieder vorschlagen",
   "gone_move": "In den Papierkorb",
   "gone_fateKept": "Die Dateien werden nicht sofort gelöscht, sondern in den Papierkorb gelegt. Du kannst sie zurückholen, bis du sie dort endgültig löschst; erst dann ist der Platz frei.",
-  "gone_fateDays": "Die Dateien werden nicht sofort gelöscht, sondern in den Papierkorb gelegt. Du kannst sie {days} Tage lang zurückholen. Danach löscht namarr sie von selbst endgültig; erst dann ist der Platz frei.",
+  "gone_fateDays": "Die Dateien werden nicht sofort gelöscht, sondern in den Papierkorb gelegt. Du kannst sie {days} Tage lang im Verlauf zurückholen, auch aus dem Papierkorb. Danach löscht namarr sie von selbst endgültig; erst dann ist der Platz frei.",
   "gone_notFreeYetDays": "Der Platz ({size}) wird in {days} Tagen frei: dann löscht namarr sie endgültig aus dem Papierkorb.",
   "gone_olderBackup": "Eine ältere Fassung bleibt im Papierkorb, bis du ihn leerst: {path} ({size})",
   "gone_newUsers": "Neu am Server und nicht mitgezählt: {names}",
