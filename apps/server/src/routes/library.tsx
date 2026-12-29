@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
+import { ConvertQueue } from "~/components/ConvertQueue";
 import { ChevronIcon } from "~/components/icons";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
 import { LibraryStorage } from "~/components/LibraryStorage";
@@ -128,6 +129,7 @@ function Library() {
         value={tab}
         onChange={(next) => navigate({ search: { ...search, tab: next }, replace: true })}
       />
+      <ConvertQueue />
       {tab === "overview" && (
         <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
           <OverviewSection
