@@ -3108,6 +3108,8 @@
   "convert_start": "Verkleinern ({n})",
   "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei.",
   "convert_noEstimate": "Ohne Schätzung: {n}. Diese Dateien sind bei „Danach“ und „Du sparst“ nicht mitgerechnet.",
+  "storage_under": "unter {size}",
+  "storage_atLeast": "ab {size}",
   "template_tokens_albumartist": "Künstler",
   "template_tokens_album": "Album",
   "template_tokens_s": "Staffel",
