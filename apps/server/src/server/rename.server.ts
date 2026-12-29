@@ -112,7 +112,7 @@ async function entryOf(file: string, name: string, dir: boolean): Promise<Source
     const videos = found.filter((f) => kindOf(f) === "video");
     for (const f of found) {
       if (!isArtwork(f, videos)) count(f);
-      entry.size += (await fs.stat(f).catch(() => undefined))?.size ?? 0;
+      entry.size += (await fs.lstat(f).catch(() => undefined))?.size ?? 0;
       await breathe();
     }
   }
@@ -133,7 +133,15 @@ export async function listSources(db: Db, dir?: string) {
     .filter((d) => !hidden(d.name))
     .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name, "de", { numeric: true }));
   for (const d of dirents) {
-    const entry = await entryOf(path.join(real, d.name), d.name, d.isDirectory());
+    const file = path.join(real, d.name);
+    let dir = d.isDirectory();
+    if (d.isSymbolicLink()) {
+      // Where a link leads counts: outside the allowed folders it is not even measured
+      const target = await resolveInRoots(file, roots).catch(() => undefined);
+      if (target === undefined) continue;
+      dir = (await fs.stat(target).catch(() => undefined))?.isDirectory() ?? false;
+    }
+    const entry = await entryOf(file, d.name, dir);
     // A subtitle or NFO on its own goes with its video and is no choice of its own
     if (entry && (entry.dir || kindOf(entry.name) !== "sidecar")) entries.push(entry);
   }
