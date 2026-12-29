@@ -959,6 +959,14 @@ export function downloadOf(db: AnyDb, file: string): Operation | undefined {
   return op?.action === "download" ? { ...op, digest: digest ?? op.digest } : undefined;
 }
 
+/** What any job did that left a file under this name, as far as it is not undone. */
+export const operationsTo = (db: AnyDb, file: string): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), isNull(operations.undoneAt)))
+    .all();
+
 /** New tags written onto the file this operation left behind, still in place, the last first. */
 export const tagsSince = (db: AnyDb, op: Operation): Operation[] =>
   db

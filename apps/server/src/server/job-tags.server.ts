@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { isNewVersion, type MatchResult, msg, type OperationRecord, recoverDownload, recoverReplace, saveDownload } from "@namarr/core";
+import { type MatchResult, msg, type OperationRecord, recoverDownload, recoverReplace, saveDownload } from "@namarr/core";
 import { planTags, readTags, restoreTags, type TagChange, TagError, type TagErrorCode, type TagValues, writeTags } from "@namarr/core/tags";
 import {
   allItems,
@@ -14,6 +14,7 @@ import {
   markUndone,
   type Operation,
   operationsOfItem,
+  operationsTo,
   setOperation,
   setTagStep,
   type TagStep,
@@ -97,7 +98,10 @@ export function runExtras(db: Db, jobId: number) {
   const done = listOperations(db, { jobId, limit: 100_000 });
   const moved = new Set(done.map((o) => o.fromPath));
   const items = allItems(db, jobId);
+  const tracks = new Set(items.map((i) => i.sourcePath));
   return {
+    // Songs that got another place or name; one that only got tags did not move
+    moved: new Set(done.filter((o) => ["move", "copy", "rename"].includes(o.action) && tracks.has(o.fromPath)).map((o) => o.fromPath)).size,
     tagged: new Set(done.filter((o) => o.action === "tags").map((o) => o.toPath)).size,
     cover: done.some((o) => o.action === "cover"),
     along: items.flatMap((i) => i.companions.filter((c) => c.album && moved.has(c.from)).map((c) => path.basename(c.from))),
@@ -258,8 +262,9 @@ async function restored(db: Db, operationId: number, record: OperationRecord) {
   const [op] = liveOperations(db, [operationId]);
   if (!op?.tags) return;
   db.transaction(() => {
-    for (const earlier of listOperations(db, { jobId: op.jobId ?? undefined, limit: 100_000 }))
-      if (earlier.id < op.id && earlier.toPath === op.toPath && earlier.inode === op.tags!.inode && !isNewVersion(earlier.action))
+    // Of any job: one moved the file there, a later one found it in place and wrote its tags
+    for (const earlier of operationsTo(db, op.toPath))
+      if (earlier.id < op.id && earlier.inode === op.tags!.inode)
         setOperation(db, earlier.id, { inode: record.inode, mtime: record.mtime === undefined ? null : Math.floor(record.mtime) });
     markUndone(db, [operationId]);
   });
@@ -270,11 +275,14 @@ async function restored(db: Db, operationId: number, record: OperationRecord) {
  * Takes new tags back after the trash was emptied, from what the history keeps of the old ones. Returns why not: a
  * file that was changed since stays as it is.
  */
-export async function restoreFromHistory(deps: Pick<JobServiceDeps, "db" | "log">, op: Operation): Promise<string | undefined> {
+export async function restoreFromHistory(
+  deps: Pick<JobServiceDeps, "db" | "log" | "restoreTags">,
+  op: Operation,
+): Promise<string | undefined> {
   const { db } = deps;
   if (!op.tags) return msg("fileops_undo_noBackup");
   try {
-    const { record } = await restoreTags(op.toPath, op.tags.undo, {
+    const { record } = await (deps.restoreTags ?? restoreTags)(op.toPath, op.tags.undo, {
       onStep: (replace) =>
         setTagStep(db, op.toPath, {
           kind: "restore",

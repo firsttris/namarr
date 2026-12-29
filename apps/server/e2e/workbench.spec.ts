@@ -353,6 +353,44 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   expect(fs.readFileSync(path.join(source, "01 - Opening.flac")).equals(before)).toBe(true);
 });
 
+test("Musik: ein Album, das schon richtig liegt, bekommt Tags und Cover, ohne verschoben zu werden", async ({ page }) => {
+  const music = path.join(data, "media/music");
+  const album = path.join(music, "The Sample Band/First Light (2019)");
+  const source = path.join(data, "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]");
+  fs.mkdirSync(album, { recursive: true });
+  for (const file of fs.readdirSync(source).filter((f) => f.endsWith(".flac")))
+    fs.copyFileSync(path.join(source, file), path.join(album, file));
+
+  const open = async () => {
+    await page.goto("/rename");
+    await pick(page, "media", "music");
+    await expect(page.getByRole("grid").getByText("04 - Last Light.flac").last()).toBeVisible();
+    // Without an ID in the folder name the album waits for a look, and then runs like any other
+    await page.getByRole("button", { name: /wartenden Dateien von First Light freigeben/ }).click();
+    // The choice of the run before is that of its own job, not of this one
+    await expect(page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" })).not.toBeChecked();
+  };
+  const run = page.getByRole("button", { name: "4 Dateien verschieben" });
+
+  await open();
+  await page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" }).check();
+  await expect(run).toBeEnabled();
+  await run.click();
+  const tagged = page.getByRole("status").filter({ hasText: "Tags in 4 Liedern geschrieben" });
+  await expect(tagged).toBeVisible();
+  await expect(tagged.getByText("verschoben")).toHaveCount(0);
+  expect(fs.readFileSync(path.join(album, "01 - Opening.flac")).includes("TITLE=Opening")).toBe(true);
+
+  await open();
+  await page.getByRole("checkbox", { name: "Cover laden, wenn keins da ist" }).check();
+  await expect(run).toBeEnabled();
+  await run.click();
+  const covered = page.getByRole("status").filter({ hasText: "Cover geladen" });
+  await expect(covered).toBeVisible();
+  await expect(covered.getByText("verschoben")).toHaveCount(0);
+  expect(fs.existsSync(path.join(album, "cover.jpg"))).toBe(true);
+});
+
 test("Regeln: fertige Regel öffnen, als eigene speichern, wieder wählen, unter Formate finden", async ({ page }) => {
   await page.goto("/rename?mode=rules");
   await pick(page, "photos");

@@ -1881,7 +1881,13 @@ export class JobService {
             ? (file: string, role: string) => qualityOfFile(this.deps, file, role === "incoming" ? item : undefined)
             : undefined;
         // A file that is at its place already gets its tags all the same
-        const inPlace = !earlier && action !== "test" && wantsTags(job) && from === target && (await this.hasNewTags(item, from));
+        // So does its album get its cover, which waits for every track to be done
+        const inPlace =
+          !earlier &&
+          action !== "test" &&
+          from === target &&
+          job.config.media === "music" &&
+          (Boolean(job.config.cover) || (wantsTags(job) && (await this.hasNewTags(item, from))));
         const result: OperationResult = earlier
           ? { status: "done", record: toRecord(earlier) }
           : inPlace

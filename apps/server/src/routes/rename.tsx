@@ -778,23 +778,25 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
   };
 
   const transfer = transfers[jobId];
-  const doneTitle = !isMusic
-    ? m.rename_done
-    : j?.config.action === "copy"
-      ? m.rename_songsCopied
-      : j?.config.action === "rename"
-        ? m.rename_songsRenamed
-        : m.rename_songsMoved;
   const did = extras.data;
-  const extraText = [
-    did?.tagged ? m.rename_tagsWritten({ n: n(did.tagged), count: did.tagged }) : "",
-    did?.cover ? m.rename_coverFetched() : "",
-    did?.along.length ? m.rename_takenAlong({ files: did.along.join(", ") }) : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const written = did?.tagged ? m.rename_tagsWritten({ n: n(did.tagged), count: did.tagged }) : "";
+  const fetched = did?.cover ? m.rename_coverFetched() : "";
+  const names = did?.along.slice(0, 3).join(", ");
+  const more = (did?.along.length ?? 0) - 3;
+  const taken = names ? m.rename_takenAlong({ files: more > 0 ? `${names} ${m.rename_andMore({ n: n(more) })}` : names }) : "";
+  const moved =
+    j?.config.action === "copy" ? m.rename_songsCopied : j?.config.action === "rename" ? m.rename_songsRenamed : m.rename_songsMoved;
+  // An album that lay right already: nothing moved, so what was done in the files is the headline
+  const inPlace = isMusic && did?.moved === 0 && Boolean(written || fetched);
+  const capital = (text: string) => text && text[0]!.toUpperCase() + text.slice(1);
+  const doneTitle = inPlace
+    ? capital(written || fetched)
+    : isMusic
+      ? moved({ n: n(did?.moved ?? done), count: did?.moved ?? done })
+      : m.rename_done({ n: n(done), count: done });
+  const extraText = [inPlace ? "" : written, inPlace && !written ? "" : fetched, taken].filter(Boolean).join(", ");
   // English phrases start the line with a capital
-  const extraLine = extraText && extraText[0]!.toUpperCase() + extraText.slice(1);
+  const extraLine = capital(extraText);
   const sourceFolders = new Set(list.map((i) => dirOf(i.sourcePath))).size;
   const bothKind = config?.mode === "both";
 
@@ -929,7 +931,7 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
           className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-ok/40 bg-ok/10 px-4 py-4 sm:px-5"
         >
           <div className="min-w-0 flex-[1_1_15rem]">
-            <div className="text-base font-semibold text-ok">{doneTitle({ n: n(done), count: done })}</div>
+            <div className="text-base font-semibold text-ok">{doneTitle}</div>
             {extraLine && <div className="mt-1 text-[13px] text-soft [overflow-wrap:anywhere]">{extraLine}</div>}
             <div className="mt-1 text-[13px] text-muted">{allPlaced ? m.rename_allPlaced() : restLine}</div>
           </div>

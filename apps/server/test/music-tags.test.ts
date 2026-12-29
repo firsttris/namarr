@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { MediaCandidate, MusicProvider, ProbeInfo } from "@namarr/core";
-import { readTags, writeTags } from "@namarr/core/tags";
+import { readTags, restoreTags, writeTags } from "@namarr/core/tags";
 import {
   allItems,
   createWatchFolder,
@@ -139,9 +139,13 @@ async function album(dir = SOURCE, extras: string[] = []) {
   for (const extra of extras) await fs.writeFile(p(`${dir}/${extra}`), extra);
 }
 
-function service(write?: ConstructorParameters<typeof JobService>[0]["writeTags"]) {
+function service(
+  write?: ConstructorParameters<typeof JobService>[0]["writeTags"],
+  restore?: ConstructorParameters<typeof JobService>[0]["restoreTags"],
+) {
   return new JobService({
     writeTags: write,
+    restoreTags: restore,
     db,
     bus: new EventBus(),
     provider: () => new MusicOnlyProvider(new Music()),
@@ -415,6 +419,116 @@ describe("Tags beim Umbenennen", () => {
     }
     expect(knownSourcePaths(db, p("media/music")).size).toBe(4);
     expect((await fs.readdir(p(TARGET))).filter((f) => !f.includes(".namarr-bak-"))).toHaveLength(4);
+  });
+});
+
+describe("Tags aus einem zweiten Job", () => {
+  /** Job 1 moves the album, job 2 finds it in place and writes the tags; then the trash is emptied. */
+  async function twoJobs() {
+    await album();
+    const first = await analyse();
+    await jobs.executeNow(first);
+    const second = await analyse(["media/music"]);
+    await run(second);
+    expect(actions(second)).toEqual(Array(4).fill("tags"));
+    await deleteBackups(db, { operationIds: (await listBackups(db)).map((b) => b.operationId) });
+    return { first, second };
+  }
+  const allBack = async () => {
+    for (let n = 0; n < 4; n++) expect(await bytes(source(n))).toEqual(await fs.readFile(FIXTURE));
+    expect(await exists(TARGET)).toBe(false);
+  };
+
+  it("lässt nach Rückgängig des zweiten Jobs auch den ersten rückgängig machen", async () => {
+    const { first, second } = await twoJobs();
+    expect((await jobs.undo({ jobId: second })).failed).toEqual([]);
+    expect((await jobs.undo({ jobId: first })).failed).toEqual([]);
+    await allBack();
+  });
+
+  it("nimmt beim Rückgängig des ersten Jobs die Tags des zweiten mit", async () => {
+    const { first } = await twoJobs();
+    expect((await jobs.undo({ jobId: first })).failed).toEqual([]);
+    await allBack();
+  });
+
+  it("findet auch die ältere Fassung eines dritten Schreibens wieder", async () => {
+    const { first, second } = await twoJobs();
+    await writeTags(p(target(0)), { title: "Dazwischen" }).then(async (r) => {
+      if (r.status === "written") await fs.rm(r.record.backup!);
+    });
+    // Changed by hand since: nothing is overwritten, and the others are still taken back
+    const result = await jobs.undo({ jobId: second });
+    expect(result.failed).toHaveLength(1);
+    expect((await jobs.undo({ jobId: first })).failed.length).toBeGreaterThan(0);
+    expect(await titleOf(target(0))).toBe("Dazwischen");
+    expect(await bytes(source(1))).toEqual(await fs.readFile(FIXTURE));
+  });
+});
+
+it("trägt nach einem Absturz beim Zurückholen der alten Tags das Rückgängig nach", async () => {
+  await album();
+  const job = await analyse();
+  await run(job, { itemIds: [allItems(db, job)[0]!.id] });
+  await deleteBackups(db, { operationIds: (await listBackups(db)).map((b) => b.operationId) });
+  let died!: () => void;
+  const gone = new Promise<void>((resolve) => {
+    died = resolve;
+  });
+  jobs = service(undefined, async (file, undo, options) => {
+    await restoreTags(file, undo, options);
+    died();
+    return new Promise(() => {});
+  });
+  void jobs.undo({ jobId: job });
+  await gone;
+  jobs = service();
+  await jobs.settleFirst();
+  expect((await jobs.undo({ jobId: job })).failed).toEqual([]);
+  expect(await bytes(source(0))).toEqual(await fs.readFile(FIXTURE));
+  expect((await fs.readdir(p(SOURCE))).filter((f) => f.includes(".namarr-bak-"))).toEqual([]);
+  expect(await exists(TARGET)).toBe(false);
+});
+
+describe("Ein Album, das schon richtig liegt", () => {
+  it.each([
+    ["nur Cover", { tags: false, cover: true }],
+    ["Tags, die schon stimmen, und Cover", { tags: true, cover: true }],
+  ])("lädt das Cover, obwohl keine Datei umzieht (%s)", async (_, options) => {
+    await album(TARGET);
+    if (options.tags)
+      for (let n = 0; n < 4; n++)
+        await writeTags(p(target(n)), {
+          ...WRITTEN,
+          title: TITLES[n]!,
+          track: n + 1,
+          disc: 1,
+          discTotal: 2,
+          releaseTrackId: uuid(n + 4),
+          recordingId: uuid(n),
+        });
+    for (const name of await fs.readdir(p(TARGET))) if (name.includes(".namarr-bak-")) await fs.rm(p(`${TARGET}/${name}`));
+    const job = await analyse(["media/music"]);
+    await jobs.executeNow(job, options);
+    expect(covers).toHaveBeenCalledOnce();
+    expect(await exists(`${TARGET}/cover.jpg`)).toBe(true);
+    expect(allItems(db, job).map((i) => i.state)).toEqual(Array(4).fill("done"));
+    expect(actions(job)).toEqual(["cover"]);
+  });
+});
+
+describe("Was ein Lauf neben den Liedern getan hat", () => {
+  it("zählt, wie viele Lieder wirklich umgezogen sind", async () => {
+    const { runExtras } = await import("~/server/job-tags.server");
+    await album(TARGET);
+    const job = await analyse(["media/music"]);
+    await run(job);
+    expect(runExtras(db, job)).toMatchObject({ moved: 0, tagged: 4, cover: false, along: [] });
+    await album(SOURCE);
+    await fs.rm(p(TARGET), { recursive: true });
+    const moved = await analyse();
+    await run(moved);
+    expect(runExtras(db, moved)).toMatchObject({ moved: 4, tagged: 4 });
   });
 });
 
