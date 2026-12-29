@@ -49,8 +49,6 @@ export type CleanupOverview = {
   /** What it says can be told: "never watched" and "not for long" mean something. */
   watchKnown: boolean;
   ratings: boolean;
-  /** How long backups are kept, as the dialog for shrinking says it; null: until deleted by hand. */
-  backupDays: number | null;
   /** Something is being loaded that will change the list. */
   busy: boolean;
   at: number;
@@ -248,7 +246,6 @@ export class CleanupService {
       configured,
       watchKnown: state !== undefined && configured && !blind(state, configured),
       ratings: Boolean(all.imdb?.enabled),
-      backupDays: all.backupDays ?? null,
       busy: Boolean(ratings?.busy || info?.busy || (all.critics?.enabled && omdb?.status(wanted).busy)),
       at: state?.at ?? this.now(),
     };

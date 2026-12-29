@@ -351,10 +351,15 @@ test("„Alle auswählen“ lässt Favoriten weg, einzeln gehen sie; „Verklein
   await tick(page, /Der lange Weg/).check();
   await expect(bar(page)).toContainText("3 ausgewählt");
   await shot(page, "desktop", false);
-  await bar(page)
-    .getByRole("button", { name: /Verkleinern/ })
-    .click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // The dialog takes one file
+  const shrink = bar(page).getByRole("button", { name: /Verkleinern/ });
+  await expect(shrink).toBeDisabled();
+  await expect(bar(page)).toContainText("Verkleinern geht für eine Datei auf einmal");
+  await tick(page, /^Alle auswählen/).uncheck();
+  await tick(page, /Der lange Weg/).uncheck();
+  await tick(page, /Die Uhrmacherin/).check();
+  await shrink.click();
+  await expect(page.getByRole("dialog", { name: "Verkleinern" })).toBeVisible();
 });
 
 test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgültig weg sind", async ({ page }) => {

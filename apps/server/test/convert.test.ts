@@ -163,6 +163,24 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     expect((await fs.readFile(film("Film.mp4"))).equals(before)).toBe(true);
   }, 90_000);
 
+  it("sagt nach dem Umwandeln, ob das Original noch da ist, ob sein Löschen Platz bringt und ob es zurück ist", async () => {
+    const [plain, shared] = [await add(), await add("Zweiter.mkv")];
+    await fs.link(film("Zweiter.mkv"), path.join(tmp, "seeding.mkv"));
+    await service.add([plain, shared], choice);
+    await settled(["done", "done"]);
+    const operations = listOperations(db);
+    const of = async () => (await service.list()).items.map((i) => i.original);
+    const id = (name: string) => operations.find((o) => o.toPath === film(name))!.id;
+    expect(await of()).toEqual([
+      { operationId: id("Film.mkv"), shared: false },
+      { operationId: id("Zweiter.mkv"), shared: true },
+    ]);
+    await jobs.deleteBackups({ operationIds: [id("Film.mkv")] });
+    await jobs.undo({ operationIds: [id("Zweiter.mkv")] });
+    expect(await of()).toEqual([undefined, undefined]);
+    expect((await service.list()).items.map((i) => i.undone)).toEqual([false, true]);
+  }, 90_000);
+
   it("lässt aus, was nicht geht oder sich nicht lohnt, und sagt warum", async () => {
     const dv = await add("DV.mkv", { hdr: "DV" });
     const good = await add();
@@ -248,12 +266,12 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     await service.add([id], choice);
     await service.tick();
     expect(states()).toEqual(["queued"]);
-    expect(service.list()).toMatchObject({ waiting: "night" });
+    expect(await service.list()).toMatchObject({ waiting: "night" });
     now = new Date(2026, 0, 1, 23, 30);
     service.pause();
     await service.tick();
     expect(states()).toEqual(["queued"]);
-    expect(service.list()).toMatchObject({ waiting: "paused" });
+    expect(await service.list()).toMatchObject({ waiting: "paused" });
     service.resume();
     await settled(["done"]);
   }, 90_000);

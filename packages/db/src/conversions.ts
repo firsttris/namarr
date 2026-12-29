@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 import type { AnyDb } from "./repo.ts";
-import { conversions, encodeSpeeds, settings } from "./schema.ts";
+import { conversions, encodeSpeeds, operations, settings } from "./schema.ts";
 
 export type Conversion = typeof conversions.$inferSelect;
 export type NewConversion = typeof conversions.$inferInsert;
@@ -55,3 +55,13 @@ export function saveEncodeSpeed(db: AnyDb, values: typeof encodeSpeeds.$inferIns
     })
     .run();
 }
+
+/** The history entry of the last conversion of the file of that name. */
+export const conversionOperation = (db: AnyDb, fromPath: string) =>
+  db
+    .select({ id: operations.id, backupPath: operations.backupPath, undoneAt: operations.undoneAt })
+    .from(operations)
+    .where(and(eq(operations.action, "convert"), eq(operations.fromPath, fromPath)))
+    .orderBy(desc(operations.id))
+    .limit(1)
+    .get();
