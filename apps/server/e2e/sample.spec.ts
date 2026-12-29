@@ -276,3 +276,22 @@ test("Verkleinern: anhalten, abbrechen und ausblenden behalten den Fokus bei der
   await expect(box).toBeHidden();
   await expect(card).toBeFocused();
 });
+
+test("Verkleinern: scheitert die Prüfung der Datei, lässt sie sich im Dialog wiederholen", async ({ page }) => {
+  await login(page);
+  await page.goto(`/library/${movie}`);
+  // The check is the only call the dialog makes with POST when it opens
+  let broken = true;
+  await page.route("**/_serverFn/**", (route) =>
+    broken && route.request().method() === "POST" ? route.fulfill({ status: 500, body: "kaputt" }) : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" }).click();
+  const dialog = page.getByRole("dialog");
+  const retry = dialog.getByRole("button", { name: "Erneut versuchen" });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", { name: "Verkleinern", exact: true })).toBeHidden();
+  broken = false;
+  await retry.click();
+  await expect(dialog.getByRole("button", { name: "Verkleinern", exact: true })).toBeVisible();
+  await expect(retry).toBeHidden();
+});

@@ -2896,5 +2896,10 @@
   "convert_refused_captions": "Im Bild stecken Untertitel (Closed Captions), die AV1 nicht mitnehmen kann. Mit H.265 bleiben sie.",
   "convert_heldNote": "Es geht erst weiter, wenn du auf „Weiter“ klickst. Die alte Datei bleibt bis zum Schluss unberührt.",
   "convert_freeNote": "Frei wird der Platz erst, wenn du das Original löschst.",
-  "convert_deleteRefused": "namarr hat das Original nicht gelöscht: Es könnte die letzte Kopie sein, oder das Laufwerk lässt es nicht zu."
+  "convert_deleteRefused": "namarr hat das Original nicht gelöscht: Es könnte die letzte Kopie sein, oder das Laufwerk lässt es nicht zu.",
+  "convert_nowThen": "{now} → {after}",
+  "convert_looking": "Dateien werden angesehen ({n}) …",
+  "convert_start": "Verkleinern ({n})",
+  "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei.",
+  "convert_noEstimate": "Ohne Schätzung: {n}. Diese Dateien sind bei „Danach“ und „Du sparst“ nicht mitgerechnet."
 }

@@ -1,5 +1,5 @@
 import { type Choice, type ConvertQuality, choiceKey, FORMATS, type Format, QUALITIES, type Range } from "@namarr/core/convert/options";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { useModalDialog } from "~/components/LibraryTitleModals";
 import { SampleResults } from "~/components/SampleResults";
@@ -13,7 +13,10 @@ import { rough, sizeRange } from "~/lib/sample";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
-/** Making one video smaller: choose, see about what that gives, and start. A sample can be looked at first. */
+/**
+ * Making videos smaller: choose, see about what that gives, and start. For one file a sample can be looked at first;
+ * several are listed, each with what it would become.
+ */
 
 /** From here on the new file is hardly smaller, and the old one would stay. */
 const WORTH_SHARE = 0.9;
@@ -143,8 +146,16 @@ function Figures({ label, after, saves, time }: { label: string; after: string; 
   );
 }
 
-/** `name`: the film or episode. */
-export function ConvertDialog({ fileId, name, onClose }: { fileId: number; name: string; onClose: () => void }) {
+/** `name`: the film or episode, or what the files have in common (a season, a selection). */
+export function ConvertDialog({ fileIds, name, onClose }: { fileIds: number[]; name: string; onClose: () => void }) {
+  return fileIds.length === 1 ? (
+    <One fileId={fileIds[0]!} name={name} onClose={onClose} />
+  ) : (
+    <Many fileIds={fileIds} name={name} onClose={onClose} />
+  );
+}
+
+function One({ fileId, name, onClose }: { fileId: number; name: string; onClose: () => void }) {
   const locale = localeOf();
   const localize = useLocalize();
   const client = useQueryClient();
@@ -290,6 +301,141 @@ export function ConvertDialog({ fileId, name, onClose }: { fileId: number; name:
           {m.sample_delete()}
         </Button>
       )}
+    </Frame>
+  );
+}
+
+function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onClose: () => void }) {
+  const locale = localeOf();
+  const localize = useLocalize();
+  const client = useQueryClient();
+  const [choice, setChoice] = useState<Choice>({ format: "h265", quality: "balanced" });
+  const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set());
+  const preview = useQuery({
+    queryKey: ["convert-preview", fileIds, choice.format, choice.quality],
+    queryFn: () => previewConvertFn({ data: { fileIds, ...choice } }),
+    placeholderData: keepPreviousData,
+    // Asked again while the speed of this machine is being measured
+    refetchInterval: (q) =>
+      q.state.dataUpdateCount < 20 && q.state.data?.files.some((f) => !f.skip && f.estimate !== undefined && !f.seconds) ? 3000 : false,
+    gcTime: 0,
+  });
+  const convert = useMutation({
+    mutationFn: (ids: number[]) => convertFilesFn({ data: { fileIds: ids, ...choice } }),
+    onSuccess: async (result) => {
+      await client.invalidateQueries({ queryKey: ["convert"] });
+      if (result.skipped.length) {
+        // Still pending meanwhile: what is queued now is left out before the button can be pressed again
+        await client.invalidateQueries({ queryKey: ["convert-preview"] });
+        return;
+      }
+      onClose();
+      // Where the button that opened the dialog is gone, the focus would fall to the top of the page
+      setTimeout(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+      });
+    },
+  });
+  const files = preview.data?.files ?? [];
+  const chosen = files.filter((f) => !f.skip && !unticked.has(f.fileId));
+  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+  const now = sum(chosen.map((f) => f.size));
+  // What cannot be estimated is said, not counted as saving nothing
+  const estimable = chosen.filter((f) => f.estimate !== undefined);
+  const unestimated = chosen.length - estimable.length;
+  const before = sum(estimable.map((f) => f.size));
+  const then = sum(estimable.map((f) => f.estimate!));
+  const seconds = estimable.every((f) => f.seconds !== undefined) ? sum(estimable.map((f) => f.seconds!)) : undefined;
+  const hardlinked = chosen.filter((f) => f.hardlinked).length;
+  const bytes = (value: number) => m.convert_about({ value: formatBytes(value, locale) });
+  const toggle = (fileId: number, ticked: boolean) => {
+    const next = new Set(unticked);
+    if (ticked) next.delete(fileId);
+    else next.add(fileId);
+    setUnticked(next);
+  };
+
+  return (
+    <Frame about={`${name} · ${m.convert_now({ size: formatBytes(now, locale) })}`} onClose={onClose}>
+      <ErrorNote error={preview.error && localize(preview.error.message)} onRetry={() => void preview.refetch()} />
+      <ChoiceFields
+        choice={choice}
+        onChange={setChoice}
+        sizeOf={(c) => {
+          const sizes = chosen.flatMap((f) => f.choices[choiceKey(c)]?.size ?? []);
+          return sizes.length ? bytes(sum(sizes)) : undefined;
+        }}
+      />
+      {preview.isFetching && (
+        <p role="status" className="m-0 text-sm text-muted">
+          {m.convert_looking({ n: fileIds.length })}
+        </p>
+      )}
+      {preview.data && (
+        <>
+          <Figures
+            label={choiceName(choice)}
+            after={estimable.length ? bytes(then) : m.convert_unknown()}
+            saves={estimable.length ? bytes(Math.max(0, before - then)) : m.convert_unknown()}
+            time={
+              !estimable.length
+                ? m.convert_unknown()
+                : seconds === undefined
+                  ? m.convert_measuring()
+                  : m.convert_about({ value: roughText(rough(seconds), locale) })
+            }
+          />
+          <p className="m-0 text-[13px] text-muted">
+            {m.convert_estimatedNote()} {m.convert_keepsNote()} {m.convert_freeNote()}
+          </p>
+          {unestimated > 0 && <p className="m-0 text-[13px] text-accent">{m.convert_noEstimate({ n: unestimated })}</p>}
+          {hardlinked > 0 && <p className="m-0 text-[13px] text-accent">{m.convert_hardlinkedSome({ n: hardlinked })}</p>}
+          <ul className="m-0 flex list-none flex-col divide-y divide-row p-0 text-[13px]">
+            {files.map((f) => (
+              <li key={f.fileId} className="py-1.5">
+                <label className="flex items-start gap-2 pointer-coarse:min-h-11">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    disabled={Boolean(f.skip)}
+                    checked={!f.skip && !unticked.has(f.fileId)}
+                    onChange={(e) => toggle(f.fileId, e.target.checked)}
+                  />
+                  <span className="min-w-0 flex-grow">
+                    <span className="block font-mono text-xs [overflow-wrap:anywhere]">{f.file}</span>
+                    {f.skip ? (
+                      <span className="text-accent">{localize(f.skip)}</span>
+                    ) : (
+                      <span className="text-muted">
+                        {m.convert_nowThen({
+                          now: formatBytes(f.size, locale),
+                          after: f.estimate === undefined ? m.convert_unknown() : bytes(f.estimate),
+                        })}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <ErrorNote error={convert.error && localize(convert.error.message)} />
+      {convert.data?.skipped.map((s) => (
+        <p key={s.fileId} role="alert" className="m-0 text-[13px] text-accent">
+          {s.file}: {localize(s.reason)}
+        </p>
+      ))}
+      <div>
+        <Button
+          variant="accent"
+          className="min-h-11"
+          disabled={!chosen.length || preview.isPlaceholderData || convert.isPending}
+          onClick={() => convert.mutate(chosen.map((f) => f.fileId))}
+        >
+          {m.convert_start({ n: chosen.length })}
+        </Button>
+      </div>
     </Frame>
   );
 }
