@@ -805,6 +805,7 @@
   "jobs_reason_noMovieLibrary": "Kein Standard-Ziel für Filme: bleibt im Quellordner",
   "jobs_reason_noSeriesLibrary": "Kein Standard-Ziel für Serien: bleibt im Quellordner",
   "jobs_reason_noMusicLibrary": "Kein Standard-Ziel für Musik: bleibt im Quellordner",
+  "jobs_reason_playlistNames": "{files}: nennt die Titel unter ihren alten Namen und kommt unverändert mit",
   "folders_pathOf": "Pfad: {field}",
   "nav_version": "namarr v{version}",
   "nav_releaseNotes": "Was ist neu in dieser Version",

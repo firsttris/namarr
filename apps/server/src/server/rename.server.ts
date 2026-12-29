@@ -15,6 +15,7 @@ import {
   VIDEO_EXTENSIONS,
 } from "@namarr/core";
 import { allItems, allowedRoots, type Db, getItem, getJob, getSettings, listOperations, type SeriesProvider } from "@namarr/db";
+import { companionName } from "~/lib/rename-view";
 import { runFingerprint, runsOf } from "~/lib/run-fingerprint";
 import { JOB_NOT_FOUND, JobError, NO_PROVIDER } from "./job-common.server.ts";
 
@@ -226,9 +227,10 @@ export function assertSeen(db: Db, jobId: number, seen: string, conflictPolicy: 
 export async function takenCompanions(db: Db, jobId: number, itemId: number): Promise<string[]> {
   const item = getItem(db, itemId);
   if (item?.jobId !== jobId) throw new JobError(msg("jobs_error_fileNotFound"));
-  const taken: string[] = [];
-  for (const { from, to } of item.companions) if (to && to !== from && (await exists(to))) taken.push(path.basename(from));
-  return taken;
+  const taken = new Set<string>();
+  for (const c of item.companions)
+    if (c.to && c.to !== c.from && (await exists(c.to))) taken.add(c.album ? companionName(item, c) : path.basename(c.from));
+  return [...taken];
 }
 
 /** How many files of a run have something at their target already, the files or what goes with them. */

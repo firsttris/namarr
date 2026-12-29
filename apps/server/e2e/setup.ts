@@ -37,6 +37,7 @@ export default async function setup() {
   for (const f of ["01 - Opening.flac", "02 - Morning Run.flac", "03 - Long Way Home.flac", "04 - Last Light.flac"]) {
     fs.writeFileSync(path.join(album, f), `fake ${f}`);
   }
+  fs.writeFileSync(path.join(album, "cover.jpg"), "fake cover");
   const hook = path.join(root, "data/hook/Dark.S01.German.DL.1080p.WEB-GRP");
   fs.mkdirSync(hook, { recursive: true });
   fs.writeFileSync(path.join(hook, "Dark.S01E01.German.DL.1080p.WEB.h264-GRP.mkv"), "dark");

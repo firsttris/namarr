@@ -270,7 +270,10 @@ export const jobItems = sqliteTable(
     approved: integer("approved", { mode: "boolean" }).notNull().default(false),
     state: text("state", { enum: ITEM_STATES }).notNull().default("parsed"),
     reasons: text("reasons_json", { mode: "json" }).$type<string[]>().notNull().default([]),
-    companions: text("companions_json", { mode: "json" }).$type<{ from: string; to: string; suffix?: string }[]>().notNull().default([]),
+    companions: text("companions_json", { mode: "json" })
+      .$type<{ from: string; to: string; suffix?: string; album?: boolean }[]>()
+      .notNull()
+      .default([]),
     conflict: text("conflict"),
     error: text("error"),
   },

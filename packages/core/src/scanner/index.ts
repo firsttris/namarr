@@ -282,7 +282,8 @@ export async function attachSidecars(files: ScannedFile[], nearby: string[], med
     const shelf = shelves.get(path.dirname(sidecar));
     const named = shelf && ownerByName(name, shelf);
     // poster.jpg, folder.jpg, movie.nfo next to a single video belong to it.
-    const art = shelf?.paths.length === 1 ? /^(poster|folder|fanart|movie)\.(jpe?g|png|nfo)$/i.exec(name) : null;
+    // Pictures of an album keep their names and go with the whole album only (`listAlbumFolder`).
+    const art = media !== "music" && shelf?.paths.length === 1 ? /^(poster|folder|fanart|movie)\.(jpe?g|png|nfo)$/i.exec(name) : null;
     const owner =
       named?.path ?? (art ? shelf!.paths[0]! : SUBTITLE_EXTENSIONS.includes(ext(sidecar)) ? subtitleOwner(sidecar, shelves) : undefined);
     if (!owner || !owned.has(owner)) orphans.push(sidecar);
