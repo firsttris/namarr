@@ -356,5 +356,7 @@ test("Speicher: viele Filme liegen nach Größe in Scheiben, ein Klick führt in
   await page.locator('[data-arc="/movie/~0"]').dispatchEvent("click");
   const first = page.locator("[data-key]:focus");
   await expect(first).toHaveText(/Sammlung/);
+  // Marked as keyboard focus is, also after a click, where the browser draws none of its own
+  expect(await first.evaluate((e) => getComputedStyle(e, "::after").outlineStyle)).toBe("solid");
   await expect(page.getByRole("listitem").filter({ has: first })).toContainText("2,0 GB");
 });

@@ -1,6 +1,6 @@
 import { FORMATS, type Format } from "@namarr/core/convert/options";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronIcon } from "~/components/icons";
 import { Button, cx, Panel, segmentClass, segmentGroupClass } from "~/components/ui";
 import { num } from "~/lib/format";
@@ -52,20 +52,17 @@ export const Chevron = () => (
 );
 
 export const FORMAT_NAMES: Record<Format, string> = { h265: "H.265", av1: "AV1" };
-/** "über 10 GB", "7–10 GB", "unter 1 GB": whole numbers, in the unit the sizes are shown in. */
+/** "ab 10 GB", "7–10 GB", "unter 1 GB": whole numbers, in the unit the sizes are shown in. */
 function rangeName({ from, to }: SizeRange, locale: string): string {
   const number = (n: number) => num(n, locale);
-  if (to === undefined) return m.storage_over({ size: `${number(from)} GB` });
+  if (to === undefined) return m.storage_atLeast({ size: `${number(from)} GB` });
   if (!from) return m.storage_under({ size: `${number(to)} GB` });
   return `${number(from)}–${number(to)} GB`;
 }
 
 /** "165 Filme", or series or seasons, whatever lies in the node. */
-function countName({ parent, nodes }: Others, locale: string): string {
-  const about = { n: nodes.length, shown: num(nodes.length, locale) };
-  if (parent.key === "/movie") return m.storage_films(about);
-  return parent.key === "/series" ? m.storage_shows(about) : m.storage_seasons(about);
-}
+/** "165 Filme": only films are divided by size. */
+const countName = (n: number, locale: string) => m.storage_films({ n, shown: num(n, locale) });
 
 const REASONS = { dv: "Dolby Vision", hdr10plus: "HDR10+" };
 
@@ -121,10 +118,18 @@ export function LibrarySpace({
   const parent = path[path.length - 2];
 
   // Kept per level, so that another level starts at its top again
-  const [state, setState] = useState({ key: level.key, active: "", shown: PAGE, focus: "" });
-  const at = state.key === level.key ? state : { key: level.key, active: "", shown: PAGE, focus: "" };
-  const set = (next: Partial<typeof state>) => setState({ ...at, ...next });
-  const highlight = (active: string) => set({ active, focus: "" });
+  const [state, setState] = useState(() => atTop(level.key));
+  const at = state.key === level.key ? state : atTop(level.key);
+  // The same functions from one hover to the next, so that only the rows that change are drawn again
+  const set = useCallback(
+    (next: Partial<ReturnType<typeof atTop>>) => setState((was) => ({ ...(was.key === level.key ? was : atTop(level.key)), ...next })),
+    [level.key],
+  );
+  const highlight = useCallback((active: string) => set({ active, focus: "" }), [set]);
+  const leave = useCallback(() => set({ active: "", focus: "", marked: "" }), [set]);
+  const latest = useRef(onSpace);
+  latest.current = onSpace;
+  const enter = useCallback((next?: Space) => latest.current(next), []);
 
   const arcs = sunburst(level);
   const rings = Math.max(1, ...arcs.map((a) => a.depth + 1));
@@ -203,65 +208,26 @@ export function LibrarySpace({
     // The small ones of this level are in its list; those of a deeper one are a level further in
     if (arc.other.parent !== level) return onSpace(arc.other.parent.space);
     const first = arc.other.nodes[0]!;
-    set({ shown: Math.max(at.shown, level.children.indexOf(first) + PAGE), focus: first.key });
+    set({ shown: Math.max(at.shown, level.children.indexOf(first) + PAGE), focus: first.key, marked: first.key });
   };
 
-  const row = (n: SpaceNode) => {
-    const own = tally(selection(n, parts), format);
-    const result = verdict(own);
-    const described = `${id}${n.key}`;
-    const on = {
-      "data-key": n.key,
-      "aria-describedby": described,
-      onMouseEnter: () => highlight(n.key),
-      onMouseLeave: () => highlight(""),
-      onFocus: () => highlight(n.key),
-      onBlur: () => highlight(""),
-    };
-    return (
-      <li
-        key={n.key}
-        className={cx(ROW, ROW_LINK, at.active && (inside(at.active, n.key) || Boolean(other?.nodes.includes(n))) && "bg-hover")}
-      >
-        <Swatch color={colors.get(n.key)!} />
-        <span id={described} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
-          <span className="min-w-0 flex-1 basis-32">
-            {n.leaf ? (
-              <Link
-                {...on}
-                to="/library/$titleId"
-                params={{ titleId: String(n.leaf.titleId) }}
-                search={{ from: "storage", space, ...(n.leaf.season === null ? {} : { season: n.leaf.season }) }}
-                className={cx(NAME, "block")}
-              >
-                {n.name}
-              </Link>
-            ) : (
-              <button {...on} type="button" onClick={() => onSpace(n.space)} className={cx(BARE, NAME, "block")}>
-                {n.name}
-              </button>
-            )}
-            <span className="block text-xs text-muted">{about_(n, own)}</span>
-          </span>
-          <span className="ml-auto text-right">
-            <span className="block font-mono text-xs">{size(n.bytes)}</span>
-            <span className={cx("block text-xs", result.kind === "saves" ? "text-accent" : "text-muted")}>{verdictText(result, size)}</span>
-          </span>
-        </span>
-        <Chevron />
-      </li>
-    );
-  };
-  /** The line under a name: what is in it. */
-  const about_ = (n: SpaceNode, own: Tally) => {
-    if (n.key === "/movie") return m.storage_films({ n: n.children.length, shown: num(n.children.length, locale) });
-    if (n.key === "/series") return m.storage_shows({ n: n.children.length, shown: num(n.children.length, locale) });
-    if (n.space !== undefined) return m.storage_seasons({ n: n.children.length });
-    if (n.kind === "series") return m.storage_fileCount({ n: n.files, shown: num(n.files, locale) });
-    const known = [...own.resolutions.map((r) => r.key), ...own.formats.map((f) => formatName(f.key))].filter(Boolean);
-    if (n.files > 1) known.push(m.storage_fileCount({ n: n.files, shown: num(n.files, locale) }));
-    return known.join(" · ");
-  };
+  const row = (n: SpaceNode) => (
+    <Row
+      key={n.key}
+      node={n}
+      described={`${id}${n.key}`}
+      color={colors.get(n.key)!}
+      lit={Boolean(at.active) && (inside(at.active, n.key) || Boolean(other?.nodes.includes(n)))}
+      marked={at.marked === n.key}
+      parts={parts}
+      format={format}
+      locale={locale}
+      space={space}
+      onHighlight={highlight}
+      onLeave={leave}
+      onSpace={enter}
+    />
+  );
 
   return (
     <Panel className="flex flex-col">
@@ -330,7 +296,7 @@ export function LibrarySpace({
                   const write = (candidates: string[][]) => measure && arcLabel(candidates, inner, inner + width, a.from, a.to, measure);
                   // A range of sizes is short already: turned round the ring before it is given up for a bare number
                   const label = a.other?.range
-                    ? (write([[othersName(a.other), countName(a.other, locale)], [othersName(a.other)]]) ??
+                    ? (write([[othersName(a.other), countName(a.other.nodes.length, locale)], [othersName(a.other)]]) ??
                       write([[`+${num(a.other.nodes.length, locale)}`]]))
                     : write(
                         labelCandidates(
@@ -387,7 +353,7 @@ export function LibrarySpace({
                 size={size(about.bytes)}
                 saves={verdictText(verdict(tally(aboutParts, format)), size)}
                 // Of a group by size, how many are in it says more than its share
-                share={about === level ? undefined : other?.range ? countName(other, locale) : share}
+                share={about === level ? undefined : other?.range ? countName(other.nodes.length, locale) : share}
                 up={parent && (() => onSpace(parent.space))}
                 label={parent && m.library_spaceUp({ name: parent.name })}
               />
@@ -426,6 +392,82 @@ export function LibrarySpace({
       </div>
     </Panel>
   );
+}
+
+const atTop = (key: string) => ({ key, active: "", shown: PAGE, focus: "", marked: "" });
+
+/** The film a click on the rings jumped to, marked as keyboard focus is: after a mouse click the browser shows none. */
+const MARK = "after:outline-2 after:-outline-offset-2 after:outline-accent after:outline-solid";
+
+/** One entry of the list. Memoised: a few thousand of them, and the pointer moves over one. */
+const Row = memo(function Row(props: {
+  node: SpaceNode;
+  described: string;
+  color: string;
+  lit: boolean;
+  marked: boolean;
+  parts: Map<string, Part>;
+  format: Format;
+  locale: string;
+  space?: Space;
+  onHighlight: (key: string) => void;
+  onLeave: () => void;
+  onSpace: (space?: Space) => void;
+}) {
+  const { node: n, described, parts, format, locale, space, onHighlight, onLeave, onSpace } = props;
+  const size = (bytes: number) => formatBytes(bytes, locale);
+  const own = tally(selection(n, parts), format);
+  const result = verdict(own);
+  const on = {
+    "data-key": n.key,
+    "aria-describedby": described,
+    onMouseEnter: () => onHighlight(n.key),
+    onMouseLeave: () => onHighlight(""),
+    onFocus: () => onHighlight(n.key),
+    onBlur: onLeave,
+  };
+  const name = cx(NAME, "block", props.marked && MARK);
+  return (
+    <li className={cx(ROW, ROW_LINK, props.lit && "bg-hover")}>
+      <Swatch color={props.color} />
+      <span id={described} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+        <span className="min-w-0 flex-1 basis-32">
+          {n.leaf ? (
+            <Link
+              {...on}
+              to="/library/$titleId"
+              params={{ titleId: String(n.leaf.titleId) }}
+              search={{ from: "storage", space, ...(n.leaf.season === null ? {} : { season: n.leaf.season }) }}
+              className={name}
+            >
+              {n.name}
+            </Link>
+          ) : (
+            <button {...on} type="button" onClick={() => onSpace(n.space)} className={cx(BARE, name)}>
+              {n.name}
+            </button>
+          )}
+          <span className="block text-xs text-muted">{under(n, own, locale)}</span>
+        </span>
+        <span className="ml-auto text-right">
+          <span className="block font-mono text-xs">{size(n.bytes)}</span>
+          <span className={cx("block text-xs", result.kind === "saves" ? "text-accent" : "text-muted")}>{verdictText(result, size)}</span>
+        </span>
+      </span>
+      <Chevron />
+    </li>
+  );
+});
+
+/** The line under a name: what is in it. */
+function under(n: SpaceNode, own: Tally, locale: string): string {
+  if (n.key === "/movie") return countName(n.children.length, locale);
+  if (n.key === "/series") return m.storage_shows({ n: n.children.length, shown: num(n.children.length, locale) });
+  if (n.space !== undefined) return m.storage_seasons({ n: n.children.length });
+  if (n.kind === "series") return m.storage_fileCount({ n: n.files, shown: num(n.files, locale) });
+  const known = [...own.resolutions.map((r) => r.key), ...own.formats.map((f) => formatName(f.key))].filter(Boolean);
+  if (n.files > 1) known.push(m.storage_fileCount({ n: n.files, shown: num(n.files, locale) }));
+  return known.join(" · ");
 }
 
 const Swatch = ({ color }: { color: string }) => (
