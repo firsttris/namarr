@@ -109,9 +109,26 @@ note above the preview says how many files were handled, links to the history an
 **Match again**, *Add files* and the way from *Rules* to *Media* start a new preview. If you changed files
 by hand (match, target, approval, selection, also a match assigned in the inbox), namarr asks first, because these changes are not taken along.
 
-Every operation lands in the **history** and can be undone per file, per job or back to a point in
-time, but only while the target file is unchanged since. Folders that namarr created are removed
-again when they are empty.
+Every operation lands in the **history** and can be undone, but only while the target file is unchanged since.
+Folders that namarr created are removed again when they are empty.
+
+## History
+
+The history has two views:
+
+- **Actions**: every file namarr moved, copied or changed. Undo one, or all that a filter matches.
+- **Jobs**: every job with what became of it: running, to check, done, failed, undone, cancelled, or a preview that was
+  never run. A click opens the job; *All jobs* there leads back.
+
+Both have the same filters, which can be combined: the state, a period, the kind and a search (a path or a name, or
+`#12` for job 12). The period is *Today*, the last 7 or 30 days, or days of the calendar: the first day you pick means
+everything since then, a second one until then, the same day twice only that day; for the first day you can set an hour.
+The filters are part of the address.
+
+With a filter set, **Undo all** takes back exactly the actions it matches that are not undone yet, also those further
+down the list. namarr asks first, and the list is fixed at that moment. It uses the same checks as a single undo, newest
+first, and says how many it refused and why. An action that would take something outside the filter along, such as a
+subtitle downloaded for a video, is refused too: undo it on its own, or widen the filter.
 
 ## What comes along, what is skipped
 

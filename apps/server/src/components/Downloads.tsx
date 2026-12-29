@@ -66,7 +66,12 @@ export function Downloads() {
                     <span className="font-mono text-xs [overflow-wrap:anywhere] text-muted">{d.title}</span>
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 sm:w-56">
-                    <span className={cx("font-medium", d.group === "attention" ? "text-accent" : "text-strong")}>
+                    <span
+                      className={cx(
+                        "font-medium",
+                        d.state === "failed" ? "text-danger" : d.group === "attention" ? "text-accent" : "text-strong",
+                      )}
+                    >
                       {d.group === "finished" && d.state !== "removed"
                         ? m.download_state_completed()
                         : pickMsg(msgGroup.downloadStates, d.state)}
