@@ -218,6 +218,9 @@ no TMDB or TheTVDB key is needed.
 A **folder of tracks is one unit**, like a season pack: it is matched as a whole, so all tracks end
 up on the same release. Disc folders (`CD 1`, `Disc 2`) belong to the album folder above them. A
 track without an album folder is a release with one track.
+For a single file an exactly matching title counts more than the length, an artist repeated in front of
+the title tag (`Lil Wayne - A Milli`) is left out, and a match found only that way or by the file name
+waits for you.
 
 namarr weighs these signals against the releases MusicBrainz offers:
 
