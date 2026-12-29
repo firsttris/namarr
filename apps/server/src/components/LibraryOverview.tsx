@@ -353,7 +353,7 @@ export function LibraryOverview({
       ? []
       : [
           {
-            name: until && until !== year ? m.library_yearSpan({ from: String(year), to: String(until) }) : String(year),
+            name: until && until !== year ? m.clean_yearSpan({ from: year, to: until }) : String(year),
             remove: () => change({ year: undefined, until: undefined }),
           },
         ]),

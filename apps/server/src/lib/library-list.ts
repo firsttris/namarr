@@ -38,13 +38,6 @@ export function listedSearch(s: Search): Listed {
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined));
 }
 
-/** One click takes a year, a second one makes it a period; after a period the next click starts anew. */
-export function pickYear({ year, until }: Years, clicked: number): Years {
-  if (year === undefined || (until !== undefined && until !== year)) return { year: clicked };
-  if (clicked === year) return {};
-  return { year: Math.min(year, clicked), until: Math.max(year, clicked) };
-}
-
 const ARTICLES: Record<string, string[]> = { de: ["der", "die", "das", "the"], en: ["the", "a", "an"] };
 /** English titles that begin with "Die" and are kept under that name in German. */
 const AFTER_DIE = new Set(["another", "hard", "hart", "my", "trying", "young"]);

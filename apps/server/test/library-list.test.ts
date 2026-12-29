@@ -7,7 +7,6 @@ import {
   listedSearch,
   narrowCollections,
   narrowTitles,
-  pickYear,
   sortCollections,
   sortKey,
   sortTitles,
@@ -149,19 +148,6 @@ describe("Filmreihen eingrenzen", () => {
     expect(ids(sortCollections(COLLECTIONS, "az", "de"))).toEqual(["b", "c", "a", "d"]);
     expect(ids(sortCollections(COLLECTIONS, "near", "de"))).toEqual(["c", "b", "d", "a"]);
     expect(ids(sortCollections(COLLECTIONS, "newest", "de"))).toEqual(["c", "a", "b", "d"]);
-  });
-});
-
-describe("Jahr auswählen", () => {
-  it("nimmt mit einem Klick ein Jahr, mit dem zweiten einen Zeitraum", () => {
-    expect(pickYear({}, 2001)).toEqual({ year: 2001 });
-    expect(pickYear({ year: 2001 }, 1999)).toEqual({ year: 1999, until: 2001 });
-    expect(pickYear({ year: 2001 }, 2005)).toEqual({ year: 2001, until: 2005 });
-  });
-
-  it("nimmt das einzelne Jahr zurück und beginnt nach einem Zeitraum neu", () => {
-    expect(pickYear({ year: 2001 }, 2001)).toEqual({});
-    expect(pickYear({ year: 1999, until: 2001 }, 2010)).toEqual({ year: 2010 });
   });
 });
 

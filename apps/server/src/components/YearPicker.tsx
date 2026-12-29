@@ -1,42 +1,28 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+/**
+ * Release years: twelve single years at a time, back and forth with the arrows. A second click makes a period. Knows
+ * nothing of the page it is on.
+ */
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, cx } from "~/components/ui";
-import { pickYear, type Years } from "~/lib/library-list";
 import * as m from "~/paraglide/messages";
 
-const PAGE = 12;
-
-/**
- * Twelve single years at a time, back and forth with the arrows. One click takes a year, a second one makes it a period.
- */
-export function YearPicker({ years, value, onChange }: { years: Set<number>; value: Years; onChange: (value: Years) => void }) {
+export function YearPicker({
+  years,
+  value,
+  onChange,
+}: {
+  years: Set<number>;
+  value: [number, number] | undefined;
+  onChange: (years: [number, number] | undefined) => void;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState<number>();
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
   const oldest = Math.min(...years);
   const newest = Math.max(...years);
-  const latest = years.size ? newest - PAGE + 1 : new Date().getFullYear() - PAGE + 1;
-  // The page with the chosen year, or the newest one
-  const start = from ?? (value.year !== undefined && value.year < latest ? value.year : latest);
-  const end = value.until ?? value.year;
-  const label =
-    value.year === undefined
-      ? m.clean_yearAny()
-      : end === value.year
-        ? String(value.year)
-        : m.library_yearSpan({ from: String(value.year), to: String(end) });
-
-  // Under the button, but never past the right edge of the window
-  const popup = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!open || !popup.current || !box.current) return;
-    const past = box.current.getBoundingClientRect().left + popup.current.offsetWidth - (document.documentElement.clientWidth - 16);
-    popup.current.style.left = `${Math.min(0, -past)}px`;
-    // Also not under the tab bar of phones
-    popup.current.scrollIntoView({ block: "nearest" });
-  }, [open]);
-
+  const [from, setFrom] = useState<number>();
+  const start = from ?? (years.size ? newest - 11 : new Date().getFullYear() - 11);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => {
@@ -54,98 +40,84 @@ export function YearPicker({ years, value, onChange }: { years: Set<number>; val
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-
+  // A second year makes a period of the one chosen; the next click starts anew
+  const click = (year: number) => {
+    if (!value || value[0] !== value[1]) onChange([year, year]);
+    else if (year === value[0]) onChange(undefined);
+    else onChange([Math.min(year, value[0]), Math.max(year, value[0])]);
+  };
+  const clear = () => {
+    onChange(undefined);
+    setOpen(false);
+    button.current?.focus();
+  };
+  const inside = (y: number) => Boolean(value && y >= value[0] && y <= value[1]);
+  const label = !value ? m.clean_yearAny() : value[0] === value[1] ? String(value[0]) : m.clean_yearSpan({ from: value[0], to: value[1] });
   const arrow = "size-11 cursor-pointer rounded-lg border-0 bg-transparent text-lg text-ink disabled:cursor-default disabled:opacity-40";
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only notes that the focus left, its buttons are the controls
-    <div
-      ref={box}
-      className="relative"
-      // Left with the keyboard
-      onBlur={(e) => {
-        if (e.relatedTarget && !box.current?.contains(e.relatedTarget)) setOpen(false);
-      }}
-    >
+    <div ref={box} className="relative max-sm:static">
       <button
         ref={button}
         type="button"
         aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => {
-          setFrom(undefined);
-          setOpen(!open);
-        }}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
         className={cx(
-          "h-11 min-w-36 cursor-pointer rounded-lg border bg-field px-3 text-[13px]",
-          value.year === undefined ? "border-line-3 text-ink" : "border-accent text-accent",
+          "h-11 cursor-pointer rounded-lg border bg-field px-3 text-[13px]",
+          value ? "border-accent text-accent" : "border-line-3 text-ink",
         )}
       >
         {label} <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <div
-          ref={popup}
           id={id}
           role="group"
           aria-label={m.clean_year()}
-          className="absolute top-12 left-0 z-20 scroll-mb-24 w-[276px] max-w-[calc(100vw-32px)] rounded-xl border border-btn-line bg-panel-2 p-2.5 shadow-md"
+          className="absolute top-12 right-0 z-20 w-[276px] max-w-[calc(100vw-32px)] rounded-xl border border-btn-line bg-panel-2 p-2.5 shadow-md max-sm:top-full max-sm:right-auto max-sm:left-0"
         >
           <div className="flex items-center justify-between">
             <button
               type="button"
               aria-label={m.clean_yearsEarlier()}
               disabled={!(start > oldest)}
-              onClick={() => setFrom(start - PAGE)}
+              onClick={() => setFrom(start - 12)}
               className={arrow}
             >
               ‹
             </button>
             <span aria-live="polite" className="text-sm font-semibold text-strong">
-              {start} – {start + PAGE - 1}
+              {start} – {start + 11}
             </span>
             <button
               type="button"
               aria-label={m.clean_yearsLater()}
-              disabled={!(start + PAGE - 1 < newest)}
-              onClick={() => setFrom(start + PAGE)}
+              disabled={!(start + 11 < newest)}
+              onClick={() => setFrom(start + 12)}
               className={arrow}
             >
               ›
             </button>
           </div>
           <div className="my-1.5 grid grid-cols-4 gap-1">
-            {Array.from({ length: PAGE }, (_, i) => start + i).map((y) => {
-              const chosen = value.year !== undefined && y >= value.year && y <= end!;
-              return (
-                <button
-                  key={y}
-                  type="button"
-                  aria-pressed={chosen}
-                  // The end of a period stays clickable, or one year of it could not be taken back
-                  disabled={!years.has(y) && !chosen}
-                  onClick={() => {
-                    setFrom(start);
-                    onChange(pickYear(value, y));
-                  }}
-                  className={cx(
-                    "min-h-11 cursor-pointer rounded-lg border p-0 text-sm disabled:cursor-default disabled:opacity-40",
-                    chosen ? "border-accent bg-accent/10 text-accent" : "border-transparent bg-chip text-ink",
-                  )}
-                >
-                  {y}
-                </button>
-              );
-            })}
+            {Array.from({ length: 12 }, (_, i) => start + i).map((y) => (
+              <button
+                key={y}
+                type="button"
+                aria-pressed={inside(y)}
+                disabled={!years.has(y)}
+                onClick={() => click(y)}
+                className={cx(
+                  "min-h-11 cursor-pointer rounded-lg border p-0 text-sm disabled:cursor-default disabled:opacity-40",
+                  inside(y) ? "border-accent bg-accent/10 text-accent" : "border-transparent bg-chip text-ink",
+                )}
+              >
+                {y}
+              </button>
+            ))}
           </div>
-          <p className="m-0 px-1 pb-2 text-[13px] text-muted">{m.library_yearHint()}</p>
-          <Button
-            className="h-11 w-full"
-            onClick={() => {
-              onChange({});
-              setOpen(false);
-              button.current?.focus();
-            }}
-          >
+          <p className="m-0 px-1 pb-2 text-[13px] text-muted">{m.clean_yearHint()}</p>
+          <Button className="h-11 w-full" onClick={clear}>
             {m.clean_yearAny()}
           </Button>
         </div>

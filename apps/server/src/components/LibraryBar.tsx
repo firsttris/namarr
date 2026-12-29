@@ -1,5 +1,5 @@
 /** The one bar of the overview: search and view, filters, state and sorting, and what is filtered for. */
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { cx, inputClass, Select, segmentClass, segmentGroupClass } from "~/components/ui";
 import { YearPicker } from "~/components/YearPicker";
 import type { Kind, Years } from "~/lib/library-list";
@@ -130,6 +130,8 @@ export function LibraryBar<S extends string, O extends string>({
   onClear: () => void;
 }) {
   const sortId = useId();
+  // Left with the keyboard, the year picker closes: a new one is a closed one
+  const [left, setLeft] = useState(0);
   const views: Choice<ViewMode>[] = [
     { id: "poster", label: m.library_viewPoster() },
     { id: "compact", label: m.library_viewCompact() },
@@ -194,7 +196,21 @@ export function LibraryBar<S extends string, O extends string>({
             </option>
           ))}
         </Select>
-        <YearPicker years={years} value={period} onChange={onPeriod} />
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: only notes that the focus left, its buttons are the controls */}
+        <div
+          // As wide whatever is chosen; on phones a row of its own, so that the years open right below it
+          className="relative w-36 max-sm:w-full [&>div>button]:w-full"
+          onBlur={(e) => {
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setLeft(left + 1);
+          }}
+        >
+          <YearPicker
+            key={left}
+            years={years}
+            value={period.year === undefined ? undefined : [period.year, period.until ?? period.year]}
+            onChange={(next) => onPeriod({ year: next?.[0], until: next && next[1] !== next[0] ? next[1] : undefined })}
+          />
+        </div>
         {fileFilters}
         {aside}
       </div>

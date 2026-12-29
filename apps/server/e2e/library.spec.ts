@@ -265,6 +265,11 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   await expect(page).toHaveURL(/year=2021/);
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
+  // Left with the keyboard, it closes too
+  await page.getByRole("button", { name: /^2021/ }).click();
+  await picker.getByRole("button", { name: "Alle Jahre" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(picker).toHaveCount(0);
 
   await expect(page.getByRole("status").filter({ hasText: "1 Titel" })).toBeVisible();
   for (const name of ["„du“", "2021"]) await expect(page.getByRole("button", { name: `Filter entfernen: ${name}` })).toBeVisible();
