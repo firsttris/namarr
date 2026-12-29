@@ -3,8 +3,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { conversionPartOf, replaceFile, scan } from "@namarr/core";
 import {
+  createJob,
   type Db,
   getLibraryFileById,
+  insertItems,
   listConversions,
   listEncodeSpeeds,
   listOperations,
@@ -12,6 +14,7 @@ import {
   setConversion,
   setFileMedia,
   setSettings,
+  updateJob,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
@@ -262,6 +265,60 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     await service.cancel([listConversions(db)[0]!.id]);
     await settled(["cancelled", "done"]);
     expect((await listing()).filter((f) => f.startsWith("."))).toEqual([]);
+  }, 90_000);
+
+  it("Abbrechen antwortet sofort, auch wenn der Tausch hinter einer langen Kopie wartet", async () => {
+    const id = await add();
+    const before = await fs.readFile(film());
+    let release = () => {};
+    const copying = jobs.inFileQueue(() => new Promise<void>((resolve) => (release = resolve)));
+    let waits = false;
+    service = make({
+      inFileQueue: (work) => {
+        waits = true;
+        return jobs.inFileQueue(work);
+      },
+    });
+    await service.add([id], choice);
+    await expect.poll(() => waits, { timeout: 30_000 }).toBe(true);
+    await expect(Promise.race([service.cancel().then(() => "answered"), new Promise((r) => setTimeout(r, 2000, "waits"))])).resolves.toBe(
+      "answered",
+    );
+    expect(states()).toEqual(["cancelled"]);
+    release();
+    await copying;
+    await service.stop();
+    expect(states()).toEqual(["cancelled"]);
+    expect(await listing()).toEqual(["Film.mkv"]);
+    expect((await fs.readFile(film())).equals(before)).toBe(true);
+  }, 90_000);
+
+  it("hat beim Tausch gerade ein Auftrag die Datei in Arbeit, wartet es und tauscht danach", async () => {
+    const id = await add();
+    const job = createJob(db, {
+      kind: "watch",
+      sourcePaths: ["/elsewhere"],
+      config: { mode: "media", action: "test", conflictPolicy: "skip" },
+    });
+    let asked = 0;
+    service = make({
+      busyMs: 50,
+      inFileQueue: (work) => {
+        // A job takes the file up while it is being converted, and lets it go after the third try
+        if (++asked === 1) {
+          insertItems(db, [{ jobId: job.id, sourcePath: film(), state: "ready" }]);
+          updateJob(db, job.id, { status: "executing" });
+        }
+        if (asked === 3) updateJob(db, job.id, { status: "done" });
+        return jobs.inFileQueue(work);
+      },
+      settleFirst: undefined,
+    });
+    await service.add([id], choice);
+    await expect.poll(() => states()[0], { timeout: 30_000 }).not.toMatch(/queued|running/);
+    expect(listConversions(db)[0]).toMatchObject({ state: "done", reason: null });
+    expect(asked).toBe(3);
+    expect(listOperations(db)).toHaveLength(1);
   }, 90_000);
 
   it("Pause hält an, Weiter macht fertig", async () => {

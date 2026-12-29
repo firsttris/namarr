@@ -2650,6 +2650,7 @@
   "convert_looking": "Dateien werden angesehen ({n}) …",
   "convert_start": "Verkleinern ({n})",
   "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei.",
+  "convert_heldNote": "Es geht erst weiter, wenn du auf „Weiter“ klickst. Die alte Datei bleibt bis zum Schluss unberührt.",
   "library_tabCleanup": "Aufräumen",
   "clean_head": [
     {

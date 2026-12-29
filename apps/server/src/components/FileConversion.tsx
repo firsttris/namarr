@@ -118,7 +118,7 @@ export function FileConversion({
           )}
         </div>
         {running && <Progress value={item.progress} label={title} />}
-        {!held && <p className="m-0 text-[13px] text-muted">{m.convert_goesOn()}</p>}
+        <p className="m-0 text-[13px] text-muted">{held ? m.convert_heldNote() : m.convert_goesOn()}</p>
         <div className="flex flex-wrap gap-2">
           {resume}
           <Button className={SMALL} disabled={cancel.isPending} onClick={() => cancel.mutate()}>

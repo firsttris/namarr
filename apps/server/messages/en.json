@@ -2650,6 +2650,7 @@
   "convert_looking": "Looking at the files ({n}) …",
   "convert_start": "Make smaller ({n})",
   "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
+  "convert_heldNote": "It only goes on once you click “Resume”. The old file stays untouched until the end.",
   "library_tabCleanup": "Clean up",
   "clean_head": [
     {

@@ -1,6 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   type Choice,
   choiceKey,
@@ -78,6 +79,8 @@ export type ConvertDeps = {
   /** Somebody watches, or a sample runs: nothing is measured then. */
   busy?: () => boolean;
   pollMs?: number;
+  /** How long the exchange of the files waits before it asks again whether a job still has the file. */
+  busyMs?: number;
   freeSpace?: (dir: string) => Promise<number | undefined>;
 };
 
@@ -133,7 +136,6 @@ export type QueueItem = {
 
 export type QueueState = {
   items: QueueItem[];
-  paused: boolean;
   /** Why nothing is being converted although something waits. */
   waiting?: "paused";
 };
@@ -143,6 +145,7 @@ const threads = () => Math.max(1, os.availableParallelism() - 1);
 /** Smaller by less than this is not worth it (the same as the conversion itself decides). */
 const WORTH_SHARE = 0.9;
 const TICK_MS = 30_000;
+const BUSY_MS = 30_000;
 const REPORT_MS = 1000;
 /** A few seconds: two seconds of 720p, with some grain, which takes about as long as a film. */
 const BENCH = { width: 1280, height: 720, frames: 48 };
@@ -163,7 +166,16 @@ const refusalOf = (row: LibraryFileRow) => {
   return why && why !== "unread" ? REFUSALS[why]() : undefined;
 };
 
-type Current = { id: number; abort: AbortController; pause: Pause; done: Promise<void>; since: number; worked: number };
+type Current = {
+  id: number;
+  abort: AbortController;
+  pause: Pause;
+  done: Promise<void>;
+  since: number;
+  worked: number;
+  /** Converted, and waiting for its turn to exchange the files. */
+  waitsToSwap?: boolean;
+};
 
 export class ConvertService {
   private current?: Current;
@@ -357,7 +369,6 @@ export class ConvertService {
   }
 
   async list(): Promise<QueueState> {
-    const paused = isConvertPaused(this.deps.db);
     const items = await mapLimit(listConversions(this.deps.db), 4, async (c): Promise<QueueItem> => {
       const original = await this.originalOf(c);
       const running = this.current?.id === c.id ? this.current : undefined;
@@ -379,7 +390,7 @@ export class ConvertService {
       };
     });
     const open = items.some((i) => i.state === "queued" || i.state === "running");
-    return { items, paused, waiting: open && paused ? "paused" : undefined };
+    return { items, waiting: open && isConvertPaused(this.deps.db) ? "paused" : undefined };
   }
 
   /** Stops or continues the running one as the settings say, and begins the next where nothing runs. */
@@ -445,9 +456,12 @@ export class ConvertService {
     for (const c of listConversions(this.deps.db)) {
       if (c.state === "queued" && chosen(c.id)) setConversion(this.deps.db, c.id, { state: "cancelled", finishedAt: new Date() });
     }
-    if (this.current && chosen(this.current.id)) {
-      this.current.abort.abort(CANCEL);
-      await this.current.done;
+    const current = this.current;
+    if (current && chosen(current.id)) {
+      current.abort.abort(CANCEL);
+      // Behind a long copy its turn comes much later: said now, and nothing is exchanged then
+      if (current.waitsToSwap) setConversion(this.deps.db, current.id, { state: "cancelled", finishedAt: new Date() });
+      else await current.done;
     }
     this.emit();
   }
@@ -497,15 +511,7 @@ export class ConvertService {
           setConversion(db, row.id, { progress });
           this.emit();
         },
-        // Into the history before anything else gets its turn
-        swap: (work) =>
-          this.deps.inFileQueue(async () => {
-            await this.deps.settleFirst?.();
-            if (isBeingHandled(db, file)) throw new Error(msg("tracks_refused_busy"));
-            const record = await work();
-            this.commit(row, record);
-            return record;
-          }),
+        swap: (work) => this.exchange(row, file, current, work),
       });
       if (result.kept) {
         setConversion(db, row.id, { state: "kept", reason: result.reason, progress: 1, finishedAt: new Date() });
@@ -534,6 +540,28 @@ export class ConvertService {
       if (getConversion(db, row.id)?.step) await this.recover().catch((err) => log.error({ err }, "Left over of a conversion stays"));
     } finally {
       await this.settleLeftover(file);
+    }
+  }
+
+  /**
+   * The exchange of the two files, where nothing else moves files, and into the history before anything else gets its
+   * turn. While a job has the file it waits: hours of work are not thrown away for that.
+   */
+  private async exchange(row: Conversion, file: string, current: Current, work: () => Promise<OperationRecord>): Promise<OperationRecord> {
+    for (;;) {
+      current.abort.signal.throwIfAborted();
+      current.waitsToSwap = true;
+      const record = await this.deps.inFileQueue(async () => {
+        current.waitsToSwap = false;
+        await this.deps.settleFirst?.();
+        if (isBeingHandled(this.deps.db, file)) return undefined;
+        const made = await work();
+        this.commit(row, made);
+        return made;
+      });
+      if (record) return record;
+      current.waitsToSwap = true;
+      await sleep(this.deps.busyMs ?? BUSY_MS, undefined, { signal: current.abort.signal });
     }
   }
 
