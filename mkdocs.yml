@@ -4,7 +4,7 @@
 # Locally: pip install -r requirements-docs.txt && zensical serve
 site_name: namarr
 site_description: >-
-  The self-hosted renamer for movies, series and anime: FileBot-style media matching
+  The self-hosted renamer for movies, series, anime and music: FileBot-style media matching
   and ReNamer-style rules in one web UI. Every change starts as a preview and can be undone.
 site_url: https://firsttris.github.io/namarr/
 repo_url: https://github.com/firsttris/namarr

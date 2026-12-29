@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { shotsConfig, shotsData } from "./scripts/screenshots-setup";
+import { shotsConfig, shotsData, shotsFfprobe } from "./scripts/screenshots-setup";
 
 /** The README pictures in docs/ (scripts/screenshots.spec.ts) against the demo backend: bun run docs:screenshots */
 export default defineConfig({
@@ -27,6 +27,8 @@ export default defineConfig({
       NAMARR_CONFIG_DIR: shotsConfig,
       NAMARR_ROOTS: shotsData,
       NAMARR_LOG_LEVEL: "warn",
+      // Written by scripts/screenshots-setup.ts
+      NAMARR_FFPROBE: shotsFfprobe,
       // The account the pictures sign in with (scripts/screenshots.spec.ts)
       NAMARR_USER: "demo",
       NAMARR_PASSWORD: "demo-password",
