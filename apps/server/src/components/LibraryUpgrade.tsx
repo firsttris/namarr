@@ -1,3 +1,6 @@
+// The roles repeat what the elements mean: stacked on a narrow screen they are no table boxes any more, and some
+// browsers then forget it
+// biome-ignore-all lint/a11y/noRedundantRoles: see above
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -190,8 +193,8 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
   };
   const releasesRow = (key: string) =>
     target?.key === key && (
-      <tr className="border-b border-row bg-panel-2/50 @max-4xl:block">
-        <td colSpan={6} className="p-0 @max-4xl:block">
+      <tr role="row" className="border-b border-row bg-panel-2/50 @max-4xl:block">
+        <td role="cell" colSpan={6} className="p-0 @max-4xl:block">
           <UpgradeReleases
             key={key}
             target={target}
@@ -226,15 +229,21 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
         const label = `${row.title} ${code}`;
         return (
           <Fragment key={ep.episode}>
-            <tr className={cx(ROW, "bg-panel-2/30")}>
-              <th scope="row" className={cx(CELL, "text-left font-normal text-ink @4xl:pl-20 @max-4xl:w-full")}>
+            <tr role="row" className={cx(ROW, "bg-panel-2/30")}>
+              <th role="rowheader" scope="row" className={cx(CELL, "text-left font-normal text-ink @4xl:pl-20 @max-4xl:w-full")}>
                 {m.upgrade_episodeName({ episode: ep.episode })}
               </th>
-              <td className={cx(CELL, "@max-4xl:w-full")}>{why(ep.reasons, reasonName)}</td>
-              <td className={CELL}>{quality(ep.have)}</td>
-              <td className={cx(CELL, "text-right whitespace-nowrap text-soft")}>{formatBytes(ep.have.size, locale)}</td>
-              <td className={cx(CELL, "@max-4xl:hidden")} />
-              <td className={cx(CELL, "text-right @max-4xl:w-full @max-4xl:text-left")}>
+              <td role="cell" className={cx(CELL, "@max-4xl:w-full")}>
+                {why(ep.reasons, reasonName)}
+              </td>
+              <td role="cell" className={CELL}>
+                {quality(ep.have)}
+              </td>
+              <td role="cell" className={cx(CELL, "text-right whitespace-nowrap text-soft")}>
+                {formatBytes(ep.have.size, locale)}
+              </td>
+              <td role="cell" className={cx(CELL, "@max-4xl:hidden")} />
+              <td role="cell" className={cx(CELL, "text-right @max-4xl:w-full @max-4xl:text-left")}>
                 {coming ? (
                   <span className="text-[13px] text-info">{loadingText(coming)}</span>
                 ) : (
@@ -276,8 +285,8 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
     const fold = unfolded ? m.upgrade_hideEpisodes() : m.upgrade_showEpisodes();
     return (
       <Fragment key={key}>
-        <tr className={cx(ROW, target?.key === key && "bg-panel-2/50")}>
-          <th scope="row" className={cx(CELL, "text-left font-normal @max-4xl:w-full")}>
+        <tr role="row" className={cx(ROW, target?.key === key && "bg-panel-2/50")}>
+          <th role="rowheader" scope="row" className={cx(CELL, "text-left font-normal @max-4xl:w-full")}>
             <span className="flex items-center gap-3">
               <Poster title={row.title} src={row.poster ?? undefined} />
               <span className="flex min-w-0 flex-col items-start">
@@ -304,18 +313,20 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
               </span>
             </span>
           </th>
-          <td className={cx(CELL, "@max-4xl:w-full")}>
+          <td role="cell" className={cx(CELL, "@max-4xl:w-full")}>
             {row.reasons.length ? (
               why(row.reasons, (r) => whyText(row, r))
             ) : (
               <span className="text-[13px] text-muted">{row.have.files ? m.upgrade_fine() : m.upgrade_noFile()}</span>
             )}
           </td>
-          <td className={CELL}>{quality(row.have)}</td>
-          <td className={cx(CELL, "text-right whitespace-nowrap text-soft")}>
+          <td role="cell" className={CELL}>
+            {quality(row.have)}
+          </td>
+          <td role="cell" className={cx(CELL, "text-right whitespace-nowrap text-soft")}>
             {row.have.files ? formatBytes(row.have.size, locale) : "–"}
           </td>
-          <td className={cx(CELL, "text-right font-semibold whitespace-nowrap")}>
+          <td role="cell" className={cx(CELL, "text-right font-semibold whitespace-nowrap")}>
             <Stacked label={m.upgrade_colImdb()} />
             {row.rating === undefined ? (
               <span className="font-normal text-muted">–</span>
@@ -325,7 +336,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
               </span>
             )}
           </td>
-          <td className={cx(CELL, "text-right @max-4xl:w-full @max-4xl:text-left")}>
+          <td role="cell" className={cx(CELL, "text-right @max-4xl:w-full @max-4xl:text-left")}>
             <span className="flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 @max-4xl:justify-start @4xl:flex-nowrap">
               {kept ? (
                 <Button
@@ -373,6 +384,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
     const on = sort === of;
     return (
       <th
+        role="columnheader"
         scope="col"
         aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}
         className={cx("border-b border-line-2 p-0 @max-4xl:block @max-4xl:border-b-0", WIDTHS[of])}
@@ -499,20 +511,25 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
             {kept ? m.upgrade_keptEmpty() : m.upgrade_empty()}
           </p>
         ) : (
-          <table aria-label={m.upgrade_table()} className="w-full border-collapse text-sm @max-4xl:block">
-            <thead className="@max-4xl:block">
-              <tr className="border-t border-line @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-1 @max-4xl:border-b @max-4xl:border-b-line-2 @max-4xl:px-1 @max-4xl:py-1">
+          <table role="table" aria-label={m.upgrade_table()} className="w-full border-collapse text-sm @max-4xl:block">
+            <thead role="rowgroup" className="@max-4xl:block">
+              <tr
+                role="row"
+                className="border-t border-line @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-1 @max-4xl:border-b @max-4xl:border-b-line-2 @max-4xl:px-1 @max-4xl:py-1"
+              >
                 {column("name", kind === "movie" ? m.upgrade_colFilm() : m.upgrade_colSeries())}
                 {column("why", m.upgrade_colWhy())}
                 {column("quality", m.upgrade_colQuality())}
                 {column("size", m.upgrade_colSize(), true)}
                 {column("imdb", m.upgrade_colImdb(), true)}
-                <th scope="col" className="border-b border-line-2 p-0 @max-4xl:hidden @4xl:w-60">
+                <th role="columnheader" scope="col" className="border-b border-line-2 p-0 @max-4xl:hidden @4xl:w-60">
                   <span className="sr-only">{m.upgrade_colActions()}</span>
                 </th>
               </tr>
             </thead>
-            <tbody className="@max-4xl:block">{data.rows.map(tableRow)}</tbody>
+            <tbody role="rowgroup" className="@max-4xl:block">
+              {data.rows.map(tableRow)}
+            </tbody>
           </table>
         )}
         {data.total > data.rows.length && (
@@ -543,8 +560,8 @@ function Episodes(props: { of: Parameters<typeof getUpgradeEpisodes>[0]["data"];
   });
   if (list.error)
     return (
-      <tr className="@max-4xl:block">
-        <td colSpan={6} className="px-4 py-2 @max-4xl:block">
+      <tr role="row" className="@max-4xl:block">
+        <td role="cell" colSpan={6} className="px-4 py-2 @max-4xl:block">
           <ErrorNote error={list.error} />
         </td>
       </tr>

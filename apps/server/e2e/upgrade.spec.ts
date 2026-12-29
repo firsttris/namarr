@@ -245,7 +245,7 @@ test("Sortieren über die Spaltenköpfe: aria-sort und die Reihenfolge in Worten
   await expect(titles()).toHaveText(["Dune", "Quiet Harbour"]);
 });
 
-test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig löschen", async ({ page }) => {
+test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und die Sicherung löschen", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
   await page.goto("/library?tab=upgrade");
@@ -287,12 +287,25 @@ test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig l
 
   await expect(arrived.getByText("Wirklich besser")).toBeVisible({ timeout: 30_000 });
   await arrived.getByRole("button", { name: "Ersetzen" }).click();
-  await page.getByRole("button", { name: "Endgültig löschen" }).click({ timeout: 30_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
-  await expect(page.getByText("Die alte Datei ist endgültig gelöscht.")).toBeVisible();
+  await page.getByRole("button", { name: "Sicherung löschen" }).click({ timeout: 30_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Sicherung löschen" }).click();
+  await expect(page.getByText("Die Sicherung ist gelöscht.")).toBeVisible();
   expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
 
   await expect(page.getByRole("link", { name: "Dune" })).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("Die gestapelte Tabelle sagt ihre Rollen selbst, damit kein Browser sie vergisst", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page);
+  await page.goto("/library?tab=upgrade&kept=false");
+  const table = page.locator('table[role="table"]');
+  await expect(table).toBeVisible();
+  // Display rules take the built-in meaning of table elements away in some browsers
+  const bare = await table.evaluate(
+    (t) => [...t.querySelectorAll("thead, tbody, tr, th, td")].filter((e) => !e.hasAttribute("role")).length,
+  );
+  expect(bare).toBe(0);
 });
 
 test("„Geht besser“ und „Aussortieren“ nebeneinander: jeder behält seine Wahl in der Adresse, auch am Telefon", async ({ page }) => {

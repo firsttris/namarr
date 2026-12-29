@@ -158,10 +158,10 @@ comparison; **Stop showing** puts away a download that is still loading or faile
 download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
 download from the **Downloads** view of the [inbox](automation.md#inbox).
 
-After replacing, a note says that the old file is in the trash (its [backup](#backups-of-replaced-and-deleted-files))
-and offers **Undo**, the same as in the history, and **Delete for good**. The latter asks first, is final and deletes
-only the old files of this replacement; one whose new file is gone stays, as it may be the last copy. The note stays
-for this tab of the browser; the backups and **History** offer both later.
+After replacing, a note offers **Undo**, the same as in the history, and **Delete backup**. The latter asks first, is
+final and deletes only the backups of this replacement; a backup whose new file is gone stays, as it may be the last
+copy. The note stays for this tab of the browser; [backups](#backups-of-replaced-and-deleted-files) and **History**
+offer both later.
 
 A film or season you have deleted under [Sort out](#sort-out) is not listed and nothing new is loaded for it. A download
 that was already on its way says that you deleted the old one.
