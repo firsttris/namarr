@@ -458,6 +458,7 @@ export class LibraryService {
     }
 
     const whole = job.status !== "cancelled" && job.status !== "failed";
+    const seen = new Set(items.flatMap((i) => [i.sourcePath, i.state === "done" ? (i.targetPath ?? i.sourcePath) : i.sourcePath]));
     if (whole) pruneLibraryFolder(db, root, presentPaths);
     // With the job: the panel and the line say it also after a restart. Read again, the job may have changed
     updateJob(db, jobId, {
@@ -465,7 +466,8 @@ export class LibraryService {
         ...getJob(db, jobId)!.config,
         changes: {
           added: [...presentPaths].filter((p) => !before.has(p)).length,
-          gone: whole ? [...before].filter((p) => !presentPaths.has(p)).length : 0,
+          // A file the check saw but did not recognize for sure is still there: the line names it as that
+          gone: whole ? [...before].filter((p) => !presentPaths.has(p) && !seen.has(p)).length : 0,
           empty: items.length === 0 && before.size > 0,
         },
       },

@@ -17,6 +17,7 @@ import {
   setSettings,
   updateItem,
   updateJob,
+  upsertLibraryFile,
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -95,6 +96,15 @@ describe("Mediathek aktualisieren", () => {
 
 describe("Mediathek aktualisieren: was gezählt wird", () => {
   const config = () => ({ mode: "media" as const, action: "test" as const, conflictPolicy: "skip" as const, check: tv() });
+
+  it("nennt eine Datei nicht „nicht mehr da“, die noch da ist und nur nicht sicher erkannt wurde", async () => {
+    await put("Dark.S01E01.German.1080p.WEB.mkv");
+    await put("qqq.unknown.thing.mkv");
+    await refresh();
+    const [title] = library.listOverview();
+    upsertLibraryFile(db, { titleId: title!.id, path: tv("qqq.unknown.thing.mkv"), size: 1 });
+    expect(getJob(db, await refresh())!.config.changes).toMatchObject({ gone: 0 });
+  });
 
   it("nennt nach einem abgebrochenen Lauf nichts als verschwunden, und einen leeren neuen Ordner nicht „leer geworden“", async () => {
     const first = await refresh();
