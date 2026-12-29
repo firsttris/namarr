@@ -149,6 +149,22 @@ test("Formate: ein Baustein kommt ans Ende, solange noch nie im Feld war", async
   await expect(field(page)).toHaveValue(`${before}{vf}`);
 });
 
+test("Formate: mit der Tabulatortaste ins Feld, ohne die Schreibmarke zu setzen: ein Baustein kommt ans Ende", async ({ page }) => {
+  await page.goto("/formats?kind=series");
+  await page.getByRole("button", { name: "+ Neu" }).click();
+  const before = await field(page).inputValue();
+  const blocks = page.getByRole("region", { name: "Bausteine" });
+  // As the keyboard comes: focus, then on with Tab
+  await field(page).focus();
+  await page.keyboard.press("Tab");
+  await blocks.getByRole("button", { name: /^Auflösung/ }).click();
+  await expect(field(page)).toHaveValue(`${before}{vf}`);
+  // A caret the user has moved counts
+  await field(page).press("Home");
+  await blocks.getByRole("button", { name: /^Jahr/ }).click();
+  await expect(field(page)).toHaveValue(`{y}${before}{vf}`);
+});
+
 test("Formate: solange die Testdateien laden, heißt kein Wert „fehlt“", async ({ page }) => {
   await page.goto("/formats?kind=series");
   await expect(newName(page)).toContainText("S0");

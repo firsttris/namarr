@@ -2787,7 +2787,7 @@
   "formats_tabs": "Formats",
   "formats_format": "Format",
   "formats_unsaved": "Not saved yet",
-  "formats_hintType": "Type, or click a building block on the right",
+  "formats_hintType": "Type, or click a building block",
   "formats_hintBuiltin": "Built in. Copy it to change it.",
   "formats_file": "File",
   "formats_becomes": "Becomes",

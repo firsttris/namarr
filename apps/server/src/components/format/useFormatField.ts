@@ -18,8 +18,11 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   const [active, setActive] = useState(0);
   /** Null while the field has no focus. */
   const [caret, setCaret] = useState<number | null>(null);
-  /** Whether the field ever had the focus: until then its cursor is nowhere anybody put it. */
-  const visited = useRef(false);
+  /**
+   * Whether anybody has put the cursor somewhere: by pointer, by a key that moves it or by typing. Focus alone, as
+   * the Tab key gives it, leaves it at the start, where nobody chose it to be.
+   */
+  const placed = useRef(false);
 
   const { segments, problems } = useMemo(() => scanTemplate(value), [value]);
   const broken = firstError(problems);
@@ -48,6 +51,7 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
     const { scrollX, scrollY } = window;
     if (touch) el.inputMode = "none";
     el.focus({ preventScroll: true });
+    placed.current = true;
     el.setSelectionRange(from, to);
     // The one way a browser keeps a change in its undo history
     if (!document.execCommand("insertText", false, text)) {
@@ -68,8 +72,8 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   /** A token at the cursor, as from a button; at the end while nobody has put the cursor anywhere. */
   const insert = (token: string) => {
     const el = area.current;
-    const from = (visited.current ? el?.selectionStart : undefined) ?? value.length;
-    const to = (visited.current ? el?.selectionEnd : undefined) ?? from;
+    const from = (placed.current ? el?.selectionStart : undefined) ?? value.length;
+    const to = (placed.current ? el?.selectionEnd : undefined) ?? from;
     const text = `{${token}}`;
     setSuggest(null);
     write(text, from, to, from + text.length);
@@ -88,6 +92,7 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   };
 
   const input = (text: string, at: number) => {
+    placed.current = true;
     onChange(text.replace(/[\r\n]+/g, ""));
     setCaret(at);
     const found = OPEN_TOKEN.exec(text.slice(0, at));
@@ -96,6 +101,7 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   };
 
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (/^(Arrow|Home|End|Page)/.test(e.key) || ((e.ctrlKey || e.metaKey) && e.key === "a")) placed.current = true;
     if (suggest && options.length) {
       if (e.key === "ArrowDown") setActive((a) => (a + 1) % options.length);
       else if (e.key === "ArrowUp") setActive((a) => (a - 1 + options.length) % options.length);
@@ -107,6 +113,7 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   };
 
   return {
+    kind,
     area,
     value,
     segments,
@@ -122,10 +129,12 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
     take,
     input,
     keyDown,
+    point: () => {
+      placed.current = true;
+    },
     // An event can arrive after the field was left
     select: () => {
       const here = document.activeElement === area.current;
-      if (here) visited.current = true;
       setCaret(here ? (area.current?.selectionStart ?? null) : null);
     },
     // At once: a click on a suggestion does not take the focus (preventDefault), and put off, this would close
