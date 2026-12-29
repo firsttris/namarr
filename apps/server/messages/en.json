@@ -1738,17 +1738,6 @@
   "library_filmSeriesUnignore": "Watch series again: {name}",
   "library_filmSearch": "Search {title}",
   "library_filmOwned": "in the library",
-  "library_storageTotal": "{size} used",
-  "library_storageFiles": [
-    {
-      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "in {shown} file",
-        "nPlural=other": "in {shown} files"
-      }
-    }
-  ],
   "library_storageDuplicates": "Clean up duplicates",
   "library_storageDuplicatesHint": "No loss of quality: the smaller files where a movie or episode is there more than once.",
   "library_storageByResolution": "By resolution",
@@ -1937,10 +1926,7 @@
   "jobs_doubt_numbered": "Numbered in order, because each file holds several episodes. Please look and confirm.",
   "content_tickFirst": "Tick what should be renamed.",
   "content_previewNone": "Preview",
-  "library_saveTitle": "Save space",
   "library_saveAbout": "about {size}",
-  "library_saveConvert": "Convert large files",
-  "library_saveConvertHint": "Estimated for H.265. Converting costs some quality. namarr does not convert whole files yet; on a title's page you can try it on a few scenes first.",
   "library_saveMissing": [
     {
       "declarations": ["input n", "input shown", "local nPlural = n: plural"],
@@ -1953,7 +1939,6 @@
   ],
   "library_saveWorth": "Worth it most",
   "library_saveNothing": "Nothing worth it: no file that was looked into is much larger than it needs to be.",
-  "library_saveLess": "about {size} less",
   "library_storageByFormat": "By format",
   "library_filterFormat": "Format",
   "library_formatAny": "Any format",
@@ -2079,18 +2064,17 @@
   "removed_done": "{tracks} removed",
   "storage_tracks": "Audio tracks not needed",
   "storage_tracksHint": "No loss of quality: audio tracks in other languages than those to keep.",
-  "storage_tracksFirst": "Under converting only what that frees on top is counted.",
   "storage_tracksNoKeep": "This needs the languages to keep.",
   "storage_tracksNoTool": "Removing needs ffprobe; it is missing on this system or does not start.",
   "storage_tracksShow": "Show the files",
   "storage_tracksNothing": "None found.",
   "storage_tracksUnknown": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} file that names no bit rate",
-        "nPlural=other": "{n} files that name no bit rate"
+        "nPlural=one": "{shown} file that names no bit rate",
+        "nPlural=other": "{shown} files that name no bit rate"
       }
     }
   ],
@@ -2997,5 +2981,94 @@
     }
   ],
   "history_error_withVideo": "Not undone: the subtitle stays with its video, which did not go back.",
-  "history_error_movedAlong": "The subtitle moved back with its video and stays with it."
+  "history_error_movedAlong": "The subtitle moved back with its video and stays with it.",
+  "storage_saves": "saves about {size}",
+  "storage_fine": "fine as it is",
+  "storage_protected": "better left as it is · {reasons}",
+  "storage_unread": "not looked into yet",
+  "storage_unestimated": "no estimate",
+  "storage_films": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} movie",
+        "nPlural=other": "{shown} movies"
+      }
+    }
+  ],
+  "storage_shows": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} series",
+        "nPlural=other": "{shown} series"
+      }
+    }
+  ],
+  "storage_seasons": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} season",
+        "nPlural=other": "{n} seasons"
+      }
+    }
+  ],
+  "storage_whole": "Whole library",
+  "storage_ways": "What you can save",
+  "storage_waysTotal": "Together",
+  "storage_convert": "Convert to {format}",
+  "storage_convertHint": "Costs some quality. An estimate: namarr does not convert whole files yet; on the page of a title you can first try it on a few scenes.",
+  "storage_worthKind": "Kind",
+  "storage_worthSeasons": "Seasons",
+  "storage_notListed": "Not listed",
+  "storage_lostDv": "{names}: converting would lose Dolby Vision.",
+  "storage_lostHdr10plus": "{names}: converting would lose HDR10+.",
+  "storage_more": "{n} more",
+  "storage_damaged": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} damaged or too short file",
+        "nPlural=other": "{shown} damaged or too short files"
+      }
+    }
+  ],
+  "storage_noDetails": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} file without a reliable running time or resolution",
+        "nPlural=other": "{shown} files without a reliable running time or resolution"
+      }
+    }
+  ],
+  "storage_format": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} file in a format that would hardly get smaller (AV1, XviD, DivX, VVC)",
+        "nPlural=other": "{shown} files in a format that would hardly get smaller (AV1, XviD, DivX, VVC)"
+      }
+    }
+  ],
+  "storage_allListed": "All files of this selection are counted.",
+  "storage_overlap": "What both would free is counted only once here.",
+  "storage_fileCount": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} file",
+        "nPlural=other": "{shown} files"
+      }
+    }
+  ],
+  "storage_convertTo": "Convert to"
 }
