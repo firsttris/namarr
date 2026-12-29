@@ -110,7 +110,8 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(page.getByText("Dune: Part Two")).toBeVisible();
   await expect(page.getByText("Dune: Part Three")).toHaveCount(0);
   await page.getByRole("button", { name: "Reihe ignorieren: Dune Filmreihe" }).click();
-  await expect(page.getByText("Ignoriert (1)")).toBeVisible();
+  await expect(page.getByText("Ignoriert: Dune Filmreihe")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Ignoriert 1" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Speicher" }).click();
   await expect(page.getByRole("heading", { name: "Ganze Mediathek" })).toBeVisible();
@@ -205,7 +206,7 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
     await page.goto("/library?tab=overview");
     const panel = page.getByRole("tabpanel");
     const kinds = panel.getByRole("group", { name: "Art" });
-    const sorts = panel.getByRole("group", { name: "Sortierung" });
+    const sorts = panel.getByLabel("Sortieren");
     const letters = panel.getByRole("navigation", { name: "A–Z" }).filter({ visible: true });
     await expect(letters).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -223,11 +224,14 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
       kinds.getByRole("button", { name: "Serien" }),
       kinds.getByRole("button", { name: "Filme" }),
       kinds.getByRole("button", { name: "Alle" }),
-      sorts.getByRole("button", { name: "Jahr" }),
-      sorts.getByRole("button", { name: "Probleme zuerst" }),
     ]) {
       await button.click();
       await expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(await places()).toEqual(before);
+    }
+    for (const order of ["year", "added", "issues"]) {
+      await sorts.selectOption(order);
+      await expect(page).toHaveURL(new RegExp(`sort=${order}`));
       expect(await places()).toEqual(before);
     }
     // With the colours of the system (high contrast) the chosen one still differs
@@ -237,7 +241,70 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
     await page.emulateMedia({ forcedColors: "none" });
     // A letter leads back to the order it belongs to
     await letters.getByRole("button", { name: "D", exact: true }).click();
-    await expect(sorts.getByRole("button", { name: "A–Z" })).toHaveAttribute("aria-pressed", "true");
+    await expect(sorts).toHaveValue("az");
+  }
+});
+
+test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und bleiben nach einem Blick auf einen Titel", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  const search = page.getByRole("searchbox", { name: "Film oder Serie suchen" });
+  await search.fill("du");
+  await page.getByRole("group", { name: "Art" }).getByRole("button", { name: "Filme" }).click();
+  await page.getByLabel("Sortieren").selectOption("year");
+
+  const years = page.getByRole("button", { name: /Alle Jahre/ });
+  await years.click();
+  const picker = page.getByRole("group", { name: "Erscheinungsjahr" });
+  await expect(picker.getByRole("button", { name: "2020" })).toBeDisabled();
+  await picker.getByRole("button", { name: "2021" }).click();
+  await expect(page).toHaveURL(/year=2021/);
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+
+  await expect(page.getByRole("status").filter({ hasText: "1 Titel" })).toBeVisible();
+  for (const name of ["„du“", "2021"]) await expect(page.getByRole("button", { name: `Filter entfernen: ${name}` })).toBeVisible();
+
+  await page.getByRole("link", { name: /Dune/ }).first().click();
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
+  await expect(search).toHaveValue("du");
+  await expect(page.getByLabel("Sortieren")).toHaveValue("year");
+  await expect(page).toHaveURL(/kind=movie/);
+  await expect(page).toHaveURL(/year=2021/);
+
+  // Kind and sorting stay
+  await page.getByRole("button", { name: "Alle Filter entfernen" }).click();
+  await expect(search).toHaveValue("");
+  await expect(page).not.toHaveURL(/year=|q=/);
+  await expect(page).toHaveURL(/kind=movie/);
+  await expect(page).toHaveURL(/sort=year/);
+});
+
+test("Mediathek: Filmreihen in drei Ansichten, gefunden auch über einen fehlenden Film", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  // The old address of the tab; the first test has ignored the one series
+  await page.goto("/library?tab=series");
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByRole("group", { name: "Art" }).getByRole("button", { name: "Filmreihen" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await panel.getByRole("group", { name: "Status" }).getByRole("button", { name: "Ignoriert" }).click();
+  await expect(panel.getByLabel("Zustand der Dateien")).toHaveCount(0);
+  await panel.getByRole("searchbox", { name: "Filmreihe oder Film suchen" }).fill("part two");
+  for (const view of ["Poster", "Karten", "Liste"]) {
+    await panel.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: view }).click();
+    await expect(panel.getByRole("heading", { name: "Dune Filmreihe" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Reihe wieder beachten: Dune Filmreihe" })).toBeVisible();
+    await expect(panel.getByText(/Dune: Part Two/)).toBeVisible();
   }
 });
 

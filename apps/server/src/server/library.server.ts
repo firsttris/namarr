@@ -30,6 +30,7 @@ import {
   type LibraryTitleRow,
   lastCheck,
   listCollections,
+  listImdbRatings,
   listLibraryEpisodes,
   listLibraryFiles,
   listLibraryTitles,
@@ -42,6 +43,7 @@ import {
   removeLibraryFileByPath,
   type SeriesProvider,
   setEpisodeIgnored,
+  setFilmInfo,
   setSeasonIgnored,
   setTitleIgnored,
   syncLibraryEpisodes,
@@ -83,6 +85,12 @@ export type LibraryTitleSummary = {
   title: string;
   year: number | null;
   poster: string | null;
+  /** As far as they were asked for. */
+  genres?: string[];
+  /** When the oldest of its files was written, in ms: the nearest thing to when it came. */
+  added?: number;
+  /** IMDb's, while its ratings are loaded. */
+  rating?: number;
   imdbId: string | null;
   tmdbId: string | null;
   tvdbId: string | null;
@@ -590,8 +598,10 @@ export class LibraryService {
     let resolvedPoster = title.poster;
 
     if (!imdbId || !resolvedPoster) {
-      const details = await provider.details("series", title.externalId, { language }).catch(() => undefined);
+      const details = await provider.details("series", title.externalId, { language, full: true }).catch(() => undefined);
       if (details) {
+        const { genres, overview } = details.details ?? {};
+        if (genres?.length) setFilmInfo(db, title, { genres, overview, language });
         resolvedTitle = details.title || resolvedTitle;
         resolvedYear = details.year ?? resolvedYear;
         resolvedPoster = details.poster ?? resolvedPoster;
@@ -710,6 +720,7 @@ export class LibraryService {
     const keep = getSettings(db).keepLanguages ?? [];
     const broken = brokenFiles(db);
     const gone = deletedOnPurpose(db).seasons;
+    const ratings = new Map(listImdbRatings(db).map((r) => [r.imdbId, r.rating]));
 
     const filesByTitle = new Map<number, LibraryFileRow[]>();
     for (const f of allFiles) {
@@ -753,6 +764,8 @@ export class LibraryService {
       const long = longFiles(files, eps);
       const duplicates = duplicatesOf(t, files, broken, long);
       const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
+      const added = files.reduce((oldest, f) => Math.min(oldest, f.media?.mtime ?? oldest), Infinity);
+      const rating = (t.imdbId && ratings.get(t.imdbId)) || undefined;
 
       return {
         id: t.id,
@@ -762,6 +775,9 @@ export class LibraryService {
         title: t.title,
         year: t.year,
         poster: t.poster,
+        genres: t.genres?.length ? t.genres : undefined,
+        added: Number.isFinite(added) ? added : undefined,
+        rating,
         imdbId: t.imdbId,
         tmdbId: t.tmdbId,
         tvdbId: t.tvdbId,

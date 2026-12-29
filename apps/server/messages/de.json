@@ -1350,7 +1350,7 @@
   "library_tabUpcoming": "Demnächst",
   "library_tabCheck": "Prüfung",
   "library_tabDownloads": "Downloads",
-  "library_filterAll": "Alle",
+  "library_filterAll": "Alles",
   "library_filterIncomplete": "Unvollständig",
   "library_filterDuplicates": "Doppelt",
   "library_filterWrong": "Falscher Name",
@@ -1537,8 +1537,7 @@
   "library_kindAll": "Alle",
   "library_kindSeries": "Serien",
   "library_kindMovies": "Filme",
-  "library_filterSearch": "Titel filtern…",
-  "library_noMatches": "Keine Titel für diesen Filter.",
+  "library_noMatches": "Nichts gefunden. Nimm einen Filter weg oder such nach etwas anderem.",
   "library_viewMode": "Ansicht",
   "library_viewPoster": "Poster",
   "library_viewCompact": "Karten",
@@ -1599,7 +1598,7 @@
   "player_error_notLocal": "Das geht nur auf dem Computer, auf dem namarr als Desktop-Programm läuft.",
   "library_trailer": "Trailer",
   "library_sortAlpha": "A–Z",
-  "library_sortYear": "Jahr",
+  "library_sortYear": "Neuestes Jahr zuerst",
   "library_sortIssues": "Probleme zuerst",
   "library_colTitle": "Titel",
   "library_colYear": "Jahr",
@@ -1648,7 +1647,6 @@
   "library_historyHeading": "Letzte Aktionen",
   "library_historyOpen": "In Historie öffnen",
   "library_historyUndone": "rückgängig",
-  "library_tabFilmSeries": "Filmreihen",
   "library_tabStorage": "Speicher",
   "library_healthFilter": "Zustand der Dateien",
   "library_healthAny": "Jeder Zustand",
@@ -1737,14 +1735,12 @@
   "library_filmSeriesHint": "Filmreihen, von denen du mindestens einen Film hast, laut TMDB. Angekündigte Filme zählen nicht.",
   "library_filmSeriesEmpty": "Noch keine Filmreihen gefunden. Dafür braucht es Filme in der Mediathek und einen TMDB-Schlüssel.",
   "library_filmSeriesProgress": "{have} von {total} Filmen",
-  "library_filmSeriesComplete": "Vollständig ({n})",
   "library_filmSeriesAllComplete": "Alle deine Filmreihen sind vollständig.",
   "library_filmSeriesNoGaps": "Keine offenen Lücken.",
   "library_filmSeriesNowIgnored": "Ignoriert: {name}",
   "library_filmSeriesNowWatched": "Wieder beachtet: {name}",
   "quasarr_resultCount": "{n} Treffer",
   "quasarr_error_noImdb": "Zu diesem Titel ist keine IMDb-ID bekannt, ohne sie kann Quasarr nicht suchen.",
-  "library_filmSeriesIgnored": "Ignoriert ({n})",
   "library_filmSeriesIgnore": "Reihe ignorieren: {name}",
   "library_filmSeriesUnignore": "Reihe wieder beachten: {name}",
   "library_filmSearch": "{title} suchen",
@@ -2861,5 +2857,51 @@
       }
     }
   ],
-  "storage_convertTo": "Umwandeln in"
+  "storage_convertTo": "Umwandeln in",
+  "library_searchTitles": "Film oder Serie suchen",
+  "library_searchCollections": "Filmreihe oder Film suchen",
+  "library_kindCollections": "Filmreihen",
+  "library_genre": "Genre",
+  "library_genreAny": "Alle Genres",
+  "clean_year": "Erscheinungsjahr",
+  "clean_yearAny": "Alle Jahre",
+  "clean_yearsEarlier": "Frühere Jahre",
+  "clean_yearsLater": "Spätere Jahre",
+  "library_yearHint": "Für einen Zeitraum ein zweites Jahr anklicken.",
+  "library_yearSpan": "{from} bis {to}",
+  "library_status": "Status",
+  "library_collectionComplete": "Vollständig",
+  "library_sortBy": "Sortieren",
+  "library_sortAdded": "Zuletzt hinzugefügt",
+  "library_sortRating": "Beste Bewertung zuerst",
+  "library_sortNear": "Fast vollständig zuerst",
+  "library_sortNewest": "Neuester Film zuerst",
+  "library_resultTitles": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Titel",
+        "countPlural=other": "{n} Titel"
+      }
+    }
+  ],
+  "library_resultCollections": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Filmreihe",
+        "countPlural=other": "{n} Filmreihen"
+      }
+    }
+  ],
+  "library_chipSearch": "„{query}“",
+  "library_chipRemove": "Filter entfernen: {name}",
+  "library_chipsClear": "Alle Filter entfernen",
+  "library_filmsSearch": "Suchen:",
+  "library_filmsMissing": "Fehlt:",
+  "library_colGenre": "Genre",
+  "library_colRating": "IMDb",
+  "library_colResolution": "Auflösung"
 }

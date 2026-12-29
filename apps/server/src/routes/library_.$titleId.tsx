@@ -356,6 +356,8 @@ function LibraryTitlePage() {
         <Link
           to="/library"
           search={from === "storage" ? { tab: "storage", space } : { tab: "overview", ...filtered }}
+          // The overview scrolls to where it was itself
+          resetScroll={from === "storage"}
           className={buttonClass({ variant: "ghost", size: "sm" })}
         >
           ← {m.library_backToLibrary()}

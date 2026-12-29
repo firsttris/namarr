@@ -20,6 +20,30 @@ check. If the source did not answer for a series, the page names it instead of g
 **Rescan** in the overview checks all of these folders again. namarr also does that on its own if you choose how
 often under **Settings → Folders → Automatic library rescan**; it is off until you do, and the overview says so.
 
+## Search, filter and sort
+
+The **Overview** has one bar for films, series and film series.
+
+- **Search** finds a title by its name; with **Film series** chosen also a series by any film in it, owned or missing.
+- **All** (films and series), **Films**, **Series**, **Film series**, then genre, year, state of the files and format.
+  State and format are not there for film series. A year takes one click; a second year makes it a period. Film series
+  match if any of their films is from then, and have the genres of the films you own.
+- The state buttons (**Everything**, **Incomplete**, **Duplicates**, **Wrong name**, **Ignored**; for film series
+  **Incomplete**, **Complete**, **Ignored**) count within the other filters. Sorting is apart from them: A–Z, newest
+  year, recently added, best rated, problems first; for film series A–Z, almost complete, newest film.
+- What is filtered for is listed below the bar, each removable; **Remove all filters** leaves kind, state, sorting and
+  view alone. All of it is in the address, so it is still there after a look at a title. The view (posters, cards,
+  list) is kept in the browser.
+
+Genres come from the source of each title and are filled in the background, one title after the other; until a title
+was asked for, the genre filter does not find it. AniDB names none. **Recently added** goes by the date of the oldest
+file of a title, so a title whose only file was replaced counts as new, and one copied in with its old date as old.
+**Best rated** needs the [IMDb ratings](#imdb-ratings), which exist for films only; the others come last.
+
+**A–Z** leaves out a leading article: *Der, Die, Das* and *The* when titles are German, *The, A, An* when they are
+English, *The* in other languages. Its limits: no other languages' articles, and an English *Die …* is only kept under D
+if namarr knows the word after it (*Die Hard, Die Hart, Die Another Day, Die My Love, Die Trying, Die Young*).
+
 ## Read one title again
 
 After you added, renamed or deleted files of one series or film outside namarr, **Read files again** on its page
@@ -392,7 +416,8 @@ The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and
 
 ## Film series
 
-**Film series** lists the series of films you have at least one film of, with the ones that are missing. They come from
+**Film series**, a kind in the overview, lists the series of films you have at least one film of, with the ones that are
+missing. They come from
 TMDB, so this needs a TMDB key, also when your movies come from another source. Announced films do not count. *Ignore* hides
 a series you do not want to complete.
 

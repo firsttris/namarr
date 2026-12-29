@@ -1,4 +1,4 @@
-/** Genres, plot and a missing IMDb ID of the films, asked from the source of each, one after the other. */
+/** Genres, plot and a missing IMDb ID of the films and series, asked from the source of each, one after the other. */
 import type { MetadataProvider } from "@namarr/core";
 import { type Db, getSettings, listLibraryTitles, type SeriesProvider, setFilmInfo } from "@namarr/db";
 
@@ -8,13 +8,20 @@ const GIVE_UP = 3;
 
 type Deps = {
   db: Db;
-  provider: (movies: SeriesProvider) => MetadataProvider | undefined;
+  provider: (source: SeriesProvider, kind: "movie" | "series") => MetadataProvider | undefined;
   log: { warn: (o: object, m?: string) => void };
   now?: () => number;
+  /** Between two series: they are many, and nobody waits for them. */
+  pause?: () => Promise<void>;
+  /** Something new is known. */
+  learned?: () => void;
 };
+
+const SERIES_PAUSE_MS = 250;
 
 export class FilmInfo {
   private running?: Promise<void>;
+  private series?: Promise<void>;
   readonly state = { done: 0, total: 0 };
 
   constructor(private readonly deps: Deps) {}
@@ -23,8 +30,9 @@ export class FilmInfo {
     return Boolean(this.running);
   }
 
+  /** The films; what sorting out waits for. */
   fill(): Promise<void> {
-    this.running ??= this.run()
+    this.running ??= this.run("movie")
       .catch((err) => this.deps.log.warn({ err }, "Details of the films could not be read"))
       .finally(() => {
         this.running = undefined;
@@ -32,33 +40,56 @@ export class FilmInfo {
     return this.running;
   }
 
-  private async run(): Promise<void> {
+  fillSeries(): Promise<void> {
+    this.series ??= this.run("series")
+      .catch((err) => this.deps.log.warn({ err }, "Details of the series could not be read"))
+      .finally(() => {
+        this.series = undefined;
+      });
+    return this.series;
+  }
+
+  /** Films first, then series. */
+  async fillAll(): Promise<void> {
+    await this.fill();
+    await this.fillSeries();
+  }
+
+  private async run(kind: "movie" | "series"): Promise<void> {
     const { db, log } = this.deps;
     const now = this.deps.now ?? Date.now;
     const { language } = getSettings(db);
     // Also after another language was chosen: genres of two languages do not filter together
     const due = listLibraryTitles(db).filter(
-      (t) => t.kind === "movie" && (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language),
+      // AniDB names no genres and bans whoever asks a lot
+      (t) =>
+        t.kind === kind && t.provider !== "anidb" && (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language),
     );
-    Object.assign(this.state, { done: 0, total: due.length });
+    // The progress shown while sorting out is about films
+    const state = kind === "movie" ? this.state : { done: 0, total: due.length };
+    Object.assign(state, { done: 0, total: due.length });
     let failed = 0;
+    let learned = false;
     for (const title of due) {
-      const provider = this.deps.provider(title.provider);
+      const provider = this.deps.provider(title.provider, kind);
       if (!provider) continue;
+      if (kind === "series") await (this.deps.pause ?? (() => new Promise<void>((r) => setTimeout(r, SERIES_PAUSE_MS).unref())))();
       try {
-        const found = await provider.details("movie", title.externalId, { language, full: true });
+        const found = await provider.details(kind, title.externalId, { language, full: true });
         const { genres, overview } = found.details ?? {};
         setFilmInfo(db, title, { genres, overview, imdbId: found.ids?.imdb, language });
+        learned ||= Boolean(genres?.length);
         failed = 0;
       } catch (err) {
         // The source is there, it only does not have this one
         if ((err as { status?: number }).status === 404) setFilmInfo(db, title, { language });
         else if (++failed === GIVE_UP) {
-          log.warn({ err }, "The metadata source does not answer, details of films wait");
-          return;
+          log.warn({ err }, "The metadata source does not answer, details of titles wait");
+          break;
         }
       }
-      this.state.done++;
+      state.done++;
     }
+    if (learned) this.deps.learned?.();
   }
 }

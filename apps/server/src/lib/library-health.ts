@@ -1,4 +1,5 @@
 import { isBroken } from "~/lib/library-copies";
+import { type Listed, listedSearch } from "~/lib/library-list";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import type { LibraryHealth } from "~/server/library-health.server";
 
@@ -8,13 +9,20 @@ export type HealthFilter = (typeof HEALTH_FILTERS)[number];
 const searchHealth = searchEnum(HEALTH_FILTERS);
 export const OVERVIEW_FILTERS = ["all", "incomplete", "duplicates", "wrong", "ignored"] as const;
 export type OverviewFilter = (typeof OVERVIEW_FILTERS)[number];
-const searchFilter = searchEnum(OVERVIEW_FILTERS);
+/** `complete` is a state of the series of films only. */
+const searchFilter = searchEnum([...OVERVIEW_FILTERS, "complete"] as const);
 
-export type Filtered = { filter?: OverviewFilter; health?: HealthFilter; language?: string; format?: string };
+export type Filtered = Listed & { filter?: OverviewFilter | "complete"; health?: HealthFilter; language?: string; format?: string };
 /** What was filtered for, in the address of the library and of a title opened from there. A language belongs to a condition. */
 export const filteredSearch = (s: Search): Filtered => {
   const health = searchHealth(s.health);
-  return { filter: searchFilter(s.filter), health, language: health && searchString(s.language), format: searchString(s.format) };
+  return {
+    ...listedSearch(s),
+    filter: searchFilter(s.filter),
+    health,
+    language: health && searchString(s.language),
+    format: searchString(s.format),
+  };
 };
 
 const LOW = new Set(["720p", "576p", "480p", "360p"]);

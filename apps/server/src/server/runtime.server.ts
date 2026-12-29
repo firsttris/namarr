@@ -259,7 +259,11 @@ export function runtime(): Runtime {
     jobs,
     provider: (choice) => provider(getSettings(db), choice),
     log,
-    changed: inspect,
+    changed: () => {
+      inspect();
+      // New titles: what genres they have
+      void filmInfo.fillAll();
+    },
   });
   const content = new ContentCheckService({
     db,
@@ -335,7 +339,12 @@ export function runtime(): Runtime {
     settleFirst: () => jobs.settleFirst(),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
-  const filmInfo = new FilmInfo({ db, provider: (movies) => provider(getSettings(db), { movies }), log });
+  const filmInfo = new FilmInfo({
+    db,
+    provider: (source, kind) => provider(getSettings(db), kind === "movie" ? { movies: source } : { series: source }),
+    log,
+    learned: () => bus.emit({ type: "library.updated" }),
+  });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
   const omdb = new OmdbRatings({ db, log });
   const sortOut = new SortOutService({ db, watched, ratings, omdb, info: filmInfo });
@@ -417,6 +426,9 @@ export function runtime(): Runtime {
   setInterval(() => void library.refreshDueSeries(), EPISODES_REFRESH_MS).unref();
   // A library from before an update, or files changed while namarr was off; not at once, a drive may still be mounting
   setTimeout(inspect, INSPECT_FIRST_MS).unref();
+  // Genres of titles from before this was asked, and what is due again
+  setTimeout(() => void filmInfo.fillAll(), INSPECT_FIRST_MS).unref();
+  setInterval(() => void filmInfo.fillAll(), EPISODES_REFRESH_MS).unref();
   // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
   // though: a drive that hangs must not keep the other folders from being watched.
   const resumed = jobs
