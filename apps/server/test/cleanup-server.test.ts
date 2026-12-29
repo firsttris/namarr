@@ -6,12 +6,14 @@ import {
   type Db,
   getLibraryFileByPath,
   getSettings,
+  insertOperation,
   listKeeps,
   listOperations,
   openDatabase,
   replaceImdbRatings,
   saveCollection,
   saveOmdbRating,
+  setConversion,
   setFileMedia,
   setFilmInfo,
   setMovieDetails,
@@ -29,7 +31,11 @@ import { LibraryService } from "~/server/library.server";
 import { WatchedService } from "~/server/watched.server";
 import { type FakeItem, FakeJellyfin, type Watch } from "./fake-media";
 
-const fail = vi.hoisted(() => ({ rename: undefined as ((from: string) => void) | undefined }));
+const fail = vi.hoisted(() => ({
+  rename: undefined as ((from: string) => void) | undefined,
+  /** Another path that is the same file on the disk, as a second mount of a folder shows it. */
+  same: undefined as { path: string; as: string } | undefined,
+}));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   const mocked = {
@@ -38,6 +44,7 @@ vi.mock("node:fs/promises", async (original) => {
       fail.rename?.(String(from));
       return real.rename(from, to);
     },
+    stat: (file: string) => real.stat(fail.same?.path === String(file) ? fail.same.as : file),
   };
   return { ...mocked, default: mocked };
 });
@@ -60,6 +67,7 @@ const quiet = { info: () => {}, error: () => {}, warn: () => {} };
 
 beforeEach(async () => {
   fail.rename = undefined;
+  fail.same = undefined;
   tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-cleanup-")));
   movies = path.join(tmp, "movies");
   await fs.mkdir(movies);
@@ -515,5 +523,234 @@ describe("Aufräumen: Kritikerwertungen", () => {
     };
     await new CleanupService({ db, watched, omdb, now: () => NOW }).loadCritics();
     expect(asked).toEqual(["tt2", "tt1"]);
+  });
+});
+
+const skipped = (why: string) => [{ status: "skipped", reason: expect.stringContaining(why) }];
+
+/** Previews version `which`, does `between`, and deletes. */
+async function removeAfter(title: string, which: number, between: () => unknown) {
+  const { chosen, preview } = await previewed(title, which);
+  await between();
+  return cleanup.remove([{ ...chosen, signature: preview.signature }]);
+}
+
+describe("Aufräumen: die Fassung, die bleiben soll", () => {
+  it("löscht nicht, wenn sie dieselbe Datei ist wie die angekreuzte, über einen zweiten Einhängepunkt gesehen", async () => {
+    const { files } = await two();
+    fail.same = { path: files[0]!, as: files[1]! };
+    const [p] = await cleanup.preview([await ticked("Film", 1)]);
+    expect(p).toMatchObject({ refused: expect.stringContaining("gone_skip_version") });
+  });
+
+  it("holt alles zurück, wenn sie mit dem Verschieben verschwindet", async () => {
+    const { files } = await two();
+    const before = await tree();
+    const { rmSync, writeFileSync } = await import("node:fs");
+    fail.rename = (from) => {
+      if (from === files[1]) rmSync(files[0]!);
+    };
+    const [result] = await remove("Film", 1);
+    fail.rename = undefined;
+    expect(result).toMatchObject({ status: "failed", reason: expect.stringContaining("gone_skip_version") });
+    writeFileSync(files[0]!, "x".repeat(40));
+    expect(await tree()).toEqual(before);
+    expect(listOperations(db)).toEqual([]);
+  });
+
+  it("zählt eine leere Datei nicht als Fassung, die bleibt", async () => {
+    const { files } = await two();
+    await fs.writeFile(files[0]!, "");
+    const [p] = await cleanup.preview([await ticked("Film", 1)]);
+    expect(p).toMatchObject({ refused: expect.stringContaining("gone_skip_version") });
+  });
+
+  it("löscht nicht, wenn sie seit der Vorschau ersetzt wurde", async () => {
+    const { files } = await two();
+    const results = await removeAfter("Film", 1, () => fs.writeFile(files[0]!, "something else"));
+    expect(results).toMatchObject(skipped("gone_skip_files"));
+  });
+
+  it("stellt eine beschädigte hinter die heilen und sagt es, auch in der Vorschau", async () => {
+    const { files } = await two();
+    const row = getLibraryFileByPath(db, files[0]!)!;
+    setFileMedia(db, row, { ...row.media!, problem: "truncated" }, []);
+    const { versions } = await the("Film");
+    expect(versions.map((v) => [v.quality, v.damaged])).toEqual([
+      ["480p", undefined],
+      ["1080p", true],
+    ]);
+    expect((await previewed("Film", 0)).preview.damagedStays).toBe(true);
+    expect((await previewed("Film", 1)).preview.damagedStays).toBeUndefined();
+  });
+
+  it("nennt auch eine viel zu kurze Fassung beschädigt", async () => {
+    const { title, files } = await two();
+    setMovieDetails(db, title, { collectionId: null, runtime: 100, tmdbId: "1" }, new Date(NOW));
+    for (const [i, duration] of [600, 6000].entries()) {
+      const row = getLibraryFileByPath(db, files[i]!)!;
+      setFileMedia(db, row, { ...row.media!, duration }, []);
+    }
+    expect((await the("Film")).versions.map((v) => [v.quality, v.damaged])).toEqual([
+      ["480p", undefined],
+      ["1080p", true],
+    ]);
+  });
+});
+
+describe("Aufräumen: was beim Umwandeln offen ist", () => {
+  async function queued(state: "running" | "failed", step?: { file: string; part: string; backup: string; size: number }) {
+    const { files } = await film("A");
+    const row = getLibraryFileByPath(db, files[0]!)!;
+    const c = addConversion(db, { fileId: row.id, path: row.path, size: row.size, mtime: 0, format: "h265", quality: "balanced" });
+    setConversion(db, c.id, { state, step });
+    return files[0]!;
+  }
+
+  it("löscht keine Datei, die gerade umgewandelt wird", async () => {
+    await queued("running");
+    expect(await remove("A")).toMatchObject(skipped("gone_skip_busy"));
+  });
+
+  it("löscht keine Datei, deren Tausch noch offen ist", async () => {
+    const file = await queued("failed", { file: "f", part: "p", backup: "b", size: 5 });
+    expect(await remove("A")).toMatchObject(skipped("gone_skip_busy"));
+    await expect(fs.stat(file)).resolves.toBeDefined();
+  });
+
+  it("sagt, welche Fassungen schon zum Verkleinern anstehen", async () => {
+    await queued("running");
+    expect((await the("A")).versions[0]!.queued).toBe(true);
+  });
+});
+
+describe("Aufräumen: feste Zeiten", () => {
+  it("richtet sich nicht nach Jahren, die unter „Aussortieren“ einmal eingestellt waren", async () => {
+    await film("Neu");
+    jellyfin.items.at(-1)!.watch = undefined;
+    jellyfin.items.at(-1)!.added = "2026-01-01T00:00:00.0000000Z";
+    const row = getLibraryFileByPath(db, path.join(movies, "Neu", "Neu.mkv"))!;
+    setFileMedia(db, row, { ...row.media!, mtime: Date.parse("2026-01-01") }, []);
+    setSettings(db, { sortOut: { neverYears: 0.5, seenYears: 0.1 } });
+    expect((await the("Neu")).watch).toBeUndefined();
+  });
+});
+
+describe("Aufräumen: warum nichts gelöscht werden kann, oder wessen Favoriten fehlen", () => {
+  const warning = async () => (await cleanup.overview()).warning;
+
+  it("sagt nichts, wenn alles stimmt, und nichts ohne Medienserver", async () => {
+    expect(await warning()).toBeUndefined();
+    setSettings(db, { libraryRefresh: [], watched: undefined });
+    expect(await warning()).toBeUndefined();
+  });
+
+  it("nennt neue Personen, unbestätigte Auswahl, fehlende Person und den entfernten Server", async () => {
+    jellyfin.users.push({ id: "cleo", name: "Cleo" });
+    await watched.read(true);
+    expect(await warning()).toEqual({ kind: "newUsers", names: ["Cleo"] });
+    jellyfin.users = [jellyfin.users[0]!];
+    await watched.read(true);
+    expect(await warning()).toEqual({ kind: "stale" });
+    setSettings(db, { watched: undefined });
+    expect(await warning()).toEqual({ kind: "unconfirmed" });
+    setSettings(db, { libraryRefresh: [], watched: { users: ["x"], mode: "all" } });
+    expect(await warning()).toEqual({ kind: "stale" });
+  });
+
+  it("sagt, wenn der Medienserver nicht antwortet", async () => {
+    jellyfin.down = true;
+    // Asked again, not from the answer of a moment ago
+    setSettings(db, { watched: { users: ["jellyfin:media:8096:ben", "jellyfin:media:8096:anna"], mode: "all" } });
+    expect(await warning()).toEqual({ kind: "unreachable" });
+  });
+});
+
+describe("Aufräumen: Schutz, den je nur eine Zeile hält", () => {
+  const long = async () => {
+    await film("Alt", { watch: seen() });
+    return path.join(movies, "Alt", "Alt.mkv");
+  };
+  const move = (from: string, to: string, at: string) =>
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "move",
+      fromPath: from,
+      toPath: to,
+      size: 10,
+      inode: 1,
+      mtime: 1,
+      createdDirs: [],
+      executedAt: new Date(at),
+    });
+
+  it("zählt, was namarr selbst neulich einsortiert hat, als neu", async () => {
+    const file = await long();
+    expect((await the("Alt")).watch).toBe("long");
+    move("/downloads/Alt.mkv", file, "2026-11-01");
+    expect((await the("Alt")).watch).toBeUndefined();
+  });
+
+  it("folgt Umbenennungen in der Mediathek zurück: aufgeräumte Namen machen nichts neu", async () => {
+    const file = await long();
+    move("/downloads/Alt.mkv", path.join(movies, "alt.mkv"), "2019-01-01");
+    move(path.join(movies, "alt.mkv"), file, "2026-11-01");
+    expect((await the("Alt")).watch).toBe("long");
+  });
+
+  it("zählt Angefangenes ohne Datum als vor Kurzem angesehen", async () => {
+    await film("Halb", { watch: { anna: { position: 500 } } });
+    expect((await the("Halb")).recent).toBe(true);
+  });
+
+  it("lässt Untertitel liegen, die auch nach der bleibenden Fassung heißen", async () => {
+    const { title, files } = await film("Film");
+    const other = await write(path.join(movies, "Film", "Film.mp4"), 5);
+    upsertLibraryFile(db, { titleId: title.id, path: other, size: 5 });
+    await write(path.join(movies, "Film", "Film.de.srt"));
+    for (const which of [0, 1]) {
+      const { preview } = await previewed("Film", which);
+      expect(preview.files.map((f) => path.basename(f.path))).toHaveLength(1);
+    }
+    expect(files).toHaveLength(1);
+  });
+
+  it("nimmt aus einem Ordner, in dem ein anderer Film als „Kurzfilm“ liegt, weder ihn noch das Poster", async () => {
+    await film("A");
+    const short = await write(path.join(movies, "A", "shorts", "B.mkv"));
+    const b = upsertLibraryTitle(db, { provider: "tmdb", externalId: "90", kind: "movie", title: "B", rootFolder: movies });
+    upsertLibraryFile(db, { titleId: b.id, path: short, size: 10 });
+    await write(path.join(movies, "A", "poster.jpg"));
+    expect((await previewed("A")).preview.files.map((f) => path.basename(f.path))).toEqual(["A.mkv"]);
+  });
+
+  it("sagt in der Vorschau, dass es ein Favorit sein könnte, wenn der Server den Film nicht kennt", async () => {
+    await film("Unbekannt");
+    jellyfin.items = [SIGN];
+    expect((await previewed("Unbekannt")).preview.unsure).toBe(true);
+  });
+
+  it("löscht höchstens 100 Filme auf einmal", async () => {
+    for (let n = 0; n < 101; n++) await film(`Film ${n}`);
+    const films = await listed();
+    const chosen = films.map((f) => ({ id: f.id, mark: f.mark, versions: f.versions.map((v) => v.id), signature: "x" }));
+    expect(await cleanup.remove(chosen)).toHaveLength(100);
+  });
+
+  it("zählt erzwungene Untertitel nicht, Untertiteldateien schon, und sagt nichts über ungelesene Dateien", async () => {
+    setSettings(db, { keepLanguages: ["de"] });
+    const forced = await film("Erzwungen", { versions: [{ audio: ["fr"] }] });
+    const row = getLibraryFileByPath(db, forced.files[0]!)!;
+    setFileMedia(db, row, { ...row.media!, subtitles: [{ codec: "srt", language: "de", forced: true }] }, []);
+    const beside = await film("Daneben", { versions: [{ audio: ["fr"] }] });
+    const other = getLibraryFileByPath(db, beside.files[0]!)!;
+    setFileMedia(db, other, other.media!, ["de"]);
+    const half = await film("Halb gelesen", { versions: [{ audio: ["fr"] }] });
+    const unread = await write(path.join(movies, "Halb gelesen", "zwei.mkv"));
+    upsertLibraryFile(db, { titleId: half.title.id, path: unread, size: 10 });
+    expect((await the("Erzwungen")).foreign).toEqual(["fr"]);
+    expect((await the("Daneben")).foreign).toBeUndefined();
+    expect((await the("Halb gelesen")).foreign).toBeUndefined();
   });
 });

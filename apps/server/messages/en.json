@@ -2390,7 +2390,6 @@
   "subsync_atStart": "{shift} at the start",
   "fileops_undo_timesKept": "Its times were changed and the old version is deleted: the file stays",
   "upgrade_keptNotSorted": "“Leave it” is only about picture and sound. What “Clean up” lists is what “Keep” there decides.",
-  "sort_firstOnly": "{n} at a time: the first {n} come next",
   "sort_unsure": "Not clear on the media server, could be a favourite there",
   "sort_goOnWithout": "Go on without a media server",
   "sort_imdbOff": "IMDb ratings are off. Turned on, your server downloads the daily file title.ratings.tsv.gz from datasets.imdbws.com and keeps only your films.",
@@ -2865,5 +2864,13 @@
         "countPlural=other": "only {n} votes"
       }
     }
-  ]
+  ],
+  "clean_damaged": "Damaged",
+  "clean_damagedStays": "Careful: what stays is damaged.",
+  "clean_firstRemove": "“Remove” takes {n} films at a time, the first {n} now",
+  "clean_firstShrink": "“Shrink” takes {n} files at a time, the first {n} now",
+  "clean_warnUnreachable": "The media server does not answer. Favourites and what was watched are missing, and nothing is deleted.",
+  "clean_warnUnconfirmed": "Whose state counts is not confirmed yet. Favourites are missing, and nothing is deleted.",
+  "clean_warnStale": "A chosen person or the media server is missing. Favourites may be missing, and nothing is deleted.",
+  "clean_warnNewUsers": "New on the media server and not counted, their favourites neither: {names}"
 }

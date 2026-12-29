@@ -233,26 +233,29 @@ export class WatchedService {
       if (f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
       else others.push(f.path);
     }
+    const files = await filesOf({ videos, others, roots });
+    const going = new Set(files.map((f) => `${f.device}:${f.inode}`));
     // A version that stays has to be there: the list said it does, and it may be the only one left
-    const staying: string[] = [];
+    const staying: { file: string; seen: string }[] = [];
     for (const f of unit.staying) {
       const file = await realFile(f.path, folders);
       const st = await fs.stat(file).catch(() => undefined);
-      // Or be a link to a file that goes
-      if (!st?.isFile() || rows.has(await fs.realpath(file))) throw new Error(msg("gone_skip_version"));
-      staying.push(`${file}\0${st.size}\0${st.ino}`);
+      // Empty replaces nothing. A link to a file that goes, or that file itself seen through a second mount of its
+      // folder (one name, so no hard link), is no other version
+      if (!st?.isFile() || !st.size || rows.has(await fs.realpath(file)) || (st.nlink < 2 && going.has(`${st.dev}:${st.ino}`)))
+        throw new Error(msg("gone_skip_version"));
+      staying.push({ file, seen: `${file}\0${st.size}\0${st.ino}` });
     }
-    const files = await filesOf({ videos, others, roots });
     for (const f of files) {
       const id = extras.get(f.path);
       const row = id === undefined ? undefined : getLibraryFileById(this.deps.db, id);
       if (row) rows.set(f.path, row);
     }
     const signature = createHash("sha256")
-      .update(JSON.stringify([signatureOf(files), unit.mark, staying.sort()]))
+      .update(JSON.stringify([signatureOf(files), unit.mark, staying.map((s) => s.seen).sort()]))
       .digest("hex")
       .slice(0, 32);
-    return { files, rows, signature };
+    return { files, rows, signature, staying: staying.map((s) => s.file) };
   }
 
   private describe(e: unknown): string {
@@ -327,12 +330,13 @@ export class WatchedService {
           if (found.signature !== signature) throw new Skip(msg("gone_skip_files"));
           const converting = new Set(
             listConversions(this.deps.db)
-              .filter((c) => c.state === "queued" || c.state === "running")
+              // Also one whose exchange of the files is still to be settled
+              .filter((c) => c.state === "queued" || c.state === "running" || c.step)
               .map((c) => c.fileId),
           );
           if (files.some((f) => isBeingHandled(this.deps.db, f.path)) || unit.fileRows.some((f) => converting.has(f.id)))
             throw new Skip(msg("gone_skip_busy"));
-          const operationIds = await this.moveAside(unit, files, rows);
+          const operationIds = await this.moveAside(unit, files, rows, found.staying);
           out.push({ ...named, status: "deleted", frees: freedBytes(files), operationIds });
         } catch (e) {
           out.push({ ...named, status: e instanceof Failed ? "failed" : "skipped", reason: this.describe(e) });
@@ -390,7 +394,7 @@ export class WatchedService {
   }
 
   /** The videos last: stopped half way, the film still plays. All of them or none. */
-  private async moveAside(unit: DeleteUnit, files: UnitFile[], rows: Map<string, LibraryFileRow>): Promise<number[]> {
+  private async moveAside(unit: DeleteUnit, files: UnitFile[], rows: Map<string, LibraryFileRow>, staying: string[]): Promise<number[]> {
     const { db, log } = this.deps;
     const ordered = [...files].sort((a, b) => Number(a.kind === "video") - Number(b.kind === "video"));
     const moved: { id: number; from: string; backup: string }[] = [];
@@ -434,6 +438,14 @@ export class WatchedService {
         }
         this.noteAside(id, row?.path);
         moved.push(entry);
+      }
+      // Where a mount and a hard link together hid that it was the same file, it is gone now: everything goes back
+      for (const file of staying) {
+        const there = await fs.stat(file).then(
+          (st) => st.isFile() && st.size > 0,
+          () => false,
+        );
+        if (!there) throw new Error(msg("gone_skip_version"));
       }
     } catch (e) {
       const stuck: string[] = [];

@@ -499,7 +499,8 @@ format of its best file, and its size, with a bar against your largest film. In 
 | Hint | When it holds |
 |---|---|
 | Weak for *genre* | Its IMDb rating is among the worst tenth of your films of that genre (from 20 rated films of the genre). |
-| Duplicate: *n* versions | The same film in several files of the same edition. The parts of a film (CD1, CD2) are one version. |
+| Duplicate: *n* versions | The same film in several files of the same edition. The parts of a film (CD1, CD2) are one version, also when they differ in quality or format. |
+| Damaged | Cut off, unreadable by the [file check](#silent-damage), or far shorter than the film runs. A damaged version stands behind the whole ones. |
 | Only *language* | No audio track and no subtitle (forced ones aside) in a language to keep, and every track names its language. |
 | Favourite, Watched recently | Favourite on the media server, or started or watched in the last 6 months. **Select all** leaves these out; tick them one by one if you want them. |
 
@@ -536,6 +537,12 @@ brings you to the list as you left it, ticks and position included. Leave anothe
   estimate.
 - **Remove** opens the preview below.
 
+**Remove** takes at most 100 films at a time and **Shrink** at most 1,000 files; with more ticked the bar says so. What
+is left stays ticked for the next time, and files already waiting to be made smaller are not sent again.
+
+One line above the table says when the media server does not answer, whose state counts is not confirmed, a chosen person
+or the server is missing, or somebody new on the server does not count yet: then favourites may be unknown.
+
 With the filter **Duplicates**, each film has its versions under it, the best first, each with its own checkbox. The bar
 says when no version of a film would stay. Without the filter, a tick on a duplicate film means all its versions.
 
@@ -545,7 +552,9 @@ says when no version of a film would stay. Without the filter, a tick on a dupli
   deleted, and how long backups are kept; so does the message afterwards. Art and extras of a folder go only when the folder is that
   film's alone. Of a single version only its own files go. At most 100 films at once.
 - Right before, the media server is asked again. A film that was watched, made a favourite, kept or changed since the
-  preview, a file waiting to be made smaller, and a version whose other version is gone meanwhile are skipped and named.
+  preview, a file waiting to be made smaller or whose conversion is not settled, and a version whose other version is
+  gone, empty or in truth the same file (a second mount of its folder) meanwhile are skipped and named. The preview warns
+  when what stays is damaged.
 - How long backups are kept is said before you confirm; if it was changed meanwhile, the deletion is refused.
 - The files are not deleted at once: they **move to the backup** as `*.namarr-bak-*` (see below), a name media servers
   do not read as a video. **Undo** here or in **History** brings them back, until the backup is deleted, by you or after

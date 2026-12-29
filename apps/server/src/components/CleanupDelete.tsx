@@ -177,6 +177,7 @@ function Preview({
         {preview.data?.map((u) => (
           <section key={u.key} className="flex flex-col gap-1">
             <h3 className="m-0 text-sm font-semibold text-strong">{u.title ? nameOf(u) : u.key}</h3>
+            {u.damagedStays && <span className="text-[13px] text-danger">{m.clean_damagedStays()}</span>}
             {hintsOf(u).map((hint) => (
               <span key={hint} className="text-[13px] text-accent">
                 {hint}

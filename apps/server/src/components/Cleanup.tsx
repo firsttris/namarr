@@ -21,9 +21,13 @@ import {
   NOTES,
   type Note,
   nextSort,
+  REMOVE_AT_ONCE,
+  removeBatch,
+  SHRINK_AT_ONCE,
   type Sorting,
   selectable,
   selection,
+  shrinkBatch,
   sortFilms,
   sortingOf,
   sortParam,
@@ -34,9 +38,6 @@ import { languageName } from "~/lib/library-health";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 import type { CleanupOverview } from "~/server/cleanup.server";
-
-/** As the server takes at once. */
-const MAX = 100;
 
 type Address = {
   /** Filters and sorting, as they stand in the address. */
@@ -55,6 +56,12 @@ export function Cleanup(address: Address) {
   if (error) return <ErrorNote error={error} onRetry={() => void refetch()} />;
   if (!data) return <p className="m-0 text-sm text-muted">{m.gone_asking()}</p>;
   return <Loaded data={data} {...address} />;
+}
+
+function warningText(warning: NonNullable<CleanupOverview["warning"]>): string {
+  if (warning.kind === "newUsers") return m.clean_warnNewUsers({ names: warning.names.join(", ") });
+  if (warning.kind === "unreachable") return m.clean_warnUnreachable();
+  return warning.kind === "stale" ? m.clean_warnStale() : m.clean_warnUnconfirmed();
 }
 
 /** A row of the table: a film, or in "Duplicates" one of its versions under it. */
@@ -122,12 +129,13 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
       return next;
     });
   const asked = () =>
-    picked.chosen.map(({ film, versions }) => ({
+    removing.films.map(({ film, versions }) => ({
       id: film.id,
       versions: versions.map((v) => v.id),
       mark: ticks.get(versions[0]!.id)!,
     }));
-  const files = picked.chosen.flatMap((c) => c.versions.flatMap((v) => v.files));
+  const removing = removeBatch(picked.chosen);
+  const shrinking = shrinkBatch(picked.chosen);
   const done = () => {
     setTicks(new Map());
     return qc.invalidateQueries({ queryKey: ["cleanup"] });
@@ -173,6 +181,14 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
 
   return (
     <div className="flex flex-col gap-4">
+      {data.warning && (
+        <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-accent sm:px-5">
+          <span className="min-w-0 flex-grow basis-64">{warningText(data.warning)}</span>
+          <Link to="/settings" search={{ tab: "refresh" }} className={buttonClass({ size: "sm" })}>
+            {m.clean_toSettings()}
+          </Link>
+        </Panel>
+      )}
       {!data.ratings && (
         <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-muted sm:px-5">
           <span className="min-w-0 flex-grow basis-64">{m.clean_noRatings()}</span>
@@ -200,7 +216,7 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
             {m.clean_head({ count: listed.length, n: num(listed.length), size: size(listed.reduce((n, f) => n + filmSize(f), 0)) })}
           </h2>
           <div className="flex-1 basis-60 text-[13px] text-soft">{order}</div>
-          <div className="flex flex-wrap gap-2">
+          <div className="relative flex flex-wrap gap-2">
             <Select
               aria-label={m.clean_genre()}
               value={genre}
@@ -264,7 +280,12 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
       >
         <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
           {said}
-          {picked.films.length > MAX && <div className="text-xs font-normal text-muted">{m.sort_firstOnly({ n: MAX })}</div>}
+          {!kept && removing.more && (
+            <div className="text-xs font-normal text-muted">{m.clean_firstRemove({ n: num(REMOVE_AT_ONCE) })}</div>
+          )}
+          {!kept && shrinking.more && (
+            <div className="text-xs font-normal text-muted">{m.clean_firstShrink({ n: num(SHRINK_AT_ONCE) })}</div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {kept ? (
@@ -288,25 +309,34 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
               )}
               <Button
                 className="h-11"
-                disabled={!files.length}
+                disabled={!shrinking.fileIds.length}
                 onClick={() =>
                   setConverting({
-                    // As the dialog takes at most
-                    fileIds: files.slice(0, 1000),
-                    name: picked.films.length === 1 ? picked.films[0]!.title : m.clean_films({ n: picked.films.length }),
+                    fileIds: shrinking.fileIds,
+                    name: shrinking.films === 1 ? picked.films[0]!.title : m.clean_films({ n: shrinking.films }),
                   })
                 }
               >
-                {picked.savings ? m.clean_shrinkSize({ size: size(picked.savings) }) : m.clean_shrink()}
+                {shrinking.savings ? m.clean_shrinkSize({ size: size(shrinking.savings) }) : m.clean_shrink()}
               </Button>
-              <Button variant="accent" className="h-11" disabled={!picked.versions} onClick={() => setReviewing(asked().slice(0, MAX))}>
-                {picked.versions ? m.clean_removeSize({ size: size(picked.size) }) : m.clean_remove()}
+              <Button variant="accent" className="h-11" disabled={!picked.versions} onClick={() => setReviewing(asked())}>
+                {picked.versions ? m.clean_removeSize({ size: size(removing.size) }) : m.clean_remove()}
               </Button>
             </>
           )}
         </div>
       </section>
-      {converting && <ConvertDialog fileIds={converting.fileIds} name={converting.name} onClose={() => setConverting(undefined)} />}
+      {converting && (
+        <ConvertDialog
+          fileIds={converting.fileIds}
+          name={converting.name}
+          onClose={() => {
+            setConverting(undefined);
+            // What waits now is left out the next time
+            void qc.invalidateQueries({ queryKey: ["cleanup"] });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -399,7 +429,7 @@ function Table({
   };
   return (
     // Too wide for a phone: it scrolls sideways in here, the page does not
-    <div className="overflow-x-auto rounded-b-xl">
+    <div className="relative overflow-x-auto rounded-b-xl">
       <table
         className="w-full min-w-[660px] table-fixed border-separate border-spacing-0 text-sm sm:min-w-[860px]"
         aria-rowcount={rows.length + 1}
@@ -503,6 +533,8 @@ function TableRow({
     film.recent && m.clean_hintRecent(),
     note === "never" && m.clean_noteNever(),
     note === "long" && film.lastYear && m.clean_hintLong({ year: film.lastYear }),
+    // The best there is: every version of it is
+    !duplicates && film.versions[0]?.damaged && m.clean_damaged(),
   ].filter(Boolean);
   const sub = [
     film.genres[0],
@@ -545,6 +577,7 @@ function TableRow({
               ]
                 .filter(Boolean)
                 .join(" · ")}
+              {version.damaged && <span className="text-accent"> · {m.clean_damaged()}</span>}
             </span>
           </span>
         ) : (
@@ -677,7 +710,7 @@ function YearPicker({
   };
   const arrow = "size-11 cursor-pointer rounded-lg border-0 bg-transparent text-lg text-ink disabled:cursor-default disabled:opacity-40";
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative max-sm:static">
       <button
         ref={button}
         type="button"
@@ -696,7 +729,7 @@ function YearPicker({
           id={id}
           role="group"
           aria-label={m.clean_year()}
-          className="absolute top-12 right-0 z-20 w-[276px] max-w-[calc(100vw-32px)] rounded-xl border border-btn-line bg-panel-2 p-2.5 shadow-md max-sm:right-auto max-sm:left-0"
+          className="absolute top-12 right-0 z-20 w-[276px] max-w-[calc(100vw-32px)] rounded-xl border border-btn-line bg-panel-2 p-2.5 shadow-md max-sm:top-full max-sm:right-auto max-sm:left-0"
         >
           <div className="flex items-center justify-between">
             <button

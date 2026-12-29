@@ -440,3 +440,25 @@ test("Kreuze bleiben unter anderen Filtern, die Leiste zählt sie, die Vorschau 
   );
   await expect(preview).toContainText("Frei, sobald endgültig gelöscht");
 });
+
+test("die Jahresauswahl passt auch auf ein schmales Telefon", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page);
+  await expect(page.getByRole("heading", { name: /3 Filme/ })).toBeVisible();
+  // Nothing of the table sticks out of its box, also not what only screen readers get
+  await fits(page);
+  await page.getByRole("button", { name: /Alle Jahre/ }).click();
+  const years = page.getByRole("group", { name: "Erscheinungsjahr" });
+  for (const control of [years, years.getByRole("button", { name: "Spätere Jahre" })]) await expect(control).toBeInViewport({ ratio: 1 });
+  await fits(page);
+});
+
+test("eine Zeile sagt, warum nichts gelöscht wird, und führt in die Einstellungen", async ({ page }) => {
+  const store = db();
+  setSettings(store, { watched: undefined });
+  store.$client.close();
+  await open(page);
+  await expect(page.getByText("Noch nicht bestätigt, wessen Stand zählt.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Einstellungen öffnen" }).click();
+  await expect(page.getByRole("button", { name: "Auswahl bestätigen" })).toBeVisible();
+});

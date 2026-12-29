@@ -2390,7 +2390,6 @@
   "subsync_atStart": "am Anfang {shift}",
   "fileops_undo_timesKept": "Die Zeiten wurden angepasst und die alte Fassung ist gelöscht: die Datei bleibt",
   "upgrade_keptNotSorted": "„So lassen“ betrifft nur Bild und Ton. Was unter „Aufräumen“ steht, regelt „Behalten“ dort.",
-  "sort_firstOnly": "höchstens {n} auf einmal, zuerst die ersten {n}",
   "sort_unsure": "Am Medienserver nicht eindeutig, dort vielleicht ein Favorit",
   "sort_goOnWithout": "Ohne Medienserver weitermachen",
   "sort_imdbOff": "IMDb-Wertungen sind aus. Eingeschaltet lädt dein Server die tägliche Datei title.ratings.tsv.gz von datasets.imdbws.com und behält nur deine Filme.",
@@ -2865,5 +2864,13 @@
         "countPlural=other": "nur {n} Stimmen"
       }
     }
-  ]
+  ],
+  "clean_damaged": "Beschädigt",
+  "clean_damagedStays": "Achtung: Was bleibt, ist beschädigt.",
+  "clean_firstRemove": "„Weg damit“: höchstens {n} Filme auf einmal, zuerst die ersten {n}",
+  "clean_firstShrink": "„Verkleinern“: höchstens {n} Dateien auf einmal, zuerst die ersten {n}",
+  "clean_warnUnreachable": "Der Medienserver antwortet nicht. Favoriten und Gesehenes fehlen, und gelöscht wird nichts.",
+  "clean_warnUnconfirmed": "Noch nicht bestätigt, wessen Stand zählt. Favoriten fehlen, und gelöscht wird nichts.",
+  "clean_warnStale": "Eine gewählte Person oder der Medienserver fehlt. Favoriten können fehlen, und gelöscht wird nichts.",
+  "clean_warnNewUsers": "Neu am Medienserver und nicht mitgezählt, auch mit ihren Favoriten: {names}"
 }

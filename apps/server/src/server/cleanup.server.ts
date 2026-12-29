@@ -14,6 +14,7 @@ import {
   type LibraryKeepKey,
   type LibraryTitleRow,
   listCollections,
+  listConversions,
   listImdbRatings,
   listKeeps,
   listLibraryFiles,
@@ -24,9 +25,11 @@ import {
   setSettings,
 } from "@namarr/db";
 import { type CleanupFilm, type CleanupVersion, versionGroups, weakGenre, weakLines } from "~/lib/cleanup";
-import { isExtra } from "~/lib/library-copies";
+import { isBroken, isExtra } from "~/lib/library-copies";
 import { estimatedSize, formatName } from "~/lib/library-savings";
 import type { WatchedMode } from "~/lib/watched";
+import { withChecks } from "./library.server.ts";
+import { runningTimes, tooShort } from "./library-health.server.ts";
 import type { CriticsFilm, OmdbRatings, OmdbStatus } from "./omdb.server.ts";
 import type { DeleteResult, DeleteUnit, PreviewUnit, WatchedService, WatchedState } from "./watched.server.ts";
 import type { Watch } from "./watched-match.server.ts";
@@ -50,6 +53,8 @@ export type CleanupOverview = {
   /** What it says can be told: "never watched" and "not for long" mean something. */
   watchKnown: boolean;
   ratings: boolean;
+  /** Why nothing can be deleted, or whose favourites the list does not know. */
+  warning?: { kind: "unreachable" | "unconfirmed" | "stale" } | { kind: "newUsers"; names: string[] };
   /** Something is being loaded that will change the list. */
   busy: boolean;
   at: number;
@@ -62,6 +67,8 @@ export type CleanupPreview = PreviewUnit & {
   unsure?: boolean;
   /** How many versions of the film stay. */
   stays?: number;
+  /** Every one of them is damaged. */
+  damagedStays?: boolean;
 };
 
 export type CleanupSettings = {
@@ -149,7 +156,7 @@ export class CleanupService {
     const known = state !== undefined && configured && !blind(state, configured);
     const titles = listLibraryTitles(db).filter((t) => t.kind === "movie");
     const byTitle = groupBy(
-      listLibraryFiles(db).filter((f) => !isParked(f.path) && !isExtra(f.path)),
+      withChecks(db, listLibraryFiles(db)).filter((f) => !isParked(f.path) && !isExtra(f.path)),
       (f) => f.titleId,
     );
     const ratings = new Map(all.imdb?.enabled ? listImdbRatings(db).map((r) => [r.imdbId, r]) : []);
@@ -158,9 +165,14 @@ export class CleanupService {
     const watches = known ? watched.films(state) : new Map<number, Watch>();
     const placed = placedBy(db, all.folders);
     const languages = all.keepLanguages?.length ? all.keepLanguages : (all.sortOut?.languages ?? []);
-    const seenBefore = this.now() - (all.sortOut?.seenYears ?? SEEN_YEARS) * YEAR_MS;
+    const seenBefore = this.now() - SEEN_YEARS * YEAR_MS;
     const minVotes = all.sortOut?.minVotes ?? MIN_VOTES;
-    const unseenBefore = this.now() - (all.sortOut?.neverYears ?? NEVER_YEARS) * YEAR_MS;
+    const unseenBefore = this.now() - NEVER_YEARS * YEAR_MS;
+    const converting = new Set(
+      listConversions(db)
+        .filter((c) => c.state === "queued" || c.state === "running" || c.step)
+        .map((c) => c.fileId),
+    );
 
     const collections = new Map(listCollections(db).map((c) => [c.id, c]));
     const today = new Date(this.now()).toISOString().slice(0, 10);
@@ -181,7 +193,9 @@ export class CleanupService {
       const voted = imdb && imdb.rating !== null && imdb.votes !== null ? { rating: imdb.rating, votes: imdb.votes } : undefined;
       const rating = voted && voted.votes >= minVotes ? voted.rating : undefined;
       const meta = (title.imdbId ? omdb.get(title.imdbId)?.metascore : undefined) ?? undefined;
-      const versions = versionsOf(files);
+      const expected = runningTimes(title, files);
+      const damaged = new Set(files.filter((f) => f.media?.problem || isBroken(f) || tooShort(f, expected.get(f))).map((f) => f.id));
+      const versions = versionsOf(files, damaged, converting);
       const identity = { provider: title.provider, kind: title.kind, externalId: title.externalId, season: -1 };
       const watch = watches.get(title.id);
       const lastPlayed = watch?.undated ? undefined : watch?.lastPlayed;
@@ -200,7 +214,7 @@ export class CleanupService {
         duplicate: versions.some((v, i) => versions.findIndex((w) => w.edition === v.edition) !== i) || undefined,
         foreign: foreignIn(files, languages),
         kept: kept.has(keyText(identity)) || undefined,
-        mark: markOf(identity, files, watch && watchFacts(watch)),
+        mark: markOf(identity, files, [watch ? watchFacts(watch) : null, [...damaged].sort()]),
       };
       if (known) {
         const recent = this.now() - RECENT_YEARS * YEAR_MS;
@@ -236,9 +250,9 @@ export class CleanupService {
   }
 
   /** What the media servers say; undefined: they could not be asked, and nothing about watching is told. */
-  private async stateIfAnswering(fresh: boolean): Promise<WatchedState | undefined> {
+  private async stateIfAnswering(): Promise<WatchedState | undefined> {
     try {
-      return await this.deps.watched.read(fresh);
+      return await this.deps.watched.read(false);
     } catch (e) {
       // By name: server.ts and the Start bundle each carry a copy of the class
       if ((e as Error).name === "MediaServerError") return undefined;
@@ -246,12 +260,12 @@ export class CleanupService {
     }
   }
 
-  async overview(fresh = false): Promise<CleanupOverview> {
+  async overview(): Promise<CleanupOverview> {
     const { db, ratings, info, omdb } = this.deps;
     // In the background: neither is waited for
     void info?.fill();
     void ratings?.refresh();
-    const state = await this.stateIfAnswering(fresh);
+    const state = await this.stateIfAnswering();
     const all = getSettings(db);
     const entries = this.collect(state);
     const wanted = this.wanted(entries);
@@ -260,6 +274,7 @@ export class CleanupService {
     return {
       films: entries.map((e) => e.film),
       configured,
+      warning: warningOf(state, configured),
       watchKnown: state !== undefined && configured && !blind(state, configured),
       ratings: Boolean(all.imdb?.enabled),
       busy: Boolean(ratings?.busy || info?.busy || (all.critics?.enabled && omdb?.status(wanted).busy)),
@@ -367,6 +382,7 @@ export class CleanupService {
               recent: film.recent,
               unsure: film.unsure,
               stays: film.versions.filter((v) => !chosen[i]!.versions.includes(v.id)).length || undefined,
+              damagedStays: damagedStays(film, chosen[i]!.versions),
             }
           : {}),
       };
@@ -382,8 +398,21 @@ export class CleanupService {
   }
 }
 
-/** The copies of a film, the best first: the most lines, the newest format, the largest. */
-function versionsOf(files: LibraryFileRow[]): CleanupVersion[] {
+function warningOf(state: WatchedState | undefined, configured: boolean): CleanupOverview["warning"] {
+  if (!state) return configured ? { kind: "unreachable" } : undefined;
+  // Also the server taken out of the settings while people of it are still saved
+  if (state.stale) return { kind: "stale" };
+  if (configured && (state.unchosen || !state.chosen.size)) return { kind: "unconfirmed" };
+  return state.newUsers.length ? { kind: "newUsers", names: state.newUsers } : undefined;
+}
+
+function damagedStays(film: CleanupFilm, going: number[]): true | undefined {
+  const stays = film.versions.filter((v) => !going.includes(v.id));
+  return (stays.length > 0 && stays.every((v) => v.damaged)) || undefined;
+}
+
+/** The copies of a film, the best first: whole, the most lines, the newest format, the largest. */
+function versionsOf(files: LibraryFileRow[], damaged: Set<number>, converting: Set<number>): CleanupVersion[] {
   const read = files.map((file) => ({
     id: file.id,
     path: file.path,
@@ -393,26 +422,34 @@ function versionsOf(files: LibraryFileRow[]): CleanupVersion[] {
     codec: file.media?.videoCodec,
     file,
   }));
-  return versionGroups(read)
-    .map((group): CleanupVersion => {
-      const first = group[0]!;
-      const lines = rankOf("resolution", first.quality ?? undefined);
-      const codec = first.codec ? formatName(first.codec) : undefined;
-      return {
-        id: first.id,
-        files: group.map((f) => f.id),
-        lines: first.quality ? Number.parseInt(first.quality, 10) || undefined : undefined,
-        quality: first.quality ?? undefined,
-        codec,
-        rank: lines === undefined ? undefined : lines * 10 + (rankOf("codec", first.codec) ?? 0),
-        old: codec !== undefined && codec !== "H.265" && codec !== "AV1",
-        size: group.reduce((n, f) => n + f.file.size, 0),
-        audio: [...new Set(group.flatMap((f) => f.file.media?.audio.map((a) => a.language ?? "und") ?? []))],
-        edition: first.edition ?? undefined,
-        savings: savingsOf(group.map((f) => f.file)),
-      };
-    })
-    .sort((a, b) => (b.rank ?? -1) - (a.rank ?? -1) || b.size - a.size || a.id - b.id);
+  return (
+    versionGroups(read)
+      .map((group): CleanupVersion => {
+        const first = group[0]!;
+        const lines = rankOf("resolution", first.quality ?? undefined);
+        const codec = first.codec ? formatName(first.codec) : undefined;
+        return {
+          id: first.id,
+          files: group.map((f) => f.id),
+          lines: first.quality ? Number.parseInt(first.quality, 10) || undefined : undefined,
+          quality: first.quality ?? undefined,
+          codec,
+          rank: lines === undefined ? undefined : lines * 10 + (rankOf("codec", first.codec) ?? 0),
+          old: codec !== undefined && codec !== "H.265" && codec !== "AV1",
+          size: group.reduce((n, f) => n + f.file.size, 0),
+          audio: [...new Set(group.flatMap((f) => f.file.media?.audio.map((a) => a.language ?? "und") ?? []))],
+          edition: first.edition ?? undefined,
+          savings: savingsOf(group.map((f) => f.file)),
+          damaged: group.some((f) => damaged.has(f.id)) || undefined,
+          queued: group.some((f) => converting.has(f.id)) || undefined,
+        };
+      })
+      // What is damaged stands behind what is whole, whatever its picture
+      .sort(
+        (a, b) =>
+          Number(a.damaged ?? false) - Number(b.damaged ?? false) || (b.rank ?? -1) - (a.rank ?? -1) || b.size - a.size || a.id - b.id,
+      )
+  );
 }
 
 /** What converting these files is estimated to save, as the storage page says it; undefined: not worth it. */

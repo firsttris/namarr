@@ -22,6 +22,10 @@ export type CleanupVersion = {
   edition?: string;
   /** What converting is estimated to save; unset: not worth it. */
   savings?: number;
+  /** Cut off, unreadable or far too short: it stands in for nothing. */
+  damaged?: boolean;
+  /** Waits to be converted, or is being converted. */
+  queued?: boolean;
 };
 
 export type CleanupFilm = {
@@ -166,12 +170,12 @@ export function weakGenre(film: Rated, lines: Map<string, number>): string | und
 type VersionFile = { path: string; part: number | null; edition: string | null; quality: string | null; codec?: string };
 
 /**
- * Which files make up one copy of the film: each its own, but the parts of a split film (CD1, CD2) together, those of
- * the same folder first.
+ * Which files make up one copy of the film: each its own, but the parts of a split film (CD1, CD2) together. Parts are
+ * no copies of each other whatever they look like; those of the same kind and folder go together first.
  */
 export function versionGroups<F extends VersionFile>(files: F[]): F[][] {
   const folder = (f: F) => f.path.slice(0, f.path.lastIndexOf("/"));
-  const kind = (f: F) => JSON.stringify([f.edition, f.quality, f.codec ?? null]);
+  const kind = (f: F) => JSON.stringify([f.quality, f.codec ?? null]);
   const out: F[][] = [];
   const sorted = [...files].sort((a, b) => folder(a).localeCompare(folder(b)) || (a.part ?? 0) - (b.part ?? 0));
   for (const file of sorted) {
@@ -179,8 +183,10 @@ export function versionGroups<F extends VersionFile>(files: F[]): F[][] {
       out.push([file]);
       continue;
     }
-    const open = out.filter((g) => g[0]!.part !== null && kind(g[0]!) === kind(file) && g.every((o) => o.part !== file.part));
-    const group = open.find((g) => folder(g[0]!) === folder(file)) ?? open[0];
+    const open = out.filter((g) => g[0]!.part !== null && g[0]!.edition === file.edition && g.every((o) => o.part !== file.part));
+    const near = (g: F[]) => folder(g[0]!) === folder(file);
+    const alike = (g: F[]) => kind(g[0]!) === kind(file);
+    const group = open.find((g) => near(g) && alike(g)) ?? open.find(near) ?? open.find(alike) ?? open[0];
     if (group) group.push(file);
     else out.push([file]);
   }
@@ -248,4 +254,40 @@ export function selection(films: CleanupFilm[], ticks: ReadonlySet<number>) {
     size: all.reduce((n, v) => n + v.size, 0),
     savings: all.reduce((n, v) => n + (v.savings ?? 0), 0),
   };
+}
+
+type Chosen = ReturnType<typeof selection>["chosen"];
+
+/** As the server deletes, and the dialog for converting takes, at once. */
+export const REMOVE_AT_ONCE = 100;
+export const SHRINK_AT_ONCE = 1000;
+
+/** What "remove" takes now: the first films; `more`: others have to wait for the next time. */
+export function removeBatch(chosen: Chosen, limit = REMOVE_AT_ONCE) {
+  const films = chosen.slice(0, limit);
+  return {
+    films,
+    size: films.reduce((n, c) => n + c.versions.reduce((sum, v) => sum + v.size, 0), 0),
+    more: chosen.length > films.length,
+  };
+}
+
+/** What "shrink" takes now: whole versions up to the limit, none that already waits for it. */
+export function shrinkBatch(chosen: Chosen, limit = SHRINK_AT_ONCE) {
+  const fileIds: number[] = [];
+  const films = new Set<number>();
+  let savings = 0;
+  let more = false;
+  for (const { film, versions } of chosen)
+    for (const version of versions) {
+      if (version.queued) continue;
+      if (fileIds.length + version.files.length > limit) {
+        more = true;
+        continue;
+      }
+      fileIds.push(...version.files);
+      films.add(film.id);
+      savings += version.savings ?? 0;
+    }
+  return { fileIds, films: films.size, savings, more };
 }

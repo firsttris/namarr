@@ -7,8 +7,10 @@ import {
   filterFilms,
   hiddenFrom,
   nextSort,
+  removeBatch,
   selectable,
   selection,
+  shrinkBatch,
   sortFilms,
   sortingOf,
   sortParam,
@@ -289,5 +291,52 @@ describe("Aufräumen: Filter und Sortierung in der Adresse", () => {
     });
     expect(cleanupSearch({ note: "nonsense", year: "x" })).toEqual({ genre: undefined, year: undefined, note: undefined, sort: undefined });
     expect(sortingOf("size:sideways,nothing:asc,rating:asc")).toEqual({ rating: "asc" });
+  });
+});
+
+describe("Aufräumen: mehr, als auf einmal geht", () => {
+  const many = Array.from({ length: 130 }, (_, i) =>
+    film(`F${i}`, { versions: [version(1000 + i, { size: 1e9, files: [1000 + i], savings: 1e8 })] }),
+  );
+  const picked = () => selection(many, new Set(many.map((f) => f.versions[0]!.id)));
+
+  it("nimmt für „Weg damit“ die ersten 100 Filme und nennt nur deren Größe", () => {
+    const batch = removeBatch(picked().chosen);
+    expect(batch.films).toHaveLength(100);
+    expect(batch.size).toBe(100e9);
+    expect(batch.more).toBe(true);
+  });
+
+  it("nimmt fürs Verkleinern höchstens so viele Dateien, wie es auf einmal geht, und lässt Wartende aus", () => {
+    const first = shrinkBatch(picked().chosen, 100);
+    expect([first.fileIds.length, first.films, first.savings, first.more]).toEqual([100, 100, 100e8, true]);
+    for (const { versions } of picked().chosen.slice(0, 100)) versions[0]!.queued = true;
+    const next = shrinkBatch(picked().chosen, 100);
+    expect([next.fileIds[0], next.films, next.more]).toEqual([1100, 30, false]);
+  });
+});
+
+describe("Aufräumen: Teile eines Films in verschiedenen Formaten", () => {
+  const part = (id: number, n: number, over: object = {}) => ({
+    id,
+    path: `/m/Film/${id}.mkv`,
+    part: n,
+    edition: null,
+    quality: "480p",
+    codec: "H.264",
+    ...over,
+  });
+
+  it("sind eine Fassung, auch wenn sich Format oder Auflösung unterscheiden", () => {
+    expect(versionGroups([part(1, 1), part(2, 2, { codec: "XviD" })])).toHaveLength(1);
+    expect(versionGroups([part(1, 1), part(2, 2, { quality: "576p" })])).toHaveLength(1);
+  });
+
+  it("finden zuerst ihresgleichen", () => {
+    const groups = versionGroups([part(1, 1), part(2, 2, { codec: "XviD" }), part(3, 1, { codec: "XviD" }), part(4, 2)]);
+    expect(groups.map((g) => g.map((f) => f.id).sort())).toEqual([
+      [1, 4],
+      [2, 3],
+    ]);
   });
 });
