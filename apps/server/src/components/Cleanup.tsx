@@ -116,6 +116,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
   const unkeep = useMutation({ mutationFn: (ids: number[]) => unkeepFilms({ data: { ids } }), onSuccess: done });
 
   const size = (bytes: number) => formatBytes(bytes, locale);
+  const num = (n: number) => n.toLocaleString(locale);
   const WORDS: Record<Column, Record<"asc" | "desc", () => string>> = {
     name: { asc: m.clean_orderNameAsc, desc: m.clean_orderNameDesc },
     rating: { asc: m.clean_orderRatingAsc, desc: m.clean_orderRatingDesc },
@@ -147,7 +148,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
         : picked.chosen.some((c) => c.film.versions.length - c.versions.length > 1) || picked.chosen.length > 1
           ? m.clean_versionsOthers({ n: picked.versions })
           : m.clean_versionsOther({ n: picked.versions })
-      : m.clean_selected({ n: picked.films.length, size: size(picked.size) });
+      : m.clean_selected({ count: picked.films.length, n: num(picked.films.length), size: size(picked.size) });
 
   return (
     <div className="flex flex-col gap-4">
@@ -175,7 +176,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
       <Panel className="flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-5">
           <h2 aria-live="polite" className="m-0 text-lg font-semibold">
-            {m.clean_head({ n: listed.length, size: size(listed.reduce((n, f) => n + filmSize(f), 0)) })}
+            {m.clean_head({ count: listed.length, n: num(listed.length), size: size(listed.reduce((n, f) => n + filmSize(f), 0)) })}
           </h2>
           <div className="flex-1 basis-60 text-[13px] text-soft">{order}</div>
           <div className="flex flex-wrap gap-2">
@@ -353,7 +354,7 @@ function Table({
   };
   return (
     // Too wide for a phone: it scrolls sideways in here, the page does not
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto rounded-b-xl">
       <table
         className="w-full min-w-[660px] table-fixed border-separate border-spacing-0 text-sm sm:min-w-[860px]"
         aria-rowcount={rows.length + 1}

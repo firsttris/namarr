@@ -341,7 +341,7 @@
   "library_showUnsure": "Ansehen",
   "library_unanswered": "Keine Folgenliste von der Quelle für: {titles}",
   "backups_title": "Sicherungen ersetzter und gelöschter Dateien",
-  "backups_text": "Ersetzt namarr eine Datei durch eine bessere oder löschst du unter „Aussortieren“, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
+  "backups_text": "Ersetzt namarr eine Datei durch eine bessere oder löschst du unter „Aufräumen“, bleibt die alte daneben liegen, damit du es rückgängig machen kannst.",
   "backups_none": "Zurzeit keine.",
   "backups_total": [
     {
@@ -2220,7 +2220,7 @@
   "upgrade_doubtShort": "Kürzer als die anderen, aber so lang wie die alte: vielleicht gehört das so",
   "upgrade_dismissed": "„{name}“ wird nicht mehr angezeigt und nicht von selbst einsortiert. Die Dateien liegen in {folder}.",
   "upgrade_dismissedLater": "„{name}“ wird nicht mehr angezeigt und nicht von selbst einsortiert. Die Dateien bleiben in Quasarrs Download-Ordner.",
-  "upgrade_oldDeleted": "Die alte hast du unter „Aussortieren“ gelöscht.",
+  "upgrade_oldDeleted": "Die alte hast du unter „Aufräumen“ gelöscht.",
   "upgrade_cancelled": "Das Einlesen wurde abgebrochen.",
   "checksum_title": "Dateiprüfung",
   "checksum_intro": "namarr merkt sich von jeder Videodatei der Bibliothek eine Prüfsumme und liest sie später erneut. So fällt auf, wenn sich eine Datei verändert, ohne dass sie jemand angefasst hat. Die erste Prüfsumme sagt nichts darüber, ob die Datei vorher heil war. Die Prüfung liest nur: sie repariert, löscht und verschiebt nichts.",
@@ -2405,7 +2405,7 @@
   "subsync_noSound": "Das Video hat keinen Ton",
   "subsync_atStart": "am Anfang {shift}",
   "fileops_undo_timesKept": "Die Zeiten wurden angepasst und die alte Fassung ist gelöscht: die Datei bleibt",
-  "upgrade_keptNotSorted": "„So lassen“ betrifft nur Bild und Ton. Ob etwas zum Aussortieren vorgeschlagen wird, regelt „Behalten“ unter „Aussortieren“.",
+  "upgrade_keptNotSorted": "„So lassen“ betrifft nur Bild und Ton. Was unter „Aufräumen“ steht, regelt „Behalten“ dort.",
   "sort_firstOnly": "höchstens {n} auf einmal, zuerst die ersten {n}",
   "sort_unsure": "Am Medienserver nicht eindeutig, dort vielleicht ein Favorit",
   "sort_goOnWithout": "Ohne Medienserver weitermachen",
@@ -2437,7 +2437,7 @@
   "sort_omdb_unreachable": "OMDb ist nicht erreichbar ({detail}). namarr versucht es frühestens in einer Stunde wieder.",
   "sort_omdb_http": "OMDb antwortet nicht wie erwartet (Status {status}). namarr versucht es frühestens in einer Stunde wieder.",
   "settings_omdbKey": "OMDb-Schlüssel (Kritikerwertungen)",
-  "settings_omdbHelp": "Nur für die Kritikerwertungen unter „Aussortieren“. Kostenlos bei omdbapi.com.",
+  "settings_omdbHelp": "Nur für die Metacritic-Wertungen unter „Aufräumen“. Kostenlos bei omdbapi.com.",
   "settings_omdbStored": "Gespeichert. Leer lassen zum Behalten, „-“ zum Entfernen.",
   "intro_error_noFfmpeg": "Dafür braucht es ffmpeg, und das fehlt",
   "intro_error_noSound": "Der Ton der Datei lässt sich nicht lesen",
@@ -2652,11 +2652,11 @@
   "library_tabCleanup": "Aufräumen",
   "clean_head": [
     {
-      "declarations": ["input n", "input size", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
-        "nPlural=one": "{n} Film · {size}",
-        "nPlural=other": "{n} Filme · {size}"
+        "countPlural=one": "{n} Film · {size}",
+        "countPlural=other": "{n} Filme · {size}"
       }
     }
   ],
@@ -2708,11 +2708,11 @@
   "clean_nothing": "Noch nichts ausgewählt",
   "clean_selected": [
     {
-      "declarations": ["input n", "input size", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
-        "nPlural=one": "{n} ausgewählt · {size}",
-        "nPlural=other": "{n} ausgewählt · {size}"
+        "countPlural=one": "{n} ausgewählt · {size}",
+        "countPlural=other": "{n} ausgewählt · {size}"
       }
     }
   ],

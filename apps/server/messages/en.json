@@ -341,7 +341,7 @@
   "library_showUnsure": "View",
   "library_unanswered": "No episode list from the source for: {titles}",
   "backups_title": "Backups of replaced and deleted files",
-  "backups_text": "When namarr replaces a file with a better one, or you delete under “Sort out”, the old one stays next to it so you can undo it.",
+  "backups_text": "When namarr replaces a file with a better one, or you delete under “Clean up”, the old one stays next to it so you can undo it.",
   "backups_none": "None at the moment.",
   "backups_total": [
     {
@@ -2220,7 +2220,7 @@
   "upgrade_doubtShort": "Shorter than the others, but as long as the old one: that may be how it is",
   "upgrade_dismissed": "“{name}” is not shown any more and not filed by itself. The files are in {folder}.",
   "upgrade_dismissedLater": "“{name}” is not shown any more and not filed by itself. The files stay in Quasarr's download folder.",
-  "upgrade_oldDeleted": "You deleted the old one under “Sort out”.",
+  "upgrade_oldDeleted": "You deleted the old one under “Clean up”.",
   "upgrade_cancelled": "Reading was cancelled.",
   "checksum_title": "File check",
   "checksum_intro": "namarr remembers a checksum of every video file in the library and reads it again later. That is how a file is noticed that changes although nobody touched it. The first checksum says nothing about whether the file was intact before. The check only reads: it repairs, deletes and moves nothing.",
@@ -2405,7 +2405,7 @@
   "subsync_noSound": "The video has no sound",
   "subsync_atStart": "{shift} at the start",
   "fileops_undo_timesKept": "Its times were changed and the old version is deleted: the file stays",
-  "upgrade_keptNotSorted": "“Leave it” is only about picture and sound. Whether something is suggested for sorting out is what “Keep” under “Sort out” decides.",
+  "upgrade_keptNotSorted": "“Leave it” is only about picture and sound. What “Clean up” lists is what “Keep” there decides.",
   "sort_firstOnly": "{n} at a time: the first {n} come next",
   "sort_unsure": "Not clear on the media server, could be a favourite there",
   "sort_goOnWithout": "Go on without a media server",
@@ -2437,7 +2437,7 @@
   "sort_omdb_unreachable": "OMDb cannot be reached ({detail}). namarr tries again in an hour at the earliest.",
   "sort_omdb_http": "OMDb does not answer as expected (status {status}). namarr tries again in an hour at the earliest.",
   "settings_omdbKey": "OMDb key (critics’ ratings)",
-  "settings_omdbHelp": "Only for the critics’ ratings under “Sort out”. Free at omdbapi.com.",
+  "settings_omdbHelp": "Only for the Metacritic ratings under “Clean up”. Free at omdbapi.com.",
   "settings_omdbStored": "Stored. Leave empty to keep it, “-” removes it.",
   "intro_error_noFfmpeg": "This needs ffmpeg, which is missing",
   "intro_error_noSound": "The sound of the file cannot be read",
@@ -2652,11 +2652,11 @@
   "library_tabCleanup": "Clean up",
   "clean_head": [
     {
-      "declarations": ["input n", "input size", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
-        "nPlural=one": "{n} film · {size}",
-        "nPlural=other": "{n} films · {size}"
+        "countPlural=one": "{n} film · {size}",
+        "countPlural=other": "{n} films · {size}"
       }
     }
   ],
@@ -2708,11 +2708,11 @@
   "clean_nothing": "Nothing selected yet",
   "clean_selected": [
     {
-      "declarations": ["input n", "input size", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
-        "nPlural=one": "{n} selected · {size}",
-        "nPlural=other": "{n} selected · {size}"
+        "countPlural=one": "{n} selected · {size}",
+        "countPlural=other": "{n} selected · {size}"
       }
     }
   ],
