@@ -289,6 +289,12 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Gespeichert.")).toBeVisible();
 
+  // The album has no cover yet, and a booklet of its own
+  const source = path.join(data, "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]");
+  fs.rmSync(path.join(source, "cover.jpg"));
+  fs.writeFileSync(path.join(source, "booklet.pdf"), "booklet");
+  const before = fs.readFileSync(path.join(source, "01 - Opening.flac"));
+
   // The album folder is one unit: sure match through the ID in the folder name.
   await page.goto("/rename");
   // Audio files alone: the lookup, as music
@@ -300,38 +306,89 @@ test("Musik: Album über Vorschau, Umbenennen und Rückgängig", async ({ page }
   await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "4 Dateien verschieben" })).toBeVisible();
   expect(fs.existsSync(album)).toBe(false);
-  // The cover comes along, and the opened row of the first track says so before anything moves
-  await grid.getByText("01 - Opening.flac").last().click();
-  await expect(grid.getByText("Kommt mit: cover.jpg")).toBeVisible();
+  // The files of the album have their rows at its end; nothing is said of a cover before it is asked for
+  await expect(grid.getByText("kommt mit").first()).toBeVisible();
+  await expect(grid.getByText("wird geladen, vom Cover Art Archive")).toHaveCount(0);
+
+  // Both boxes are off until ticked
+  const writeTags = page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" });
+  const loadCover = page.getByRole("checkbox", { name: "Cover laden, wenn keins da ist" });
+  await expect(writeTags).not.toBeChecked();
+  await expect(loadCover).not.toBeChecked();
+  await writeTags.check();
+  await loadCover.check();
+  await expect(grid.getByText("noch kein Cover im Ordner")).toBeVisible();
+  // The choice stays, as the others of the bar
+  await page.reload();
+  await expect(writeTags).toBeChecked();
+  await expect(loadCover).toBeChecked();
+
+  // An opened track says old and new of each tag, only what changes
+  await grid.getByText("01 - Opening.flac").first().click();
+  const tags = page.getByRole("region", { name: "Tags in der Datei" });
+  await expect(tags.getByRole("row", { name: /Titel opening Opening/ })).toBeVisible();
+  await expect(tags.getByRole("row", { name: /Künstler Sample Band The Sample Band/ })).toBeVisible();
+  await expect(tags.getByRole("row", { name: /Albumkünstler leer The Sample Band/ })).toBeVisible();
+  await expect(tags.getByRole("row", { name: /Nummer 1 1 von 4/ })).toBeVisible();
+  await expect(tags.getByRole("row", { name: /^Album / })).toHaveCount(0);
+  await expect(tags.getByText("Genre, Kommentare, Lautstärke und Bild in der Datei bleiben, wie sie sind.")).toBeVisible();
+  await expect(grid.getByText("Kommt mit: booklet.pdf")).toHaveCount(0);
 
   await page.getByRole("button", { name: "4 Dateien verschieben" }).click();
-  await expect.poll(() => fs.existsSync(path.join(album, "01 - Opening.flac"))).toBe(true);
-  await expect.poll(() => fs.existsSync(path.join(album, "04 - Last Light.flac"))).toBe(true);
-  await expect.poll(() => fs.existsSync(path.join(album, "cover.jpg"))).toBe(true);
-  expect(
-    fs.existsSync(
-      path.join(data, "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/01 - Opening.flac"),
-    ),
-  ).toBe(false);
+  const done = page.getByRole("status").filter({ hasText: "4 Lieder verschoben" });
+  await expect(done).toBeVisible();
+  await expect(done.getByText("Tags in 4 Liedern geschrieben, Cover geladen, booklet.pdf mitgenommen")).toBeVisible();
+  for (const file of ["01 - Opening.flac", "04 - Last Light.flac", "cover.jpg", "booklet.pdf"])
+    expect(fs.existsSync(path.join(album, file)), file).toBe(true);
+  expect(fs.readFileSync(path.join(album, "01 - Opening.flac")).includes("TITLE=Opening")).toBe(true);
+  expect(fs.existsSync(path.join(source, "01 - Opening.flac"))).toBe(false);
 
-  // Undo from the dashboard puts the tracks back.
-  await page.goto("/");
-  await page.getByRole("button", { name: "Rückgängig" }).first().click();
+  // Undo takes the tags, the cover and the moves back
+  await done.getByRole("button", { name: "Rückgängig, auch die Tags" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Job rückgängig machen" }).click();
-  await expect
-    .poll(() =>
-      fs.existsSync(
-        path.join(
-          data,
-          "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/01 - Opening.flac",
-        ),
-      ),
-    )
-    .toBe(true);
-  const cover = "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]/cover.jpg";
-  await expect.poll(() => fs.existsSync(path.join(data, cover))).toBe(true);
+  await expect.poll(() => fs.existsSync(path.join(source, "01 - Opening.flac"))).toBe(true);
+  await expect.poll(() => fs.existsSync(path.join(source, "booklet.pdf"))).toBe(true);
   // The folder goes after the last file is back
   await expect.poll(() => fs.existsSync(path.join(music, "The Sample Band"))).toBe(false);
+  expect(fs.readFileSync(path.join(source, "01 - Opening.flac")).equals(before)).toBe(true);
+});
+
+test("Musik: ein Album, das schon richtig liegt, bekommt Tags und Cover, ohne verschoben zu werden", async ({ page }) => {
+  const music = path.join(data, "media/music");
+  const album = path.join(music, "The Sample Band/First Light (2019)");
+  const source = path.join(data, "downloads/music/The Sample Band - First Light (2019) [mbid-5f3a6d0c-1b52-4e0f-9a4e-0d6e8f4b1c01]");
+  fs.mkdirSync(album, { recursive: true });
+  for (const file of fs.readdirSync(source).filter((f) => f.endsWith(".flac")))
+    fs.copyFileSync(path.join(source, file), path.join(album, file));
+
+  const open = async () => {
+    await page.goto("/rename");
+    await pick(page, "media", "music");
+    await expect(page.getByRole("grid").getByText("04 - Last Light.flac").last()).toBeVisible();
+    // Without an ID in the folder name the album waits for a look, and then runs like any other
+    await page.getByRole("button", { name: /wartenden Dateien von First Light freigeben/ }).click();
+    // The choice of the run before is that of its own job, not of this one
+    await expect(page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" })).not.toBeChecked();
+  };
+  const run = page.getByRole("button", { name: "4 Dateien verschieben" });
+
+  await open();
+  await page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" }).check();
+  await expect(run).toBeEnabled();
+  await run.click();
+  const tagged = page.getByRole("status").filter({ hasText: "Tags in 4 Liedern geschrieben" });
+  await expect(tagged).toBeVisible();
+  await expect(tagged.getByText("verschoben")).toHaveCount(0);
+  expect(fs.readFileSync(path.join(album, "01 - Opening.flac")).includes("TITLE=Opening")).toBe(true);
+
+  await open();
+  await page.getByRole("checkbox", { name: "Cover laden, wenn keins da ist" }).check();
+  await expect(run).toBeEnabled();
+  await run.click();
+  const covered = page.getByRole("status").filter({ hasText: "Cover geladen" });
+  await expect(covered).toBeVisible();
+  await expect(covered.getByText("verschoben")).toHaveCount(0);
+  expect(fs.existsSync(path.join(album, "cover.jpg"))).toBe(true);
 });
 
 test("Regeln: fertige Regel öffnen, als eigene speichern, wieder wählen, unter Formate finden", async ({ page }) => {

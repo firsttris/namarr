@@ -49,6 +49,7 @@ const WHY = {
   chapters: m.trash_chapters,
   converted: m.trash_converted,
   retimed: m.trash_retimed,
+  retagged: m.trash_retagged,
   info: m.trash_info,
   subtitle: m.trash_subtitle,
 } as const;

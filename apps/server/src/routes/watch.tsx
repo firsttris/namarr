@@ -242,6 +242,26 @@ function Watch() {
               checked={draft.options.unpack === true}
               onChange={(on) => setOptions(draft, { unpack: on || undefined })}
             />
+            {draft.options.media === "music" && (
+              <>
+                <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
+                  <input
+                    type="checkbox"
+                    checked={draft.options.tags === true}
+                    onChange={(e) => setOptions(draft, { tags: e.target.checked || undefined })}
+                  />
+                  {m.watch_writeTags()}
+                </label>
+                <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
+                  <input
+                    type="checkbox"
+                    checked={draft.options.cover === true}
+                    onChange={(e) => setOptions(draft, { cover: e.target.checked || undefined })}
+                  />
+                  {m.watch_loadCover()}
+                </label>
+              </>
+            )}
             <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
               <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
               {m.watch_enabled()}

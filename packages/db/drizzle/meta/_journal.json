@@ -183,6 +183,13 @@
       "when": 1798541757687,
       "tag": "0025_chilly_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798572393428,
+      "tag": "0026_young_franklin_richards",
+      "breakpoints": true
     }
   ]
 }

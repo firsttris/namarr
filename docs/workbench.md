@@ -389,13 +389,40 @@ and undo. How they are matched is described under [Metadata sources](metadata.md
 4. A **watch folder** is set to *Music* in its settings: it has its own music target and format and
    treats every album folder as one job.
 
-Files are only renamed or moved, never changed: tags and cover art stay as they are (writing tags
-and cover art are planned).
+Unless you ask for it, files are only renamed or moved, never changed. Two boxes above the choices at the bottom
+do more, both off until you tick them.
+
+### Writing tags
+
+*Write tags* puts the matched release into each track: title, artist, album, album artist, track and disc number
+with their totals (the disc only when there are several), date and the MusicBrainz IDs, under the names
+[Picard](https://picard-docs.musicbrainz.org/en/appendices/tag_mapping.html) uses. A value the release does not have
+stays as the file had it, and so does everything else: genre, comments, loudness, lyrics, pictures, chapters and the
+audio itself. An opened track shows old and new of each tag before anything happens.
+
+- **After the move:** the track is moved or copied first, then its tags are written at the target. When that fails,
+  the file stays moved and says why. A file that already is where it belongs gets its tags too.
+- **Never in place:** the new file is written next to the old one, read back and compared, and only then takes its
+  place. The old one goes to the [trash](library.md#trash). Other names of the file, such as the hard link a
+  torrent client still seeds, keep the old content.
+- **Formats:** MP3 (ID3v2.3 and 2.4, which keep their version), FLAC, M4A, Ogg Vorbis and Opus. Refused and left
+  as they are: other formats, ID3v2.2, fragmented MP4, files with two ID3v2 tags or a damaged structure, symbolic
+  links and files over 512 MB. ID3v2.3 holds several artists as one, joined with `/`.
+- **Undo** takes the tags back first, then the move, and gives the very same bytes. It works also after the trash was
+  emptied, but never over a file that was changed since.
+
+### Covers
+
+*Fetch a cover where there is none* asks the [Cover Art Archive](https://coverartarchive.org) for the front picture
+of the release and saves it as `cover.jpg` (or `cover.png`) in the album folder. Only for a whole album, and only
+when neither folder holds a picture called `cover`, `folder` or `front`; nothing is ever overwritten, and nothing is
+asked before the run. A release without a cover, or a service that does not answer, is noted at the track. Undo
+removes the picture while it is as it was saved.
 
 ### Files next to the tracks
 
 A whole album takes its files with it, with the same action (move, copy), conflict rule and undo as the tracks.
-An opened track in the list names them under *comes along*; it is the first track of the album that carries them.
+They have rows of their own at the end of the album in the list.
 
 - **Lyrics** (`.lrc`, `.nfo` and the like named like a track) go with their track and are renamed like it.
 - **Pictures** (`cover.jpg`, `folder.jpg`, booklets), **rip and text files** (`.cue`, `.log`, `.m3u`, `.m3u8`,
@@ -414,7 +441,7 @@ track is left out, unmatched, waiting, skipped or failed, or only some are ticke
 tracks of another album or that are not part of the run, a single track of a longer release, a video, an archive or
 an unfinished download; if the folder is a link, a library or a watch folder; or if the format would put them into
 a library folder itself or where other tracks of the run go too. Linked files and folders are never taken. Undoing
-the track that carries the album's files brings them back too; undoing the whole job brings back everything.
+the first track of the album brings them back too; undoing the whole job brings back everything.
 
 ### Placeholders
 

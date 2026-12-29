@@ -25,6 +25,8 @@ export type WatchAction = (typeof WATCH_ACTIONS)[number];
  * Earlier versions also linked files; those operations can still be undone. `download`: see `saveDownload`.
  * `retime`: a subtitle file with other times (`replaceFile`), the old one kept as backup.
  * `nfo`: an info file written where there was none; `nfo-renew`: our own one written anew, the old one the backup.
+ * `tags`: a music file with new tags (`writeTags`), the old one the backup. `cover`: a picture fetched for an album,
+ * written where there was none, like a download.
  */
 export type RecordedAction =
   | Action
@@ -39,13 +41,15 @@ export type RecordedAction =
   | "delete"
   | "retime"
   | "nfo"
-  | "nfo-renew";
+  | "nfo-renew"
+  | "tags"
+  | "cover";
 
 /**
  * The file was written anew under its name (tracks removed, chapters added), the old one is the backup: the same video,
  * not a rename.
  */
-export const isNewVersion = (action: string) => action === "tracks" || action === "chapters" || action === "convert";
+export const isNewVersion = (action: string) => action === "tracks" || action === "chapters" || action === "convert" || action === "tags";
 
 /** An info file written or written anew: no renaming. */
 export const isNfoWrite = (action: string) => action === "nfo" || action === "nfo-renew";
@@ -991,7 +995,8 @@ export async function undoOperation(
     const current = await lstatOrUndefined(record.to);
     if (isNfoWrite(record.action)) return await undoNfo(record, current);
     // Nothing is lost: it can be downloaded again
-    if (!current && record.action === "download" && (await exists(path.dirname(record.to)))) return { status: "undone" };
+    if (!current && (record.action === "download" || record.action === "cover") && (await exists(path.dirname(record.to))))
+      return { status: "undone" };
     if (!current) return { status: "failed", reason: msg("fileops_undo_targetMissing", { path: record.to }) };
     // A replaced file of another name goes back there: nothing may have taken it meanwhile
     const home = record.backup && originalOf(record.backup);
@@ -1010,7 +1015,7 @@ export async function undoOperation(
           reason: msg("fileops_undo_targetChanged"),
         };
       }
-      if (record.action === "download") {
+      if (record.action === "download" || record.action === "cover") {
         if (!(await isContent(record.to, record.digest))) {
           return { status: "failed", reason: msg("fileops_undo_targetChanged") };
         }

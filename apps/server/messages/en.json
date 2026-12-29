@@ -625,6 +625,13 @@
   "fileops_undo_sourceExists": "Source exists again: {path}",
   "fileops_undo_lastCopy": "Source is missing, the target is the last copy",
   "fileops_undo_noBackup": "The old version was deleted: there is nothing to go back to",
+  "tags_error_unsupported": "Tags not written: namarr cannot change a file laid out like this safely",
+  "tags_error_unreadable": "Tags not written: the file is damaged or incomplete",
+  "tags_error_notAFile": "Tags not written: this is no ordinary file, but a link or the like",
+  "tags_error_value": "Tags not written: the music database gives a value no tag can hold",
+  "tags_error_changed": "Tags not written: the file was being changed",
+  "tags_error_verify": "Tags not written: the new file was not as expected and was thrown away",
+  "tags_error_failed": "Tags not written: {why}",
   "tracks_refused_container": "Tracks can only be removed from MKV files",
   "tracks_refused_longName": "The file name is too long for the trash next to it",
   "tracks_refused_unreadable": "The file cannot be read completely",
@@ -806,6 +813,8 @@
   "jobs_reason_noSeriesLibrary": "No default target for series: stays in the source folder",
   "jobs_reason_noMusicLibrary": "No default target for music: stays in the source folder",
   "jobs_reason_playlistNames": "{files}: names the tracks as they were and comes along unchanged",
+  "jobs_reason_noCover": "No cover: the Cover Art Archive has none",
+  "jobs_reason_coverFailed": "No cover: it could not be fetched or saved",
   "folders_pathOf": "Path: {field}",
   "nav_version": "namarr v{version}",
   "nav_releaseNotes": "What's new in this version",
@@ -1122,6 +1131,8 @@
   "unpack_error_stalled": "7-Zip stopped responding and was ended",
   "unpack_error_empty": "The archive holds nothing namarr renames (archives inside it are not opened)",
   "unpack_reason_present": "Already unpacked next to the archive",
+  "watch_writeTags": "Write tags, for surely recognised albums",
+  "watch_loadCover": "Fetch a cover where there is none",
   "watch_unpack": "Unpack archives",
   "watch_unpackHint": "Takes videos out of RAR, ZIP and 7z archives. The archives stay as they are.",
   "unpack_error_name": "A file name in the archive cannot be read (another encoding, or control characters), unpack it by hand: {name}",
@@ -2313,6 +2324,8 @@
   "subsync_error_stalled": "ffmpeg stopped reading: is the drive still there?",
   "subsync_error_read": "ffmpeg could not read the video: {why}",
   "actions_retime": "Times changed",
+  "actions_tags": "Tags written",
+  "actions_cover": "Cover fetched",
   "subtitles_adjust": "Check and adjust the times of downloaded subtitles",
   "subtitles_adjustHint": "namarr compares them with the video and changes them only when it is sure. Needs ffmpeg and takes a while for each video.",
   "subsync_apply": [
@@ -3516,6 +3529,66 @@
   "rename_twoEach": "Two episodes each",
   "rename_manyEach": "{n} episodes each",
   "rename_comesAlong": "Comes along: {files}",
+  "rename_writeTags": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "Write tags, {n} song", "countPlural=other": "Write tags, {n} songs" }
+    }
+  ],
+  "rename_loadCover": "Fetch a cover where there is none",
+  "rename_summaryTags": "write tags",
+  "rename_summaryCover": "fetch covers",
+  "tags_heading": "Tags in the file",
+  "tags_title": "Title",
+  "tags_artist": "Artist",
+  "tags_album": "Album",
+  "tags_albumArtist": "Album artist",
+  "tags_number": "Number",
+  "tags_disc": "Disc",
+  "tags_year": "Year",
+  "tags_numberOf": "{n} of {total}",
+  "tags_empty": "empty",
+  "tags_ids": "MusicBrainz IDs",
+  "tags_idsOther": "others",
+  "tags_idsNew": "from the match",
+  "tags_kept": "Genre, comments, loudness and picture in the file stay as they are.",
+  "tags_same": "The tags are right already.",
+  "rename_coverNone": "no cover in the folder yet",
+  "rename_coverWill": "will be fetched from the Cover Art Archive",
+  "rename_along": "comes along",
+  "rename_moreFiles": "Show {n} more",
+  "rename_songsMoved": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song moved", "countPlural=other": "{n} songs moved" }
+    }
+  ],
+  "rename_songsCopied": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song copied", "countPlural=other": "{n} songs copied" }
+    }
+  ],
+  "rename_songsRenamed": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song renamed", "countPlural=other": "{n} songs renamed" }
+    }
+  ],
+  "rename_tagsWritten": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "tags written in {n} song", "countPlural=other": "tags written in {n} songs" }
+    }
+  ],
+  "rename_coverFetched": "cover fetched",
+  "rename_takenAlong": "{files} taken along",
+  "rename_undoAlsoTags": "Undo, tags too",
   "rename_companionTaken": "{file}: Already at the target. Stays here as long as “Skip” is chosen below.",
   "rename_otherEpisode": "Other episode",
   "rename_otherFolder": "Other target folder",
@@ -3871,6 +3944,7 @@
   "trash_chapters": "Chapters written",
   "trash_converted": "Made smaller",
   "trash_retimed": "Subtitle times adjusted",
+  "trash_retagged": "Tags written",
   "trash_info": "Info file written anew",
   "trash_by": "by {by}",
   "trash_now": "now {size}",

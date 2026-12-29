@@ -11,6 +11,7 @@ import {
 } from "@namarr/core/fileops";
 import type { MatchResult } from "@namarr/core/matcher";
 import type { Rule } from "@namarr/core/rules";
+import type { TagUndo } from "@namarr/core/tags";
 import type { Parsed } from "@namarr/core/types";
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -36,6 +37,9 @@ export type Targets = { movie?: string; series?: string; music?: string; other?:
 export type WatchOptions = {
   /** `music`: the folder holds albums; unset or `video`: movies and series. */
   media?: MediaType;
+  /** Music: tags into the files of surely matched albums, and a cover where none is there. */
+  tags?: boolean;
+  cover?: boolean;
   formats?: { movie?: string; series?: string; album?: string };
   provider?: SeriesProvider;
   action?: WatchAction;
@@ -109,6 +113,9 @@ export type JobConfig = {
   template?: { movie?: string; episode?: string; album?: string };
   /** `music`: scan audio files and match albums; unset: video. */
   media?: MediaType;
+  /** Music, chosen with the run: write tags into the files, fetch a cover where an album has none. */
+  tags?: boolean;
+  cover?: boolean;
   rules?: Rule[];
   action: Action;
   conflictPolicy: ConflictPolicy;
@@ -341,6 +348,8 @@ export const operations = sqliteTable(
     /** How the times of a subtitle were changed: rewritten (`retime`) or corrected while it was downloaded. */
     /** `before`: the file a `retime` was made on. Only that file's history takes it back. */
     shift: text("shift_json", { mode: "json" }).$type<{ offsetMs: number; scale: number; before?: FileVersion }>(),
+    /** New tags (`tags`): how to get the old ones back without the backup, and the inode the file had. */
+    tags: text("tags_json", { mode: "json" }).$type<{ undo: TagUndo; inode: number }>(),
     /** A deleted video (`delete`): the library entry to put back on undo. */
     restore: text("restore_json", { mode: "json" }).$type<LibraryRestore>(),
     executedAt: integer("executed_at", { mode: "timestamp_ms" }).notNull().default(now),

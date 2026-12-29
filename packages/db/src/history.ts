@@ -321,7 +321,8 @@ export function listActionHistory(db: AnyDb, filter: ActionFilter, limit: number
     .orderBy(operations.action)
     .all()
     .map((a) => a.action);
-  return { rows, total: filter.state ? counts[filter.state] : counts.all, counts, actions };
+  // What undo needs of old tags can be large, and nobody who reads the list needs it
+  return { rows: rows.map((r) => ({ ...r, tags: null })), total: filter.state ? counts[filter.state] : counts.all, counts, actions };
 }
 
 /** Every action the filter matches that is not undone yet, also beyond any page. */

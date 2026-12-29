@@ -33,7 +33,7 @@ import {
   updateJobItem,
 } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
-import { chooseMatch, getLeftovers, getReplacements, getSources } from "~/functions/rename.functions";
+import { chooseMatch, getCoversDue, getLeftovers, getReplacements, getRunExtras, getSources } from "~/functions/rename.functions";
 import { refresherOf, useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
@@ -404,8 +404,14 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
     onSettled: reload,
   });
   const execute = useMutation({
-    mutationFn: (v: { action: Action; conflictPolicy: ConflictPolicy; itemIds?: number[]; seen: string }) =>
-      executeJob({ data: { jobId, ...v } }),
+    mutationFn: (v: {
+      action: Action;
+      conflictPolicy: ConflictPolicy;
+      itemIds?: number[];
+      tags?: boolean;
+      cover?: boolean;
+      seen: string;
+    }) => executeJob({ data: { jobId, ...v } }),
     onSuccess: () => void refresher.now(["job", jobId]),
     // Refused because the names are old: get the new ones
     onError: () => void reload(),
@@ -486,6 +492,12 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
     chosenAction ??
     (jobAction && jobAction !== "test" ? jobAction : way === "media" || job.data?.job.config.targetRoot ? "move" : "rename");
   const list = items.data ?? [];
+  // Music: off unless asked for; kept like the other choices of the bar
+  const [chosenTags, setChosenTags] = useState<boolean | undefined>(() => readMemory(jobId).tags);
+  const [chosenCover, setChosenCover] = useState<boolean | undefined>(() => readMemory(jobId).cover);
+  const isMusic = job.data?.job.config.media === "music";
+  const tags = isMusic && (chosenTags ?? job.data?.job.config.tags ?? false);
+  const cover = isMusic && (chosenCover ?? job.data?.job.config.cover ?? false);
   const [q, setQ] = useState("");
   const [chosenOnly, setOnly] = useState<Filter>("all");
   // The last skipped file was taken back: its filter is gone, and with it what it narrowed
@@ -569,6 +581,21 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
         ? (outcome.current ?? runningBar.current)
         : (document.querySelector<HTMLElement>("[data-question] button") ?? document.querySelector<HTMLElement>('[role="grid"]'));
     to?.focus({ preventScroll: true });
+  });
+
+  // Asked only while a run is ahead: nothing is requested from anywhere, only the folders are looked at
+  const covers = useQuery({
+    queryKey: ["covers", jobId, ended, runFingerprint(list, conflict)],
+    queryFn: () => getCoversDue({ data: { jobId } }),
+    enabled: cover && known !== undefined && !BUSY.includes(known),
+    gcTime: 0,
+  });
+  const coverDue = useMemo(() => new Set(cover ? covers.data : []), [cover, covers.data]);
+  const extras = useQuery({
+    queryKey: ["extras", jobId, ended, known],
+    queryFn: () => getRunExtras({ data: { jobId } }),
+    enabled: isMusic && known === "done",
+    gcTime: 0,
   });
 
   const j = job.data?.job;
@@ -691,7 +718,7 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
       // Changed in another tab while the question was open: the answer was meant for something else
       if (!stillSo()) return setOvertaken(true);
     }
-    execute.mutate({ action, conflictPolicy: conflict, itemIds, seen });
+    execute.mutate({ action, conflictPolicy: conflict, itemIds, seen, ...(isMusic ? { tags, cover } : {}) });
   };
 
   /** Runs at once: names, number, target and what stays behind are on screen. */
@@ -751,6 +778,25 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
   };
 
   const transfer = transfers[jobId];
+  const did = extras.data;
+  const written = did?.tagged ? m.rename_tagsWritten({ n: n(did.tagged), count: did.tagged }) : "";
+  const fetched = did?.cover ? m.rename_coverFetched() : "";
+  const names = did?.along.slice(0, 3).join(", ");
+  const more = (did?.along.length ?? 0) - 3;
+  const taken = names ? m.rename_takenAlong({ files: more > 0 ? `${names} ${m.rename_andMore({ n: n(more) })}` : names }) : "";
+  const moved =
+    j?.config.action === "copy" ? m.rename_songsCopied : j?.config.action === "rename" ? m.rename_songsRenamed : m.rename_songsMoved;
+  // An album that lay right already: nothing moved, so what was done in the files is the headline
+  const inPlace = isMusic && did?.moved === 0 && Boolean(written || fetched);
+  const capital = (text: string) => text && text[0]!.toUpperCase() + text.slice(1);
+  const doneTitle = inPlace
+    ? capital(written || fetched)
+    : isMusic
+      ? moved({ n: n(did?.moved ?? done), count: did?.moved ?? done })
+      : m.rename_done({ n: n(done), count: done });
+  const extraText = [inPlace ? "" : written, inPlace && !written ? "" : fetched, taken].filter(Boolean).join(", ");
+  // English phrases start the line with a capital
+  const extraLine = capital(extraText);
   const sourceFolders = new Set(list.map((i) => dirOf(i.sourcePath))).size;
   const bothKind = config?.mode === "both";
 
@@ -885,11 +931,12 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
           className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-ok/40 bg-ok/10 px-4 py-4 sm:px-5"
         >
           <div className="min-w-0 flex-[1_1_15rem]">
-            <div className="text-base font-semibold text-ok">{m.rename_done({ n: n(done), count: done })}</div>
+            <div className="text-base font-semibold text-ok">{doneTitle}</div>
+            {extraLine && <div className="mt-1 text-[13px] text-soft [overflow-wrap:anywhere]">{extraLine}</div>}
             <div className="mt-1 text-[13px] text-muted">{allPlaced ? m.rename_allPlaced() : restLine}</div>
           </div>
           <Button size="lg" onClick={undoAsk} disabled={undo.isPending}>
-            {m.common_undo()}
+            {extras.data?.tagged ? m.rename_undoAlsoTags() : m.common_undo()}
           </Button>
           <Link
             to="/history"
@@ -1191,6 +1238,8 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
                 busy={working}
                 signs={running || (finished && !todo.length && !waiting)}
                 writing={running ? transfer?.file : undefined}
+                tags={tags}
+                coverDue={coverDue}
                 onToggle={
                   editable
                     ? (item) => update.mutate({ itemId: item.id, excluded: !(item.excluded || item.state === "skipped") })
@@ -1244,6 +1293,23 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
           target={retarget.isPending ? retarget.variables : targetChoice}
           targets={targets}
           onTarget={(t) => retarget.mutate(t)}
+          music={
+            isMusic
+              ? {
+                  tags,
+                  cover,
+                  songs: todo.length,
+                  onTags: (on) => {
+                    setChosenTags(on);
+                    remember(jobId, { tags: on });
+                  },
+                  onCover: (on) => {
+                    setChosenCover(on);
+                    remember(jobId, { cover: on });
+                  },
+                }
+              : undefined
+          }
           notes={
             <>
               {outdated ? (

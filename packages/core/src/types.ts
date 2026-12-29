@@ -66,6 +66,9 @@ export type AlbumTrack = {
   artist?: string;
   lengthMs?: number;
   recordingId?: string;
+  /** MusicBrainz: the track on this release, and the artists of its credit. */
+  trackId?: string;
+  artistIds?: string[];
 };
 
 export type Parsed = {
@@ -126,6 +129,10 @@ export type MediaCandidate = {
   originalTitle?: string;
   /** Further known titles (synonyms, other languages); they count for matching, not for naming. */
   aliases?: string[];
+  /** Albums: the release date, its release group and the artists of its credit. */
+  date?: string;
+  releaseGroupId?: string;
+  artistIds?: string[];
   year?: number;
   /** ISO 3166 countries of origin: tells "The Office US" from the British one. */
   countries?: string[];

@@ -7,7 +7,17 @@ import { isVideo } from "./job-common.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
 /** What happened to the files of an entry. */
-export type TrashWhy = "deleted" | "replaced" | "duplicate" | "tracks" | "chapters" | "converted" | "retimed" | "info" | "subtitle";
+export type TrashWhy =
+  | "deleted"
+  | "replaced"
+  | "duplicate"
+  | "tracks"
+  | "chapters"
+  | "converted"
+  | "retimed"
+  | "info"
+  | "subtitle"
+  | "retagged";
 
 export type TrashFile = {
   operationId: number;
@@ -55,6 +65,7 @@ function whyOf(op: Operation, backup: Backup): TrashWhy {
   if (op.action === "chapters") return "chapters";
   if (op.action === "convert") return "converted";
   if (op.action === "retime") return "retimed";
+  if (op.action === "tags") return "retagged";
   return isNfoWrite(op.action) ? "info" : "replaced";
 }
 

@@ -1,5 +1,6 @@
 import type { Action, ConflictPolicy } from "@namarr/core/fileops";
 import { type ReactNode, useState } from "react";
+import { num } from "~/lib/format";
 import { pickMsg } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import * as m from "~/paraglide/messages";
@@ -14,17 +15,30 @@ type Props = {
   /** Value and label; "": next to the source. */
   targets: { value: string; label: string; disabled?: boolean }[];
   onTarget: (t: string) => void;
+  /** Music: what a run does to the files besides moving them. */
+  music?: {
+    tags: boolean;
+    cover: boolean;
+    /** How many songs the button runs. */
+    songs: number;
+    onTags: (on: boolean) => void;
+    onCover: (on: boolean) => void;
+  };
   /** What waits, what is being computed, what is missing. */
   notes?: ReactNode;
   children: ReactNode;
 };
 
 /** The bar that stays at the bottom: what happens to the files, where to, and the button that does it. */
-export function Bar({ action, onAction, conflict, onConflict, target, targets, onTarget, notes, children }: Props) {
+export function Bar({ action, onAction, conflict, onConflict, target, targets, onTarget, music, notes, children }: Props) {
   // A phone has no room for three selects above the list: they are behind one line
   const [open, setOpen] = useState(false);
   const chosen = targets.find((t) => t.value === target);
-  const summary = [msgGroup.actions[action](), chosen?.label, msgGroup.conflictPolicies[conflict]()].filter(Boolean).join(" · ");
+  // What a run does inside the files is said even while the choices are folded away
+  const inFiles = [music?.tags && m.rename_summaryTags(), music?.cover && m.rename_summaryCover()];
+  const summary = [...inFiles, msgGroup.actions[action](), chosen?.label, msgGroup.conflictPolicies[conflict]()]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3 shadow-[0_10px_30px_var(--color-shadow)] max-sm:px-3 max-sm:py-2 phone:bottom-[calc(64px+env(safe-area-inset-bottom))]">
       <button
@@ -36,6 +50,18 @@ export function Bar({ action, onAction, conflict, onConflict, target, targets, o
         <span className="min-w-0 flex-1 truncate">{summary}</span>
         <span aria-hidden="true">{open ? "▾" : "▴"}</span>
       </button>
+      {music && (
+        <div className={cx("flex w-full flex-wrap items-center gap-x-5", !open && "max-sm:hidden")}>
+          <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
+            <input type="checkbox" checked={music.tags} onChange={(e) => music.onTags(e.target.checked)} />
+            {m.rename_writeTags({ n: num(music.songs), count: music.songs })}
+          </label>
+          <label className="flex min-h-9 items-center gap-2 text-[13px] text-soft">
+            <input type="checkbox" checked={music.cover} onChange={(e) => music.onCover(e.target.checked)} />
+            {m.rename_loadCover()}
+          </label>
+        </div>
+      )}
       <div className={cx("flex min-w-0 flex-[1_1_26rem] flex-wrap items-center gap-2", !open && "max-sm:hidden")}>
         <Select aria-label={m.common_action()} className="h-11" value={action} onChange={(e) => onAction(e.target.value as Action)}>
           {Object.entries(msgGroup.actions).map(([k, v]) => (
