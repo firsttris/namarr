@@ -22,13 +22,36 @@ export type RunOptions = {
   stallMs?: number;
   /** Seconds of output written so far. */
   onTime?: (seconds: number) => void;
+  /** Stops and continues ffmpeg where it is, without losing what was done. */
+  pause?: Pause;
 };
+
+/** Says whether ffmpeg is to wait, and tells when that changes. */
+export class Pause {
+  private held = false;
+  private readonly listeners = new Set<(held: boolean) => void>();
+
+  get paused(): boolean {
+    return this.held;
+  }
+
+  set(held: boolean): void {
+    if (held === this.held) return;
+    this.held = held;
+    for (const listener of this.listeners) listener(held);
+  }
+
+  watch(listener: (held: boolean) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+}
 
 /**
  * One run of ffmpeg, with low priority. It gets a process group of its own, so that cancelling also ends whatever it
  * started. Arguments are handed over as they are, never through a shell.
  */
-export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STALL_MS, onTime }: RunOptions): Promise<void> {
+export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STALL_MS, onTime, pause }: RunOptions): Promise<void> {
   const nice = await hasNice();
   signal?.throwIfAborted();
   const all = ["-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", ...args];
@@ -53,8 +76,20 @@ export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STAL
     let timer = setTimeout(stalled, stallMs);
     const alive = () => {
       clearTimeout(timer);
-      timer = setTimeout(stalled, stallMs);
+      // Waiting on purpose is no stall
+      if (!pause?.paused) timer = setTimeout(stalled, stallMs);
     };
+    const hold = (held: boolean) => {
+      // Windows knows no such signals: there it runs on
+      try {
+        process.kill(-child.pid!, held ? "SIGSTOP" : "SIGCONT");
+      } catch {
+        // gone already
+      }
+      alive();
+    };
+    const unwatch = pause?.watch(hold);
+    if (pause?.paused) hold(true);
     const abort = () => stop(signal!.reason as Error);
     signal?.addEventListener("abort", abort, { once: true });
     let line = "";
@@ -74,6 +109,7 @@ export async function runFfmpeg(args: string[], { ffmpeg, signal, stallMs = STAL
     const done = (code: number | null, error?: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
+      unwatch?.();
       if (failed) return reject(failed);
       // `nice` answers 127 where the program it should start is not there
       if (error?.code === "ENOENT" || (nice && code === 127)) return reject(new ConvertError(msg("sample_error_noFfmpeg")));

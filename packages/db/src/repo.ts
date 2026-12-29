@@ -47,7 +47,7 @@ import {
   watchFolders,
 } from "./schema.ts";
 
-type AnyDb = BunSQLiteDatabase<typeof schema>;
+export type AnyDb = BunSQLiteDatabase<typeof schema>;
 
 export type WatchFolder = typeof watchFolders.$inferSelect;
 export type NewWatchFolder = typeof watchFolders.$inferInsert;
@@ -1087,7 +1087,7 @@ export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" |
   db
     .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
     .from(operations)
-    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "retime"])))
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "convert", "retime"])))
     .orderBy(asc(operations.id))
     .all();
 

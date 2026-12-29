@@ -1,4 +1,5 @@
 import type { MediaInfo } from "@namarr/core";
+import type { Choice, ConvertQuality, Format } from "@namarr/core/convert/options";
 
 /**
  * Video bit rate, in Mbit/s, that H.265 needs for a "balanced" picture; anything far above it is worth converting.
@@ -29,16 +30,52 @@ const MAX_MBIT = 200;
 export const soundRate = (tracks: MediaInfo["audio"]) =>
   tracks.reduce((sum, a) => sum + (isLossless(a) ? LOSSLESS_MBIT : TRACK_MBIT), 0) * 1e6;
 
-/** What a file would take as H.265; undefined where converting it is not to be suggested. */
-export function estimatedSize(file: { size: number; path: string; media: MediaInfo | null }): number | undefined {
-  const { media } = file;
-  if (!media?.duration || media.problem || !media.videoCodec || SKIPPED.has(media.videoCodec)) return undefined;
-  if ((file.size * 8) / media.duration > MAX_MBIT * 1e6) return undefined;
+/**
+ * What a choice takes next to H.265 "balanced", from the encoder settings of `convert/args.ts`. Measured on two short
+ * clips (1280×720 and 640×272) and checked against the rule of FFmpeg's encoding guide that six steps of CRF halve or
+ * double the size (https://trac.ffmpeg.org/wiki/Encode/H.264).
+ */
+const CHOICE_FACTOR: Record<Format, Record<ConvertQuality, number>> = {
+  h265: { original: 1.65, balanced: 1, small: 0.55 },
+  av1: { original: 1.35, balanced: 0.85, small: 0.55 },
+};
+
+type Sized = { size: number; path: string; media: MediaInfo | null };
+
+/** What says that a file is not to be estimated or converted at all, from what the library knows of it. */
+export function convertRefusal({
+  path,
+  media,
+}: Pick<Sized, "path" | "media">): "unread" | "damaged" | "dolbyVision" | "hdr10plus" | "duration" | undefined {
+  if (!media) return "unread";
+  if (media.problem) return "damaged";
   // Their extra picture data would get lost. ffprobe reads HDR10+ as HDR10, only the name tells them apart
-  if (media.hdr === "DV" || /hdr10(?:\+|plus)/i.test(file.path)) return undefined;
+  if (media.hdr === "DV") return "dolbyVision";
+  if (/hdr10(?:\+|plus)/i.test(path)) return "hdr10plus";
+  if (!media.duration) return "duration";
+  return undefined;
+}
+
+/**
+ * About what a file would take after converting it, never more than it takes now; undefined where that cannot be
+ * told. The storage page and the dialog show this same number.
+ */
+export function convertedSize(file: Sized, { format, quality }: Choice): number | undefined {
+  const { media } = file;
+  if (convertRefusal(file) || !media?.duration) return undefined;
+  if ((file.size * 8) / media.duration > MAX_MBIT * 1e6) return undefined;
   const video = VIDEO_MBIT[media.resolution ?? ""];
   if (!video) return undefined;
-  const estimate = Math.round(((video * 1e6 + soundRate(media.audio)) * media.duration) / 8);
+  const picture = video * 1e6 * CHOICE_FACTOR[format][quality];
+  return Math.min(file.size, Math.round(((picture + soundRate(media.audio)) * media.duration) / 8));
+}
+
+/** What a file would take as H.265; undefined where converting it is not to be suggested. */
+export function estimatedSize(file: Sized): number | undefined {
+  const codec = file.media?.videoCodec;
+  if (!codec || SKIPPED.has(codec)) return undefined;
+  const estimate = convertedSize(file, { format: "h265", quality: "balanced" });
+  if (estimate === undefined) return undefined;
   const saved = file.size - estimate;
   return saved >= MIN_BYTES && saved >= file.size * MIN_SHARE ? estimate : undefined;
 }

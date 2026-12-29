@@ -2,7 +2,7 @@ import type { MediaInfo } from "@namarr/core";
 import { type Db, openDatabase, setFileMedia, setMovieDetails, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { beforeEach, describe, expect, it } from "vitest";
 import { affected } from "../src/lib/library-health.ts";
-import { estimatedSize, formatName } from "../src/lib/library-savings.ts";
+import { convertedSize, estimatedSize, formatName } from "../src/lib/library-savings.ts";
 import { EventBus } from "../src/server/events.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
 
@@ -25,6 +25,25 @@ describe("Schätzung beim Umwandeln", () => {
     const to = estimatedSize(file(37.5 * GB, { resolution: "2160p", videoCodec: "H.265", duration: 5520 }));
     expect(to! / GB).toBeGreaterThan(10);
     expect(to! / GB).toBeLessThan(14);
+  });
+
+  it("gibt je Format und Qualität eine eigene Größe, für H.265 ausgewogen dieselbe wie die Lager-Seite", () => {
+    const big = file(40 * GB);
+    const of = (format: "h265" | "av1", quality: "original" | "balanced" | "small") => convertedSize(big, { format, quality })!;
+    expect(of("h265", "balanced")).toBe(estimatedSize(big));
+    for (const format of ["h265", "av1"] as const) {
+      expect(of(format, "original")).toBeGreaterThan(of(format, "balanced"));
+      expect(of(format, "balanced")).toBeGreaterThan(of(format, "small"));
+    }
+    expect(of("av1", "balanced")).toBeLessThan(of("h265", "balanced"));
+  });
+
+  it("verspricht nie mehr, als die Datei hat, und nennt nichts, wo sich nichts sagen lässt", () => {
+    const choice = { format: "h265", quality: "original" } as const;
+    expect(convertedSize(file(0.5 * GB), choice)).toBe(0.5 * GB);
+    expect(convertedSize(file(40 * GB, { hdr: "DV" }), choice)).toBeUndefined();
+    expect(convertedSize(file(40 * GB, { duration: undefined }), choice)).toBeUndefined();
+    expect(convertedSize({ size: 40 * GB, path: "/m/Film.mkv", media: null }, choice)).toBeUndefined();
   });
 
   it("schlägt große H.264- und MPEG-2-Dateien vor, sparsame nicht", () => {
