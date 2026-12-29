@@ -10,14 +10,15 @@ header shows the folder and how far it is, **Cancel** stops it, and the page sta
 after the other.
 
 Next to the button, **Stand** says from when the list is. With several folders that is the oldest of them, so that it
-never promises too much. Behind it, per folder: its path and time, **Refresh** for this folder alone, and the files that
+never promises too much. Behind it, per folder: its path and time, what its last check found (also one that ran on
+its own), **Refresh** for this folder alone, and the files that
 were not recognized for sure, which the link shows in the workbench. There you also choose **Refresh on its own** (off
 until you do; the same setting as under **Settings → Folders**) and get to the folder settings.
 
 Afterwards a line says how many files are new and how many are gone, how many were not recognized for sure, and whether
 a folder could not be read, is empty although it had files, a source did not answer for a series or did not give the
-details a name needs. *Everything is up to date* is only said when nothing of that is the case. The numbers of new and
-gone files are not kept over a restart of namarr.
+details a name needs. *Everything is up to date* is only said when nothing of that is the case. The same stays under **Stand**
+until the next check of the folder.
 
 What a refresh finds is in the **Overview**:
 
@@ -655,7 +656,7 @@ size; the files and where they lie unfold.
 - **Empty on its own** deletes after 30, 90, 180 days or 1 year what was deleted or replaced. By default it stays until
   you delete it. Duplicates you set aside and subtitles you removed are never deleted on their own.
 - When the new file is no longer there, or was given another title since, the old one may be the last copy. namarr never
-  deletes it, and says so; the same for a duplicate when namarr finds no other file of it in the library. The one
+  deletes it, says so and shows where it lies; the same for a duplicate when namarr finds no other file of it in the library. The one
   exception: you deleted exactly that file under *Sort out*, under the title the old one was replaced by. Then the older
   version goes with it, after the same time counted from that deletion.
 

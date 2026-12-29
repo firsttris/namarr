@@ -346,6 +346,15 @@ function Row({
       <td role="cell" className={CELL}>
         <span className="block">{WHY[e.why]()}</span>
         {more.text && <span className={cx("block text-[13px]", more.warn ? "text-accent" : "text-muted")}>{more.text}</span>}
+        {/* A last copy has no delete button: where it lies, so that it can be found */}
+        {e.files
+          .filter((f) => f.protected)
+          .slice(0, 5)
+          .map((f) => (
+            <span key={f.operationId} className="block font-mono text-xs break-all text-muted">
+              {f.path}
+            </span>
+          ))}
       </td>
       <td role="cell" className={cx(CELL, "text-[13px] text-muted")}>
         {sinceText(e.at, locale)}

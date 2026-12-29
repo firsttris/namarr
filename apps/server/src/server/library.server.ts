@@ -47,6 +47,7 @@ import {
   setTitleIgnored,
   syncLibraryEpisodes,
   type UpcomingEpisodeRow,
+  updateJob,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
@@ -401,19 +402,8 @@ function owningRoot(db: Db, filePath: string): string | undefined {
   return sorted.find((f) => filePath === f.path || filePath.startsWith(`${f.path}/`))?.path;
 }
 
-/** What a check of a folder changed in the library. */
-export type CheckChanges = {
-  added: number;
-  gone: number;
-  /** No video at all was found where files were before: the drive may not be there. */
-  empty: boolean;
-};
-
 export class LibraryService {
   constructor(private readonly deps: Deps) {}
-
-  /** Per check job, for the line that says what a refresh brought; gone with a restart, then nothing is claimed. */
-  readonly checked = new Map<number, CheckChanges>();
 
   /** Populates or updates the persistent library from a finished library-check job. */
   async syncFromCheckJob(jobId: number): Promise<void> {
@@ -445,13 +435,17 @@ export class LibraryService {
 
     const whole = job.status !== "cancelled" && job.status !== "failed";
     if (whole) pruneLibraryFolder(db, root, presentPaths);
-    this.checked.set(jobId, {
-      added: [...presentPaths].filter((p) => !before.has(p)).length,
-      gone: whole ? [...before].filter((p) => !presentPaths.has(p)).length : 0,
-      empty: items.length === 0 && before.size > 0,
+    // With the job: the panel and the line say it also after a restart. Read again, the job may have changed
+    updateJob(db, jobId, {
+      config: {
+        ...getJob(db, jobId)!.config,
+        changes: {
+          added: [...presentPaths].filter((p) => !before.has(p)).length,
+          gone: whole ? [...before].filter((p) => !presentPaths.has(p)).length : 0,
+          empty: items.length === 0 && before.size > 0,
+        },
+      },
     });
-    // Only the latest are ever asked about
-    for (const old of [...this.checked.keys()].slice(0, -50)) this.checked.delete(old);
 
     // Not after the episode lists: those can take a while
     this.deps.changed?.();

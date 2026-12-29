@@ -1,7 +1,18 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { allItems, createJob, type Db, insertOperation, lastDoneCheck, openDatabase, pruneJobs, setSettings, updateJob } from "@namarr/db";
+import {
+  allItems,
+  createJob,
+  type Db,
+  getJob,
+  insertOperation,
+  lastDoneCheck,
+  openDatabase,
+  pruneJobs,
+  setSettings,
+  updateJob,
+} from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { filterItems } from "~/lib/preview-filter";
@@ -43,17 +54,17 @@ describe("Mediathek aktualisieren", () => {
   it("sagt, wie viele Dateien neu und wie viele nicht mehr da sind", async () => {
     await put("Dark.S01E01.German.1080p.WEB.mkv");
     await put("Dark.S01E02.German.1080p.WEB.mkv");
-    expect(library.checked.get(await refresh())).toEqual({ added: 2, gone: 0, empty: false });
+    expect(getJob(db, await refresh())!.config.changes).toEqual({ added: 2, gone: 0, empty: false });
     await fs.rm(tv("Dark.S01E02.German.1080p.WEB.mkv"));
     await put("Dark.S01E03.German.1080p.WEB.mkv");
-    expect(library.checked.get(await refresh())).toEqual({ added: 1, gone: 1, empty: false });
+    expect(getJob(db, await refresh())!.config.changes).toEqual({ added: 1, gone: 1, empty: false });
   });
 
   it("sagt, dass nichts mehr da ist, wo vorher Dateien waren", async () => {
     await put("Dark.S01E01.German.1080p.WEB.mkv");
     await refresh();
     await fs.rm(tv("Dark.S01E01.German.1080p.WEB.mkv"));
-    expect(library.checked.get(await refresh())).toMatchObject({ gone: 1, empty: true });
+    expect(getJob(db, await refresh())!.config.changes).toMatchObject({ gone: 1, empty: true });
   });
 
   it("nimmt als Stand den letzten Lauf, der den Ordner gelesen hat, und räumt ihn nicht weg", async () => {
@@ -102,6 +113,33 @@ describe("Zurückholen aus dem Papierkorb", () => {
     const [entry] = await listTrash(db);
     return entry!;
   }
+
+  it("zeigt eine verkleinerte Datei als „Verkleinert“ und holt das Original zurück", async () => {
+    // As converting leaves it: the MP4 became an MKV, the original lies aside
+    const [mp4, mkv] = [tv("Dark.S01E01.German.1080p.WEB.mp4"), tv("Dark.S01E01.German.1080p.WEB.mkv")];
+    await fs.writeFile(mkv, "small");
+    await fs.writeFile(`${mp4}.namarr-bak-1`, "the large original");
+    const st = await fs.lstat(mkv);
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "convert",
+      fromPath: mp4,
+      toPath: mkv,
+      size: st.size,
+      inode: st.ino,
+      mtime: Math.floor(st.mtimeMs),
+      backupPath: `${mp4}.namarr-bak-1`,
+      removed: { audio: 0, subtitles: 0, size: 18 },
+      createdDirs: [],
+      executedAt: new Date(),
+    });
+    const [entry] = await listTrash(db);
+    expect(entry).toMatchObject({ why: "converted", now: 5, size: 18, removed: { audio: 0, subtitles: 0 }, files: [{ protected: false }] });
+    expect(await restoreTrash(rt(), [entry!.files[0]!.operationId])).toMatchObject({ undone: 1, failed: [] });
+    expect(await fs.readFile(mp4, "utf8")).toBe("the large original");
+    expect(await fs.readdir(tv())).toEqual(["Dark.S01E01.German.1080p.WEB.mp4"]);
+  });
 
   it("holt die ersetzte Datei zurück, wie Rückgängig es tut", async () => {
     const entry = await replaced();

@@ -3189,5 +3189,6 @@
         "nPlural=other": "{n} Dateien bleiben liegen."
       }
     }
-  ]
+  ],
+  "refresh_emptyHere": "Keine Videodatei mehr gefunden. Ist das Laufwerk da?"
 }

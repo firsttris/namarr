@@ -354,6 +354,8 @@ test("Mediathek: die Ordner unter „Stand“, mit der Tastatur auf und zu", asy
   await page.keyboard.press("Enter");
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "tv aktualisieren" })).toBeVisible();
+  // What the last check of the folder found stays there until the next one
+  await expect(panel.getByText(/neue Datei|nichts Neues|nicht mehr da/).first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(stand).toBeFocused();

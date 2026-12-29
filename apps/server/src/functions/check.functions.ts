@@ -48,7 +48,7 @@ export const getCheckResult = createServerFn({ method: "GET" })
     return {
       status: job?.status ?? "cancelled",
       error: job?.error ?? null,
-      changes: rt.library.checked.get(data.jobId) ?? null,
+      changes: job?.config.changes ?? null,
       report: report && {
         files: report.files,
         unsure: report.unsure,

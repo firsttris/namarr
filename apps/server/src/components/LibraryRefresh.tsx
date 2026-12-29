@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { isAnalyzing } from "~/components/AnalysisProgress";
@@ -249,6 +249,7 @@ function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders
               </span>
               {/* Also of a run nobody watched, as the automatic one */}
               {f.check?.status === "failed" && <span className="text-[13px] text-danger">{localize(f.check.error ?? "")}</span>}
+              {f.done && <LastRun jobId={f.done.jobId} />}
               {f.done && f.done.unsure > 0 && (
                 <Link
                   to="/rename"
@@ -283,6 +284,32 @@ function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders
   );
 }
 
+const resultOf = (jobId: number) => ({
+  queryKey: ["library", "result", jobId],
+  queryFn: () => getCheckResult({ data: { jobId } }),
+  // A check is over once it is asked about
+  staleTime: Number.POSITIVE_INFINITY,
+});
+
+/** What the last check of a folder found, also of one that ran by itself; the unsure files have their own link. */
+function LastRun({ jobId }: { jobId: number }) {
+  const { data, error } = useQuery(resultOf(jobId));
+  if (!data) return <ErrorNote error={error} />;
+  const { changes, report } = data;
+  const news = changes && [
+    changes.added > 0 ? m.refresh_new({ n: changes.added }) : "",
+    changes.gone > 0 ? m.refresh_gone({ n: changes.gone }) : "",
+  ];
+  return (
+    <span className="flex flex-col text-[13px] text-muted">
+      {news && <span>{news.filter(Boolean).join(", ") || m.refresh_nothingNew()}</span>}
+      {changes?.empty && <span className="text-accent">{m.refresh_emptyHere()}</span>}
+      {report && report.unanswered.length > 0 && <span>{m.library_unanswered({ titles: titlesOf(report.unanswered) })}</span>}
+      {report && report.noDetails.length > 0 && <span>{m.library_noDetails({ titles: titlesOf(report.noDetails) })}</span>}
+    </span>
+  );
+}
+
 /** How often the folders are read on their own; the same choices here and in the settings. */
 export function ScanOptions() {
   return (
@@ -304,12 +331,7 @@ export function RefreshLine({ folders, refresh }: { folders: Folder[]; refresh: 
   const localize = useLocalize();
   const run = refresh.finished;
   const results = useQueries({
-    queries: (run?.jobs ?? []).map((j) => ({
-      queryKey: ["library", "result", j.jobId],
-      queryFn: () => getCheckResult({ data: { jobId: j.jobId } }),
-      // A check is over once it is asked about
-      staleTime: Number.POSITIVE_INFINITY,
-    })),
+    queries: (run?.jobs ?? []).map((j) => resultOf(j.jobId)),
   });
   if (!run || (!run.jobs.length && !run.failed.length)) return <ErrorNote error={refresh.error} />;
   if (results.some((r) => r.isPending)) return null;

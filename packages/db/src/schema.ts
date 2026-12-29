@@ -140,6 +140,8 @@ export type JobConfig = {
   check?: string;
   /** A check of one title only, next to `check`: it is no check of the folder. */
   titleCheck?: number;
+  /** A check of a folder: what it changed in the library (see `CheckChanges`), kept until the next one. */
+  changes?: { added: number; gone: number; empty: boolean };
   /** The files of the current run: a start after a crash goes on with these only. */
   running?: number[];
   /** What the job was doing when the server stopped, until that is tidied up. */

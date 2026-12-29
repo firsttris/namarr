@@ -3189,5 +3189,6 @@
         "nPlural=other": "{n} files stay."
       }
     }
-  ]
+  ],
+  "refresh_emptyHere": "No video file found any more. Is the drive there?"
 }
