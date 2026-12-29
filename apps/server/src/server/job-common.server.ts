@@ -55,7 +55,14 @@ export type JobServiceDeps = {
   onCheckDone?: (jobId: number) => void;
   /** Operations were undone. */
   onUndone?: (
-    ops: { fromPath: string; toPath: string; restore?: LibraryRestore | null; restored?: string; entry?: Replacement["entry"] }[],
+    ops: {
+      fromPath: string;
+      toPath: string;
+      restore?: LibraryRestore | null;
+      converted?: boolean;
+      restored?: string;
+      entry?: Replacement["entry"];
+    }[],
   ) => void;
   /** Undo brought back the old version of videos whose tracks were removed. */
   onVersionsRestored?: (files: string[]) => void;
@@ -198,6 +205,7 @@ export const toRecord = (o: Operation): OperationRecord => ({
   digest: o.digest ?? undefined,
   along: o.along ?? undefined,
   shift: o.shift ?? undefined,
+  removed: o.removed ?? undefined,
 });
 
 /** What an inbox notification tells about one file: the match (title, year, episode) and why it waits. */

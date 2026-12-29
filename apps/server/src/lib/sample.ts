@@ -6,7 +6,7 @@ import { formatBytes } from "~/lib/transfer";
 const unitOf = (text: string) => text.slice(text.lastIndexOf(" ") + 1);
 
 /** Two significant figures, in the unit the number reads best in. */
-function roughBytes(bytes: number, locale: string): string {
+export function roughBytes(bytes: number, locale: string): string {
   const step = 1024 ** Math.floor(Math.log(Math.max(1, bytes)) / Math.log(1024));
   const value = bytes / step;
   const digits = 10 ** (Math.floor(Math.log10(value || 1)) - 1);
