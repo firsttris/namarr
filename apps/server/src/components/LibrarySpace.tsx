@@ -327,15 +327,18 @@ export function LibrarySpace({
                 {arcs.map((a) => {
                   const inner = HOLE + a.depth * width;
                   const fill = a.other ? (fills.get(a.key) ?? OTHER) : colors.get(a.key)!;
-                  // A range of sizes is short already: it is never given up for a bare number where it fits
-                  const candidates = a.other?.range
-                    ? [[othersName(a.other), countName(a.other, locale)], [othersName(a.other)], [`+${num(a.other.nodes.length, locale)}`]]
-                    : labelCandidates(
-                        a.node?.name ?? othersName(a.other!),
-                        size(a.node?.bytes ?? a.other!.bytes),
-                        a.node ? a.node.short : `+${a.other!.nodes.length}`,
+                  const write = (candidates: string[][]) => measure && arcLabel(candidates, inner, inner + width, a.from, a.to, measure);
+                  // A range of sizes is short already: turned round the ring before it is given up for a bare number
+                  const label = a.other?.range
+                    ? (write([[othersName(a.other), countName(a.other, locale)], [othersName(a.other)]]) ??
+                      write([[`+${num(a.other.nodes.length, locale)}`]]))
+                    : write(
+                        labelCandidates(
+                          a.node?.name ?? othersName(a.other!),
+                          size(a.node?.bytes ?? a.other!.bytes),
+                          a.node ? a.node.short : `+${a.other!.nodes.length}`,
+                        ),
                       );
-                  const label = measure && arcLabel(candidates, inner, inner + width, a.from, a.to, measure);
                   return (
                     // biome-ignore lint/a11y/noStaticElementInteractions: the list next to the chart does the same by keyboard
                     <g
