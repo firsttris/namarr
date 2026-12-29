@@ -129,8 +129,9 @@ the next time. Until a file has all of it, **View tracks** reads it on the spot.
 ## Music
 
 With at least one album in a folder of type *Music*, the **Overview** has a fifth choice next to *All, Films, Series,
-Film series*: **Music**. *All* stays films and series; with no film or series at all the overview starts with *Music*. Albums appear after the first **Refresh**; a folder that is both a
-film or series folder and a music folder is read for both.
+Film series*: **Music**. *All* stays films and series; with no film or series at all the overview starts with *Music*.
+Albums appear after the first **Refresh**; a folder that is both a film or series folder and a music folder is read for
+both.
 
 **Reading.** namarr reads the tags only (FLAC and MP3 from the start of the file, M4A and Ogg from their headers), and
 only of files that are new or changed (size or time). It writes nothing. It does not hold up the refresh of films. Files
