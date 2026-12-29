@@ -122,6 +122,11 @@ export class ChecksumService {
     return s?.enabled ? s : undefined;
   }
 
+  /** A video was watched a moment ago. */
+  get watched(): boolean {
+    return performance.now() - this.playedAt < PLAYING_MS;
+  }
+
   /** Somebody watches a video through namarr. */
   playing(): void {
     this.playedAt = performance.now();
