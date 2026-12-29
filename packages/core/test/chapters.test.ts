@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, renameSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -172,7 +172,8 @@ describe.skipIf(!hasFfmpeg)("Kapitel für Vorspann und Abspann", { timeout: 60_0
       intro: INTRO,
       seen,
       tools,
-      onPart: () => void fs.writeFile(file, "someone else's"),
+      // At once: a write still on its way could land after the new file took the place
+      onPart: () => writeFileSync(file, "someone else's"),
     });
     await expect(work).rejects.toThrow();
     expect(await fs.readdir(dir)).toEqual(["e.mkv"]);

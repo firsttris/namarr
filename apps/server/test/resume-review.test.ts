@@ -239,6 +239,17 @@ it("mit überwachtem Ordner: auch dort wird ein Job, mit dem der Server stehen b
   expect(listJobs(db)).toHaveLength(1);
 });
 
+it("eine Datei aus derselben Millisekunde, in der ihr Job aufgegeben wurde, gilt nicht als neu", { timeout: 20_000 }, async () => {
+  const w = folder();
+  const file = await touch(path.basename(E1).replace(/^/, "dl/"));
+  const job = createJob(db, { sourcePaths: [file], config: config({ resumed: 3 }), kind: "watch", watchFolderId: w.id });
+  const { jobs } = await restart();
+  // The history keeps whole milliseconds, the file system finer ones: a fast machine does both within one
+  updateJob(db, job.id, { finishedAt: new Date(Math.floor((await fs.stat(file)).ctimeMs)) });
+  watch = new WatchService({ db, bus: new EventBus(), jobs, log }, 50, 100);
+  expect(await watch.catchUp(w)).toEqual([]);
+});
+
 it("Absturz nach dem Verschieben, vor dem Eintrag im Verlauf: die Datei steht danach im Verlauf und lässt sich zurücknehmen", async () => {
   const file = await touch(E1);
   const job = await stopped("watch");
