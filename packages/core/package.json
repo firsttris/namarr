@@ -17,6 +17,7 @@
     "./checksum": "./src/checksum/index.ts",
     "./convert/options": "./src/convert/options.ts",
     "./fileops": "./src/fileops/index.ts",
+    "./tags": "./src/tags/index.ts",
     "./i18n": "./src/i18n.ts"
   },
   "dependencies": {
