@@ -140,6 +140,8 @@ export type JobConfig = {
   check?: string;
   /** A check of one title only, next to `check`: it is no check of the folder. */
   titleCheck?: number;
+  /** A check of a folder: what it changed in the library (see `CheckChanges`), kept until the next one. */
+  changes?: { added: number; gone: number; empty: boolean };
   /** The files of the current run: a start after a crash goes on with these only. */
   running?: number[];
   /** What the job was doing when the server stopped, until that is tidied up. */
@@ -331,7 +333,8 @@ export const operations = sqliteTable(
     along: text("along_json", { mode: "json" }).$type<string[]>(),
     /** Tracks a new version of a video (`tracks`) left out. */
     /** `size`: of the old file, known after its backup is deleted. */
-    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number }>(),
+    /** `forGood`: of a file set aside by hand, deleted from the trash since. */
+    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number; forGood?: boolean }>(),
     /** How the times of a subtitle were changed: rewritten (`retime`) or corrected while it was downloaded. */
     /** `before`: the file a `retime` was made on. Only that file's history takes it back. */
     shift: text("shift_json", { mode: "json" }).$type<{ offsetMs: number; scale: number; before?: FileVersion }>(),

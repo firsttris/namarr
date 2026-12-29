@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { Button, ErrorNote, StatusNote } from "~/components/ui";
@@ -104,7 +105,12 @@ function Replaced({ of, onDone, onAct }: { of: Replacing; onDone: (said?: string
             ? m.upgrade_replacedNew()
             : n === 1
               ? m.upgrade_replacedBackup({ size })
-              : m.upgrade_replacedBackups({ n: num(n, locale), size })}
+              : m.upgrade_replacedBackups({ n: num(n, locale), size })}{" "}
+          {n > 0 && (
+            <Link to="/library" search={{ tab: "trash" }} className="pointer-coarse:py-3">
+              {m.gone_toBackups()} →
+            </Link>
+          )}
         </p>
         {undo.data?.failed.map((f) => (
           <p key={f.id} role="alert" className="m-0 text-xs text-danger [overflow-wrap:anywhere]">

@@ -140,7 +140,7 @@ formats need `{?part} - part{part}{/}` for it, otherwise both halves have the sa
 
 Do the halves arrive one after the other, each in a job of its own, the first one does not know yet that it is one.
 *Overwrite* and *keep better* never put the second in its place by themselves: it waits with the reason *Another part of
-this episode is at the target*. Give it a name of its own there; approving it replaces the first, with a backup.
+this episode is at the target*. Give it a name of its own there; approving it replaces the first, which goes to the trash.
 An approval from before the other part was there does not count for that. Unless you approved the replacement, a
 subtitle of the other part is not replaced either; the new one stays where it is, with the same reason. A bare number that only one of two names has (`Apollo.2.German`)
 is taken for the title.
@@ -189,9 +189,9 @@ it is called. **You only need this if your media server shows other titles than 
   namarr has written info files of, the page then says how many no longer fit and how many episodes have none; *Show*
   opens the preview with just those.
 - **History:** every file written is an entry and can be undone there. One that was written anew keeps the old content
-  as a [backup](library.md#backups-of-replaced-and-deleted-files). To undo a renaming, undo first what you wrote after
+  in the [trash](library.md#trash). To undo a renaming, undo first what you wrote after
   it: a changed file is not moved back. A swap whose
-  info files were written again needs that writing undone first, and cannot be undone once the backups are emptied.
+  info files were written again needs that writing undone first, and cannot be undone once they are deleted from the trash.
 
 What media servers do with them:
 

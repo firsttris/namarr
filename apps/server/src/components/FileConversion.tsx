@@ -178,9 +178,9 @@ export function FileConversion({
           disabled={busy}
           onClick={async () => {
             const ok = await ask({
-              title: m.backups_confirmOne({ file: name }),
+              title: m.trash_deleteAsk({ title: name }),
               body: m.backups_confirmBody(),
-              confirm: m.common_delete(),
+              confirm: m.trash_forGood(),
             });
             if (ok !== null) remove.mutate(operationId);
           }}

@@ -69,7 +69,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | 🎬 [Movies, series, anime](https://firsttris.github.io/namarr/metadata.html) | Matching against TMDB, TheTVDB, TVmaze and AniDB, IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`), aired, DVD and absolute order, ffprobe for names without resolution or codec |
 | 🎵 [Music](https://firsttris.github.io/namarr/workbench.html#music) | Albums like a season pack: matching against MusicBrainz by tags, folder and file names, track count and track lengths, `[mbid-…]` in folder names, multi-disc albums, compilations, built-in formats for Jellyfin, Emby, Plex, Kodi and Navidrome; files are only renamed or moved, never changed |
 | 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Old and new names before anything moves, keyboard control, another match per title, choices remembered per release name, undo per file, job or everything since a day |
-| ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite with backup, suffix, or *keep better* by resolution, source, HDR, codec and audio |
+| ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite (old file to the trash), suffix, or *keep better* by resolution, source, HDR, codec and audio |
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
 | ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style steps (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rules as YAML |
 | 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
@@ -215,7 +215,7 @@ The software is free (AGPL). TMDB, TheTVDB and AniDB need your own key or client
 
 Not without you seeing it first: new jobs start in test mode and only show old → new, conflicts included. When you
 run a job, every operation lands in the history and can be undone per file, per job or everything since a day, as
-long as the target file is unchanged. A file replaced by *Overwrite* or *keep better* is kept as a backup and restored
+long as the target file is unchanged. A file replaced by *Overwrite* or *keep better* is kept in the trash and restored
 on undo ([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
 [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts)).
 </details>

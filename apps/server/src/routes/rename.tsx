@@ -39,7 +39,7 @@ import { num } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { libraryLabel, libraryTargets } from "~/lib/library";
 import { msgGroup } from "~/lib/msg-groups";
-import { changedByHand } from "~/lib/preview-filter";
+import { changedByHand, isUnsure } from "~/lib/preview-filter";
 import { SERIES_SOURCES } from "~/lib/providers";
 import { patchItems } from "~/lib/refresh";
 import { readMemory, remember } from "~/lib/rename-memory";
@@ -72,16 +72,18 @@ import * as m from "~/paraglide/messages";
 
 /** "both" comes from links of earlier versions and means the lookup: rules afterwards are not set by hand any more. */
 type LinkMode = "media" | "rules" | "both";
+const searchShow = searchEnum(["unsure"] as const);
 const searchMode = searchEnum<LinkMode>(["media", "rules", "both"]);
 
 export const Route = createFileRoute("/rename")({
   // Tens of thousands of virtualized rows: SSR brings nothing here.
   ssr: false,
-  validateSearch: (s: Search): { path?: string; job?: number; item?: number; mode?: LinkMode } => ({
+  validateSearch: (s: Search): { path?: string; job?: number; item?: number; mode?: LinkMode; show?: "unsure" } => ({
     path: searchString(s.path),
     job: searchNumber(s.job),
     item: searchNumber(s.item),
     mode: searchMode(s.mode),
+    show: searchShow(s.show),
   }),
   component: RenamePage,
 });
@@ -89,7 +91,11 @@ export const Route = createFileRoute("/rename")({
 function RenamePage() {
   const search = Route.useSearch();
   useTitle(m.nav_workbench());
-  return search.job ? <JobView key={search.job} jobId={search.job} initialItem={search.item} /> : <PickStep />;
+  return search.job ? (
+    <JobView key={`${search.job}${search.show ?? ""}`} jobId={search.job} initialItem={search.item} show={search.show} />
+  ) : (
+    <PickStep />
+  );
 }
 
 function Heading({ sub }: { sub: React.ReactNode }) {
@@ -213,7 +219,7 @@ function isBroken({ mode, template, rules }: Config): boolean {
 /** Whether a choice of this policy can replace a file that is there. */
 const replaces = (c: ConflictPolicy) => c === "overwrite" || c === "keep-better";
 
-function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }) {
+function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: number; show?: "unsure" }) {
   const localize = useLocalize();
   const n = (x: number) => num(x, localeOf());
   const qc = useQueryClient();
@@ -452,6 +458,8 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const filtering = q.trim() !== "" || only !== "all";
   /** After a run: the files one of the counts in the result line stands for. */
   const [picked, setPicked] = useState<Rest | "others">();
+  /** The link of a refresh of the library: only the files it could not recognize for sure. */
+  const [unsure, setUnsure] = useState(show === "unsure");
 
   /**
    * What stays in the source folders. Every answer walks them, so: once, and once more after each run, when it is over.
@@ -477,12 +485,13 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   // Nothing of it left (tried again, approved): the list is whole again
   const view = picked && rests.has(picked) ? picked : undefined;
 
-  const cards = useMemo(() => (way === "media" ? list.filter(needsAnswer).slice(0, 3) : []), [list, way]);
+  const cards = useMemo(() => (way === "media" && !unsure ? list.filter(needsAnswer).slice(0, 3) : []), [list, way, unsure]);
   const shown = useMemo(() => {
+    if (unsure) return list.filter(isUnsure);
     if (view) return list.filter((i) => restOf(i) === view);
     const onCards = new Set(cards.map((i) => i.id));
     return filterRows(list, q, only).filter((i) => !onCards.has(i.id));
-  }, [list, q, only, cards, view]);
+  }, [list, q, only, cards, view, unsure]);
   const groups = useMemo(() => groupItems(shown, way), [shown, way]);
   const doubts = useMemo(
     () =>
@@ -586,8 +595,9 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   // Another template or rule is the way out of what these say; sending the same again is not
   const onRetry = /"(template|rules)_/.test(String(recompute.error)) ? undefined : tryAgain;
   // Whatever narrows the list, a filter or a count: the button runs the files that are not in it too
-  const inList = new Set((view || filtering ? shown : list).map((i) => i.id));
-  const hidden = view || filtering ? todo.filter((i) => !inList.has(i.id)).length : 0;
+  const narrowed = unsure || view || filtering;
+  const inList = new Set((narrowed ? shown : list).map((i) => i.id));
+  const hidden = narrowed ? todo.filter((i) => !inList.has(i.id)).length : 0;
 
   /** Matching anew starts a job of its own: what was changed by hand in this one is not in it. */
   const startOver = async (extra: Parameters<typeof rematch.mutate>[0]): Promise<boolean> => {
@@ -1080,7 +1090,17 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
               );
             })}
 
-          {!view && (list.length >= FILTER_FROM || filtering) && (
+          {unsure && (
+            <div className="flex flex-wrap items-center gap-3">
+              <span role="status" className="text-[13px] text-muted">
+                {m.workbench_unsure({ n: n(shown.length), total: n(list.length) })}
+              </span>
+              <Button size="sm" onClick={() => setUnsure(false)}>
+                {m.workbench_unsureAll()}
+              </Button>
+            </div>
+          )}
+          {!unsure && !view && (list.length >= FILTER_FROM || filtering) && (
             <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label={m.workbench_filterState()} className="flex flex-wrap gap-2">
                 {FILTERS[way].map((f) => (
@@ -1129,7 +1149,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
                 jobId={jobId}
                 template={templateOf}
                 conflictPolicy={conflict}
-                filter={`${view ?? ""} ${only} ${q.trim()}`}
+                filter={`${unsure} ${view ?? ""} ${only} ${q.trim()}`}
                 reveal={initialItem}
                 busy={working}
                 signs={running || (finished && !todo.length && !waiting)}

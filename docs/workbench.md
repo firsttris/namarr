@@ -185,7 +185,7 @@ When the target already exists:
 | Policy | Behaviour |
 |---|---|
 | Skip | leaves both files alone (default) |
-| Overwrite | moves the existing file aside as a backup, restored on undo |
+| Overwrite | moves the existing file to the trash, restored on undo |
 | Suffix | `Name (1).mkv`, `Name (2).mkv`, … |
 | Keep better | replaces the existing file only when the new one is better |
 
@@ -212,7 +212,7 @@ So a 4K HEVC beats a bigger 1080p H.264. The facts come from the file name and, 
 ffprobe (resolution, codec, HDR, best audio track). For the existing file namarr uses the release name
 it had before namarr renamed it, otherwise it would know nothing about its source. A criterion only
 one side knows does not count. The reason is shown on the item ("Existing file is better (Source: WEB
-vs BluRay)"); a replaced file is kept as a backup and restored on undo, and its subtitles are replaced
+vs BluRay)"); a replaced file is kept in the trash and restored on undo, and its subtitles are replaced
 with it.
 
 ## Template language

@@ -203,7 +203,7 @@ const header = (page: Page, name: RegExp) => page.getByRole("columnheader", { na
 /** The titles of the films in the table, from the top. */
 const films = (page: Page) => page.getByRole("table").getByRole("rowheader").getByRole("link");
 const bar = (page: Page) => page.getByRole("region", { name: "Auswahl" });
-const move = "In die Sicherung verschieben";
+const move = "In den Papierkorb";
 const db = () => openDatabase(path.join(root, "config", "namarr.sqlite"));
 
 async function open(page: Page, query = "?tab=cleanup") {
@@ -288,7 +288,7 @@ test("vor der Bestätigung, wessen Stand zählt, löscht die Vorschau nichts", a
   await bar(page)
     .getByRole("button", { name: /Weg damit/ })
     .click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview).toContainText("Die gewählten Personen passen nicht mehr zum Server");
   await expect(preview.getByRole("button", { name: move })).toBeDisabled();
 });
@@ -312,17 +312,17 @@ test("„Doppelt“ zeigt die Fassungen, löscht nur die angekreuzte nach Vorsch
   await bar(page)
     .getByRole("button", { name: /Weg damit/ })
     .click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview).toContainText("1 andere Fassung bleibt");
   await expect(preview.getByText("Sommer in Grünberg (2019) - 480p.mkv")).toBeVisible();
   await expect(preview.getByText("Sommer in Grünberg (2019).mkv")).toHaveCount(0);
   await shot(page, "preview", false);
   await preview.getByRole("button", { name: move, exact: true }).click();
   await page
-    .getByRole("dialog", { name: /in die Sicherung verschieben\?/ })
+    .getByRole("dialog", { name: /in den Papierkorb legen\?/ })
     .getByRole("button", { name: move, exact: true })
     .click();
-  await expect(page.getByText("1 Eintrag in die Sicherung verschoben.")).toBeVisible();
+  await expect(page.getByText("1 Eintrag in den Papierkorb gelegt.")).toBeVisible();
   const folder = path.join(movies, "Sommer in Grünberg (2019)");
   expect(fs.existsSync(path.join(folder, "Sommer in Grünberg (2019).mkv"))).toBe(true);
   expect(fs.existsSync(path.join(folder, "Sommer in Grünberg (2019) - 480p.mkv"))).toBe(false);
@@ -387,7 +387,7 @@ test("vor dem Verschieben steht da, nach wie vielen Tagen die Sicherungen endgü
   await bar(page)
     .getByRole("button", { name: /Weg damit/ })
     .click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview).toContainText("30 Tage lang im Verlauf zurückholen");
 });
 
@@ -429,7 +429,7 @@ test("vom Titel zurück steht alles wie vorher: Filter, Sortierung, Kreuze; spä
   await page.goBack();
   await expect(tick(page, /Der lange Weg/)).toBeChecked();
   // By way of another page the ticks are gone
-  await page.getByRole("tab", { name: "Prüfung" }).click();
+  await page.getByRole("tab", { name: "Papierkorb" }).click();
   await page.getByRole("tab", { name: "Aufräumen" }).click();
   await expect(tick(page, /Der lange Weg/)).not.toBeChecked();
 });
@@ -452,7 +452,7 @@ test("Kreuze bleiben unter anderen Filtern, die Leiste zählt sie, die Vorschau 
   await bar(page)
     .getByRole("button", { name: /Weg damit/ })
     .click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview.getByRole("heading", { level: 3 })).toHaveCount(2);
   await expect(preview).toContainText(
     "30 Tage lang im Verlauf zurückholen. Danach löscht namarr sie von selbst endgültig; erst dann ist der Platz frei.",
@@ -494,10 +494,10 @@ test("ein von Hand angekreuzter Favorit: die Vorschau sagt es oben und in der le
   await bar(page)
     .getByRole("button", { name: /Weg damit/ })
     .click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview).toContainText("Dabei ist 1 Favorit.");
   await preview.getByRole("button", { name: move, exact: true }).click();
-  await expect(page.getByRole("dialog", { name: /in die Sicherung verschieben\?/ })).toContainText("Dabei ist 1 Favorit.");
+  await expect(page.getByRole("dialog", { name: /in den Papierkorb legen\?/ })).toContainText("Dabei ist 1 Favorit.");
 });
 
 test("„Serien“ klappt Staffeln auf, filtert sie und löscht die angekreuzte nach Vorschau, mit Rückgängig", async ({ page }) => {
@@ -524,7 +524,7 @@ test("„Serien“ klappt Staffeln auf, filtert sie und löscht die angekreuzte 
   await bar(page)
     .getByRole("button", { name: /Weg damit/ })
     .click();
-  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in den Papierkorb legen" });
   await expect(preview).toContainText("Hafenwache (2016), Staffel 1");
   await expect(preview).toContainText("3 Folgen · zuletzt angesehen 2023");
   await expect(preview).toContainText("zählen danach nicht als fehlend");
@@ -534,7 +534,7 @@ test("„Serien“ klappt Staffeln auf, filtert sie und löscht die angekreuzte 
     .getByRole("dialog", { name: /1 Staffel löschen\?/ })
     .getByRole("button", { name: move, exact: true })
     .click();
-  await expect(page.getByText("1 Eintrag in die Sicherung verschoben.")).toBeVisible();
+  await expect(page.getByText("1 Eintrag in den Papierkorb gelegt.")).toBeVisible();
   const first = path.join(tv, "Hafenwache", "Staffel 1", "Hafenwache - S01E01.mkv");
   expect(fs.existsSync(first)).toBe(false);
   expect(fs.existsSync(path.join(tv, "Hafenwache", "Staffel 2", "Hafenwache - S02E01.mkv"))).toBe(true);

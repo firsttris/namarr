@@ -6,15 +6,15 @@ import { type Space, searchSpace } from "~/lib/library-space";
 import { type Search, searchEnum, searchString } from "~/lib/search";
 import { type UpgradeSearch, upgradeSearch } from "~/lib/upgrade";
 
-export const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "storage", "cleanup", "check"] as const;
+export const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "storage", "cleanup", "trash"] as const;
 export type LibraryTab = (typeof LIBRARY_TABS)[number];
-/** `downloads` is read so that old links can follow it to the inbox. */
-const searchLibraryTab = searchEnum([...LIBRARY_TABS, "downloads"]);
+/** `downloads` and `check` are read so that old links can follow them: to the inbox, and to the refresh of the overview. */
+const searchLibraryTab = searchEnum([...LIBRARY_TABS, "downloads", "check"] as const);
 
 export type LibrarySearch = Filtered &
   UpcomingSearch &
   UpgradeSearch &
-  CleanupSearch & { folder?: string; tab?: LibraryTab | "downloads"; space?: Space };
+  CleanupSearch & { folder?: string; tab?: LibraryTab | "downloads" | "check"; space?: Space };
 
 /** The tab of the series of films is part of the overview now, and "Sort out" is "Clean up". */
 const OLD_TABS: Record<string, LibraryTab> = { series: "overview", gone: "cleanup" };

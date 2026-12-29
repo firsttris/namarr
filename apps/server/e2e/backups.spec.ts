@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { insertOperation, openDatabase } from "@namarr/db";
+import { insertOperation, openDatabase, setSettings } from "@namarr/db";
 import { expect, test } from "@playwright/test";
 
 const root = path.resolve("e2e/.tmp/review2-d");
@@ -64,19 +64,64 @@ function replaced(name: string) {
   return `${to}.namarr-bak-1`;
 }
 
-test("„Alle löschen“ löscht so viele, wie die Rückfrage nennt, nicht was inzwischen dazukam", async ({ page }) => {
+test("„Papierkorb leeren“ löscht so viele, wie die Rückfrage nennt, nicht was inzwischen dazukam", async ({ page }) => {
   const shown = replaced("a.mkv");
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("review");
   await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page).toHaveURL(`${base}/`);
-  await page.goto("/library");
-  await page.getByRole("button", { name: "Alle löschen" }).click();
-  await expect(page.getByText("1 Sicherung löschen?")).toBeVisible();
+  await page.goto("/library?tab=trash");
+  await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+  await expect(page.getByRole("dialog")).toContainText("1 Eintrag, ");
   // A watch folder replaces another file while the question is open
   const later = replaced("b.mkv");
-  await page.getByRole("dialog").getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
   await expect(page.getByText(/gelöscht, /)).toBeVisible();
   expect([fs.existsSync(shown), fs.existsSync(later)]).toEqual([false, true]);
+});
+
+test("„Papierkorb leeren“ löscht nur, was die Seite als löschbar gezählt hat, auch wenn inzwischen mehr frei wäre", async ({ page }) => {
+  // The new file of this one is away while the page loads: namarr says it stays
+  const protectedOne = replaced("c.mkv");
+  const newFile = protectedOne.replace(/\.namarr-bak-1$/, "");
+  fs.rmSync(newFile);
+  const goes = replaced("d.mkv");
+  // A subtitle somebody removed, and a time after which the trash empties itself
+  const subtitle = path.join(tv, "e.de.srt");
+  fs.writeFileSync(`${subtitle}.namarr-bak-3`, "1");
+  const db = openDatabase(path.join(root, "config", "namarr.sqlite"));
+  const st = fs.lstatSync(`${subtitle}.namarr-bak-3`);
+  insertOperation(db, {
+    jobId: null,
+    jobItemId: null,
+    action: "move",
+    fromPath: subtitle,
+    toPath: `${subtitle}.namarr-bak-3`,
+    size: st.size,
+    inode: st.ino,
+    backupPath: null,
+    createdDirs: [],
+    executedAt: new Date(),
+  });
+  setSettings(db, { backupDays: 30 });
+  db.$client.close();
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("review");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page).toHaveURL(`${base}/`);
+  // An old link to the list of the backups
+  await page.goto("/library?tab=check#backups");
+  await expect(page.getByRole("tab", { name: "Papierkorb" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Doppelte und entfernte Untertitel leert namarr nicht von selbst.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Untertitel entfernt" })).toBeVisible();
+  await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+  // It is back while the question is open
+  fs.writeFileSync(newFile, "neu");
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(page.getByText(/gelöscht, /)).toBeVisible();
+  // The button that had the focus is gone or was disabled: it is on what came of it
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent ?? "")).toContain("gelöscht, ");
+  expect([fs.existsSync(protectedOne), fs.existsSync(goes)]).toEqual([true, false]);
 });

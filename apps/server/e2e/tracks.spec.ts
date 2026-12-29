@@ -127,7 +127,7 @@ test("Spuren einer Staffel entfernen: Vorschlag, Grund der Ablehnung, Fortschrit
   await expect(dialog.getByRole("checkbox", { name: /Deutsch/ })).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /Kommentar/ })).not.toBeChecked();
   await expect(dialog.getByText("Spuren lassen sich nur aus MKV-Dateien entfernen")).toBeVisible();
-  await expect(dialog.getByText(/bleiben als Sicherung/)).toBeVisible();
+  await expect(dialog.getByText(/liegen im Papierkorb/)).toBeVisible();
   await dialog.getByRole("button", { name: "2 Spuren entfernen" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/2 Dateien neu geschrieben/)).toBeVisible();

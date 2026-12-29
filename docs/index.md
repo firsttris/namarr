@@ -87,7 +87,7 @@ Per file, per job or everything since a day, as long as the target is unchanged.
 <div markdown>
 **Conflicts**
 
-Skip, overwrite with backup, suffix, or *keep better* by resolution, source, HDR, codec and audio.
+Skip, overwrite (the old file goes to the trash), suffix, or *keep better* by resolution, source, HDR, codec and audio.
 [Conflicts](workbench.md#conflicts)
 </div>
 <div markdown>

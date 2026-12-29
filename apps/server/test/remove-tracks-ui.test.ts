@@ -62,7 +62,7 @@ const dialog = (previews: TrackPreview[]) => {
 
 describe("Dialog", () => {
   it("der Hinweis auf die Sicherungen nennt den Reiter, wie er heißt", () => {
-    expect(de.remove_backupKept).toContain(`„${de.library_tabCheck}“`);
+    expect(de.remove_backupKept).toContain(`„${de.library_tabTrash}“`);
   });
 
   it("die gezeigte Bitrate gilt für jede Datei der Gruppe", () => {

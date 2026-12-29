@@ -1,13 +1,12 @@
 /** The overview of the library: the bar, and below it films and series, or the series of films. */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Chip, chosen, LibraryBar, type ViewMode } from "~/components/LibraryBar";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
 import { LetterColumn, LetterStrip, letterId } from "~/components/LibraryLetters";
+import type { Folder, Refresh } from "~/components/LibraryRefresh";
 import { LibraryTitles, type OverviewTitle } from "~/components/LibraryTitles";
-import { Button, buttonClass, cx, ErrorNote, Panel, Select } from "~/components/ui";
-import { checkLibrary } from "~/functions/check.functions";
+import { Button, buttonClass, cx, Panel, Select } from "~/components/ui";
 import type { getLibraryOverview } from "~/functions/collection.functions";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
@@ -71,10 +70,7 @@ export function LibraryOverview({
   search,
   onChange: change,
   folders,
-  scanning,
-  checkJobId,
-  autoScan,
-  onOpenCheck,
+  refresh,
 }: {
   titles: OverviewTitle[];
   filmSeries: Overview["filmSeries"];
@@ -85,11 +81,8 @@ export function LibraryOverview({
   /** In the address, so that it is still there after a look at one of the titles. */
   search: Filtered;
   onChange: (next: Partial<Filtered>) => void;
-  folders: { path: string; check?: { status: string } | null }[];
-  scanning: boolean;
-  checkJobId?: number;
-  autoScan: boolean;
-  onOpenCheck: () => void;
+  folders: Folder[];
+  refresh: Refresh;
 }) {
   const { health, language = titleLanguage, format, topic: genre, since: year, until } = search;
   const kind: Kind = search.show ?? "all";
@@ -215,26 +208,23 @@ export function LibraryOverview({
   const locale = localeOf();
   const nameOf = (code: string) => languageName(code, locale);
 
-  const qc = useQueryClient();
-  const rescan = useMutation({
-    mutationFn: async () => {
-      const busy = (status: string) => ["pending", "scanning", "matching", "previewing"].includes(status);
-      for (const f of folders.filter((f) => !busy(f.check?.status ?? ""))) await checkLibrary({ data: { path: f.path } });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["library"] });
-      qc.invalidateQueries({ queryKey: ["library", "overview"] });
-    },
-  });
-
   if (titles.length === 0) {
     return (
       <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
-        <span className="flex-grow">{m.library_overviewEmpty()}</span>
-        <Button onClick={onOpenCheck}>{m.library_tabCheck()}</Button>
+        <span className="flex-grow">{folders.length ? m.library_overviewEmpty() : m.library_noFolders()}</span>
+        <Link to="/settings" search={{ tab: "folders" }} className={buttonClass()}>
+          {m.library_addFolder()}
+        </Link>
+        {folders.length > 0 && (
+          <Button variant="accent" disabled={refresh.busy} onClick={() => refresh.start()}>
+            {m.library_readFirst()}
+          </Button>
+        )}
       </Panel>
     );
   }
+  /** Folders whose last check found names the format would change. */
+  const toFix = folders.filter((f) => (f.done?.wrong ?? 0) > 0);
 
   const HEALTH_NAMES: Record<HealthFilter, string> = {
     audio: m.library_healthAudio({ language: nameOf(language) }),
@@ -425,34 +415,6 @@ export function LibraryOverview({
             </>
           )
         }
-        aside={
-          folders.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:ml-auto">
-              {!autoScan && (
-                <p className="m-0 text-xs text-muted">
-                  {m.library_autoScanOff()} ·{" "}
-                  <Link
-                    to="/settings"
-                    search={{ tab: "folders" }}
-                    aria-label={`${m.library_autoScanSet()}: ${m.settings_libraryScanHours()}`}
-                    className="inline-flex items-center text-muted underline underline-offset-2 hover:text-strong pointer-coarse:min-h-11 pointer-coarse:px-1"
-                  >
-                    {m.library_autoScanSet()}
-                  </Link>
-                </p>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="min-w-28"
-                disabled={scanning || rescan.isPending}
-                onClick={() => rescan.mutate()}
-              >
-                {scanning || rescan.isPending ? m.library_rescanning() : m.library_rescan()}
-              </Button>
-            </div>
-          )
-        }
         states={states}
         state={collections ? state : status}
         onState={(next) => change({ filter: next === (collections ? "incomplete" : "all") ? undefined : (next as Filtered["filter"]) })}
@@ -484,8 +446,6 @@ export function LibraryOverview({
         </p>
       )}
 
-      <ErrorNote error={rescan.error} />
-
       {!collections && (health === "lowres" || health === "audio" || health === "damaged") && (
         <p className="m-0 text-[13px] text-muted">
           <Link
@@ -501,12 +461,16 @@ export function LibraryOverview({
         </p>
       )}
 
-      {!collections && status === "wrong" && (counts.states.wrong ?? 0) > 0 && checkJobId && (
+      {!collections && status === "wrong" && (counts.states.wrong ?? 0) > 0 && toFix.length > 0 && (
         <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
           <span className="text-muted">{m.library_wrongHint()}</span>
-          <Link to="/rename" search={{ job: checkJobId }} className={buttonClass({ variant: "accent", size: "sm" })}>
-            {m.library_fixWrongNames()}
-          </Link>
+          <span className="flex flex-wrap gap-2">
+            {toFix.map((f) => (
+              <Link key={f.path} to="/rename" search={{ job: f.done!.jobId }} className={buttonClass({ variant: "accent", size: "sm" })}>
+                {toFix.length > 1 ? m.library_fixWrongNamesIn({ name: f.name }) : m.library_fixWrongNames()}
+              </Link>
+            ))}
+          </span>
         </Panel>
       )}
 

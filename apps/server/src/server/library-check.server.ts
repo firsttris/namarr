@@ -1,5 +1,4 @@
 import { type EpisodeInfo, type MatchResult, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
-import { msg } from "@namarr/core/i18n";
 import {
   allItems,
   allowedRoots,
@@ -13,8 +12,8 @@ import {
   type SeriesProvider,
   type Settings,
 } from "@namarr/db";
-import { AUTO_APPROVE } from "~/lib/constants";
 import { deletedEpisode, isExtra } from "~/lib/library-copies";
+import { isSure, isThere } from "~/lib/preview-filter";
 import { isDoubtReason } from "./job-common.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -78,9 +77,7 @@ export async function libraryReport(
   // Stopped before anything was recognized: that says nothing about the folder
   if (job.status === "cancelled" && !items.some((i) => i.matchJson)) return null;
   const sure = items.filter(isSure);
-  // A name in doubt is not listed as the right one
-  const doubted = (i: JobItem) => !i.approved && i.reasons.some(isDoubtReason);
-  const wrong = items.filter((i) => i.state !== "done" && i.targetPath && i.targetPath !== i.sourcePath && isSure(i) && !doubted(i));
+  const wrong = items.filter(isWrong);
 
   const copies = new Map<string, { title: string; year?: number; episode?: string; files: CheckFile[] }>();
   const bySeries = new Map<string, { match: MatchResult; items: JobItem[] }>();
@@ -154,24 +151,25 @@ export async function libraryReport(
   };
 }
 
-const TAKEN = msg("jobs_reason_takenByOtherJob");
-
-/** Skipped is also what has the right name already, was left out by hand or found its target taken: still there. */
-const isThere = (i: JobItem) => {
-  const parsed = i.parsedJson as Parsed | null;
-  return i.state !== "skipped" || !(parsed?.sample || parsed?.extra || i.reasons.includes(TAKEN));
-};
+/** What a check left open, without asking any source: files without a sure match, and names the format would change. */
+export function checkTallies(rt: Pick<Runtime, "db">, jobId: number): { unsure: number; wrong: number } {
+  const items = allItems(rt.db, jobId).filter(isThere);
+  return { unsure: items.filter((i) => !isSure(i)).length, wrong: items.filter(isWrong).length };
+}
 
 /** Plex allows any text as an edition: `{edition-Fan Edit}`. */
 const editionOf = (i: JobItem) =>
   (/\{edition-([^}]+)\}/i.exec(i.sourcePath)?.[1] ?? (i.parsedJson as Parsed | null)?.edition)?.toLowerCase();
 
-const pathOf = (i: JobItem) => (i.state === "done" && i.targetPath ? i.targetPath : i.sourcePath);
+/** A name in doubt is not listed as the right one. */
+const isWrong = (i: JobItem) =>
+  i.state !== "done" &&
+  Boolean(i.targetPath) &&
+  i.targetPath !== i.sourcePath &&
+  isSure(i) &&
+  !(!i.approved && i.reasons.some(isDoubtReason));
 
-function isSure(item: JobItem): boolean {
-  const match = item.matchJson as MatchResult | null;
-  return Boolean(match?.best) && (match!.overridden || item.approved || match!.confidence >= AUTO_APPROVE);
-}
+const pathOf = (i: JobItem) => (i.state === "done" && i.targetPath ? i.targetPath : i.sourcePath);
 
 /** Aired episodes that are not there, by season. Specials do not count: hardly anyone has them all. */
 export function missingEpisodes(all: EpisodeInfo[], have: EpisodeInfo[], today: Date, oneSeason = false): MissingSeason[] {

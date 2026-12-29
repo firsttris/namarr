@@ -237,7 +237,7 @@ for the hearing impaired. A forced subtitle, or one without a language in its na
   impaired before one with them. If the best one cannot be used, the next ones get their turn, up to three.
 - **Your files**: an existing file is never replaced. A fetched subtitle is in the history as *Downloaded*; undo
   removes it as long as nobody changed it, and undoing the job takes it along; one you changed stays. When a run
-  replaces a video, the subtitles namarr had fetched for the old one go into the same backup and new ones are fetched;
+  replaces a video, the subtitles namarr had fetched for the old one go into the trash with it and new ones are fetched;
   your own stay. When a later move is undone, the subtitle goes back with its video. A subtitle that cannot be had
   never makes the rename fail.
 - **What is missing and why** is on the page of the job (from the history or the start page), with *Look for missing

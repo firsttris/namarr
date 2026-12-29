@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
@@ -49,6 +49,7 @@ import {
   setTitleIgnored,
   syncLibraryEpisodes,
   type UpcomingEpisodeRow,
+  updateJob,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
@@ -57,7 +58,7 @@ import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra, isSpare } fr
 import type { EventBus } from "./events.server.ts";
 import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
-import { startCheck } from "./library-check.server.ts";
+import { checkTallies, startCheck } from "./library-check.server.ts";
 import {
   doubtfulSeasons,
   type FilmSeries,
@@ -291,6 +292,8 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
     insertOperation(rt.db, {
       jobId: null,
       jobItemId: target.jobItemId ?? null,
+      // What it was, for the trash: the job that added it may be gone by then. Undo puts the entry back, too
+      restore: restoreOf(title, target),
       action: "move",
       fromPath: resolved,
       toPath: backupPath,
@@ -306,6 +309,43 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
     rt.log.info({ from: resolved, to: backupPath }, "Duplicate library file moved to backup");
     return { ok: true, backupPath };
   });
+}
+
+/** The library entry of a file that is set aside. */
+function restoreOf(title: LibraryTitleRow, file: LibraryFileRow): LibraryRestore {
+  const { provider, externalId, kind, year, poster, imdbId, tmdbId, tvdbId, order, seasonsAsEntries, rootFolder } = title;
+  const { path, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget } = file;
+  const { ignored, ignoredSeasons } = title;
+  return {
+    title: {
+      provider,
+      externalId,
+      kind,
+      title: title.title,
+      year,
+      poster,
+      imdbId,
+      tmdbId,
+      tvdbId,
+      order,
+      seasonsAsEntries,
+      rootFolder,
+      ignored,
+      ignoredSeasons,
+    },
+    file: {
+      path,
+      size,
+      season,
+      episode,
+      episodeEnd,
+      episodes,
+      quality,
+      edition,
+      part,
+      wrongTarget,
+    },
+  };
 }
 
 const todayIsoOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -384,7 +424,20 @@ function owningRoot(db: Db, filePath: string): string | undefined {
 }
 
 export class LibraryService {
-  constructor(private readonly deps: Deps) {}
+  /** By check job: what it left open. Reading all its files each time the page asks would block the server. */
+  private readonly left = new Map<number, ReturnType<typeof checkTallies>>();
+
+  constructor(private readonly deps: Deps) {
+    deps.bus.subscribe((e) => {
+      if (e.type === "item.updated" || e.type === "job.progress") this.left.delete(e.jobId);
+    });
+  }
+
+  tallies(jobId: number): ReturnType<typeof checkTallies> {
+    const tallies = this.left.get(jobId) ?? checkTallies(this.deps, jobId);
+    this.left.set(jobId, tallies);
+    return tallies;
+  }
 
   /** Populates or updates the persistent library from a finished library-check job. */
   async syncFromCheckJob(jobId: number): Promise<void> {
@@ -404,6 +457,9 @@ export class LibraryService {
     const seriesToSync = new Map<number, LibraryTitleRow>();
     const now = new Date();
 
+    const inRoot = (p: string) => p === root || p.startsWith(`${root.replace(/\/+$/, "")}/`);
+    const before = new Set(listLibraryFiles(db).flatMap((f) => (inRoot(f.path) ? [f.path] : [])));
+
     const first = !listLibraryTitles(db).some((t) => t.rootFolder === root);
     for (const item of sure) {
       const added = addFromCheck(db, job, item, root, now, false, first);
@@ -412,9 +468,20 @@ export class LibraryService {
       if (added.title.kind === "series") seriesToSync.set(added.title.id, added.title);
     }
 
-    if (job.status !== "cancelled" && job.status !== "failed") {
-      pruneLibraryFolder(db, root, presentPaths);
-    }
+    const whole = job.status !== "cancelled" && job.status !== "failed";
+    if (whole) pruneLibraryFolder(db, root, presentPaths);
+    // With the job: the panel and the line say it also after a restart. Read again, the job may have changed
+    updateJob(db, jobId, {
+      config: {
+        ...getJob(db, jobId)!.config,
+        changes: {
+          added: [...presentPaths].filter((p) => !before.has(p)).length,
+          // Only what is really missing: a file that is there but was not recognized for sure is named as that
+          gone: whole ? [...before].filter((p) => !presentPaths.has(p) && !existsSync(p)).length : 0,
+          empty: items.length === 0 && before.size > 0,
+        },
+      },
+    });
 
     // Not after the episode lists: those can take a while
     this.deps.changed?.();

@@ -272,113 +272,25 @@
   "preview_approveGroup": "Approve all {n} waiting files of {name}",
   "nav_library": "Library",
   "library_title": "Library",
-  "library_subtitle": "Checks what is already there: wrong names, missing episodes, duplicate files. Checking moves nothing.",
+  "library_subtitle": "Shows what is already there: wrong names, missing episodes, duplicate files. Refreshing moves nothing.",
   "library_noFolders": "No folder for movies or series yet.",
   "library_addFolder": "Add a folder",
-  "library_checkedAt": "Last checked: {when}",
-  "library_neverChecked": "Never checked",
-  "library_check": "Check",
-  "library_checkAgain": "Check again",
-  "library_checkFolder": "Check {name}",
-  "library_showResult": "Show result",
-  "library_reading": "Comparing episodes …",
-  "library_empty": "There are no videos in this folder.",
-  "library_allFine": [
-    {
-      "declarations": ["input n", "input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "All fine: {n} file named correctly, nothing missing, no duplicates.",
-        "countPlural=other": "All fine: {n} files named correctly, nothing missing, no duplicates."
-      }
-    }
-  ],
-  "library_doneReview": [
-    {
-      "declarations": ["input files", "input review", "input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "Done: {files} file, {review} to review",
-        "countPlural=other": "Done: {files} files, {review} to review"
-      }
-    }
-  ],
-  "library_doneFiles": [
-    {
-      "declarations": ["input files", "input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "Done: {files} file",
-        "countPlural=other": "Done: {files} files"
-      }
-    }
-  ],
-  "library_wrong": "Different names",
   "library_wrongHint": "With your format these files would have another name. “Rename” shows the new names and renames them.",
-  "library_openWorkbench": "Open in “Rename”",
-  "library_missing": "Series with missing episodes",
-  "library_missingHint": "Compared with the episode list of your source, without specials and episodes that have not aired.",
-  "library_seasonWhole": "Season {season}: missing completely ({n} episodes)",
-  "library_seasonGaps": "Season {season}: episode {episodes}",
-  "library_duplicates": "Duplicates",
-  "library_duplicatesHint": "The same movie or episode in several files. namarr deletes none of them.",
   "library_firstOnly": "The first {n} are shown.",
-  "library_unsure": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} file was not recognized for sure and does not count here.",
-        "nPlural=other": "{n} files were not recognized for sure and do not count here."
-      }
-    }
-  ],
-  "library_showUnsure": "View",
   "library_unanswered": "No episode list from the source for: {titles}",
-  "backups_title": "Backups of replaced and deleted files",
-  "backups_text": "When namarr replaces a file with a better one, or you delete under “Clean up”, the old one stays next to it so you can undo it.",
-  "backups_none": "None at the moment.",
-  "backups_total": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} file, {size}",
-        "nPlural=other": "{n} files, {size}"
-      }
-    }
-  ],
-  "backups_keep": "Keep",
-  "backups_forever": "until I delete them",
-  "backups_days": "{days} days",
-  "backups_deleteAll": "Delete all",
-  "backups_deleteOf": "Delete the backup of {file}",
-  "backups_confirmAll": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "Delete {n} backup?",
-        "nPlural=other": "Delete {n} backups?"
-      }
-    }
-  ],
-  "backups_confirmOne": "Delete the backup of {file}?",
-  "backups_confirmKeep": "Delete backups automatically after {days} days?",
+  "backups_confirmKeep": "Empty the trash on its own after {days} days?",
   "backups_confirmBody": "The old files are then gone for good. Undo cannot bring them back.",
   "backups_deleted": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input size", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} backup deleted, {size} free.",
-        "nPlural=other": "{n} backups deleted, {size} free."
+        "nPlural=one": "{n} file deleted, {size} free.",
+        "nPlural=other": "{n} files deleted, {size} free."
       }
     }
   ],
   "backups_kept": "{n} were kept.",
-  "backups_lastCopy": "The new file is gone or now has another title. This may be the last copy: {path}",
-  "common_delete": "Delete",
   "backups_confirmOlder": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
@@ -389,7 +301,6 @@
       }
     }
   ],
-  "library_missingUnsure": "An episode may also be among the files that were not recognized for sure.",
   "inbox_empty": "All done.",
   "inbox_noTarget": "No target",
   "inbox_approveFile": "Approve {file}",
@@ -715,7 +626,7 @@
   "fileops_undo_lastCopy": "Source is missing, the target is the last copy",
   "fileops_undo_noBackup": "The old version was deleted: there is nothing to go back to",
   "tracks_refused_container": "Tracks can only be removed from MKV files",
-  "tracks_refused_longName": "The file name is too long for a backup next to it",
+  "tracks_refused_longName": "The file name is too long for the trash next to it",
   "tracks_refused_unreadable": "The file cannot be read completely",
   "tracks_refused_truncated": "The file is cut off",
   "tracks_refused_symlink": "The file is a symbolic link",
@@ -988,9 +899,9 @@
   "actionVerbs_copy": "Copy",
   "actionVerbs_rename": "Rename",
   "conflictOutcomes_skip": "the existing files stay, the new ones are skipped",
-  "conflictOutcomes_overwrite": "the existing files are replaced, a backup is kept",
+  "conflictOutcomes_overwrite": "the existing files are replaced, the old ones are in the trash",
   "conflictOutcomes_suffix": "the new files get a number appended, the existing ones stay",
-  "conflictOutcomes_keep_better": "the better file stays, the other one is kept as a backup",
+  "conflictOutcomes_keep_better": "the better file stays, the other one is in the trash",
   "libraryKinds_movie": "movies",
   "libraryKinds_series": "series",
   "libraryKinds_music": "music",
@@ -1262,8 +1173,8 @@
   "subtitles_state_waiting": "On hold",
   "subtitles_state_failed": "Not possible",
   "settings_apiScopeLookup": "Title lookups only (Quasarr / Arr)",
-  "settings_libraryScanHours": "Automatic library rescan",
-  "settings_libraryScanHoursHint": "Periodically checks library folders in the background for changes made outside namarr.",
+  "settings_libraryScanHours": "Refresh on its own",
+  "settings_libraryScanHoursHint": "Refreshes the library folders in the background now and then, after changes outside namarr too.",
   "settings_libraryScanOff": "Off (manual only)",
   "settings_libraryScanEvery": "Every {hours} hours",
   "settings_quasarr": "Quasarr",
@@ -1285,13 +1196,12 @@
   "settings_quasarrTestFailed": "Quasarr unreachable: {error}",
   "library_tabOverview": "Overview",
   "library_tabUpcoming": "Upcoming",
-  "library_tabCheck": "Check",
   "library_filterAll": "Everything",
   "library_filterIncomplete": "Incomplete",
   "library_filterDuplicates": "Duplicates",
   "library_filterWrong": "Wrong name",
   "library_filterIgnored": "Ignored",
-  "library_overviewEmpty": "No titles recorded yet. Run a library check under \"Check\" to fill the overview.",
+  "library_overviewEmpty": "No titles recorded yet.",
   "library_episodesProgress": "{have} of {total} episodes",
   "library_movieFiles": "{n} file(s)",
   "library_missingCount": "{n} missing",
@@ -1366,9 +1276,9 @@
     }
   ],
   "library_episodesNoSource": "No source is set up for this series.",
-  "library_readFiles": "Read files again",
+  "library_readFiles": "Refresh",
   "library_readingFiles": "Reading the files…",
-  "library_readFolderBusy": "The whole folder is being checked. Try again afterwards.",
+  "library_readFolderBusy": "The whole folder is being refreshed. Try again afterwards.",
   "library_filesNew": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
@@ -1434,14 +1344,12 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} file cannot be reached (empty folder or drive away) and stays in the list. “Rescan” checks the whole folder.",
-        "nPlural=other": "{n} files cannot be reached (empty folder or drive away) and stay in the list. “Rescan” checks the whole folder."
+        "nPlural=one": "{n} file cannot be reached (empty folder or drive away) and stays in the list. “Refresh” in the overview reads the whole folder.",
+        "nPlural=other": "{n} files cannot be reached (empty folder or drive away) and stay in the list. “Refresh” in the overview reads the whole folder."
       }
     }
   ],
   "library_filesNoSource": "The source does not answer. Nothing was removed.",
-  "library_autoScanOff": "Automatic scan is off",
-  "library_autoScanSet": "Set up",
   "library_ignoreTitle": "Ignore title",
   "library_unignoreTitle": "Stop ignoring",
   "library_ignoreSeason": "Ignore season",
@@ -1479,11 +1387,9 @@
   "library_viewList": "List",
   "library_fixWrongNames": "Fix all in “Rename”",
   "library_openTitleWorkbench": "Open in “Rename”",
-  "library_rescan": "Rescan",
-  "library_rescanning": "Scanning…",
-  "library_archiveDuplicate": "Backup & remove",
-  "library_archiveDuplicateTitle": "Back up and remove duplicate?",
-  "library_archiveDuplicateBody": "The file is moved aside as a backup (.namarr-bak) and can be restored anytime from History.",
+  "library_archiveDuplicate": "Trash & remove",
+  "library_archiveDuplicateTitle": "Move the duplicate to the trash?",
+  "library_archiveDuplicateBody": "The file goes to the trash. You can bring it back from there or in the history.",
   "library_subtitlePresent": "Subtitles",
   "library_subtitleFetch": "Fetch subtitles",
   "library_subtitleQueued": "Search started",
@@ -1549,7 +1455,7 @@
   "library_artworkEmpty": "No additional images available from the source.",
   "library_reassign": "Reassign",
   "library_reassignTitle": "Reassign title",
-  "library_reassignHint": "Search for the right entry if this title was matched incorrectly during scanning.",
+  "library_reassignHint": "Search for the right entry if this title was matched incorrectly.",
   "library_reassignSearch": "Search title…",
   "library_reassignApply": "Apply",
   "library_tracks": "View tracks",
@@ -1577,7 +1483,7 @@
     }
   ],
   "library_removeSubtitleTitle": "Back up and remove subtitle?",
-  "library_removeSubtitleBody": "The subtitle file is moved aside as a backup (.namarr-bak) and can be restored from History.",
+  "library_removeSubtitleBody": "The subtitle file goes to the trash. You can bring it back from there or in the history.",
   "library_sidecarsHeading": "Sidecar files in folder",
   "library_historyHeading": "Recent activity",
   "library_historyOpen": "Open in History",
@@ -1937,8 +1843,8 @@
   "remove_impossible": "Not possible here",
   "remove_noKeep": "With languages to keep set, the suggestion comes ticked.",
   "remove_setLanguages": "Set the languages",
-  "remove_backupDays": "The originals stay as backups and are deleted after {days} days. Only then is the space free.",
-  "remove_backupKept": "The originals stay as backups. The space is only free once you delete them under “Check”.",
+  "remove_backupDays": "The old files are in the trash and are deleted after {days} days. Only then is the space free.",
+  "remove_backupKept": "The old files are in the trash. The space is only free once you delete them under “Trash”.",
   "remove_extra": "Until then about {size} of extra space is needed.",
   "remove_hardlinked": [
     {
@@ -1968,8 +1874,8 @@
       "declarations": ["input n", "input size", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} file written anew, {size} smaller. The space is free once the backup is deleted.",
-        "nPlural=other": "{n} files written anew, {size} smaller. The space is free once the backups are deleted."
+        "nPlural=one": "{n} file written anew, {size} smaller. The space is free once the trash is emptied.",
+        "nPlural=other": "{n} files written anew, {size} smaller. The space is free once the trash is emptied."
       }
     }
   ],
@@ -2037,7 +1943,7 @@
   "upgrade_keep": "Leave it",
   "upgrade_keepName": "Leave as it is: {name}",
   "upgrade_keptEmpty": "You have not left anything as it is.",
-  "upgrade_empty": "Nothing found. Either everything is fine, or a folder has not been checked yet.",
+  "upgrade_empty": "Nothing found. Either everything is fine, or a folder has not been refreshed yet.",
   "upgrade_unread": "Files not read yet: {n}. For those only the name counts.",
   "upgrade_noProbe": "ffprobe is missing: files are not read, so languages and damage stay unknown.",
   "upgrade_noQuasarr": "Without Quasarr you cannot search for releases here.",
@@ -2313,7 +2219,7 @@
   "gone_skip_changed": "Changed in the meantime: watched, made a favourite, kept or other files.",
   "gone_skip_files": "The files changed since the preview.",
   "gone_skip_busy": "namarr is working on one of the files.",
-  "gone_skip_missing": "A file is gone. Check the folder again.",
+  "gone_skip_missing": "A file is gone. Refresh the folder.",
   "gone_skip_notFile": "Not a file: {path}",
   "gone_asking": "Asking the media servers …",
   "gone_people": "Whose state counts",
@@ -2322,7 +2228,7 @@
   "gone_modeAll": "All have watched it",
   "gone_modeAny": "One person is enough",
   "gone_keep": "Keep",
-  "gone_previewTitle": "Move these files to the backup",
+  "gone_previewTitle": "Move these files to the trash",
   "gone_reading": "Reading the files …",
   "gone_kindVideo": "Video",
   "gone_kindSubtitle": "Subtitle",
@@ -2334,8 +2240,8 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "Move 1 entry to the backup?",
-        "nPlural=other": "Move {n} entries to the backup?"
+        "nPlural=one": "Move 1 entry to the trash?",
+        "nPlural=other": "Move {n} entries to the trash?"
       }
     }
   ],
@@ -2344,31 +2250,30 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "1 entry moved to the backup.",
-        "nPlural=other": "{n} entries moved to the backup."
+        "nPlural=one": "1 entry moved to the trash.",
+        "nPlural=other": "{n} entries moved to the trash."
       }
     }
   ],
-  "gone_notFreeYet": "The space ({size}) is only free once you delete the backups.",
-  "gone_toBackups": "Go to the backups",
+  "gone_notFreeYet": "The space ({size}) is only free once you empty the trash.",
+  "gone_toBackups": "Go to the trash",
   "gone_undone": "Brought back.",
   "gone_undoFailed": "Not everything could be brought back: {reason}",
-  "backups_deletedFile": "deleted",
-  "gone_move": "Move to the backup",
-  "gone_fateKept": "The files are not deleted at once but moved to the backup. You can bring them back in the history until you delete the backup; only then are they gone for good and the space free.",
-  "gone_fateDays": "The files are not deleted at once but moved to the backup. You can bring them back in the history for {days} days. After that namarr deletes them for good on its own; only then is the space free.",
-  "gone_notFreeYetDays": "The space ({size}) is free in {days} days, when namarr deletes the backups for good.",
-  "gone_olderBackup": "An older backup stays until you delete the backups: {path} ({size})",
+  "gone_move": "Move to trash",
+  "gone_fateKept": "The files are not deleted at once but moved to the trash. You can bring them back until you delete them there for good; only then is the space free.",
+  "gone_fateDays": "The files are not deleted at once but moved to the trash. You can bring them back in the history for {days} days. After that namarr deletes them for good on its own; only then is the space free.",
+  "gone_notFreeYetDays": "The space ({size}) is free in {days} days, when namarr deletes them from the trash for good.",
+  "gone_olderBackup": "An older version stays in the trash until you empty it: {path} ({size})",
   "gone_newUsers": "New on the server and not counted: {names}",
   "gone_stale": "A chosen person or a server is missing from the answer, so nothing is deleted. Check the choice and confirm it.",
   "gone_confirmChoice": "Confirm choice",
   "gone_skip_people": "The chosen people no longer match the server. Choose again.",
   "gone_skip_stale": "namarr was busy and the media server's answer is no longer fresh. Try again.",
-  "gone_skip_name": "A file name is too long for the backup. Shorten it first.",
+  "gone_skip_name": "A file name is too long for the trash. Shorten it first.",
   "gone_confirmFirst": "Choose whose state counts and confirm the choice. “Clean up” deletes nothing before that.",
-  "gone_skip_retention": "How long backups are kept has changed meanwhile. Review the files again.",
-  "gone_olderGoes": "An older backup of this file is then deleted along with it, after {days} days: {path} ({size})",
-  "gone_olderStays": "An older backup stays; it may be the last copy of something else: {path} ({size})",
+  "gone_skip_retention": "When the trash empties itself has changed meanwhile. Review the files again.",
+  "gone_olderGoes": "An older version of this file is then deleted along with it, after {days} days: {path} ({size})",
+  "gone_olderStays": "An older version stays in the trash; it may be the last copy of something else: {path} ({size})",
   "subsync_button": "Check subtitles",
   "subsync_running": "namarr is listening to the videos. This can take a few minutes.",
   "subsync_cancelled": "Cancelled. Nothing was changed.",
@@ -2393,7 +2298,7 @@
   "subsync_stretched": "adjusted to the frame rate",
   "subsync_change": "Change: {shift}",
   "subsync_applyNone": "Nothing ticked",
-  "subsync_backup": "The old file stays as a backup, and you can undo it in the history. The video is not touched.",
+  "subsync_backup": "The old file is in the trash, and you can undo it in the history. The video is not touched.",
   "subsync_adjusted": "Adjusted",
   "subsync_error_busy": "A check is running already. Wait for it or cancel it.",
   "subsync_error_noFfmpeg": "namarr needs ffmpeg for this, and it is not installed.",
@@ -2491,8 +2396,8 @@
   "intro_edgeStart": "start",
   "intro_edgeEnd": "end",
   "intro_badTimes": "These times do not work (m:ss, start before end, within the running time)",
-  "intro_cost": "Each ticked file is written anew once, {size} in all. The old files stay as backups and need that space until you delete them.",
-  "intro_hardlinked": "{n} of them have another name too (a download that is seeding): deleting the backup will not free their space.",
+  "intro_cost": "Each ticked file is written anew once, {size} in all. The old files are in the trash and need that space until you delete them there.",
+  "intro_hardlinked": "{n} of them have another name too (a download that is seeding): deleting them from the trash will not free their space.",
   "intro_writeStart": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],
@@ -2515,8 +2420,8 @@
       "declarations": ["input n", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} file written anew. The old one is kept as a backup.",
-        "nPlural=other": "{n} files written anew. The old ones are kept as backups."
+        "nPlural=one": "{n} file written anew. The old one is in the trash.",
+        "nPlural=other": "{n} files written anew. The old ones are in the trash."
       }
     }
   ],
@@ -2631,7 +2536,227 @@
   "nfo_checkMissing": "Episodes without an info file: {n}.",
   "nfo_checkShow": "Show",
   "nfo_reason_doubt": "The episode number of this file is not sure (running time or name). Sort that out first",
-  "nfo_undo_written": "Info files were written anew since: undo that first. Once the backups are emptied, this cannot be undone",
+  "nfo_undo_written": "Info files were written anew since: undo that first. Once the trash is emptied, this cannot be undone",
+  "history_viewActions": "Actions",
+  "history_viewJobs": "Jobs",
+  "history_state": "State",
+  "history_stateAll": "All",
+  "history_stateReview": "To check {n}",
+  "history_stateDone": "Done {n}",
+  "history_stateFailed": "Failed {n}",
+  "history_stateExecuted": "Carried out {n}",
+  "history_stateUndone": "Undone {n}",
+  "history_actionFilter": "Action",
+  "history_actionAll": "All actions",
+  "history_typeFilter": "Type",
+  "history_jobsSearch": "Name or #12",
+  "history_pathSearch": "Path or #12",
+  "history_what": "What",
+  "history_when": "When",
+  "history_outcome": "Result",
+  "history_foundActions": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} action",
+        "nPlural=other": "{n} actions"
+      }
+    }
+  ],
+  "history_foundJobs": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} job",
+        "nPlural=other": "{n} jobs"
+      }
+    }
+  ],
+  "history_reset": "Reset filters",
+  "history_undoAll": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Undo this one",
+        "nPlural=other": "Undo all {n}"
+      }
+    }
+  ],
+  "history_askTitle": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Undo {n} action?",
+        "nPlural=other": "Undo {n} actions?"
+      }
+    }
+  ],
+  "history_askBody": "Each file goes back to its old place if it is unchanged since.",
+  "history_undoAsked": "Undo",
+  "history_undoing": "Undoing…",
+  "history_nothing": "Nothing matches these filters.",
+  "history_newestJobs": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "The newest job is loaded.",
+        "nPlural=other": "The newest {n} jobs are loaded."
+      }
+    }
+  ],
+  "history_error_outside": "Not undone: a change the filter does not match belongs to it.",
+  "history_error_expired": "That question has expired. Please try again.",
+  "period_label": "Choose a period",
+  "period_all": "All time",
+  "period_today": "Today",
+  "period_7d": "Last 7 days",
+  "period_30d": "Last 30 days",
+  "period_since": "Since {day}",
+  "period_sinceHour": "Since {day}, {hour}:00",
+  "period_fromHour": "{day} from {hour}:00",
+  "period_atHour": "{day}, {hour}:00",
+  "period_prevMonth": "Previous month",
+  "period_nextMonth": "Next month",
+  "period_hint": "One day: everything since then. A second day: until then.",
+  "period_firstDayFrom": "On the first day from",
+  "period_done": "Done",
+  "type_all": "All types",
+  "type_download": "Downloads",
+  "type_watch": "Watch folders",
+  "type_workbench": "Rename",
+  "type_check": "Refreshes",
+  "typeName_download": "Download",
+  "typeName_watch": "Watch folder",
+  "typeName_check": "Refresh",
+  "outcome_running": "Running",
+  "outcome_review": "To check",
+  "outcome_done": "Done",
+  "outcome_failed": "Failed",
+  "outcome_idle": "Not carried out",
+  "result_running": "{done} of {total} files",
+  "result_review": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file to check",
+        "nPlural=other": "{n} files to check"
+      }
+    }
+  ],
+  "result_reviewOf": [
+    {
+      "declarations": ["input n", "input total", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} of {total} files to check",
+        "nPlural=other": "{n} of {total} files to check"
+      }
+    }
+  ],
+  "result_failedOf": [
+    {
+      "declarations": ["input n", "input total", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} of {total} files failed",
+        "nPlural=other": "{n} of {total} files failed"
+      }
+    }
+  ],
+  "result_files": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file",
+        "nPlural=other": "{n} files"
+      }
+    }
+  ],
+  "result_checked": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file looked at",
+        "nPlural=other": "{n} files looked at"
+      }
+    }
+  ],
+  "result_preview": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Preview only, {n} file",
+        "nPlural=other": "Preview only, {n} files"
+      }
+    }
+  ],
+  "result_more": "+ {n} more",
+  "job_allJobs": "All jobs",
+  "dashboard_allJobs": "All jobs",
+  "dashboard_openParts": [
+    {
+      "declarations": ["input n", "input files", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{files} to check · {n} download",
+        "nPlural=other": "{files} to check · {n} downloads"
+      }
+    }
+  ],
+  "inbox_viewReview": "To check {n}",
+  "inbox_viewDownloads": "Downloads",
+  "inbox_viewDownloadsCount": "Downloads {n}",
+  "inbox_downloadsSubtitle": "What Quasarr is loading and what has arrived",
+  "downloads_keepsLoading": "Quasarr keeps loading",
+  "downloads_clear": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Remove {n} finished",
+        "nPlural=other": "Remove {n} finished"
+      }
+    }
+  ],
+  "download_state_queued": "Queued",
+  "download_state_downloading": "Downloading",
+  "download_state_extracting": "Unpacking",
+  "download_state_paused": "Paused",
+  "download_state_captcha": "Waiting for a captcha",
+  "download_state_failed": "Failed",
+  "download_state_completed": "Downloaded",
+  "download_state_removed": "No longer in Quasarr",
+  "download_result_renaming": "being renamed",
+  "download_result_review": "waiting under “To check”",
+  "download_result_renamed": "renamed",
+  "download_result_failed": "failed",
+  "download_result_undone": "undone",
+  "download_result_cancelled": "cancelled",
+  "download_result_compare": "waiting to be compared",
+  "download_result_skipped": "not renamed",
+  "quasarr_error_outsideFolders": "Outside the allowed folders: {path}",
+  "quasarr_error_noTarget": "No target folder for movies or series is set up.",
+  "history_askAlong": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Plus {n} action that belongs to them.",
+        "nPlural=other": "Plus {n} actions that belong to them."
+      }
+    }
+  ],
+  "history_error_withVideo": "Not undone: the subtitle stays with its video, which did not go back.",
+  "history_error_movedAlong": "The subtitle moved back with its video and stays with it.",
   "storage_saves": "saves about {size}",
   "storage_fine": "fine as it is",
   "storage_protected": "better left as it is · {reasons}",
@@ -3392,9 +3517,9 @@
   "rename_otherFolder": "Other target folder",
   "rename_folderReset": "Remove own target",
   "rename_existsSkip": "Already at the target. Stays here as long as “Skip” is chosen below.",
-  "rename_existsOverwrite": "Already at the target and will be replaced. The old file is kept as a backup.",
+  "rename_existsOverwrite": "Already at the target and will be replaced. The old file goes to the trash.",
   "rename_existsSuffix": "Already at the target. Both are kept, the new one gets a number.",
-  "rename_existsBetter": "Already at the target. The better of the two stays, the other as a backup.",
+  "rename_existsBetter": "Already at the target. The better of the two stays, the other goes to the trash.",
   "rename_duplicate": "Several files would get this name: approve the one you mean.",
   "rename_leftover": [
     {
@@ -3550,278 +3675,242 @@
   "regex_optional": "may be missing",
   "rename_shown": "{n} of {total} files",
   "rename_tested": "Test run done: nothing changed.",
-  "period_7d": "Last 7 days",
-  "quasarr_error_outsideFolders": "Outside the allowed folders: {path}",
-  "history_stateFailed": "Failed {n}",
-  "result_failedOf": [
-    {
-      "declarations": ["input n", "input total", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} of {total} files failed",
-        "nPlural=other": "{n} of {total} files failed"
-      }
-    }
-  ],
-  "result_more": "+ {n} more",
-  "download_state_failed": "Failed",
-  "download_result_review": "waiting under “To check”",
-  "result_checked": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} file looked at",
-        "nPlural=other": "{n} files looked at"
-      }
-    }
-  ],
-  "history_when": "When",
-  "period_today": "Today",
-  "outcome_review": "To check",
-  "period_prevMonth": "Previous month",
-  "download_state_paused": "Paused",
-  "download_state_removed": "No longer in Quasarr",
-  "period_fromHour": "{day} from {hour}:00",
-  "history_error_expired": "That question has expired. Please try again.",
-  "inbox_viewDownloads": "Downloads",
-  "dashboard_allJobs": "All jobs",
-  "history_undoing": "Undoing…",
-  "typeName_download": "Download",
-  "outcome_failed": "Failed",
-  "download_state_extracting": "Unpacking",
-  "period_label": "Choose a period",
-  "download_result_compare": "waiting to be compared",
-  "history_reset": "Reset filters",
-  "result_review": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} file to check",
-        "nPlural=other": "{n} files to check"
-      }
-    }
-  ],
-  "history_undoAll": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "Undo this one",
-        "nPlural=other": "Undo all {n}"
-      }
-    }
-  ],
-  "type_check": "Checks",
-  "history_stateUndone": "Undone {n}",
-  "quasarr_error_noTarget": "No target folder for movies or series is set up.",
-  "type_all": "All types",
-  "download_state_downloading": "Downloading",
-  "history_state": "State",
-  "period_done": "Done",
-  "result_running": "{done} of {total} files",
-  "typeName_watch": "Watch folder",
-  "download_state_queued": "Queued",
-  "period_sinceHour": "Since {day}, {hour}:00",
-  "outcome_done": "Done",
-  "history_what": "What",
-  "history_error_movedAlong": "The subtitle moved back with its video and stays with it.",
-  "history_stateReview": "To check {n}",
-  "download_result_undone": "undone",
-  "history_error_withVideo": "Not undone: the subtitle stays with its video, which did not go back.",
-  "outcome_running": "Running",
-  "history_undoAsked": "Undo",
-  "history_foundJobs": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} job",
-        "nPlural=other": "{n} jobs"
-      }
-    }
-  ],
-  "inbox_viewReview": "To check {n}",
-  "history_newestJobs": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "The newest job is loaded.",
-        "nPlural=other": "The newest {n} jobs are loaded."
-      }
-    }
-  ],
-  "history_pathSearch": "Path or #12",
-  "type_watch": "Watch folders",
-  "type_workbench": "Rename",
-  "inbox_downloadsSubtitle": "What Quasarr is loading and what has arrived",
-  "history_actionAll": "All actions",
-  "download_result_failed": "failed",
-  "period_atHour": "{day}, {hour}:00",
-  "downloads_clear": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "Remove {n} finished",
-        "nPlural=other": "Remove {n} finished"
-      }
-    }
-  ],
-  "history_actionFilter": "Action",
-  "dashboard_openParts": [
-    {
-      "declarations": ["input n", "input files", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{files} to check · {n} download",
-        "nPlural=other": "{files} to check · {n} downloads"
-      }
-    }
-  ],
-  "download_state_completed": "Downloaded",
-  "period_nextMonth": "Next month",
-  "history_typeFilter": "Type",
-  "download_result_cancelled": "cancelled",
-  "history_nothing": "Nothing matches these filters.",
-  "history_viewActions": "Actions",
-  "history_stateAll": "All",
-  "download_result_renamed": "renamed",
-  "typeName_check": "Check",
-  "period_30d": "Last 30 days",
-  "history_jobsSearch": "Name or #12",
-  "type_download": "Downloads",
-  "outcome_idle": "Not carried out",
-  "inbox_viewDownloadsCount": "Downloads {n}",
-  "result_files": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} file",
-        "nPlural=other": "{n} files"
-      }
-    }
-  ],
-  "download_state_captcha": "Waiting for a captcha",
-  "period_hint": "One day: everything since then. A second day: until then.",
-  "history_stateExecuted": "Carried out {n}",
-  "history_error_outside": "Not undone: a change the filter does not match belongs to it.",
-  "downloads_keepsLoading": "Quasarr keeps loading",
-  "history_askAlong": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "Plus {n} action that belongs to them.",
-        "nPlural=other": "Plus {n} actions that belong to them."
-      }
-    }
-  ],
-  "history_askBody": "Each file goes back to its old place if it is unchanged since.",
-  "history_foundActions": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} action",
-        "nPlural=other": "{n} actions"
-      }
-    }
-  ],
-  "history_askTitle": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "Undo {n} action?",
-        "nPlural=other": "Undo {n} actions?"
-      }
-    }
-  ],
-  "period_firstDayFrom": "On the first day from",
-  "period_since": "Since {day}",
-  "history_outcome": "Result",
   "download_state_notImported": "Not taken in",
-  "result_preview": [
-    {
-      "declarations": ["input n", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "Preview only, {n} file",
-        "nPlural=other": "Preview only, {n} files"
-      }
-    }
-  ],
-  "history_stateDone": "Done {n}",
-  "download_result_skipped": "not renamed",
-  "result_reviewOf": [
-    {
-      "declarations": ["input n", "input total", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "{n} of {total} files to check",
-        "nPlural=other": "{n} of {total} files to check"
-      }
-    }
-  ],
-  "download_result_renaming": "being renamed",
-  "period_all": "All time",
-  "job_allJobs": "All jobs",
-  "history_viewJobs": "Jobs",
-  "convert_kept": "Did not get at least 10 % smaller: the original stays.",
-  "convert_hardly": "hardly anything",
-  "convert_refused_chapters": "The chapters play in an order of their own, or there are several sets of them. namarr leaves this file alone.",
-  "convert_duration": "Time on your server",
-  "convert_skip_small": "Would get hardly smaller.",
-  "convert_goesOn": "You can close the page, it goes on. The old file stays untouched until the end.",
-  "convert_hardlinked": "The file is still held under a second name (a download that is still seeding, say): making it smaller frees nothing.",
-  "convert_freeNote": "The space is only free once you delete the original.",
-  "convert_youSave": "You save",
-  "convert_newName": "The new file is an MKV named {name}.",
-  "convert_nowThen": "{now} → {after}",
-  "convert_pause": "Pause",
-  "convert_measuredNote": "Measured on a few scenes.",
-  "convert_playNew": "Play the new file",
-  "convert_inBackupShared": "The original is still in the backup, and also held under a second name: deleting it frees nothing either.",
-  "convert_deleteOriginal": "Delete the original",
-  "convert_percentLeft": "{percent} %, about {time} left",
-  "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
-  "convert_refused_videos": "The file has several video tracks. All but one would get lost.",
-  "convert_measuring": "still measuring",
-  "convert_resume": "Resume",
-  "convert_running": "Making smaller: {choice}",
-  "actions_convert": "Converted",
-  "convert_held": "Paused: {choice}",
-  "convert_refused_rotated": "The picture is marked as rotated. namarr cannot keep that yet.",
-  "convert_skip_queued": "Already in the queue.",
-  "convert_inBackup": "The original is still in the backup. {size} is freed only once you delete it.",
-  "convert_heldNote": "It only goes on once you click “Resume”. The old file stays untouched until the end.",
-  "convert_deleteRefused": "namarr did not delete the original: it may be the last copy, or the drive does not allow it.",
-  "convert_keepsNote": "Sound, subtitles and chapters stay as they are. The original stays in the backup.",
-  "convert_queued": "Waiting: {choice}",
-  "convert_refused_captions": "The picture carries closed captions that AV1 cannot take along. H.265 keeps them.",
-  "convert_refused_languages": "The tracks carry more precise languages (Brazilian Portuguese, say) that converting would lose. namarr leaves this file alone.",
-  "convert_estimatedNote": "Estimated right away.",
-  "convert_unknown": "unknown",
-  "convert_failed": "Could not be made smaller: {reason}",
   "convert_about": "about {value}",
-  "convert_start": "Make smaller ({n})",
-  "convert_error_unreachable": "The folder of the file cannot be reached.",
-  "convert_done": "Done and checked: {now} → {after}",
-  "convert_percent": "{percent} %",
-  "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
-  "storage_under": "under {size}",
-  "storage_atLeast": "{size} and more",
-  "convert_after": "Afterwards",
   "convert_hardlySmaller": "Gets hardly smaller: then the original stays.",
+  "convert_newName": "The new file is an MKV named {name}.",
+  "convert_hardlinked": "The file is still held under a second name (a download that is still seeding, say): making it smaller frees nothing.",
+  "convert_pause": "Pause",
+  "convert_resume": "Resume",
+  "convert_queued": "Waiting: {choice}",
+  "convert_running": "Making smaller: {choice}",
+  "convert_kept": "Did not get at least 10 % smaller: the original stays.",
+  "convert_skip_queued": "Already in the queue.",
+  "convert_skip_small": "Would get hardly smaller.",
+  "convert_error_unreachable": "The folder of the file cannot be reached.",
+  "convert_refused_videos": "The file has several video tracks. All but one would get lost.",
+  "convert_refused_rotated": "The picture is marked as rotated. namarr cannot keep that yet.",
+  "convert_refused_chapters": "The chapters play in an order of their own, or there are several sets of them. namarr leaves this file alone.",
+  "actions_convert": "Converted",
+  "convert_refused_languages": "The tracks carry more precise languages (Brazilian Portuguese, say) that converting would lose. namarr leaves this file alone.",
   "convert_now": "now {size}",
   "jobs_error_rule": "Rule “{rule}”, step {step}: {why}",
   "jobs_error_diskFull": "There is no space left on {folder}. Make room and try again.",
   "jobs_error_sourceGone": "{file} is not there any more.",
   "rename_originalStays": "The original is still where it was.",
   "rename_notAlong": "Did not come along: {error}",
-  "rules_tooSlow": "This search pattern searches too long."
+  "rules_tooSlow": "This search pattern searches too long.",
+  "convert_after": "Afterwards",
+  "convert_youSave": "You save",
+  "convert_duration": "Time on your server",
+  "convert_measuring": "still measuring",
+  "convert_unknown": "unknown",
+  "convert_hardly": "hardly anything",
+  "convert_estimatedNote": "Estimated right away.",
+  "convert_measuredNote": "Measured on a few scenes.",
+  "convert_keepsNote": "Sound, subtitles and chapters stay as they are. The original is in the trash.",
+  "convert_held": "Paused: {choice}",
+  "convert_percent": "{percent} %",
+  "convert_percentLeft": "{percent} %, about {time} left",
+  "convert_goesOn": "You can close the page, it goes on. The old file stays untouched until the end.",
+  "convert_failed": "Could not be made smaller: {reason}",
+  "convert_done": "Done and checked: {now} → {after}",
+  "convert_inBackup": "The original is still in the trash. {size} is freed only once you delete it.",
+  "convert_inBackupShared": "The original is still in the trash, and also held under a second name: deleting it frees nothing either.",
+  "convert_playNew": "Play the new file",
+  "convert_deleteOriginal": "Delete the original",
+  "convert_refused_captions": "The picture carries closed captions that AV1 cannot take along. H.265 keeps them.",
+  "convert_heldNote": "It only goes on once you click “Resume”. The old file stays untouched until the end.",
+  "convert_freeNote": "The space is only free once you delete the original.",
+  "convert_deleteRefused": "namarr did not delete the original: it may be the last copy, or the drive does not allow it.",
+  "convert_nowThen": "{now} → {after}",
+  "convert_start": "Make smaller ({n})",
+  "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
+  "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
+  "storage_under": "under {size}",
+  "storage_atLeast": "{size} and more",
+  "refresh_asOf": "As of: {when}",
+  "refresh_never": "never",
+  "refresh_action": "Refresh",
+  "refresh_folder": "Refresh {name}",
+  "refresh_panel": "Refresh the library",
+  "refresh_asOfFolder": "as of {when}",
+  "refresh_neverFolder": "never refreshed",
+  "refresh_unsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file not recognized for sure",
+        "nPlural=other": "{n} files not recognized for sure"
+      }
+    }
+  ],
+  "refresh_folders": "Add or change folders",
+  "refresh_reading": "Reading “{name}”",
+  "refresh_waiting": "Waiting until namarr is free …",
+  "refresh_progress": "{done} of {total}",
+  "refresh_allFine": "Everything is up to date",
+  "refresh_folderFine": "“{name}” is up to date",
+  "refresh_partly": "Not everything is up to date",
+  "refresh_nothingNew": "nothing new",
+  "refresh_new": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} new file",
+        "nPlural=other": "{n} new files"
+      }
+    }
+  ],
+  "refresh_gone": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} is gone",
+        "nPlural=other": "{n} are gone"
+      }
+    }
+  ],
+  "refresh_unsureShow": "{n} not recognized for sure: view",
+  "refresh_unsureIn": "{n} in “{name}” not recognized for sure: view",
+  "refresh_failed": "“{name}” could not be refreshed: {error}",
+  "refresh_empty": "No video file was found in “{name}” any more. Is the drive there?",
+  "refresh_noVideos": "There are no videos in “{name}”.",
+  "refresh_hide": "Hide",
+  "library_readFirst": "Read for the first time",
+  "library_fixWrongNamesIn": "Fix in “Rename”: {name}",
+  "workbench_unsure": "Only files not recognized for sure: {n} of {total}",
+  "library_tabTrash": "Trash",
+  "trash_heading": [
+    {
+      "declarations": ["input n", "input size", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} entry, {size}",
+        "nPlural=other": "{n} entries, {size}"
+      }
+    }
+  ],
+  "trash_empty": "The trash is empty",
+  "trash_text": "What you have deleted or replaced. The space is only free once you delete it here for good.",
+  "trash_notByItself": "namarr does not empty duplicates and removed subtitles on its own.",
+  "trash_keep": "Empty on its own",
+  "trash_never": "Never",
+  "trash_after": "After {days} days",
+  "trash_afterYear": "After 1 year",
+  "trash_emptyNow": "Empty the trash",
+  "trash_emptyAsk": "Empty the trash?",
+  "trash_emptyBody": [
+    {
+      "declarations": ["input n", "input size", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} entry, {size} will be free.",
+        "nPlural=other": "{n} entries, {size} will be free."
+      }
+    }
+  ],
+  "trash_emptyStays": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "What may be a last copy stays: {n} entry.",
+        "nPlural=other": "What may be a last copy stays: {n} entries."
+      }
+    }
+  ],
+  "trash_deleteAsk": "Delete {title} for good?",
+  "trash_frees": "This frees {size}.",
+  "trash_forGood": "Delete for good",
+  "trash_deleteOf": "Delete {title} for good",
+  "trash_restore": "Bring back",
+  "trash_restoreOf": "Bring back {title}",
+  "trash_restored": "Brought back: {n} of {total} files.",
+  "trash_colWhat": "What happened",
+  "trash_colSince": "Since",
+  "trash_colSize": "Size",
+  "trash_colActions": "Actions",
+  "trash_season": "{title}, season {season}",
+  "trash_episode": "Episode",
+  "trash_episodes": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} episode",
+        "nPlural=other": "{n} episodes"
+      }
+    }
+  ],
+  "trash_with": [
+    {
+      "declarations": ["input n", "input what", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{what} and {n} file with it",
+        "nPlural=other": "{what} and {n} files with it"
+      }
+    }
+  ],
+  "trash_showFiles": "show the files",
+  "trash_liesAt": "lies at {path}",
+  "trash_stays": "stays",
+  "trash_deleted": "Deleted",
+  "trash_replaced": "Replaced",
+  "trash_duplicate": "Duplicate",
+  "trash_tracks": "Audio tracks removed",
+  "trash_chapters": "Chapters written",
+  "trash_converted": "Made smaller",
+  "trash_retimed": "Subtitle times adjusted",
+  "trash_info": "Info file written anew",
+  "trash_by": "by {by}",
+  "trash_now": "now {size}",
+  "trash_otherThere": "the other file is still there",
+  "trash_audioTracks": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} audio track",
+        "nPlural=other": "{n} audio tracks"
+      }
+    }
+  ],
+  "trash_subtitleTracks": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} subtitle",
+        "nPlural=other": "{n} subtitles"
+      }
+    }
+  ],
+  "trash_lastCopy": "The new file is gone or belongs to another title now. This may be the last copy.",
+  "trash_lastCopyDuplicate": "namarr finds no other intact file that replaces it. This may be the last copy.",
+  "trash_partly": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} file stays.",
+        "nPlural=other": "{n} files stay."
+      }
+    }
+  ],
+  "refresh_emptyHere": "No video file found any more. Is the drive there?",
+  "trash_subtitle": "Subtitle removed",
+  "trash_loading": "Looking through the trash …",
+  "trash_tracksBoth": "Tracks removed",
+  "trash_stayBusy": "This file is being worked on. It stays.",
+  "trash_stayChanged": "It is no longer the file namarr put there. It stays.",
+  "trash_undo_more": "Not brought back: that would move more than this entry. Undo it in the history.",
+  "trash_undo_gone": "Deleted for good: the file was removed from the trash, there is nothing to bring back.",
+  "workbench_unsureAll": "Show all files",
+  "trash_newDamaged": "The new file is damaged or cannot be read. This may be the last intact copy.",
+  "trash_stayLinked": "A link lies on the way to it. namarr does not delete it."
 }

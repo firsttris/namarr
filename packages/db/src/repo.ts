@@ -704,8 +704,27 @@ export const lastCheck = (db: AnyDb, dir: string): Job | undefined =>
     .limit(1)
     .get();
 
+/** Statuses of a check whose folder was read to the end; `executing` and later: renamed from in the workbench. */
+const READ = ["ready", "executing", "done", "undone"] as const;
+
+/** The latest check of a folder that read it to the end: what the library's time and counts are from. */
+export const lastDoneCheck = (db: AnyDb, dir: string): Job | undefined =>
+  db
+    .select()
+    .from(jobs)
+    .where(
+      and(
+        sql`json_extract(${jobs.config}, '$.check') = ${dir}`,
+        sql`json_extract(${jobs.config}, '$.titleCheck') is null`,
+        inArray(jobs.status, [...READ]),
+      ),
+    )
+    .orderBy(desc(jobs.id))
+    .limit(1)
+    .get();
+
 /**
- * Deletes jobs nobody needs any more: library checks but the latest of each folder, and previews of the workbench
+ * Deletes jobs nobody needs any more: library checks but the latest of each folder (and the latest that succeeded), and previews of the workbench
  * that were left undecided (`previewsBefore`). A job that touched a file, or whose files a watch folder or the
  * inbox still knows about, stays.
  */
@@ -718,6 +737,14 @@ export function pruneJobs(db: AnyDb, previewsBefore: Date): number {
     // A check of one title does not replace the one of its folder
     .groupBy(check, sql`json_extract(${jobs.config}, '$.titleCheck')`)
     .all();
+  latest.push(
+    ...db
+      .select({ id: max(jobs.id) })
+      .from(jobs)
+      .where(and(sql`${check} is not null`, inArray(jobs.status, [...READ])))
+      .groupBy(check, sql`json_extract(${jobs.config}, '$.titleCheck')`)
+      .all(),
+  );
   const used = db
     .select({ id: jobItems.jobId })
     .from(jobItems)
@@ -759,6 +786,33 @@ export const operationsWithBackup = (db: AnyDb): Operation[] =>
     .from(operations)
     .where(and(isNotNull(operations.backupPath), isNull(operations.undoneAt)))
     .orderBy(desc(operations.id))
+    .all();
+
+/**
+ * Files moved aside by hand (a duplicate, a subtitle): a `move` to the file's own name plus `.namarr-bak-<time>`.
+ * They hold no `backupPath`: undo moves them back, and nothing replaced them.
+ */
+export const operationsSetAside = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(
+      and(
+        eq(operations.action, "move"),
+        isNull(operations.backupPath),
+        isNull(operations.undoneAt),
+        sql`instr(${operations.toPath}, ${operations.fromPath} || '.namarr-bak-') = 1`,
+      ),
+    )
+    .orderBy(desc(operations.id))
+    .all();
+
+/** The links namarr made to `source` (the action "symlink") that are not taken back. */
+export const symlinksTo = (db: AnyDb, source: string): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.action, "symlink"), eq(operations.fromPath, source), isNull(operations.undoneAt)))
     .all();
 
 /** Where the file at `file` went since: later renames that are still in place, and the last of them. */
