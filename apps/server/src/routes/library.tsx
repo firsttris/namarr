@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AnalysisProgress, isAnalyzing } from "~/components/AnalysisProgress";
@@ -28,12 +28,7 @@ import {
   tileStyle,
 } from "~/components/ui";
 import { checkLibrary, deleteBackupsFn, getBackups, getLibrary, getLibraryReport, keepBackups } from "~/functions/check.functions";
-import {
-  getLibraryOverview,
-  getQuasarrDownloadsFn,
-  removeQuasarrDownloadFn,
-  retryQuasarrDownloadFn,
-} from "~/functions/collection.functions";
+import { getLibraryOverview } from "~/functions/collection.functions";
 import { type UpcomingSearch, upcomingSearch } from "~/lib/calendar";
 import { type CleanupSearch, cleanupSearch } from "~/lib/cleanup";
 import { BACKUP_DAYS } from "~/lib/constants";
@@ -57,14 +52,14 @@ import { formatBytes } from "~/lib/transfer";
 import { type UpgradeSearch, upgradeSearch } from "~/lib/upgrade";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "series", "storage", "cleanup", "check", "downloads"] as const;
+const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "series", "storage", "cleanup", "check"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
-const searchLibraryTab = searchEnum(LIBRARY_TABS);
+const searchLibraryTab = searchEnum([...LIBRARY_TABS, "downloads"]);
 
 export const Route = createFileRoute("/library")({
   validateSearch: (
     s: Search,
-  ): Filtered & UpcomingSearch & UpgradeSearch & CleanupSearch & { folder?: string; tab?: LibraryTab; space?: Space } => ({
+  ): Filtered & UpcomingSearch & UpgradeSearch & CleanupSearch & { folder?: string; tab?: LibraryTab | "downloads"; space?: Space } => ({
     space: searchSpace(s.space),
     folder: searchString(s.folder),
     // "Sort out" is "Clean up" now; old links lead there
@@ -74,6 +69,10 @@ export const Route = createFileRoute("/library")({
     ...upcomingSearch(s),
     ...upgradeSearch(s),
   }),
+  // The downloads moved to the inbox; old links follow them
+  beforeLoad: ({ search }) => {
+    if (search.tab === "downloads") throw redirect({ to: "/inbox", search: { tab: "downloads" } });
+  },
   loader: async () => {
     const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
     return { check, overview };
@@ -112,10 +111,10 @@ function Library() {
     { id: "storage", label: m.library_tabStorage() },
     { id: "cleanup", label: m.library_tabCleanup() },
     { id: "check", label: m.library_tabCheck() },
-    ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
   ];
   const defaultTab: LibraryTab = search.folder ? "check" : initial.overview.titles.length > 0 ? "overview" : "check";
-  const requested = search.tab ?? defaultTab;
+  // An old link to the downloads has left before this
+  const requested = (search.tab as LibraryTab | undefined) ?? defaultTab;
   const tab: LibraryTab = tabs.some((t) => t.id === requested) ? requested : "overview";
 
   return (
@@ -200,11 +199,6 @@ function Library() {
             ))
           )}
           <Backups />
-        </div>
-      )}
-      {tab === "downloads" && quasarrConfigured && (
-        <div role="tabpanel" id={tabPanelId("library", "downloads")} aria-labelledby={tabId("library", "downloads")}>
-          <QuasarrDownloadsSection />
         </div>
       )}
     </>
@@ -993,77 +987,6 @@ function OverviewSection({
         </div>
       )}
     </div>
-  );
-}
-
-function QuasarrDownloadsSection() {
-  const qc = useQueryClient();
-  const query = useQuery({
-    queryKey: ["quasarr", "downloads"],
-    queryFn: () => getQuasarrDownloadsFn(),
-    refetchInterval: 10_000,
-  });
-  const retry = useMutation({
-    mutationFn: (id: string) => retryQuasarrDownloadFn({ data: { id } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => removeQuasarrDownloadFn({ data: { id } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
-  });
-
-  const downloads = query.data?.downloads ?? [];
-  return (
-    <Panel className="flex flex-col">
-      {query.data && !query.data.downloaderConnected && (
-        <div role="status" className="border-b border-row bg-panel-2 px-4 py-3 text-[13px] text-accent sm:px-5">
-          {m.quasarr_downloaderOffline()}
-        </div>
-      )}
-      <ErrorNote error={query.error ?? retry.error} />
-      {downloads.length === 0 ? (
-        <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.quasarr_downloadsEmpty()}</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {downloads.map((d) => (
-            <li
-              key={d.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-b border-solid border-row px-4 py-3 text-sm sm:px-5"
-            >
-              <div className="flex min-w-0 flex-grow flex-col gap-0.5">
-                <span className="truncate font-mono text-xs text-strong">{d.title}</span>
-                <span className="text-xs text-muted">
-                  {d.state}
-                  {d.stage ? ` · ${d.stage}` : ""}
-                  {d.progressPercent !== null ? ` · ${Math.round(d.progressPercent)}%` : ""}
-                  {d.error ? ` · ${d.error}` : ""}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {d.state === "awaiting_interaction" && d.interactionUrl && (
-                  <a href={d.interactionUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "accent", size: "sm" })}>
-                    {m.quasarr_solveCaptcha()}
-                  </a>
-                )}
-                {d.state === "failed" && (
-                  <Button size="sm" variant="accent" onClick={() => retry.mutate(d.id)} disabled={retry.isPending}>
-                    {m.quasarr_retry()}
-                  </Button>
-                )}
-                {d.importedJobId && (
-                  <Link to="/jobs/$jobId" params={{ jobId: String(d.importedJobId) }} className={buttonClass({ size: "sm" })}>
-                    {m.quasarr_openJob()}
-                  </Link>
-                )}
-                <Button size="sm" onClick={() => remove.mutate(d.id)} disabled={remove.isPending}>
-                  {m.quasarr_removeEntry()}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
   );
 }
 

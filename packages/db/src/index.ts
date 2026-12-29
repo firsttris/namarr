@@ -13,6 +13,8 @@ export * from "./checksums.ts";
 export * from "./dashboard.ts";
 export * from "./folders.ts";
 export * from "./formats.ts";
+export * from "./history.ts";
+export * from "./job-type.ts";
 export * from "./library.ts";
 export * from "./repo.ts";
 export * from "./rule-sets.ts";

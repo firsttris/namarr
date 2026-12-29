@@ -28,7 +28,7 @@ export class Refresher {
   apply(e: LiveEvent) {
     switch (e.type) {
       case "job.progress":
-        this.add(["job", e.jobId], ["dashboard"]);
+        this.add(["job", e.jobId], ["dashboard"], ["jobs"]);
         if (!["scanning", "matching", "previewing", "executing"].includes(e.status)) this.add(["library"]);
         if (["ready", "done", "failed", "cancelled", "undone"].includes(e.status)) this.add(["items", e.jobId]);
         break;
@@ -37,7 +37,10 @@ export class Refresher {
         this.rows.set(e.jobId, new Set([...(this.rows.get(e.jobId) ?? []), ...e.itemIds]));
         break;
       case "inbox.added":
-        this.add(["inbox"], ["dashboard"], ["shell"]);
+        this.add(["inbox"], ["dashboard"], ["shell"], ["jobs"], ["quasarr", "downloads"]);
+        break;
+      case "quasarr.updated":
+        this.add(["quasarr", "downloads"], ["inbox"], ["dashboard"], ["shell"]);
         break;
       case "watch.detected":
         this.add(["dashboard"]);

@@ -1,3 +1,4 @@
+import { jobTypeOf } from "@namarr/db/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
@@ -30,6 +31,7 @@ import { useLive } from "~/lib/events";
 import { ago, greeting, num, pct } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
+import { finished, OUTCOMES } from "~/lib/outcomes";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/")({
@@ -74,6 +76,8 @@ function Dashboard() {
   const { stats } = data;
   const activeFolders = data.watchFolders.filter((f) => f.enabled).length;
   const { sure } = data.inboxShares;
+  // What needs the user: files to check, and downloads that failed or wait for a captcha
+  const waiting = stats.inboxOpen + data.downloads;
   const renamedDays = stats.renamedByDay.reduce((s, d) => s + d.files, 0);
   const inboxParts: { name: string; value: number; tone: Tone }[] = [
     { name: m.dashboard_shareSure({ pct: pct(AUTO_APPROVE) }), value: sure, tone: "fine" },
@@ -164,17 +168,19 @@ function Dashboard() {
         />
         <Stat
           label={m.dashboard_inboxOpen()}
-          value={n(stats.inboxOpen)}
-          unit={stats.inboxOpen ? m.dashboard_needYou() : m.dashboard_nothingOpen()}
-          highlight={stats.inboxOpen > 0}
+          value={n(waiting)}
+          unit={waiting ? m.dashboard_needYou() : m.dashboard_nothingOpen()}
+          highlight={waiting > 0}
           chart={stats.inboxOpen > 0 && <Shares parts={inboxParts} />}
           detail={
-            inboxParts
-              .filter((p) => p.value > 0)
-              .map((p) => `${n(p.value)} ${p.name}`)
-              .join(" · ") || undefined
+            data.downloads
+              ? m.dashboard_openParts({ files: n(stats.inboxOpen), n: data.downloads })
+              : inboxParts
+                  .filter((p) => p.value > 0)
+                  .map((p) => `${n(p.value)} ${p.name}`)
+                  .join(" · ") || undefined
           }
-          action={stats.inboxOpen > 0 ? { to: "/inbox", label: m.dashboard_openInbox() } : undefined}
+          action={waiting > 0 ? { to: "/inbox", label: m.dashboard_openInbox() } : undefined}
         />
         <Stat
           label={m.dashboard_autoRate()}
@@ -279,8 +285,12 @@ function Dashboard() {
           <h2 id="jobs-h" className="m-0 flex-grow text-base font-semibold">
             {m.dashboard_recentJobs()}
           </h2>
-          <Link to="/history" className="inline-flex min-h-6 items-center text-[13px] font-medium no-underline">
-            {m.dashboard_toHistory()}
+          <Link
+            to="/history"
+            search={{ view: "jobs" }}
+            className="inline-flex min-h-6 items-center text-[13px] font-medium no-underline pointer-coarse:min-h-11"
+          >
+            {m.dashboard_allJobs()}
           </Link>
         </div>
         {data.jobs.length === 0 ? (
@@ -302,6 +312,9 @@ function Dashboard() {
               const done = live?.done ?? job.progressDone;
               const total = live?.total ?? job.progressTotal;
               const running = isAnalyzing(status) || status === "executing";
+              // Done keeps its full bar; anything else that is over is said in words, as in the list of jobs
+              const outcome = finished(status, job.outcome);
+              const said = outcome && outcome !== "done" ? OUTCOMES[outcome] : undefined;
               return (
                 <div key={job.id} role="row" className={cx(JOB_ROW, "py-3 text-[13px]", i < data.jobs.length - 1 && "border-b border-row")}>
                   <div role="cell">
@@ -321,13 +334,7 @@ function Dashboard() {
                     {job.sourcePaths.join(", ")}
                   </div>
                   <div role="cell" className="text-soft max-md:text-xs">
-                    {job.kind === "watch"
-                      ? m.dashboard_triggerWatch()
-                      : job.kind === "hook"
-                        ? m.dashboard_triggerHook()
-                        : job.config.mode === "rules"
-                          ? m.dashboard_triggerRules()
-                          : m.dashboard_triggerWorkbench()}
+                    {pickMsg(msgGroup.jobTypes, jobTypeOf(job.kind, job.config.check))}
                     <span className="block text-xs text-faint max-md:inline max-md:before:content-['_·_']">
                       {pickMsg(msgGroup.actions, job.config.action) ?? job.config.action}
                     </span>
@@ -344,8 +351,12 @@ function Dashboard() {
                         mode={job.config.mode}
                         label={m.job_title({ id: job.id })}
                       />
-                    ) : status === "undone" ? (
-                      <Chip tone="muted">{m.jobStatus_undone()}</Chip>
+                    ) : said ? (
+                      outcome === "undone" ? (
+                        <Chip tone="muted">{said.label()}</Chip>
+                      ) : (
+                        <span className={cx("text-xs font-medium", said.tone)}>{said.label()}</span>
+                      )
                     ) : (
                       <div className="flex items-center gap-2.5">
                         <Progress
