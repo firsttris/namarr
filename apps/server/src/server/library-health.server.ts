@@ -12,6 +12,7 @@ import {
   suggestRemoval,
   trackLanguage,
 } from "@namarr/core";
+import { FORMATS, type Format } from "@namarr/core/convert/options";
 import {
   allowedRoots,
   type Db,
@@ -27,7 +28,7 @@ import {
   setMovieDetails,
 } from "@namarr/db";
 import { episodesOf, isExtra, isSpare } from "~/lib/library-copies";
-import { estimatedSize, soundRate } from "~/lib/library-savings";
+import { estimatedSize, type LeftOut, leftOut, soundRate } from "~/lib/library-savings";
 import type { EventBus } from "./events.server.ts";
 import type { ProviderChoice, ProviderFactory } from "./providers.server.ts";
 
@@ -56,6 +57,20 @@ export type TrackSaving = {
   unknown: number;
 };
 
+/** Files that get no estimate, by the reason. */
+export type Left = { reason: LeftOut; files: number; bytes: number };
+
+type Held = {
+  files: number;
+  bytes: number;
+  resolutions: { resolution: string; files: number; bytes: number }[];
+  /** By video format; `codec` is empty where nobody knows it. */
+  formats: { codec: string; files: number; bytes: number }[];
+};
+
+/** What one season of a series holds, so that the storage page can sum up a selection. */
+export type SeasonHealth = Held & { season: number | null; duplicateBytes: number; counted: number; left: Left[] };
+
 /** What the files of a title hold, counted so that the page can filter without asking again. */
 export type LibraryHealth = {
   /** Files that were looked into. */
@@ -65,13 +80,15 @@ export type LibraryHealth = {
   duplicateBytes: number;
   audio: LanguageSet[];
   subtitles: LanguageSet[];
-  resolutions: { resolution: string; files: number; bytes: number }[];
-  /** What the seasons of a series take, all files; none for a movie. */
-  seasons: { season: number | null; files: number; bytes: number }[];
-  /** By video format; `codec` is empty where nobody knows it. */
-  formats: { codec: string; files: number; bytes: number }[];
-  /** Files that are worth converting, summed up per season (movies: null). */
-  savings: Saving[];
+  resolutions: Held["resolutions"];
+  /** The seasons of a series, all files; none for a movie, whose title says it all. */
+  seasons: SeasonHealth[];
+  formats: Held["formats"];
+  /** Files that are estimated or in `left`: neither spare copies (they are duplicates) nor extras of movies. */
+  counted: number;
+  left: Left[];
+  /** Files that are worth converting, summed up per season (movies: null), by the format converted to. */
+  savings: Record<Format, Saving[]>;
   /** Empty while no language to keep is set. */
   tracks: TrackSaving[];
   /** Unreadable, cut off, or much shorter than they should be. */
@@ -263,12 +280,13 @@ function savingsOf(
   spare: Set<LibraryFileRow>,
   expected: Map<LibraryFileRow, number>,
   keep: string[],
+  format: Format,
 ): Saving[] {
   // The spare copies are for cleaning up: counted there, their bytes must not be counted here again
   const seasons = new Map<number | null, Saving>();
   for (const f of files) {
     if (spare.has(f) || tooShort(f, expected.get(f)) || (title.kind === "movie" && isExtra(f.path))) continue;
-    const estimate = estimatedSize(f);
+    const estimate = estimatedSize(f, format);
     if (estimate === undefined) continue;
     const season = title.kind === "movie" ? null : f.season;
     const sum = seasons.get(season) ?? { season, files: 0, bytes: 0, estimate: 0, seconds: 0, resolutions: [], codecs: [], overlap: 0 };
@@ -299,6 +317,49 @@ function languageSets(perFile: string[][]): LanguageSet[] {
   return [...sets.values()];
 }
 
+/** Files and bytes by resolution and by format. */
+function held(files: LibraryFileRow[]): Held {
+  const resolutions = new Map<string, Held["resolutions"][number]>();
+  const formats = new Map<string, Held["formats"][number]>();
+  let bytes = 0;
+  for (const f of files) {
+    bytes += f.size;
+    const resolution = f.media?.resolution ?? f.quality ?? "";
+    const entry = resolutions.get(resolution) ?? { resolution, files: 0, bytes: 0 };
+    entry.files++;
+    entry.bytes += f.size;
+    resolutions.set(resolution, entry);
+    const codec = f.media?.videoCodec ?? "";
+    const format = formats.get(codec) ?? { codec, files: 0, bytes: 0 };
+    format.files++;
+    format.bytes += f.size;
+    formats.set(codec, format);
+  }
+  return { files: files.length, bytes, resolutions: [...resolutions.values()], formats: [...formats.values()] };
+}
+
+/** Why files are missing from the estimate: the spare copies are duplicates, and extras of movies are no films. */
+function leftOf(
+  title: LibraryTitleRow,
+  files: LibraryFileRow[],
+  spare: Set<LibraryFileRow>,
+  expected: Map<LibraryFileRow, number>,
+): { counted: number; left: Left[] } {
+  const reasons = new Map<LeftOut, Left>();
+  let counted = 0;
+  for (const f of files) {
+    if (spare.has(f) || (title.kind === "movie" && isExtra(f.path))) continue;
+    counted++;
+    const reason = tooShort(f, expected.get(f)) ? "damaged" : leftOut(f);
+    if (!reason) continue;
+    const sum = reasons.get(reason) ?? { reason, files: 0, bytes: 0 };
+    sum.files++;
+    sum.bytes += f.size;
+    reasons.set(reason, sum);
+  }
+  return { counted, left: [...reasons.values()] };
+}
+
 export function libraryHealth(
   title: LibraryTitleRow,
   files: LibraryFileRow[],
@@ -312,40 +373,37 @@ export function libraryHealth(
   // A cut-off file may have lost the part that lists its tracks
   const readable = inspected.filter((f) => !f.media!.problem || f.media!.audio.length > 0 || f.media!.videoCodec);
   const expected = runningTimes(title, files, long);
-  const resolutions = new Map<string, LibraryHealth["resolutions"][number]>();
-  const formats = new Map<string, LibraryHealth["formats"][number]>();
-  const seasons = new Map<number | null, LibraryHealth["seasons"][number]>();
-  for (const f of files) {
-    if (title.kind === "series") {
-      const season = seasons.get(f.season) ?? { season: f.season, files: 0, bytes: 0 };
-      season.files++;
-      season.bytes += f.size;
-      seasons.set(f.season, season);
+  const seasons = new Map<number | null, LibraryFileRow[]>();
+  if (title.kind === "series") {
+    for (const f of files) {
+      const own = seasons.get(f.season);
+      if (own) own.push(f);
+      else seasons.set(f.season, [f]);
     }
-    const resolution = f.media?.resolution ?? f.quality ?? "";
-    const entry = resolutions.get(resolution) ?? { resolution, files: 0, bytes: 0 };
-    entry.files++;
-    entry.bytes += f.size;
-    resolutions.set(resolution, entry);
-    const codec = f.media?.videoCodec ?? "";
-    const format = formats.get(codec) ?? { codec, files: 0, bytes: 0 };
-    format.files++;
-    format.bytes += f.size;
-    formats.set(codec, format);
   }
+  const spareBytes = (of: LibraryFileRow[]) => of.reduce((sum, f) => sum + (spare.has(f) ? f.size : 0), 0);
+  const all = held(files);
   return {
     inspected: inspected.length,
-    bytes: files.reduce((sum, f) => sum + f.size, 0),
-    duplicateBytes: [...spare].reduce((sum, f) => sum + f.size, 0),
+    bytes: all.bytes,
+    duplicateBytes: spareBytes(files),
     audio: languageSets(readable.filter((f) => f.media!.audio.length).map((f) => f.media!.audio.map((a) => a.language ?? "und"))),
     subtitles: languageSets(
       // Forced ones only cover foreign parts: whoever needs subtitles is not helped
       readable.map((f) => [...f.media!.subtitles.filter((s) => !s.forced).map((s) => s.language ?? "und"), ...(f.sidecars ?? [])]),
     ),
-    resolutions: [...resolutions.values()],
-    formats: [...formats.values()],
-    seasons: [...seasons.values()],
-    savings: savingsOf(title, files, spare, expected, keep),
+    resolutions: all.resolutions,
+    formats: all.formats,
+    seasons: [...seasons].map(([season, own]) => ({
+      season,
+      ...held(own),
+      duplicateBytes: spareBytes(own),
+      ...leftOf(title, own, spare, expected),
+    })),
+    ...leftOf(title, files, spare, expected),
+    savings: Object.fromEntries(
+      FORMATS.map((format) => [format, savingsOf(title, files, spare, expected, keep, format)]),
+    ) as LibraryHealth["savings"],
     tracks: trackSavingsOf(title, files, spare, expected, keep),
     damaged: files.filter((f) => f.media?.problem || tooShort(f, expected.get(f)) || broken.has(f.path)).length,
   };
