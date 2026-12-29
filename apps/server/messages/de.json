@@ -695,6 +695,8 @@
   "matcher_reason_noMusicSource": "Keine Musikquelle verfügbar",
   "matcher_reason_otherEdition": "Eine andere Ausgabe hat fast dieselbe Wertung ({edition}) – Titelzahl und Laufzeiten prüfen",
   "matcher_reason_noDurations": "Laufzeiten ließen sich nicht vergleichen – nur nach Namen zugeordnet",
+  "matcher_reason_singleFile": "Einzeln gesucht, weil der Ordner kein Album ist – bitte prüfen",
+  "matcher_reason_titleRepaired": "Titel ohne Künstler oder aus dem Dateinamen gesucht – bitte prüfen",
   "matcher_reason_extraTracks": "{count} Datei(en) stehen nicht auf der Titelliste der Veröffentlichung (Hidden oder Bonus Tracks)",
   "matcher_reason_missingTracks": "{count} Titel der Veröffentlichung fehlen im Ordner",
   "matcher_reason_extraTrack": "Nicht auf der Titelliste der Veröffentlichung (Hidden oder Bonus Track)",
