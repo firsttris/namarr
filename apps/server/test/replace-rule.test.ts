@@ -264,6 +264,12 @@ describe("Ohne Rückfrage ersetzt nur, was in jedem Punkt belegt gleich oder bes
     ]);
   });
 
+  it("kennt auch die Felder, die erst andere Versionen von ffprobe nennen", () => {
+    const fields =
+      "dmix_mode ltrt_cmixlev ltrt_surmixlev loro_cmixlev loro_surmixlev divx_packed quarter_sample mime_codec_string seek_preroll alpha_mode ts_id ts_packetsize missing_streams";
+    expect(unlisted({ streams: [Object.fromEntries(fields.split(" ").map((f) => [f, "1"]))] })).toEqual([]);
+  });
+
   it("misst eine beschädigte alte Datei an der Laufzeit aus den Metadaten", () => {
     const broken = older({ duration: 7200 }, { broken: true });
     expect(unproven(proof({ old: broken }))).toContain("runtime");
