@@ -9,7 +9,7 @@ Folders**) and recognizes each video in it, like the preview in the workbench. I
 header shows the folder and how far it is, **Cancel** stops it, and the page stays usable; several folders are read one
 after the other.
 
-Next to the button, **Stand** says from when the list is. With several folders that is the oldest of them, so that it
+Next to the button, **Stand** (*As of*) says from when the list is. With several folders that is the oldest of them, so that it
 never promises too much. Behind it, per folder: its path and time, what its last check found (also one that ran on
 its own), **Refresh** for this folder alone, and the files that
 were not recognized for sure, which the link shows in the workbench. There you also choose **Refresh on its own** (off

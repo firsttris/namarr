@@ -99,6 +99,11 @@ function Library() {
   // Links to the check of a folder, as they were: the same is behind "Stand" now
   const legacy = search.tab === "check" || search.folder !== undefined;
   const [panel, setPanel] = useState(legacy);
+  // `?tab=check#backups` was the list of what is the trash now
+  useEffect(() => {
+    if (legacy && window.location.hash === "#backups")
+      void navigate({ search: { ...search, folder: undefined, tab: "trash" }, replace: true });
+  }, [legacy, navigate, search]);
   useEffect(() => {
     if (legacy) setPanel(true);
   }, [legacy]);

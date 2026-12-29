@@ -406,6 +406,7 @@ test("Papierkorb: ein Duplikat hineinlegen, zurückholen, endgültig löschen", 
   await expect(table.getByText(/liegt als .*namarr-bak-/)).toBeVisible();
   await table.getByRole("button", { name: /zurückholen$/ }).click();
   await expect(page.getByText("Zurückgeholt: 1 von 1 Dateien.")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent ?? "")).toContain("Zurückgeholt");
   await expect(page.getByRole("heading", { name: "Der Papierkorb ist leer" })).toBeVisible();
   expect(fs.readdirSync(tv)).toHaveLength(3);
 

@@ -3084,7 +3084,7 @@
   ],
   "trash_empty": "Der Papierkorb ist leer",
   "trash_text": "Was du gelöscht oder ersetzt hast. Der Platz ist erst frei, wenn du es hier endgültig löschst.",
-  "trash_notByItself": "Doppelte leert namarr nicht von selbst.",
+  "trash_notByItself": "Doppelte und entfernte Untertitel leert namarr nicht von selbst.",
   "trash_keep": "Von selbst leeren",
   "trash_never": "Nie",
   "trash_after": "Nach {days} Tagen",
@@ -3150,7 +3150,7 @@
   "trash_deleted": "Gelöscht",
   "trash_replaced": "Ersetzt",
   "trash_duplicate": "Doppelt",
-  "trash_tracks": "Tonspur entfernt",
+  "trash_tracks": "Spuren entfernt",
   "trash_chapters": "Kapitel geschrieben",
   "trash_converted": "Verkleinert",
   "trash_retimed": "Untertitelzeiten angepasst",
@@ -3190,5 +3190,6 @@
       }
     }
   ],
-  "refresh_emptyHere": "Keine Videodatei mehr gefunden. Ist das Laufwerk da?"
+  "refresh_emptyHere": "Keine Videodatei mehr gefunden. Ist das Laufwerk da?",
+  "trash_subtitle": "Untertitel entfernt"
 }

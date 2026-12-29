@@ -1,7 +1,7 @@
 // biome-ignore-all lint/a11y/noRedundantRoles: a table laid out as blocks on a phone loses its roles in some browsers
 // biome-ignore-all lint/a11y/useSemanticElements: the same
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { Button, cx, ErrorNote, Panel, PathName, Select, StatusNote, splitPath, tileStyle } from "~/components/ui";
 import { deleteBackupsFn, getTrash, keepBackups, restoreTrashFn } from "~/functions/check.functions";
@@ -50,6 +50,7 @@ const WHY = {
   converted: m.trash_converted,
   retimed: m.trash_retimed,
   info: m.trash_info,
+  subtitle: m.trash_subtitle,
 } as const;
 
 const protectedOf = (e: Entry) => e.files.filter((f) => f.protected).length;
@@ -122,7 +123,7 @@ export function LibraryTrash() {
   // "Sort out" says how long the files are kept
   const refresh = () => Promise.all(["backups", "sortout", "library", "history"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const remove = useMutation({
-    mutationFn: (which: { operationIds: number[] } | { upTo: number }) => deleteBackupsFn({ data: which }),
+    mutationFn: (operationIds: number[]) => deleteBackupsFn({ data: { operationIds } }),
     onSettled: refresh,
   });
   const restore = useMutation({
@@ -133,14 +134,21 @@ export function LibraryTrash() {
     mutationFn: (days: (typeof BACKUP_DAYS)[number] | null) => keepBackups({ data: { days } }),
     onSuccess: refresh,
   });
+  // The button that was used is gone or was disabled: the focus goes to what came of it
+  const told = useRef<HTMLDivElement>(null);
+  const outcome = remove.data ?? restore.data ?? remove.error ?? restore.error;
+  useEffect(() => {
+    if (outcome) told.current?.focus();
+  }, [outcome]);
   if (!data) return <ErrorNote error={error} />;
 
   const { entries } = data;
   const busy = remove.isPending || restore.isPending;
   // Only what came of the last click is told
-  const deleteFiles = (which: Parameters<typeof remove.mutate>[0]) => {
+  // Exactly the files the question counted: what turned up or became free since stays
+  const deleteFiles = (operationIds: number[]) => {
     restore.reset();
-    remove.mutate(which);
+    remove.mutate(operationIds);
   };
   const bringBack = (operationIds: number[]) => {
     remove.reset();
@@ -161,13 +169,13 @@ export function LibraryTrash() {
       m.backups_confirmBody(),
       staying ? m.trash_emptyStays({ n: staying }) : "",
     ];
-    if (await confirmed(m.trash_emptyAsk(), body.filter(Boolean).join(" "))) deleteFiles({ upTo: data.latest });
+    if (await confirmed(m.trash_emptyAsk(), body.filter(Boolean).join(" "))) deleteFiles(files.map((f) => f.operationId));
   };
   const oneForGood = async (e: Entry) => {
     const files = deletableOf(e);
     const body = [m.trash_frees({ size: formatBytes(sizeOf(files), locale) }), m.backups_confirmBody()];
     if (await confirmed(m.trash_deleteAsk({ title: titleOf(e) }), body.join(" "))) {
-      deleteFiles({ operationIds: files.map((f) => f.operationId) });
+      deleteFiles(files.map((f) => f.operationId));
     }
   };
 
@@ -179,7 +187,7 @@ export function LibraryTrash() {
             {entries.length ? m.trash_heading({ n: entries.length, size: formatBytes(size, locale) }) : m.trash_empty()}
           </h2>
           <span className="text-[13px] text-muted">{m.trash_text()}</span>
-          {data.days !== null && entries.some((e) => e.why === "duplicate") && (
+          {data.days !== null && entries.some((e) => e.why === "duplicate" || e.why === "subtitle") && (
             <span className="text-[13px] text-muted">{m.trash_notByItself()}</span>
           )}
         </div>
@@ -209,23 +217,25 @@ export function LibraryTrash() {
           </Button>
         )}
       </div>
-      <ErrorNote error={remove.error ?? restore.error ?? keep.error} />
-      {remove.data && (
-        <StatusNote tone={remove.data.kept ? "muted" : "ok"}>
-          {m.backups_deleted({ n: remove.data.deleted, size: formatBytes(remove.data.bytes, locale) })}
-          {remove.data.kept > 0 && ` ${m.backups_kept({ n: remove.data.kept })}`}
-        </StatusNote>
-      )}
-      {restore.data && (
-        <StatusNote tone={restore.data.failed.length ? "muted" : "ok"}>
-          {m.trash_restored({ n: num(restore.data.undone, locale), total: num(restore.data.total, locale) })}
-          {[...new Set(restore.data.failed)].slice(0, 5).map((reason) => (
-            <span key={reason} className="block">
-              {localize(reason)}
-            </span>
-          ))}
-        </StatusNote>
-      )}
+      <div ref={told} tabIndex={-1}>
+        <ErrorNote error={remove.error ?? restore.error ?? keep.error} />
+        {remove.data && (
+          <StatusNote tone={remove.data.kept ? "muted" : "ok"}>
+            {m.backups_deleted({ n: remove.data.deleted, size: formatBytes(remove.data.bytes, locale) })}
+            {remove.data.kept > 0 && ` ${m.backups_kept({ n: remove.data.kept })}`}
+          </StatusNote>
+        )}
+        {restore.data && (
+          <StatusNote tone={restore.data.failed.length ? "muted" : "ok"}>
+            {m.trash_restored({ n: num(restore.data.undone, locale), total: num(restore.data.total, locale) })}
+            {[...new Set(restore.data.failed)].slice(0, 5).map((reason) => (
+              <span key={reason} className="block">
+                {localize(reason)}
+              </span>
+            ))}
+          </StatusNote>
+        )}
+      </div>
       {rows.length > 0 && (
         <table role="table" aria-label={m.library_tabTrash()} className="w-full table-fixed border-collapse text-left text-sm max-md:block">
           <thead role="rowgroup" className="max-md:block">

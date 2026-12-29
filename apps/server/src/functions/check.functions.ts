@@ -72,8 +72,6 @@ export const getTrash = createServerFn({ method: "GET" })
     const all = await listBackups(rt.db);
     return {
       entries: await listTrash(rt.db, all),
-      /** "Empty the trash" means what is listed here, not what jobs replace meanwhile. */
-      latest: Math.max(0, ...all.map((b) => b.operationId)),
       /** How many files each period would delete right away. */
       older: BACKUP_DAYS.map((days) => ({ days, n: olderThan(all, days).length })),
       days: getSettings(rt.db).backupDays ?? null,
@@ -103,7 +101,7 @@ export const titleCheckState = createServerFn({ method: "GET" })
 
 export const deleteBackupsFn = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ operationIds: z.array(id).min(1).max(10_000) }).or(z.object({ upTo: id })))
+  .validator(z.object({ operationIds: z.array(id).min(1).max(100_000) }))
   .handler(async ({ data, context: { rt } }) => rt.jobs.deleteBackups(data));
 
 /** Only stores the period; the next round of tidying up (every six hours and at the start) uses it. */

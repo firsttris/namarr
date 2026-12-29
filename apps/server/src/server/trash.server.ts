@@ -6,7 +6,7 @@ import { isVideo } from "./job-common.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
 /** What happened to the files of an entry. */
-export type TrashWhy = "deleted" | "replaced" | "duplicate" | "tracks" | "chapters" | "converted" | "retimed" | "info";
+export type TrashWhy = "deleted" | "replaced" | "duplicate" | "tracks" | "chapters" | "converted" | "retimed" | "info" | "subtitle";
 
 export type TrashFile = {
   operationId: number;
@@ -46,7 +46,7 @@ export type TrashEntry = {
 const SAME_ACTION_MS = 2 * 60_000;
 
 function whyOf(op: Operation, backup: Backup): TrashWhy {
-  if (backup.aside) return backup.deleted ? "deleted" : "duplicate";
+  if (backup.aside) return backup.deleted ? "subtitle" : "duplicate";
   if (op.action === "delete") return "deleted";
   if (op.action === "tracks") return "tracks";
   if (op.action === "chapters") return "chapters";
@@ -131,7 +131,7 @@ function together(all: One[]): One[][] {
   for (const one of all) {
     const { op, why } = one;
     const key =
-      why !== "duplicate" && why !== "deleted" && op.jobId !== null && op.jobItemId !== null
+      why !== "duplicate" && why !== "subtitle" && why !== "deleted" && op.jobId !== null && op.jobItemId !== null
         ? `${why}|${op.jobId}|${titleKey(one)}`
         : `op:${op.id}`;
     if (!groups.get(key)?.push(one)) groups.set(key, [one]);
@@ -178,7 +178,10 @@ export async function listTrash(db: Db, backups?: Backup[]): Promise<TrashEntry[
     if (!op) return [];
     const why = whyOf(op, backup);
     const named = namedBy(db, op, backup.file);
-    return [{ op, backup, why, named, video: isVideo(backup.file) && !isNfoWrite(op.action) && op.action !== "retime" }];
+    // Of a deletion, the videos are those of the library; a trailer or sample went along with them
+    const video =
+      isVideo(backup.file) && !isNfoWrite(op.action) && op.action !== "retime" && (op.action !== "delete" || Boolean(op.restore));
+    return [{ op, backup, why, named, video }];
   });
   const deleted = ones.filter((o) => o.op.action === "delete");
   const rest = ones.filter((o) => o.op.action !== "delete");
@@ -194,7 +197,8 @@ const RENAMING = (action: string) => !isNewVersion(action) && !isNfoWrite(action
  */
 export async function restoreTrash(rt: Pick<Runtime, "db" | "jobs">, operationIds: number[]) {
   const chosen = new Set(operationIds);
-  const held = operationsWithBackup(rt.db).filter((o) => chosen.has(o.id) && RENAMING(o.action));
+  // Only a video takes companions along: a replaced subtitle goes back alone, the film stays
+  const held = operationsWithBackup(rt.db).filter((o) => chosen.has(o.id) && RENAMING(o.action) && isVideo(o.toPath));
   const items = new Set(held.flatMap((o) => (o.jobId !== null && o.jobItemId !== null ? [`${o.jobId}:${o.jobItemId}`] : [])));
   for (const jobId of new Set(held.flatMap((o) => (o.jobId === null ? [] : [o.jobId])))) {
     for (const o of listOperations(rt.db, { jobId, limit: 100_000 }))

@@ -3084,7 +3084,7 @@
   ],
   "trash_empty": "The trash is empty",
   "trash_text": "What you have deleted or replaced. The space is only free once you delete it here for good.",
-  "trash_notByItself": "namarr does not empty duplicates on its own.",
+  "trash_notByItself": "namarr does not empty duplicates and removed subtitles on its own.",
   "trash_keep": "Empty on its own",
   "trash_never": "Never",
   "trash_after": "After {days} days",
@@ -3190,5 +3190,6 @@
       }
     }
   ],
-  "refresh_emptyHere": "No video file found any more. Is the drive there?"
+  "refresh_emptyHere": "No video file found any more. Is the drive there?",
+  "trash_subtitle": "Subtitle removed"
 }
