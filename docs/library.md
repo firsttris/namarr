@@ -133,7 +133,7 @@ comparison; **Stop showing** puts away a download that is still loading or faile
 download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
 download from **Downloads**.
 
-A film or season you have deleted under [Sort out](#sort-out) is not listed and nothing new is loaded for it. A download
+A film or season you have deleted under [Clean up](#clean-up) is not listed and nothing new is loaded for it. A download
 that was already on its way says that you deleted the old one.
 
 Watch folders and the hook see these files too. They leave alone what is still loading or waits to be compared. A
@@ -476,160 +476,119 @@ or resolution (or with one that cannot be right), and the spare copies of duplic
 that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
 on the picture: grain needs more space, calm cartoons less.
 
-## Sort out
+## Clean up
 
-**Sort out** (tab of the library) helps you keep only the good films without looking at all of them. It lists films
-with the reasons why they might go, and seasons you watched long ago or never. It never ticks anything, and nothing is
-deleted except through the preview below.
+**Clean up** (tab of the library) lists every film in one table, so that you find what can go or be made smaller without
+looking at all of them. It never ticks anything, and nothing is deleted except through the preview below. Series are not
+on it.
 
-### Reasons
+### The table
 
-| Reason | When it holds |
+Each film shows its poster, title, genre and running time, its IMDb rating, its Metacritic rating, the quality and video
+format of its best file, and its size, with a bar against your largest film. In amber under the title:
+
+| Hint | When it holds |
 |---|---|
-| Badly rated | IMDb rating below 5.5 with at least 1,000 votes; both can be changed, and the page says how many films that is. |
-| Given up | Started, surely never finished by anybody you chose, and last played more than 6 months ago. |
-| No language you understand | No audio track and no subtitle (forced ones aside) in a language you ticked, and every track names its language. |
-| Never watched | Nobody you chose has started it, for 2 years (1 to 5). |
-| Not watched for long | Watched once, more than a year ago (6 months to 5 years), and the file is at least that old. |
-| Poor picture | Every file below 720p. Only together with another reason. |
-| Weak with critics | Only with [critics' ratings](#critics-ratings) turned on: critics find it weak and its IMDb rating is below 6.5. |
+| Weak for *genre* | Its IMDb rating is among the worst tenth of your films of that genre (from 20 rated films of the genre). |
+| Duplicate: *n* versions | The same film in several files of the same edition. The parts of a film (CD1, CD2) are one version. |
+| Only *language* | No audio track and no subtitle (forced ones aside) in a language to keep, and every track names its language. |
+| Favourite, Watched recently | Favourite on the media server, or started or watched in the last 6 months. **Select all** leaves these out; tick them one by one if you want them. |
 
-Size is never a reason; it only orders the list. Films with strong or several reasons come first, then the larger ones;
-you can also sort by rating or size. Strong are: badly rated, given up, no language you understand. A film with only
-one other reason is marked **only a hint**. A rating that is usual for its genre among your films (not in the lowest
-quarter, from 20 rated films of the genre) is a weak reason too and says so. Every reason can be switched off.
+Ratings are red below 5.0 (Metacritic below 40) and green from 7.0 (from 61). **–** means no rating. An IMDb rating with
+fewer than 1,000 votes counts as none. The languages are those under **Settings → Audio tracks → Languages to keep**; a
+choice made earlier under *Sort out* still holds while that is empty.
 
-A film somebody played several times gets no *not watched for long*. Once it was watched, it says how often where it is
-listed for another reason: Jellyfin and Emby count every start (*started 3 times*), Plex counts viewings (of others than
-the owner from the history). Jellyfin and Emby also take *watched* back at every start, and Plex lets a viewing be
-unmarked: where that leaves open whether a film was ever finished, it is not *given up* but unknown.
+### Sorting and filters
 
-*Never watched* names the date the file is there since, and, where that is later, the date it is counted from: the oldest
-sign that anybody watched something on that server.
+Click a column header to sort by it, again to turn it around, a third time to switch it off. **Several columns count at
+the same time**, equally: each gives every listed film its place, and the places are combined, so the films far ahead in
+all of them come first. A film without a value in one of these columns goes to the end; equal ones are ordered by size.
+**Film** sorts by name and switches the others off. The page starts with *low on IMDb* and *large*.
 
-Films without an IMDb ID or with too few votes are not judged by rating; those without any other reason are listed
-apart. Parts of a film series say which part they are and how many you own (needs TMDB details).
+On the right you filter by genre, by one release year, and by note: weak for the genre, duplicates, foreign language, old
+format (anything but H.265 and AV1; an unknown format is not old) and, with a media server whose answer is known, never
+watched and not watched for long (a year). *Never watched* counts only where the server could have told for two years:
+the files are that old, and so is the oldest sign that anybody watched something there. What the server does not know, or
+says in a way that contradicts itself, is never *never watched*.
 
-**Never suggested:** favourites, and what was started, watched or added in the last 6 months. *Added* is the newest of
-the media server's date, the file's own date (known once namarr has read the file) and the day namarr itself put the file
-into the library, told by the history (for films and seasons); renaming or moving it within your movie and series
-folders does not count. A film with none of
-these is not protected by its age; it says *added: unknown* and is never listed as *never watched*. Watched at a time
-nobody noted, it says *watched, date unknown* and is never a clear case.
+### Ticking
 
-### One by one
+The bar at the bottom says how many films are ticked and their size. It acts on ticked films that are listed.
 
-**One by one** shows one film with poster, genre, rating, plot, size and reasons. Choose **Keep**, **Can go** or
-**Later** with the buttons, the arrow keys (← can go, → keep, ↓ later, Backspace undoes) or by swiping on a phone (left:
-can go, right: keep). Every choice is saved at once, so you can stop and go on any time. *Undo last step* takes back the
-choices made since you opened it, one by one, and puts back what was there before. *Keep* is for good and can be taken
-back under *Kept*. It is not the *Leave it* of [Could be better](#could-be-better), which is only about picture and sound.
-A film or season for which a download of *Could be better* is on its way says so.
+- **Keep** takes them out of the list. The filter **Kept** shows them again, where *Stop keeping* takes it back. What you
+  kept under *Sort out* is still kept.
+- **Shrink** opens the same window as [Make a video smaller](#make-a-video-smaller) for the ticked files, with the same
+  estimate.
+- **Remove** opens the preview below.
 
-*Can go* and *Later* stand for the film as you saw it. They end when it is protected, watched again, gets another file,
-leaves the library or is matched anew; *Keep* moves along with a new match.
+With the filter **Duplicates**, each film has its versions under it, the best first, each with its own checkbox. The bar
+says when no version of a film would stay. Without the filter, a tick on a duplicate film means all its versions.
 
-**Show the chosen** lists everything marked *can go*; single ones can be taken out. From there on:
+### Removing
 
 - A preview lists every file: video, subtitles and extras. Art and extras of a folder go only when the folder is that
-  film's or season's alone. At most 100 entries at once.
-- Right before, the media server is asked again. What was watched lately, made a favourite, kept or changed is
-  skipped.
+  film's alone. Of a single version only its own files go. At most 100 films at once.
+- Right before, the media server is asked again. A film that was watched, made a favourite, kept or changed since the
+  preview, a file waiting to be made smaller, and a version whose other version is gone meanwhile are skipped and named.
 - How long backups are kept is said before you confirm; if it was changed meanwhile, the deletion is refused.
 - The files are not deleted at once: they **move to the backup** as `*.namarr-bak-*` (see below), a name media servers
   do not read as a video. **Undo** here or in **History** brings them back, until the backup is deleted, by you or after
   the time set under *Keep*. **The space is free only then.** A file with a second name (hard link, a download still
   seeding) frees nothing even then.
-- What was deleted here is not reported as missing: not in the episode counts, the library check, the calendar or the
-  film series. Episodes that air after the day of the deletion are. Undo takes it back, and so does a file of that film
-  or season entering the library again: from then on it is missed like any other.
+- What was deleted here is not reported as missing: not in the library check, the calendar or the film series. Undo takes
+  it back, and so does a file of that film entering the library again.
 
 ### What was watched
 
 This comes from the Jellyfin, Emby or Plex server set up under **Settings → Media server refresh**; namarr only reads
-there. Without one, only rating, language and picture can be reasons, and nothing is known about favourites. When you
-take the server out of the settings, nothing is listed or deleted until you choose to go on without it.
+there. Without one, the page shows nothing about watching and knows no favourites.
 
-- **Whose state counts** are the people you choose, and nothing is listed until you have confirmed the choice once
-  (everybody is preselected). *All have watched it* (default) or *one person is enough*, which means one person has
-  watched the whole of it. With two servers, a film or season is only told as watched or not when it is found on each
-  one whose people are chosen; if their libraries differ, untick the people of one. When a chosen person or a server is
-  missing from the answer (also after its address changed), nothing is listed until you confirm the choice again. People
-  new on a server are named and do not count until you tick them.
-- Where the answer about a film is unknown or contradicts itself, watching is no reason, and the film says *watched:
-  unknown*. Such a film can still be listed for another reason, but never as a clear case: it says *not clear on the
-  media server, could be a favourite there*, also one by one and in the overview. Every copy of a film on the server
-  protects it, also where the paths do not match.
-- The media server's date of an item is mostly the file's own, so *never watched* counts from the later of that date
-  and the oldest sign that anybody watched something on that server. A server without such a sign says nothing.
-- **Seasons** count only when every episode of it, in namarr and on the server, was watched (or none started).
-  Favourites (also of the series or season), anything started and the newest season of a running series are never
-  listed. Where namarr's title is one season of its own (AniDB) or in DVD or absolute order, the server's season
-  numbers count.
-- Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID with season and episode.
-  Series in DVD or absolute order and AniDB titles are matched by path only.
-- **Plex** has no favourites and does not say whether a series has ended, so while people of Plex are chosen the newest
-  season of every series stays, whatever another server says. The token has to be the owner's; what others only started or marked by hand is not visible to it. When its history names films
-  or episodes it no longer has (a file matched anew), *never watched* says nothing for Plex.
+- **Whose state counts** is chosen in that place in the settings. Until you have confirmed the choice once (everybody is
+  preselected), nothing is removed. *All have watched it* (default) or *one person is enough*, which means one person has
+  watched the whole of it. When a chosen person or a server is missing from the answer (also after its address changed),
+  nothing is removed until you confirm the choice again. People new on a server are named and do not count until you tick
+  them. When you take the server out of the settings, nothing is removed until you choose to go on without it.
+- When the server cannot be reached, the films are listed without anything about watching, and nothing is removed.
+- A film the server does not know surely is not *never watched*. The preview says when it could be a favourite there.
+- Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID.
+- **Plex** has no favourites. The token has to be the owner's; what others only started or marked by hand is not visible
+  to it. When its history names films it no longer has, *never watched* says nothing for Plex.
 
-The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API
-Jellyfin took over from it and were not checked against Emby's documentation. All are tested against stand-ins only,
-not against a real server.
+The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API Jellyfin
+took over from it and were not checked against Emby's documentation. All are tested against stand-ins only, not against a
+real server.
 
 ### IMDb ratings
 
-Off until you turn them on in the tab. namarr then downloads `title.ratings.tsv.gz` from
+Off until you turn them on under **Settings → Metadata**. namarr then downloads `title.ratings.tsv.gz` from
 [IMDb's datasets](https://developer.imdb.com/non-commercial-datasets/) (`datasets.imdbws.com`, no key) on your server,
 at most once a day and only if it changed, and keeps only the titles of your library. The data is for **personal and
 non-commercial use** and is not part of namarr. *Information courtesy of IMDb (https://www.imdb.com). Used with
-permission.* Turning them off deletes the ratings held; turning them on again downloads them anew. The download was written against the documented format and tested with generated files, not yet with the
-real one.
+permission.* Turning them off deletes the ratings held; turning them on again downloads them anew. The download was
+written against the documented format and tested with generated files, not yet with the real one.
 
-Genre and plot come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the
-background when you open the tab, again after half a year and after you change the language of the titles.
+Genres come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the background
+when you open the tab, again after half a year and after you change the language of the titles.
 
-### Critics' ratings
+### Metacritic
 
-Optional, and off until you turn them on in the settings of the tab; everything above works without them. There are two:
-the **share of positive reviews** in percent (Rotten Tomatoes calls it the Tomatometer; it is not a mark) and the
-**Metascore** (0 to 100). Each is shown with its source, in the list and one by one.
-
-- **Your media server, without a key.** namarr uses what it has stored. Jellyfin and Emby have one number in percent
-  (`CriticRating`) and do not say where it is from: Jellyfin's OMDb plugin fills it from Rotten Tomatoes, an NFO file
-  may fill it with something else, also out of 10. So namarr calls it a rating out of 100 and names the server, not
-  Rotten Tomatoes, and takes only whole numbers above 10; anything else counts as unknown. Plex is used only where it
-  says the rating is from Rotten Tomatoes.
-- **[OMDb](https://www.omdbapi.com), with your own key** (*Settings → Metadata*), for the Metascore and for films the
-  server has no rating of. Where OMDb has a share of positive reviews, it goes before the server's. namarr asks over
-  https by IMDb ID, so it needs the IDs of your films; only the ID and your key are sent, and the key is never shown
-  again or logged. It asks only about films that are in the list or could get there through critics, the weakest first,
-  at most 900 a day (the free key is said to allow 1,000; namarr keeps a margin). What was loaded is kept for 90 days,
-  for films older than ten years for a year. The page says how many are loaded; the rest follows on the next days, also
-  without the page open. A film OMDb gives no usable answer for is left out for a day. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning
-  critics' ratings off stops a running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
-
-What they change:
-
-| When | What the page says |
-|---|---|
-| Badly rated at IMDb, and every critics' rating there is lies below 40 % positive or Metascore 40 | *Viewers and critics both find it weak*; under *Badly rated* these come first. |
-| Only the critics find it weak, IMDb below 6.5 | The film is listed as **only a hint**, never a clear case on its own. |
-| IMDb times ten and every critics' rating are 30 points or more apart | *Opinions differ*, with the filter *Divided* over the listed films. It alone lists no film. |
-
-A film with an IMDb rating of 6.5 or more is never listed because of critics. Neither is one whose IMDb rating is unknown
-or has too few votes, so without IMDb ratings turned on the critics list nothing. All four numbers can be changed beside
-the IMDb ones. Critics never protect, tick or delete anything, and a rating that arrives or changes does not undo what
-you chose.
+Optional, off until you turn it on under **Settings → Metadata**, with your own [OMDb](https://www.omdbapi.com) key
+entered there. namarr asks over https by IMDb ID; only the ID and your key are sent, and the key is never shown again or
+logged. It asks about your films, the weakest first, at most 900 a day (the free key is said to allow 1,000; namarr keeps
+a margin). What was loaded is kept for 90 days, for films older than ten years for a year. The settings say how many are
+loaded; the rest follows on the next days, also without the page open. A film OMDb gives no usable answer for is left out
+for a day. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning it off stops a
+running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
 
 ## Backups of replaced and deleted files
 
-When *Overwrite* or *keep better* replaces a file, or *Sort out* deletes one, the old one stays next to it as
+When *Overwrite* or *keep better* replaces a file, or *Clean up* deletes one, the old one stays next to it as
 `*.namarr-bak-*`, so undo can bring it back. The page shows how many there are and how much space they take.
 
 - Delete a single one or all of them. After that, undo only moves the new file back.
 - **Keep** deletes them on its own after 30, 90, 180 or 365 days. By default they stay until you delete them.
 - When the new file is no longer there, or was given another title since, the backup may be the last copy. namarr never
-  deletes it, but shows where it is. The one exception: you deleted exactly that file under *Sort out*, under the title
+  deletes it, but shows where it is. The one exception: you deleted exactly that file under *Clean up*, under the title
   the old one was replaced by. Then the older version goes with it, after the same time counted from that deletion.
 
 ## Remove tracks that are not needed
@@ -687,8 +646,8 @@ namarr says so). Nothing runs on its own: only when you press the button.
   [removing tracks](#remove-tracks-that-are-not-needed): backup, History with undo, check of the free space. **Every
   ticked file is written anew once** (a whole season is copied once), and the backups take that space until you delete
   them. A file with a second name (a download that is still seeding) does not free it even then.
-- **Sort out afterwards:** a file written anew carries the date of that day. So it counts as *added* and is not
-  suggested there for 6 months, as after removing tracks.
+- **Clean up afterwards:** a file written anew carries the date of that day. So under [Clean up](#clean-up) it is not
+  *not watched for long* or *never watched* for a while, as after removing tracks.
 - **Chapters the file has** are kept. If it already has an intro or credits chapter (by name), that one stays and
   nothing is added for it. A new chapter never starts at the same moment as one that is there: it is set a millisecond
   after it. Files with several chapter lists or ordered chapters are refused.
