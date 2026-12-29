@@ -6,6 +6,7 @@ import { deleteBackupsFn } from "~/functions/check.functions";
 import { cancelConversionsFn, hideConversionsFn, pauseConversionsFn } from "~/functions/convert.functions";
 import { undoJob } from "~/functions/jobs.functions";
 import { choiceName, roughText } from "~/lib/convert-text";
+import { focusFile } from "~/lib/focus-file";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { rough } from "~/lib/sample";
 import { formatBytes } from "~/lib/transfer";
@@ -57,13 +58,18 @@ export function FileConversion({
     await client.invalidateQueries({ queryKey: ["convert"] });
     await client.invalidateQueries({ queryKey: ["library"] });
   };
+  // The button that was pressed may be gone with the new state
+  const andStay = async () => {
+    await again();
+    setTimeout(() => focusFile(item.fileId));
+  };
   const pause = useMutation({ mutationFn: (paused: boolean) => pauseConversionsFn({ data: { paused } }), onSettled: again });
-  const cancel = useMutation({ mutationFn: () => cancelConversionsFn({ data: { ids: [item.id] } }), onSettled: again });
-  const hide = useMutation({ mutationFn: () => hideConversionsFn({ data: { ids: [item.id] } }), onSettled: again });
-  const undo = useMutation({ mutationFn: (operationId: number) => undoJob({ data: { operationIds: [operationId] } }), onSettled: again });
+  const cancel = useMutation({ mutationFn: () => cancelConversionsFn({ data: { ids: [item.id] } }), onSettled: andStay });
+  const hide = useMutation({ mutationFn: () => hideConversionsFn({ data: { ids: [item.id] } }), onSettled: andStay });
+  const undo = useMutation({ mutationFn: (operationId: number) => undoJob({ data: { operationIds: [operationId] } }), onSettled: andStay });
   const remove = useMutation({
     mutationFn: (operationId: number) => deleteBackupsFn({ data: { operationIds: [operationId] } }),
-    onSettled: again,
+    onSettled: andStay,
   });
   const choice = choiceName(item.choice);
   const percent = Math.round(item.progress * 100);
@@ -107,8 +113,10 @@ export function FileConversion({
     }
     return box(
       <>
-        <div role="status" className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
-          <span className="font-medium text-strong">{title}</span>
+        <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
+          <span role="status" className="font-medium text-strong">
+            {title}
+          </span>
           {running && (
             <span className="text-soft">
               {item.remaining === undefined
@@ -143,6 +151,8 @@ export function FileConversion({
   const { operationId, shared } = item.original;
   const freed = formatBytes(item.size, locale);
   const failed = undo.data?.failed[0]?.reason;
+  // One at a time: both work on the old file
+  const busy = undo.isPending || remove.isPending;
   return box(
     <>
       <p role="status" className="m-0 text-sm font-medium text-ok">
@@ -151,16 +161,21 @@ export function FileConversion({
       <p className="m-0 text-[13px] text-muted">{shared ? m.convert_inBackupShared() : m.convert_inBackup({ size: freed })}</p>
       <ErrorNote error={(failed && localize(failed)) || (undo.error && localize(undo.error.message))} />
       <ErrorNote error={remove.error && localize(remove.error.message)} />
+      {remove.data && !remove.data.deleted && (
+        <p role="alert" className="m-0 text-[13px] text-accent">
+          {m.convert_deleteRefused()}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button className={SMALL} onClick={onPlay}>
           {m.convert_playNew()}
         </Button>
-        <Button className={SMALL} disabled={undo.isPending} onClick={() => undo.mutate(operationId)}>
+        <Button className={SMALL} disabled={busy} onClick={() => undo.mutate(operationId)}>
           {m.common_undo()}
         </Button>
         <Button
           className={SMALL}
-          disabled={remove.isPending}
+          disabled={busy}
           onClick={async () => {
             const ok = await ask({
               title: m.backups_confirmOne({ file: name }),

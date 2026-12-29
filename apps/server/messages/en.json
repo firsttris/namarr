@@ -2889,14 +2889,12 @@
   "convert_goesOn": "You can close the page, it goes on. The old file stays untouched until the end.",
   "convert_failed": "Could not be made smaller: {reason}",
   "convert_done": "Done and checked: {now} → {after}",
-  "convert_inBackup": "The original is still in the backup. Only once you delete it, {size} get free.",
+  "convert_inBackup": "The original is still in the backup. {size} is freed only once you delete it.",
   "convert_inBackupShared": "The original is still in the backup, and also held under a second name: deleting it frees nothing either.",
   "convert_playNew": "Play the new file",
   "convert_deleteOriginal": "Delete the original",
   "convert_refused_captions": "The picture carries closed captions that AV1 cannot take along. H.265 keeps them.",
-  "convert_nowThen": "{now} → {after}",
-  "convert_looking": "Looking at the files ({n}) …",
-  "convert_start": "Make smaller ({n})",
-  "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
-  "convert_heldNote": "It only goes on once you click “Resume”. The old file stays untouched until the end."
+  "convert_heldNote": "It only goes on once you click “Resume”. The old file stays untouched until the end.",
+  "convert_freeNote": "The space is only free once you delete the original.",
+  "convert_deleteRefused": "namarr did not delete the original: it may be the last copy, or the drive does not allow it."
 }
