@@ -150,4 +150,9 @@ describe("Verkleinern, mehrere Dateien", () => {
     expect(rest).toMatchObject({ sent: [3, 4, 5], queued: 3, error: undefined });
     expect(calls.flat()).toEqual([1, 2, 3, 4, 5]);
   });
+
+  it("sperrt eine übersprungene Datei nicht als schon eingereiht", async () => {
+    const send = async (ids: number[]) => ({ queued: ids.length - 1, skipped: [{ fileId: 2, file: "F2.mkv", reason: "weg" }] });
+    expect((await queueInPortions([1, 2, 3], 10, send)).sent).toEqual([1, 3]);
+  });
 });

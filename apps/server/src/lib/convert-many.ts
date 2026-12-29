@@ -50,7 +50,9 @@ export async function queueInPortions(ids: number[], size: number, send: (portio
   for (const portion of inPortions(ids, size)) {
     try {
       const answer = await send(portion);
-      done.sent.push(...portion);
+      // A skipped file is not in the queue: it can be started again, and the list says so where it is queued
+      const skipped = new Set(answer.skipped.map((f) => f.fileId));
+      done.sent.push(...portion.filter((id) => !skipped.has(id)));
       done.queued += answer.queued;
       done.skipped.push(...answer.skipped);
     } catch (e) {
