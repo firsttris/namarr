@@ -37,7 +37,6 @@ export function LibrarySeasons(props: {
   onIgnoreSeason: (season: Season) => void;
   /** Unset without ffprobe. */
   onRemoveTracks?: (season: Season, fileIds: number[]) => void;
-  onConvert?: (season: Season, fileIds: number[]) => void;
   onIgnoreEpisode: (episode: Episode) => void;
   ignoring: boolean;
   /** A further button in the head of a season. */
@@ -182,15 +181,6 @@ export function LibrarySeasons(props: {
                 </Button>
               )}
               {props.seasonAction?.(s.season)}
-              {props.onConvert && s.episodes.some((ep) => ep.files.length) && (
-                <Button
-                  size="sm"
-                  aria-label={`${m.sample_open()}: ${m.library_season({ n: s.season })}`}
-                  onClick={() => props.onConvert?.(s, [...new Set(s.episodes.flatMap((ep) => ep.files.map((f) => f.id)))])}
-                >
-                  {m.sample_open()}
-                </Button>
-              )}
               {props.onRemoveTracks && s.episodes.some((ep) => ep.files.some((f) => /\.mkv$/i.test(f.path))) && (
                 <Button
                   size="sm"

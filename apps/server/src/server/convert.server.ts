@@ -27,6 +27,7 @@ import {
   allowedRoots,
   type Conversion,
   type ConvertSchedule,
+  conversionOperation,
   type Db,
   getConversion,
   getConvertSchedule,
@@ -120,6 +121,10 @@ export type QueueItem = {
   newSize?: number;
   /** About, for the running one. */
   remaining?: number;
+  /** While the old file of a finished one is still there. `shared`: another name holds it, deleting frees nothing. */
+  original?: { operationId: number; shared: boolean };
+  /** Finished and taken back since. */
+  undone: boolean;
 };
 
 export type QueueState = {
@@ -334,13 +339,25 @@ export class ConvertService {
     return night.enabled && !windowAt(this.now(), night).open ? "night" : undefined;
   }
 
-  list(): QueueState {
+  /** What became of the old file of a finished conversion. */
+  private async originalOf(c: Conversion): Promise<Pick<QueueItem, "original" | "undone">> {
+    const found = c.state === "done" ? conversionOperation(this.deps.db, c.path) : undefined;
+    if (!found?.backupPath || found.undoneAt) return { undone: Boolean(found?.undoneAt) };
+    // A drive that hangs says nothing for now
+    if ((await isThere(found.backupPath)) !== true) return { undone: false };
+    const stat = await fs.lstat(found.backupPath).catch(() => undefined);
+    return { undone: false, original: stat && { operationId: found.id, shared: stat.nlink > 1 } };
+  }
+
+  async list(): Promise<QueueState> {
     const { paused, night } = getConvertSchedule(this.deps.db);
-    const items = listConversions(this.deps.db).map((c): QueueItem => {
+    const items = await mapLimit(listConversions(this.deps.db), 4, async (c): Promise<QueueItem> => {
+      const original = await this.originalOf(c);
       const running = this.current?.id === c.id ? this.current : undefined;
       const progress = c.state === "running" ? c.progress : c.state === "done" || c.state === "kept" ? 1 : 0;
       const worked = running ? running.worked + (running.pause.paused ? 0 : (Date.now() - running.since) / 1000) : 0;
       return {
+        ...original,
         id: c.id,
         fileId: c.fileId,
         file: path.basename(c.path),

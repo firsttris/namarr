@@ -93,15 +93,15 @@ test("Probe eines Films: umwandeln, vergleichen, laden und löschen, ohne die Da
   await page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" }).click();
   const dialog = page.getByRole("dialog");
   // At once, for the preselected choice and for each quality
-  await expect(dialog.getByText(/→ etwa/).first()).toBeVisible();
-  await expect(dialog.getByText("Geschätzt aus Länge, Auflösung und Tonspuren.")).toBeVisible();
-  await expect(dialog.getByRole("radio", { name: /Klein etwa/ })).toBeVisible();
-  await expect(dialog.getByRole("radio", { name: /H\.265/ })).toBeChecked();
-  await expect(dialog.getByRole("radio", { name: /Ausgewogen/ })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: /^H\.265/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: /^Ausgewogen ca\. / })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: /^Klein ca\. / })).toBeVisible();
+  for (const figure of ["Danach", "Du sparst", "Dauer auf deinem Server"]) await expect(dialog.getByText(figure)).toBeVisible();
+  await expect(dialog.getByText(/^Sofort geschätzt\./)).toBeVisible();
   await dialog.getByRole("button", { name: "Bild vorher ansehen" }).click();
   await expect(dialog.getByText(/^etwa .* statt /)).toBeVisible({ timeout: 45_000 });
   await expect(dialog.getByText(/Dauer für die ganze Datei auf diesem Rechner: etwa/)).toBeVisible();
-  await expect(dialog.getByText("Gemessen an ein paar Szenen dieser Datei.")).toBeVisible();
+  await expect(dialog.getByText(/^An ein paar Szenen gemessen\./)).toBeVisible();
 
   // Both pictures of the same frame load, and the divider moves with the keyboard
   const view = dialog.getByTestId("sample-view");
@@ -202,38 +202,46 @@ test("Am Telefon: waagerecht wischen verschiebt die Trennlinie, senkrecht wische
 });
 
 /** Last: it changes the file. */
-test("Verkleinern: in die Warteschlange, umgewandelt, im Verlauf und zurückgeholt", async ({ page }) => {
+test("Verkleinern: an der Datei verfolgen, zurückholen und das Original löschen", async ({ page }) => {
   await login(page);
   const before = fs.readFileSync(film);
   await page.goto(`/library/${movie}`);
-  await page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" }).click();
+  const button = page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" });
+  const box = page.getByRole("region", { name: "Verkleinern: Arrival (2016).mkv" });
   const dialog = page.getByRole("dialog");
-  // The choice and the button work with the keyboard
-  await dialog.getByRole("radio", { name: /Ausgewogen/ }).press("ArrowDown");
-  await expect(dialog.getByRole("radio", { name: /^Klein/ })).toBeChecked();
-  await dialog.getByRole("button", { name: "Verkleinern", exact: true }).press("Enter");
-  await expect(dialog).toBeHidden();
-  const queue = page.getByRole("region", { name: /Verkleinern/ });
-  await expect(queue.getByText(/H\.265 · Klein · .* → /)).toBeVisible({ timeout: 45_000 });
-  await expect(queue.getByText(/Frei wird das erst/)).toBeVisible();
+  const convert = async () => {
+    await button.click();
+    // The choice and the start work with the keyboard
+    await dialog.getByRole("button", { name: /^Klein/ }).press("Enter");
+    await dialog.getByRole("button", { name: "Verkleinern", exact: true }).press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(box.getByText(/^Fertig und geprüft: .* → /)).toBeVisible({ timeout: 45_000 });
+  };
+
+  await convert();
+  await expect(box.getByText(/Erst wenn du es löschst, werden .* frei\./)).toBeVisible();
+  // It stands in place of the file's buttons
+  await expect(button).toBeHidden();
   expect(fs.statSync(film).size).toBeLessThan(before.length * 0.9);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await box.getByRole("button", { name: "Neue Datei abspielen" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
 
+  await box.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(box).toBeHidden();
+  await expect(button).toBeVisible();
+  expect(fs.readFileSync(film).equals(before)).toBe(true);
+  await convert();
+  // Undone ones are not listed: this is the second conversion
   await page.goto("/history");
   await expect(page.getByText("Umgewandelt")).toBeVisible();
-  await page.getByRole("button", { name: "Arrival (2016).mkv rückgängig machen" }).click();
-  const confirm = page.getByRole("dialog");
-  if (await confirm.isVisible()) await confirm.getByRole("button", { name: /Rückgängig/ }).click();
-  await expect.poll(() => fs.statSync(film).size).toBe(before.length);
-  expect(fs.readFileSync(film).equals(before)).toBe(true);
-
-  // A season or a selection: the queue can be emptied again
   await page.goto(`/library/${movie}`);
-  await page
-    .getByRole("region", { name: /Verkleinern/ })
-    .getByRole("button", { name: "Ausblenden" })
-    .click();
-  await expect(page.getByRole("region", { name: /Verkleinern/ })).toBeHidden();
+  await box.getByRole("button", { name: "Original löschen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
+  await expect(box).toBeHidden();
+  await expect(button).toBeVisible();
+  expect(fs.readdirSync(path.dirname(film))).toEqual(["Arrival (2016).mkv"]);
 });

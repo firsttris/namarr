@@ -263,8 +263,7 @@ converted preview was only tried in Chromium; Safari and iOS may refuse it, beca
 ## Make a video smaller
 
 **Make smaller** on a file of a film or episode (page of its title; from *Worth it most* on the storage page, open the
-title) converts it. **Make smaller** in the head of a season lists every file of the season with what it would become;
-untick what is to stay. Nothing is ever converted that you did not queue.
+title) converts it. Nothing is ever converted that you did not start.
 
 | Choice | Options (the first is preselected) |
 |---|---|
@@ -311,19 +310,22 @@ there are left alone), and removed on **Delete sample**, on cancel or error, six
 when namarr stops or starts. namarr checks the free space before a sample starts and never writes into the last 200 MB.
 Trying a combination again keeps the result before until the new one is there.
 
-### The queue
+### While it runs, and after
 
-One file at a time, with low priority. The queue shows on the library page and on the page of the title: progress,
-about how long is left, **Pause** and **Resume** (ffmpeg stops where it is), **Cancel**, and **Convert only at night**
-with a start and an end in the time of the server (off unless you turn it on; a running conversion waits outside it).
-After a restart the queue goes on; the file that was being converted starts again from the beginning.
+One file at a time, with low priority; files you start meanwhile wait their turn. The file on the page of the title shows
+its progress and about how long is left, with **Pause** (ffmpeg stops where it is, and the queue with it) and
+**Cancel**. You can close the page. After a restart the queue goes on; the file that was being converted starts again
+from the beginning.
+
+When it is done the file shows the size before and after, with **Play the new file**, **Undo**, **Delete the original**
+and **Hide**.
 
 The new file is written next to the old one, under a hidden name that no scan and no media server takes for a video.
 All sound tracks, subtitles, chapters, attachments and covers, their languages and default and forced marks, HDR10 and
 HLG data, resolution and frame rate are kept; sound that MKV cannot hold as it is (Blu-ray and DVD PCM) becomes FLAC
 without loss, and MP4 subtitles become SRT. Before it takes the place of the old file, namarr checks that all of this is
 there, that the running time and the number of pictures and packets are the same, and that the new file can be read to
-its end. **If it did not get at least 10 % smaller, the original stays** and the queue says so; namarr stops as soon as
+its end. **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
 the new file is too large.
 
 The original stays next to it as a [backup](#backups-of-replaced-and-deleted-files), and the history can undo the
@@ -337,7 +339,7 @@ rest of the name stays as it is, even if it names the old codec (`x264`).
 TV recordings, also where only the storage is interlaced), damaged or incomplete files, files without a running time or
 resolution, symbolic links, several video tracks, a picture marked as rotated, chapters in an order of their own, and
 MKV tracks with a more precise language than ffmpeg can write (`pt-BR` next to `por`). A file that changed, moved or
-disappeared since you queued it, or whose folder cannot be reached, is left out and the queue goes on. namarr checks the
+disappeared since you started it, or whose folder cannot be reached, is left out and the queue goes on. namarr checks the
 free space before each file and while it runs, and never writes into the last 200 MB.
 
 H.265 cannot take a picture of an odd width or height. It needs `ffmpeg` and `ffprobe`, with `libx265` and `libsvtav1`
