@@ -7,7 +7,7 @@ import { diffChars, diffWords, num, pct } from "~/lib/format";
 import { tokenClass } from "~/lib/format-tokens";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
-import { dirOf, fileOf, type Group, type RowState, stateOf, type Way } from "~/lib/rename-view";
+import { dirOf, fileOf, type Group, isSeasonReason, type RowState, stateOf, testNote, type Way } from "~/lib/rename-view";
 import * as m from "~/paraglide/messages";
 import { Button, cx, Poster } from "../ui";
 import { explanationOf, FileDetails } from "./FileDetails";
@@ -134,6 +134,15 @@ export function RenameList({
     lastFilter.current = filter;
   }, [filter, margin]);
 
+  // A button that is gone with its row's state (approved) leaves the focus to the list, not to the start of the page
+  const focused = useRef<Element | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looked at after the rows changed
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
+    focused.current = null;
+    list.current?.focus({ preventScroll: true });
+  }, [rows]);
+
   const rowOf = (id: number | undefined) => rows.findIndex((r) => r.type === "file" && r.item.id === id);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // Space and Enter belong to the control that has the focus
@@ -163,6 +172,12 @@ export function RenameList({
       role="grid"
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onFocus={(e) => {
+        focused.current = e.target;
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget) focused.current = null;
+      }}
       aria-label={onToggle ? m.preview_grid() : m.preview_gridReadOnly()}
       aria-rowcount={rows.length + 1}
       aria-activedescendant={selected ? `row-${selected}` : undefined}
@@ -316,7 +331,7 @@ function GroupHead({
           {onApprove && waiting.length > 1 && (
             <Button
               disabled={busy}
-              aria-label={m.preview_approveGroup({ n: waiting.length, name: title })}
+              aria-label={m.preview_approveGroup({ n: waiting.length, name: best?.title ?? title })}
               onClick={() => onApprove(waiting)}
             >
               {m.inbox_approveN({ n: num(waiting.length) })}
@@ -438,8 +453,10 @@ function FileRow({
         : item.conflict === "duplicate" && state !== "skipped"
           ? m.rename_duplicate()
           : state === "waiting" && item.targetPath
-            ? [m.preview_review({ pct: pct(item.confidence) }), localize(item.reasons.join(" · "))].filter(Boolean).join(": ")
-            : "";
+            ? [m.preview_review({ pct: pct(item.confidence) }), localize(item.reasons.filter((r) => !isSeasonReason(r)).join(" · "))]
+                .filter(Boolean)
+                .join(": ")
+            : localize(testNote(item) ?? "");
   return (
     <div
       id={`row-${item.id}`}
@@ -508,7 +525,7 @@ function FileRow({
       </div>
       {(note || (state === "skipped" && next)) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-4 pb-2 pl-14 text-[13px]">
-          <span className={cx("min-w-0", state === "failed" ? "text-danger" : "text-accent-soft")}>
+          <span className={cx("min-w-0 [overflow-wrap:anywhere]", state === "failed" ? "text-danger" : "text-accent-soft")}>
             {note || (item.excluded ? m.preview_excluded() : localize(last ?? ""))}
           </span>
           {state === "waiting" && item.targetPath && onApprove && (

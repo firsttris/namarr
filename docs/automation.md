@@ -16,7 +16,7 @@ A watch folder renames new downloads on its own:
   library for movies and series (see [Folders and libraries](installation.md#folders-and-libraries)).
 - Each watch folder has its own **options**: the [format](workbench.md#formats) for movies and for
   series (else the default format), the series source, the action and the conflict policy.
-- A watch folder can apply a saved [rule set](workbench.md#rule-sets) to the matched names
+- A watch folder can apply a saved [rule](workbench.md#rules) to the matched names
   (*Rules afterwards*), for example to change the case or the separators. The job then runs in
   *Both* mode.
 - The action is **move** unless the folder says **copy**. Copy leaves the download where it is, for
@@ -26,7 +26,7 @@ A watch folder renames new downloads on its own:
 - After a move, the release folder goes too once it is empty (or holds only leftovers such as
   `.sfv`, `.nzb` or `Thumbs.db`); the watch folder itself always stays.
 - **What namarr puts there itself** is not a new download: without a library the renamed file stays in the watch folder,
-  and it is left alone from then on, also after a restart. The same goes for what a job from the workbench or the hook
+  and it is left alone from then on, also after a restart. The same goes for what a job from the rename page or the hook
   puts there. What **another watch folder** puts there is new, once: you can chain watch folders, and two that feed
   each other stop after one round. A file you put in its place later is new again; one you edit there is looked at
   again at the next start.
@@ -36,11 +36,11 @@ A watch folder renames new downloads on its own:
   only after namarr has started is noticed within half a minute.
 - **At startup** it catches up on what arrived while namarr was down: video files that no job knows
   yet and that appeared after the watch folder was created. An old backlog is left alone; that is
-  what the workbench is for. After you create a watch folder, namarr says how many files already lie there and
-  offers a preview of them, with the format and the rule set of that folder. A preview in the workbench alone does not count: the watch folder still takes the file.
+  what the rename page is for. After you create a watch folder, namarr says how many files already lie there and
+  offers a preview of them, with the format and the rule of that folder. A preview on the rename page alone does not count: the watch folder still takes the file.
 - **Interrupted jobs** of watch folders and the hook go on after a restart, at most three times. If the
   drive or the library's is not mounted yet, namarr waits for it; a missing library folder is not created by
-  such a job. Jobs from the workbench do not go on by themselves.
+  such a job. Jobs from the rename page do not go on by themselves.
 - **A message that got lost:** every five minutes namarr looks for files the system did not report.
 - **A drive that is gone for a moment:** when a watch folder's job cannot read its files, namarr tries again after
   30 seconds, then at growing intervals for about half an hour.
@@ -48,7 +48,7 @@ A watch folder renames new downloads on its own:
 ## Packed downloads
 
 SABnzbd and NZBGet unpack on their own, qBittorrent does not. With *Unpack archives* (a watch folder, the hook or the
-workbench) namarr takes the videos out of RAR (4 and 5), ZIP and 7z archives, also split into volumes (`.rar` + `.r00`,
+the rename page) namarr takes the videos out of RAR (4 and 5), ZIP and 7z archives, also split into volumes (`.rar` + `.r00`,
 `.part1.rar`, `.7z.001`, `.zip` + `.z01`). It needs 7-Zip, which is in the Docker image; see
 [installation](installation.md#7-zip) for the AppImage.
 
@@ -88,7 +88,7 @@ are grouped by the title in their names. For the whole group, or for a single fi
 - **Approve** renames them. *Approve all above 80 %* does it for every sure match in the inbox, never for a [doubtful season](workbench.md#doubtful-seasons).
 - **Assign** picks the right series, movie or album, for a single file without a match also on the dashboard. The
   files stay in the inbox with their new names until you approve them. *Change* opens a file that has a match in the
-  workbench, *Open in the workbench* one that has none.
+  the rename page, *Open in “Rename”* one that has none.
 - **Ignore** leaves the files where they are and takes them out of the inbox. *Undo* brings them back; later
   you can still open them through their job.
 
@@ -142,7 +142,7 @@ script or agent needs no account, and changing the password does not touch it.
 ## AI agents (MCP)
 
 namarr is an [MCP](https://modelcontextprotocol.io) server, so an AI agent (Claude Code, Claude
-Desktop, Cursor, VS Code, …) can rename files the way you do in the workbench: preview first, then
+Desktop, Cursor, VS Code, …) can rename files the way you do on the rename page: preview first, then
 execute, and undo whenever needed. The endpoint is `/api/mcp` (Streamable HTTP) and takes a token like the API:
 make one for the agent under **Settings → API access**, so that you can remove it on its own.
 
@@ -179,7 +179,7 @@ For clients that configure servers in JSON:
 
 The agent is told to ask before `execute_job`, `approve_inbox` and `undo`, and these tools are
 marked as destructive, so clients ask for confirmation. `NAMARR_MCP=readonly` leaves those three tools out:
-the agent can look and prepare previews, but only you run them in the workbench. `NAMARR_MCP=off` turns the
+the agent can look and prepare previews, but only you run them on the rename page. `NAMARR_MCP=off` turns the
 endpoint off.
 
 The endpoint is built on the official MCP SDK (through `@speicherstadt/mcp`) and works without sessions:
@@ -213,7 +213,7 @@ on under *Settings → Subtitles*, with your own API key, user name and password
 *Test access* signs in with what you entered. Key and password are stored on your server, are not shown again, and go
 only to OpenSubtitles.
 
-After every run, from the workbench, a watch folder or the hook, namarr looks at each renamed movie and episode. If a
+After every run, from the rename page, a watch folder or the hook, namarr looks at each renamed movie and episode. If a
 wanted language is neither next to the video (`Film (2006).de.srt`, `….ger.srt`) nor inside it (as far as ffprobe can
 tell), it fetches the best subtitle and puts it there as `Film (2006).de.srt`, or `….de.sdh.srt` when it carries notes
 for the hearing impaired. A forced subtitle, or one without a language in its name, does not count as one you have.

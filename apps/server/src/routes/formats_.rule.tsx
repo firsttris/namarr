@@ -85,8 +85,9 @@ function Editor({ opened }: { opened?: NamedRule }) {
   });
   const samples: Sample[] = useMemo(() => {
     if (job !== undefined) return facts.data ?? [];
-    return library.data?.length ? library.data.map((f) => ({ path: f.path })) : EXAMPLES;
-  }, [job, facts.data, library.data]);
+    // A step that reads from inside a file has nothing to read from a name of the library: the examples have it
+    return library.data?.length && !meta ? library.data.map((f) => ({ path: f.path })) : EXAMPLES;
+  }, [job, facts.data, library.data, meta]);
 
   // Typing stays fluent with thousands of files: the list follows when there is time
   const slow = useDeferredValue(steps);
@@ -347,7 +348,7 @@ function Editor({ opened }: { opened?: NamedRule }) {
       {result.names && <Names before={before} after={after} />}
 
       <ErrorNote error={save.error ?? use.error} />
-      <Panel className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 px-4 py-3 shadow-[0_10px_30px_var(--color-shadow)] sm:px-5 phone:bottom-[calc(64px+env(safe-area-inset-bottom))]">
+      <Panel className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 px-4 py-3 shadow-[0_10px_30px_var(--color-shadow)] max-sm:gap-1.5 max-sm:px-3 max-sm:py-2 sm:px-5 phone:bottom-[calc(64px+env(safe-area-inset-bottom))]">
         {opened?.own && job === undefined && (
           <>
             <LinkButton className="px-2" onClick={remove} disabled={busy}>
@@ -358,18 +359,19 @@ function Editor({ opened }: { opened?: NamedRule }) {
             </LinkButton>
           </>
         )}
-        <span className="flex-grow" />
-        <Button size="lg" onClick={back}>
+        <span className="flex-grow max-sm:hidden" />
+        <Button size="lg" className="max-sm:flex-1 max-sm:px-2" onClick={back}>
           {m.common_cancel()}
         </Button>
         {job !== undefined && (dirty || !opened) && (
-          <Button size="lg" disabled={busy || !usable} onClick={() => finish(opened?.id)}>
+          <Button size="lg" className="max-sm:flex-1 max-sm:px-2" disabled={busy || !usable} onClick={() => finish(opened?.id)}>
             {m.rules_useOnce()}
           </Button>
         )}
         <Button
           size="lg"
           variant="accent"
+          className="max-sm:basis-full"
           disabled={busy || unfinished || !name.trim() || (!dirty && job === undefined) || emptySearch}
           onClick={() => void saveRule()}
         >

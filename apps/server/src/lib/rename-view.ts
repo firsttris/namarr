@@ -80,6 +80,11 @@ export const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 export const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const DOUBT = /"(jobs_doubt_season\w+|jobs_doubt_numbered|jobs_doubt_unread)"/;
+/** What a test run found for the file; gone with the next change of the names. */
+export const testNote = (i: JobItem) => i.reasons.find((r) => r.includes('"jobs_test_'));
+
+/** A reason that is about the whole season: the card above the list says it, not every row again. */
+export const isSeasonReason = (reason: string) => DOUBT.test(reason);
 /** Why a season waits, for every reason the server gives for it. */
 export const seasonDoubt = (i: JobItem) => (stateOf(i) === "waiting" ? i.reasons.find((r) => DOUBT.test(r)) : undefined);
 

@@ -57,6 +57,7 @@ import {
   type Selection,
   seasonDoubt,
   stateOf,
+  testNote,
   type Way,
   wayOf,
 } from "~/lib/rename-view";
@@ -448,10 +449,11 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
     enabled: way === "media" && items.data !== undefined,
   });
 
-  const questions = useMemo(() => (way === "media" ? list.filter(needsAnswer) : []), [list, way]);
-  const cards = questions.slice(0, 3);
-  const onCards = new Set(cards.map((i) => i.id));
-  const shown = filterRows(list, q, only).filter((i) => !onCards.has(i.id));
+  const cards = useMemo(() => (way === "media" ? list.filter(needsAnswer).slice(0, 3) : []), [list, way]);
+  const shown = useMemo(() => {
+    const onCards = new Set(cards.map((i) => i.id));
+    return filterRows(list, q, only).filter((i) => !onCards.has(i.id));
+  }, [list, q, only, cards]);
   const groups = useMemo(() => groupItems(shown, way), [shown, way]);
   const doubts = useMemo(
     () =>
@@ -491,7 +493,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const waiting = list.filter((i) => stateOf(i) === "waiting").length;
   const done = list.filter((i) => i.state === "done").length;
   const failed = list.filter((i) => i.state === "failed" && !i.excluded);
-  const finished = j !== undefined && !busy && status === "done" && done > 0 && action !== "test" && j.config.action !== "test";
+  const finished = j !== undefined && !busy && status === "done" && done > 0 && j.config.action !== "test";
 
   // ---------- where to ----------
   const folders = settings.data?.folders ?? [];
@@ -669,7 +671,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
           {
             id: "format",
             label: m.template_format(),
-            value: (formatKinds.length ? formatKinds : ["movie" as const]).map(formatName).join(" · "),
+            value: [...new Set((formatKinds.length ? formatKinds : ["movie" as const]).map(formatName))].join(" · "),
           },
           {
             id: "match",
@@ -750,7 +752,14 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
           >
             {m.rename_toHistory()}
           </Link>
-          <Button size="lg" variant="accent" onClick={() => navigate({ to: "/rename", search: {} })}>
+          <Button
+            size="lg"
+            variant="accent"
+            onClick={() => {
+              lastPick = undefined;
+              void navigate({ to: "/rename", search: {} });
+            }}
+          >
             {m.rename_more()}
           </Button>
         </div>
@@ -938,7 +947,6 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
       {!analyzing && (
         <>
           {editable &&
-            !finished &&
             cards.map((item) => (
               <QuestionCard
                 key={item.id}
@@ -982,6 +990,11 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
                 ))}
               </div>
               <span className="flex-grow" />
+              {filtering && (
+                <span role="status" className="text-xs text-muted">
+                  {m.rename_shown({ n: n(filterRows(list, q, only).length), total: n(list.length) })}
+                </span>
+              )}
               <input
                 type="search"
                 aria-label={m.workbench_filter()}
@@ -1010,7 +1023,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
                 filter={`${only} ${q.trim()}`}
                 reveal={initialItem}
                 busy={working}
-                signs={running || finished}
+                signs={running || (finished && !todo.length && !waiting)}
                 writing={running ? transfer?.file : undefined}
                 onToggle={
                   editable
@@ -1047,7 +1060,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
         </div>
       )}
 
-      {!busy && !finished && status !== "undone" && config && items.data && (
+      {!busy && (!finished || todo.length > 0) && status !== "undone" && config && items.data && (
         <Bar
           action={action}
           onAction={(a) => {
@@ -1074,6 +1087,11 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
                   {m.workbench_computing()}
                 </span>
               ) : null}
+              {list.some(testNote) && (
+                <span role="status" className="text-ok">
+                  {m.rename_tested()}
+                </span>
+              )}
               {waiting > 0 && way === "media" && (
                 <span className="text-accent-soft">{m.rename_waiting({ n: n(waiting), count: waiting })}</span>
               )}

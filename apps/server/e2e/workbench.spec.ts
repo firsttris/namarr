@@ -96,6 +96,13 @@ test("Umbenennen: Serien ansehen, Treffer korrigieren, ausführen, rückgängig"
   await expect(card).toBeHidden();
   await expect(grid.getByText("The Matrix (1999)/").first()).toBeVisible();
 
+  // A test run changes nothing and says for every file what it found
+  await page.getByLabel("Aktion").selectOption("test");
+  await page.getByRole("button", { name: /Dateien testen/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Testlauf fertig: nichts geändert." })).toBeVisible();
+  await expect(grid.getByText("Test: OK").first()).toBeVisible();
+  expect(fs.existsSync(path.join(media, "Severance (2022)"))).toBe(false);
+
   // Approve the review item in its row
   await grid.getByRole("button", { name: "severance.204-205.720p.mkv freigeben" }).click();
   await expect(grid.getByText(/% prüfen/)).toHaveCount(0);
@@ -239,7 +246,7 @@ test("Formate: Filme einer Reihe in einem Ordner, mit einem Klick", async ({ pag
   await expect(page.getByRole("option")).toHaveCount(0);
 });
 
-test("Werkbank: {collection} im Namensschema holt die Filmreihe und legt den Ordner an", async ({ page }) => {
+test("Umbenennen: {collection} im Namensschema holt die Filmreihe und legt den Ordner an", async ({ page }) => {
   fs.mkdirSync(path.join(data, "reihe"), { recursive: true });
   fs.writeFileSync(path.join(data, "reihe/Dune.2021.German.1080p.BluRay.mkv"), "x");
   await page.goto(`/rename?path=${encodeURIComponent(path.join(data, "reihe"))}`);
@@ -380,7 +387,9 @@ test("Regeln: Zahlen auffüllen, speichern, exportieren, löschen und wieder imp
   await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
   await expect(page.getByRole("button", { name: /^Stellen eigene/ })).toHaveCount(0);
 
-  await page.getByLabel("Importieren").setInputFiles({ name: "Meine Stellen.yaml", mimeType: "application/yaml", buffer: Buffer.from(yaml) });
+  await page
+    .getByLabel("Importieren")
+    .setInputFiles({ name: "Meine Stellen.yaml", mimeType: "application/yaml", buffer: Buffer.from(yaml) });
   await expect(page.getByLabel("Name der Regel")).toHaveValue("Meine Stellen");
   await expect(page.getByLabel("Stellen")).toHaveValue("3");
   await page.getByRole("button", { name: "Speichern" }).click();
@@ -403,4 +412,24 @@ test("Regeln: ein kaputtes Suchmuster wird erklärt", async ({ page }) => {
   await page.getByLabel("Suche", { exact: true }).fill("(a+)+$");
   await expect(page.getByRole("alert")).toContainText("zu lange suchen");
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
+});
+
+test("Nach dem Lauf bleiben offene Fragen beantwortbar, und die Antwort lässt sich ausführen", async ({ page }) => {
+  const dir = path.join(data, "offen");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "Severance.S02E05.German.DL.1080p.WEB.h264-GRP.mkv"), "five");
+  fs.writeFileSync(path.join(dir, "zzz_clip_final.mp4"), "unknown");
+  await page.goto(`/rename?path=${encodeURIComponent(dir)}`);
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  const done = page.getByRole("status").filter({ hasText: "1 Datei umbenannt" });
+  await expect(done.getByText("1 Datei wartet noch auf dich.")).toBeVisible();
+
+  const card = page.getByRole("region", { name: /ist das\? zzz_clip_final\.mp4/ });
+  await card.getByRole("button", { name: "Selbst suchen" }).click();
+  await card.getByLabel("Art").selectOption("movie");
+  await card.getByLabel("Suchbegriff").fill("Matrix");
+  await card.getByRole("button", { name: /The Matrix/ }).click();
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  await expect.poll(() => fs.existsSync(path.join(movies, "The Matrix (1999)/The Matrix (1999).mp4"))).toBe(true);
 });

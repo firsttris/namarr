@@ -34,7 +34,8 @@ function whatOf(e: SourceEntry): string {
 }
 
 function titleOf(e: SourceEntry): string {
-  if (!e.title) return e.name;
+  // A single file is known by its name; a folder by the title its name says
+  if (!e.title || !e.dir) return e.name;
   return e.season !== undefined ? m.rename_titleSeason({ title: e.title, season: e.season }) : e.year ? `${e.title} (${e.year})` : e.title;
 }
 
@@ -108,7 +109,11 @@ export function PickFiles({ selection, onChange, start, compact }: Props) {
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
-      {up && <div className="px-4 pt-2 font-mono text-xs text-muted [overflow-wrap:anywhere] sm:px-5">{current}</div>}
+      {up && (
+        <div aria-current="location" className="px-4 pt-2 font-mono text-xs text-muted [overflow-wrap:anywhere] sm:px-5">
+          {current}
+        </div>
+      )}
       <ErrorNote error={list.error ?? roots.error} />
       {list.isPending && !list.error && (
         <p role="status" className="m-0 p-4 text-sm text-muted">
@@ -137,7 +142,9 @@ export function PickFiles({ selection, onChange, start, compact }: Props) {
                 <Tick state={on} />
                 <span className="min-w-0 flex-[1_1_12rem]">
                   <span className="block text-sm font-medium [overflow-wrap:anywhere]">{compact ? e.name : titleOf(e)}</span>
-                  {!compact && e.title && <span className="block font-mono text-xs text-dim [overflow-wrap:anywhere]">{e.name}</span>}
+                  {!compact && e.dir && e.title && (
+                    <span className="block font-mono text-xs text-dim [overflow-wrap:anywhere]">{e.name}</span>
+                  )}
                 </span>
                 <span className="text-[13px] text-soft sm:w-40">{whatOf(e)}</span>
                 <span className="text-right text-[13px] text-muted sm:w-20">{e.size ? formatBytes(e.size, localeOf()) : ""}</span>
@@ -147,7 +154,8 @@ export function PickFiles({ selection, onChange, start, compact }: Props) {
                 <button
                   type="button"
                   aria-label={m.rename_openFolder({ name: e.name })}
-                  onClick={() => open(e.path)}
+                  // By the second click of a double-click the list already shows the opened folder: it would hit a folder in there
+                  onClick={(ev) => ev.detail < 2 && open(e.path)}
                   className="w-12 flex-none cursor-pointer border-0 bg-transparent text-lg text-muted hover:bg-hover hover:text-strong"
                 >
                   <span aria-hidden="true">›</span>

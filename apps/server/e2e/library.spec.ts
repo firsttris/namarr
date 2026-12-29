@@ -46,7 +46,7 @@ test.afterAll(() => {
   proc.kill("SIGTERM");
 });
 
-test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async ({ page }) => {
+test("Mediathek: Ordner prüfen, Ergebnis ansehen, zum Umbenennen wechseln", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");
   await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
@@ -67,7 +67,7 @@ test("Mediathek: Ordner prüfen, Ergebnis ansehen, zur Werkbank wechseln", async
   await panel.getByText("Serien mit fehlenden Folgen").click();
   await expect(panel.getByText("Staffel 1: Folge 2, 4–6")).toBeVisible();
   await panel.getByText("Abweichende Namen").click();
-  await panel.getByRole("link", { name: "In der Werkbank ansehen" }).click();
+  await panel.getByRole("link", { name: "Zum Umbenennen" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);
   await expect(page.getByRole("grid")).toBeVisible();
 

@@ -89,27 +89,33 @@ const capture = (page: Page) =>
 /** A new preview of `dir`, opened in the workbench. */
 async function preview(page: Page, dir: string, mode: "rules" | "media") {
   await page.goto(`/rename?mode=${mode}&path=${encodeURIComponent(path.join(data, dir))}`);
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
   await expect(page).toHaveURL(/job=\d+/);
   await expect(grid(page).getByRole("row").nth(1)).toBeVisible();
 }
-async function addRule(page: Page, name: string) {
-  await page.getByRole("button", { name: "Regel hinzufügen" }).click();
-  await page.getByRole("button", { name, exact: true }).click();
+/** Takes a built-in rule in the fold-out "Regel". */
+async function chooseRule(page: Page, name = "Durchnummerieren") {
+  const field = page.getByRole("button", { name: /^Regel / });
+  if ((await field.getAttribute("aria-expanded")) === "false") await field.click();
+  await page
+    .getByRole("list", { name: "Regeln" })
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .first()
+    .click();
 }
 
 test("Ordner-Browser: ein Doppelklick öffnet den angeklickten Ordner und wählt keinen darunter", async ({ page }) => {
   await page.goto(`/rename?mode=rules&path=${encodeURIComponent(path.join(data, "nest"))}`);
-  const box = (await page.getByRole("button", { name: "alpha", exact: true }).boundingBox())!;
-  const [x, y] = [box.x + 40, box.y + box.height / 2];
+  const box = (await page.getByRole("button", { name: "alpha öffnen" }).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.click(x, y);
   // At a person's pace: by the second click the list below shows the folder's own folders
-  await expect(page.getByRole("button", { name: "one", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "one", exact: true })).toBeVisible();
   await page.mouse.move(x, y);
   await page.mouse.down({ clickCount: 2 });
   await page.mouse.up({ clickCount: 2 });
-  await expect(page.locator("[aria-current=location]")).toHaveText("alpha");
-  await expect(page.getByRole("button", { name: "one", exact: true })).toBeVisible();
+  await expect(page.locator("[aria-current=location]")).toHaveText(path.join(data, "nest/alpha"));
+  await expect(page.getByRole("checkbox", { name: "one", exact: true })).toBeVisible();
   expect(page.url()).not.toContain("job=");
 });
 
@@ -129,61 +135,83 @@ test("Vorschau: Leertaste und Eingabe gelten dem Element mit dem Fokus, nicht de
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("Regel-Modus: die Rückfrage nennt, dass die Dateien an ihrem Ort bleiben", async ({ page }) => {
-  await preview(page, "photos", "rules");
-  await addRule(page, "Nummerierung");
-  await expect(grid(page).getByText("01 - IMG_0001.JPG")).toBeVisible();
-  await page.getByLabel("Aktion").selectOption("rename");
-  await page.getByRole("button", { name: "3 Dateien umbenennen" }).click();
+test("Regel-Modus: wird etwas ersetzt, nennt die Rückfrage, dass die Dateien an ihrem Ort bleiben", async ({ page }) => {
+  files("ask", ["a.txt", "01 - a.txt"]);
+  await preview(page, "ask/a.txt", "rules");
+  await chooseRule(page);
+  await expect(grid(page).getByText("01 - a.txt")).toBeVisible();
+  await page.getByLabel("Konflikte").selectOption("overwrite");
+  await page.getByRole("button", { name: "1 Datei umbenennen" }).click();
   await expect(page.getByRole("dialog").getByText("Ziel: Am Ort (neben der Quelle)")).toBeVisible();
 });
 
 test("Regel-Modus: die Vorschau einer Regel geht vom alten Namen aus", async ({ page }) => {
   await preview(page, "photos", "rules");
-  await addRule(page, "Nummerierung");
+  await chooseRule(page);
   await expect(grid(page).getByText("01 - IMG_0001.JPG")).toBeVisible();
   await expect(page.getByText("→ 01 - IMG_0001.JPG", { exact: true })).toBeVisible();
 });
 
-test("Beide: die Vorschau einer Regel geht vom Namen der Vorlage aus", async ({ page }) => {
-  await preview(page, "show", "media");
-  await page.getByRole("button", { name: "Beides", exact: true }).click();
-  await grid(page).getByText("Severance.S02E01").click();
-  await addRule(page, "Nummerierung");
-  await expect(grid(page).getByText("01 - Severance (2022)").first()).toBeVisible();
-  await expect(page.getByText(/^→ 01 - Severance \(2022\) - S02E01/)).toBeVisible();
+test("Regeln danach (Überwachter Ordner): der Job öffnet sich und wendet die Regel nach dem Format an", async ({ page }) => {
+  files("both", ["Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv"]);
+  await page.goto("/formats/rule");
+  await page.getByLabel("Was soll passieren?").selectOption("numbering");
+  await page.getByLabel("Name der Regel").fill("Nummeriert");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("button", { name: /^Nummeriert eigene/ })).toBeVisible();
+
+  await page.goto("/watch");
+  await page.getByRole("button", { name: "Ordner überwachen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Danach");
+  await page.getByRole("textbox", { name: "Überwachter Ordner" }).fill(path.join(data, "both"));
+  await page.getByLabel("Regeln danach").selectOption({ label: "Nummeriert" });
+  await page.getByRole("button", { name: "Speichern" }).click();
+  const note = page.getByRole("status").filter({ hasText: "1 Datei liegt schon" });
+  await note.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await expect(grid(page).getByText("01 - Severance (2022) - S02E01", { exact: false })).toBeVisible();
+  await expect(page.getByText("Danach wirken die Regeln, die der Job mitbringt.", { exact: false })).toBeVisible();
+  // A change of the format keeps the rule after it
+  await page.getByRole("button", { name: /^Format / }).click();
+  await page.getByRole("textbox", { name: "Namensschema" }).fill("{n}/{s00e00}");
+  await expect(grid(page).getByText("01 - S02E01.mkv", { exact: false })).toBeVisible();
 });
 
 test("Ausführen ist gesperrt, solange die Vorschau nicht zu den Regeln passt", async ({ page }) => {
   await preview(page, "photos", "rules");
   await page.getByLabel("Aktion").selectOption("rename");
-  await addRule(page, "Nummerierung");
-  const run = page.getByRole("button", { name: /3 Dateien umbenennen/ });
-  await expect(run).toBeDisabled({ timeout: 300 });
+  await chooseRule(page);
+  await expect(page.getByRole("button", { name: /Dateien? umbenennen$/ })).toBeDisabled({ timeout: 300 });
+  const run = page.getByRole("button", { name: "3 Dateien umbenennen" });
   await expect(run).toBeEnabled();
-  // A broken expression: the old preview stays, but it is not what the rules say
-  await addRule(page, "Ersetzen");
-  await page.getByLabel("Regex").check();
-  await page.getByLabel("Suchen", { exact: true }).fill("(");
+  // A broken expression cannot get to the files: neither saved nor used once
+  // The fold-out is still open from choosing the rule
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await page.getByLabel("Mit Suchmuster (Regex)").check();
+  await page.getByLabel("Suche", { exact: true }).fill("(");
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(run).toBeDisabled();
-  await page.getByLabel("Suchen", { exact: true }).fill("IMG");
+  await page.getByLabel("Name der Regel").fill("Kaputt");
+  await expect(page.getByRole("button", { name: "Speichern und benutzen" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Nur dieses Mal benutzen" })).toBeDisabled();
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Verlassen" }).click();
+  // Back with the rule from before
+  await expect(grid(page).getByText("01 - IMG_0001.JPG")).toBeVisible();
   await expect(run).toBeEnabled();
 });
 
 test("Neu zuordnen fragt, bevor von Hand gewählte Treffer verloren gehen", async ({ page }) => {
   await preview(page, "show", "media");
-  const search = grid(page).getByRole("button", { name: "Manuell suchen" });
+  const search = page.getByRole("button", { name: "Selbst suchen" });
   // While the source is still being asked, every file is without a match
   await expect(search).toHaveCount(1);
   await search.click();
-  const picker = page.getByRole("dialog");
-  await picker.getByLabel("Suchbegriff").fill("Matrix");
-  await picker.getByLabel("Art").selectOption("movie");
-  await picker.getByRole("button", { name: "Suchen" }).click();
-  await picker.getByRole("button", { name: /The Matrix/ }).click();
+  const card = page.getByRole("region", { name: /ist das\?/ });
+  await card.getByLabel("Art").selectOption("movie");
+  await card.getByLabel("Suchbegriff").fill("Matrix");
+  await card.getByRole("button", { name: /The Matrix/ }).click();
   await expect(grid(page).getByText("The Matrix (1999)/").first()).toBeVisible();
   const before = page.url();
+  await page.getByRole("button", { name: /^Abgleich / }).click();
   await page.getByRole("button", { name: "Neu zuordnen" }).click();
   const dialog = page.getByRole("dialog", { name: "Neu zuordnen?" });
   await expect(dialog.getByText(/1 Datei/)).toBeVisible();
@@ -266,7 +294,7 @@ test("Verlauf: Zurück leert das Suchfeld auch, während die Suche noch läuft",
 test("Seitentitel: jede Seite hat ihren eigenen", async ({ page }) => {
   for (const [url, title] of [
     ["/", "Übersicht · namarr"],
-    ["/rename", "Werkbank · namarr"],
+    ["/rename", "Umbenennen · namarr"],
     ["/history", "Verlauf · namarr"],
     ["/settings", "Einstellungen · namarr"],
   ] as const) {
@@ -288,15 +316,18 @@ test("Übersicht: die Suche nach #Nummer öffnet den Job, ein unbekannter Job wi
 
 test("Abgelaufene Sitzung: der Hinweis führt zur Anmeldung", async ({ page, context }) => {
   await page.goto("/rename");
-  await expect(page.getByRole("heading", { name: "Werkbank" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Umbenennen" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "many öffnen" })).toBeVisible();
   await context.clearCookies();
-  await page.getByRole("button", { name: data, exact: true }).click();
+  await page.getByRole("button", { name: "many öffnen" }).click();
   const link = page.getByRole("alert").getByRole("link", { name: "Neu anmelden" });
   await expect(link).toHaveAttribute("href", /^\/login\?next=%2Frename/);
 });
 
 test("Ausführen ist ohne Scrollen erreichbar", async ({ page }) => {
   await preview(page, "photos", "rules");
+  await chooseRule(page);
+  await expect(grid(page).getByText("01 - IMG_0001.JPG")).toBeVisible();
   const url = page.url();
   for (const [width, height] of [
     [1280, 720],
@@ -306,7 +337,7 @@ test("Ausführen ist ohne Scrollen erreichbar", async ({ page }) => {
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(url);
-    const run = page.getByRole("button", { name: "3 Dateien testen" });
+    const run = page.getByRole("button", { name: "3 Dateien umbenennen" });
     await expect(run).toBeVisible();
     // Really there, not below the phone's navigation
     await expect
@@ -323,7 +354,7 @@ test("Ausführen ist ohne Scrollen erreichbar", async ({ page }) => {
 test.describe("mit Touch", () => {
   // Fields are larger here, so what fits with a mouse may not fit
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  test("Werkbank am Handy: nichts läuft seitlich heraus", async ({ page }) => {
+  test("Umbenennen am Handy: nichts läuft seitlich heraus", async ({ page }) => {
     for (const [dir, mode] of [
       ["many", "rules"],
       ["show", "media"],
@@ -358,24 +389,27 @@ test("Ein großer Job: tausende Ereignisse halten die Seite nicht an", async ({ 
 
 test("Vorschau: nach Namen und Zustand filtern", async ({ page }) => {
   await preview(page, "many", "rules");
+  await chooseRule(page);
+  await expect(page.getByRole("button", { name: "300 Dateien umbenennen" })).toBeEnabled();
   await page.getByRole("searchbox", { name: "Dateien filtern" }).fill("scan_029");
   await expect(page.getByText("10 von 300 Dateien")).toBeVisible();
   await expect(grid(page).getByRole("checkbox")).toHaveCount(10);
   await grid(page).getByRole("checkbox").first().click();
-  await page.getByRole("combobox", { name: "Zustand" }).selectOption({ label: "übersprungen" });
+  await page
+    .getByRole("group", { name: "Zustand" })
+    .getByRole("button", { name: /^Unverändert/ })
+    .click();
   await expect(page.getByText("1 von 300 Dateien")).toBeVisible();
   // The filter only shows: all other files still run
-  await expect(page.getByRole("button", { name: "299 Dateien testen" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "299 Dateien umbenennen" })).toBeEnabled();
 });
 
 test("Fertig: der Hinweis macht den Job rückgängig", async ({ page }) => {
   files("undo", ["a.txt", "b.txt"]);
   await preview(page, "undo", "rules");
-  await addRule(page, "Nummerierung");
-  await page.getByLabel("Aktion").selectOption("rename");
+  await chooseRule(page);
   await page.getByRole("button", { name: "2 Dateien umbenennen" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "2 Dateien umbenennen" }).click();
-  const done = page.getByRole("status").filter({ hasText: "Fertig: 2 erledigt." });
+  const done = page.getByRole("status").filter({ hasText: "2 Dateien umbenannt" });
   await done.getByRole("button", { name: "Rückgängig" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Job rückgängig machen" }).click();
   await expect(page.getByText("Rückgängig gemacht: 2 Dateien sind wieder an ihrem alten Platz.")).toBeVisible();
@@ -407,7 +441,7 @@ test("Eingang: eine einzelne Datei ohne Treffer hat „Zuordnen“, aber weder F
   await expect(page.getByRole("button", { name: "zzz_unknown_clip.mkv freigeben" })).toBeEnabled();
 });
 
-test("Überwachter Ordner: Dateien, die schon da sind, werden für die Werkbank angeboten", async ({ page }) => {
+test("Überwachter Ordner: Dateien, die schon da sind, werden zum Umbenennen angeboten", async ({ page }) => {
   await page.goto("/watch");
   await page.getByRole("button", { name: "Ordner überwachen" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Wartend");
@@ -430,7 +464,8 @@ test("Formate am Handy: das gewählte Format kommt ins Bild", async ({ page }) =
 test("Getrennte Verbindung: danach zählt der Stand vom Server, nicht der letzte vor der Trennung", async ({ page }) => {
   await capture(page);
   await preview(page, "photos", "rules");
-  const run = page.getByRole("button", { name: "3 Dateien testen" });
+  await chooseRule(page);
+  const run = page.getByRole("button", { name: "3 Dateien umbenennen" });
   await expect(run).toBeEnabled();
   // The job ran elsewhere; its end was sent while this tab had no connection
   await page.evaluate((jobId) => {
@@ -438,7 +473,8 @@ test("Getrennte Verbindung: danach zählt der Stand vom Server, nicht der letzte
     const data = JSON.stringify({ type: "job.progress", jobId, status: "executing", done: 1, total: 3 });
     stream.dispatchEvent(new MessageEvent("job.progress", { data }));
   }, jobOf(page));
-  await expect(run).toBeDisabled();
+  // While it runs there is no button to press, only the way to cancel
+  await expect(run).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { stream: EventSource }).stream.dispatchEvent(new Event("open")));
   await expect(run).toBeEnabled();
 });
@@ -446,7 +482,7 @@ test("Getrennte Verbindung: danach zählt der Stand vom Server, nicht der letzte
 test("Regeln zu Medien: der neue Job ordnet zu", async ({ page }) => {
   await preview(page, "show", "rules");
   const before = page.url();
-  await page.getByRole("button", { name: "Medien", exact: true }).click();
+  await page.getByRole("radio", { name: "Filme, Serien, Musik" }).click();
   await expect(page).not.toHaveURL(before);
   await expect(grid(page).getByText("Severance (2022)/Season 02/").first()).toBeVisible();
 });
@@ -469,26 +505,25 @@ test("Kommt die neue Vorschau nicht an, bleibt Ausführen gesperrt", async ({ pa
     return r.continue();
   });
   await page.getByLabel("Aktion").selectOption("rename");
-  await addRule(page, "Nummerierung");
+  await chooseRule(page);
   await expect.poll(() => failed).toBeGreaterThan(1);
   await page.waitForTimeout(3000);
   // Still the old names on screen
   await expect(grid(page).getByText("01 - a.txt")).toHaveCount(0);
-  const run = page.getByRole("button", { name: "2 Dateien umbenennen" });
+  const run = page.getByRole("button", { name: /Dateien umbenennen$/ });
   if (await run.isEnabled()) {
     await run.click();
-    await page.getByRole("dialog").getByRole("button", { name: "2 Dateien umbenennen" }).click();
     await page.waitForTimeout(2000);
   }
   // Nothing may get a name the page never showed
   expect(fs.readdirSync(path.join(data, "stale")).sort()).toEqual(["a.txt", "b.txt"]);
 });
 
-test("Während das Ziel wechselt, ist Ausführen gesperrt: Die Rückfrage nennt nie das alte", async ({ page }) => {
+test("Während das Ziel wechselt, ist Ausführen gesperrt: nichts läuft zum alten", async ({ page }) => {
   files("retarget", ["a.txt", "b.txt"]);
   files("retarget-to", []);
   await preview(page, "retarget", "rules");
-  await addRule(page, "Nummerierung");
+  await chooseRule(page);
   await expect(grid(page).getByText("01 - a.txt")).toBeVisible();
   await page.getByLabel("Aktion").selectOption("move");
   const run = page.getByRole("button", { name: "2 Dateien verschieben" });
@@ -503,19 +538,9 @@ test("Während das Ziel wechselt, ist Ausführen gesperrt: Die Rückfrage nennt 
   });
   await page.getByLabel("Ziel", { exact: true }).selectOption(data);
   await page.waitForTimeout(1000);
-  if (await run.isEnabled()) {
-    await run.click();
-    const dialog = page.getByRole("dialog");
-    const says = await dialog.getByText(/^Ziel:/).textContent();
-    await page.waitForTimeout(3500);
-    await dialog.getByRole("button", { name: "2 Dateien verschieben" }).click();
-    await page.waitForTimeout(2000);
-    // Where the question said they go, there they are
-    expect({ says, stayed: fs.existsSync(path.join(data, "retarget/01 - a.txt")) }).toEqual({
-      says: "Ziel: Am Ort (neben der Quelle)",
-      stayed: true,
-    });
-  }
+  await expect(run).toBeDisabled();
+  await expect(run).toBeEnabled({ timeout: 10_000 });
+  expect(fs.existsSync(path.join(data, "retarget/01 - a.txt"))).toBe(false);
 });
 
 test("Ein getippter Zielpfad gilt nur der Datei, für die er getippt wurde", async ({ page }) => {
@@ -524,14 +549,15 @@ test("Ein getippter Zielpfad gilt nur der Datei, für die er getippt wurde", asy
     Array.from({ length: 25 }, (_, i) => `f_${String(i + 1).padStart(2, "0")}.txt`),
   );
   await preview(page, "typed", "rules");
+  const field = page.getByRole("textbox", { name: "Eigenes Ziel für diese Datei" });
   await grid(page).getByText("f_01.txt").first().click();
-  const field = page.getByRole("textbox", { name: /Zielpfad|Ziel.*(ändern|überschreiben|setzen)/i }).or(page.locator("#target-override"));
-  await field.first().fill(path.join(data, "typed/nur-fuer-01.txt"));
+  await page.getByRole("button", { name: "Anderer Zielordner" }).click();
+  await field.fill(path.join(data, "typed/nur-fuer-01.txt"));
   await page.getByRole("searchbox", { name: "Dateien filtern" }).fill("f_02");
-  await expect(page.locator("#sel-h")).toHaveText("f_02.txt");
-  const set = page.getByRole("button", { name: "Setzen", exact: true });
-  if (await set.isEnabled()) await set.click();
-  await page.waitForTimeout(1000);
+  await grid(page).getByText("f_02.txt").first().click();
+  await page.getByRole("button", { name: "Anderer Zielordner" }).click();
+  await expect(field).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Setzen", exact: true })).toBeDisabled();
   await expect(grid(page).getByText("nur-fuer-01.txt")).toHaveCount(0);
 });
 
@@ -546,23 +572,23 @@ test("Formate: verwerfen und zum offenen Format zurück klappt mit einer Rückfr
   await expect(page.getByRole("form", { name: "Plex" })).toBeVisible();
 });
 
-test("Tastatur: Filter zurücksetzen verliert den Fokus nicht", async ({ page }) => {
+test("Tastatur: Filter zurücknehmen verliert den Fokus nicht", async ({ page }) => {
   files(
     "reset",
     Array.from({ length: 25 }, (_, i) => `g_${i + 10}.txt`),
   );
   await preview(page, "reset", "rules");
-  await page.getByRole("searchbox", { name: "Dateien filtern" }).fill("g_11");
-  await expect(page.getByText("1 von 25 Dateien")).toBeVisible();
-  await page.getByRole("searchbox", { name: "Dateien filtern" }).focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  const chips = page.getByRole("group", { name: "Zustand" });
+  await chips.getByRole("button", { name: /^Geändert/ }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("1 von 25 Dateien")).toHaveCount(0);
+  await expect(page.getByText("0 von 25 Dateien")).toBeVisible();
+  await chips.getByRole("button", { name: /^Alle/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("0 von 25 Dateien")).toHaveCount(0);
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
 });
 
-test("Kommt die Dateiliste nicht an, sagt die Werkbank das", async ({ page }) => {
+test("Kommt die Dateiliste nicht an, sagt die Seite das", async ({ page }) => {
   files("nolist", ["a.txt"]);
   await preview(page, "nolist", "rules");
   const url = page.url();
@@ -584,7 +610,7 @@ test("Nach einem kurzen Ausfall beim Neuberechnen geht es ohne neue Änderung we
     }
     return r.continue();
   });
-  await addRule(page, "Nummerierung");
+  await chooseRule(page);
   await expect.poll(() => n).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
   down = false;
@@ -609,9 +635,8 @@ test("Tastatur: Rückgängig im Hinweis verliert den Fokus nicht", async ({ page
   files("undo-focus", ["a.txt", "b.txt"]);
   await preview(page, "undo-focus", "rules");
   await page.getByLabel("Aktion").selectOption("rename");
-  await addRule(page, "Nummerierung");
+  await chooseRule(page);
   await page.getByRole("button", { name: "2 Dateien umbenennen" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "2 Dateien umbenennen" }).click();
   await page.getByRole("button", { name: "Rückgängig", exact: true }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "Job rückgängig machen" }).focus();
@@ -625,41 +650,47 @@ test("Tastatur: Rückgängig im Hinweis verliert den Fokus nicht", async ({ page
 test("Kaputte Vorlage: Ausführen ist gesperrt und sagt warum, auch nach dem Neuladen", async ({ page }) => {
   await preview(page, "show", "media");
   const template = page.getByRole("textbox", { name: "Namensschema" });
-  const run = page.getByRole("button", { name: /Dateien testen/ });
+  const format = page.getByRole("button", { name: /^Format / });
+  const run = page.getByRole("button", { name: /Dateien verschieben/ });
   await expect(run).toBeEnabled();
+  await format.click();
   await template.fill("{n}/{foo");
   await expect(page.getByRole("alert")).toContainText("Fehlende");
   await expect(run).toBeDisabled();
   await page.reload();
   await expect(run).toBeEnabled();
   // What runs now is what the page shows
+  await format.click();
   await expect(template).not.toHaveValue("{n}/{foo");
 });
 
 test("Filter: sagt, dass trotzdem alle laufen, und fängt oben an", async ({ page }) => {
   await preview(page, "many", "rules");
-  const box = grid(page);
-  await box.evaluate((el) => el.scrollTo(0, 4000));
+  await chooseRule(page);
+  await expect(page.getByRole("button", { name: "300 Dateien umbenennen" })).toBeEnabled();
+  await page.getByRole("button", { name: /^Regel / }).click();
+  await page.evaluate(() => window.scrollTo(0, 4000));
   await page.getByRole("searchbox", { name: "Dateien filtern" }).fill("scan_01");
   await expect(page.getByText("Auch mit Filter laufen alle bereiten Dateien: 300").filter({ visible: true })).toBeVisible();
-  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(0);
-  // Everything fits: nothing to show again
+  await expect.poll(() => grid(page).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
   await page.getByRole("searchbox", { name: "Dateien filtern" }).fill("scan");
   await expect(page.getByText("300 von 300 Dateien")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Alle zeigen" })).toHaveCount(0);
 });
 
-test("1280×720: Ziel lesbar, Ende der Liste und Ausführen ohne Scrollen im Bild", async ({ page }) => {
+test("1280×720: Ziel lesbar, Ende der Liste und Ausführen im Bild", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await preview(page, "show", "media");
-  expect((await page.locator("#target").boundingBox())!.width).toBeGreaterThan(240);
-  const list = grid(page);
-  await list.evaluate((el) => el.scrollTo(0, 100_000));
-  const last = (await list.getByRole("row").last().boundingBox())!;
-  const run = (await page.getByRole("button", { name: /Dateien testen/ }).boundingBox())!;
-  const counts = (await page.getByText("bereit", { exact: true }).boundingBox())!;
-  expect(last.y + last.height).toBeLessThanOrEqual(counts.y);
-  expect(run.y + run.height).toBeLessThanOrEqual(720);
+  const target = page.getByLabel("Ziel", { exact: true });
+  expect((await target.boundingBox())!.width).toBeGreaterThan(240);
+  const run = page.getByRole("button", { name: /Dateien verschieben/ });
+  await expect(run).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, 100_000));
+  await expect(grid(page).getByRole("row").last()).toBeInViewport();
+  // At the end of the page the bar lies below the list, not over it
+  const last = (await grid(page).getByRole("row").last().boundingBox())!;
+  const bar = (await target.boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
+  await expect(run).toBeInViewport({ ratio: 1 });
 });
 
 test.describe("Berührbildschirm", () => {
@@ -673,7 +704,7 @@ test.describe("Berührbildschirm", () => {
     });
     await page.goto("/");
     const row = page.getByRole("region", { name: "Wartet auf Freigabe" });
-    await expect(row.getByRole("link", { name: "In der Werkbank öffnen" }).first()).toBeVisible();
+    await expect(row.getByRole("link", { name: "Zum Umbenennen" }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     await row.getByRole("button", { name: "yyy_unknown_clip.mkv zuordnen" }).click();
     await expect(page.getByRole("dialog", { name: "Treffer zuordnen" })).toBeVisible();
@@ -684,11 +715,12 @@ test.describe("Berührbildschirm", () => {
     await expect(page.getByRole("tab", { name: "API-Zugriff" })).toBeInViewport({ ratio: 1 });
   });
 
-  test("Werkbank: Kästchen und Bausteine sind groß genug, neben Ausführen steht, warum es wartet", async ({ page }) => {
+  test("Umbenennen: Kästchen und Bausteine sind groß genug, neben Ausführen steht, warum es wartet", async ({ page }) => {
     await preview(page, "show", "media");
-    const boxes = grid(page).locator("label");
+    const boxes = grid(page).getByRole("checkbox");
     const { width, height } = (await boxes.first().boundingBox())!;
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    await page.getByRole("button", { name: /^Format / }).click();
     expect((await page.getByRole("button", { name: "{n} Name" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.route("**/_serverFn/**", async (r) => {
       if ((r.request().postData() ?? "").includes("template")) await new Promise((d) => setTimeout(d, 2000));
@@ -700,12 +732,13 @@ test.describe("Berührbildschirm", () => {
 });
 
 test("zwei Tabs: das Ziel ändert sich, während die Rückfrage offen ist", async ({ page, context }) => {
-  files("zwei-tabs", ["a.txt", "b.txt"]);
-  await preview(page, "zwei-tabs", "rules");
-  await addRule(page, "Nummerierung");
+  files("zwei-tabs", ["a.txt", "01 - a.txt"]);
+  await preview(page, "zwei-tabs/a.txt", "rules");
+  await chooseRule(page);
   await expect(grid(page).getByText("01 - a.txt")).toBeVisible();
   await page.getByLabel("Aktion").selectOption("move");
-  await page.getByRole("button", { name: "2 Dateien verschieben" }).click();
+  await page.getByLabel("Konflikte").selectOption("overwrite");
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Ziel: Am Ort (neben der Quelle)")).toBeVisible();
   const other = await context.newPage();
@@ -714,10 +747,23 @@ test("zwei Tabs: das Ziel ändert sich, während die Rückfrage offen ist", asyn
   await target.selectOption(data);
   await expect(target).toHaveValue(data);
   await expect(page.getByLabel("Ziel", { exact: true })).toHaveValue(data);
-  await dialog.getByRole("button", { name: "2 Dateien verschieben" }).click();
+  await dialog.getByRole("button", { name: "1 Datei verschieben" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Es wurde nichts ausgeführt" })).toBeVisible();
   expect(fs.existsSync(path.join(data, "01 - a.txt"))).toBe(false);
-  // Asked again, it names the new place
-  await page.getByRole("button", { name: "2 Dateien verschieben" }).click();
-  await expect(dialog.getByText(`Ziel: ${data}`)).toBeVisible();
+});
+
+test("zwei Tabs: ohne Rückfrage lehnt der Server veraltete Namen ab", async ({ page, context }) => {
+  files("stale-tab", ["a.txt"]);
+  // This tab hears nothing of what happens elsewhere
+  await page.route("**/api/events**", (r) => r.abort());
+  await preview(page, "stale-tab", "rules");
+  await chooseRule(page);
+  await expect(grid(page).getByText("01 - a.txt")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await chooseRule(other, "Webtauglich");
+  await expect(other.getByRole("grid").getByText("01 - a.txt")).toHaveCount(0);
+  await page.getByRole("button", { name: "1 Datei umbenennen" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Es wurde nichts ausgeführt" })).toBeVisible();
+  expect(fs.readdirSync(path.join(data, "stale-tab"))).toEqual(["a.txt"]);
 });
