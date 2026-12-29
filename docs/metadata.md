@@ -238,6 +238,10 @@ track list, the right one can be missed.
 
 Special cases:
 
+- **A folder of single tracks**: when the folder as a whole matches no release and none of its files has
+  an album tag or a track number, each file is looked up on its own by its title and waits for you.
+  Only for up to 30 files; a bigger folder stays one unit.
+
 - **Compilations** (*Various Artists*): the folder uses the album artist of the release, every
   track keeps its own `{artist}`.
 - **Multi-disc albums**: the disc number decides the position; the formats put discs into folders or

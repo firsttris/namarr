@@ -1,10 +1,19 @@
 import { mapLimit } from "../concurrency.ts";
 import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
-import { type AlbumFile, matchAlbum } from "../music/match.ts";
+import { type AlbumFile, type AlbumMatch, isPileOfSingles, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
 import { behindGroup, isExactlyShort, isShortFor, joined, withoutTail } from "../parser/index.ts";
-import type { AlbumTrack, EpisodeInfo, EpisodeOrder, FolderHint, MediaCandidate, MetadataProvider, Parsed } from "../types.ts";
+import type {
+  AlbumTrack,
+  EpisodeInfo,
+  EpisodeOrder,
+  FolderHint,
+  MediaCandidate,
+  MetadataProvider,
+  MusicProvider,
+  Parsed,
+} from "../types.ts";
 import { normalizeTitle, titleSimilarity } from "./similarity.ts";
 
 export * from "./similarity.ts";
@@ -51,6 +60,8 @@ export type MatchResult = {
   track?: AlbumTrack;
   /** Albums: the file is on no track of the release (a hidden or bonus track); `track` holds its own numbering. */
   extraTrack?: boolean;
+  /** Music: its folder is no album, the file was looked up on its own; a choice for it holds for it alone. */
+  alone?: boolean;
   /** Series: how many episodes the source lists for the season of this file. */
   seasonSize?: number;
   /** Series: the name carries the title of another episode of the season. */
@@ -651,6 +662,25 @@ export async function matchAll(
   return results;
 }
 
+/** The same question is asked once: singles of one artist often lie on the same releases. */
+function remembering(music: MusicProvider): MusicProvider {
+  const answers = new Map<string, Promise<unknown>>();
+  const once = <T>(key: string, ask: () => Promise<T>): Promise<T> => {
+    const known = answers.get(key) as Promise<T> | undefined;
+    if (known) return known;
+    const answer = ask();
+    answers.set(key, answer);
+    return answer;
+  };
+  return {
+    name: music.name,
+    findById: music.findById && ((ids) => music.findById!(ids)),
+    searchAlbum: (query) => music.searchAlbum(query),
+    searchTrack: (title, artist) => once(JSON.stringify([title, artist]), () => music.searchTrack(title, artist)),
+    album: (id) => once(id, () => music.album(id)),
+  };
+}
+
 /**
  * One pass over the files by their parsed names. Series are looked up once per group and their
  * episode lists once per series.
@@ -711,9 +741,44 @@ async function matchByName(
         )
       : undefined;
     const ids = group.items.find((i) => i.parsed.ids?.musicbrainz)?.parsed.ids;
-    const match = await matchAlbum(files, music, { overrideId: override?.externalId, ids });
+    const source = remembering(music);
+    const match = await matchAlbum(files, source, { overrideId: override?.externalId, ids });
+    // A folder of single tracks, not an album: one file after the other.
+    if (!match.best && !override && !ids && isPileOfSingles(files)) return matchSingles(group, files, source);
+    setAlbumResults(group.items, match, override !== undefined);
+  };
+
+  const matchSingles = async (group: Group, files: AlbumFile[], source: MusicProvider) => {
+    for (const [i, file] of files.entries()) {
+      const item = group.items[i]!;
+      try {
+        const match = await matchAlbum([file], source, { byTitle: true });
+        if (match.best) {
+          match.confidence = Math.min(match.confidence, ASSUMED);
+          match.reasons.push(msg("matcher_reason_singleFile"));
+        }
+        setAlbumResults([item], match, false);
+        results.get(item.key)!.alone = true;
+      } catch (e) {
+        // What is found stays; this file and the ones after it are asked for again later.
+        options.onError?.(e, group.title);
+        for (const rest of group.items.slice(i))
+          results.set(rest.key, {
+            episodes: [],
+            alternatives: [],
+            confidence: 0,
+            reasons: [SOURCE_FAILED],
+            sourceFailed: true,
+            alone: true,
+          });
+        return;
+      }
+    }
+  };
+
+  const setAlbumResults = (items: MatchInput[], match: AlbumMatch, overridden: boolean) => {
     const byKey = new Map(match.assignments.map((a) => [a.file.key, a]));
-    for (const item of group.items) {
+    for (const item of items) {
       const assignment = byKey.get(item.key);
       const result: MatchResult = {
         best: match.best,
@@ -721,14 +786,14 @@ async function matchByName(
         alternatives: match.alternatives.map((a) => ({ candidate: a.candidate, score: a.score })),
         confidence: match.confidence,
         reasons: [...match.reasons],
-        overridden: Boolean(override),
+        overridden,
         track: assignment?.track,
         extraTrack: assignment?.extra || undefined,
       };
       if (assignment?.extra) {
         result.confidence = Math.min(result.confidence, 0.7);
         result.reasons.push(msg("matcher_reason_extraTrack"));
-      } else if (assignment && assignment.fit < 0.4 && !override && !match.byId) {
+      } else if (assignment && assignment.fit < 0.4 && !overridden && !match.byId) {
         result.confidence = Math.min(result.confidence, 0.7);
         result.reasons.push(msg("matcher_reason_trackUnsure"));
       }

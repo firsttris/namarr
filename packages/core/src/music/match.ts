@@ -349,7 +349,21 @@ export type AlbumMatchOptions = {
   overrideId?: string;
   /** IDs from the folder name (`[mbid-…]`). */
   ids?: ExternalIds;
+  /** The folder is no album: only the track's title is searched for. A release that fails to load then counts as a failed source. */
+  byTitle?: boolean;
 };
+
+/** A folder with more files than this is not looked up file by file: each costs several requests, one a second. */
+export const SINGLES_LIMIT = 30;
+
+/** Files that nothing but their folder holds together: no album tag and no track number anywhere. */
+export function isPileOfSingles(files: AlbumFile[]): boolean {
+  return (
+    files.length > 1 &&
+    files.length <= SINGLES_LIMIT &&
+    files.every(({ music: { tags, names } }) => !tags.album && tags.track === undefined && names.track === undefined)
+  );
+}
 
 const GAP_PENALTY_BELOW = 0.03;
 
@@ -359,7 +373,18 @@ const GAP_PENALTY_BELOW = 0.03;
  */
 export async function matchAlbum(files: AlbumFile[], music: MusicProvider, options: AlbumMatchOptions = {}): Promise<AlbumMatch> {
   const facts = albumFacts(files);
-  const withTracks = async (c: MediaCandidate) => (c.tracks?.length ? c : await music.album(c.id).catch(() => undefined));
+  if (options.byTitle) {
+    facts.album = undefined;
+    if (facts.artistGuessed) facts.artist = undefined;
+  }
+  let failed: unknown;
+  const withTracks = async (c: MediaCandidate) =>
+    c.tracks?.length
+      ? c
+      : await music.album(c.id).catch((e) => {
+          failed = e;
+          return undefined;
+        });
 
   if (options.ids?.musicbrainz && music.findById && !options.overrideId) {
     const best = await music.findById(options.ids);
@@ -381,7 +406,7 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   let repaired = false;
   const search = () =>
     music.searchAlbum({ album: facts.album, artist: facts.artist, year: facts.year, trackCount: facts.trackTotal ?? facts.files });
-  if (facts.album || (facts.artist && !facts.artistGuessed)) found = await search();
+  if (!options.byTitle && (facts.album || (facts.artist && !facts.artistGuessed))) found = await search();
   if (!found.length && facts.artistGuessed) {
     // The folder above was no artist: by the album alone.
     facts.artist = undefined;
@@ -427,6 +452,7 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   // For a file on its own a release that holds its title goes before one where only a length fits.
   const holdsTitle = (s: AlbumScore) =>
     files.length === 1 && s.score >= 0.5 && s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track));
+  if (options.byTitle && !loaded.length && failed) throw failed;
   const scored = loaded
     .map((c) => scoreAlbum(facts, files, c))
     .sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || b.score - a.score || (b.fit ?? 0) - (a.fit ?? 0));
