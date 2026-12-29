@@ -3070,5 +3070,6 @@
       }
     }
   ],
-  "storage_convertTo": "Umwandeln in"
+  "storage_convertTo": "Umwandeln in",
+  "download_state_notImported": "Nicht übernommen"
 }

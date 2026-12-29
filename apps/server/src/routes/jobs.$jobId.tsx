@@ -14,6 +14,7 @@ import { num } from "~/lib/format";
 import type { HistorySearch } from "~/lib/history-search";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
+import { finished, OUTCOMES } from "~/lib/outcomes";
 import { type Search, searchEnum } from "~/lib/search";
 import * as m from "~/paraglide/messages";
 
@@ -61,6 +62,7 @@ function JobDetail({ jobId }: { jobId: number }) {
   const counts = job.data?.counts;
   const live = progress[jobId];
   const status = live?.status ?? j?.status ?? "";
+  const outcome = finished(status, job.data?.outcome);
   const done = live?.done ?? j?.progressDone ?? 0;
   const total = live?.total ?? j?.progressTotal ?? 0;
   const undoAsk = async () => {
@@ -80,7 +82,7 @@ function JobDetail({ jobId }: { jobId: number }) {
         subtitle={
           j ? (
             <span className="[overflow-wrap:anywhere]">
-              {`${pickMsg(msgGroup.jobStatus, status)} · ${pickMsg(msgGroup.actions, j.config.action) ?? j.config.action} · ${j.sourcePaths.join(", ")}`}
+              {`${outcome ? OUTCOMES[outcome].label() : pickMsg(msgGroup.jobStatus, status)} · ${pickMsg(msgGroup.actions, j.config.action) ?? j.config.action} · ${j.sourcePaths.join(", ")}`}
             </span>
           ) : (
             "…"

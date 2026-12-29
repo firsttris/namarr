@@ -31,6 +31,7 @@ import { useLive } from "~/lib/events";
 import { ago, greeting, num, pct } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
+import { finished, OUTCOMES } from "~/lib/outcomes";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/")({
@@ -311,6 +312,9 @@ function Dashboard() {
               const done = live?.done ?? job.progressDone;
               const total = live?.total ?? job.progressTotal;
               const running = isAnalyzing(status) || status === "executing";
+              // Done keeps its full bar; anything else that is over is said in words, as in the list of jobs
+              const outcome = finished(status, job.outcome);
+              const said = outcome && outcome !== "done" ? OUTCOMES[outcome] : undefined;
               return (
                 <div key={job.id} role="row" className={cx(JOB_ROW, "py-3 text-[13px]", i < data.jobs.length - 1 && "border-b border-row")}>
                   <div role="cell">
@@ -347,8 +351,12 @@ function Dashboard() {
                         mode={job.config.mode}
                         label={m.job_title({ id: job.id })}
                       />
-                    ) : status === "undone" ? (
-                      <Chip tone="muted">{m.jobStatus_undone()}</Chip>
+                    ) : said ? (
+                      outcome === "undone" ? (
+                        <Chip tone="muted">{said.label()}</Chip>
+                      ) : (
+                        <span className={cx("text-xs font-medium", said.tone)}>{said.label()}</span>
+                      )
                     ) : (
                       <div className="flex items-center gap-2.5">
                         <Progress

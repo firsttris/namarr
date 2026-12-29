@@ -17,6 +17,7 @@ import {
   inboxGroups,
   inboxItems,
   inboxShares,
+  jobOutcomes,
   type LibraryFolder,
   listActionHistory,
   listInbox,
@@ -74,6 +75,10 @@ export const getDashboard = createServerFn({ method: "GET" })
     const downloads = downloadsNeedingYou(rt);
     const folders = listWatchFolders(rt.db);
     const jobs = listJobs(rt.db, 5);
+    const outcomes = jobOutcomes(
+      rt.db,
+      jobs.map((j) => j.id),
+    );
     return {
       stats,
       /** Failed downloads and captchas: they need the user like the files of the inbox. */
@@ -84,7 +89,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       inboxShares: inboxShares(rt.db, AUTO_APPROVE),
       // Counted in the database: right with more than a page of entries too.
       watchFolders: folders.map((f) => ({ ...f, inboxCount: inboxCountUnder(rt.db, f.path) })),
-      jobs,
+      jobs: jobs.map((j) => ({ ...j, outcome: outcomes.get(j.id)?.row.outcome })),
       /** No folders yet: namarr can neither find files nor put them anywhere. */
       noFolders: !getSettings(rt.db).folders.length,
       firstSteps: firstSteps(rt),

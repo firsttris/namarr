@@ -53,19 +53,22 @@ export function Downloads() {
             {downloads.map((d) => {
               const percent = d.group === "loading" ? d.progressPercent : null;
               const reason = d.reason ? localize(d.reason) : "";
-              const result = d.result ? pickMsg(msgGroup.downloadResults, d.result) : "";
+              // Loaded, but namarr could not take it in: that is the headline, not "downloaded"
+              const notTaken = d.group === "attention" && d.result === "failed" && d.state !== "failed";
+              const result = d.result && !notTaken ? pickMsg(msgGroup.downloadResults, d.result) : "";
               const active = d.group === "loading" || d.group === "queued";
               return (
                 <li
                   key={d.id}
                   aria-label={d.title}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-b border-solid border-row px-4 py-3 text-sm last:border-b-0 sm:px-5"
+                  // From md on three columns of fixed width, so that the states stand below each other
+                  className="flex flex-col gap-x-4 gap-y-2 border-0 border-b border-solid border-row px-4 py-3 text-sm last:border-b-0 sm:px-5 md:grid md:grid-cols-[minmax(0,1fr)_12rem_minmax(0,21rem)] md:items-center"
                 >
-                  <div className="flex min-w-0 flex-grow basis-64 flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium [overflow-wrap:anywhere]">{d.name}</span>
                     <span className="font-mono text-xs [overflow-wrap:anywhere] text-muted">{d.title}</span>
                   </div>
-                  <div className="flex min-w-0 flex-col gap-1 sm:w-56">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <span
                       className={cx(
                         "font-medium",
@@ -76,17 +79,19 @@ export function Downloads() {
                             : "text-strong",
                       )}
                     >
-                      {d.group === "finished" && d.state !== "removed"
-                        ? m.download_state_completed()
-                        : pickMsg(msgGroup.downloadStates, d.state)}
+                      {notTaken
+                        ? m.download_state_notImported()
+                        : d.group === "finished" && d.state !== "removed"
+                          ? m.download_state_completed()
+                          : pickMsg(msgGroup.downloadStates, d.state)}
                     </span>
                     <span className="text-xs [overflow-wrap:anywhere] text-muted">
                       {[result, percent === null ? "" : pct(percent / 100), reason].filter(Boolean).join(" · ")}
                     </span>
                     {percent !== null && <Progress value={percent / 100} tone="info" label={d.name} text={pct(percent / 100)} />}
                   </div>
-                  <div className="flex flex-col items-end gap-1 max-sm:w-full max-sm:items-start">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col items-start gap-1 md:items-end">
+                    <div className="flex flex-wrap items-center gap-2 md:justify-end">
                       {d.state === "awaiting_interaction" && d.interactionUrl && (
                         <a
                           href={d.interactionUrl}

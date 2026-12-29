@@ -205,14 +205,17 @@ export function ActionHistory({
               const to = splitPath(op.toPath);
               return (
                 <div key={op.id} role="row" className={cx(ROW, "border-b border-row py-2.5 text-[13px] last:border-b-0")}>
-                  <div role="cell" className="text-soft max-md:text-xs">
+                  <div role="cell" className="text-soft max-md:col-start-1 max-md:row-start-1 max-md:text-xs">
                     {dt.format(new Date(op.executedAt))}
                   </div>
-                  <div role="cell" className="text-soft max-md:text-xs">
+                  <div
+                    role="cell"
+                    className="min-w-0 text-soft [overflow-wrap:anywhere] max-md:col-start-1 max-md:row-start-2 max-md:text-xs"
+                  >
                     {op.action === "tracks" && op.removed ? removedText(op.removed) : actionName(op.action)}
                     {op.shift && <span className="block text-muted">{shiftText(op.shift, localeOf())}</span>}
                   </div>
-                  <div role="cell" className="flex min-w-0 flex-col gap-0.5 font-mono text-xs max-md:col-span-4 max-md:row-start-2">
+                  <div role="cell" className="flex min-w-0 flex-col gap-0.5 font-mono text-xs max-md:col-span-3 max-md:row-start-3">
                     <PathName path={op.fromPath} dir={from.dir} file={from.file} dirClassName="text-faint" fileClassName="text-muted" />
                     <span className="flex min-w-0 items-baseline gap-1">
                       <span aria-hidden="true">→</span>
@@ -220,7 +223,7 @@ export function ActionHistory({
                       <PathName path={op.toPath} dir={to.dir} file={to.file} dirClassName="text-dim" fileClassName="text-ink" />
                     </span>
                   </div>
-                  <div role="cell" className="max-md:text-xs">
+                  <div role="cell" className="max-md:col-start-2 max-md:row-span-2 max-md:row-start-1 max-md:text-xs">
                     {op.jobId && (
                       <Link
                         to="/jobs/$jobId"
@@ -232,7 +235,7 @@ export function ActionHistory({
                       </Link>
                     )}
                   </div>
-                  <div role="cell" className="text-right">
+                  <div role="cell" className="text-right max-md:col-start-3 max-md:row-span-2 max-md:row-start-1">
                     {op.undoneAt ? (
                       <Chip tone="muted">{m.history_undone()}</Chip>
                     ) : (
@@ -266,4 +269,4 @@ export function ActionHistory({
 }
 
 const ROW =
-  "grid grid-cols-[auto_minmax(0,1fr)_minmax(2.75rem,auto)_auto] items-center gap-x-3 gap-y-1.5 px-4 sm:px-5 md:grid-cols-[130px_110px_minmax(0,1fr)_70px_120px] md:gap-4";
+  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 px-4 sm:px-5 md:grid-cols-[130px_110px_minmax(0,1fr)_70px_120px] md:gap-4";

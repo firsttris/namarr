@@ -9,18 +9,9 @@ import { num } from "~/lib/format";
 import { type HistorySearch, isFiltered, jobQuery } from "~/lib/history-search";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
+import { OUTCOMES } from "~/lib/outcomes";
 import * as m from "~/paraglide/messages";
 import { HistoryFilters } from "./HistoryFilters";
-
-const OUTCOMES: Record<JobListRow["outcome"], { label: () => string; tone: string }> = {
-  running: { label: m.outcome_running, tone: "text-info" },
-  review: { label: m.outcome_review, tone: "text-accent" },
-  done: { label: m.outcome_done, tone: "text-ok" },
-  failed: { label: m.outcome_failed, tone: "text-danger" },
-  undone: { label: m.jobStatus_undone, tone: "text-muted" },
-  cancelled: { label: m.jobStatus_cancelled, tone: "text-muted" },
-  idle: { label: m.outcome_idle, tone: "text-muted" },
-};
 
 /** The second line of a result: how many files, or why it failed. */
 function detail(job: JobListRow, localize: (text: string) => string, live?: { done: number; total: number }): string {
