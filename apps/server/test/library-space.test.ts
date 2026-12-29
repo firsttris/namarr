@@ -5,6 +5,7 @@ import {
   arcPath,
   LINE,
   labelCandidates,
+  MIN_GROUP,
   MIN_TURN,
   searchSpace,
   shade,
@@ -65,6 +66,73 @@ describe("Speicher als Ringe", () => {
     const few = sunburst(spacePath(spaceTree([movie(1, 1000), movie(2, 500), movie(3, 1)], names), "movie").at(-1)!);
     expect(few.every((a) => a.to - a.from >= MIN_TURN)).toBe(true);
     expect(few.at(-1)!.other!.nodes.map((n) => n.name)).toEqual(["Film 2", "Film 3"]);
+  });
+
+  const GB = 1024 ** 3;
+  const films = (...sizes: number[]) => sizes.map((gb, i) => movie(i + 1, Math.round(gb * GB)));
+  /** As many films as in the report, each too small for a slice of its own. */
+  const many = films(...Array.from({ length: 1943 }, (_, i) => 0.3 + ((i * 7919) % 2400) / 100));
+  const moviesOf = (list: ReturnType<typeof films>) => spacePath(spaceTree(list, names), "movie").at(-1)!;
+  const groupsOf = (list: ReturnType<typeof films>) => sunburst(moviesOf(list)).flatMap((a) => (a.other?.range ? [a.other] : []));
+
+  it("teilt viele kleine Filme nach Größe, jeden in genau eine Scheibe, ohne Lücke", () => {
+    const level = moviesOf(many);
+    const arcs = sunburst(level);
+    expect(arcs.length).toBeGreaterThan(3);
+    const found = arcs.flatMap((a) => (a.node ? [a.node] : a.other.nodes));
+    expect(found).toHaveLength(1943);
+    expect(new Set(found.map((n) => n.key)).size).toBe(1943);
+    expect(arcs.reduce((n, a) => n + (a.node?.bytes ?? a.other!.bytes), 0)).toBe(level.bytes);
+    for (const [i, a] of arcs.entries()) expect(a.from).toBeCloseTo(arcs[i - 1]?.to ?? 0);
+    expect(arcs.at(-1)!.to).toBeCloseTo(1);
+    expect(new Set(arcs.map((a) => a.key)).size).toBe(arcs.length);
+    expect(arcs.every((a) => a.to - a.from >= MIN_GROUP)).toBe(true);
+    for (const { nodes, range, bytes } of groupsOf(many)) {
+      expect(bytes).toBe(nodes.reduce((n, c) => n + c.bytes, 0));
+      for (const node of nodes) {
+        const shown = Math.round((node.bytes / GB) * 10) / 10;
+        expect(shown >= range!.from && (range!.to === undefined || shown < range!.to)).toBe(true);
+      }
+    }
+  });
+
+  it("legt einen Film, der als 10,0 GB dasteht, nicht unter 10 GB", () => {
+    const list = films(9.97, ...Array(150).fill(12), ...Array(200).fill(8), ...Array(200).fill(2));
+    const group = groupsOf(list).find((g) => g.nodes.some((n) => n.name === "Film 1"))!;
+    expect(group.range!.from).toBe(10);
+  });
+
+  it("nimmt, was unter 1 GB angezeigt wird, auch dann als „unter 1 GB“, wenn es knapp darunter liegt", () => {
+    const list = films(0.999, ...Array(100).fill(1.5), ...Array(300).fill(0.5));
+    const group = groupsOf(list).find((g) => g.nodes.some((n) => n.name === "Film 1"))!;
+    expect(group.range).toEqual({ from: 0, to: 1 });
+  });
+
+  it("bleibt bei einer Scheibe „weitere“, wenn alle gleich groß sind, es wenige sind oder der Rest klein ist", () => {
+    for (const list of [films(...Array(500).fill(4)), films(100, ...Array(300).fill(0.1))]) {
+      const others = sunburst(moviesOf(list)).filter((a) => a.other);
+      expect(others).toHaveLength(1);
+      expect(others[0]!.other!.range).toBeUndefined();
+    }
+    expect(sunburst(moviesOf(films(30, 20, 10, 5))).every((a) => a.node)).toBe(true);
+    // Nothing takes space: nothing to draw, and nothing to divide by
+    expect(sunburst(moviesOf(films(...Array(30).fill(0))))).toEqual([]);
+  });
+
+  it("teilt auch den Ring der Filme in der Übersicht und viele Serien", () => {
+    const shows = Array.from({ length: 900 }, (_, i) => series(5000 + i, (1 + (i % 9)) * 2 * GB));
+    const arcs = sunburst(spaceTree([...many, ...shows], names));
+    for (const parent of ["/movie", "/series"]) {
+      const groups = arcs.filter((a) => a.depth === 1 && a.other?.parent.key === parent);
+      expect(groups.length).toBeGreaterThan(1);
+      expect(groups.every((a) => a.other!.range)).toBe(true);
+    }
+  });
+
+  it("teilt die Staffeln einer Serie nie, auch wenn es sehr viele sind", () => {
+    const long = series(1, ...Array.from({ length: 200 }, (_, i) => (1 + (i % 40)) * GB));
+    const arcs = sunburst(spacePath(spaceTree([long], names), 1).at(-1)!);
+    expect(arcs.flatMap((a) => (a.other ? [a.other.range] : []))).toEqual([undefined]);
   });
 
   it("zeigt Tausende gleich kleiner Titel als eine Scheibe", () => {
