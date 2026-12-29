@@ -2820,5 +2820,9 @@
   "convert_inBackupShared": "The original is still in the backup, and also held under a second name: deleting it frees nothing either.",
   "convert_playNew": "Play the new file",
   "convert_deleteOriginal": "Delete the original",
-  "convert_refused_captions": "The picture carries closed captions that AV1 cannot take along. H.265 keeps them."
+  "convert_refused_captions": "The picture carries closed captions that AV1 cannot take along. H.265 keeps them.",
+  "convert_nowThen": "{now} → {after}",
+  "convert_looking": "Looking at the files ({n}) …",
+  "convert_start": "Make smaller ({n})",
+  "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing."
 }

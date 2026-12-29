@@ -2820,5 +2820,9 @@
   "convert_inBackupShared": "Das Original liegt noch in der Sicherung und außerdem unter einem zweiten Namen: Auch sein Löschen macht nichts frei.",
   "convert_playNew": "Neue Datei abspielen",
   "convert_deleteOriginal": "Original löschen",
-  "convert_refused_captions": "Im Bild stecken Untertitel (Closed Captions), die AV1 nicht mitnehmen kann. Mit H.265 bleiben sie."
+  "convert_refused_captions": "Im Bild stecken Untertitel (Closed Captions), die AV1 nicht mitnehmen kann. Mit H.265 bleiben sie.",
+  "convert_nowThen": "{now} → {after}",
+  "convert_looking": "Dateien werden angesehen ({n}) …",
+  "convert_start": "Verkleinern ({n})",
+  "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei."
 }
