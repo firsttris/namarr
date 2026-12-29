@@ -180,6 +180,8 @@ type Current = {
   waitsToSwap?: boolean;
 };
 
+const filled = async (dir: string) => (await fs.readdir(dir).catch(() => [])).length > 0;
+
 export class ConvertService {
   private current?: Current;
   private stopped = false;
@@ -285,9 +287,30 @@ export class ConvertService {
   private async reachable(file: string): Promise<boolean> {
     if ((await isThere(path.dirname(file))) !== true) return false;
     if ((await isThere(file)) === true) return true;
-    const root = allowedRoots(getSettings(this.deps.db)).find((r) => isInside(file, r));
-    const filled = async (dir: string) => (await fs.readdir(dir).catch(() => [])).length > 0;
+    const root = this.rootOf(file);
     return (await filled(path.dirname(file))) && (!root || (await filled(root)));
+  }
+
+  /**
+   * A file that is gone for sure although its folder is empty now: the folder is there, and the library folder around
+   * it has something in it. An empty or missing library folder is a drive that is not mounted; in doubt it is not gone.
+   */
+  private async deleted(file: string): Promise<boolean> {
+    if ((await isThere(path.dirname(file))) !== true || (await isThere(file)) !== false) return false;
+    const root = this.rootOf(file);
+    return root !== undefined && root !== path.dirname(file) && (await filled(root));
+  }
+
+  /** The innermost allowed folder around the file. */
+  private rootOf(file: string): string | undefined {
+    return allowedRoots(getSettings(this.deps.db))
+      .filter((r) => isInside(file, r))
+      .sort((a, b) => b.length - a.length)[0];
+  }
+
+  /** Whether a queued file is to be taken up: it is there, or it has been deleted and its row has to say so. */
+  private async due(file: string): Promise<boolean> {
+    return (await this.reachable(file)) || (await this.deleted(file));
   }
 
   /** The files of the library that have a row in the queue which is not over. */
@@ -446,7 +469,7 @@ export class ConvertService {
     let next: Conversion | undefined;
     for (const row of listConversions(this.deps.db)) {
       if (row.state !== "queued" || row.step) continue;
-      if (await this.reachable(getLibraryFileById(this.deps.db, row.fileId)?.path ?? row.path)) {
+      if (await this.due(getLibraryFileById(this.deps.db, row.fileId)?.path ?? row.path)) {
         next = row;
         break;
       }
@@ -524,7 +547,7 @@ export class ConvertService {
       // Renamed by namarr meanwhile: the same file under its new name
       file = found.path;
       // The drive went since it was picked
-      if (!(await this.reachable(file))) {
+      if (!(await this.due(file))) {
         setConversion(db, row.id, { state: "queued" });
         return;
       }

@@ -92,8 +92,8 @@ const subtitleLabel = (sub: SidecarSubtitle) =>
 function LibraryTitlePage() {
   const initial = Route.useLoaderData();
   const { titleId } = Route.useParams();
-  const { season: seasonView, from, space, genre, year, note, sort, ...filtered } = Route.useSearch();
-  const cleanup = { genre, year, note, sort };
+  const { season: seasonView, from, space, kind, genre, year, note, sort, ...filtered } = Route.useSearch();
+  const cleanup = { kind, genre, year, note, sort };
   const numericId = Number(titleId);
   const qc = useQueryClient();
   const navigate = useNavigate();

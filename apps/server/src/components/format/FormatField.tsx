@@ -119,6 +119,7 @@ export function FormatField({ field, id, readOnly, hot, onHot, values, unloaded,
             autoComplete="off"
             onChange={(e) => field.input(e.target.value, e.target.selectionStart)}
             onKeyDown={field.keyDown}
+            onPointerDown={field.point}
             onSelect={() => {
               field.select();
               if (document.activeElement === area.current) onHot(caretToken());
@@ -186,7 +187,7 @@ export function FormatField({ field, id, readOnly, hot, onHot, values, unloaded,
         <div id={problemsId} role="alert" className="text-[13px] text-danger">
           {/* What breaks the format first; after that only what is its own mistake, not a consequence */}
           {[...(field.error ? [field.error] : []), ...shown.filter((p) => p.code === "unknownToken")].map((p) => (
-            <div key={`${p.start}-${p.code}`}>{problemText(p)}</div>
+            <div key={`${p.start}-${p.code}`}>{problemText(p, field.kind)}</div>
           ))}
         </div>
       )}

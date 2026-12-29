@@ -33,7 +33,7 @@ import {
   updateJobItem,
 } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
-import { chooseMatch, getLeftovers, getReplacements } from "~/functions/rename.functions";
+import { chooseMatch, getLeftovers, getReplacements, getSources } from "~/functions/rename.functions";
 import { refresherOf, useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
@@ -44,6 +44,7 @@ import { SERIES_SOURCES } from "~/lib/providers";
 import { patchItems } from "~/lib/refresh";
 import { readMemory, remember } from "~/lib/rename-memory";
 import {
+  type Counts,
   dirOf,
   FILTERS,
   type Filter,
@@ -69,6 +70,7 @@ import { runFingerprint } from "~/lib/run-fingerprint";
 import { type Search, searchEnum, searchNumber, searchString } from "~/lib/search";
 import { useTitle } from "~/lib/title";
 import * as m from "~/paraglide/messages";
+import type { SourceEntry } from "~/server/rename.server";
 
 /** "both" comes from links of earlier versions and means the lookup: rules afterwards are not set by hand any more. */
 type LinkMode = "media" | "rules" | "both";
@@ -119,7 +121,19 @@ function PickStep() {
     search.path ? new Map([[search.path, { path: search.path }]]) : (lastPick ?? new Map()),
   );
   const [unpack, setUnpack] = useState(false);
-  const picked = [...selection.values()];
+  // A link names a path alone: what lies in it is counted first, as for a tick in the list
+  const linked = search.path && selection.get(search.path);
+  const uncounted = linked && linked.video === undefined ? linked.path : undefined;
+  const counted = useQuery({
+    queryKey: ["sources", uncounted],
+    queryFn: () => getSources({ data: { path: uncounted } }),
+    enabled: uncounted !== undefined,
+    retry: false,
+  });
+  const counting = uncounted !== undefined && counted.isPending;
+  const picked = [...selection.values()].map((p) =>
+    p.path === uncounted && counted.data ? { ...p, ...countsOf(counted.data.entries, p.path) } : p,
+  );
   const guess = wayOf(picked);
   const way: Way = search.mode === "rules" ? "rules" : search.mode ? "media" : guess.way;
   const files = picked.reduce((n, p) => n + (p.video ?? 0) + (p.audio ?? 0) + (p.other ?? 0) + (p.archive ?? 0), 0);
@@ -162,11 +176,30 @@ function PickStep() {
                 : m.rename_picked({ n: num(picked.length), count: picked.length })}
         </p>
         {way === "media" && picked.length > 0 && <UnpackSwitch id="unpack" checked={unpack} onChange={setUnpack} />}
-        <Button variant="accent" size="lg" disabled={!picked.length || tooMany || create.isPending} onClick={() => create.mutate()}>
+        <Button
+          variant="accent"
+          size="lg"
+          disabled={!picked.length || tooMany || counting || create.isPending}
+          onClick={() => create.mutate()}
+        >
           {create.isPending ? m.workbench_creating() : m.rename_showNames()}
         </Button>
       </div>
     </>
+  );
+}
+
+/** A folder is listed itself; a file in the listing of its folder. */
+function countsOf(entries: SourceEntry[], path: string): Counts {
+  const own = entries.find((e) => e.path === path);
+  return (own ? [own] : entries).reduce(
+    (sum, e) => ({
+      video: sum.video + e.video,
+      audio: sum.audio + e.audio,
+      other: sum.other + e.other,
+      archive: sum.archive + e.archive,
+    }),
+    { video: 0, audio: 0, other: 0, archive: 0 },
   );
 }
 
@@ -454,7 +487,9 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
     (jobAction && jobAction !== "test" ? jobAction : way === "media" || job.data?.job.config.targetRoot ? "move" : "rename");
   const list = items.data ?? [];
   const [q, setQ] = useState("");
-  const [only, setOnly] = useState<Filter>("all");
+  const [chosenOnly, setOnly] = useState<Filter>("all");
+  // The last skipped file was taken back: its filter is gone, and with it what it narrowed
+  const only = chosenOnly === "skipped" && !list.some((i) => stateOf(i) === "skipped") ? "all" : chosenOnly;
   const filtering = q.trim() !== "" || only !== "all";
   /** After a run: the files one of the counts in the result line stands for. */
   const [picked, setPicked] = useState<Rest | "others">();
@@ -1103,20 +1138,22 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
           {!unsure && !view && (list.length >= FILTER_FROM || filtering) && (
             <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label={m.workbench_filterState()} className="flex flex-wrap gap-2">
-                {FILTERS[way].map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={only === f}
-                    onClick={() => setOnly(f)}
-                    className={cx(
-                      "min-h-11 cursor-pointer rounded-lg border px-3 text-[13px] font-medium",
-                      only === f ? "border-dim bg-active text-strong" : "border-line-2 bg-panel-2 text-soft hover:border-line-hover",
-                    )}
-                  >
-                    {FILTER_LABELS[f]()} {n(counts[f])}
-                  </button>
-                ))}
+                {FILTERS[way]
+                  .filter((f) => f !== "skipped" || counts.skipped > 0)
+                  .map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={only === f}
+                      onClick={() => setOnly(f)}
+                      className={cx(
+                        "min-h-11 cursor-pointer rounded-lg border px-3 text-[13px] font-medium",
+                        only === f ? "border-dim bg-active text-strong" : "border-line-2 bg-panel-2 text-soft hover:border-line-hover",
+                      )}
+                    >
+                      {FILTER_LABELS[f]()} {n(counts[f])}
+                    </button>
+                  ))}
               </div>
               <span className="flex-grow" />
               {filtering && (
@@ -1262,6 +1299,7 @@ const FILTER_LABELS: Record<Filter, () => string> = {
   exists: m.rename_filterExists,
   changed: m.rename_filterChanged,
   unchanged: m.rename_filterUnchanged,
+  skipped: m.rename_filterSkipped,
 };
 
 const REST_LABELS: Record<Rest | "others", (p: { n: string }) => string> = {

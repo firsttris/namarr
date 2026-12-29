@@ -4,7 +4,7 @@ import type { Parsed } from "@namarr/core/types";
 import type { JobItem } from "@namarr/db/types";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { getEpisodes } from "~/functions/rename.functions";
+import { getEpisodes, getTakenCompanions } from "~/functions/rename.functions";
 import { pct } from "~/lib/format";
 import { pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
@@ -24,6 +24,8 @@ type Props = {
   busy?: boolean;
   /** Another title for this file alone. */
   onSearch?: () => void;
+  /** A run is still ahead and leaves alone what is at the target. */
+  skipsTaken?: boolean;
 };
 
 export const explanationOf = (item: JobItem, template: string | undefined) => {
@@ -45,7 +47,7 @@ export const explanationOf = (item: JobItem, template: string | undefined) => {
 const code = (e: { season: number; episode: number }) => `S${String(e.season).padStart(2, "0")}E${String(e.episode).padStart(2, "0")}`;
 
 /** Below a file: where the parts of its new name come from, what goes with it, another episode, another folder. */
-export function FileDetails({ item, media, template, onChange, busy, onSearch }: Props) {
+export function FileDetails({ item, media, template, onChange, busy, onSearch, skipsTaken }: Props) {
   const localize = useLocalize();
   const [hot, setHot] = useState("");
   const [episode, setEpisode] = useState(false);
@@ -54,6 +56,13 @@ export function FileDetails({ item, media, template, onChange, busy, onSearch }:
   const match = item.matchJson as MatchResult | null;
   const parsed = item.parsedJson as Parsed | null;
   const explanation = useMemo(() => (media ? explanationOf(item, template) : undefined), [item, template, media]);
+  const taken = useQuery({
+    queryKey: ["taken", item.jobId, item.id, ...item.companions.map((c) => c.to)],
+    queryFn: () => getTakenCompanions({ data: { jobId: item.jobId, itemId: item.id } }),
+    enabled: skipsTaken && item.companions.some((c) => c.to),
+    // The disk may have changed since the row was last open
+    gcTime: 0,
+  });
   const series = match?.best?.kind === "series";
   const episodes = useQuery({
     queryKey: ["episodes", item.jobId, item.id, match?.best?.id],
@@ -86,6 +95,12 @@ export function FileDetails({ item, media, template, onChange, busy, onSearch }:
           {m.rename_comesAlong({ files: item.companions.map((c) => fileOf(c.to || c.from)).join(", ") })}
         </p>
       )}
+      {skipsTaken &&
+        taken.data?.map((file) => (
+          <p key={file} className="m-0 text-[13px] text-accent-soft [overflow-wrap:anywhere]">
+            {m.rename_companionTaken({ file })}
+          </p>
+        ))}
       {onChange && (
         <>
           <div className="flex flex-wrap gap-2">

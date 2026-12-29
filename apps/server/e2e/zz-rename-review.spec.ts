@@ -62,6 +62,9 @@ test("„Nochmal versuchen“ fragt, bevor etwas ersetzt wird", async ({ page })
   await page.getByRole("button", { name: "1 Datei umbenennen" }).click();
   const again = page.getByRole("button", { name: "Nochmal versuchen" });
   await expect(again).toBeVisible();
+  // Nothing ran, so the list keeps its ticks: the one of the failed file does not look ticked and fine
+  await expect(grid(page).getByRole("checkbox")).toHaveText("!");
+  await expect(grid(page).getByRole("checkbox")).toHaveAttribute("title", "fehlgeschlagen");
   // It is back, and somebody else's file lies where it wants to go
   files("retry", ["a.txt"]);
   files("retry", ["01 - a.txt"], "somebody else's");
@@ -81,6 +84,16 @@ test("ein liegen gebliebener Untertitel steht an der Datei, die Karte behauptet 
   await page.getByRole("button", { name: /^Format / }).click();
   await page.getByRole("textbox", { name: "Namensschema" }).fill("{n}/{s00e00}");
   await expect(grid(page).getByText("S02E01.mkv", { exact: false }).first()).toBeVisible();
+  // Before the run the opened row says that the subtitle's name is taken, as long as such a file is skipped
+  await grid(page)
+    .getByRole("button", { name: new RegExp(name) })
+    .click();
+  const takenNote = grid(page).getByText(`${name}.de.srt: Liegt schon am Ziel.`, { exact: false });
+  await expect(takenNote).toBeVisible();
+  await page.getByLabel("Konflikte").selectOption("overwrite");
+  await expect(takenNote).toHaveCount(0);
+  await page.getByLabel("Konflikte").selectOption("skip");
+  await expect(takenNote).toBeVisible();
   await page.getByRole("button", { name: "1 Datei verschieben" }).click();
   await expect(page.getByRole("button", { name: "Weitere umbenennen" })).toBeVisible();
   await expect(page.getByText("Alles liegt an seinem Platz.")).toHaveCount(0);
@@ -233,4 +246,33 @@ test("während eines Laufs wird nicht bei jedem Schritt neu gesucht, was liegen 
   await page.waitForTimeout(1000);
   expect(asked).toBeGreaterThan(0);
   expect(asked).toBeLessThanOrEqual(2);
+});
+
+test("ausgelassene Dateien lassen sich vor dem Lauf filtern", async ({ page }) => {
+  files(
+    "left-out",
+    Array.from({ length: 22 }, (_, i) => `f_${i + 10}.txt`),
+  );
+  await preview(page, "left-out", "rules");
+  await numbering(page);
+  const states = page.getByRole("group", { name: "Zustand" });
+  const skipped = states.getByRole("button", { name: /^Übersprungen/ });
+  await expect(states.getByRole("button", { name: /^Geändert/ })).toBeVisible();
+  await expect(skipped).toHaveCount(0);
+  await grid(page).getByRole("checkbox", { name: "f_11.txt einbeziehen" }).click();
+  await skipped.click();
+  await expect(grid(page).getByRole("checkbox")).toHaveCount(1);
+  // Taken back: the filter is gone, the list whole again
+  await grid(page).getByRole("checkbox", { name: "f_11.txt einbeziehen" }).click();
+  await expect(skipped).toHaveCount(0);
+  await expect(grid(page).getByRole("checkbox")).not.toHaveCount(1);
+});
+
+test("ein Verweis auf einen Musikordner sucht Alben, keine Filme", async ({ page }) => {
+  files("linked-music", ["01 - Opening.flac", "02 - Middle.flac"]);
+  await page.goto(`/rename?path=${encodeURIComponent(path.join(root, "linked-music"))}`);
+  await expect(page.getByRole("status").filter({ hasText: "2 Dateien" })).toBeVisible();
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  await expect(page).toHaveURL(/job=\d+/);
+  await expect(page.getByRole("button", { name: /MusicBrainz/ })).toBeVisible();
 });

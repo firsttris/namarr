@@ -86,22 +86,33 @@ export const PALETTE: Record<FormatKind, { first: string[]; more: string[] }> = 
 
 /** Tokens this kind never has a value for: not offered while typing. */
 const NOT_FOR: Record<FormatKind, string[]> = {
-  movie: ["network"],
-  series: ["collection", "director"],
+  // A film's title is its name, {n}: {t} is an episode's, {title} a track's
+  movie: ["network", "t", "title"],
+  series: ["collection", "director", "title"],
   album: ["collection", "genre", "genres", "director", "certification", "network"],
+};
+
+/** The token this kind means where somebody reaches for one that is not its own. */
+const MEANT: Record<FormatKind, Partial<Record<string, string>>> = {
+  movie: { t: "n", title: "n" },
+  series: { title: "t" },
+  album: {},
 };
 
 /** Tokens for what is typed after `{`: the code itself first, then codes that begin with it, then plain names. */
 export function suggestions(kind: FormatKind, query: string): string[] {
   const q = query.trim().toLowerCase();
-  const rank = (t: string) => (t === q ? 0 : t.startsWith(q) ? 1 : q && tokenLabel(t).toLowerCase().includes(q) ? 2 : 3);
+  // "title" and "Titel" are what a film's name is looked for with
+  const forName = kind === "movie" && q !== "" && ("title".startsWith(q) || "titel".startsWith(q));
+  const rank = (t: string) =>
+    t === "n" && forName ? -1 : t === q ? 0 : t.startsWith(q) ? 1 : q && tokenLabel(t).toLowerCase().includes(q) ? 2 : 3;
   return TOKEN_NAMES.filter((t) => !NOT_FOR[kind].includes(t) && rank(t) < 3)
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, 8);
 }
 
 /** A mistake of the format in plain words. */
-export function problemText(problem: Problem): string {
+export function problemText(problem: Problem, kind: FormatKind): string {
   const name = problem.value ?? "";
   switch (problem.code) {
     case "missingClose":
@@ -114,10 +125,10 @@ export function problemText(problem: Problem): string {
       return m.mistake_unclosedBlock({ name });
     case "unknownFilter":
       return m.mistake_unknownFilter({ name });
-    case "unknownToken":
-      return [m.mistake_unknownToken({ name }), problem.suggestion && m.mistake_didYouMean({ name: problem.suggestion })]
-        .filter(Boolean)
-        .join(" ");
+    case "unknownToken": {
+      const meant = problem.suggestion && (MEANT[kind][problem.suggestion] ?? problem.suggestion);
+      return [m.mistake_unknownToken({ name }), meant && m.mistake_didYouMean({ name: meant })].filter(Boolean).join(" ");
+    }
     default:
       return m.mistake_invalid({ name });
   }

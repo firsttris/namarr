@@ -16,16 +16,20 @@ export function LinkButton({ className, type = "button", ...rest }: ButtonHTMLAt
 }
 
 /** A tick as the list draws it; the button or label around it carries the state. */
-export function Tick({ state }: { state: boolean | "mixed" }) {
+export function Tick({ state }: { state: boolean | "mixed" | "failed" }) {
   return (
     <span
       aria-hidden="true"
       className={cx(
         "grid h-5 w-5 flex-none place-items-center rounded-[5px] border text-[13px] leading-none font-bold",
-        state ? "border-accent-fill bg-accent-fill text-accent-ink" : "border-line-3",
+        state === "failed"
+          ? "border-danger bg-danger/15 text-danger"
+          : state
+            ? "border-accent-fill bg-accent-fill text-accent-ink"
+            : "border-line-3",
       )}
     >
-      {state === "mixed" ? "–" : state ? "✓" : ""}
+      {state === "failed" ? "!" : state === "mixed" ? "–" : state ? "✓" : ""}
     </span>
   );
 }

@@ -2912,7 +2912,7 @@
   "formats_tabs": "Formate",
   "formats_format": "Format",
   "formats_unsaved": "Noch nicht gespeichert",
-  "formats_hintType": "Tippen oder rechts einen Baustein anklicken",
+  "formats_hintType": "Tippen oder einen Baustein anklicken",
   "formats_hintBuiltin": "Eingebaut. Kopieren, um es zu ändern.",
   "formats_file": "Datei",
   "formats_becomes": "Wird zu",
@@ -3513,6 +3513,7 @@
   "rename_twoEach": "Je zwei Folgen",
   "rename_manyEach": "Je {n} Folgen",
   "rename_comesAlong": "Kommt mit: {files}",
+  "rename_companionTaken": "{file}: Liegt schon am Ziel. Bleibt hier liegen, solange unten „Überspringen“ steht.",
   "rename_otherEpisode": "Andere Folge",
   "rename_otherFolder": "Anderer Zielordner",
   "rename_folderReset": "Eigenes Ziel entfernen",
@@ -3541,6 +3542,7 @@
   "rename_filterExists": "Schon da",
   "rename_filterChanged": "Geändert",
   "rename_filterUnchanged": "Unverändert",
+  "rename_filterSkipped": "Übersprungen",
   "rename_waiting": [
     {
       "declarations": ["input n", "input count", "local countPlural = count: plural"],
