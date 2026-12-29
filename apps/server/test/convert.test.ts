@@ -203,6 +203,16 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     expect(service.listed([unread], choice).files[0]).toMatchObject({ queued: true });
   }, 90_000);
 
+  it("die Liste kennt, was die Prüfung aus einer noch nicht gelesenen Datei erfahren hat", async () => {
+    const id = await add("Neu.mkv");
+    setFileMedia(db, getLibraryFileById(db, id)!, null, []);
+    service.pause();
+    expect(service.listed([id], choice).files[0]!.estimate).toBeUndefined();
+    const [looked] = (await service.preview([id], choice)).files;
+    expect(looked!.estimate).toBeDefined();
+    expect(service.listed([id], choice).files[0]!.estimate).toBe(looked!.estimate);
+  }, 90_000);
+
   it("lässt aus, was nicht geht oder sich nicht lohnt, und sagt warum", async () => {
     const dv = await add("DV.mkv", { hdr: "DV" });
     const good = await add();

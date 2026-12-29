@@ -1,5 +1,4 @@
 import { type Choice, type ConvertQuality, choiceKey, FORMATS, type Format, QUALITIES, type Range } from "@namarr/core/convert/options";
-import { msg } from "@namarr/core/i18n";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useModalDialog } from "~/components/LibraryTitleModals";
@@ -7,6 +6,7 @@ import { SampleResults } from "~/components/SampleResults";
 import { Button, cx, ErrorNote } from "~/components/ui";
 import { convertFilesFn, getConvertEstimatesFn, listConvertFilesFn, previewConvertFn } from "~/functions/convert.functions";
 import { cancelSampleFn, closeSampleFn, getSampleFn, startSampleFn } from "~/functions/sample.functions";
+import { inPortions, merged, WORTH_SHARE, waitsForTime } from "~/lib/convert-many";
 import { choiceName, FORMAT_TEXT, QUALITY_TEXT, roughText, timeText } from "~/lib/convert-text";
 import { focusFile } from "~/lib/focus-file";
 import { localeOf, useLocalize } from "~/lib/i18n";
@@ -18,9 +18,6 @@ import * as m from "~/paraglide/messages";
  * Making videos smaller: choose, see about what that gives, and start. For one file a sample can be looked at first;
  * several are listed, each with what it would become.
  */
-
-/** From here on the new file is hardly smaller, and the old one would stay. */
-const WORTH_SHARE = 0.9;
 
 /** A few large buttons, one of them pressed. `hint` is part of the button's name. */
 function Choices<T extends string>({
@@ -308,6 +305,8 @@ function One({ fileId, name, onClose }: { fileId: number; name: string; onClose:
 
 /** So many files are looked at with one call, so that the dialog says how far it is. */
 const PORTION = 10;
+/** The most one call of the server takes. */
+const AT_ONCE = 1000;
 
 function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onClose: () => void }) {
   const locale = localeOf();
@@ -316,15 +315,6 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
   const [choice, setChoice] = useState<Choice>({ format: "h265", quality: "balanced" });
   const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set());
   const { format } = choice;
-  // At once, from what the library knows: name, size and what each choice would give
-  const list = useQuery({
-    queryKey: ["convert-list", fileIds, format],
-    queryFn: () => listConvertFilesFn({ data: { fileIds, ...choice } }),
-    // Asked again while the speed of this machine is being measured
-    refetchInterval: (q) =>
-      q.state.dataUpdateCount < 20 && q.state.data?.files.some((f) => !f.skip && f.estimate && !f.seconds) ? 3000 : false,
-    gcTime: 0,
-  });
   // What only the files themselves say, a few at a time; closing the dialog stops it
   const checks = useInfiniteQuery({
     queryKey: ["convert-preview", fileIds, format],
@@ -334,12 +324,39 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
+  const checked = (checks.data?.pages ?? []).flatMap((p) => p.files);
+  // At once, from what the library knows: name, size and what each choice would give
+  const list = useQuery({
+    queryKey: ["convert-list", fileIds, format],
+    queryFn: async () => {
+      const answers = await Promise.all(
+        inPortions(fileIds, AT_ONCE).map((ids) => listConvertFilesFn({ data: { fileIds: ids, ...choice } })),
+      );
+      return { files: answers.flatMap((a) => a.files) };
+    },
+    // Asked again while the speed of this machine is being measured, for what only a look at a file knows of too
+    refetchInterval: (q) =>
+      q.state.dataUpdateCount < 20 && waitsForTime(merged(q.state.data?.files ?? [], checked, choice)) ? 3000 : false,
+    gcTime: 0,
+  });
   const { hasNextPage, isFetching, isError, fetchNextPage } = checks;
   useEffect(() => {
     if (hasNextPage && !isFetching && !isError) void fetchNextPage();
   }, [hasNextPage, isFetching, isError, fetchNextPage]);
+  // Once more when every file has been looked at: what that found out about unread ones is in the list then
+  const all = Boolean(checks.data) && !hasNextPage;
+  const { refetch } = list;
+  useEffect(() => {
+    if (all) void refetch();
+  }, [all, refetch]);
   const convert = useMutation({
-    mutationFn: (ids: number[]) => convertFilesFn({ data: { fileIds: ids, ...choice } }),
+    mutationFn: async (ids: number[]) => {
+      const skipped = [];
+      for (const portion of inPortions(ids, AT_ONCE)) {
+        skipped.push(...(await convertFilesFn({ data: { fileIds: portion, ...choice } })).skipped);
+      }
+      return { skipped };
+    },
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: ["convert"] });
       if (result.skipped.length) {
@@ -354,17 +371,9 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
       });
     },
   });
-  const checked = new Map((checks.data?.pages ?? []).flatMap((p) => p.files).map((f) => [f.fileId, f]));
-  const files = (list.data?.files ?? []).map((listed) => {
-    // The list knows best what is queued; the look at the file, everything else
-    const f = listed.queued ? listed : (checked.get(listed.fileId) ?? listed);
-    const size = f.choices[choiceKey(choice)];
-    const small = size?.size !== undefined && size.size >= f.size * WORTH_SHARE;
-    const skip = f.blocked || f.queued ? f.skip : small ? msg("convert_skip_small") : undefined;
-    return { ...f, estimate: size?.size, seconds: size?.seconds, skip };
-  });
+  const files = merged(list.data?.files ?? [], checked, choice);
   const chosen = files.filter((f) => !f.skip && !unticked.has(f.fileId));
-  const done = Math.min(fileIds.length, checked.size);
+  const done = Math.min(fileIds.length, checked.length);
   const error = list.error ?? checks.error;
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   const now = sum(chosen.map((f) => f.size));

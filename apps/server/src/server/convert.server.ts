@@ -40,6 +40,7 @@ import {
   getSettings,
   insertOperation,
   isBeingHandled,
+  isConversionOpen,
   isConvertPaused,
   type LibraryFileRow,
   listConversions,
@@ -233,6 +234,8 @@ export class ConvertService {
   }
 
   private readonly looked = new Map<string, string | undefined>();
+  /** What was read of files the library has not looked into yet, so that the list knows it too. */
+  private readonly inspected = new Map<string, NonNullable<LibraryFileRow["media"]>>();
 
   /** Why the file itself says no (interlaced and the like), remembered while it is the same: the preview asks again. */
   private async refusedBy(file: string, seen: string, choice: Choice): Promise<string | undefined> {
@@ -251,7 +254,10 @@ export class ConvertService {
   /** A file the library has not looked into yet is looked into here, so that it can be estimated. */
   private async known(row: LibraryFileRow): Promise<LibraryFileRow> {
     if (row.media) return row;
-    return { ...row, media: (await inspectVideo(row.path, (file) => probeVerdict(file, this.deps.ffprobe))) ?? null };
+    const media = (await inspectVideo(row.path, (file) => probeVerdict(file, this.deps.ffprobe))) ?? null;
+    if (media) this.inspected.set(`${row.size}:${row.path}`, media);
+    for (const old of [...this.inspected.keys()].slice(0, -5000)) this.inspected.delete(old);
+    return { ...row, media };
   }
 
   /** For the dialog: at once, from what the library knows. Measuring the speed goes on behind it. */
@@ -299,7 +305,12 @@ export class ConvertService {
     void this.benchmark();
     const speeds = this.speeds();
     const open = this.openFiles();
-    return { files: fileIds.map((id) => this.listedFile(id, choice, speeds, open, getLibraryFileById(this.deps.db, id))) };
+    const files = fileIds.map((id) => {
+      const row = getLibraryFileById(this.deps.db, id);
+      const read = row && !row.media ? this.inspected.get(`${row.size}:${row.path}`) : undefined;
+      return this.listedFile(id, choice, speeds, open, row && read ? { ...row, media: read } : row);
+    });
+    return { files };
   }
 
   private listedFile(fileId: number, choice: Choice, speeds: Speed[], open: Set<number>, row: LibraryFileRow | undefined): PreviewFile {
@@ -368,7 +379,7 @@ export class ConvertService {
         if (refused) throw new Error(refused);
         const stat = await this.reach(row.path);
         // Asked here, after the waiting: two clicks queue it once
-        if (this.openFiles().has(fileId)) throw new Error(msg("convert_skip_queued"));
+        if (isConversionOpen(this.deps.db, fileId)) throw new Error(msg("convert_skip_queued"));
         addConversion(this.deps.db, { fileId, path: row.path, size: stat.size, mtime: Math.round(stat.mtimeMs), ...choice });
         queued++;
       } catch (e) {

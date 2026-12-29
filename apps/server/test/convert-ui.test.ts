@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LangProvider } from "~/lib/i18n";
 import { ConvertDialog } from "../src/components/ConvertDialog.tsx";
+import { inPortions, merged, waitsForTime } from "../src/lib/convert-many.ts";
 import { getLocale, overwriteGetLocale } from "../src/paraglide/runtime.js";
 import type { PreviewFile } from "../src/server/convert.server.ts";
 
@@ -86,5 +87,33 @@ describe("Verkleinern, mehrere Dateien", () => {
     // 10 minutes and 20 minutes
     expect(page).toContain("ca. 30 Min.");
     expect(page).toContain("Bei der Dauer fehlen: 1.");
+  });
+
+  it("zeigt die Zeit, die erst gemessen war, nachdem die Datei schon geprüft war", () => {
+    const untimed = (id: number) => ({ ...file(id, 1000, 300), seconds: undefined, choices: { "h265-balanced": { size: 300 * MB } } });
+    const qc = client();
+    qc.setQueryData(CHECKS, { pages: [{ files: [untimed(1), untimed(2), untimed(3)] }], pageParams: [0] });
+    qc.setQueryData(LIST, { files: [file(1, 1000, 300), file(2, 1000, 300), file(3, 1000, 300)] });
+    expect(html(qc)).toContain("ca. 30 Min.");
+  });
+
+  it("fragt weiter, solange eine Datei eine Größe und noch keine Zeit hat, auch wenn nur die Prüfung sie kennt", () => {
+    // The library has not read the file: only the look at it knows its size
+    const listed = file(1, 1000);
+    const checked = { ...file(1, 1000, 300), seconds: undefined, choices: { "h265-balanced": { size: 300 * MB } } };
+    const choice = { format: "h265", quality: "balanced" } as const;
+    expect(waitsForTime(merged([listed], [checked], choice))).toBe(true);
+    // Once the list knows it too, with the time: nothing left to ask
+    expect(waitsForTime(merged([file(1, 1000, 300)], [checked], choice))).toBe(false);
+    expect(waitsForTime(merged([listed], [{ ...checked, blocked: true, skip: "x" }], choice))).toBe(false);
+  });
+
+  it("schickt mehr als 1000 Dateien in Teilen", () => {
+    expect(
+      inPortions(
+        Array.from({ length: 2500 }, (_, i) => i),
+        1000,
+      ).map((p) => p.length),
+    ).toEqual([1000, 1000, 500]);
   });
 });
