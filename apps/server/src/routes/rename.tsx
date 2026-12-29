@@ -427,10 +427,15 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const live = progress[jobId];
   const known = live?.status ?? job.data?.job.status;
   const lastStatus = useRef(known);
+  /** Runs (and other work of the server) that ended while this page was open. */
+  const [ended, setEnded] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the change of the status counts
   useEffect(() => {
     // The first one says nothing new: the list is on its way already
-    if (lastStatus.current && known && known !== lastStatus.current && !BUSY.includes(known)) void reload();
+    if (lastStatus.current && known && known !== lastStatus.current && !BUSY.includes(known)) {
+      void reload();
+      setEnded((n) => n + 1);
+    }
     lastStatus.current = known;
   }, [known]);
 
@@ -448,12 +453,15 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   /** After a run: the files one of the counts in the result line stands for. */
   const [picked, setPicked] = useState<Rest | "others">();
 
+  /**
+   * What stays in the source folders. Every answer walks them, so: once, and once more after each run, when it is over.
+   */
   const leftovers = useQuery({
-    // Asked again after a run: what it could not take along lies there now. Not while it goes: every answer walks the
-    // whole source folders
-    queryKey: ["leftovers", jobId, list.length, list.filter((i) => i.state === "done").length, job.data?.job.status],
+    queryKey: ["leftovers", jobId, ended],
     queryFn: () => getLeftovers({ data: { jobId } }),
-    enabled: items.data !== undefined && job.data !== undefined && !BUSY.includes(progress[jobId]?.status ?? job.data.job.status),
+    enabled: known !== undefined && !BUSY.includes(known),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
   });
   // How many files each count stands for; the button shows exactly these, both by `restOf`
   const rests = useMemo(() => {
