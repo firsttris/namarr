@@ -46,6 +46,8 @@ function isOutdated(sqlite: Database, folder: string): boolean {
  */
 export function openDatabase(file: string, options: { migrationsFolder?: string; onBackupError?: (err: unknown) => void } = {}): Db {
   const sqlite = new Database(file, { create: true });
+  // First of all: another process that is just closing the file holds it for a moment, and WAL needs it alone
+  sqlite.exec("PRAGMA busy_timeout = 5000;");
   sqlite.exec("PRAGMA journal_mode = WAL;");
   // With WAL, NORMAL stays consistent after a crash and saves an fsync per write (a preview
   // writes thousands of items); 64 MB page cache, temporary tables in memory.
@@ -53,7 +55,6 @@ export function openDatabase(file: string, options: { migrationsFolder?: string;
   sqlite.exec("PRAGMA cache_size = -64000;");
   sqlite.exec("PRAGMA temp_store = MEMORY;");
   sqlite.exec("PRAGMA foreign_keys = ON;");
-  sqlite.exec("PRAGMA busy_timeout = 5000;");
   // Drizzle compiles every statement anew; `query` keeps the compiled ones
   const { prepare } = sqlite;
   let inQuery = false;
