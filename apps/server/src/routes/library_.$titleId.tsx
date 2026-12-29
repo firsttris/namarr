@@ -383,6 +383,8 @@ function LibraryTitlePage() {
                 ? { tab: "cleanup", ...cleanup }
                 : { tab: "overview", ...filtered }
           }
+          // The overview and "Clean up" come back to where they were; the overview scrolls there itself
+          resetScroll={from !== "storage" && from !== "cleanup" ? false : undefined}
           className={buttonClass({ variant: "ghost", size: "sm" })}
         >
           ← {m.library_backToLibrary()}
