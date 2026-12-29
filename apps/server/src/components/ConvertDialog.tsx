@@ -1,10 +1,11 @@
 import { type Choice, type ConvertQuality, choiceKey, FORMATS, type Format, QUALITIES, type Range } from "@namarr/core/convert/options";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useId, useState } from "react";
+import { msg } from "@namarr/core/i18n";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useModalDialog } from "~/components/LibraryTitleModals";
 import { SampleResults } from "~/components/SampleResults";
 import { Button, cx, ErrorNote } from "~/components/ui";
-import { convertFilesFn, getConvertEstimatesFn, previewConvertFn } from "~/functions/convert.functions";
+import { convertFilesFn, getConvertEstimatesFn, listConvertFilesFn, previewConvertFn } from "~/functions/convert.functions";
 import { cancelSampleFn, closeSampleFn, getSampleFn, startSampleFn } from "~/functions/sample.functions";
 import { choiceName, FORMAT_TEXT, QUALITY_TEXT, roughText, timeText } from "~/lib/convert-text";
 import { focusFile } from "~/lib/focus-file";
@@ -305,28 +306,45 @@ function One({ fileId, name, onClose }: { fileId: number; name: string; onClose:
   );
 }
 
+/** So many files are looked at with one call, so that the dialog says how far it is. */
+const PORTION = 10;
+
 function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onClose: () => void }) {
   const locale = localeOf();
   const localize = useLocalize();
   const client = useQueryClient();
   const [choice, setChoice] = useState<Choice>({ format: "h265", quality: "balanced" });
   const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set());
-  const preview = useQuery({
-    queryKey: ["convert-preview", fileIds, choice.format, choice.quality],
-    queryFn: () => previewConvertFn({ data: { fileIds, ...choice } }),
-    placeholderData: keepPreviousData,
+  const { format } = choice;
+  // At once, from what the library knows: name, size and what each choice would give
+  const list = useQuery({
+    queryKey: ["convert-list", fileIds, format],
+    queryFn: () => listConvertFilesFn({ data: { fileIds, ...choice } }),
     // Asked again while the speed of this machine is being measured
     refetchInterval: (q) =>
-      q.state.dataUpdateCount < 20 && q.state.data?.files.some((f) => !f.skip && f.estimate !== undefined && !f.seconds) ? 3000 : false,
+      q.state.dataUpdateCount < 20 && q.state.data?.files.some((f) => !f.skip && f.estimate && !f.seconds) ? 3000 : false,
     gcTime: 0,
   });
+  // What only the files themselves say, a few at a time; closing the dialog stops it
+  const checks = useInfiniteQuery({
+    queryKey: ["convert-preview", fileIds, format],
+    queryFn: ({ pageParam }) => previewConvertFn({ data: { fileIds: fileIds.slice(pageParam, pageParam + PORTION), ...choice } }),
+    initialPageParam: 0,
+    getNextPageParam: (_last, _pages, at) => (at + PORTION < fileIds.length ? at + PORTION : undefined),
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+  const { hasNextPage, isFetching, isError, fetchNextPage } = checks;
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetching, isError, fetchNextPage]);
   const convert = useMutation({
     mutationFn: (ids: number[]) => convertFilesFn({ data: { fileIds: ids, ...choice } }),
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: ["convert"] });
       if (result.skipped.length) {
         // Still pending meanwhile: what is queued now is left out before the button can be pressed again
-        await client.invalidateQueries({ queryKey: ["convert-preview"] });
+        await client.invalidateQueries({ queryKey: ["convert-list"] });
         return;
       }
       onClose();
@@ -336,8 +354,18 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
       });
     },
   });
-  const files = preview.data?.files ?? [];
+  const checked = new Map((checks.data?.pages ?? []).flatMap((p) => p.files).map((f) => [f.fileId, f]));
+  const files = (list.data?.files ?? []).map((listed) => {
+    // The list knows best what is queued; the look at the file, everything else
+    const f = listed.queued ? listed : (checked.get(listed.fileId) ?? listed);
+    const size = f.choices[choiceKey(choice)];
+    const small = size?.size !== undefined && size.size >= f.size * WORTH_SHARE;
+    const skip = f.blocked || f.queued ? f.skip : small ? msg("convert_skip_small") : undefined;
+    return { ...f, estimate: size?.size, seconds: size?.seconds, skip };
+  });
   const chosen = files.filter((f) => !f.skip && !unticked.has(f.fileId));
+  const done = Math.min(fileIds.length, checked.size);
+  const error = list.error ?? checks.error;
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   const now = sum(chosen.map((f) => f.size));
   // What cannot be estimated is said, not counted as saving nothing
@@ -345,8 +373,13 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
   const unestimated = chosen.length - estimable.length;
   const before = sum(estimable.map((f) => f.size));
   const then = sum(estimable.map((f) => f.estimate!));
-  const seconds = estimable.every((f) => f.seconds !== undefined) ? sum(estimable.map((f) => f.seconds!)) : undefined;
+  // The time is often known where the size is not: it counts
+  const timed = chosen.filter((f) => f.seconds !== undefined);
+  const untimed = chosen.length - timed.length;
+  const measuring = estimable.some((f) => f.seconds === undefined);
+  const seconds = timed.length ? sum(timed.map((f) => f.seconds!)) : undefined;
   const hardlinked = chosen.filter((f) => f.hardlinked).length;
+  const formatCount = (value: number) => new Intl.NumberFormat(locale).format(value);
   const bytes = (value: number) => m.convert_about({ value: formatBytes(value, locale) });
   const toggle = (fileId: number, ticked: boolean) => {
     const next = new Set(unticked);
@@ -357,7 +390,10 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
 
   return (
     <Frame about={`${name} · ${m.convert_now({ size: formatBytes(now, locale) })}`} onClose={onClose}>
-      <ErrorNote error={preview.error && localize(preview.error.message)} onRetry={() => void preview.refetch()} />
+      <ErrorNote
+        error={error && localize(error.message)}
+        onRetry={() => void (list.error ? list.refetch() : checks.data ? checks.fetchNextPage() : checks.refetch())}
+      />
       <ChoiceFields
         choice={choice}
         onChange={setChoice}
@@ -366,29 +402,39 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
           return sizes.length ? bytes(sum(sizes)) : undefined;
         }}
       />
-      {preview.isFetching && (
+      {list.isPending && (
         <p role="status" className="m-0 text-sm text-muted">
-          {m.convert_looking({ n: fileIds.length })}
+          {m.sample_reading()}
         </p>
       )}
-      {preview.data && (
+      {list.data && done < fileIds.length && !error && (
+        <p role="status" className="m-0 text-sm text-muted">
+          {m.convert_checked({ n: formatCount(done), total: formatCount(fileIds.length) })}
+        </p>
+      )}
+      {list.data && (
         <>
           <Figures
             label={choiceName(choice)}
             after={estimable.length ? bytes(then) : m.convert_unknown()}
             saves={estimable.length ? bytes(Math.max(0, before - then)) : m.convert_unknown()}
             time={
-              !estimable.length
-                ? m.convert_unknown()
+              measuring
+                ? m.convert_measuring()
                 : seconds === undefined
-                  ? m.convert_measuring()
+                  ? m.convert_unknown()
                   : m.convert_about({ value: roughText(rough(seconds), locale) })
             }
           />
           <p className="m-0 text-[13px] text-muted">
             {m.convert_estimatedNote()} {m.convert_keepsNote()} {m.convert_freeNote()}
           </p>
-          {unestimated > 0 && <p className="m-0 text-[13px] text-accent">{m.convert_noEstimate({ n: unestimated })}</p>}
+          {unestimated > 0 && (
+            <p className="m-0 text-[13px] text-accent">
+              {m.convert_noEstimate({ n: unestimated })}
+              {untimed > 0 && !measuring && ` ${m.convert_noTime({ n: untimed })}`}
+            </p>
+          )}
           {hardlinked > 0 && <p className="m-0 text-[13px] text-accent">{m.convert_hardlinkedSome({ n: hardlinked })}</p>}
           <ul className="m-0 flex list-none flex-col divide-y divide-row p-0 text-[13px]">
             {files.map((f) => (
@@ -430,7 +476,7 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
         <Button
           variant="accent"
           className="min-h-11"
-          disabled={!chosen.length || preview.isPlaceholderData || convert.isPending}
+          disabled={!chosen.length || convert.isPending}
           onClick={() => convert.mutate(chosen.map((f) => f.fileId))}
         >
           {m.convert_start({ n: chosen.length })}

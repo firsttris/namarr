@@ -3108,8 +3108,9 @@
   "convert_freeNote": "The space is only free once you delete the original.",
   "convert_deleteRefused": "namarr did not delete the original: it may be the last copy, or the drive does not allow it.",
   "convert_nowThen": "{now} → {after}",
-  "convert_looking": "Looking at the files ({n}) …",
   "convert_start": "Make smaller ({n})",
   "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
-  "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”."
+  "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
+  "convert_checked": "{n} of {total} checked. The sums still change.",
+  "convert_noTime": "Missing from the time: {n}."
 }

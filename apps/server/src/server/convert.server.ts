@@ -114,6 +114,8 @@ export type PreviewFile = {
   skip?: string;
   /** Left out because it cannot be converted, not only because that is of no use. */
   blocked?: boolean;
+  /** Left out because it is in the queue already. */
+  queued?: boolean;
 };
 
 export type QueueItem = {
@@ -270,13 +272,6 @@ export class ConvertService {
     };
   }
 
-  private isOpen(fileId: number): boolean {
-    // Also one whose exchange of the files is still to be settled
-    return listConversions(this.deps.db).some(
-      (c) => c.fileId === fileId && (c.state === "queued" || c.state === "running" || Boolean(c.step)),
-    );
-  }
-
   /**
    * Whether the drive of the file is there. A missing file next to others is gone; a missing folder, or one with
    * nothing at all in it (what an unmounted drive leaves behind), is waited for.
@@ -289,35 +284,62 @@ export class ConvertService {
     return (await filled(path.dirname(file))) && (!root || (await filled(root)));
   }
 
+  /** The files of the library that have a row in the queue which is not over. */
+  private openFiles(): Set<number> {
+    return new Set(
+      listConversions(this.deps.db)
+        // Also one whose exchange of the files is still to be settled
+        .filter((c) => c.state === "queued" || c.state === "running" || Boolean(c.step))
+        .map((c) => c.fileId),
+    );
+  }
+
+  /** What the library knows of the files, at once: nothing is read. `preview` looks at them, a few at a time. */
+  listed(fileIds: number[], choice: Choice): { files: PreviewFile[] } {
+    void this.benchmark();
+    const speeds = this.speeds();
+    const open = this.openFiles();
+    return { files: fileIds.map((id) => this.listedFile(id, choice, speeds, open, getLibraryFileById(this.deps.db, id))) };
+  }
+
+  private listedFile(fileId: number, choice: Choice, speeds: Speed[], open: Set<number>, row: LibraryFileRow | undefined): PreviewFile {
+    if (!row) {
+      return { fileId, file: "", size: 0, hardlinked: false, choices: {}, skip: msg("common_notFound"), blocked: true };
+    }
+    const estimate = this.estimateOf(row, choice, speeds);
+    const found: PreviewFile = {
+      fileId,
+      file: path.basename(row.path),
+      hardlinked: false,
+      seconds: estimate.seconds,
+      estimate: estimate.size,
+      size: row.size,
+      choices: this.allChoices(row, speeds),
+    };
+    if (open.has(fileId)) return { ...found, skip: msg("convert_skip_queued"), queued: true };
+    const refused = refusalOf(row);
+    if (refused) return { ...found, skip: refused, blocked: true };
+    if (found.estimate !== undefined && found.estimate >= row.size * WORTH_SHARE) return { ...found, skip: msg("convert_skip_small") };
+    return found;
+  }
+
   /** Every file with what it would become, and what is left out. Reads the files, changes nothing. */
   async preview(fileIds: number[], choice: Choice): Promise<{ files: PreviewFile[] }> {
     void this.benchmark();
     const speeds = this.speeds();
+    const open = this.openFiles();
     const files = await mapLimit(fileIds, 2, async (fileId): Promise<PreviewFile> => {
       const listed = getLibraryFileById(this.deps.db, fileId);
       const row = listed && (await this.known(listed));
-      if (!row) return { fileId, file: "", size: 0, hardlinked: false, choices: {}, skip: msg("common_notFound") };
-      const estimate = this.estimateOf(row, choice, speeds);
-      const found: PreviewFile = {
-        fileId,
-        file: path.basename(row.path),
-        hardlinked: false,
-        seconds: estimate.seconds,
-        estimate: estimate.size,
-        size: row.size,
-        choices: this.allChoices(row, speeds),
-      };
-      if (this.isOpen(fileId)) return { ...found, skip: msg("convert_skip_queued") };
-      const refused = refusalOf(row);
-      if (refused) return { ...found, skip: refused, blocked: true };
+      const found = this.listedFile(fileId, choice, speeds, open, row);
+      if (!row || found.queued || found.blocked) return found;
       const stat = await this.reach(row.path).catch((e: Error) => e);
       if (stat instanceof Error) return { ...found, skip: stat.message, blocked: true };
       found.hardlinked = stat.nlink > 1;
       found.size = stat.size;
+      // Interlaced and the like show only in the file itself
       const own = await this.refusedBy(row.path, `${stat.size}:${Math.round(stat.mtimeMs)}`, choice);
-      if (own) return { ...found, skip: own, blocked: true };
-      if (found.estimate !== undefined && found.estimate >= row.size * WORTH_SHARE) return { ...found, skip: msg("convert_skip_small") };
-      return found;
+      return own ? { ...found, skip: own, blocked: true } : found;
     });
     return { files };
   }
@@ -338,8 +360,7 @@ export class ConvertService {
     const skipped: { fileId: number; file: string; reason: string }[] = [];
     let queued = 0;
     for (const fileId of new Set(fileIds)) {
-      const listed = getLibraryFileById(this.deps.db, fileId);
-      const row = listed && (await this.known(listed));
+      const row = getLibraryFileById(this.deps.db, fileId);
       const file = row ? path.basename(row.path) : "";
       try {
         if (!row) throw new Error(msg("common_notFound"));
@@ -347,7 +368,7 @@ export class ConvertService {
         if (refused) throw new Error(refused);
         const stat = await this.reach(row.path);
         // Asked here, after the waiting: two clicks queue it once
-        if (this.isOpen(fileId)) throw new Error(msg("convert_skip_queued"));
+        if (this.openFiles().has(fileId)) throw new Error(msg("convert_skip_queued"));
         addConversion(this.deps.db, { fileId, path: row.path, size: stat.size, mtime: Math.round(stat.mtimeMs), ...choice });
         queued++;
       } catch (e) {

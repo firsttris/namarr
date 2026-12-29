@@ -14,7 +14,8 @@ beforeEach(() => overwriteGetLocale(() => "de"));
 afterEach(() => overwriteGetLocale(before));
 
 const MB = 1024 ** 2;
-const KEY = ["convert-preview", [1, 2, 3], "h265", "balanced"];
+const LIST = ["convert-list", [1, 2, 3], "h265"];
+const CHECKS = ["convert-preview", [1, 2, 3], "h265"];
 const file = (fileId: number, size: number, estimate?: number): PreviewFile => ({
   fileId,
   file: `Film ${fileId}.mkv`,
@@ -26,6 +27,13 @@ const file = (fileId: number, size: number, estimate?: number): PreviewFile => (
 });
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+/** The list from the library, and as many of the files as have been looked at. */
+function given(files: PreviewFile[], checked = files.length) {
+  const qc = client();
+  qc.setQueryData(LIST, { files });
+  qc.setQueryData(CHECKS, { pages: [{ files: files.slice(0, checked) }], pageParams: [0] });
+  return qc;
+}
 
 function html(qc: QueryClient) {
   const dialog = createElement(ConvertDialog, { fileIds: [1, 2, 3], name: "Aussortiert", onClose: () => {} });
@@ -35,9 +43,7 @@ function html(qc: QueryClient) {
 
 describe("Verkleinern, mehrere Dateien", () => {
   it("zählt Dateien ohne Schätzung nicht als „spart nichts“, sondern nennt sie", () => {
-    const qc = client();
-    qc.setQueryData(KEY, { files: [file(1, 1000, 300), file(2, 500, 200), file(3, 800)] });
-    const page = html(qc);
+    const page = html(given([file(1, 1000, 300), file(2, 500, 200), file(3, 800)]));
     // Of the two with an estimate: 1500 MB become 500 MB
     expect(page).toContain("ca. 500 MB");
     expect(page).toContain("ca. 1.000 MB");
@@ -48,25 +54,37 @@ describe("Verkleinern, mehrere Dateien", () => {
   });
 
   it("sagt „unbekannt“, wenn sich für keine etwas schätzen lässt", () => {
-    const qc = client();
-    qc.setQueryData(KEY, { files: [file(1, 1000), file(2, 500), file(3, 800)] });
-    const page = html(qc);
+    const page = html(given([file(1, 1000), file(2, 500), file(3, 800)]));
     expect(page).not.toContain("ca. 0");
     expect(page).toContain("unbekannt");
   });
 
   it("sagt, dass der Platz erst mit dem Löschen des Originals frei wird", () => {
-    const qc = client();
-    qc.setQueryData(KEY, { files: [file(1, 1000, 300)] });
-    expect(html(qc)).toContain("Frei wird der Platz erst, wenn du das Original löschst.");
+    expect(html(given([file(1, 1000, 300)]))).toContain("Frei wird der Platz erst, wenn du das Original löschst.");
   });
 
   it("zeigt eine gescheiterte Vorschau mit dem Weg, es noch einmal zu versuchen", async () => {
     const qc = client();
-    await qc.prefetchQuery({ queryKey: KEY, queryFn: () => Promise.reject(new Error("Server weg")) });
+    await qc.prefetchQuery({ queryKey: LIST, queryFn: () => Promise.reject(new Error("Server weg")) });
     const page = html(qc);
     expect(page).toContain('role="alert"');
     expect(page).toContain("Server weg");
     expect(page).toContain("Erneut versuchen");
+  });
+
+  it("zeigt Liste und Knopf sofort und sagt, wie viele schon geprüft sind", () => {
+    const page = html(given([file(1, 1000, 300), file(2, 500, 200), file(3, 800, 100)], 1));
+    expect(page).toContain("Film 3.mkv");
+    expect(page).toContain("1 von 3 geprüft. Die Summen ändern sich noch.");
+    expect(page).toContain("Verkleinern (3)");
+    expect(page).not.toContain('disabled=""');
+  });
+
+  it("zählt die Zeit auch für Dateien ohne Größenschätzung, und nennt, bei welchen sie fehlt", () => {
+    const timed = { ...file(2, 500), seconds: 1200, choices: { "h265-balanced": { seconds: 1200 } } };
+    const page = html(given([file(1, 1000, 300), timed, file(3, 800)]));
+    // 10 minutes and 20 minutes
+    expect(page).toContain("ca. 30 Min.");
+    expect(page).toContain("Bei der Dauer fehlen: 1.");
   });
 });
