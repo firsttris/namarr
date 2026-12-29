@@ -3112,5 +3112,6 @@
   "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei.",
   "convert_noEstimate": "Ohne Schätzung: {n}. Diese Dateien sind bei „Danach“ und „Du sparst“ nicht mitgerechnet.",
   "convert_checked": "{n} von {total} geprüft. Die Summen ändern sich noch.",
-  "convert_noTime": "Bei der Dauer fehlen: {n}."
+  "convert_noTime": "Bei der Dauer fehlen: {n}.",
+  "convert_brokeOff": "In der Warteschlange sind {n}. Beim Rest ging es nicht weiter: {reason} Der Knopf reiht nur den Rest ein."
 }

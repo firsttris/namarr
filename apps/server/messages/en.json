@@ -3112,5 +3112,6 @@
   "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
   "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
   "convert_checked": "{n} of {total} checked. The sums still change.",
-  "convert_noTime": "Missing from the time: {n}."
+  "convert_noTime": "Missing from the time: {n}.",
+  "convert_brokeOff": "In the queue: {n}. It did not go on with the rest: {reason} The button queues only the rest."
 }

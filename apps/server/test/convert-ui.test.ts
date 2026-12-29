@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LangProvider } from "~/lib/i18n";
 import { ConvertDialog } from "../src/components/ConvertDialog.tsx";
-import { inPortions, merged, waitsForTime } from "../src/lib/convert-many.ts";
+import { inPortions, merged, queueInPortions, waitsForTime } from "../src/lib/convert-many.ts";
 import { getLocale, overwriteGetLocale } from "../src/paraglide/runtime.js";
 import type { PreviewFile } from "../src/server/convert.server.ts";
 
@@ -115,5 +115,39 @@ describe("Verkleinern, mehrere Dateien", () => {
         1000,
       ).map((p) => p.length),
     ).toEqual([1000, 1000, 500]);
+  });
+
+  it("lässt „x von y geprüft“ stehen, solange eine Portion gescheitert ist", async () => {
+    const files = [file(1, 1000, 300), file(2, 500, 200), file(3, 800, 100)];
+    const qc = given(files, 1);
+    await qc.prefetchInfiniteQuery<never, Error>({
+      queryKey: CHECKS,
+      queryFn: () => Promise.reject(new Error("Server weg")),
+      initialPageParam: 0,
+      getNextPageParam: () => undefined,
+    });
+    const page = html(qc);
+    expect(page).toContain("Server weg");
+    expect(page).toContain("1 von 3 geprüft. Die Summen ändern sich noch.");
+  });
+
+  it("merkt sich beim Abbruch mitten im Einreihen, was schon drin ist, und reiht nichts zweimal ein", async () => {
+    const calls: number[][] = [];
+    let broken = true;
+    const send = async (ids: number[]) => {
+      if (broken && ids[0] === 3) throw new Error("Netz weg");
+      calls.push(ids);
+      return { queued: ids.length, skipped: [] };
+    };
+    const first = await queueInPortions([1, 2, 3, 4, 5], 2, send);
+    expect(first).toMatchObject({ sent: [1, 2], queued: 2, error: "Netz weg" });
+    broken = false;
+    const rest = await queueInPortions(
+      [1, 2, 3, 4, 5].filter((id) => !first.sent.includes(id)),
+      2,
+      send,
+    );
+    expect(rest).toMatchObject({ sent: [3, 4, 5], queued: 3, error: undefined });
+    expect(calls.flat()).toEqual([1, 2, 3, 4, 5]);
   });
 });

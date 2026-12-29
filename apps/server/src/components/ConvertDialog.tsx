@@ -1,4 +1,5 @@
 import { type Choice, type ConvertQuality, choiceKey, FORMATS, type Format, QUALITIES, type Range } from "@namarr/core/convert/options";
+import { msg } from "@namarr/core/i18n";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useModalDialog } from "~/components/LibraryTitleModals";
@@ -6,7 +7,7 @@ import { SampleResults } from "~/components/SampleResults";
 import { Button, cx, ErrorNote } from "~/components/ui";
 import { convertFilesFn, getConvertEstimatesFn, listConvertFilesFn, previewConvertFn } from "~/functions/convert.functions";
 import { cancelSampleFn, closeSampleFn, getSampleFn, startSampleFn } from "~/functions/sample.functions";
-import { inPortions, merged, WORTH_SHARE, waitsForTime } from "~/lib/convert-many";
+import { inPortions, merged, queueInPortions, WORTH_SHARE, waitsForTime } from "~/lib/convert-many";
 import { choiceName, FORMAT_TEXT, QUALITY_TEXT, roughText, timeText } from "~/lib/convert-text";
 import { focusFile } from "~/lib/focus-file";
 import { localeOf, useLocalize } from "~/lib/i18n";
@@ -349,17 +350,14 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
   useEffect(() => {
     if (all) void refetch();
   }, [all, refetch]);
+  // What got into the queue, also where it broke off in the middle
+  const [queued, setQueued] = useState<{ ids: ReadonlySet<number>; count: number }>({ ids: new Set(), count: 0 });
   const convert = useMutation({
-    mutationFn: async (ids: number[]) => {
-      const skipped = [];
-      for (const portion of inPortions(ids, AT_ONCE)) {
-        skipped.push(...(await convertFilesFn({ data: { fileIds: portion, ...choice } })).skipped);
-      }
-      return { skipped };
-    },
+    mutationFn: (ids: number[]) => queueInPortions(ids, AT_ONCE, (portion) => convertFilesFn({ data: { fileIds: portion, ...choice } })),
     onSuccess: async (result) => {
+      setQueued((old) => ({ ids: new Set([...old.ids, ...result.sent]), count: old.count + result.queued }));
       await client.invalidateQueries({ queryKey: ["convert"] });
-      if (result.skipped.length) {
+      if (result.skipped.length || result.error) {
         // Still pending meanwhile: what is queued now is left out before the button can be pressed again
         await client.invalidateQueries({ queryKey: ["convert-list"] });
         return;
@@ -371,7 +369,9 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
       });
     },
   });
-  const files = merged(list.data?.files ?? [], checked, choice);
+  const files = merged(list.data?.files ?? [], checked, choice).map((f) =>
+    queued.ids.has(f.fileId) && !f.skip ? { ...f, skip: msg("convert_skip_queued") } : f,
+  );
   const chosen = files.filter((f) => !f.skip && !unticked.has(f.fileId));
   const done = Math.min(fileIds.length, checked.length);
   const error = list.error ?? checks.error;
@@ -390,12 +390,13 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
   const hardlinked = chosen.filter((f) => f.hardlinked).length;
   const formatCount = (value: number) => new Intl.NumberFormat(locale).format(value);
   const bytes = (value: number) => m.convert_about({ value: formatBytes(value, locale) });
-  const toggle = (fileId: number, ticked: boolean) => {
-    const next = new Set(unticked);
-    if (ticked) next.delete(fileId);
-    else next.add(fileId);
-    setUnticked(next);
-  };
+  const toggle = (fileId: number, ticked: boolean) =>
+    setUnticked((old) => {
+      const next = new Set(old);
+      if (ticked) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
 
   return (
     <Frame about={`${name} · ${m.convert_now({ size: formatBytes(now, locale) })}`} onClose={onClose}>
@@ -416,7 +417,7 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
           {m.sample_reading()}
         </p>
       )}
-      {list.data && done < fileIds.length && !error && (
+      {list.data && done < fileIds.length && (
         <p role="status" className="m-0 text-sm text-muted">
           {m.convert_checked({ n: formatCount(done), total: formatCount(fileIds.length) })}
         </p>
@@ -476,6 +477,11 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
         </>
       )}
       <ErrorNote error={convert.error && localize(convert.error.message)} />
+      {convert.data?.error && (
+        <p role="alert" className="m-0 text-[13px] text-danger">
+          {m.convert_brokeOff({ n: queued.count, reason: localize(convert.data.error) })}
+        </p>
+      )}
       {convert.data?.skipped.map((s) => (
         <p key={s.fileId} role="alert" className="m-0 text-[13px] text-accent">
           {s.file}: {localize(s.reason)}

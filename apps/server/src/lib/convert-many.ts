@@ -38,3 +38,25 @@ export const waitsForTime = (files: PreviewFile[]) => files.some((f) => !f.skip 
 
 export const inPortions = <T>(all: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
+
+type Queued = { queued: number; skipped: { fileId: number; file: string; reason: string }[] };
+
+/**
+ * Queues in portions. Where one fails, what got through before is told (`sent`), so that going on leaves it out and
+ * nothing is queued a second time.
+ */
+export async function queueInPortions(ids: number[], size: number, send: (portion: number[]) => Promise<Queued>) {
+  const done = { sent: [] as number[], queued: 0, skipped: [] as Queued["skipped"], error: undefined as string | undefined };
+  for (const portion of inPortions(ids, size)) {
+    try {
+      const answer = await send(portion);
+      done.sent.push(...portion);
+      done.queued += answer.queued;
+      done.skipped.push(...answer.skipped);
+    } catch (e) {
+      done.error = (e as Error).message;
+      break;
+    }
+  }
+  return done;
+}
