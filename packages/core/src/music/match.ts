@@ -342,6 +342,8 @@ export type AlbumMatch = {
   confidence: number;
   reasons: string[];
   byId?: boolean;
+  /** No album search led to the release: the title of one file did. */
+  byTrackTitle?: boolean;
 };
 
 export type AlbumMatchOptions = {
@@ -364,6 +366,22 @@ export function isPileOfSingles(files: AlbumFile[]): boolean {
     files.every(({ music: { tags, names } }) => !tags.album && tags.track === undefined && names.track === undefined)
   );
 }
+
+/** A file without a title has only its fit; with one, the track must be called much the same: a length alone says nothing. */
+function fitsTrack({ file, track, fit, extra }: TrackAssignment): boolean {
+  const { tags, names } = ownHints(file.music);
+  const title = tags.title ?? names.title;
+  return !extra && fit >= WEAK_FIT && (!title || titleSimilarity(title, track.title) >= SIMILAR_TITLE);
+}
+
+const SIMILAR_TITLE = 0.85;
+
+/**
+ * Whether what was found for a whole folder is no album of it: nothing at all, or a release that only one file's
+ * title led to and that fewer than half of the files fit.
+ */
+export const isNoAlbumOfThem = (match: AlbumMatch) =>
+  !match.best || Boolean(match.byTrackTitle && match.assignments.filter(fitsTrack).length * 2 < match.assignments.length);
 
 const GAP_PENALTY_BELOW = 0.03;
 
@@ -402,6 +420,7 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   }
 
   let found: MediaCandidate[] = [];
+  let byTrackTitle = false;
   /** The title search only worked with another title than the tags give: the match stays a suggestion. */
   let repaired = false;
   const search = () =>
@@ -414,6 +433,7 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   }
   if (!found.length) {
     // No album anywhere: the releases that hold the track's title; its lengths and the others tell which one.
+    byTrackTitle = true;
     const index = files.findIndex((f) => f.music.tags.title ?? f.music.names.title);
     const titled = files[index]?.music;
     if (titled) {
@@ -495,5 +515,6 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
     assignments: first.assignments,
     confidence: Math.min(1, confidence),
     reasons,
+    byTrackTitle,
   };
 }

@@ -1536,7 +1536,8 @@ export class JobService {
         updateItem(db, sibling.id, { matchJson: match, ...(sibling.id === item.id ? own : change.approve ? { approved: true } : {}) });
       }
     });
-    const pattern = overridePattern(parsed);
+    // A file looked up on its own: what would be remembered (artist and folder name) covers its whole folder
+    const pattern = alone(item) ? undefined : overridePattern(parsed);
     if (change.remember && pattern)
       saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
     await this.previewAfter(

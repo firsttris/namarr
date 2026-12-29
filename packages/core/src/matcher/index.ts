@@ -1,7 +1,7 @@
 import { mapLimit } from "../concurrency.ts";
 import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
-import { type AlbumFile, type AlbumMatch, isPileOfSingles, matchAlbum } from "../music/match.ts";
+import { type AlbumFile, type AlbumMatch, isNoAlbumOfThem, isPileOfSingles, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
 import { behindGroup, isExactlyShort, isShortFor, joined, withoutTail } from "../parser/index.ts";
 import type {
@@ -744,7 +744,7 @@ async function matchByName(
     const source = remembering(music);
     const match = await matchAlbum(files, source, { overrideId: override?.externalId, ids });
     // A folder of single tracks, not an album: one file after the other.
-    if (!match.best && !override && !ids && isPileOfSingles(files)) return matchSingles(group, files, source);
+    if (!override && !ids && isPileOfSingles(files) && isNoAlbumOfThem(match)) return matchSingles(group, files, source);
     setAlbumResults(group.items, match, override !== undefined);
   };
 

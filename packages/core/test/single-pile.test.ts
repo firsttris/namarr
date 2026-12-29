@@ -53,13 +53,13 @@ function source(fails?: string) {
   return { asked, provider: { name: "test", music } as unknown as MetadataProvider };
 }
 
-type Single = [file: string, tags?: Record<string, string>];
-const single = (artist: string, title: string): Single => [`${artist} - ${title}.mp3`, { artist, title }];
+type Single = [file: string, tags?: Record<string, string>, seconds?: number];
+const single = (artist: string, title: string, seconds?: number): Single => [`${artist} - ${title}.mp3`, { artist, title }, seconds];
 
 async function match(singles: Single[], fails?: string) {
   const { asked, provider } = source(fails);
-  const inputs = singles.map(([file, tags = {}]) => {
-    const probe: ProbeInfo = { audio: [], duration: 200, tags };
+  const inputs = singles.map(([file, tags = {}, seconds = 200]) => {
+    const probe: ProbeInfo = { audio: [], duration: seconds, tags };
     const key = `/music/Titres isolés/${file}`;
     return { key, parsed: parseTrack(key, { probe }) };
   });
@@ -140,5 +140,37 @@ describe("ein Ordner voller einzelner Titel ohne Album und Nummer", () => {
       ["w", undefined],
       ["w", undefined],
     ]);
+  });
+
+  // The lengths of the other two are those of tracks on the first one's album.
+  const PILE = [single("Lil Wayne", "A Milli"), single("Adele", "Rumour Has It", 103), single("Muse", "Hysteria", 106)];
+  const EXPECTED = { "A Milli": "w", "Rumour Has It": "a", Hysteria: "m" };
+
+  it.each([
+    ["vorne", [0, 1, 2]],
+    ["in der Mitte", [1, 0, 2]],
+    ["hinten", [1, 2, 0]],
+  ])("der auffindbare Titel steht %s: sein Album schluckt die anderen nicht", async (_where, order) => {
+    const { results } = await match(order.map((i) => PILE[i]!));
+    expect(Object.fromEntries(results.map((r) => [r.track!.title, r.best!.id]))).toEqual(EXPECTED);
+    results.forEach(suggestion);
+    expect(results.every((r) => r.alone)).toBe(true);
+  });
+
+  it("was für sich nichts findet, bleibt ohne Treffer statt auf dem falschen Album", async () => {
+    const { results } = await match([single("Lil Wayne", "A Milli"), single("Nobody", "Demo", 103), single("Nobody", "Sketch", 106)]);
+    expect(results.map(found)).toEqual([
+      ["w", "A Milli"],
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it("ein Album ohne Tags und Nummern, dessen Titel passen, bleibt eine Einheit wie bisher", async () => {
+    // Found by the title of the first file, as the folder's name is no release: all four fit.
+    const { results, asked } = await match([0, 1, 2, 3].map((i) => single("Lil Wayne", `Tha Carter III part ${i + 1}`, 100 + i * 3)));
+    expect(results.map((r) => [r.best?.id, r.track?.position, r.alone])).toEqual([1, 2, 3, 4].map((n) => ["w", n, undefined]));
+    expect(results.every((r) => r.confidence === results[0]!.confidence)).toBe(true);
+    expect(asked.filter((a) => a.startsWith("track"))).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { allItems, type Db, openDatabase, setSettings } from "@namarr/db";
+import { allItems, type Db, listOverrides, openDatabase, setSettings } from "@namarr/db";
 import { DemoMusicProvider, MusicOnlyProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventBus } from "~/server/events.server";
@@ -45,5 +45,26 @@ describe("Release von Hand für einen einzelnen Titel aus einem Ordner voller Ti
     const [one, two] = allItems(db, job.id);
     expect(one!.matchJson?.best?.id).toBe(release.id);
     expect(two!.matchJson?.best).toBeUndefined();
+  });
+
+  it("wird nicht gemerkt: der nächste Lauf im selben Ordner bleibt davon unberührt", async () => {
+    const source = path.join(dir, "singles");
+    await fs.mkdir(source);
+    const run = async (names: string[]) => {
+      for (const name of names) await fs.writeFile(path.join(source, `${name}.mp3`), name);
+      const job = await jobs.create({
+        paths: [source],
+        config: { mode: "media", media: "music", preset: "jellyfin", action: "test", conflictPolicy: "skip", targets: { music: dir } },
+      });
+      await jobs.idle();
+      return allItems(db, job.id);
+    };
+    const [first] = await run(["Qqq", "Zzz"]);
+    const release = (await new DemoMusicProvider().searchAlbum({ album: "First Light" }))[0]!;
+    await jobs.updateItem(first!.id, { match: { id: release.id, kind: "album" }, remember: true });
+    await jobs.idle();
+    expect(listOverrides(db)).toEqual([]);
+    for (const name of ["Qqq", "Zzz"]) await fs.rm(path.join(source, `${name}.mp3`));
+    expect((await run(["Www", "Yyy"])).map((i) => i.matchJson?.best)).toEqual([undefined, undefined]);
   });
 });
