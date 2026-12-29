@@ -1318,7 +1318,8 @@ export class JobService {
       for (const item of items) {
         const music = (item.parsedJson as Parsed | null)?.music;
         if (!music) throw new JobError(msg("jobs_error_notMusic"));
-        folders.set(music.loose ? `#${item.id}` : (music.folder ?? `#${item.id}`), item);
+        const alone = music.loose || (item.matchJson as StoredMatch | null)?.alone;
+        folders.set(alone ? `#${item.id}` : (music.folder ?? `#${item.id}`), item);
       }
       for (const item of folders.values())
         await this.chooseAlbum(item, job, provider, chosen.id, { remember, approve: true, excluded: false });
@@ -1439,7 +1440,8 @@ export class JobService {
         for (const item of items) {
           const music = (item.parsedJson as Parsed | null)?.music;
           if (!music) throw new JobError(msg("jobs_error_notMusic"));
-          const folder = music.loose ? `#${item.id}` : (music.folder ?? `#${item.id}`);
+          const alone = music.loose || (item.matchJson as StoredMatch | null)?.alone;
+          const folder = alone ? `#${item.id}` : (music.folder ?? `#${item.id}`);
           folders.set(folder, [...(folders.get(folder) ?? []), item]);
         }
         for (const files of folders.values()) {
@@ -1509,10 +1511,13 @@ export class JobService {
     const best = await provider.music.album(id);
     const parsed = item.parsedJson as Parsed;
     const folder = parsed.music?.folder;
+    const alone = (i: JobItem) => (i.matchJson as StoredMatch | null)?.alone;
     const siblings = allItems(db, job.id).filter(
       (i) =>
         i.id === item.id ||
         (!parsed.music?.loose &&
+          !alone(item) &&
+          !alone(i) &&
           folder !== undefined &&
           (i.parsedJson as Parsed | null)?.music?.folder === folder &&
           !(i.parsedJson as Parsed).music?.loose),
@@ -1535,12 +1540,14 @@ export class JobService {
           overridden: true,
           track: a?.track,
           extraTrack: a?.extra || undefined,
+          alone: alone(sibling),
         };
         // Choosing the release decides for the whole album: its other tracks are approved with it.
         updateItem(db, sibling.id, { matchJson: match, ...(sibling.id === item.id ? own : change.approve ? { approved: true } : {}) });
       }
     });
-    const pattern = overridePattern(parsed);
+    // A file looked up on its own: what would be remembered (artist and folder name) covers its whole folder
+    const pattern = alone(item) ? undefined : overridePattern(parsed);
     if (change.remember && pattern)
       saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
     await this.previewAfter(

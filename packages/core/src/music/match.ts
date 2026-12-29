@@ -1,5 +1,5 @@
 import { msg } from "../i18n.ts";
-import { normalizeTitle, titleSimilarity } from "../matcher/similarity.ts";
+import { normalizeTitle, titleForms, titleSimilarity } from "../matcher/similarity.ts";
 import type { AlbumTrack, ExternalIds, MediaCandidate, MusicHints, MusicProvider } from "../types.ts";
 
 /** Candidates whose tracklist is loaded and compared with the files: one request each. */
@@ -133,6 +133,40 @@ export function pairScore(music: MusicHints, track: AlbumTrack): number | undefi
 }
 
 /**
+ * `Lil Wayne - A Milli` as the title of a track by Lil Wayne: the title without the artist. Only a
+ * whole leading part that is the artist, set off by a dash with spaces, and only when more than the
+ * artist is left.
+ */
+function withoutArtist(title: string, artist: string | undefined): string {
+  if (!artist) return title;
+  const wanted = normalizeTitle(artist);
+  // Every dash is tried: the artist may carry one itself.
+  for (const dash of title.matchAll(/\s+[-\u2010-\u2015\u2212]\s+/g)) {
+    if (normalizeTitle(title.slice(0, dash.index)) !== wanted) continue;
+    const rest = title.slice(dash.index + dash[0].length).trim();
+    return rest && normalizeTitle(rest) !== wanted ? rest : title;
+  }
+  return title;
+}
+
+/** The hints of a file on its own, with the artist taken off the title tag. */
+function ownHints(music: MusicHints): MusicHints {
+  const { title, artist } = music.tags;
+  return title ? { ...music, tags: { ...music.tags, title: withoutArtist(title, artist) } } : music;
+}
+
+/** The same title to the letter, apart from what `normalizeTitle` levels. */
+function sameTitle(a: string, b: string): boolean {
+  const forms = titleForms(b);
+  return titleForms(a).some((form) => forms.includes(form));
+}
+
+const hasTitle = (music: MusicHints, track: AlbumTrack) => {
+  const title = music.tags.title ?? music.names.title;
+  return Boolean(title && sameTitle(title, track.title));
+};
+
+/**
  * Optimal assignment of rows to columns for the lowest total cost (Hungarian method), rows ≤
  * columns. Returns the column of each row.
  */
@@ -189,12 +223,17 @@ const WEAK_FIT = 0.4;
 
 /** Assigns every file to a track of the release; files that find none are extras (hidden tracks, bonus files). */
 export function assignTracks(files: AlbumFile[], tracks: AlbumTrack[]): { assignments: TrackAssignment[]; fit: number | undefined } {
-  const scores = files.map((f) => tracks.map((t) => pairScore(f.music, t)));
+  // A file on its own has no neighbours that take the other tracks: its length alone must not move it
+  // away from the track it names.
+  const single = files.length === 1;
+  const hints = files.map((f) => (single ? ownHints(f.music) : f.music));
+  const named = single && tracks.some((t) => hasTitle(hints[0]!, t));
+  const scores = hints.map((h) => tracks.map((t) => pairScore(h, t)));
   const comparable = scores.some((row) => row.some((s) => s !== undefined));
   // Rows are the smaller side; the Hungarian method wants rows ≤ columns.
   const filesAreRows = files.length <= tracks.length;
   const cost = filesAreRows
-    ? scores.map((row) => row.map((s) => 1 - (s ?? 0.3)))
+    ? scores.map((row) => row.map((s, t) => (named && !hasTitle(hints[0]!, tracks[t]!) ? 2 : 1 - (s ?? 0.3))))
     : tracks.map((_, t) => files.map((_, f) => 1 - (scores[f]![t] ?? 0.3)));
   const chosen = assignRows(cost);
   const trackOfFile = new Array<number>(files.length).fill(-1);
@@ -303,6 +342,8 @@ export type AlbumMatch = {
   confidence: number;
   reasons: string[];
   byId?: boolean;
+  /** No album search led to the release: the title of one file did. */
+  byTrackTitle?: boolean;
 };
 
 export type AlbumMatchOptions = {
@@ -310,7 +351,37 @@ export type AlbumMatchOptions = {
   overrideId?: string;
   /** IDs from the folder name (`[mbid-…]`). */
   ids?: ExternalIds;
+  /** The folder is no album: only the track's title is searched for. A release that fails to load then counts as a failed source. */
+  byTitle?: boolean;
 };
+
+/** A folder with more files than this is not looked up file by file: each costs several requests, one a second. */
+export const SINGLES_LIMIT = 30;
+
+/** Files that nothing but their folder holds together: no album tag and no track number anywhere. */
+export function isPileOfSingles(files: AlbumFile[]): boolean {
+  return (
+    files.length > 1 &&
+    files.length <= SINGLES_LIMIT &&
+    files.every(({ music: { tags, names } }) => !tags.album && tags.track === undefined && names.track === undefined)
+  );
+}
+
+/** A file without a title has only its fit; with one, the track must be called much the same: a length alone says nothing. */
+function fitsTrack({ file, track, fit, extra }: TrackAssignment): boolean {
+  const { tags, names } = ownHints(file.music);
+  const title = tags.title ?? names.title;
+  return !extra && fit >= WEAK_FIT && (!title || titleSimilarity(title, track.title) >= SIMILAR_TITLE);
+}
+
+const SIMILAR_TITLE = 0.85;
+
+/**
+ * Whether what was found for a whole folder is no album of it: nothing at all, or a release that only one file's
+ * title led to and that fewer than half of the files fit.
+ */
+export const isNoAlbumOfThem = (match: AlbumMatch) =>
+  !match.best || Boolean(match.byTrackTitle && match.assignments.filter(fitsTrack).length * 2 < match.assignments.length);
 
 const GAP_PENALTY_BELOW = 0.03;
 
@@ -320,7 +391,18 @@ const GAP_PENALTY_BELOW = 0.03;
  */
 export async function matchAlbum(files: AlbumFile[], music: MusicProvider, options: AlbumMatchOptions = {}): Promise<AlbumMatch> {
   const facts = albumFacts(files);
-  const withTracks = async (c: MediaCandidate) => (c.tracks?.length ? c : await music.album(c.id).catch(() => undefined));
+  if (options.byTitle) {
+    facts.album = undefined;
+    if (facts.artistGuessed) facts.artist = undefined;
+  }
+  let failed: unknown;
+  const withTracks = async (c: MediaCandidate) =>
+    c.tracks?.length
+      ? c
+      : await music.album(c.id).catch((e) => {
+          failed = e;
+          return undefined;
+        });
 
   if (options.ids?.musicbrainz && music.findById && !options.overrideId) {
     const best = await music.findById(options.ids);
@@ -338,9 +420,12 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   }
 
   let found: MediaCandidate[] = [];
+  let byTrackTitle = false;
+  /** The title search only worked with another title than the tags give: the match stays a suggestion. */
+  let repaired = false;
   const search = () =>
     music.searchAlbum({ album: facts.album, artist: facts.artist, year: facts.year, trackCount: facts.trackTotal ?? facts.files });
-  if (facts.album || (facts.artist && !facts.artistGuessed)) found = await search();
+  if (!options.byTitle && (facts.album || (facts.artist && !facts.artistGuessed))) found = await search();
   if (!found.length && facts.artistGuessed) {
     // The folder above was no artist: by the album alone.
     facts.artist = undefined;
@@ -348,9 +433,28 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   }
   if (!found.length) {
     // No album anywhere: the releases that hold the track's title; its lengths and the others tell which one.
-    const titled = files.find((f) => f.music.tags.title ?? f.music.names.title)?.music;
-    const title = titled?.tags.title ?? titled?.names.title;
-    if (title) found = await music.searchTrack(title, titled?.tags.artist ?? titled?.names.artist ?? facts.artist);
+    byTrackTitle = true;
+    const index = files.findIndex((f) => f.music.tags.title ?? f.music.names.title);
+    const titled = files[index]?.music;
+    if (titled) {
+      const { tags, names } = titled;
+      const raw = tags.title ?? names.title!;
+      const title = withoutArtist(raw, tags.artist);
+      const artist = tags.artist ?? names.artist ?? facts.artist;
+      found = await music.searchTrack(title, artist);
+      repaired = found.length > 0 && title !== raw;
+      // Once more with what the file name says, when that is something else.
+      const second = names.title && withoutArtist(names.title, tags.artist);
+      const by = names.artist ?? tags.artist;
+      if (!found.length && second && !(sameTitle(second, title) && normalizeTitle(by ?? "") === normalizeTitle(artist ?? ""))) {
+        found = await music.searchTrack(second, by);
+        if (found.length) {
+          repaired = true;
+          facts.artist = by;
+          files = files.with(index, { ...files[index]!, music: { ...titled, tags: { ...tags, title: second, artist: by } } });
+        }
+      }
+    }
   }
   if (!found.length) return { alternatives: [], assignments: [], confidence: 0, reasons: [msg("matcher_reason_noMatch")] };
 
@@ -365,9 +469,16 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   const loaded = (await Promise.all(pre.slice(0, DETAIL_CANDIDATES).map((p) => withTracks(p.candidate)))).filter((c): c is MediaCandidate =>
     Boolean(c),
   );
-  const scored = loaded.map((c) => scoreAlbum(facts, files, c)).sort((a, b) => b.score - a.score || (b.fit ?? 0) - (a.fit ?? 0));
+  // For a file on its own a release that holds its title goes before one where only a length fits.
+  const holdsTitle = (s: AlbumScore) =>
+    files.length === 1 && s.score >= 0.5 && s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track));
+  if (options.byTitle && !loaded.length && failed) throw failed;
+  const scored = loaded
+    .map((c) => scoreAlbum(facts, files, c))
+    .sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || b.score - a.score || (b.fit ?? 0) - (a.fit ?? 0));
   const rest = pre.slice(DETAIL_CANDIDATES).map((p) => ({ candidate: p.candidate, score: p.pre * 0.6 }));
-  const [first, second] = scored;
+  const [first] = scored;
+  const second = scored.slice(1).find((s) => first && holdsTitle(s) === holdsTitle(first));
   if (!first || first.score < 0.5) {
     return {
       alternatives: [...scored.map((s) => ({ candidate: s.candidate, score: s.score })), ...rest].slice(0, 6),
@@ -390,6 +501,10 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
     reasons.push(msg("matcher_reason_noDurations"));
     confidence = Math.min(confidence, 0.85);
   }
+  if (repaired) {
+    reasons.push(msg("matcher_reason_titleRepaired"));
+    confidence = Math.min(confidence, 0.85);
+  }
   const extras = first.assignments.filter((a) => a.extra).length;
   if (extras) reasons.push(msg("matcher_reason_extraTracks", { count: extras }));
   const missing = (first.candidate.tracks?.length ?? 0) - (files.length - extras);
@@ -400,5 +515,6 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
     assignments: first.assignments,
     confidence: Math.min(1, confidence),
     reasons,
+    byTrackTitle,
   };
 }

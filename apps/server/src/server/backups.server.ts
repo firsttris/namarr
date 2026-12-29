@@ -155,7 +155,17 @@ function sameTitle(db: Db, replaced: Operation, later: Operation): boolean {
     const item = id === null ? undefined : getItem(db, id);
     const match = item?.matchJson;
     if (!match?.best || item?.overrideTarget) return undefined;
-    return JSON.stringify([match.best.provider, match.best.kind, match.best.id, match.episodes.map((e) => [e.season, e.episode])]);
+    // Of an album the track tells the files apart. An extra track has its own numbering, so like a file without a track
+    // it is never known to be the same one
+    const track = match.best.kind === "album" ? (match.extraTrack ? undefined : match.track) : null;
+    if (track === undefined) return undefined;
+    return JSON.stringify([
+      match.best.provider,
+      match.best.kind,
+      match.best.id,
+      match.episodes.map((e) => [e.season, e.episode]),
+      track && [track.disc, track.position],
+    ]);
   };
   const now = title(later.jobItemId);
   return now !== undefined && now === title(replaced.jobItemId);

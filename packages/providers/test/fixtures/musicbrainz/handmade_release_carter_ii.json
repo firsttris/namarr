@@ -1,0 +1,67 @@
+{
+  "_note": "HAND-MADE, not recorded: musicbrainz.org was not reachable. Only the form follows the recorded answers; IDs and lengths are made up.",
+  "id": "11111111-1111-4111-8111-111111111102",
+  "title": "Tha Carter II",
+  "date": "2005-12-06",
+  "artist-credit": [
+    {
+      "name": "Lil Wayne",
+      "artist": {
+        "id": "00000000-0000-4000-8000-0000000000aa",
+        "name": "Lil Wayne"
+      }
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  },
+  "media": [
+    {
+      "position": 1,
+      "format": "CD",
+      "track-count": 4,
+      "tracks": [
+        {
+          "position": 1,
+          "title": "Tha Mobb",
+          "length": 322000,
+          "recording": {
+            "id": "11111111-1111-4111-8111-111111111110",
+            "title": "Tha Mobb",
+            "length": 322000
+          }
+        },
+        {
+          "position": 2,
+          "title": "Fly In",
+          "length": 136000,
+          "recording": {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "title": "Fly In",
+            "length": 136000
+          }
+        },
+        {
+          "position": 3,
+          "title": "Money on My Mind",
+          "length": 271000,
+          "recording": {
+            "id": "11111111-1111-4111-8111-111111111112",
+            "title": "Money on My Mind",
+            "length": 271000
+          }
+        },
+        {
+          "position": 4,
+          "title": "Fireman",
+          "length": 245000,
+          "recording": {
+            "id": "11111111-1111-4111-8111-111111111113",
+            "title": "Fireman",
+            "length": 245000
+          }
+        }
+      ]
+    }
+  ]
+}
