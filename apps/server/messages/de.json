@@ -3179,7 +3179,7 @@
     }
   ],
   "trash_lastCopy": "Die neue Datei ist nicht mehr da oder gehört jetzt zu einem anderen Titel. Das hier ist vielleicht die letzte Kopie.",
-  "trash_lastCopyDuplicate": "namarr findet keine andere Datei dazu. Das hier ist vielleicht die letzte Kopie.",
+  "trash_lastCopyDuplicate": "namarr findet keine andere heile Datei, die sie ersetzt. Das hier ist vielleicht die letzte Kopie.",
   "trash_partly": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],

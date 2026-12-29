@@ -137,6 +137,12 @@ describe("Review: eine andere Datei ersetzt ein Duplikat nur, wenn sie es wirkli
     expect(await there(backup)).toBe(true);
   });
 
+  it("doch, wenn schon das Duplikat selbst nicht lesbar war, als es beiseitegelegt wurde", async () => {
+    await kept("Film (2011).mkv", film(), { media: { problem: "broken" } });
+    await setAside("film-480p.mkv", film(), { broken: true });
+    expect(await protectedFiles()).toEqual([false]);
+  });
+
   it.each([
     ["einer anderen Ausgabe", {}, { edition: "Extended" }],
     ["ein anderer Teil", { part: 1 }, { part: 2 }],

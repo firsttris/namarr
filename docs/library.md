@@ -656,7 +656,8 @@ size; the files and where they lie unfold.
 - **Empty on its own** deletes after 30, 90, 180 days or 1 year what was deleted or replaced. By default it stays until
   you delete it. Duplicates you set aside and subtitles you removed are never deleted on their own.
 - When the new file is no longer there, or was given another title since, the old one may be the last copy. namarr never
-  deletes it, says so and shows where it lies; the same for a duplicate when namarr finds no other file of it in the library. The one
+  deletes it, says so and shows where it lies; the same for a duplicate when namarr finds no other file in the library that replaces it: a damaged one does not, nor one that runs far
+  too long. The one
   exception: you deleted exactly that file under *Sort out*, under the title the old one was replaced by. Then the older
   version goes with it, after the same time counted from that deletion.
 

@@ -305,7 +305,10 @@ export type LibraryRestore = {
   file: Pick<
     typeof libraryFiles.$inferSelect,
     "path" | "size" | "season" | "episode" | "episodeEnd" | "episodes" | "quality" | "edition" | "part" | "wrongTarget"
-  >;
+  > & {
+    /** A duplicate that was damaged or unreadable when it was set aside: then a damaged file may stand in for it. */
+    broken?: boolean;
+  };
 };
 
 /** What tells one file from another of the same name. */

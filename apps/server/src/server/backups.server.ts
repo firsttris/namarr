@@ -172,7 +172,9 @@ async function hasOtherCopy(db: Db, op: Operation, titles: Map<string, number>):
   const long = [...longFiles(files, listLibraryEpisodes(db, titleId))].map((f) => f.id);
   const { season, episode, episodeEnd, episodes, part, edition } = aside.file;
   // No row of the library any more: an id no file has
-  const set = { id: 0, path: op.fromPath, season, episode, episodeEnd, episodes, part, edition, media: null };
+  // Of an older one nobody noted whether it was whole: it counts as that
+  const media = "broken" in aside.file && aside.file.broken ? { problem: "broken" } : null;
+  const set = { id: 0, path: op.fromPath, season, episode, episodeEnd, episodes, part, edition, media };
   return isSpare(set, files, long);
 }
 

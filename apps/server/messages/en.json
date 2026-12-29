@@ -3179,7 +3179,7 @@
     }
   ],
   "trash_lastCopy": "The new file is gone or belongs to another title now. This may be the last copy.",
-  "trash_lastCopyDuplicate": "namarr finds no other file of it. This may be the last copy.",
+  "trash_lastCopyDuplicate": "namarr finds no other intact file that replaces it. This may be the last copy.",
   "trash_partly": [
     {
       "declarations": ["input n", "local nPlural = n: plural"],

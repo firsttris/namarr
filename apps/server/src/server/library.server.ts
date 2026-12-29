@@ -283,7 +283,7 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
       jobId: null,
       jobItemId: target.jobItemId ?? null,
       // What it was, for the trash: the job that added it may be gone by then. Undo puts the entry back, too
-      restore: restoreOf(title, target),
+      restore: restoreOf(title, checked),
       action: "move",
       fromPath: resolved,
       toPath: backupPath,
@@ -302,7 +302,7 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
 }
 
 /** The library entry of a file that is set aside. */
-function restoreOf(title: LibraryTitleRow, file: LibraryFileRow): LibraryRestore {
+function restoreOf(title: LibraryTitleRow, file: CheckedFile): LibraryRestore {
   const { provider, externalId, kind, year, poster, imdbId, tmdbId, tvdbId, order, seasonsAsEntries, rootFolder } = title;
   const { path, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget } = file;
   const { ignored, ignoredSeasons } = title;
@@ -323,7 +323,19 @@ function restoreOf(title: LibraryTitleRow, file: LibraryFileRow): LibraryRestore
       ignored,
       ignoredSeasons,
     },
-    file: { path, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget },
+    file: {
+      path,
+      size,
+      season,
+      episode,
+      episodeEnd,
+      episodes,
+      quality,
+      edition,
+      part,
+      wrongTarget,
+      broken: Boolean(file.media?.problem) || isBroken(file),
+    },
   };
 }
 
