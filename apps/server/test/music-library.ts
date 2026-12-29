@@ -34,6 +34,7 @@ export type World = {
   /** Awaited while a file's tags are read. */
   onRead?: (file: string) => unknown;
   library: MusicLibrary;
+  bus: EventBus;
   put: (relative: string, tags?: TagChange, seconds?: number) => Promise<string>;
   /** A track of the demo album, tagged the way a good rip is. */
   track: (folder: string, n: number, tags?: TagChange) => Promise<string>;
@@ -88,9 +89,10 @@ export async function world(releases: MediaCandidate[] = []): Promise<World> {
     album: answered(provider.album.bind(provider)),
     findById: answered(provider.findById.bind(provider)),
   };
+  const bus = new EventBus();
   const library = new MusicLibrary({
     db,
-    bus: new EventBus(),
+    bus,
     log: { info() {}, warn() {}, error() {} },
     provider: () => new MusicOnlyProvider(source),
     probe: async (file) => (lengths.has(file) ? ({ duration: lengths.get(file) } as ProbeInfo) : undefined),
@@ -124,6 +126,7 @@ export async function world(releases: MediaCandidate[] = []): Promise<World> {
     lengths,
     provider,
     library,
+    bus,
     put,
     track: (folder, n, tags = {}) =>
       put(`${folder}/0${n} - ${TRACKS[n - 1]?.[0] ?? `Track ${n}`}.flac`, goodTags(n, tags), TRACKS[n - 1]?.[1]),

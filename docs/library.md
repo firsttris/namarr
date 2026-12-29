@@ -129,7 +129,7 @@ the next time. Until a file has all of it, **View tracks** reads it on the spot.
 ## Music
 
 With at least one album in a folder of type *Music*, the **Overview** has a fifth choice next to *All, Films, Series,
-Film series*: **Music**. *All* stays films and series. Albums appear after the first **Refresh**; a folder that is both a
+Film series*: **Music**. *All* stays films and series; with no film or series at all the overview starts with *Music*. Albums appear after the first **Refresh**; a folder that is both a
 film or series folder and a music folder is read for both.
 
 **Reading.** namarr reads the tags only (FLAC and MP3 from the start of the file, M4A and Ogg from their headers), and
@@ -153,7 +153,8 @@ album in two folders), wrong name, no cover, tags missing.
 - **Tags missing:** album, artist, title or track number is empty. A spelling that differs from MusicBrainz is not
   missing. Formats whose tags namarr does not read (WAV, AAC) are not judged.
 - **Damaged:** the start of the file cannot be read as what it is. Damage further into the audio is not noticed.
-- Tags embedded in M4A or Ogg files count as a cover, but their picture is not shown.
+- A cover is shown as it is, in full size. Pictures embedded in M4A or Ogg files count as a cover, but only those of
+  FLAC and MP3 files are shown.
 
 With *Without cover*, *Incomplete tags* or *Wrong name* chosen, a button opens the shown albums on the rename page as a
 music job with the matching box ticked. **Nothing is written from the library**: preview and undo are on the rename page.

@@ -89,7 +89,7 @@ test("Musik in der Mediathek: einlesen, Liste, Albumseite, zum Umbenennen", asyn
   await expect(page.getByRole("combobox", { name: "Genre" })).toHaveCount(0);
   const tile = page.getByRole("link", { name: /First Light/ });
   await expect(tile).toContainText("3/4 Lieder");
-  await expect(tile).toContainText("1 fehlen");
+  await expect(tile).toContainText("1 fehlt");
   await page.getByRole("searchbox").fill("morning");
   await expect(tile).toBeVisible();
   await page.getByRole("searchbox").fill("nothing like it");

@@ -47,7 +47,7 @@ export function listedSearch(s: Search): Listed {
   const since = searchNumber(s.since);
   const found: Listed = {
     find: text(s.find),
-    show: show === "all" ? undefined : show,
+    show,
     topic: text(s.topic),
     since,
     until: since === undefined ? undefined : searchNumber(s.until),

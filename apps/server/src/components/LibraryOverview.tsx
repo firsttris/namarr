@@ -91,7 +91,8 @@ export function LibraryOverview({
   // Without albums there is no such kind; with nothing but albums it is the one to start with
   const hasMusic = albums.length > 0;
   const chosenShow = search.show === "music" && !hasMusic ? undefined : search.show;
-  const kind: Kind = chosenShow ?? "all";
+  const onlyMusic = hasMusic && titles.length === 0;
+  const kind: Kind = chosenShow ?? (onlyMusic ? "music" : "all");
   const collections = kind === "collections";
   const [view, setView] = useState<ViewMode>(readViewMode);
   const rated = useMemo(() => titles.some((t) => t.rating !== undefined), [titles]);
@@ -290,7 +291,8 @@ export function LibraryOverview({
   const changeKind = (next: Kind) => {
     const then = chosenKind({ ...search, show: kind === "all" ? undefined : kind }, next);
     change({
-      show: then.show,
+      // Chosen by hand it stays, where nothing chosen would mean the albums
+      show: then.show ?? (onlyMusic ? "all" : undefined),
       filter: then.filter,
       rank: then.rank,
       topic: then.topic,

@@ -3,6 +3,7 @@
  * changed, and drops only what is really gone. It runs beside the jobs, not in their queue, so that a large collection
  * keeps no film waiting; the releases are looked up after it, one album at a time.
  */
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
@@ -64,6 +65,8 @@ import { PICTURE } from "./job-tags.server.ts";
 const TAGGED = new Set(["flac", "mp3", "m4a", "m4b", "ogg", "opus"]);
 /** Sources that did not answer in a row before the lookups stop until the next scan. */
 const GIVE_UP = 3;
+/** While reading and looking up, pages are told no more often: each time they fetch the whole list again. */
+const TELL_EVERY_MS = 5000;
 
 type Deps = {
   db: Db;
@@ -103,10 +106,18 @@ export class MusicLibrary {
   private scans: Promise<unknown> = Promise.resolve();
   private matching?: Promise<void>;
   private matchAgain = false;
+  private told = 0;
   /** By music folder: the album folders that runs have touched and that are still to be read. */
   private readonly queued = new Map<string, Set<string>>();
 
   constructor(private readonly deps: Deps) {}
+
+  /** Something changed, more is to come; the end of a scan or a lookup says so by itself. */
+  private tell(): void {
+    if (Date.now() - this.told < TELL_EVERY_MS) return;
+    this.told = Date.now();
+    this.deps.bus.emit({ type: "library.updated" });
+  }
 
   state(root: string): MusicScanState | undefined {
     const s = this.running.get(root);
@@ -162,9 +173,16 @@ export class MusicLibrary {
   touched(files: string[]): void {
     const music = files.filter((f) => isMainFile(f, "music") || PICTURE.test(path.basename(f)));
     if (!music.length) return;
-    for (const { path: root } of musicRoots(getSettings(this.deps.db))) {
-      const folders = music.filter((f) => isInside(f, root)).map((f) => albumFolder(f).folder);
-      if (!folders.length) continue;
+    // Of music folders inside one another the innermost one has the file, as in a scan
+    const roots = musicRoots(getSettings(this.deps.db))
+      .map((r) => r.path)
+      .sort((a, b) => b.length - a.length);
+    const byRoot = new Map<string, string[]>();
+    for (const file of music) {
+      const root = roots.find((r) => isInside(file, r));
+      if (root) byRoot.set(root, [...(byRoot.get(root) ?? []), albumFolder(file).folder]);
+    }
+    for (const [root, folders] of byRoot) {
       const waiting = this.queued.get(root);
       if (waiting) {
         for (const folder of folders) waiting.add(folder);
@@ -364,7 +382,7 @@ export class MusicLibrary {
           }
         }
       });
-      this.deps.bus.emit({ type: "library.updated" });
+      this.tell();
     }
     deleteEmptyAlbums(db);
     return { added, gone: gone.length, read: changed.size };
@@ -483,7 +501,7 @@ export class MusicLibrary {
     });
     const folders = [...new Set(tracks.map((t) => albumFolder(t.path).folder))].sort();
     const coverFile = await coverOf(folders, [...new Set(tracks.map((t) => path.dirname(t.path)))]);
-    updateAlbum(db, albumId, {
+    const now = {
       folders,
       title: release?.title || identity.title,
       artist: release?.artist ?? identity.artist ?? null,
@@ -497,6 +515,7 @@ export class MusicLibrary {
       tagsMissing: stats.tagsMissing,
       damaged: stats.damaged,
       coverFile: coverFile ?? null,
+      coverVersion: await coverVersion(coverFile, tracks),
       embedded: tracks.some((t) => t.embedded),
       size: tracks.reduce((sum, t) => sum + t.size, 0),
       titles: [
@@ -508,7 +527,10 @@ export class MusicLibrary {
         .filter(Boolean)
         .join("\n"),
       formats: [...new Set(tracks.map((t) => t.format))].sort(),
-    });
+    };
+    // Unchanged it is not written: a scan goes over every album
+    const same = Object.entries(now).every(([key, value]) => JSON.stringify(album[key as keyof typeof now]) === JSON.stringify(value));
+    if (!same) updateAlbum(db, albumId, now);
   }
 
   /** What a lookup goes by; when it is another, the album is looked up again. */
@@ -551,7 +573,8 @@ export class MusicLibrary {
       unanswered = answered ? 0 : unanswered + 1;
       // Without a network every further album would only wait for the same
       if (unanswered >= GIVE_UP) break;
-      if (++done % 10 === 0) bus.emit({ type: "library.updated" });
+      done++;
+      this.tell();
     }
     if (done) bus.emit({ type: "library.updated" });
   }
@@ -641,6 +664,14 @@ async function albumListing(folder: string): Promise<Found[]> {
   };
   await list(folder, true);
   return found;
+}
+
+/** Of the picture shown: the file in the folder, else the music file that holds one. */
+async function coverVersion(coverFile: string | undefined, tracks: LibraryTrackRow[]): Promise<string> {
+  const stat = coverFile ? await fs.lstat(coverFile).catch(() => undefined) : undefined;
+  const held = tracks.find((t) => t.embedded);
+  const of = stat ? [coverFile, stat.size, Math.floor(stat.mtimeMs)] : held ? [held.path, held.size, held.mtime] : undefined;
+  return of ? createHash("sha1").update(of.join("|")).digest("hex").slice(0, 16) : "";
 }
 
 const RUNS = 1_000_000;

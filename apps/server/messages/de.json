@@ -4051,5 +4051,12 @@
       "selectors": ["countPlural"],
       "match": { "countPlural=one": "Tags in {n} Lied schreiben", "countPlural=other": "Tags in {n} Liedern schreiben" }
     }
+  ],
+  "library_albumMissing": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} fehlt", "countPlural=other": "{n} fehlen" }
+    }
   ]
 }

@@ -377,3 +377,58 @@ describe("Musik in der Mediathek: was der Scan nicht wiederholt oder verwechselt
     expect(Object.keys(only())).not.toContain("release");
   });
 });
+
+describe("Musik in der Mediathek: Ereignisse und Bilder", () => {
+  it("lässt die Version eines Covers, wie sie ist, solange das Bild dasselbe ist", async () => {
+    await w.track(ALBUM, 1);
+    const picture = path.join(w.music, ALBUM, "cover.jpg");
+    await fs.writeFile(picture, Buffer.from([0xff, 0xd8, 0xff, 1]));
+    await w.scan();
+    const [first, written] = [albumOverview(w.db)[0]!.version, only().updatedAt];
+    await new Promise((r) => setTimeout(r, 5));
+    await w.scan();
+    expect(albumOverview(w.db)[0]!.version).toBe(first);
+    // Nothing changed, nothing is written
+    expect(only().updatedAt).toEqual(written);
+    await fs.writeFile(picture, Buffer.from([0xff, 0xd8, 0xff, 1, 2]));
+    await w.scan();
+    expect(albumOverview(w.db)[0]!.version).not.toBe(first);
+  });
+
+  it("gibt dem eingebetteten Bild eine eigene Version", async () => {
+    const file = await w.track(ALBUM, 1);
+    await w.scan();
+    const first = albumOverview(w.db)[0]!.version;
+    await fs.utimes(file!, new Date(), new Date(Date.now() + 5000));
+    await w.scan();
+    expect(albumOverview(w.db)[0]!.version).not.toBe(first);
+  });
+
+  it("meldet beim ersten Einlesen nicht jeden Ordner einzeln", async () => {
+    for (let i = 0; i < 25; i++) await w.track(`Band/Album ${i}`, 1, { album: `Album ${i}` });
+    let told = 0;
+    w.bus.subscribe((e) => {
+      if (e.type === "library.updated") told++;
+    });
+    await w.scan();
+    // Once while reading, once at its end, once after the lookups
+    expect(told).toBeLessThanOrEqual(4);
+    expect(told).toBeGreaterThan(0);
+  });
+
+  it("liest bei Musikordnern ineinander nur für den innersten", async () => {
+    const inner = path.join(w.music, "inner");
+    await fs.mkdir(inner);
+    setSettings(w.db, {
+      folders: [
+        { path: w.music, name: "music", kind: "music" },
+        { path: inner, name: "inner", kind: "music" },
+      ],
+    });
+    const file = await w.track("inner/Band/Album", 1);
+    w.library.touched([file!]);
+    await w.library.idle();
+    expect(listAlbums(w.db, [w.music])).toEqual([]);
+    expect(listAlbums(w.db, [inner])).toHaveLength(1);
+  });
+});

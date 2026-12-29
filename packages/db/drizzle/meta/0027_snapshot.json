@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "53e9cfcf-f755-42e5-b8f8-87bf2698bda4",
+  "id": "d311db08-1818-4ac1-8194-a34fc96774b5",
   "prevId": "768072be-c9ff-4057-99c1-531fb3e2891a",
   "tables": {
     "api_tokens": {
@@ -955,6 +955,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "cover_version": {
+          "name": "cover_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
         },
         "cover_file": {
           "name": "cover_file",

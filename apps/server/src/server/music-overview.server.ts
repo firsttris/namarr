@@ -39,7 +39,7 @@ export type AlbumSummary = {
   /** The song titles, one a line, for the search. */
   titles: string;
   /** The version of its picture: another one is loaded anew. */
-  version: number;
+  version: string;
 };
 
 const summary = (a: LibraryAlbumListRow): AlbumSummary => ({
@@ -60,7 +60,7 @@ const summary = (a: LibraryAlbumListRow): AlbumSummary => ({
   added: a.addedAt?.getTime() ?? 0,
   rootFolder: a.rootFolder,
   titles: a.titles,
-  version: a.updatedAt.getTime(),
+  version: a.coverVersion,
 });
 
 const rootsOf = (db: Db) => musicRoots(getSettings(db)).map((r) => r.path);

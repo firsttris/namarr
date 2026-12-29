@@ -4051,5 +4051,12 @@
       "selectors": ["countPlural"],
       "match": { "countPlural=one": "Write tags into {n} song", "countPlural=other": "Write tags into {n} songs" }
     }
+  ],
+  "library_albumMissing": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} missing", "countPlural=other": "{n} missing" }
+    }
   ]
 }

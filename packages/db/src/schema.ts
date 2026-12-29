@@ -821,6 +821,8 @@ export const libraryAlbums = sqliteTable(
     wrongNames: integer("wrong_names").notNull().default(0),
     tagsMissing: integer("tags_missing").notNull().default(0),
     damaged: integer("damaged").notNull().default(0),
+    /** Another one when the picture is another one: the page loads it anew then. */
+    coverVersion: text("cover_version").notNull().default(""),
     /** A picture file in the album folder; `embedded`: a picture inside a music file. */
     coverFile: text("cover_file"),
     embedded: integer("embedded", { mode: "boolean" }).notNull().default(false),

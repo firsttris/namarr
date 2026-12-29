@@ -16,7 +16,7 @@ export const songCount = (a: AlbumSummary) =>
 
 export const issueText = (a: AlbumSummary, issue: AlbumIssue): string =>
   ({
-    missing: () => m.library_missingCount({ n: a.missing }),
+    missing: () => m.library_albumMissing({ n: a.missing, count: a.missing }),
     duplicates: () => m.library_duplicatesBadge({ n: a.duplicates }),
     wrong: () => m.library_filterWrong(),
     cover: () => m.library_badgeNoCover(),

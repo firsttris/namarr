@@ -22,7 +22,7 @@ const album = (id: number, patch: Partial<AlbumSummary> = {}): AlbumSummary => (
   added: id,
   rootFolder: "/music",
   titles: "One\nTwo\nThree",
-  version: 1,
+  version: "1",
   ...patch,
 });
 

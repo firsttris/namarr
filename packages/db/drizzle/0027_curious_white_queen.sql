@@ -21,6 +21,7 @@ CREATE TABLE `library_albums` (
 	`wrong_names` integer DEFAULT 0 NOT NULL,
 	`tags_missing` integer DEFAULT 0 NOT NULL,
 	`damaged` integer DEFAULT 0 NOT NULL,
+	`cover_version` text DEFAULT '' NOT NULL,
 	`cover_file` text,
 	`embedded` integer DEFAULT false NOT NULL,
 	`size` integer DEFAULT 0 NOT NULL,

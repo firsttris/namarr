@@ -5,7 +5,7 @@ import type { AlbumSummary } from "~/server/music-overview.server";
 
 export function AlbumCover({ album, className }: { album: Pick<AlbumSummary, "id" | "cover" | "version">; className?: string }) {
   // A picture that cannot be shown is shown as none
-  const [broken, setBroken] = useState<number>();
+  const [broken, setBroken] = useState<string>();
   const shown = album.cover && broken !== album.version;
   return (
     <div className={cx("aspect-square overflow-hidden bg-panel-2", className)}>
