@@ -258,20 +258,18 @@ test("Geht besser: suchen, vergleichen, ersetzen und zurücknehmen", async ({ pa
   await expect(page.getByRole("link", { name: "Dune (2021)" })).toHaveCount(0, { timeout: 30_000 });
 });
 
-test("„Geht besser“ und „Aussortieren“ nebeneinander: jeder behält seine Wahl in der Adresse, auch am Telefon", async ({ page }) => {
+test("„Geht besser“ behält seine Wahl in der Adresse, auch wenn man „Aufräumen“ ansieht, auch am Telefon", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
-  await page.goto("/library?tab=upgrade&reason=language&gone=never");
+  await page.goto("/library?tab=upgrade&reason=language");
   await expect(page.getByLabel("Grund")).toHaveValue("language");
   const noScroll = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await noScroll();
-  await page.getByRole("tab", { name: "Aussortieren" }).click();
-  await expect(page).toHaveURL(/tab=gone.*/);
+  await page.getByRole("tab", { name: "Aufräumen" }).click();
+  await expect(page).toHaveURL(/tab=cleanup/);
   await expect(page).toHaveURL(/reason=language/);
-  await expect(page).toHaveURL(/gone=never/);
   await noScroll();
   await page.getByRole("tab", { name: "Geht besser" }).click();
   await expect(page.getByLabel("Grund")).toHaveValue("language");
-  await expect(page).toHaveURL(/gone=never/);
   await noScroll();
 });

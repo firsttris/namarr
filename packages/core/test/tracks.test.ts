@@ -28,10 +28,13 @@ async function remove(file: string, options: Partial<RemoveOptions> = {}, stream
   return removeTracks(file, { remove: streams, seen, tools, ...options });
 }
 
-/** Nothing happened: the same bytes under the same name, and nothing next to them. */
-async function untouched(file: string, work: Promise<unknown>, reason: string) {
+/**
+ * Nothing happened: the same bytes under the same name, and nothing next to them. `work` starts only here: after
+ * the file is read, and with nothing between it and whoever awaits its failure.
+ */
+async function untouched(file: string, work: () => Promise<unknown>, reason: string) {
   const before = await fs.readFile(file);
-  await expect(work).rejects.toThrow(reason);
+  await expect(work()).rejects.toThrow(reason);
   expect((await fs.readFile(file)).equals(before)).toBe(true);
   expect(await listing()).toEqual([path.basename(file)]);
 }
@@ -194,14 +197,14 @@ describe.skipIf(!hasFfmpeg)("Spuren entfernen", () => {
     ["gar nichts", [], "tracks_refused_choice"],
   ])("lehnt ab: %s", async (_, streams, reason) => {
     const file = await makeVideo(dir, "a.mkv");
-    await untouched(file, remove(file, {}, streams), reason);
+    await untouched(file, () => remove(file, {}, streams), reason);
   });
 
   it("lehnt ab, was seit der Vorschau geändert wurde", async () => {
     const file = await makeVideo(dir, "a.mkv");
     const { seen } = await scanTracks(file, tools);
     await fs.utimes(file, new Date(), new Date("2001-01-01"));
-    await untouched(file, removeTracks(file, { remove: [3], seen, tools }), "tracks_refused_changed");
+    await untouched(file, () => removeTracks(file, { remove: [3], seen, tools }), "tracks_refused_changed");
   });
 
   it("lehnt andere Container, abgeschnittene Dateien, Links und Unlesbares ab", async () => {
@@ -238,7 +241,7 @@ describe.skipIf(!hasFfmpeg)("Spuren entfernen", () => {
   ])("%s", async (_, options, reason) => {
     const file = await makeVideo(dir, "a.mkv");
     const { seen } = await scanTracks(file, tools);
-    await untouched(file, removeTracks(file, { remove: [3], seen, tools, ...options }), reason);
+    await untouched(file, () => removeTracks(file, { remove: [3], seen, tools, ...options }), reason);
   });
 
   it("findet ffprobe in der neuen Datei etwas anderes, bleibt die alte", async () => {
@@ -248,7 +251,7 @@ describe.skipIf(!hasFfmpeg)("Spuren entfernen", () => {
     const script = `#!/bin/bash\ncase "\${@: -1}" in *.part) "${FFPROBE}" "$@" | sed 's/"ger"/"deu"/';; *) exec "${FFPROBE}" "$@";; esac\n`;
     await fs.writeFile(ffprobe, script, { mode: 0o755 });
     const { seen } = await scanTracks(file, tools);
-    await untouched(file, removeTracks(file, { remove: [3], seen, tools: { ffprobe } }), "tracks_error_differs");
+    await untouched(file, () => removeTracks(file, { remove: [3], seen, tools: { ffprobe } }), "tracks_error_differs");
   });
 
   it("merkt sich vorher, was es schreibt und was es tauscht", async () => {
