@@ -2936,6 +2936,8 @@
   "convert_start": "Make smaller ({n})",
   "convert_hardlinkedSome": "Files still held under a second name: {n}. Making them smaller frees nothing.",
   "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
+  "storage_under": "under {size}",
+  "storage_atLeast": "{size} and more",
   "library_tabCleanup": "Clean up",
   "clean_head": [
     {

@@ -336,3 +336,27 @@ test("Kalender: Fokus, Grenzen, Heute, schmale Ansicht und ein gescheitertes Lad
   await expect(page.getByRole("alert")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("An diesem Tag erscheint nichts.")).toHaveCount(0);
 });
+
+test("Speicher: viele Filme liegen nach Größe in Scheiben, ein Klick führt in der Liste zu ihnen", async ({ page }) => {
+  execFileSync("bun", ["run", "e2e/films-seed.ts", path.join(root, "config", "namarr.sqlite")]);
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByRole("button", { name: "Anmelden" })).toBeHidden();
+
+  await page.goto("/library?tab=storage");
+  // From the overview a group leads into the films, there to its first one in the list. An arc has no name of its own:
+  // the chart is a picture of the list
+  const group = page.locator('[data-arc="/movie/~0"]');
+  await expect(group).toBeVisible();
+  await group.dispatchEvent("click");
+  await expect(page).toHaveURL(/space=movie/);
+  await expect(page.getByRole("navigation", { name: "Ebenen" }).getByRole("heading", { name: "Filme" })).toBeVisible();
+  await page.locator('[data-arc="/movie/~0"]').dispatchEvent("click");
+  const first = page.locator("[data-key]:focus");
+  await expect(first).toHaveText(/Sammlung/);
+  // Marked as keyboard focus is, also after a click, where the browser draws none of its own
+  expect(await first.evaluate((e) => getComputedStyle(e, "::after").outlineStyle)).toBe("solid");
+  await expect(page.getByRole("listitem").filter({ has: first })).toContainText("2,0 GB");
+});
