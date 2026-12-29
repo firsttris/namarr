@@ -88,3 +88,38 @@ describe("fehlende Werte in Klammern nehmen ihr Trennzeichen mit", () => {
     expect(formatPath(PRESETS.jellyfin!.movie, HD)).toBe("Film (2026)/Film (2026).mkv");
   });
 });
+
+describe("eine leere Klammer lässt kein Trennzeichen davor stehen", () => {
+  const moorland = (title?: string): FormatInput => ({
+    parsed: parse("moorland.s03e04.mkv"),
+    match: { provider: "tmdb", id: "1", kind: "series", title: "Moorland" },
+    episodes: [{ season: 3, episode: 4, title }],
+    original: "moorland.s03e04.mkv",
+  });
+
+  it.each([
+    ["{n} {s00e00} - [{vf}, {ac}]", "Moorland S03E04"],
+    ["{n} {s00e00} – [{vf}]", "Moorland S03E04"],
+    ["{n} {s00e00}, ({vf})", "Moorland S03E04"],
+    ["{n} {s00e00}-[{vf}]", "Moorland S03E04"],
+    ["{n} {s00e00} . [{vf}]", "Moorland S03E04"],
+    ["{n} {s00e00} - [{vf}] [{ac}]", "Moorland S03E04"],
+    ["{n} {s00e00} - {t} - [{vf}]", "Moorland S03E04"],
+    // Text follows: one separator stays.
+    ["{n} - [{vf}] - {s00e00}", "Moorland - S03E04"],
+    ["{n} - [{vf}] {s00e00}", "Moorland - S03E04"],
+    ["{n} [{vf}] - {s00e00}", "Moorland - S03E04"],
+    ["{n} - [{vf}]/{s00e00}", "Moorland/S03E04"],
+    // Not a separator: text of the format that belongs to the word before.
+    ["{n} Disney+ [{vf}]", "Moorland Disney+"],
+    ["{n} {s00e00} - x[{vf}]", "Moorland S03E04 - x"],
+  ])("%s", (template, expected) => {
+    expect(name(template, moorland())).toBe(expected);
+  });
+
+  it("nimmt nie etwas vom Titel", () => {
+    const input = film("Film.2026.mkv", "Ja -");
+    expect(name("{n} [{vf}]", input)).toBe("Ja -");
+    expect(name("{n}, [{vf}]", input)).toBe("Ja -");
+  });
+});

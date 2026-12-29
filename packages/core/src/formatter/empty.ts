@@ -90,6 +90,44 @@ function bracket(open: string, atoms: Atom[], close: string): Atom {
   return content.trim() ? { kind: "value", text: open + content + close } : { kind: "gone", text: "" };
 }
 
+/** What may separate a bracket from what stands in front of it. */
+const SEPARATOR = String.raw`[-–+_.,;|·•]+`;
+/** In front of a bracket that is gone: after a space, or a comma or semicolon after a word. */
+const TRAILING = new RegExp(String.raw`(\s+${SEPARATOR}|\s*[,;])\s*$`);
+const ONLY_SEPARATOR = new RegExp(String.raw`^\s*${SEPARATOR}\s*$`);
+const LEADING = new RegExp(String.raw`^\s*${SEPARATOR}`);
+
+/** What stands behind a bracket that is gone, in the same folder. */
+function behind(atoms: Atom[], from: number): "nothing" | "separator" | "text" {
+  for (const atom of atoms.slice(from)) {
+    if (isMissing(atom) || !atom.text.trim()) continue;
+    const text = atom.text.trimStart();
+    if (text.startsWith("/")) return "nothing";
+    return atom.kind === "text" && LEADING.test(text) ? "separator" : "text";
+  }
+  return "nothing";
+}
+
+/**
+ * The separator in front of a bracket that is gone goes with it: "Name - [ ]" is "Name". Where text follows, one of
+ * the two stays. Only text of the template goes, never a value.
+ */
+function dropSeparator(out: Atom[], all: boolean) {
+  for (let i = out.length - 1; i >= 0; i--) {
+    const atom = out[i]!;
+    if (isMissing(atom)) continue;
+    atom.text = atom.text.trimEnd();
+    if (atom.kind !== "text") return;
+    // Nothing but a separator, right behind a value
+    const alone = ONLY_SEPARATOR.test(atom.text);
+    const cut = alone ? "" : atom.text.replace(TRAILING, "");
+    if (atom.text && cut === atom.text) return;
+    atom.text = cut;
+    // Further in front only where nothing else follows: "Name - {t} - [ ]" without a title
+    if (cut.trim() || !all) return;
+  }
+}
+
 /** The rendered name without the marks and without what missing values left in brackets. */
 export function dropMissing(rendered: string): string {
   const stack: { open: string; atoms: Atom[] }[] = [{ open: "", atoms: [] }];
@@ -120,6 +158,18 @@ export function dropMissing(rendered: string): string {
     }
   }
   unwind();
-  // The space before a bracket that is gone goes with it.
-  return top().atoms.reduce((out, a) => (a.kind === "gone" ? out.trimEnd() : out + a.text), "");
+  const { atoms } = top();
+  const out: Atom[] = [];
+  for (const [i, atom] of atoms.entries()) {
+    if (atom.kind !== "gone") {
+      out.push({ ...atom });
+      continue;
+    }
+    // The space before a bracket that is gone goes with it.
+    const last = out.at(-1);
+    if (last) last.text = last.text.trimEnd();
+    const next = behind(atoms, i + 1);
+    if (next !== "text") dropSeparator(out, next === "nothing");
+  }
+  return plain(out);
 }
