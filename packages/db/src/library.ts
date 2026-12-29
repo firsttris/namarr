@@ -1,5 +1,5 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
@@ -890,4 +890,21 @@ export function isQuasarrManagedPath(db: AnyDb, filePath: string, mapFn: (p: str
     if (filePath === mapped || filePath.startsWith(`${mapped}/`)) return true;
   }
   return false;
+}
+
+/** The newest files of the library with their titles, for showing what a naming format makes of them. */
+export function recentLibraryFiles(
+  db: AnyDb,
+  kind: "movie" | "series",
+  limit: number,
+  options: { multi?: boolean } = {},
+): { file: LibraryFileRow; title: LibraryTitleRow }[] {
+  return db
+    .select({ file: libraryFiles, title: libraryTitles })
+    .from(libraryFiles)
+    .innerJoin(libraryTitles, eq(libraryFiles.titleId, libraryTitles.id))
+    .where(and(eq(libraryTitles.kind, kind), options.multi ? isNotNull(libraryFiles.episodeEnd) : undefined))
+    .orderBy(desc(libraryFiles.id))
+    .limit(limit)
+    .all();
 }
