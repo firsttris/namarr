@@ -119,23 +119,14 @@ describe("Speicher als Ringe", () => {
     expect(sunburst(moviesOf(films(...Array(30).fill(0))))).toEqual([]);
   });
 
-  it("teilt auch den Ring der Filme in der Übersicht, Serien und Staffeln nie", () => {
+  it("teilt auch den Ring der Filme in der Übersicht und viele Serien", () => {
     const shows = Array.from({ length: 900 }, (_, i) => series(5000 + i, (1 + (i % 9)) * 2 * GB));
     const arcs = sunburst(spaceTree([...many, ...shows], names));
-    const groups = arcs.filter((a) => a.depth === 1 && a.other?.parent.key === "/movie");
-    expect(groups.length).toBeGreaterThan(1);
-    expect(groups.every((a) => a.other!.range)).toBe(true);
-    const others = (level: ReturnType<typeof moviesOf>) => sunburst(level).flatMap((a) => (a.other ? [a.other] : []));
-    const only = Array.from({ length: 200 }, (_, i) => series(i + 1, (1 + (i % 40)) * GB));
-    expect(others(spacePath(spaceTree(only, names), "series").at(-1)!).map((o) => [o.parent.key, o.range])).toContainEqual([
-      "/series",
-      undefined,
-    ]);
-    expect(sunburst(spacePath(spaceTree(only, names), "series").at(-1)!).filter((a) => a.other?.parent.key === "/series")).toHaveLength(1);
-    // A series with very many seasons is no different
-    const long = series(1, ...Array.from({ length: 200 }, (_, i) => (1 + (i % 40)) * GB));
-    const seasons = others(spacePath(spaceTree([long], names), 1).at(-1)!);
-    expect(seasons.map((o) => o.range)).toEqual([undefined]);
+    for (const parent of ["/movie", "/series"]) {
+      const groups = arcs.filter((a) => a.depth === 1 && a.other?.parent.key === parent);
+      expect(groups.length).toBeGreaterThan(1);
+      expect(groups.every((a) => a.other!.range)).toBe(true);
+    }
   });
 
   it("zeigt Tausende gleich kleiner Titel als eine Scheibe", () => {

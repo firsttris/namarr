@@ -61,8 +61,12 @@ function rangeName({ from, to }: SizeRange, locale: string): string {
 }
 
 /** "165 Filme", or series or seasons, whatever lies in the node. */
-/** "165 Filme": only films are divided by size. */
-const countName = (n: number, locale: string) => m.storage_films({ n, shown: num(n, locale) });
+/** "165 Filme", or series or seasons, whatever lies in the node. */
+function countName(key: string, n: number, locale: string): string {
+  const about = { n, shown: num(n, locale) };
+  if (key === "/movie") return m.storage_films(about);
+  return key === "/series" ? m.storage_shows(about) : m.storage_seasons(about);
+}
 
 const REASONS = { dv: "Dolby Vision", hdr10plus: "HDR10+" };
 
@@ -296,7 +300,7 @@ export function LibrarySpace({
                   const write = (candidates: string[][]) => measure && arcLabel(candidates, inner, inner + width, a.from, a.to, measure);
                   // A range of sizes is short already: turned round the ring before it is given up for a bare number
                   const label = a.other?.range
-                    ? (write([[othersName(a.other), countName(a.other.nodes.length, locale)], [othersName(a.other)]]) ??
+                    ? (write([[othersName(a.other), countName(a.other.parent.key, a.other.nodes.length, locale)], [othersName(a.other)]]) ??
                       write([[`+${num(a.other.nodes.length, locale)}`]]))
                     : write(
                         labelCandidates(
@@ -353,7 +357,7 @@ export function LibrarySpace({
                 size={size(about.bytes)}
                 saves={verdictText(verdict(tally(aboutParts, format)), size)}
                 // Of a group by size, how many are in it says more than its share
-                share={about === level ? undefined : other?.range ? countName(other.nodes.length, locale) : share}
+                share={about === level ? undefined : other?.range ? countName(other.parent.key, other.nodes.length, locale) : share}
                 up={parent && (() => onSpace(parent.space))}
                 label={parent && m.library_spaceUp({ name: parent.name })}
               />
@@ -461,8 +465,7 @@ const Row = memo(function Row(props: {
 
 /** The line under a name: what is in it. */
 function under(n: SpaceNode, own: Tally, locale: string): string {
-  if (n.key === "/movie") return countName(n.children.length, locale);
-  if (n.key === "/series") return m.storage_shows({ n: n.children.length, shown: num(n.children.length, locale) });
+  if (n.key === "/movie" || n.key === "/series") return countName(n.key, n.children.length, locale);
   if (n.space !== undefined) return m.storage_seasons({ n: n.children.length });
   if (n.kind === "series") return m.storage_fileCount({ n: n.files, shown: num(n.files, locale) });
   const known = [...own.resolutions.map((r) => r.key), ...own.formats.map((f) => formatName(f.key))].filter(Boolean);
