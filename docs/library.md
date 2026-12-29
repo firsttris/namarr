@@ -458,17 +458,23 @@ view and the month are part of the address.
 
 **Storage** shows what takes the space and where some can be won back. It changes no file.
 
-- **Save space:** a total, made of two parts that never count the same bytes: the smaller copies of duplicates (no loss
-  of quality), and an estimate for converting large files to H.265, which you do on the page of a title with
-  [Make smaller](#make-a-video-smaller).
-- **Worth it most:** films and seasons sorted by the estimated saving, with resolution, format, bit rate and the size
-  now and afterwards.
 - **Where the space is:** rings for films and series, their titles and the seasons of the series, next to a list of the
-  same level, largest first. A slice or an entry leads into it, the middle and the path above lead back, and so does the
-  browser's back button. A film or a season opens its title page. What is too small to see is one slice with its number;
-  the list has all of it, and does everything the chart does, by keyboard too.
-- **By resolution** and **by format:** a format leads to the titles that have files in it, ignored ones included. The
-  overview can filter by format too, and a series then lists its episodes in that format.
+  same level, largest first. Every entry shows its size and what converting it would save: *saves about …*, *fine as it
+  is*, or *better left as it is* with the reason (Dolby Vision, HDR10+). A slice or an entry leads into it, the middle
+  and the path above lead back, and so does the browser's back button. A film or a season opens its title page. What is
+  too small to see is one slice with its number; the list has all of it, and does everything the chart does, by keyboard
+  too.
+- Everything below follows the level chosen above, the whole library or one series:
+  - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
+    files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
+    changes every estimate on the page. You convert on the page of a title with
+    [Make smaller](#make-a-video-smaller).
+  - **By format** and **by resolution:** a format leads to the titles that have files in it, ignored ones included. The
+    overview can filter by format too, and a series then lists its episodes in that format.
+  - **Worth it most:** sorted by the estimated saving, with resolution, format, bit rate and the size now and
+    afterwards. For the whole library, films and seasons have a list each, so that whole seasons do not push the films
+    out. Under it stands what is not in the list and why: Dolby Vision and HDR10+ with the titles, files not looked into
+    yet, damaged ones and so on.
 
 The estimate compares the bit rate of a file (size by running time) with what H.265 usually needs for its resolution:
 about 17 Mbit/s for 2160p, 6 for 1080p, 3 for 720p, 1.8 for 576p and 1.5 for 480p, plus the sound tracks, which would

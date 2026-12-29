@@ -1,25 +1,15 @@
+import { FORMATS, type Format } from "@namarr/core/convert/options";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { Button, cx, Panel } from "~/components/ui";
-import type { getLibraryOverview } from "~/functions/collection.functions";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronIcon } from "~/components/icons";
+import { Button, cx, Panel, segmentClass, segmentGroupClass } from "~/components/ui";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
-import {
-  arcLabel,
-  arcPath,
-  LINE,
-  labelCandidates,
-  type Space,
-  type SpaceNode,
-  shade,
-  spacePath,
-  spaceTree,
-  sunburst,
-} from "~/lib/library-space";
+import { formatName } from "~/lib/library-savings";
+import { arcLabel, arcPath, LINE, labelCandidates, type Space, type SpaceNode, shade, sunburst } from "~/lib/library-space";
+import { type Part, selection, type Tally, tally, type Verdict, verdict } from "~/lib/library-storage";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
-
-type Title = Awaited<ReturnType<typeof getLibraryOverview>>["titles"][number];
 
 const PAGE = 25;
 const LARGEST = 8;
@@ -30,8 +20,36 @@ const tint = (color: string, share: number) => `color-mix(in srgb, ${color} ${sh
 const OTHER = tint("var(--color-muted)", 25);
 /** Black or white, whichever reads on that fill: the browser knows how light it is in the theme. An old one that does not shows no labels. */
 const textOn = (fill: string) => `oklch(from ${fill} clamp(0, (0.57 - l) * 1000, 1) 0 0)`;
-const LINK = "max-w-full [overflow-wrap:anywhere] text-left font-medium text-strong pointer-coarse:py-3";
-const BUTTON = cx(LINK, "cursor-pointer border-0 bg-transparent p-0 underline underline-offset-[0.18em] hover:text-accent");
+/*
+ * Entries that lead somewhere are not underlined: the chevron, the tinted row and the focus ring around it show that.
+ * The name is the link and reaches over the whole row, so the row is as large a target as it looks.
+ */
+export const ROW = "relative flex min-h-13 items-center gap-3 px-4 py-2 text-sm sm:px-5";
+export const ROW_LINK = "has-[a:hover,button:hover]:bg-hover";
+export const NAME =
+  "text-left font-medium text-strong no-underline [overflow-wrap:anywhere] after:absolute after:inset-0 hover:text-strong focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent";
+export const BARE = "cursor-pointer border-0 bg-transparent p-0";
+const CRUMB = cx(
+  BARE,
+  "min-h-9 max-w-full rounded-md px-1 text-left font-medium text-accent [overflow-wrap:anywhere] hover:bg-hover pointer-coarse:min-h-11",
+);
+
+export const Chevron = () => (
+  <span className="flex flex-shrink-0 text-muted">
+    <ChevronIcon direction="right" />
+  </span>
+);
+
+export const FORMAT_NAMES: Record<Format, string> = { h265: "H.265", av1: "AV1" };
+const REASONS = { dv: "Dolby Vision", hdr10plus: "HDR10+" };
+
+/** What converting would do, as it stands under a size. */
+export function verdictText(v: Verdict, size: (bytes: number) => string): string {
+  if (v.kind === "saves") return m.storage_saves({ size: size(v.bytes) });
+  if (v.kind === "protected") return m.storage_protected({ reasons: v.reasons.map((r) => REASONS[r]).join(", ") });
+  if (v.kind === "unread") return m.storage_unread();
+  return v.kind === "unestimated" ? m.storage_unestimated() : m.storage_fine();
+}
 
 /** The real width of a label, once there is a browser to measure it; before that nothing is written into the rings. */
 function useMeasure() {
@@ -52,17 +70,27 @@ function useMeasure() {
 }
 
 /** Where the space is: rings to look and click into, and the same level as a list, which does all of it by keyboard. */
-export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; space?: Space; onSpace: (space?: Space) => void }) {
+export function LibrarySpace({
+  path,
+  parts,
+  format,
+  onFormat,
+  space,
+  onSpace,
+}: {
+  /** From the whole library down to the level shown. */
+  path: SpaceNode[];
+  parts: Map<string, Part>;
+  /** What the estimates are for. */
+  format: Format;
+  onFormat: (format: Format) => void;
+  space?: Space;
+  onSpace: (space?: Space) => void;
+}) {
   const locale = localeOf();
   const navigate = useNavigate();
+  const id = useId();
   const size = (bytes: number) => formatBytes(bytes, locale);
-  const root = spaceTree(titles, {
-    root: m.library_title(),
-    movie: m.library_kindMovies(),
-    series: m.library_kindSeries(),
-    season: (n) => (n === null ? m.library_spaceNoSeason() : m.library_season({ n })),
-  });
-  const path = spacePath(root, space);
   const level = path[path.length - 1]!;
   const parent = path[path.length - 2];
 
@@ -105,6 +133,9 @@ export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; spac
   const lit = !at.active || arcs.some((a) => a.key === at.active) ? at.active : at.active.replace(/[^/]*$/, "~");
   const other = arcs.find((a) => a.key === at.active)?.other;
   const about = nodes.get(at.active) ?? (other ? { name: m.library_spaceOther({ n: other.nodes.length }), bytes: other.bytes } : level);
+  const aboutParts = nodes.get(at.active)
+    ? selection(nodes.get(at.active)!, parts)
+    : (other?.nodes.flatMap((n) => selection(n, parts)) ?? selection(level, parts));
   const share = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(about.bytes / level.bytes || 0);
 
   // A finger has no hover: its first tap shows what a slice is, the second one opens it
@@ -136,8 +167,12 @@ export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; spac
   };
 
   const row = (n: SpaceNode) => {
+    const own = tally(selection(n, parts), format);
+    const result = verdict(own);
+    const described = `${id}${n.key}`;
     const on = {
       "data-key": n.key,
+      "aria-describedby": described,
       onMouseEnter: () => highlight(n.key),
       onMouseLeave: () => highlight(""),
       onFocus: () => highlight(n.key),
@@ -146,77 +181,103 @@ export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; spac
     return (
       <li
         key={n.key}
-        className={cx(
-          "flex flex-col gap-1.5 px-4 py-2.5 text-sm sm:px-5",
-          at.active && (inside(at.active, n.key) || Boolean(other?.nodes.includes(n))) && "bg-hover",
-        )}
+        className={cx(ROW, ROW_LINK, at.active && (inside(at.active, n.key) || Boolean(other?.nodes.includes(n))) && "bg-hover")}
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <Swatch color={colors.get(n.key)!} />
-            <span className="min-w-0">
-              {n.leaf ? (
-                <Link
-                  {...on}
-                  to="/library/$titleId"
-                  params={{ titleId: String(n.leaf.titleId) }}
-                  search={{ from: "storage", space, ...(n.leaf.season === null ? {} : { season: n.leaf.season }) }}
-                  className={LINK}
-                >
-                  {n.name}
-                </Link>
-              ) : (
-                <button {...on} type="button" onClick={() => onSpace(n.space)} className={BUTTON}>
-                  {n.name}
-                </button>
-              )}
-              {n.files > 1 && <span className="ml-2 inline-block text-xs text-muted">{m.library_fileCount({ n: n.files })}</span>}
-            </span>
+        <Swatch color={colors.get(n.key)!} />
+        <span id={described} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+          <span className="min-w-0 flex-1 basis-32">
+            {n.leaf ? (
+              <Link
+                {...on}
+                to="/library/$titleId"
+                params={{ titleId: String(n.leaf.titleId) }}
+                search={{ from: "storage", space, ...(n.leaf.season === null ? {} : { season: n.leaf.season }) }}
+                className={cx(NAME, "block")}
+              >
+                {n.name}
+              </Link>
+            ) : (
+              <button {...on} type="button" onClick={() => onSpace(n.space)} className={cx(BARE, NAME, "block")}>
+                {n.name}
+              </button>
+            )}
+            <span className="block text-xs text-muted">{about_(n, own)}</span>
           </span>
-          <span className="ml-auto flex-shrink-0 font-mono text-xs">{size(n.bytes)}</span>
-        </div>
-        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-panel-2">
-          <div className="h-full rounded-full" style={{ width: `${(n.bytes / level.bytes) * 100 || 0}%`, background: colors.get(n.key) }} />
-        </div>
+          <span className="ml-auto text-right">
+            <span className="block font-mono text-xs">{size(n.bytes)}</span>
+            <span className={cx("block text-xs", result.kind === "saves" ? "text-accent" : "text-muted")}>{verdictText(result, size)}</span>
+          </span>
+        </span>
+        <Chevron />
       </li>
     );
+  };
+  /** The line under a name: what is in it. */
+  const about_ = (n: SpaceNode, own: Tally) => {
+    if (n.key === "/movie") return m.storage_films({ n: n.children.length, shown: num(n.children.length, locale) });
+    if (n.key === "/series") return m.storage_shows({ n: n.children.length, shown: num(n.children.length, locale) });
+    if (n.space !== undefined) return m.storage_seasons({ n: n.children.length });
+    if (n.kind === "series") return m.storage_fileCount({ n: n.files, shown: num(n.files, locale) });
+    const known = [...own.resolutions.map((r) => r.key), ...own.formats.map((f) => formatName(f.key))].filter(Boolean);
+    if (n.files > 1) known.push(m.storage_fileCount({ n: n.files, shown: num(n.files, locale) }));
+    return known.join(" · ");
   };
 
   return (
     <Panel className="flex flex-col">
-      <div className="flex flex-col gap-1 border-b border-row px-4 py-3 sm:px-5">
-        <h2 className="m-0 text-base font-semibold">{m.library_spaceTitle()}</h2>
-        <nav aria-label={m.library_spaceLevels()} className="flex flex-wrap items-center gap-x-2 text-[13px]">
-          {path.slice(0, -1).map((n) => (
-            <span key={n.key} className="flex min-w-0 items-center gap-x-2">
-              <button type="button" className={BUTTON} onClick={() => onSpace(n.space)}>
-                {n.name}
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-row px-4 py-2 sm:px-5">
+        <h2 className="m-0 py-1 text-base font-semibold">{m.library_spaceTitle()}</h2>
+        <div className="flex items-center gap-2 text-[13px] text-muted">
+          <span id={`${id}-to`}>{m.storage_convertTo()}</span>
+          <fieldset aria-labelledby={`${id}-to`} className={cx(segmentGroupClass("sm"), "m-0 self-center")}>
+            {FORMATS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={format === f}
+                onClick={() => onFormat(f)}
+                className={cx(segmentClass(format === f, "sm"), "px-4 pointer-coarse:h-11")}
+              >
+                {FORMAT_NAMES[f]}
               </button>
-              <span aria-hidden="true" className="text-muted">
-                ›
-              </span>
-            </span>
-          ))}
-          <h3
-            ref={here}
-            tabIndex={-1}
-            aria-current="page"
-            className="m-0 min-w-0 py-1 text-[13px] font-semibold [overflow-wrap:anywhere] text-strong"
-          >
-            {level.name}
-          </h3>
-          {typeof level.space === "number" && (
-            <Link
-              to="/library/$titleId"
-              params={{ titleId: String(level.space) }}
-              search={{ from: "storage", space }}
-              className="ml-auto pointer-coarse:py-3"
-            >
-              {m.library_spaceOpen()} →
-            </Link>
-          )}
-        </nav>
+            ))}
+          </fieldset>
+        </div>
       </div>
+      <nav
+        aria-label={m.library_spaceLevels()}
+        className="flex flex-wrap items-center gap-x-1 border-b border-row px-3 text-[13px] sm:px-4"
+      >
+        {path.slice(0, -1).map((n) => (
+          <span key={n.key} className="flex min-w-0 items-center gap-x-2">
+            <button type="button" className={CRUMB} onClick={() => onSpace(n.space)}>
+              {n.name}
+            </button>
+            <span aria-hidden="true" className="text-muted">
+              ›
+            </span>
+          </span>
+        ))}
+        <h3
+          ref={here}
+          tabIndex={-1}
+          aria-current="page"
+          className="m-0 min-w-0 px-1 py-2 text-[13px] font-semibold [overflow-wrap:anywhere] text-strong"
+        >
+          {level.name}
+        </h3>
+        {typeof level.space === "number" && (
+          <Link
+            to="/library/$titleId"
+            params={{ titleId: String(level.space) }}
+            search={{ from: "storage", space }}
+            className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-md px-1 font-medium no-underline hover:bg-hover pointer-coarse:min-h-11"
+          >
+            {m.library_spaceOpen()}
+            <Chevron />
+          </Link>
+        )}
+      </nav>
       <div className="grid lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         {level.bytes > 0 && (
           <div className="flex flex-col items-center gap-2 p-4 lg:sticky lg:top-4 lg:self-start">
@@ -279,6 +340,7 @@ export function LibrarySpace({ titles, space, onSpace }: { titles: Title[]; spac
               <Middle
                 name={about.name}
                 size={size(about.bytes)}
+                saves={verdictText(verdict(tally(aboutParts, format)), size)}
                 share={about === level ? undefined : share}
                 up={parent && (() => onSpace(parent.space))}
                 label={parent && m.library_spaceUp({ name: parent.name })}
@@ -325,12 +387,14 @@ const Swatch = ({ color }: { color: string }) => (
 );
 
 /** The name and size in the hole of the rings; below the top level it leads back up. */
-function Middle(props: { name: string; size: string; share?: string; up?: () => void; label?: string }) {
-  const { name, size, share, up, label } = props;
+function Middle(props: { name: string; size: string; saves: string; share?: string; up?: () => void; label?: string }) {
+  const { name, size, saves, share, up, label } = props;
   const inner = (
     <>
-      <span className="line-clamp-2 max-w-full text-xs [overflow-wrap:anywhere] text-muted">{name}</span>
+      <span className={cx("max-w-full text-xs [overflow-wrap:anywhere] text-muted", share ? "line-clamp-1" : "line-clamp-2")}>{name}</span>
       <span className="text-base font-semibold text-strong">{size}</span>
+      {/* The number stays with its unit where the line has to break */}
+      <span className="line-clamp-2 max-w-full text-[11px] leading-tight text-accent">{saves.replace(/ (?=\S?B$)/, "\u00a0")}</span>
       {share ? (
         <span className="text-xs text-muted">{share}</span>
       ) : (
@@ -344,13 +408,13 @@ function Middle(props: { name: string; size: string; share?: string; up?: () => 
   );
   // The hole, in percent of the chart
   const place =
-    "absolute top-1/2 left-1/2 flex aspect-square w-[32%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full text-center";
+    "absolute top-1/2 left-1/2 flex aspect-square w-[34%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full text-center";
   return up ? (
-    <button type="button" onClick={up} title={label} className={cx(place, "cursor-pointer border-0 bg-transparent p-1 hover:bg-hover")}>
+    <button type="button" onClick={up} title={label} className={cx(place, "cursor-pointer border-0 bg-transparent p-0.5 hover:bg-hover")}>
       <span className="sr-only">{label}: </span>
       {inner}
     </button>
   ) : (
-    <div className={cx(place, "pointer-events-none p-1")}>{inner}</div>
+    <div className={cx(place, "pointer-events-none p-0.5")}>{inner}</div>
   );
 }

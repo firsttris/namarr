@@ -210,16 +210,19 @@ function tokenValue(values: Values, name: string): string {
   return v === undefined || v === null ? "" : String(v).replace(/[\\/]+/g, "-");
 }
 
-/** `empty` stands in for a value that is missing, for who has to know where one was. */
-export function renderNodes(nodes: Node[], values: Values, empty = ""): string {
+/**
+ * For who has to know where values were: `empty` stands in for a missing one, `mark` wraps the others.
+ */
+export function renderNodes(nodes: Node[], values: Values, empty = "", mark = (value: string) => value): string {
   let out = "";
   for (const node of nodes) {
     if (node.type === "text") out += node.value;
     else if (node.type === "token") {
-      out += node.filters.reduce((v, f) => FILTERS[f.name]!(v, f.args), tokenValue(values, node.name)) || empty;
+      const value = node.filters.reduce((v, f) => FILTERS[f.name]!(v, f.args), tokenValue(values, node.name));
+      out += value ? mark(value) : empty;
     } else {
       const present = tokenValue(values, node.name) !== "";
-      if (present !== node.negate) out += renderNodes(node.children, values, empty);
+      if (present !== node.negate) out += renderNodes(node.children, values, empty, mark);
     }
   }
   return out;
@@ -228,7 +231,8 @@ export function renderNodes(nodes: Node[], values: Values, empty = ""): string {
 /** Templates read already: a job has one or two for thousands of files. */
 const parsed = new Map<string, Node[]>();
 
-export const render = (template: string, values: Values, empty?: string): string => renderNodes(parseOnce(template), values, empty);
+export const render = (template: string, values: Values, empty?: string, mark?: (value: string) => string): string =>
+  renderNodes(parseOnce(template), values, empty, mark);
 
 /** The tokens and conditions a template names; none for a broken one. */
 export function tokensOf(template: string): Set<string> {
