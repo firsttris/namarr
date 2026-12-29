@@ -784,7 +784,8 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
       .limit(1)
       .get();
     if (!next) return { path: at, last };
-    last = next;
+    // A conversion changes the name and not the title: whose file it is says the last real rename
+    if (next.action !== "convert") last = next;
     [at, id] = [next.toPath, next.id];
   }
 }

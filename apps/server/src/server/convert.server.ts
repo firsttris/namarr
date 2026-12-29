@@ -278,14 +278,15 @@ export class ConvertService {
   }
 
   /**
-   * Whether the drive of the file is there. A missing file in a folder that is there is gone; a missing folder, or a
-   * library folder with nothing at all in it (an unmounted drive), is waited for.
+   * Whether the drive of the file is there. A missing file next to others is gone; a missing folder, or one with
+   * nothing at all in it (what an unmounted drive leaves behind), is waited for.
    */
   private async reachable(file: string): Promise<boolean> {
     if ((await isThere(path.dirname(file))) !== true) return false;
     if ((await isThere(file)) === true) return true;
     const root = allowedRoots(getSettings(this.deps.db)).find((r) => isInside(file, r));
-    return !root || (await fs.readdir(root).catch(() => [])).length > 0;
+    const filled = async (dir: string) => (await fs.readdir(dir).catch(() => [])).length > 0;
+    return (await filled(path.dirname(file))) && (!root || (await filled(root)));
   }
 
   /** Every file with what it would become, and what is left out. Reads the files, changes nothing. */
@@ -466,8 +467,14 @@ export class ConvertService {
     this.emit();
   }
 
-  /** Finished ones leave the list. */
-  hide(ids: number[]): void {
+  /** Finished ones leave the list. One with an open exchange only once it is seen that none of its files is left. */
+  async hide(ids: number[]): Promise<void> {
+    for (const row of listConversions(this.deps.db)) {
+      if (!ids.includes(row.id) || row.state !== "failed" || !row.step || !(await this.reachable(row.step.file))) continue;
+      const { file, part, backup, to } = row.step;
+      const left = await Promise.all([file, part, backup, to ?? file].map(exists));
+      if (!left.some(Boolean)) setConversion(this.deps.db, row.id, { step: null });
+    }
     removeConversions(this.deps.db, ids);
     this.emit();
   }
@@ -624,7 +631,7 @@ export class ConvertService {
           setConversion(db, id, { state: "queued", progress: 0 });
         }
         // A drive that hangs or is not there: it waits
-        if (!row.step || (await isThere(path.dirname(row.path))) !== true) continue;
+        if (!row.step || !(await this.reachable(row.path))) continue;
         await this.deps.inFileQueue(async () => {
           const now = getConversion(db, id);
           if (!now?.step) return;
@@ -632,10 +639,8 @@ export class ConvertService {
           const { done, record } = await recoverReplace(now.step);
           if (record) return this.commit(now, record);
           if (done) setConversion(db, id, { step: null });
-          // The folder is there, the files are not: nothing runs, and the row can be cleared away
-          else if (now.state === "queued") {
-            setConversion(db, id, { state: "failed", step: null, reason: msg("sample_refused_missing") });
-          }
+          // Not found by this look: what was noted stays, a later one may find it
+          else if (now.state === "queued") setConversion(db, id, { state: "failed", reason: msg("sample_refused_missing") });
         });
       } catch (err) {
         log.error({ err, file: row.path }, "Left over of a conversion could not be tidied up");

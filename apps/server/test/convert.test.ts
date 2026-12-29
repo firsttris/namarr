@@ -371,11 +371,13 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     const [row] = listConversions(db);
     const step = { file: film(), part: conversionPartOf(film()), backup: `${film()}.namarr-bak-1`, size: 3 };
     setConversion(db, row!.id, { state: "running", step });
+    // Something else in the folder: an empty one could be a drive that is not mounted
+    await fs.writeFile(film("Anderes.txt"), "x");
     await fs.rm(film());
     service = make();
     await service.start();
     expect(states()).toEqual(["failed"]);
-    service.hide([row!.id]);
+    await service.hide([row!.id]);
     expect(states()).toEqual([]);
   }, 90_000);
 
