@@ -85,7 +85,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
   const qc = useQueryClient();
   const locale = localeOf();
   const [limit, setLimit] = useState(UPGRADE_PAGE);
-  const { below = "1080p", wanted: chosen, reason, q, kind: asked, sort = DEFAULT_SORT, dir: way, kept } = search;
+  const { below = "1080p", wanted: chosen, reason, q, of: asked, by: sort = DEFAULT_SORT, dir: way, kept } = search;
   const dir = way ?? firstDirection(sort);
   const params = { below, wanted: chosen, reason, q, kind: asked, sort, dir, kept, limit };
   const list = useQuery({
@@ -397,7 +397,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
           onClick={() => {
             const next = on ? (dir === "asc" ? "desc" : "asc") : firstDirection(of);
             // The way it opens is not spelled out in the address
-            onChange({ sort: of === DEFAULT_SORT ? undefined : of, dir: next === firstDirection(of) ? undefined : next });
+            onChange({ by: of === DEFAULT_SORT ? undefined : of, dir: next === firstDirection(of) ? undefined : next });
           }}
           className={cx(
             "min-h-11 w-full cursor-pointer border-0 px-3 text-[13px] font-medium whitespace-nowrap sm:px-4 @max-4xl:rounded-lg @max-4xl:px-3",
@@ -434,7 +434,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
               key={k}
               type="button"
               aria-pressed={kind === k}
-              onClick={() => onChange({ kind: k, reason: undefined, kept: undefined })}
+              onClick={() => onChange({ of: k, reason: undefined, kept: undefined })}
               className={segmentClass(kind === k)}
             >
               {k === "movie" ? m.upgrade_films() : m.upgrade_series()}

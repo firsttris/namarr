@@ -244,7 +244,7 @@ test("Sortieren über die Spaltenköpfe: aria-sort und die Reihenfolge in Worten
   await expect(titles()).toHaveText(["Dune", "Quiet Harbour"]);
   await page.getByRole("button", { name: "Film", exact: true }).click();
   await expect(page.getByText("A bis Z")).toBeVisible();
-  await expect(page).toHaveURL(/sort=name/);
+  await expect(page).toHaveURL(/by=name/);
   await expect(titles()).toHaveText(["Dune", "Quiet Harbour"]);
 });
 

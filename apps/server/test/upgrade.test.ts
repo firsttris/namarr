@@ -30,6 +30,8 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanupSearch } from "../src/lib/cleanup.ts";
+import { upgradeSearch } from "../src/lib/upgrade.ts";
 import { automaticConfig } from "../src/server/automation.server.ts";
 import { EventBus } from "../src/server/events.server.ts";
 import { JobService } from "../src/server/jobs.server.ts";
@@ -1370,5 +1372,16 @@ describe("Die Dateiprüfung: eine beschädigte Datei ersetzen", () => {
     expect(getChecksum(db, at(old))).toMatchObject({ state: "damaged" });
     expect(getChecksum(db, backup)).toBeUndefined();
     if (next !== at(old)) expect(getChecksum(db, next)).toBeUndefined();
+  });
+});
+
+describe("Die Adresse der Mediathek", () => {
+  it("„Geht besser“ und „Aufräumen“ teilen sich keinen Namen, sonst nähme eines dem anderen die Wahl", () => {
+    const all = { kind: "series", sort: "rating", of: "series", by: "name", dir: "desc", note: "old", genre: "x", year: "2000", q: "y" };
+    const [mine, theirs] = [upgradeSearch(all), cleanupSearch(all)];
+    const set = (s: object) => Object.entries(s).flatMap(([k, v]) => (v === undefined ? [] : [k]));
+    expect(set(mine).filter((k) => set(theirs).includes(k))).toEqual([]);
+    expect(Object.keys(mine).filter((k) => k in theirs)).toEqual([]);
+    expect(mine).toMatchObject({ of: "series", by: "name", dir: "desc" });
   });
 });

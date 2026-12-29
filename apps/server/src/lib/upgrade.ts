@@ -30,9 +30,10 @@ export type UpgradeSearch = {
   wanted?: string;
   reason?: Reason;
   q?: string;
+  // Not `kind` and `sort`: "Clean up" has those in the same address
   /** Films or series; unset: the one that has something. */
-  kind?: Kind;
-  sort?: UpgradeSort;
+  of?: Kind;
+  by?: UpgradeSort;
   dir?: Direction;
   kept?: boolean;
 };
@@ -42,8 +43,8 @@ export const upgradeSearch = (s: Search): UpgradeSearch => ({
   wanted: searchString(s.wanted),
   reason: reason(s.reason),
   q: searchString(s.q),
-  kind: kind(s.kind),
-  sort: sort(s.sort),
+  of: kind(s.of),
+  by: sort(s.by),
   dir: dir(s.dir),
   kept: searchBoolean(s.kept),
 });

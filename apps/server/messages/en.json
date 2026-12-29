@@ -2487,7 +2487,7 @@
   "upgrade_keptNotSorted": "“Leave it” is only about picture and sound. What “Clean up” lists is what “Keep” there decides.",
   "sort_unsure": "Not clear on the media server, could be a favourite there",
   "sort_goOnWithout": "Go on without a media server",
-  "sort_imdbOff": "IMDb ratings are off. Turned on, your server downloads the daily file title.ratings.tsv.gz from datasets.imdbws.com and keeps only your films.",
+  "sort_imdbOff": "IMDb ratings are off. Turned on, your server downloads the daily file title.ratings.tsv.gz from datasets.imdbws.com and keeps only the titles of your library.",
   "sort_imdbLoading": "Loading the IMDb ratings …",
   "sort_imdbAt": "IMDb ratings, downloaded on {date}.",
   "sort_imdbNone": "IMDb ratings are on but not loaded yet.",
