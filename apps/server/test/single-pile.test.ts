@@ -23,7 +23,7 @@ function service(music: MusicProvider) {
     db,
     bus: new EventBus(),
     provider: () => new MusicOnlyProvider(music),
-    log: { info: () => {}, warn: () => {}, error: () => {} },
+    log: { info: () => {}, error: () => {} },
     notify: async () => {},
     probe: async (file) => ({ audio: [], duration: 100, tags: { artist: "X", title: path.basename(file, ".mp3") } }),
   });
