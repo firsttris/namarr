@@ -3890,7 +3890,7 @@
       }
     }
   ],
-  "trash_lastCopy": "The new file is gone, is damaged or belongs to another title now. This may be the last copy.",
+  "trash_lastCopy": "The new file is gone or belongs to another title now. This may be the last copy.",
   "trash_lastCopyDuplicate": "namarr finds no other intact file that replaces it. This may be the last copy.",
   "trash_partly": [
     {
@@ -3910,5 +3910,7 @@
   "trash_stayChanged": "It is no longer the file namarr put there. It stays.",
   "trash_undo_more": "Not brought back: that would move more than this entry. Undo it in the history.",
   "trash_undo_gone": "Deleted for good: the file was removed from the trash, there is nothing to bring back.",
-  "workbench_unsureAll": "Show all files"
+  "workbench_unsureAll": "Show all files",
+  "trash_newDamaged": "The new file is damaged or cannot be read. This may be the last intact copy.",
+  "trash_stayLinked": "A link lies on the way to it. namarr does not delete it."
 }

@@ -61,6 +61,8 @@ const sizeOf = (files: Entry["files"]) => files.reduce((n, f) => n + f.frees, 0)
 const STAYS = {
   lastCopy: m.trash_lastCopy,
   noCopy: m.trash_lastCopyDuplicate,
+  damaged: m.trash_newDamaged,
+  linked: m.trash_stayLinked,
   busy: m.trash_stayBusy,
   changed: m.trash_stayChanged,
 } as const;
@@ -245,7 +247,8 @@ export function LibraryTrash() {
           <Select
             id={keepId}
             value={data.days ?? ""}
-            disabled={keep.isPending}
+            // Its question counts what goes at once: of the whole trash
+            disabled={keep.isPending || loading}
             onChange={async (e) => {
               const days = BACKUP_DAYS.find((d) => String(d) === e.target.value) ?? null;
               if (days === null || (await confirmed(m.backups_confirmKeep({ days }), `${olderNote(days)}${m.backups_confirmBody()}`)))
@@ -329,7 +332,8 @@ export function LibraryTrash() {
                 key={e.id}
                 entry={e}
                 locale={locale}
-                busy={busy}
+                // An entry may be cut off where the first part ends
+                busy={busy || loading}
                 onRestore={() => bringBack(e.files.map((f) => f.operationId))}
                 onDelete={() => oneForGood(e)}
               />

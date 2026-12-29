@@ -97,6 +97,15 @@ describe("Mediathek aktualisieren", () => {
 describe("Mediathek aktualisieren: was gezählt wird", () => {
   const config = () => ({ mode: "media" as const, action: "test" as const, conflictPolicy: "skip" as const, check: tv() });
 
+  it("zählt als „nicht mehr da“ nur, was wirklich fehlt, auch wenn der Lauf eine Datei gar nicht ansah", async () => {
+    await put("Dark.S01E01.German.1080p.WEB.mkv");
+    await refresh();
+    const [title] = library.listOverview();
+    await put("notes.txt");
+    upsertLibraryFile(db, { titleId: title!.id, path: tv("notes.txt"), size: 1 });
+    expect(getJob(db, await refresh())!.config.changes).toMatchObject({ gone: 0 });
+  });
+
   it("nennt eine Datei nicht „nicht mehr da“, die noch da ist und nur nicht sicher erkannt wurde", async () => {
     await put("Dark.S01E01.German.1080p.WEB.mkv");
     await put("qqq.unknown.thing.mkv");

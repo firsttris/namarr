@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
@@ -469,7 +469,6 @@ export class LibraryService {
     }
 
     const whole = job.status !== "cancelled" && job.status !== "failed";
-    const seen = new Set(items.flatMap((i) => [i.sourcePath, i.state === "done" ? (i.targetPath ?? i.sourcePath) : i.sourcePath]));
     if (whole) pruneLibraryFolder(db, root, presentPaths);
     // With the job: the panel and the line say it also after a restart. Read again, the job may have changed
     updateJob(db, jobId, {
@@ -477,8 +476,8 @@ export class LibraryService {
         ...getJob(db, jobId)!.config,
         changes: {
           added: [...presentPaths].filter((p) => !before.has(p)).length,
-          // A file the check saw but did not recognize for sure is still there: the line names it as that
-          gone: whole ? [...before].filter((p) => !presentPaths.has(p) && !seen.has(p)).length : 0,
+          // Only what is really missing: a file that is there but was not recognized for sure is named as that
+          gone: whole ? [...before].filter((p) => !presentPaths.has(p) && !existsSync(p)).length : 0,
           empty: items.length === 0 && before.size > 0,
         },
       },

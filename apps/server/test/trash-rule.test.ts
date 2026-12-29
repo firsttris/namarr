@@ -13,7 +13,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { deleteBackups } from "~/server/backups.server";
+import { deleteBackups, listBackups } from "~/server/backups.server";
 
 let tmp: string;
 let dir: string;
@@ -88,16 +88,7 @@ describe("Die Regel fürs endgültige Löschen", () => {
       () => addConversion(db, { fileId: 1, path: to(), size: 1, mtime: 1, format: "h265", quality: "balanced", state: "running" }),
     ],
     ["die neue Datei fehlt", "lastCopy", () => fs.rm(to())],
-    ["die neue Datei ist leer", "lastCopy", () => fs.writeFile(to(), "")],
-    [
-      "die neue Datei ist nur ein Link auf eine andere",
-      "lastCopy",
-      async () => {
-        await fs.writeFile(path.join(tmp, "elsewhere.mkv"), "x");
-        await fs.rm(to());
-        await fs.symlink(path.join(tmp, "elsewhere.mkv"), to());
-      },
-    ],
+    ["die neue Datei ist leer", "damaged", () => fs.writeFile(to(), "")],
     [
       "die neue Datei ist dieselbe wie die im Papierkorb, nur unter anderem Namen",
       "lastCopy",
@@ -106,12 +97,62 @@ describe("Die Regel fürs endgültige Löschen", () => {
         await fs.link(backup(), to());
       },
     ],
-    ["die Dateiprüfung führt die neue als beschädigt", "lastCopy", () => saveChecksum(db, to(), { state: "damaged" } as never)],
-    ["ffprobe konnte mit der neuen nichts anfangen", "lastCopy", () => filed({ problem: "broken" })],
+    ["die Dateiprüfung führt die neue als beschädigt", "damaged", () => saveChecksum(db, to(), { state: "damaged" } as never)],
+    ["ffprobe konnte mit der neuen nichts anfangen", "damaged", () => filed({ problem: "broken" })],
   ])("nein, wenn %s", async (_, why, change) => {
     await replaced();
     await change();
     expect(await empty()).toMatchObject({ deleted: 0, kept: 1, stayed: [{ why }] });
+    expect(await there()).toBe(true);
+  });
+
+  /** The new file of a run with the action "symlink": a link into the download folder. */
+  async function linked(target: () => string) {
+    await replaced();
+    await fs.rm(to());
+    await fs.symlink(target(), to());
+  }
+  const download = () => path.join(tmp, "download.mkv");
+
+  it("ja, wenn die neue Datei ein Link ist, der zu einer echten Datei führt", async () => {
+    await fs.writeFile(download(), "the new one");
+    await linked(download);
+    expect(await empty()).toMatchObject({ deleted: 1 });
+    expect(await there()).toBe(false);
+  });
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    ["der Link ins Leere führt", "lastCopy", () => linked(download)],
+    [
+      "der Link in den Papierkorb führt",
+      "lastCopy",
+      async () => {
+        await fs.writeFile(`${download()}.namarr-bak-7`, "set aside");
+        await linked(() => `${download()}.namarr-bak-7`);
+      },
+    ],
+    ["der Link zu genau der Datei führt, die gelöscht würde", "lastCopy", () => linked(backup)],
+    [
+      "die Datei am Ende des Links beschädigt ist",
+      "damaged",
+      async () => {
+        await fs.writeFile(download(), "the new one");
+        await linked(download);
+        saveChecksum(db, download(), { state: "damaged" } as never);
+      },
+    ],
+  ])("nein, wenn %s", async (_, why, set) => {
+    await set();
+    expect(await empty()).toMatchObject({ deleted: 0, stayed: [{ why }] });
+    expect(await there()).toBe(true);
+  });
+
+  it("zeigt eine Datei hinter einem verlinkten Ordner mit dem Grund und löscht sie nie", async () => {
+    await replaced();
+    await fs.rename(path.join(dir, "Film"), path.join(dir, "real"));
+    await fs.symlink(path.join(dir, "real"), path.join(dir, "Film"));
+    expect(await listBackups(db)).toMatchObject([{ replaced: false, why: "linked" }]);
+    expect(await empty()).toMatchObject({ deleted: 0, stayed: [{ why: "linked" }] });
     expect(await there()).toBe(true);
   });
 

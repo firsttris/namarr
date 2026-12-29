@@ -1,7 +1,7 @@
 import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, originalOf, type Parsed } from "@namarr/core";
+import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, originalOf, type Parsed, resolveInRoots } from "@namarr/core";
 import {
   allowedRoots,
   brokenFiles,
@@ -50,7 +50,7 @@ export type Backup = {
 };
 
 /** Why a file of the trash stays. */
-export type StayReason = "lastCopy" | "noCopy" | "busy" | "changed";
+export type StayReason = "lastCopy" | "noCopy" | "damaged" | "linked" | "busy" | "changed";
 
 const DAY = 24 * 3600 * 1000;
 const NAME = /\.namarr-bak-\d+$/;
@@ -67,15 +67,27 @@ const CLOCK_SLACK_MS = 5 * 60_000;
 
 /** What is looked up once for a list, and again for every single deletion. */
 function context(db: Db) {
-  const dirs = new Map<string, Promise<boolean>>();
+  const dirs = new Map<string, Promise<"straight" | "linked" | undefined>>();
   const roots = allowedRoots(getSettings(db));
   return {
     titles: new Map(listLibraryTitles(db).map((t) => [`${t.provider}:${t.kind}:${t.externalId}`, t.id])),
     broken: brokenFiles(db),
     converting: listConversions(db).filter((c) => c.state === "running" || c.step),
-    /** Inside a folder of the settings, and reached without a link below it. */
-    known(dir: string): Promise<boolean> {
-      const known = dirs.get(dir) ?? isKnownDir(dir, roots);
+    /**
+     * "straight": inside a folder of the settings and reached without a link below it. "linked": a link below it leads
+     * to a place inside them; shown, never deleted. Undefined: none of namarr's.
+     */
+    known(dir: string): Promise<"straight" | "linked" | undefined> {
+      const known =
+        dirs.get(dir) ??
+        isKnownDir(dir, roots).then(async (straight) =>
+          straight
+            ? "straight"
+            : await resolveInRoots(dir, roots).then(
+                () => "linked" as const,
+                () => undefined,
+              ),
+        );
       dirs.set(dir, known);
       return known;
     },
@@ -233,6 +245,24 @@ async function hasOtherCopy(db: Db, ctx: Context, op: Operation, than: Stats): P
   return isSpare(set, files, long);
 }
 
+/**
+ * What is wrong with the file that took the place of a replaced one; undefined: nothing. It may be a link (the action
+ * "symlink") if that leads to a real file outside the trash, and not to the very file in question.
+ */
+async function replacementFault(db: Db, ctx: Context, file: string, than: Stats): Promise<"lastCopy" | "damaged" | undefined> {
+  const lost = "lastCopy" as const;
+  try {
+    const link = (await fs.lstat(file)).isSymbolicLink();
+    const real = link ? await fs.realpath(file) : file;
+    const st = await fs.lstat(real);
+    if (!st.isFile() || NAME.test(real) || (st.dev === than.dev && st.ino === than.ino)) return lost;
+    const filed = getLibraryFileByPath(db, file);
+    return !filed?.media?.problem && !ctx.broken.has(file) && (await isOtherFile(ctx, real, than)) ? undefined : "damaged";
+  } catch {
+    return lost; // missing, or a link that leads nowhere
+  }
+}
+
 /** Why a replaced file has to stay; undefined: another real file of its title took its place. */
 async function replacedStays(db: Db, ctx: Context, op: Operation, than: Stats): Promise<StayReason | undefined> {
   const { now, last, file: standing } = standIn(db, op);
@@ -241,8 +271,7 @@ async function replacedStays(db: Db, ctx: Context, op: Operation, than: Stats): 
   if (!same) return "lastCopy";
   // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either
   if (deletedLater(db, op, now, standing)) return undefined;
-  const filed = getLibraryFileByPath(db, now);
-  return !filed?.media?.problem && (await isOtherFile(ctx, now, than)) ? undefined : "lastCopy";
+  return replacementFault(db, ctx, now, than);
 }
 
 const deletedLater = (db: Db, op: Operation, now: string, standing: Operation) =>
@@ -259,11 +288,14 @@ async function inspect(db: Db, ctx: Context, op: Operation): Promise<Backup | un
   if (!NAME.test(file)) return;
   try {
     const st = await fs.lstat(file);
-    if ((!st.isFile() && !st.isSymbolicLink()) || !(await ctx.known(path.dirname(file)))) return;
+    if (!st.isFile() && !st.isSymbolicLink()) return;
+    const folder = await ctx.known(path.dirname(file));
+    if (!folder) return;
     // Removed on purpose: nothing has to take its place
     const deleted = op.action === "delete" || (aside && !isVideo(op.fromPath));
     let why: StayReason | undefined;
-    if (!isAsRecorded(db, op, st)) why = "changed";
+    if (folder === "linked") why = "linked";
+    else if (!isAsRecorded(db, op, st)) why = "changed";
     else if (ctx.converting.some((c) => c.path === originalOf(file) || c.path === op.toPath || c.step?.backup === file)) why = "busy";
     else if (!deleted && aside) why = (await hasOtherCopy(db, ctx, op, st)) ? undefined : "noCopy";
     else if (!deleted) why = await replacedStays(db, ctx, op, st);

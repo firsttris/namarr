@@ -3890,7 +3890,7 @@
       }
     }
   ],
-  "trash_lastCopy": "Die neue Datei ist nicht mehr da, ist beschädigt oder gehört jetzt zu einem anderen Titel. Das hier ist vielleicht die letzte Kopie.",
+  "trash_lastCopy": "Die neue Datei ist nicht mehr da oder gehört jetzt zu einem anderen Titel. Das hier ist vielleicht die letzte Kopie.",
   "trash_lastCopyDuplicate": "namarr findet keine andere heile Datei, die sie ersetzt. Das hier ist vielleicht die letzte Kopie.",
   "trash_partly": [
     {
@@ -3910,5 +3910,7 @@
   "trash_stayChanged": "Sie ist nicht mehr die Datei, die namarr dorthin gelegt hat. Sie bleibt liegen.",
   "trash_undo_more": "Nicht zurückgeholt: Dabei würde mehr bewegt als dieser Eintrag. Mach das im Verlauf rückgängig.",
   "trash_undo_gone": "Endgültig gelöscht: Aus dem Papierkorb ist die Datei entfernt, es gibt nichts zurückzuholen.",
-  "workbench_unsureAll": "Alle Dateien zeigen"
+  "workbench_unsureAll": "Alle Dateien zeigen",
+  "trash_newDamaged": "Die neue Datei ist beschädigt oder nicht lesbar. Das hier ist vielleicht die letzte heile Kopie.",
+  "trash_stayLinked": "Auf dem Weg zu ihr liegt ein Link. namarr löscht sie nicht."
 }
