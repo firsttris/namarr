@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Button, cx, ErrorNote, Panel, tableHeadClass } from "~/components/ui";
 import { listJobsHistory } from "~/functions/library.functions";
-import { HISTORY_PAGE } from "~/lib/constants";
+import { HISTORY_MAX, HISTORY_PAGE } from "~/lib/constants";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { type HistorySearch, isFiltered, jobQuery } from "~/lib/history-search";
@@ -165,7 +165,7 @@ export function JobHistory({
           </>
         )}
       </Panel>
-      {data && data.total > rows.length && (
+      {data && data.total > rows.length && limit < HISTORY_MAX && (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
           {m.history_newestJobs({ n: rows.length })}
           <Button size="sm" onClick={() => setSearch({ n: limit + HISTORY_PAGE })} disabled={isFetching}>

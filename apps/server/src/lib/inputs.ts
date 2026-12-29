@@ -2,6 +2,7 @@ import { ACTIONS, CONFLICT_POLICIES } from "@namarr/core";
 import { ITEM_STATES, MEDIA_TYPES, SERIES_PROVIDERS } from "@namarr/db";
 import { z } from "zod";
 import { rulesSchema, templateSchema } from "~/lib/schemas";
+import { HISTORY_MAX, HISTORY_SEARCH_MAX } from "./constants.ts";
 
 /** Inputs shared by the server functions (UI) and the MCP tools (agents): one validation for both. */
 export const id = z.number().int().positive();
@@ -107,8 +108,8 @@ export const testSourceInput = z.object({
 });
 
 const period = { from: z.string().datetime().optional(), to: z.string().datetime().optional() };
-const historyText = z.string().max(200).optional();
-const historyLimit = z.number().int().min(1).max(10_000).optional();
+const historyText = z.string().max(HISTORY_SEARCH_MAX).optional();
+const historyLimit = z.number().int().min(1).max(HISTORY_MAX).optional();
 /** The filters of the actions in the history page. */
 export const actionFilterInput = z.object({
   ...period,

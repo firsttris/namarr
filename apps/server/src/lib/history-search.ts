@@ -1,5 +1,5 @@
 /** The address of the history: the view, its filters and how far down the list was loaded. */
-import { HISTORY_PAGE } from "./constants";
+import { HISTORY_MAX, HISTORY_PAGE, HISTORY_SEARCH_MAX } from "./constants";
 import { type Period, periodBounds, periodSearch } from "./period";
 import { type Search, searchEnum, searchNumber, searchString } from "./search";
 
@@ -23,11 +23,12 @@ export function historySearch(s: Search): HistorySearch {
   const n = searchNumber(s.n);
   return {
     view: view(s.view),
-    q: searchString(s.q) || undefined,
+    q: searchString(s.q)?.slice(0, HISTORY_SEARCH_MAX) || undefined,
     state: state(s.state),
     type: type(s.type),
-    action: searchString(s.action) || undefined,
-    n: n && Number.isInteger(n) && n > HISTORY_PAGE && n <= 10_000 ? n : undefined,
+    // Longer than any action there is: not one
+    action: searchString(s.action)?.match(/^[\w-]{1,40}$/)?.[0],
+    n: n && Number.isInteger(n) && n > HISTORY_PAGE ? Math.min(n, HISTORY_MAX) : undefined,
     ...periodSearch(s),
   };
 }

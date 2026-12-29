@@ -2107,6 +2107,8 @@ export class JobService {
     await this.settleFirst();
     if (target.jobId !== undefined) await this.takeBack(target.jobId);
     let ops = this.operationsOf(target);
+    /** `only`: those asked for that are tried; each is told as undone or refused. */
+    let asked: number[] = [];
     const downloads = this.downloadsByFolder();
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) => this.subtitlesOf(op, downloads, settled);
@@ -2115,11 +2117,11 @@ export class JobService {
       const chosen = new Set(target.operationIds);
       const allowed = new Set([...chosen, ...(target.along ?? [])]);
       const refused = new Set<number>();
-      // A swap of names goes back as a whole or not at all, and nothing that came since the question is taken along
+      // A swap of names goes back as a whole or not at all, and nothing that came since the question is taken along.
+      // The swaps are worked out once: each look reads all moves of the job
+      const swaps = new Map(this.circlesOf(ops).flatMap((c) => c.map((o) => [o.id, c] as const)));
       const takesMore = (op: Operation) =>
-        this.circlesOf([op])
-          .flat()
-          .some((o) => !chosen.has(o.id) || refused.has(o.id)) ||
+        (swaps.get(op.id) ?? []).some((o) => !chosen.has(o.id) || refused.has(o.id)) ||
         (op.action !== "retime" && !isVideo(op.toPath) && retimesSince(db, op).some((o) => !allowed.has(o.id))) ||
         subtitlesOf(op).some((o) => !allowed.has(o.id) || refused.has(o.id));
       for (let size = -1; size !== refused.size; ) {
@@ -2133,6 +2135,7 @@ export class JobService {
       // What only belongs to one of these goes with it, not on its own
       const along = new Set(going.flatMap(subtitlesOf).map((o) => o.id));
       ops = ops.filter((o) => going.includes(o) || (!chosen.has(o.id) && along.has(o.id)));
+      asked = going.map((o) => o.id);
     }
     // A subtitle goes with its video, whichever job it belongs to, and only once that is back
     const withVideo = new Set(ops.flatMap(subtitlesOf).map((d) => d.id));
@@ -2332,8 +2335,13 @@ export class JobService {
     const rewritten = ops.some(
       (o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew" && w.id > o.id),
     );
+    // A subtitle that goes with its video says nothing by itself when that video stays, or takes it along
+    const silent = asked.filter((id) => !undone.includes(id) && !failed.some((f) => f.id === id));
+    const stayed = liveOperations(db, silent);
+    for (const { id } of stayed)
+      failed.push({ id, reason: settled.has(id) ? msg("history_error_movedAlong") : msg("history_error_withVideo") });
     return {
-      undone: undone.length,
+      undone: undone.length + silent.length - stayed.length,
       failed: rewritten ? failed.map((f) => ({ ...f, reason: `${f.reason}; ${msg("nfo_undo_written")}` })) : failed,
     };
   }

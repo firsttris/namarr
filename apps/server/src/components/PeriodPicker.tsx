@@ -160,7 +160,13 @@ function Panel({ id, value, onChange, onClose }: { id: string; value: Period; on
         <span className="text-sm font-semibold" aria-live="polite">
           {title}
         </span>
-        <Button size="sm" aria-label={m.period_nextMonth()} onClick={() => show(1)} disabled={month >= monthOf(today)} className="min-w-11">
+        <Button
+          size="sm"
+          aria-label={m.period_nextMonth()}
+          onClick={() => show(1)} // Not `disabled`: it keeps the focus it has, and the panel its keys
+          aria-disabled={month >= monthOf(today)}
+          className="min-w-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
           ›
         </Button>
       </div>

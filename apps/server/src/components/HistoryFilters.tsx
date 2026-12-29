@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { HISTORY_SEARCH_MAX } from "~/lib/constants";
 import type { Period } from "~/lib/period";
 import * as m from "~/paraglide/messages";
 import { PeriodPicker } from "./PeriodPicker";
@@ -92,6 +93,7 @@ export function HistoryFilters<S extends string>({
         >
           <input
             type="search"
+            maxLength={HISTORY_SEARCH_MAX}
             aria-label={search.placeholder}
             spellCheck={false}
             autoComplete="off"

@@ -2995,5 +2995,7 @@
         "nPlural=other": "Plus {n} actions that belong to them."
       }
     }
-  ]
+  ],
+  "history_error_withVideo": "Not undone: the subtitle stays with its video, which did not go back.",
+  "history_error_movedAlong": "The subtitle moved back with its video and stays with it."
 }

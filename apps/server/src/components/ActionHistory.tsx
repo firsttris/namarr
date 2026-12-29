@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Chip, cx, ErrorNote, Panel, PathName, StatusNote, splitPath, tableHeadClass } from "~/components/ui";
 import { undoJob } from "~/functions/jobs.functions";
 import { listActions, prepareActionUndo, runActionUndo } from "~/functions/library.functions";
-import { HISTORY_PAGE } from "~/lib/constants";
+import { HISTORY_MAX, HISTORY_PAGE } from "~/lib/constants";
 import { num } from "~/lib/format";
 import { actionQuery, type HistorySearch, isFiltered } from "~/lib/history-search";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
@@ -46,24 +46,37 @@ export function ActionHistory({
     mutationFn: (v: { operationIds: number[] } | { key: string }) => ("key" in v ? runActionUndo({ data: v }) : undoJob({ data: v })),
     onSettled: () => qc.invalidateQueries({ queryKey: ["history"] }),
   });
+  /** The filter the page shows now: a question that was about another one is not asked any more. */
+  const filters = JSON.stringify(query);
+  const shown = useRef(filters);
+  shown.current = filters;
   const prepare = useMutation({
-    mutationFn: () => prepareActionUndo({ data: query }),
-    onSuccess: (r) => {
+    mutationFn: (v: { query: typeof query; period: string }) => prepareActionUndo({ data: v.query }),
+    onSuccess: (r, v) => {
+      if (JSON.stringify(v.query) !== shown.current) return;
       undo.reset();
-      setAsked({ ...r, period: search.range || search.from ? periodName(search) : "" });
+      setAsked({ ...r, period: v.period });
     },
   });
   // Another filter is another question
-  const filters = JSON.stringify(query);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the trigger, not a value that is read
   useEffect(() => setAsked(undefined), [filters]);
   const cancel = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the question appeared: its safe answer takes the focus
   useEffect(() => cancel.current?.focus(), [asked]);
+  // The button and the note come back only with the next draw: the focus goes there then, not into nothing
   const undoable = useRef<HTMLButtonElement>(null);
+  const note = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<"button" | "note">(undefined);
+  useEffect(() => {
+    const target = focusNext.current === "button" ? undoable.current : focusNext.current === "note" ? note.current : null;
+    if (!target) return;
+    focusNext.current = undefined;
+    target.focus();
+  });
   const close = () => {
+    focusNext.current = "button";
     setAsked(undefined);
-    undoable.current?.focus();
   };
 
   const filtered = isFiltered(search);
@@ -116,7 +129,12 @@ export function ActionHistory({
           </Button>
           <div className="flex-grow" />
           {live > 0 && !asked && (
-            <Button ref={undoable} variant="marked" disabled={prepare.isPending || undo.isPending} onClick={() => prepare.mutate()}>
+            <Button
+              ref={undoable}
+              variant="marked"
+              disabled={prepare.isPending || undo.isPending}
+              onClick={() => prepare.mutate({ query, period: search.range || search.from ? periodName(search) : "" })}
+            >
               {m.history_undoAll({ n: live })}
             </Button>
           )}
@@ -147,6 +165,7 @@ export function ActionHistory({
             variant="accent"
             disabled={!asked.n}
             onClick={() => {
+              focusNext.current = "note";
               setAsked(undefined);
               undo.mutate({ key: asked.key });
             }}
@@ -156,10 +175,9 @@ export function ActionHistory({
         </div>
       )}
       <ErrorNote error={error ?? prepare.error ?? undo.error} />
-      {undo.isPending && <StatusNote>{m.history_undoing()}</StatusNote>}
-      {undo.data && (
-        <StatusNote tone="ok">
-          <span>{m.history_result({ undone: undo.data.undone })}</span>
+      {(undo.isPending || undo.data) && (
+        <StatusNote ref={note} tone={undo.data ? "ok" : undefined}>
+          {undo.data ? <span>{m.history_result({ undone: undo.data.undone })}</span> : m.history_undoing()}
           {[...reasons].map(([reason, n]) => (
             <span key={reason} className="text-danger">
               {m.history_refused({ n, reason })}
@@ -235,7 +253,7 @@ export function ActionHistory({
         )}
       </Panel>
       {/* Only the newest page comes at once: say that there is more instead of stopping silently */}
-      {data && data.total > rows.length && (
+      {data && data.total > rows.length && limit < HISTORY_MAX && (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
           {m.history_newest({ n: rows.length })}
           <Button size="sm" onClick={() => setSearch({ n: limit + HISTORY_PAGE })} disabled={isFetching}>
@@ -248,4 +266,4 @@ export function ActionHistory({
 }
 
 const ROW =
-  "grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 sm:px-5 md:grid-cols-[130px_110px_minmax(0,1fr)_70px_120px] md:gap-4";
+  "grid grid-cols-[auto_minmax(0,1fr)_minmax(2.75rem,auto)_auto] items-center gap-x-3 gap-y-1.5 px-4 sm:px-5 md:grid-cols-[130px_110px_minmax(0,1fr)_70px_120px] md:gap-4";

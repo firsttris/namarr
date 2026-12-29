@@ -63,3 +63,67 @@ test("Verlauf: Filter kombiniert, Zeitraum im Kalender, Gefiltertes rückgängig
   await expect(page.getByRole("button", { name: /Alle Zeiten/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Alle \d+|Diese) rückgängig machen$/ })).toHaveCount(0);
 });
+
+test("Verlauf: Frage, Fokus, Kalender und lange Suche", async ({ page, request }) => {
+  const dir = path.join(data, "hook/rueckfrage");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const e of ["01", "02", "03"]) fs.writeFileSync(path.join(dir, `Severance.S02E${e}.German.DL.1080p.WEB.h264-GRP.mkv`), e);
+  const res = await request.post("/api/jobs", {
+    data: { path: dir, target: path.join(data, "media/rueckfrage") },
+    headers: { authorization: `Bearer ${E2E_TOKEN}` },
+  });
+  expect(res.status()).toBe(202);
+  const season = path.join(data, "media/rueckfrage/Severance (2022)/Season 02");
+  await expect.poll(() => (fs.existsSync(season) ? fs.readdirSync(season).length : 0), { timeout: 15_000 }).toBe(3);
+
+  await page.goto("/history?q=media%2Frueckfrage");
+  const all = page.getByRole("button", { name: "Alle 3 rückgängig machen" });
+  const question = page.getByRole("alertdialog");
+  // "No" and Escape lead back to the button
+  await all.click();
+  await question.getByRole("button", { name: "Abbrechen" }).press("Enter");
+  await expect(all).toBeFocused();
+  await all.click();
+  await expect(question.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(all).toBeFocused();
+
+  // The last month: the keyboard stays in the panel
+  await page.getByRole("button", { name: /Alle Zeiten/ }).click();
+  const panel = page.getByRole("dialog", { name: "Zeitraum wählen" });
+  await panel.getByRole("button", { name: "Monat zurück" }).press("Enter");
+  await panel.getByRole("button", { name: "Monat vor" }).press("Enter");
+  await expect(panel.getByRole("button", { name: "Monat vor" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  // An answer that comes after the filter changed asks nothing any more
+  await page.route("**/_serverFn/**", async (r) => {
+    if (r.request().method() === "POST") await new Promise((d) => setTimeout(d, 1500));
+    await r.continue();
+  });
+  await all.click();
+  await page.getByRole("searchbox").fill("rueckfrage/Severance (2022)/Season 02/Severance (2022) - S02E02");
+  await expect(page.getByText("1 Aktion", { exact: true })).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(question).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+
+  // Broken values and long texts keep the page
+  for (const url of ["/history?from=5&hour=abc", "/history?range=zz&from=2026-12-01", `/history?action=${"x".repeat(60)}`]) {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Verlauf");
+    await expect(page.getByRole("searchbox")).toBeVisible();
+  }
+  await page.goto("/history");
+  await page.getByRole("searchbox").fill(`/media/${"Ein sehr langer Titel ".repeat(30)}`);
+  await expect(page.getByText("Nichts passt zu diesen Filtern.")).toBeVisible();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+
+  // Confirmed with the keyboard: the focus goes to what became of it
+  await page.goto("/history?q=media%2Frueckfrage");
+  await all.click();
+  await question.getByRole("button", { name: "Rückgängig machen", exact: true }).press("Enter");
+  await expect(page.getByText("3 rückgängig gemacht")).toBeVisible();
+  await expect(page.locator(":focus")).toContainText("3 rückgängig gemacht");
+});

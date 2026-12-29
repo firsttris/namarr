@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createJob, type Db, insertItems, insertOperation, listActionHistory, openDatabase, setSettings } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventBus } from "~/server/events.server";
 import { prepareUndo, runPreparedUndo } from "~/server/history.server";
 import { JobService } from "~/server/jobs.server";
@@ -169,5 +169,27 @@ describe("Gefiltertes rückgängig machen", () => {
     expect(result.failed.every((f) => f.reason.includes("history_error_outside"))).toBe(true);
     expect(await fs.readFile(at("lib/x"), "utf8")).toBe("was y");
     expect(other).toBeGreaterThan(0);
+  });
+
+  it("liest die Züge eines Jobs nicht für jede Datei neu: sonst steht der Server", async () => {
+    const job = createJob(db, { sourcePaths: [tmp], config: { mode: "media", action: "move", conflictPolicy: "skip" } });
+    for (let i = 0; i < 20; i++) {
+      const id = await moved(`dl/${i}.mkv`, `lib/${i}.mkv`);
+      db.$client.run("update operations set job_id = ? where id = ?", [job.id, id]);
+    }
+    const circles = vi.spyOn(rt.jobs as never as { circlesOf: () => unknown }, "circlesOf");
+    const { key } = prepareUndo(rt, { search: "/lib/" });
+    expect(await runPreparedUndo(rt, key)).toMatchObject({ undone: 20 });
+    expect(circles.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it("sagt zu jeder gefragten Aktion, was wurde: der Untertitel bleibt mit seinem Video", async () => {
+    await moved("dl/a.mkv", "lib/a.mkv");
+    const sub = await moved("lib/a.de.srt", "lib/a.de.srt", "download");
+    await fs.appendFile(at("lib/a.mkv"), "changed");
+    const { key, n } = prepareUndo(rt, {});
+    const result = await runPreparedUndo(rt, key);
+    expect(result.undone + result.failed.length).toBe(n);
+    expect(result.failed).toContainEqual({ id: sub, reason: expect.stringContaining("history_error_withVideo") });
   });
 });

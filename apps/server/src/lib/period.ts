@@ -26,10 +26,12 @@ const searchDay = (v: unknown): string | undefined => (typeof v === "string" && 
 
 export function periodSearch(s: Search): Period {
   const from = searchDay(s.from);
-  if (!from) return { range: range(s.range) };
+  // Every key every time: the router keeps the address's own value of a key that is left out
+  if (!from) return { range: range(s.range), from: undefined, to: undefined, hour: undefined };
   const to = searchDay(s.to);
   const hour = searchNumber(s.hour);
-  return { from, to: to && to >= from ? to : undefined, hour: hour && Number.isInteger(hour) && hour > 0 && hour < 24 ? hour : undefined };
+  const full = hour && Number.isInteger(hour) && hour > 0 && hour < 24 ? hour : undefined;
+  return { range: undefined, from, to: to && to >= from ? to : undefined, hour: full };
 }
 
 export const hasPeriod = (p: Period) => Boolean(p.range || p.from);

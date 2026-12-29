@@ -2995,5 +2995,7 @@
         "nPlural=other": "Dazu {n} Aktionen, die dazugehören."
       }
     }
-  ]
+  ],
+  "history_error_withVideo": "Nicht zurückgenommen: der Untertitel bleibt bei seinem Video, das nicht zurückging.",
+  "history_error_movedAlong": "Der Untertitel ist mit seinem Video zurückgewandert und bleibt bei ihm."
 }
