@@ -543,6 +543,8 @@ brings you to the list as you left it, ticks and position included. Leave anothe
   kept under *Sort out* is still kept.
 - **Shrink** opens the same window as [Make a video smaller](#make-a-video-smaller) for the ticked files, with the same
   estimate.
+  Above the table a line then says how many conversions are done and, with their reasons, which did not work. It counts
+  everything in the queue, wherever it was sent from, and stays until you hide it (remembered in this browser).
 - **Remove** opens the preview below.
 
 **Remove** takes at most 100 films at a time and **Shrink** at most 1,000 files; with more ticked the bar says so. What

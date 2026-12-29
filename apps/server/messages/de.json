@@ -3314,5 +3314,16 @@
       }
     }
   ],
-  "clean_firstRemoveSeasons": "„Weg damit“: höchstens {n} Staffeln auf einmal, zuerst die ersten {n}"
+  "clean_firstRemoveSeasons": "„Weg damit“: höchstens {n} Staffeln auf einmal, zuerst die ersten {n}",
+  "clean_convertDone": "Verkleinern: {done} von {total} fertig",
+  "clean_convertFailed": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 ging nicht",
+        "nPlural=other": "{n} gingen nicht"
+      }
+    }
+  ]
 }

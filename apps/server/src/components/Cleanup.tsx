@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CleanupConversions } from "~/components/CleanupConversions";
 import { Deleted } from "~/components/CleanupDelete";
 import { CleanupSeriesView } from "~/components/CleanupSeries";
 import { ConvertDialog } from "~/components/ConvertDialog";
@@ -236,6 +237,8 @@ function Loaded({
           </Link>
         </Panel>
       )}
+
+      <CleanupConversions data={data} search={search} />
 
       <fieldset className="m-0 flex w-fit flex-wrap gap-1 rounded-[10px] border border-line-2 bg-panel p-1">
         <legend className="sr-only">{m.clean_kind()}</legend>

@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
 import {
+  addConversion,
+  getLibraryFileByPath,
   openDatabase,
   replaceImdbRatings,
   saveOmdbRating,
@@ -548,4 +550,29 @@ test("am Telefon und hell passt auch die Serienansicht", async ({ browser }) => 
   await fits(page);
   await shot(page, "series-phone", false);
   await context.close();
+});
+
+test("über der Liste steht, wie weit „Verkleinern“ ist und was nicht ging, bis man es ausblendet", async ({ page }) => {
+  const store = db();
+  for (const [name, state, reason] of [
+    ["Der lange Weg nach Norden (2014)", "done", null],
+    ["Die Uhrmacherin (2021)", "failed", "Kein Platz mehr auf der Platte"],
+  ] as const) {
+    const row = getLibraryFileByPath(store, path.join(movies, name, `${name}.mkv`))!;
+    const file = { fileId: row.id, path: row.path, size: row.size, mtime: 0 };
+    addConversion(store, { ...file, format: "h265", quality: "balanced", state, reason });
+  }
+  store.$client.close();
+  await open(page);
+  await expect(page.getByText("Verkleinern: 1 von 2 fertig")).toBeVisible();
+  await page.getByText("1 ging nicht").click();
+  await expect(page.getByText(/Kein Platz mehr auf der Platte/)).toBeVisible();
+  await expect(page.locator("details").getByRole("link", { name: "Die Uhrmacherin (2021)" })).toBeVisible();
+  await shot(page, "conversions-desktop", false);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await fits(page);
+  await page.getByRole("button", { name: "Ausblenden" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /Filme? ·/ })).toBeVisible();
+  await expect(page.getByText("Verkleinern: 1 von 2 fertig")).toHaveCount(0);
 });

@@ -3314,5 +3314,16 @@
       }
     }
   ],
-  "clean_firstRemoveSeasons": "“Remove” takes {n} seasons at a time, the first {n} now"
+  "clean_firstRemoveSeasons": "“Remove” takes {n} seasons at a time, the first {n} now",
+  "clean_convertDone": "Shrink: {done} of {total} done",
+  "clean_convertFailed": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 failed",
+        "nPlural=other": "{n} failed"
+      }
+    }
+  ]
 }
