@@ -66,6 +66,67 @@ function cleanTitle(raw: string): string | undefined {
   return title || undefined;
 }
 
+/** A stretch of a name that says a value; `start` and `end` are positions in the name as given. */
+export type Mark = { field: TracedField; start: number; end: number };
+
+export type TracedField =
+  | "title"
+  | "year"
+  | "season"
+  | "episode"
+  | "absolute"
+  | "date"
+  | "resolution"
+  | "source"
+  | "videoCodec"
+  | "audioCodec"
+  | "audioChannels"
+  | "hdr"
+  | "languages"
+  | "edition"
+  | "group"
+  | "part"
+  | "ids";
+
+const FIELDS: Record<string, TracedField[]> = {
+  year: ["year"],
+  seasonEpisode: ["season", "episode"],
+  crossEpisode: ["season", "episode"],
+  verboseEpisode: ["season", "episode"],
+  compactEpisode: ["season", "episode"],
+  ordinalSeason: ["season"],
+  seasonPack: ["season"],
+  absoluteEpisode: ["absolute", "episode"],
+  date: ["date"],
+  resolution: ["resolution"],
+  source: ["source"],
+  videoCodec: ["videoCodec"],
+  hdr: ["hdr"],
+  language: ["languages"],
+  edition: ["edition"],
+  group: ["group"],
+  part: ["part"],
+};
+
+/** Takes every match of `pattern` out of a text, keeping the position each remaining character had. */
+function takeOut(text: string, at: number[], pattern: RegExp): { text: string; at: number[] } {
+  const kept: number[] = [];
+  let out = "";
+  let from = 0;
+  for (const m of text.matchAll(pattern)) {
+    out += text.slice(from, m.index);
+    kept.push(...at.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
+  return { text: out + text.slice(from), at: [...kept, ...at.slice(from)] };
+}
+
+/** Where the parser found what it read in one name (no folders), for explaining a new name. */
+export function traceName(fileName: string): { parsed: Parsed; marks: Mark[] } {
+  const { out, marks } = readName(fileName);
+  return { parsed: out, marks };
+}
+
 /** Parses a single name (no folders). */
 export const parseName = (fileName: string): Parsed => readName(fileName).out;
 
@@ -80,23 +141,32 @@ const MARKED = new Set(["seasonEpisode", "crossEpisode", "verboseEpisode"]);
 function readName(
   fileName: string,
   showFolder = false,
-): { out: Parsed; explicit: boolean } & Pick<ParseContext, "extraBy" | "looseSeason"> {
+): { out: Parsed; explicit: boolean; marks: Mark[] } & Pick<ParseContext, "extraBy" | "looseSeason"> {
   const { stem, extension } = splitExtension(fileName);
   const out = emptyParsed();
   if (extension) out.extension = extension;
 
-  const { ids, rest } = extractIds(stem);
+  const marks: Mark[] = [];
+  const { ids } = extractIds(stem);
   if (ids) out.ids = ids;
-  let name = rest.trim();
+  for (const m of stem.matchAll(ID_TAG)) marks.push({ field: "ids", start: m.index + m[0].search(/\S/), end: m.index + m[0].length });
+  let rest = takeOut(
+    stem,
+    Array.from({ length: stem.length }, (_, i) => i),
+    ID_TAG,
+  );
+  rest = takeOut(rest.text, rest.at, /^\s+|\s+$/g);
   let bracketGroup = false;
-  const lead = /^\[([^\]]+)\]\s*/.exec(name);
+  const lead = /^\[([^\]]+)\]\s*/.exec(rest.text);
   if (lead) {
     out.release.group = lead[1]!.trim();
-    name = name.slice(lead[0].length);
+    marks.push({ field: "group", start: rest.at[1]!, end: rest.at[lead[1]!.length]! + 1 });
+    rest = { text: rest.text.slice(lead[0].length), at: rest.at.slice(lead[0].length) };
     bracketGroup = true;
   }
   // CRC checksums: [A1B2C3D4]
-  name = name.replace(/\s*\[[0-9a-f]{8}\]/gi, "");
+  rest = takeOut(rest.text, rest.at, /\s*\[[0-9a-f]{8}\]/gi);
+  const { text: name, at } = rest;
 
   const ctx: ParseContext = { name, out, hits: [], pending: [], episodeConfidence: 0, bracketGroup };
   for (const rule of RULES) if (!showFolder || !UNMARKED.has(rule.name)) rule.apply(ctx);
@@ -110,8 +180,24 @@ function readName(
   if (alt) out.altTitles = [alt];
 
   out.kind = guessKind(out, ctx.episodeConfidence, ctx.futureYear);
+
+  const mark = (field: TracedField, start: number, end: number) => {
+    if (end > start) marks.push({ field, start: at[start]!, end: at[end - 1]! + 1 });
+  };
+  // Without the separators around them
+  const [from, to] = [name.slice(0, titleEnd).search(/[^\s\-–._([{)\]}]/), name.slice(0, titleEnd).replace(/[\s\-–._([{]+$/, "").length];
+  if (title && from >= 0) mark("title", from, to);
+  for (const h of ctx.hits) {
+    for (const field of FIELDS[h.rule] ?? []) mark(field, h.start, h.end);
+    if (h.rule !== "audio") continue;
+    // The first of them named the codec, the first with numbers the channels
+    if (!marks.some((x) => x.field === "audioCodec")) mark("audioCodec", h.start, h.end);
+    if (/[1-9][ ._]?[01]$/.test(name.slice(h.start, h.end)) && !marks.some((x) => x.field === "audioChannels"))
+      mark("audioChannels", h.start, h.end);
+  }
   return {
     out,
+    marks,
     explicit: out.episodes.length > 0 && ctx.hits.some((h) => MARKED.has(h.rule)),
     extraBy: ctx.extraBy,
     looseSeason: ctx.looseSeason,
