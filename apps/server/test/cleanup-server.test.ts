@@ -861,7 +861,8 @@ describe("Schutz, den jeweils nur eine Zeile hält", () => {
       const media = { size: 10, mtime: Date.parse("2015-01-01"), resolution: lines, videoCodec: "H.264", audio: [], subtitles: [] };
       setFileMedia(db, row, media as never, []);
     }
-    expect(await remove("Paar", 0)).toMatchObject([{ status: "deleted" }]);
+    // The lone part, which stands behind the whole copy
+    expect(await remove("Paar", 1)).toMatchObject([{ status: "deleted" }]);
     expect((await tree()).filter((f) => f.endsWith(".mkv"))).toEqual(["Paar/B/Paar CD1.mkv", "Paar/B/Paar CD2.mkv"]);
   });
 
@@ -893,5 +894,38 @@ describe("Schutz, den jeweils nur eine Zeile hält", () => {
     const chosen = await ticked("Film", 1);
     const asked = { ...chosen, versions: [...chosen.versions, 999_999] };
     expect((await cleanup.preview([asked]))[0]).toHaveProperty("refused");
+  });
+});
+
+describe("Eine Fassung, der ein Teil fehlt", () => {
+  /** A whole copy in two parts and a lone second part of a better one. */
+  async function lone() {
+    const { title } = await film("Teile", { versions: [] });
+    for (const [dir, n, lines] of [
+      ["A", 2, "1080p"],
+      ["B", 1, "480p"],
+      ["B", 2, "480p"],
+    ] as const) {
+      const file = await write(path.join(movies, "Teile", dir, `Teile CD${n}.mkv`));
+      const row = upsertLibraryFile(db, { titleId: title.id, path: file, size: 10, part: n });
+      const media = { size: 10, mtime: Date.parse("2015-01-01"), resolution: lines, videoCodec: "H.264", audio: [], subtitles: [] };
+      setFileMedia(db, row, media as never, []);
+    }
+    return (await the("Teile")).versions;
+  }
+
+  it("heißt unvollständig und steht hinter den ganzen", async () => {
+    expect((await lone()).map((v) => [v.quality, v.incomplete])).toEqual([
+      ["480p", undefined],
+      ["1080p", true],
+    ]);
+  });
+
+  it("zählt nicht als Fassung, die bleibt, und die Vorschau warnt", async () => {
+    await lone();
+    const { preview } = await previewed("Teile", 0);
+    expect([preview.stays, preview.incompleteStays]).toEqual([undefined, true]);
+    const other = await previewed("Teile", 1);
+    expect([other.preview.stays, other.preview.incompleteStays]).toEqual([1, undefined]);
   });
 });

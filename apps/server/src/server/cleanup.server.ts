@@ -83,6 +83,8 @@ export type CleanupPreview = PreviewUnit & {
   coming?: boolean;
   /** How many versions of the film stay. */
   stays?: number;
+  /** None of them is whole: a part is missing. */
+  incompleteStays?: boolean;
   /** Every one of them is damaged. */
   damagedStays?: boolean;
 };
@@ -498,7 +500,9 @@ export class CleanupService {
               undated: film.undated,
               fresh: film.fresh,
               coming: film.coming,
-              stays: film.versions.filter((v) => !chosen[i]!.versions.includes(v.id)).length || undefined,
+              // A copy that lacks a part is not another version
+              stays: film.versions.filter((v) => !v.incomplete && !chosen[i]!.versions.includes(v.id)).length || undefined,
+              incompleteStays: incompleteStays(film, chosen[i]!.versions),
               damagedStays: damagedStays(film, chosen[i]!.versions),
             }
           : {}),
@@ -523,6 +527,11 @@ function warningOf(state: WatchedState | undefined, configured: boolean): Cleanu
   return state.newUsers.length ? { kind: "newUsers", names: state.newUsers } : undefined;
 }
 
+function incompleteStays(film: CleanupFilm, going: number[]): true | undefined {
+  const stays = film.versions.filter((v) => !going.includes(v.id));
+  return (stays.length > 0 && stays.every((v) => v.incomplete)) || undefined;
+}
+
 function damagedStays(film: CleanupFilm, going: number[]): true | undefined {
   const stays = film.versions.filter((v) => !going.includes(v.id));
   return (stays.length > 0 && stays.every((v) => v.damaged)) || undefined;
@@ -539,6 +548,13 @@ function versionsOf(files: LibraryFileRow[], damaged: Set<number>, converting: S
     codec: file.media?.videoCodec,
     file,
   }));
+  /** How many parts a split copy of this cut has: two at least, or it would not be split. */
+  const count = (edition: string | null) => Math.max(2, ...files.filter((f) => f.edition === edition).map((f) => f.part ?? 0));
+  const lacksPart = (group: typeof read) => {
+    if (group[0]!.part === null) return false;
+    const there = new Set(group.map((f) => f.part));
+    return Array.from({ length: count(group[0]!.file.edition) }, (_, i) => i + 1).some((n) => !there.has(n));
+  };
   return (
     versionGroups(read)
       .map((group): CleanupVersion => {
@@ -558,13 +574,17 @@ function versionsOf(files: LibraryFileRow[], damaged: Set<number>, converting: S
           edition: first.edition ?? undefined,
           savings: savingsOf(group.map((f) => f.file)),
           damaged: group.some((f) => damaged.has(f.id)) || undefined,
+          incomplete: lacksPart(group) || undefined,
           queued: group.some((f) => converting.has(f.id)) || undefined,
         };
       })
-      // What is damaged stands behind what is whole, whatever its picture
+      // What is damaged or incomplete stands behind what is whole, whatever its picture
       .sort(
         (a, b) =>
-          Number(a.damaged ?? false) - Number(b.damaged ?? false) || (b.rank ?? -1) - (a.rank ?? -1) || b.size - a.size || a.id - b.id,
+          Number(Boolean(a.damaged || a.incomplete)) - Number(Boolean(b.damaged || b.incomplete)) ||
+          (b.rank ?? -1) - (a.rank ?? -1) ||
+          b.size - a.size ||
+          a.id - b.id,
       )
   );
 }

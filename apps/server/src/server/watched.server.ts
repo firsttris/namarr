@@ -174,7 +174,7 @@ export class WatchedService {
       if (unchosen || stale || !users.length) continue;
       const { items, since, lostHistory } = await readItems(s.target, users, fetchImpl);
       neverOff ||= Boolean(lostHistory);
-      data.push({ kind: s.target.kind, users, items, since: lostHistory ? undefined : since });
+      data.push({ kind: s.target.kind, users, items, since: lostHistory ? undefined : since, lostHistory });
     }
     this.state = { readAt: this.now(), at, for: signature, servers, data, chosen, unchosen, stale, newUsers, neverOff };
     return this.state;
@@ -248,7 +248,7 @@ export class WatchedService {
     const others: string[] = [];
     for (const f of all) {
       if (own.has(f.id)) continue;
-      if (f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
+      if (unit.row.kind === "movie" && f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
       else others.push(f.path);
     }
     const files = await filesOf({ kind: unit.row.kind, videos, others, roots });

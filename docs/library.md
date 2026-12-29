@@ -506,6 +506,7 @@ the title:
 | Weak for *genre* | Its IMDb rating is among the worst tenth of your films of that genre (from 20 rated films of the genre), and below 6.5. |
 | Duplicate: *n* versions | The same film in several files of the same edition. The parts of a film (CD1, CD2) are one version, also when they differ in quality or format. |
 | Only *language* | No audio track and no subtitle (forced ones aside) in a language you understand, and every track names its language. |
+| Incomplete | A split film of which a part is missing. It stands behind the whole versions and does not count as one that stays: removing the last whole copy is warned about. |
 | Damaged | Cut off, unreadable by the [file check](#silent-damage), or far shorter than the film runs. A damaged version stands behind the whole ones. |
 
 Framed below it, what speaks against ticking a film blindly: **Favourite**, **Watched recently** (started or watched in
@@ -589,7 +590,7 @@ their number of episodes. Click a column header to sort; one column at a time, t
   also one only the media server has, and the file dates count as for films.
 - **What stays** cannot be ticked, is named in the row and is refused when deleting: a favourite (the series, the season
   or one of its episodes), anything started or not watched to the end, the newest season of a series that is still going
-  on (by the media server, or an episode that has yet to air; Plex does not say when a series has ended), and a season
+  on (by the media server, or an episode that has yet to air; Plex does not say when a series has ended; where nobody can tell, it stays), and a season
   that shares a file with another one.
 - Ticking a series ticks its seasons that do not stay. **Select all** takes only what is listed, and leaves out what was
   watched lately, added lately, or whose state is unknown or undated.
@@ -597,6 +598,7 @@ their number of episodes. Click a column header to sort; one column at a time, t
   **Remove** takes at most 100 seasons at a time, lists each with its episodes, when it was last watched and its size,
   then every file, and is confirmed once more. Deleted seasons are not reported as missing.
 - Without a media server the list, the sizes and the quality work; nothing is said about watching.
+- Files without a season number are not listed.
 
 ### What was watched
 
@@ -612,7 +614,7 @@ there. Without one, the page shows nothing about watching and knows no favourite
 - A film the server does not know surely is not *never watched*. The preview says when it could be a favourite there.
 - Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID.
 - **Plex** has no favourites. The token has to be the owner's; what others only started or marked by hand is not visible
-  to it. When its history names films it no longer has, *never watched* says nothing for Plex.
+  to it. When its history names films or episodes it no longer has, *never watched* says nothing for Plex.
 
 The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API Jellyfin
 took over from it and were not checked against Emby's documentation. All are tested against stand-ins only, not against a

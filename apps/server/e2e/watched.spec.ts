@@ -348,6 +348,8 @@ test("am Telefon bleibt die Seite in der Breite, Ankreuzen und Leiste gehen", as
   const page = await phone.newPage();
   await open(page);
   await expect(page.getByRole("heading", { name: /3 Filme/ })).toBeVisible();
+  // With nothing ticked the list is not covered
+  await expect(bar(page)).toBeHidden();
   await tick(page, /Der lange Weg/).check();
   await expect(bar(page)).toContainText("1 ausgewählt");
   await expect(bar(page).getByRole("button", { name: /Weg damit −/ })).toBeInViewport();
@@ -546,7 +548,9 @@ test("am Telefon und hell passt auch die Serienansicht", async ({ browser }) => 
   const page = await context.newPage();
   await open(page, "?tab=cleanup&kind=series");
   await page.getByRole("button", { name: "Staffeln von Hafenwache (2016)" }).click();
+  await expect(bar(page)).toBeHidden();
   await tick(page, /alle Staffeln/).check();
+  await expect(bar(page)).toBeVisible();
   await fits(page);
   await shot(page, "series-phone", false);
   await context.close();

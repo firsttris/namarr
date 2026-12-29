@@ -257,7 +257,11 @@ export function CleanupSeriesView({ data, search, onSearch, back, ticks, setTick
 
       <section
         aria-label={m.clean_selection()}
-        className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20"
+        // On a phone an empty bar would cover the list
+        className={cx(
+          "sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20",
+          !picked.length && "max-md:hidden",
+        )}
       >
         <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
           {hidden ? `${summary}, ${m.clean_hidden({ n: num(hidden) })}` : summary}

@@ -22,8 +22,10 @@ export type SeasonWatch = {
   seen: boolean;
   /** Somebody saw every episode. */
   seenByAnyone: boolean;
-  /** The newest season of a series that is still going. */
+  /** The newest season of a series that is still going, or of one nobody can tell that about. */
   running: boolean;
+  /** A server has lost part of its history: that it names no one does not mean that no one watched. */
+  lostHistory: boolean;
   /** Played at a time nobody noted. */
   undated: boolean;
   dateless: boolean;
@@ -59,7 +61,7 @@ export type Watch = {
 };
 
 /** One server with the users on it whose state counts. */
-export type ServerData = { kind: Target["kind"]; items: Map<string, ServerItem>; users: string[]; since?: number };
+export type ServerData = { kind: Target["kind"]; items: Map<string, ServerItem>; users: string[]; since?: number; lostHistory?: boolean };
 
 const normal = (p: string) => p.normalize("NFC");
 
@@ -323,6 +325,7 @@ function judge(
     seen: false,
     seenByAnyone: false,
     running: false,
+    lostHistory: servers.some((s) => s.lostHistory),
     undated: false,
     dateless: false,
   };
@@ -351,6 +354,8 @@ function judge(
       const show = server.items.get(id);
       if (!show) watch.unsure = true;
       else marks.push(show);
+      // Where the server numbers otherwise and has none of the files, nobody can say which of its seasons this is
+      if (!seasons.length) ongoing ||= season > 0 && season >= about.latest && (!show?.ended || upcoming);
       for (const at of new Set(seasons)) {
         marks.push(...(server.index.seasons.get(`${id}:${at}`) ?? []));
         // Episodes of this season that the server has and the library does not count too
@@ -359,8 +364,8 @@ function judge(
         ongoing ||= at > 0 && at >= newest && (!show?.ended || upcoming);
       }
     }
-    // No server says anything about the series: what is still to come says it
-    if (!series.size) ongoing = season > 0 && season >= about.latest && upcoming;
+    // A server that does not know the series cannot say that it has ended
+    if (!series.size) ongoing = season > 0 && season >= about.latest;
     watch.running ||= ongoing;
     for (const item of marks)
       for (const user of server.users) {

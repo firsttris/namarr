@@ -24,6 +24,8 @@ export type CleanupVersion = {
   savings?: number;
   /** Cut off, unreadable or far too short: it stands in for nothing. */
   damaged?: boolean;
+  /** A part of a split film is missing: it stands in for nothing either. */
+  incomplete?: boolean;
   /** Waits to be converted, or is being converted. */
   queued?: boolean;
 };
@@ -293,6 +295,13 @@ export function selection(films: CleanupFilm[], ticks: ReadonlySet<number>) {
     films: chosen.map((c) => c.film),
     /** Of these no version stays. */
     whole: chosen.filter((c) => c.versions.length === c.film.versions.length).map((c) => c.film),
+    /** Of these the last whole copy goes, and only incomplete ones stay. */
+    halves: chosen
+      .filter(({ film, versions }) => {
+        const stays = film.versions.filter((v) => !versions.includes(v));
+        return stays.length > 0 && stays.every((v) => v.incomplete) && versions.some((v) => !v.incomplete);
+      })
+      .map((c) => c.film),
     versions: all.length,
     size: all.reduce((n, v) => n + v.size, 0),
     savings: all.reduce((n, v) => n + (v.savings ?? 0), 0),

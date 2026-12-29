@@ -1,7 +1,16 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { addKeep, type Db, openDatabase, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
+import {
+  addKeep,
+  type Db,
+  insertOperation,
+  openDatabase,
+  setSettings,
+  syncLibraryEpisodes,
+  upsertLibraryFile,
+  upsertLibraryTitle,
+} from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { selectableSeasons } from "~/lib/cleanup-series";
@@ -415,5 +424,156 @@ describe("Was nur eine Zeile schützt", () => {
     jellyfin.items.push({ id: "f1", type: "Episode", path: file, seriesId: "s90", season: 1, episode: 1 });
     await remove("Flach", 1);
     expect(await tree()).toEqual(["Flach/Flach S01E01.mkv.namarr-bak", "Flach/poster.jpg", "Flach/tvshow.nfo"]);
+  });
+});
+
+describe("Nur die Staffel selbst geht", () => {
+  it("lässt eine Folge der Specials im Ordner Extras der Staffel liegen", async () => {
+    const s = await series("Serie", [{ s: 1, e: 1, watch: seen() }]);
+    const special = await write(path.join(tv, "Serie/Staffel 1/Extras/Serie S00E01.mkv"));
+    upsertLibraryFile(db, { titleId: s.title.id, path: special, size: 10, season: 0, episode: 1 });
+    jellyfin.items.push({ id: "sp", type: "Episode", path: special, seriesId: s.id, season: 0, episode: 1 });
+    expect((await previewed("Serie", 1)).preview.files.map((f) => path.basename(f.path))).toEqual(["Serie S01E01.mkv"]);
+  });
+
+  it("lässt eine Folge einer anderen Staffel liegen, die wie ein Extra heißt", async () => {
+    const s = await series("Serie", [{ s: 1, e: 1, watch: seen() }]);
+    const short = await write(path.join(tv, "Serie/Staffel 1/Serie S02E01-short.mkv"));
+    upsertLibraryFile(db, { titleId: s.title.id, path: short, size: 10, season: 2, episode: 1 });
+    await remove("Serie", 1);
+    await expect(fs.stat(short)).resolves.toBeDefined();
+  });
+});
+
+describe("Was man bei Staffeln nicht weiß", () => {
+  it("lässt die neueste Staffel stehen, wenn die Folge nicht gefunden wird und anders gezählt ist als beim Server", async () => {
+    const title = upsertLibraryTitle(db, {
+      provider: "tvdb",
+      externalId: "77",
+      kind: "series",
+      title: "Absolut",
+      rootFolder: tv,
+      order: "absolute",
+    });
+    const file = await write(path.join(tv, "Absolut", "Staffel 1", "Absolut S01E01.mkv"));
+    upsertLibraryFile(db, { titleId: title.id, path: file, size: 10, season: 1, episode: 1 });
+    jellyfin.items.push(
+      { id: "abs", type: "Series", ids: { Tvdb: "77" }, status: "Continuing" },
+      { id: "other", type: "Episode", path: "/elsewhere/a.mkv", seriesId: "abs", season: 1, episode: 1 },
+    );
+    syncLibraryEpisodes(db, title.id, [{ season: 1, episode: 2, airDate: "2027-03-01" }]);
+    expect(await locks("Absolut")).toEqual(["running"]);
+  });
+
+  it("lässt die neueste Staffel stehen, wenn der Server die Serie gar nicht kennt", async () => {
+    await series("Fremd", [{ s: 1, e: 1 }]);
+    jellyfin.items = jellyfin.items.filter((i) => i.type === "Movie");
+    expect(await locks("Fremd")).toEqual(["running"]);
+  });
+
+  it("nennt bei Plex nichts „nie“, wenn der Verlauf Einträge ohne Folge kennt", async () => {
+    const plex = new FakePlex();
+    setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://media:32400", token: "plex-token" }], watched: undefined });
+    jellyfin.fetch = plex.fetch;
+    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: "5", kind: "series", title: "Serie", rootFolder: tv });
+    plex.items.push({ ratingKey: "show", type: "show", guids: ["tmdb://5"] });
+    for (const n of [1, 2]) {
+      const file = await write(path.join(tv, "Serie", `Staffel ${n}`, `Serie S0${n}E01.mkv`));
+      upsertLibraryFile(db, { titleId: title.id, path: file, size: 10, season: n, episode: 1 });
+      plex.items.push({ ratingKey: `e${n}`, type: "episode", file, grandparentRatingKey: "show", parentIndex: n, index: 1 });
+    }
+    plex.history = [{ ratingKey: "gone", accountID: 1, viewedAt: 1_580_000_000 }];
+    await watched.choose(["plex:media:32400:1"], "all");
+    const s = await season("Serie", 1);
+    expect([s.played, s.watch]).toEqual([undefined, undefined]);
+  });
+});
+
+/** The rules main held for seasons, each on its own. */
+describe("Regeln für Staffeln, je eine", () => {
+  const watchOf = async (name: string, n = 1) => (await season(name, n)).watch;
+  /** Another episode of the season, on the server too unless said otherwise. */
+  async function episode(s: { title: { id: number }; id: string }, file: string, e: number, extra: object = {}) {
+    await write(file);
+    upsertLibraryFile(db, { titleId: s.title.id, path: file, size: 10, season: 1, episode: e });
+    jellyfin.items.push({ id: `x${e}`, type: "Episode", path: file, seriesId: s.id, season: 1, episode: e, ...extra });
+  }
+
+  it("weiß nichts von einer Staffel, deren Folgen der Server auf zwei Staffeln verteilt", async () => {
+    const s = await series("DVD", [
+      { s: 1, e: 1, watch: seen() },
+      { s: 1, e: 2, watch: seen() },
+    ]);
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: String(next), kind: "series", title: "DVD", rootFolder: tv, order: "dvd" });
+    expect(await watchOf("DVD")).toBe("long");
+    jellyfin.items.find((i) => i.id.endsWith("-1-2"))!.season = 2;
+    await watched.read(true);
+    const got = await season("DVD", 1);
+    expect([got.unsure, got.watch]).toEqual([true, undefined]);
+    expect(s.files).toHaveLength(2);
+  });
+
+  it("nennt nichts „lange nicht“, dessen letzter Zeitpunkt unbekannt ist", async () => {
+    await series("Serie", [{ s: 1, e: 1, watch: { anna: { seen: true }, ben: { seen: true, at: LONG_AGO } } }]);
+    expect(await watchOf("Serie")).toBeUndefined();
+  });
+
+  it("nennt auf einem frisch eingerichteten Server nichts „nie“, nur weil die Datei alt ist", async () => {
+    jellyfin.items = [];
+    await series("Serie", [{ s: 1, e: 1 }]);
+    expect(await watchOf("Serie")).toBeUndefined();
+  });
+
+  it("nennt keine Staffel „nie“ oder „lange nicht“, wenn von einer Folge nicht bekannt ist, seit wann sie da ist", async () => {
+    await series("Nie", [
+      { s: 1, e: 1 },
+      { s: 1, e: 2, added: "" },
+    ]);
+    await series("Lange", [
+      { s: 1, e: 1, watch: seen() },
+      { s: 1, e: 2, watch: seen(), added: "" },
+    ]);
+    expect([await watchOf("Nie"), await watchOf("Lange")]).toEqual([undefined, undefined]);
+  });
+
+  it("schützt eine Staffel, die namarr gestern einsortiert hat", async () => {
+    const s = await series("Serie", [{ s: 1, e: 1 }]);
+    expect(await watchOf("Serie")).toBe("never");
+    const at = new Date(NOW - 24 * 3600_000);
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "move",
+      fromPath: "/downloads/x.mkv",
+      toPath: s.files[0]!,
+      size: 10,
+      inode: 1,
+      mtime: 0,
+      createdDirs: [],
+      executedAt: at,
+    });
+    const got = await season("Serie", 1);
+    expect([got.fresh, got.watch]).toEqual([true, undefined]);
+  });
+
+  it("weiß nichts, wenn der Server zwei Fassungen einer Folge in einem Eintrag führt", async () => {
+    const s = await series("Serie", [{ s: 1, e: 1, watch: seen() }]);
+    const copy = await write(path.join(tv, "Serie/Staffel 1/Serie S01E01 Extended.mkv"));
+    upsertLibraryFile(db, { titleId: s.title.id, path: copy, size: 10, season: 1, episode: 1 });
+    const got = await season("Serie", 1);
+    expect([got.unsure, got.watch]).toEqual([true, undefined]);
+  });
+
+  it("lässt die letzte Staffel der Mediathek gehen, wenn der Server schon eine neuere kennt", async () => {
+    const s = await series("Läuft", [{ s: 1, e: 1, watch: seen() }], "Continuing");
+    await episode({ title: s.title, id: s.id }, path.join(tmp, "elsewhere", "e.mkv"), 2);
+    jellyfin.items.at(-1)!.season = 2;
+    upsertLibraryFile(db, { titleId: s.title.id, path: path.join(tmp, "elsewhere", "e.mkv"), size: 10, season: null, episode: null });
+    expect(await locks("Läuft")).toEqual([undefined]);
+  });
+
+  it("zählt Specials nie als neueste Staffel", async () => {
+    await series("Specials", [{ s: 0, e: 1, watch: seen() }], "Continuing");
+    expect(await locks("Specials")).toEqual([undefined]);
   });
 });

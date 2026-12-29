@@ -123,7 +123,7 @@ export function collectSeries({ db, watched, now }: Deps, state?: WatchedState):
           season.undated = (watch.undated && !season.recent) || undefined;
           season.lastPlayed = watch.lastPlayed;
           if (!watch.unsure) {
-            season.played = watch.touched;
+            season.played = watch.touched || !watch.lostHistory ? watch.touched : undefined;
             const before = (at: number | undefined, years: number) => at !== undefined && at < now - years * YEAR_MS;
             const addedLongAgo = (years: number) => !watch.dateless && before(added, years);
             if (!watch.touched) {

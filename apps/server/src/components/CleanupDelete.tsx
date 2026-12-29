@@ -183,9 +183,14 @@ function Question({
     const n = going.filter((u) => LEFT_OUT.find((w) => (u as CleanupPreview)[w]) === why).length;
     return n ? [[why, n]] : [];
   });
-  const warned = among.length
-    ? m.clean_among({ count: among.reduce((n, [, c]) => n + c, 0), list: leftOutText(among, locale, seasons) })
-    : undefined;
+  const halved = going.some((u) => !isSeason(u) && u.incompleteStays);
+  const warned =
+    [
+      among.length && m.clean_among({ count: among.reduce((n, [, c]) => n + c, 0), list: leftOutText(among, locale, seasons) }),
+      halved && m.clean_incompleteStays(),
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
   // What happens to the files, said before the click
   const kept = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
   const fate = seasons ? `${kept} ${m.clean_notMissing()}` : kept;
@@ -234,6 +239,7 @@ function Question({
             {isSeason(u) && <span className="text-[13px] text-muted">{seasonFacts(u, locale)}</span>}
             {!listed.has(u.key) && <span className="text-[13px] text-muted">{m.clean_notListed()}</span>}
             {!isSeason(u) && u.damagedStays && <span className="text-[13px] text-danger">{m.clean_damagedStays()}</span>}
+            {!isSeason(u) && u.incompleteStays && <span className="text-[13px] text-danger">{m.clean_incompleteStays()}</span>}
             {hintsOf(u).map((hint) => (
               <span key={hint} className="text-[13px] text-accent">
                 {hint}

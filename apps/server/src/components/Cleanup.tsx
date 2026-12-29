@@ -204,9 +204,13 @@ function Loaded({
         ? picked.whole.length === 1
           ? m.clean_noneLeftOne({ name: picked.whole[0]!.title })
           : m.clean_noneLeft({ n: picked.whole.length })
-        : picked.chosen.some((c) => c.film.versions.length - c.versions.length > 1) || picked.chosen.length > 1
-          ? m.clean_versionsOthers({ n: picked.versions })
-          : m.clean_versionsOther({ n: picked.versions })
+        : picked.halves.length
+          ? picked.halves.length === 1
+            ? m.clean_noneWholeOne({ name: picked.halves[0]!.title })
+            : m.clean_noneWhole({ n: picked.halves.length })
+          : picked.chosen.some((c) => c.film.versions.length - c.versions.length > 1) || picked.chosen.length > 1
+            ? m.clean_versionsOthers({ n: picked.versions })
+            : m.clean_versionsOther({ n: picked.versions })
       : m.clean_selected({ count: picked.films.length, n: num(picked.films.length), size: size(picked.size) });
   const said = hidden ? `${summary}, ${m.clean_hidden({ n: num(hidden) })}` : summary;
 
@@ -360,7 +364,11 @@ function Loaded({
 
           <section
             aria-label={m.clean_selection()}
-            className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20"
+            // On a phone an empty bar would cover the list
+            className={cx(
+              "sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20",
+              !picked.versions && "max-md:hidden",
+            )}
           >
             <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
               {said}
@@ -625,6 +633,7 @@ function TableRow({
     note === "long" && film.lastYear && m.clean_hintLong({ year: film.lastYear }),
     // The best there is: every version of it is
     !duplicates && film.versions[0]?.damaged && m.clean_damaged(),
+    !duplicates && film.versions[0]?.incomplete && m.clean_incomplete(),
   ].filter(Boolean);
   // What protects a film, or speaks against ticking it blindly: set apart by a frame, not by colour alone
   const guards = [
@@ -677,6 +686,7 @@ function TableRow({
                 .filter(Boolean)
                 .join(" · ")}
               {version.damaged && <span className="text-accent"> · {m.clean_damaged()}</span>}
+              {version.incomplete && <span className="text-accent"> · {m.clean_incomplete()}</span>}
             </span>
           </span>
         ) : (

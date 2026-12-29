@@ -3327,5 +3327,18 @@
         "nPlural=other": "{n} failed"
       }
     }
+  ],
+  "clean_incomplete": "Incomplete",
+  "clean_incompleteStays": "Careful: what stays is incomplete. The last whole copy goes.",
+  "clean_noneWholeOne": "Careful: no complete version of {name} stays",
+  "clean_noneWhole": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Careful: no complete version of {n} film stays",
+        "nPlural=other": "Careful: no complete version of {n} films stays"
+      }
+    }
   ]
 }

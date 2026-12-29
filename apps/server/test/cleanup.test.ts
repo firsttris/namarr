@@ -427,3 +427,14 @@ describe("Teile und Kopien", () => {
     expect(shrinkBatch(chosen as never).name).toBe("Geht");
   });
 });
+
+describe("Nur eine halbe Fassung bliebe", () => {
+  const version = (id: number, incomplete?: true) => ({ id, files: [id], incomplete, old: true, size: 1, audio: [] });
+  const film = { id: 1, title: "Teile", versions: [version(1), version(2, true)] };
+
+  it("zählt, wenn die letzte ganze Fassung geht, als ohne ganze Fassung", () => {
+    expect(selection([film as never], new Set([1])).halves.map((f) => f.title)).toEqual(["Teile"]);
+    expect(selection([film as never], new Set([2])).halves).toEqual([]);
+    expect(selection([film as never], new Set([1, 2])).halves).toEqual([]);
+  });
+});
