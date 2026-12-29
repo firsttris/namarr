@@ -19,6 +19,18 @@ beforeEach(async () => {
 });
 afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
 
+/** The stand-in ffmpeg runs; on a busy machine that takes a moment. */
+const started = () =>
+  expect
+    .poll(
+      () =>
+        fs.stat(path.join(tmp, "pid")).then(
+          () => true,
+          () => false,
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 const film = (name = "Film.mkv") => path.join(dir, name);
 const listing = async () => (await fs.readdir(dir)).sort();
 const options = (more: Partial<ConvertOptions> = {}): ConvertOptions => ({
@@ -166,14 +178,7 @@ describe.skipIf(!canEncode || process.platform === "win32")("Eine ganze Datei um
     await stub.mode("hang");
     let free = 10e9;
     const work = convertVideo(film(), options({ freeSpace: async () => free }));
-    await expect
-      .poll(() =>
-        fs.stat(path.join(tmp, "pid")).then(
-          () => true,
-          () => false,
-        ),
-      )
-      .toBe(true);
+    await started();
     free = 150 * 1024 ** 2;
     await expect(work).rejects.toThrow("tracks_error_noSpace");
     await untouched(before);
@@ -185,14 +190,7 @@ describe.skipIf(!canEncode || process.platform === "win32")("Eine ganze Datei um
     await stub.mode("hang");
     const stop = new AbortController();
     const work = convertVideo(film(), options({ signal: stop.signal, pause: new Pause() }));
-    await expect
-      .poll(() =>
-        fs.stat(path.join(tmp, "pid")).then(
-          () => true,
-          () => false,
-        ),
-      )
-      .toBe(true);
+    await started();
     stop.abort(new Error("cancelled"));
     await expect(work).rejects.toThrow("cancelled");
     await untouched(before);
