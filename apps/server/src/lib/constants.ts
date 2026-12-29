@@ -12,4 +12,8 @@ export const INBOX_PAGE = 50;
 export const BACKUP_DAYS = [30, 90, 180, 365] as const;
 
 /** Operations per page of the history. */
+/** The longest search of the history: a whole path fits. */
+export const HISTORY_SEARCH_MAX = 1000;
+/** The most rows the history loads. */
+export const HISTORY_MAX = 10_000;
 export const HISTORY_PAGE = 200;

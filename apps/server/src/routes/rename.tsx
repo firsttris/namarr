@@ -764,7 +764,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
       {status === "undone" && (
         <StatusNote ref={outcome} className="justify-between">
           <span>{m.workbench_undone({ n: n(counts.undone), count: counts.undone })}</span>
-          <Link to="/history" search={{ undone: true }} className="font-medium no-underline">
+          <Link to="/history" search={{ state: "undone" }} className="font-medium no-underline">
             {m.dashboard_toHistory()}
           </Link>
         </StatusNote>

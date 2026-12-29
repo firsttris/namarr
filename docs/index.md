@@ -81,7 +81,7 @@ when one is done. Sure matches go through, uncertain ones wait in the inbox for 
 <div markdown>
 **Undo, always**
 
-Per file, per job or back to a point in time, as long as the target is unchanged.
+Per file, per job or everything since a day, as long as the target is unchanged.
 [Actions](workbench.md#actions)
 </div>
 <div markdown>
