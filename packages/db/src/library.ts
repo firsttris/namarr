@@ -535,8 +535,8 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
           imdbId: next.imdbId ?? collision.imdbId,
           tmdbId: next.tmdbId ?? collision.tmdbId,
           tvdbId: next.tvdbId ?? collision.tvdbId,
-          // The earlier of the two: it was here since then
-          addedAt: collision.addedAt && current.addedAt && collision.addedAt < current.addedAt ? collision.addedAt : current.addedAt,
+          // The earlier of the two: it was here since then. Not known means before anybody noted it
+          addedAt: collision.addedAt && current.addedAt ? new Date(Math.min(collision.addedAt.getTime(), current.addedAt.getTime())) : null,
           updatedAt: new Date(),
         })
         .where(eq(libraryTitles.id, collision.id))

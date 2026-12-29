@@ -12,6 +12,7 @@ import {
   sortTitles,
   withStatus,
 } from "../src/lib/library-list";
+import { upgradeSearch } from "../src/lib/upgrade";
 
 describe("Artikel beim Sortieren", () => {
   it("zählt Der, Die, Das und The in einer deutschen Mediathek nicht", () => {
@@ -153,15 +154,21 @@ describe("Filmreihen eingrenzen", () => {
 
 describe("Was in der Adresse steht", () => {
   it("liest Suche, Art, Genre, Jahre und Sortierung und verwirft Unsinn", () => {
-    expect(listedSearch({ q: 1917, kind: "movie", genre: "Krimi", year: 1990, until: "1999", sort: "added" })).toEqual({
-      q: "1917",
+    expect(listedSearch({ find: 1917, kind: "movie", genre: "Krimi", year: 1990, until: "1999", sort: "added" })).toEqual({
+      find: "1917",
       kind: "movie",
       genre: "Krimi",
       year: 1990,
       until: 1999,
       sort: "added",
     });
-    expect(listedSearch({ q: "", kind: "books", year: "bald", until: 2000, sort: "x" })).toEqual({});
+    expect(listedSearch({ find: "", kind: "books", year: "bald", until: 2000, sort: "x" })).toEqual({});
+  });
+
+  it("hält die Suche von der in „Geht besser“ getrennt", () => {
+    const address = { find: 1917, q: "haus" };
+    expect({ ...listedSearch(address), ...upgradeSearch(address) }).toMatchObject({ find: "1917", q: "haus" });
+    expect(listedSearch({ q: "haus" })).toEqual({});
   });
 
   it("führt den alten Link auf den Reiter Filmreihen zur Auswahl Filmreihen", () => {

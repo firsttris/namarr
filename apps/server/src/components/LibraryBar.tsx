@@ -1,5 +1,5 @@
 /** The one bar of the overview: search and view, filters, state and sorting, and what is filtered for. */
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { cx, inputClass, Select, segmentClass, segmentGroupClass } from "~/components/ui";
 import { YearPicker } from "~/components/YearPicker";
 import type { Kind, Years } from "~/lib/library-list";
@@ -130,6 +130,19 @@ export function LibraryBar<S extends string, O extends string>({
   onClear: () => void;
 }) {
   const sortId = useId();
+  // A removed filter takes its button along: the focus goes to the one that moved up, or to the search
+  const searchField = useRef<HTMLInputElement>(null);
+  const chipRow = useRef<HTMLDivElement>(null);
+  const removed = useRef<number>(undefined);
+  const names = chips.map((c) => c.name).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the chips are others
+  useEffect(() => {
+    if (removed.current === undefined) return;
+    const left = chipRow.current?.querySelectorAll<HTMLButtonElement>("[data-chip]");
+    const next = removed.current < 0 ? undefined : left?.[Math.min(removed.current, left.length - 1)];
+    (next ?? searchField.current)?.focus();
+    removed.current = undefined;
+  }, [names]);
   // Left with the keyboard, the year picker closes: a new one is a closed one
   const [left, setLeft] = useState(0);
   const views: Choice<ViewMode>[] = [
@@ -156,6 +169,7 @@ export function LibraryBar<S extends string, O extends string>({
             <path d="M12.2 12.2 16 16" />
           </svg>
           <input
+            ref={searchField}
             type="search"
             aria-label={placeholder}
             placeholder={placeholder}
@@ -230,16 +244,20 @@ export function LibraryBar<S extends string, O extends string>({
       </div>
 
       {chips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <div ref={chipRow} className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
           <span role="status" className="mr-1 text-sm font-semibold text-strong">
             {result}
           </span>
-          {chips.map((c) => (
+          {chips.map((c, i) => (
             <button
               key={c.name}
               type="button"
               aria-label={m.library_chipRemove({ name: c.name })}
-              onClick={c.remove}
+              data-chip
+              onClick={() => {
+                removed.current = i;
+                c.remove();
+              }}
               className="min-h-9 max-w-full cursor-pointer truncate rounded-full border border-accent bg-accent/10 px-3 text-[13px] text-accent pointer-coarse:min-h-11"
             >
               {c.name} <span aria-hidden="true">✕</span>
@@ -247,7 +265,10 @@ export function LibraryBar<S extends string, O extends string>({
           ))}
           <button
             type="button"
-            onClick={onClear}
+            onClick={() => {
+              removed.current = -1;
+              onClear();
+            }}
             className="min-h-9 cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-accent hover:underline pointer-coarse:min-h-11"
           >
             {m.library_chipsClear()}

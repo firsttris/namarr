@@ -3,6 +3,7 @@ import {
   type Db,
   getLibraryTitle,
   openDatabase,
+  reassignLibraryTitle,
   replaceImdbRatings,
   setFileMedia,
   setFilmInfo,
@@ -123,5 +124,74 @@ describe("Wann ein Titel dazukam", () => {
     const t = added("1", null);
     file(t.id, "/m/a.mkv", 100);
     expect(of(t.id).added).toBe(100);
+  });
+});
+
+describe("Genres, wenn eine Quelle ausfällt oder etwas dazukommt", () => {
+  const series = (externalId: string, provider: "tmdb" | "tvdb" = "tmdb") =>
+    // Asked in the order of the titles: those of TheTVDB first
+    upsertLibraryTitle(db, {
+      provider,
+      externalId,
+      kind: "series",
+      title: `${provider === "tvdb" ? "a" : "z"} ${externalId}`,
+      rootFolder: "/m",
+    });
+  const found = (id: string) => ({ provider: "tmdb", id, kind: "series", title: id, details: { genres: ["Drama"] } });
+
+  it("fragt nur die ausgefallene Quelle nicht weiter, die anderen schon", async () => {
+    for (const id of ["1", "2", "3", "4"]) series(id, "tvdb");
+    const good = series("9");
+    let failed = 0;
+    await new FilmInfo({
+      db,
+      log,
+      pause: async () => {},
+      provider: (source) =>
+        ({
+          details: async (_: string, id: string) => {
+            if (source === "tmdb") return found(id);
+            failed++;
+            throw new Error("no key");
+          },
+        }) as unknown as MetadataProvider,
+    }).fillSeries();
+    expect(getLibraryTitle(db, good.id)!.genres).toEqual(["Drama"]);
+    expect(failed).toBe(3);
+  });
+
+  it("fragt auch nach Titeln, die während eines Laufs dazukommen, und jeden nur einmal", async () => {
+    series("1");
+    let late: number | undefined;
+    const asked: string[] = [];
+    const info = new FilmInfo({
+      db,
+      log,
+      pause: async () => {},
+      provider: () =>
+        ({
+          details: async (_: string, id: string) => {
+            asked.push(id);
+            if (late === undefined) {
+              late = series("2").id;
+              void info.fillSeries();
+            }
+            return found(id);
+          },
+        }) as unknown as MetadataProvider,
+    });
+    await info.fillSeries();
+    expect(getLibraryTitle(db, late!)!.genres).toEqual(["Drama"]);
+    expect(asked).toEqual(["1", "2"]);
+  });
+});
+
+describe("Zusammengelegte Titel", () => {
+  it("bleiben alt, wenn einer von beiden schon da war", () => {
+    const old = upsertLibraryTitle(db, { provider: "tmdb", externalId: "1", kind: "movie", title: "a", rootFolder: "/m", addedAt: null });
+    const fresh = upsertLibraryTitle(db, { provider: "tmdb", externalId: "2", kind: "movie", title: "b", rootFolder: "/m" });
+    const merged = reassignLibraryTitle(db, fresh.id, { provider: "tmdb", externalId: "1", title: "a" })!;
+    expect(merged.id).toBe(old.id);
+    expect(merged.addedAt).toBeNull();
   });
 });

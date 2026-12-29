@@ -11,8 +11,8 @@ import { checkLibrary } from "~/functions/check.functions";
 import type { getLibraryOverview } from "~/functions/collection.functions";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
+import { choiceCounts, chosenKind, genresByTitle, listedSeries, listedTitles, type Selection } from "~/lib/library-counts";
 import {
-  affected,
   countsAreTelling,
   type Filtered,
   filteredSearch,
@@ -28,16 +28,13 @@ import {
   type CollectionSort,
   type CollectionState,
   countTitles,
+  KINDS,
   type Kind,
   letterOf,
-  narrowCollections,
-  narrowTitles,
   sortCollections,
   sortTitles,
-  stateOf,
   TITLE_SORTS,
   type TitleSort,
-  withStatus,
 } from "~/lib/library-list";
 import { formatName } from "~/lib/library-savings";
 import * as m from "~/paraglide/messages";
@@ -101,22 +98,22 @@ export function LibraryOverview({
   const rated = useMemo(() => titles.some((t) => t.rating !== undefined), [titles]);
 
   // Typing is ahead of the address, which follows after a moment: every card is a link that follows it
-  const [query, setQuery] = useState(search.q ?? "");
-  const sent = useRef(search.q ?? "");
+  const [query, setQuery] = useState(search.find ?? "");
+  const sent = useRef(search.find ?? "");
   const pending = useRef<ReturnType<typeof setTimeout>>(undefined);
   const commit = (next: string) => {
     clearTimeout(pending.current);
     pending.current = undefined;
     if (next === sent.current) return;
     sent.current = next;
-    change({ q: next || undefined });
+    change({ find: next || undefined });
   };
   useEffect(() => {
-    if ((search.q ?? "") === sent.current) return;
+    if ((search.find ?? "") === sent.current) return;
     clearTimeout(pending.current);
-    sent.current = search.q ?? "";
+    sent.current = search.find ?? "";
     setQuery(sent.current);
-  }, [search.q]);
+  }, [search.find]);
   useEffect(() => () => clearTimeout(pending.current), []);
   const type = (next: string) => {
     setQuery(next);
@@ -140,38 +137,20 @@ export function LibraryOverview({
   const status: OverviewFilter = OVERVIEW_FILTERS.find((s) => s === search.filter) ?? "all";
   const state: CollectionState = COLLECTION_STATES.find((s) => s === search.filter) ?? "incomplete";
 
-  const genresByTitle = useMemo(() => new Map(titles.flatMap((t) => (t.genres ? [[t.id, t.genres] as const] : []))), [titles]);
-  const narrowed = useMemo(
-    () =>
-      narrowTitles(titles, {
-        q,
-        kind,
-        genre,
-        year,
-        until,
-        format,
-        affects: health ? (t) => affected(t.health, health, language) > 0 : undefined,
-        language: titleLanguage,
-      }),
-    [titles, q, kind, genre, year, until, format, health, language, titleLanguage],
+  const library = useMemo(() => ({ titles, series: filmSeries }), [titles, filmSeries]);
+  const selection = useMemo<Selection>(
+    () => ({ kind: search.kind, filter: search.filter, genre, year, until, health, language, format, find: q, titleLanguage }),
+    [search.kind, search.filter, genre, year, until, health, language, format, q, titleLanguage],
   );
   const listed = useMemo(
-    () => sortTitles(withStatus(narrowed, status, Boolean(format)), titleSort, titleLanguage),
-    [narrowed, status, format, titleSort, titleLanguage],
+    () => sortTitles(listedTitles(library, selection), titleSort, titleLanguage),
+    [library, selection, titleSort, titleLanguage],
   );
-  const series = useMemo(
-    () => narrowCollections(filmSeries, { q, genre, year, until }, genresByTitle),
-    [filmSeries, q, genre, year, until, genresByTitle],
+  const listedFilmSeries = useMemo(
+    () => sortCollections(listedSeries(library, selection), collectionSort, titleLanguage),
+    [library, selection, collectionSort, titleLanguage],
   );
-  const listedSeries = useMemo(
-    () =>
-      sortCollections(
-        series.filter((s) => stateOf(s) === state),
-        collectionSort,
-        titleLanguage,
-      ),
-    [series, state, collectionSort, titleLanguage],
-  );
+  const counts = useMemo(() => choiceCounts(library, selection), [library, selection]);
 
   // What a letter leads to: the first of each, in the order shown
   const firstByLetter = useMemo(() => {
@@ -184,12 +163,12 @@ export function LibraryOverview({
   }, [listed, titleLanguage]);
   const firstSeriesByLetter = useMemo(() => {
     const first = new Map<string, string>();
-    for (const s of listedSeries) {
+    for (const s of listedFilmSeries) {
       const letter = letterOf(s.name, titleLanguage);
       if (!first.has(letter)) first.set(letter, s.id);
     }
     return first;
-  }, [listedSeries, titleLanguage]);
+  }, [listedFilmSeries, titleLanguage]);
   const letters = useMemo(
     () => new Set((collections ? firstSeriesByLetter : firstByLetter).keys()),
     [collections, firstByLetter, firstSeriesByLetter],
@@ -209,8 +188,8 @@ export function LibraryOverview({
   };
 
   // With what is typed, and new only when something else of it is: each card is drawn anew with it
-  const { q: _typed, ...others } = filteredSearch(search);
-  const linkKey = JSON.stringify({ ...others, q: q || undefined });
+  const { find: _typed, ...others } = filteredSearch(search);
+  const linkKey = JSON.stringify({ ...others, find: q || undefined });
   const link = useMemo(() => JSON.parse(linkKey) as Filtered, [linkKey]);
   const linkRef = useRef(link);
   linkRef.current = link;
@@ -256,11 +235,8 @@ export function LibraryOverview({
   // Before the files were looked into a number, above all a 0, would say too much. The resolution is in the name, too.
   const checked = countsAreTelling(inspection, titles);
   const partly = !inspection.running && titles.some((t) => t.health.inspected < t.fileCount);
-  const own = titles.filter((t) => t.ignored === (status === "ignored") && (kind === "all" || t.kind === kind));
   const healthLabel = (id: HealthFilter): string =>
-    !checked && id !== "lowres"
-      ? HEALTH_NAMES[id]
-      : `${HEALTH_NAMES[id]} (${own.filter((t) => affected(t.health, id, language) > 0).length})`;
+    !checked && id !== "lowres" ? HEALTH_NAMES[id] : `${HEALTH_NAMES[id]} (${counts.health[id]})`;
 
   const languages = () =>
     [
@@ -281,7 +257,7 @@ export function LibraryOverview({
   const genres = [
     ...new Set([
       ...(collections
-        ? filmSeries.flatMap((s) => s.films.flatMap((f) => (f.titleId ? (genresByTitle.get(f.titleId) ?? []) : [])))
+        ? filmSeries.flatMap((s) => s.films.flatMap((f) => (f.titleId ? (genresByTitle(titles).get(f.titleId) ?? []) : [])))
         : ofKind.flatMap((t) => t.genres ?? [])),
       ...(genre ? [genre] : []),
     ]),
@@ -290,18 +266,23 @@ export function LibraryOverview({
     (collections ? filmSeries.flatMap((s) => s.films.map((f) => f.year)) : ofKind.map((t) => t.year)).flatMap((y) => (y ? [y] : [])),
   );
 
-  const kinds = [
-    { id: "all" as const, label: m.library_kindAll(), count: titles.length },
-    { id: "movie" as const, label: m.library_kindMovies(), count: titles.filter((t) => t.kind === "movie").length },
-    { id: "series" as const, label: m.library_kindSeries(), count: titles.filter((t) => t.kind === "series").length },
-    { id: "collections" as const, label: m.library_kindCollections(), count: filmSeries.length },
-  ];
+  const kindNames: Record<Kind, string> = {
+    all: m.library_kindAll(),
+    movie: m.library_kindMovies(),
+    series: m.library_kindSeries(),
+    collections: m.library_kindCollections(),
+  };
+  const kinds = KINDS.map((id) => ({
+    id,
+    label: kindNames[id],
+    count: counts.kinds[id],
+    width: id === "collections" ? filmSeries.length : titles.length,
+  }));
   const changeKind = (next: Kind) => {
-    const crosses = (next === "collections") !== collections;
-    change({ kind: next === "all" ? undefined : next, ...(crosses ? { filter: undefined, sort: undefined } : {}) });
+    const then = chosenKind(search, next);
+    change({ kind: then.kind, filter: then.filter, sort: then.sort });
   };
 
-  const counts = countTitles(narrowed, Boolean(format));
   // Room for the largest number each can get, so that none moves the others
   const most = { ...countTitles(titles, Boolean(format)), all: titles.length };
   const STATUS_NAMES: Record<OverviewFilter, string> = {
@@ -317,13 +298,13 @@ export function LibraryOverview({
     ignored: m.library_filterIgnored(),
   };
   const states = collections
-    ? COLLECTION_STATES.map((id) => ({
+    ? COLLECTION_STATES.map((id) => ({ id, label: STATE_NAMES[id], count: counts.states[id], width: filmSeries.length }))
+    : OVERVIEW_FILTERS.map((id) => ({
         id,
-        label: STATE_NAMES[id],
-        count: series.filter((s) => stateOf(s) === id).length,
-        width: filmSeries.length,
-      }))
-    : OVERVIEW_FILTERS.map((id) => ({ id, label: STATUS_NAMES[id], count: most[id] > 0 ? counts[id] : undefined, width: most[id] }));
+        label: STATUS_NAMES[id],
+        count: most[id] > 0 ? counts.states[id] : undefined,
+        width: most[id],
+      }));
 
   const SORT_NAMES: Record<TitleSort | CollectionSort, string> = {
     az: m.library_sortAlpha(),
@@ -367,7 +348,7 @@ export function LibraryOverview({
     const all = { q: undefined, genre: undefined, year: undefined, until: undefined };
     change(collections ? all : { ...all, health: undefined, language: undefined, format: undefined });
   };
-  const shown = collections ? listedSeries.length : listed.length;
+  const shown = collections ? listedFilmSeries.length : listed.length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -508,7 +489,7 @@ export function LibraryOverview({
         </p>
       )}
 
-      {!collections && status === "wrong" && counts.wrong > 0 && checkJobId && (
+      {!collections && status === "wrong" && (counts.states.wrong ?? 0) > 0 && checkJobId && (
         <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
           <span className="text-muted">{m.library_wrongHint()}</span>
           <Link to="/rename" search={{ job: checkJobId }} className={buttonClass({ variant: "accent", size: "sm" })}>
@@ -523,7 +504,7 @@ export function LibraryOverview({
         <div className="min-w-0 flex-grow">
           {collections ? (
             <LibraryFilmSeries
-              series={listedSeries}
+              series={listedFilmSeries}
               total={filmSeries.length}
               ignored={filmSeries.filter((s) => s.ignored).length}
               state={state}

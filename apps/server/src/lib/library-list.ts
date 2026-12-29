@@ -15,7 +15,8 @@ export type CollectionState = (typeof COLLECTION_STATES)[number];
 /** A year, or with `until` a period. */
 export type Years = { year?: number; until?: number };
 
-export type Listed = Years & { q?: string; kind?: Kind; genre?: string; sort?: Sort };
+/** `find` and not `q`: that is the search of "Could be better", which has its own. */
+export type Listed = Years & { find?: string; kind?: Kind; genre?: string; sort?: Sort };
 
 const searchKind = searchEnum(KINDS);
 const searchSort = searchEnum([...TITLE_SORTS, "near", "newest"] as const);
@@ -28,7 +29,7 @@ export function listedSearch(s: Search): Listed {
   const kind = s.tab === "series" ? "collections" : searchKind(s.kind);
   const year = searchNumber(s.year);
   const found: Listed = {
-    q: text(s.q),
+    find: text(s.find),
     kind: kind === "all" ? undefined : kind,
     genre: text(s.genre),
     year,

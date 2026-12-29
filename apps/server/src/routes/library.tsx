@@ -78,7 +78,6 @@ function Library() {
     refetchInterval: (q) => (scanning || q.state.data?.inspection.running ? 3000 : false),
   });
 
-  const _quasarrConfigured = overviewQuery.data.quasarrConfigured;
   const tabs: { id: LibraryTab; label: string }[] = [
     { id: "overview", label: m.library_tabOverview() },
     { id: "upgrade", label: m.library_tabUpgrade() },
@@ -111,7 +110,10 @@ function Library() {
             inspection={overviewQuery.data.inspection}
             titleLanguage={overviewQuery.data.language}
             search={search}
-            onChange={(next) => void navigate({ search: { ...search, tab: "overview", ...next }, replace: true, resetScroll: false })}
+            // From the address of that moment: the search field reports late
+            onChange={(next) =>
+              void navigate({ search: (now) => ({ ...now, tab: "overview", ...next }), replace: true, resetScroll: false })
+            }
             folders={data.folders}
             scanning={scanning}
             checkJobId={data.folders.find((f) => f.check && !isAnalyzing(f.check.status))?.check?.jobId}

@@ -313,6 +313,55 @@ test("Mediathek: Filmreihen in drei Ansichten, gefunden auch über einen fehlend
   }
 });
 
+test("Mediathek: die Zahl an jeder Auswahl ist die Länge der Liste danach", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  await page.getByRole("searchbox", { name: "Film oder Serie suchen" }).fill("dune");
+  const chip = page.getByRole("status").filter({ hasText: "Titel" });
+  await expect(chip).toHaveText("1 Titel");
+  // The series is filtered away by the search: neither its kind nor its files count
+  const kinds = page.getByRole("group", { name: "Art" });
+  await expect(kinds.getByRole("button", { name: "Alle" })).toHaveText("Alle1");
+  await expect(kinds.getByRole("button", { name: "Serien" })).toHaveText("Serien0");
+  await expect(page.getByLabel("Zustand der Dateien").locator("option[value=lowres]")).toHaveText("Unter 1080p (1)");
+});
+
+test("Mediathek: was gleich nach dem Tippen gewählt wird, geht nicht verloren", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  const search = page.getByRole("searchbox", { name: "Film oder Serie suchen" });
+  await search.focus();
+  await page.keyboard.type("du");
+  // Chosen without the field losing the focus, before the address has followed the typing
+  await page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Doppelt" }).dispatchEvent("click");
+  await expect(page).toHaveURL(/find=du/);
+  await expect(page).toHaveURL(/filter=duplicates/);
+});
+
+test("Mediathek: nach dem Entfernen eines Filters bleibt der Fokus in der Leiste", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  const search = page.getByRole("searchbox", { name: "Film oder Serie suchen" });
+  await page.goto("/library?tab=overview&find=du&health=lowres");
+  await page.getByRole("button", { name: "Filter entfernen: „du“" }).press("Enter");
+  const next = page.getByRole("button", { name: "Filter entfernen: Unter 1080p" });
+  await expect(next).toBeFocused();
+  await next.press("Enter");
+  await expect(search).toBeFocused();
+});
+
 test("Titelseite einer Serie: Auffälliges sammeln und die Staffel wechseln", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");
