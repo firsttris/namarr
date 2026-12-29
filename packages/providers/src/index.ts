@@ -1,3 +1,4 @@
+export * from "./acoustid.ts";
 export * from "./anidb.ts";
 export * from "./cache.ts";
 export * from "./coverart.ts";
