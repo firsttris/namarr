@@ -2631,7 +2631,7 @@
   "storage_ways": "What you can save",
   "storage_waysTotal": "Together",
   "storage_convert": "Convert to {format}",
-  "storage_convertHint": "Costs some quality. An estimate: namarr does not convert whole files yet; on the page of a title you can first try it on a few scenes.",
+  "storage_convertHint": "Costs some quality, and the figure is an estimate. On the page of a title, “Make smaller” converts its files.",
   "storage_worthKind": "Kind",
   "storage_worthSeasons": "Seasons",
   "storage_notListed": "Not listed",

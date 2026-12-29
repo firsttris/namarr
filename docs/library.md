@@ -467,7 +467,7 @@ view and the month are part of the address.
 - Everything below follows the level chosen above, the whole library or one series:
   - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
     files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
-    changes every estimate on the page. Converting is done on the page of a title, with
+    changes every estimate on the page. You convert on the page of a title with
     [Make smaller](#make-a-video-smaller).
   - **By format** and **by resolution:** a format leads to the titles that have files in it, ignored ones included. The
     overview can filter by format too, and a series then lists its episodes in that format.

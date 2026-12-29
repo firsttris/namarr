@@ -2631,7 +2631,7 @@
   "storage_ways": "Das kannst du sparen",
   "storage_waysTotal": "Zusammen",
   "storage_convert": "Umwandeln in {format}",
-  "storage_convertHint": "Kostet etwas Qualität. Geschätzt: Ganze Dateien wandelt namarr noch nicht um; auf der Seite eines Titels kannst du es vorher an ein paar Szenen ausprobieren.",
+  "storage_convertHint": "Kostet etwas Qualität, die Zahl ist geschätzt. Auf der Seite eines Titels machst du Dateien mit „Verkleinern“ kleiner.",
   "storage_worthKind": "Art",
   "storage_worthSeasons": "Staffeln",
   "storage_notListed": "Nicht dabei",
