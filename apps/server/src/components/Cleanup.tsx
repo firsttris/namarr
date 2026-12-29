@@ -27,7 +27,6 @@ import {
   nextSort,
   REMOVE_AT_ONCE,
   removeBatch,
-  SHRINK_AT_ONCE,
   type Sorting,
   selectable,
   selection,
@@ -377,9 +376,6 @@ function Loaded({
               )}
               {!kept && removing.more && (
                 <div className="text-xs font-normal text-muted">{m.clean_firstRemove({ n: num(REMOVE_AT_ONCE) })}</div>
-              )}
-              {!kept && shrinking.more && (
-                <div className="text-xs font-normal text-muted">{m.clean_firstShrink({ n: num(SHRINK_AT_ONCE) })}</div>
               )}
             </div>
             <div className="flex flex-wrap gap-2">

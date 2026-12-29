@@ -11,7 +11,7 @@ import { ConvertDialog } from "~/components/ConvertDialog";
 import { Button, Chip, cx, ErrorNote, Panel, Select } from "~/components/ui";
 import { YearPicker } from "~/components/YearPicker";
 import { keepSeasons, unkeepSeasons } from "~/functions/cleanup.functions";
-import { type CleanupSearch, REMOVE_AT_ONCE, SHRINK_AT_ONCE, yearParam, yearsOf } from "~/lib/cleanup";
+import { type CleanupSearch, REMOVE_AT_ONCE, yearParam, yearsOf } from "~/lib/cleanup";
 import { type Parked, park } from "~/lib/cleanup-return";
 import {
   type ChosenSeason,
@@ -123,14 +123,10 @@ export function CleanupSeriesView({ data, search, onSearch, back, ticks, setTick
     });
 
   const removing = picked.slice(0, REMOVE_AT_ONCE);
-  // Whole seasons up to what the dialog for converting takes; none that already waits for it
-  const shrinking = { fileIds: [] as number[], series: new Set<CleanupSeries>(), savings: 0, more: false };
+  // Every chosen season, none that already waits for it
+  const shrinking = { fileIds: [] as number[], series: new Set<CleanupSeries>(), savings: 0 };
   for (const { series, season } of picked) {
     if (!season.shrink.length) continue;
-    if (shrinking.fileIds.length + season.shrink.length > SHRINK_AT_ONCE) {
-      shrinking.more = true;
-      continue;
-    }
     shrinking.fileIds.push(...season.shrink);
     shrinking.series.add(series);
     shrinking.savings += season.savings ?? 0;
@@ -270,9 +266,6 @@ export function CleanupSeriesView({ data, search, onSearch, back, ticks, setTick
           )}
           {!kept && picked.length > removing.length && (
             <div className="text-xs font-normal text-muted">{m.clean_firstRemoveSeasons({ n: num(REMOVE_AT_ONCE) })}</div>
-          )}
-          {!kept && shrinking.more && (
-            <div className="text-xs font-normal text-muted">{m.clean_firstShrink({ n: num(SHRINK_AT_ONCE) })}</div>
           )}
         </div>
         <div className="flex flex-wrap gap-2">

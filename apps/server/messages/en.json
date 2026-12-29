@@ -3170,7 +3170,6 @@
   "clean_damaged": "Damaged",
   "clean_damagedStays": "Careful: what stays is damaged.",
   "clean_firstRemove": "“Remove” takes {n} films at a time, the first {n} now",
-  "clean_firstShrink": "“Shrink” takes {n} files at a time, the first {n} now",
   "clean_warnUnreachable": "The media server does not answer. Favourites and what was watched are missing: “All” takes no film, and nothing is deleted.",
   "clean_warnUnconfirmed": "Whose state counts is not confirmed yet. Favourites are missing, and nothing is deleted.",
   "clean_warnStale": "A chosen person or the media server is missing. Favourites may be missing, and nothing is deleted.",

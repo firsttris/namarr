@@ -3170,7 +3170,6 @@
   "clean_damaged": "Beschädigt",
   "clean_damagedStays": "Achtung: Was bleibt, ist beschädigt.",
   "clean_firstRemove": "„Weg damit“: höchstens {n} Filme auf einmal, zuerst die ersten {n}",
-  "clean_firstShrink": "„Verkleinern“: höchstens {n} Dateien auf einmal, zuerst die ersten {n}",
   "clean_warnUnreachable": "Der Medienserver antwortet nicht. Favoriten und Gesehenes fehlen: „Alle“ nimmt keinen Film, und gelöscht wird nichts.",
   "clean_warnUnconfirmed": "Noch nicht bestätigt, wessen Stand zählt. Favoriten fehlen, und gelöscht wird nichts.",
   "clean_warnStale": "Eine gewählte Person oder der Medienserver fehlt. Favoriten können fehlen, und gelöscht wird nichts.",

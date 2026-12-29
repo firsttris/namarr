@@ -551,8 +551,9 @@ brings you to the list as you left it, ticks and position included. Leave anothe
   everything in the queue, wherever it was sent from, and stays until you hide it (remembered in this browser).
 - **Remove** opens the preview below.
 
-**Remove** takes at most 100 films at a time and **Shrink** at most 1,000 files; with more ticked the bar says so. What
-is left stays ticked for the next time, and files already waiting to be made smaller are not sent again.
+**Remove** takes at most 100 films at a time; with more ticked the bar says so. What is left stays ticked for the next
+time. **Shrink** takes everything ticked, however much it is; the dialog puts it into the queue in portions, and files
+already waiting to be made smaller are not sent again.
 
 One line above the table says when the media server does not answer (with **Ask again**), whose state counts is not
 confirmed, a chosen person or the server is missing, or somebody new on the server does not count yet: then favourites
