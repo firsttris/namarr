@@ -26,6 +26,7 @@ import { Route as FormatsRuleRouteImport } from './routes/formats_.rule'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
 import { Route as LibraryTitleIdRouteImport } from './routes/library_.$titleId'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs.$jobId'
+import { Route as LibraryAlbumAlbumIdRouteImport } from './routes/library_.album.$albumId'
 import { Route as PlayTokenNameRouteImport } from './routes/play.$token.$name'
 import { Route as ApiSampleSessionIdNameRouteImport } from './routes/api/sample.$sessionId.$name'
 import { Route as ApiSubsyncTitleIdRowIdRouteImport } from './routes/api/subsync.$titleId.$rowId'
@@ -33,6 +34,7 @@ import { Route as ApiV3MovieLookupRouteImport } from './routes/api/v3.movie.look
 import { Route as ApiV3SeriesLookupRouteImport } from './routes/api/v3.series.lookup'
 import { Route as ApiV3WantedCutoffRouteImport } from './routes/api/v3.wanted.cutoff'
 import { Route as ApiV3WantedMissingRouteImport } from './routes/api/v3.wanted.missing'
+import { Route as ApiLibraryAlbumsAlbumIdCoverRouteImport } from './routes/api/library.albums.$albumId.cover'
 import { Route as ApiLibraryFilesFileIdStreamRouteImport } from './routes/api/library.files.$fileId.stream'
 import { Route as ApiV3MovieLookupImdbRouteImport } from './routes/api/v3.movie.lookup.imdb'
 
@@ -121,6 +123,11 @@ const ApiJobsJobIdRoute = ApiJobsJobIdRouteImport.update({
   path: '/$jobId',
   getParentRoute: () => ApiJobsRoute,
 } as any)
+const LibraryAlbumAlbumIdRoute = LibraryAlbumAlbumIdRouteImport.update({
+  id: '/library_/album/$albumId',
+  path: '/library/album/$albumId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PlayTokenNameRoute = PlayTokenNameRouteImport.update({
   id: '/play/$token/$name',
   path: '/play/$token/$name',
@@ -156,6 +163,12 @@ const ApiV3WantedMissingRoute = ApiV3WantedMissingRouteImport.update({
   path: '/api/v3/wanted/missing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLibraryAlbumsAlbumIdCoverRoute =
+  ApiLibraryAlbumsAlbumIdCoverRouteImport.update({
+    id: '/api/library/albums/$albumId/cover',
+    path: '/api/library/albums/$albumId/cover',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiLibraryFilesFileIdStreamRoute =
   ApiLibraryFilesFileIdStreamRouteImport.update({
     id: '/api/library/files/$fileId/stream',
@@ -186,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
+  '/library/album/$albumId': typeof LibraryAlbumAlbumIdRoute
   '/play/$token/$name': typeof PlayTokenNameRoute
   '/api/sample/$sessionId/$name': typeof ApiSampleSessionIdNameRoute
   '/api/subsync/$titleId/$rowId': typeof ApiSubsyncTitleIdRowIdRoute
@@ -193,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
   '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/library/albums/$albumId/cover': typeof ApiLibraryAlbumsAlbumIdCoverRoute
   '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
@@ -214,6 +229,7 @@ export interface FileRoutesByTo {
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
+  '/library/album/$albumId': typeof LibraryAlbumAlbumIdRoute
   '/play/$token/$name': typeof PlayTokenNameRoute
   '/api/sample/$sessionId/$name': typeof ApiSampleSessionIdNameRoute
   '/api/subsync/$titleId/$rowId': typeof ApiSubsyncTitleIdRowIdRoute
@@ -221,6 +237,7 @@ export interface FileRoutesByTo {
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
   '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/library/albums/$albumId/cover': typeof ApiLibraryAlbumsAlbumIdCoverRoute
   '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
@@ -243,6 +260,7 @@ export interface FileRoutesById {
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/library_/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
+  '/library_/album/$albumId': typeof LibraryAlbumAlbumIdRoute
   '/play/$token/$name': typeof PlayTokenNameRoute
   '/api/sample/$sessionId/$name': typeof ApiSampleSessionIdNameRoute
   '/api/subsync/$titleId/$rowId': typeof ApiSubsyncTitleIdRowIdRoute
@@ -250,6 +268,7 @@ export interface FileRoutesById {
   '/api/v3/series/lookup': typeof ApiV3SeriesLookupRoute
   '/api/v3/wanted/cutoff': typeof ApiV3WantedCutoffRoute
   '/api/v3/wanted/missing': typeof ApiV3WantedMissingRoute
+  '/api/library/albums/$albumId/cover': typeof ApiLibraryAlbumsAlbumIdCoverRoute
   '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
@@ -273,6 +292,7 @@ export interface FileRouteTypes {
     | '/jobs/$jobId'
     | '/library/$titleId'
     | '/api/jobs/$jobId'
+    | '/library/album/$albumId'
     | '/play/$token/$name'
     | '/api/sample/$sessionId/$name'
     | '/api/subsync/$titleId/$rowId'
@@ -280,6 +300,7 @@ export interface FileRouteTypes {
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
     | '/api/v3/wanted/missing'
+    | '/api/library/albums/$albumId/cover'
     | '/api/library/files/$fileId/stream'
     | '/api/v3/movie/lookup/imdb'
   fileRoutesByTo: FileRoutesByTo
@@ -301,6 +322,7 @@ export interface FileRouteTypes {
     | '/jobs/$jobId'
     | '/library/$titleId'
     | '/api/jobs/$jobId'
+    | '/library/album/$albumId'
     | '/play/$token/$name'
     | '/api/sample/$sessionId/$name'
     | '/api/subsync/$titleId/$rowId'
@@ -308,6 +330,7 @@ export interface FileRouteTypes {
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
     | '/api/v3/wanted/missing'
+    | '/api/library/albums/$albumId/cover'
     | '/api/library/files/$fileId/stream'
     | '/api/v3/movie/lookup/imdb'
   id:
@@ -329,6 +352,7 @@ export interface FileRouteTypes {
     | '/jobs/$jobId'
     | '/library_/$titleId'
     | '/api/jobs/$jobId'
+    | '/library_/album/$albumId'
     | '/play/$token/$name'
     | '/api/sample/$sessionId/$name'
     | '/api/subsync/$titleId/$rowId'
@@ -336,6 +360,7 @@ export interface FileRouteTypes {
     | '/api/v3/series/lookup'
     | '/api/v3/wanted/cutoff'
     | '/api/v3/wanted/missing'
+    | '/api/library/albums/$albumId/cover'
     | '/api/library/files/$fileId/stream'
     | '/api/v3/movie/lookup/imdb'
   fileRoutesById: FileRoutesById
@@ -357,6 +382,7 @@ export interface RootRouteChildren {
   FormatsRuleRoute: typeof FormatsRuleRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
   LibraryTitleIdRoute: typeof LibraryTitleIdRoute
+  LibraryAlbumAlbumIdRoute: typeof LibraryAlbumAlbumIdRoute
   PlayTokenNameRoute: typeof PlayTokenNameRoute
   ApiSampleSessionIdNameRoute: typeof ApiSampleSessionIdNameRoute
   ApiSubsyncTitleIdRowIdRoute: typeof ApiSubsyncTitleIdRowIdRoute
@@ -364,6 +390,7 @@ export interface RootRouteChildren {
   ApiV3SeriesLookupRoute: typeof ApiV3SeriesLookupRoute
   ApiV3WantedCutoffRoute: typeof ApiV3WantedCutoffRoute
   ApiV3WantedMissingRoute: typeof ApiV3WantedMissingRoute
+  ApiLibraryAlbumsAlbumIdCoverRoute: typeof ApiLibraryAlbumsAlbumIdCoverRoute
   ApiLibraryFilesFileIdStreamRoute: typeof ApiLibraryFilesFileIdStreamRoute
 }
 
@@ -488,6 +515,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJobsJobIdRouteImport
       parentRoute: typeof ApiJobsRoute
     }
+    '/library_/album/$albumId': {
+      id: '/library_/album/$albumId'
+      path: '/library/album/$albumId'
+      fullPath: '/library/album/$albumId'
+      preLoaderRoute: typeof LibraryAlbumAlbumIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/play/$token/$name': {
       id: '/play/$token/$name'
       path: '/play/$token/$name'
@@ -535,6 +569,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v3/wanted/missing'
       fullPath: '/api/v3/wanted/missing'
       preLoaderRoute: typeof ApiV3WantedMissingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/library/albums/$albumId/cover': {
+      id: '/api/library/albums/$albumId/cover'
+      path: '/api/library/albums/$albumId/cover'
+      fullPath: '/api/library/albums/$albumId/cover'
+      preLoaderRoute: typeof ApiLibraryAlbumsAlbumIdCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/library/files/$fileId/stream': {
@@ -593,6 +634,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormatsRuleRoute: FormatsRuleRoute,
   JobsJobIdRoute: JobsJobIdRoute,
   LibraryTitleIdRoute: LibraryTitleIdRoute,
+  LibraryAlbumAlbumIdRoute: LibraryAlbumAlbumIdRoute,
   PlayTokenNameRoute: PlayTokenNameRoute,
   ApiSampleSessionIdNameRoute: ApiSampleSessionIdNameRoute,
   ApiSubsyncTitleIdRowIdRoute: ApiSubsyncTitleIdRowIdRoute,
@@ -600,6 +642,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV3SeriesLookupRoute: ApiV3SeriesLookupRoute,
   ApiV3WantedCutoffRoute: ApiV3WantedCutoffRoute,
   ApiV3WantedMissingRoute: ApiV3WantedMissingRoute,
+  ApiLibraryAlbumsAlbumIdCoverRoute: ApiLibraryAlbumsAlbumIdCoverRoute,
   ApiLibraryFilesFileIdStreamRoute: ApiLibraryFilesFileIdStreamRoute,
 }
 export const routeTree = rootRouteImport

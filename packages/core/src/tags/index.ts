@@ -7,7 +7,7 @@ import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import { backupNameOf, exists, type OperationRecord, partialOf, type ReplaceStep, replaceFile } from "../fileops/index.ts";
 import { parseFlac } from "./flac.ts";
-import { type Parsed, unreadable, unsupported } from "./format.ts";
+import { notMusic, type Parsed, unreadable, unsupported } from "./format.ts";
 import { parseMp3, syncsafe } from "./id3.ts";
 import { parseMp4 } from "./mp4.ts";
 import { parseOgg } from "./ogg.ts";
@@ -65,7 +65,7 @@ function parse(data: Buffer): Parsed {
   if (magic === "OggS" && !id3) return parseOgg(data);
   if (data.toString("latin1", 4, 8) === "ftyp") return parseMp4(data);
   if (id3 || (data[0] === 0xff && (data[1]! & 0xe0) === 0xe0 && (data[1]! & 0x06) !== 0)) return parseMp3(data);
-  throw unsupported("no MP3, FLAC, MP4, Ogg Vorbis or Opus");
+  throw notMusic();
 }
 
 /** A damaged file must end in a `TagError`, not in a reading past its end. */
@@ -235,3 +235,6 @@ async function restore(file: string, undo: TagUndo, options: WriteOptions): Prom
   const { record } = await swap(file, loaded, piecesOf(undo.pieces), check, options);
   return { record };
 }
+
+export * from "./header.ts";
+export * from "./picture.ts";

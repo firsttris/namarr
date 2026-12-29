@@ -370,12 +370,11 @@ test("Musik: ein Album, das schon richtig liegt, bekommt Tags und Cover, ohne ve
     // The choice of the run before is that of its own job, not of this one
     await expect(page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" })).not.toBeChecked();
   };
-  const run = page.getByRole("button", { name: "4 Dateien verschieben" });
 
   await open();
   await page.getByRole("checkbox", { name: "Tags schreiben, 4 Lieder" }).check();
-  await expect(run).toBeEnabled();
-  await run.click();
+  // Nothing moves here: the button says what the run does instead
+  await page.getByRole("button", { name: "Tags in 4 Liedern schreiben" }).click();
   const tagged = page.getByRole("status").filter({ hasText: "Tags in 4 Liedern geschrieben" });
   await expect(tagged).toBeVisible();
   await expect(tagged.getByText("verschoben")).toHaveCount(0);
@@ -383,8 +382,7 @@ test("Musik: ein Album, das schon richtig liegt, bekommt Tags und Cover, ohne ve
 
   await open();
   await page.getByRole("checkbox", { name: "Cover laden, wenn keins da ist" }).check();
-  await expect(run).toBeEnabled();
-  await run.click();
+  await page.getByRole("button", { name: "Cover laden", exact: true }).click();
   const covered = page.getByRole("status").filter({ hasText: "Cover geladen" });
   await expect(covered).toBeVisible();
   await expect(covered.getByText("verschoben")).toHaveCount(0);

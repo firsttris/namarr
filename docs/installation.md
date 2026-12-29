@@ -200,7 +200,7 @@ Each folder has a type:
 | Folder | browse and change files there: downloads, photos, scans |
 | Library: movies | also a target for movies in media mode |
 | Library: series | also a target for series in media mode |
-| Library: music | also a target for albums in media mode, see [Music](workbench.md#music) |
+| Library: music | also a target for albums in media mode, see [Music](workbench.md#music); its albums are listed in the [library](library.md#music) |
 
 Matched files go to the **default** library of their kind: a movie to the default movie library, an
 episode to the default series library, an album to the default music library. Mark one library per kind as default; the first one is it

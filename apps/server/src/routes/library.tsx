@@ -95,6 +95,7 @@ function Library() {
           <LibraryOverview
             titles={overviewQuery.data.titles}
             filmSeries={overviewQuery.data.filmSeries}
+            albums={overviewQuery.data.albums}
             canSearch={overviewQuery.data.quasarrConfigured}
             inspection={overviewQuery.data.inspection}
             titleLanguage={overviewQuery.data.language}

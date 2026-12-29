@@ -16,6 +16,7 @@ export * from "./matcher/index.ts";
 export * from "./metadata/index.ts";
 export * from "./music/extras.ts";
 export * from "./music/hints.ts";
+export * from "./music/library.ts";
 export * from "./music/match.ts";
 export * from "./nfo/index.ts";
 export * from "./pace.ts";

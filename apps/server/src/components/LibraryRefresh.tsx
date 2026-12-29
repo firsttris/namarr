@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { isAnalyzing } from "~/components/AnalysisProgress";
 import { Button, buttonClass, cx, ErrorNote, Panel, Select } from "~/components/ui";
-import { checkLibrary, getCheckResult, type getLibrary, setScanHours } from "~/functions/check.functions";
+import { cancelMusicScan, checkLibrary, getCheckResult, type getLibrary, setScanHours } from "~/functions/check.functions";
 import { cancelJob } from "~/functions/jobs.functions";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
@@ -102,7 +102,11 @@ export function useRefresh(folders: Folder[]) {
   });
   const cancel = useMutation({
     mutationFn: async () => {
-      for (const r of running) await cancelJob({ data: { jobId: r.folder.check!.jobId } });
+      for (const r of running) {
+        const { jobId } = r.folder.check!;
+        if (jobId < 0) await cancelMusicScan({ data: { path: r.folder.path } });
+        else await cancelJob({ data: { jobId } });
+      }
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["library"] }),
   });
@@ -357,7 +361,8 @@ export function RefreshLine({ folders, refresh }: { folders: Folder[]; refresh: 
     if (result.status === "failed") problems.push(m.refresh_failed({ name: job.name, error: localize(result.error ?? "") }));
     if (result.status === "cancelled") cancelled = true;
     if (result.changes?.empty) problems.push(m.refresh_empty({ name: job.name }));
-    else if (result.report && result.report.files === 0) problems.push(m.refresh_noVideos({ name: job.name }));
+    else if (result.report && result.report.files === 0)
+      problems.push(job.jobId < 0 ? m.refresh_noMusic({ name: job.name }) : m.refresh_noVideos({ name: job.name }));
     if (result.changes && result.status !== "failed") {
       added += result.changes.added;
       gone += result.changes.gone;

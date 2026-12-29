@@ -19,6 +19,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { clearFinishedDownloads, describeDownloads } from "~/server/downloads.server";
 import { archiveDuplicate } from "~/server/library.server";
+import { albumOverview } from "~/server/music-overview.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -103,6 +104,8 @@ export const getLibraryOverview = createServerFn({ method: "GET" })
     titles: rt.library.listOverview(),
     upcoming: rt.library.listUpcoming(),
     filmSeries: rt.library.listFilmSeries(),
+    /** The music folders' albums; films and series do not include them. */
+    albums: albumOverview(rt.db),
     inspection: { ...rt.inspector.state },
     /** For removing sound tracks: whether ffprobe is there, and the languages to keep. */
     tracks: { available: await rt.tracks.available(), keep: getSettings(rt.db).keepLanguages ?? [] },

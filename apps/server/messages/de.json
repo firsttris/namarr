@@ -3991,5 +3991,72 @@
   "trash_undo_gone": "Endgültig gelöscht: Aus dem Papierkorb ist die Datei entfernt, es gibt nichts zurückzuholen.",
   "workbench_unsureAll": "Alle Dateien zeigen",
   "trash_newDamaged": "Die neue Datei ist beschädigt oder nicht lesbar. Das hier ist vielleicht die letzte heile Kopie.",
-  "trash_stayLinked": "Auf dem Weg zu ihr liegt ein Link. namarr löscht sie nicht."
+  "trash_stayLinked": "Auf dem Weg zu ihr liegt ein Link. namarr löscht sie nicht.",
+  "refresh_noMusic": "In „{name}“ ist keine Musik.",
+  "library_kindMusic": "Musik",
+  "library_searchMusic": "Album, Künstler oder Lied suchen",
+  "library_musicState": "Zustand der Dateien",
+  "library_musicStateAny": "Jeder Zustand",
+  "library_musicNoCover": "Ohne Cover",
+  "library_musicTags": "Tags unvollständig",
+  "library_musicDamaged": "Defekt",
+  "library_sortArtist": "Künstler",
+  "library_songsOfTotal": "{have}/{total} Lieder",
+  "library_badgeNoCover": "Kein Cover",
+  "library_badgeTagsMissing": "Tags fehlen",
+  "library_hintNoCover": "Diese Alben haben kein Cover.",
+  "library_loadCovers": "Cover laden",
+  "library_hintTags": "In diesen Alben fehlen Tags wie Album, Künstler oder Nummer.",
+  "library_completeTags": "Tags ansehen und ergänzen",
+  "library_wrongAlbumsHint": "Diese Dateien hießen mit deinem Format anders. Unter „Umbenennen“ siehst du die neuen Namen und benennst sie um.",
+  "library_colAlbum": "Album",
+  "library_colArtist": "Künstler",
+  "library_colSongs": "Lieder",
+  "library_colFormat": "Format",
+  "library_albumSongsOfTotal": "{have} von {total} Liedern",
+  "library_albumFix": "Namen, Tags und Cover korrigieren",
+  "library_albumWrong": "Falsches Album",
+  "library_albumWrongHint": "Suche das richtige Album, falls dieses falsch zugeordnet wurde.",
+  "library_albumSearch": "Album suchen…",
+  "library_albumIgnore": "Ignorieren",
+  "library_albumUnignore": "Nicht mehr ignorieren",
+  "library_songsHeading": "Lieder",
+  "library_colNumber": "Nr.",
+  "library_colSongTitle": "Titel",
+  "library_colLength": "Länge",
+  "library_colFile": "Datei",
+  "library_songOk": "In Ordnung",
+  "library_songCopies": "{n} Dateien",
+  "library_songMissing": "Fehlt",
+  "library_songNoFile": "keine Datei",
+  "workbench_runCover": "Cover laden",
+  "workbench_runTagsCover": "Tags schreiben und Cover laden",
+  "library_songs": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} Lied", "countPlural=other": "{n} Lieder" }
+    }
+  ],
+  "library_resultAlbums": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} Album", "countPlural=other": "{n} Alben" }
+    }
+  ],
+  "workbench_runTags": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "Tags in {n} Lied schreiben", "countPlural=other": "Tags in {n} Liedern schreiben" }
+    }
+  ],
+  "library_albumMissing": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} fehlt", "countPlural=other": "{n} fehlen" }
+    }
+  ]
 }

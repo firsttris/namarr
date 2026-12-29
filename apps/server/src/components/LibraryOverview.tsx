@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { type Chip, chosen, LibraryBar, type ViewMode } from "~/components/LibraryBar";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
 import { LetterColumn, LetterStrip, letterId } from "~/components/LibraryLetters";
+import { LibraryMusic } from "~/components/LibraryMusic";
 import type { Folder, Refresh } from "~/components/LibraryRefresh";
 import { LibraryTitles, type OverviewTitle } from "~/components/LibraryTitles";
 import { Button, buttonClass, cx, Panel, Select } from "~/components/ui";
@@ -64,6 +65,7 @@ const listKey = (search: Filtered) =>
 export function LibraryOverview({
   titles,
   filmSeries,
+  albums,
   canSearch,
   inspection,
   titleLanguage,
@@ -74,6 +76,7 @@ export function LibraryOverview({
 }: {
   titles: OverviewTitle[];
   filmSeries: Overview["filmSeries"];
+  albums: Overview["albums"];
   canSearch: boolean;
   inspection: Overview["inspection"];
   /** What the titles are in: the language looked for first. */
@@ -85,7 +88,11 @@ export function LibraryOverview({
   refresh: Refresh;
 }) {
   const { health, language = titleLanguage, format, topic: genre, since: year, until } = search;
-  const kind: Kind = search.show ?? "all";
+  // Without albums there is no such kind; with nothing but albums it is the one to start with
+  const hasMusic = albums.length > 0;
+  const chosenShow = search.show === "music" && !hasMusic ? undefined : search.show;
+  const onlyMusic = hasMusic && titles.length === 0;
+  const kind: Kind = chosenShow ?? (onlyMusic ? "music" : "all");
   const collections = kind === "collections";
   const [view, setView] = useState<ViewMode>(readViewMode);
   const rated = useMemo(() => titles.some((t) => t.rating !== undefined), [titles]);
@@ -133,7 +140,7 @@ export function LibraryOverview({
   const library = useMemo(() => ({ titles, series: filmSeries }), [titles, filmSeries]);
   const selection = useMemo<Selection>(
     () => ({
-      show: search.show,
+      show: chosenShow,
       filter: search.filter,
       topic: genre,
       since: year,
@@ -144,7 +151,7 @@ export function LibraryOverview({
       find: q,
       titleLanguage,
     }),
-    [search.show, search.filter, genre, year, until, health, language, format, q, titleLanguage],
+    [chosenShow, search.filter, genre, year, until, health, language, format, q, titleLanguage],
   );
   const listed = useMemo(
     () => sortTitles(listedTitles(library, selection), titleSort, titleLanguage),
@@ -208,21 +215,21 @@ export function LibraryOverview({
   const locale = localeOf();
   const nameOf = (code: string) => languageName(code, locale);
 
-  if (titles.length === 0) {
-    return (
-      <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
-        <span className="flex-grow">{folders.length ? m.library_overviewEmpty() : m.library_noFolders()}</span>
-        <Link to="/settings" search={{ tab: "folders" }} className={buttonClass()}>
-          {m.library_addFolder()}
-        </Link>
-        {folders.length > 0 && (
-          <Button variant="accent" disabled={refresh.busy} onClick={() => refresh.start()}>
-            {m.library_readFirst()}
-          </Button>
-        )}
-      </Panel>
-    );
-  }
+  /** No film or series yet. */
+  const nothing = () => (
+    <Panel className="flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-muted">
+      <span className="flex-grow">{folders.length ? m.library_overviewEmpty() : m.library_noFolders()}</span>
+      <Link to="/settings" search={{ tab: "folders" }} className={buttonClass()}>
+        {m.library_addFolder()}
+      </Link>
+      {folders.length > 0 && (
+        <Button variant="accent" disabled={refresh.busy} onClick={() => refresh.start()}>
+          {m.library_readFirst()}
+        </Button>
+      )}
+    </Panel>
+  );
+  if (titles.length === 0 && !hasMusic) return nothing();
   /** Folders whose last check found names the format would change. */
   const toFix = folders.filter((f) => (f.done?.wrong ?? 0) > 0);
 
@@ -272,16 +279,28 @@ export function LibraryOverview({
     movie: m.library_kindMovies(),
     series: m.library_kindSeries(),
     collections: m.library_kindCollections(),
+    music: m.library_kindMusic(),
   };
-  const kinds = KINDS.map((id) => ({
+  const musicCount = albums.filter((a) => !a.ignored).length;
+  const kinds = KINDS.filter((id) => id !== "music" || hasMusic).map((id) => ({
     id,
     label: kindNames[id],
-    count: counts.kinds[id],
-    width: id === "collections" ? filmSeries.length : titles.length,
+    count: id === "music" ? musicCount : counts.kinds[id],
+    width: id === "music" ? albums.length : id === "collections" ? filmSeries.length : titles.length,
   }));
   const changeKind = (next: Kind) => {
-    const then = chosenKind(search, next);
-    change({ show: then.show, filter: then.filter, rank: then.rank });
+    const then = chosenKind({ ...search, show: kind === "all" ? undefined : kind }, next);
+    change({
+      // Chosen by hand it stays, where nothing chosen would mean the albums
+      show: then.show ?? (onlyMusic ? "all" : undefined),
+      filter: then.filter,
+      rank: then.rank,
+      topic: then.topic,
+      health: then.health,
+      language: then.language,
+      format: then.format,
+      lack: then.lack,
+    });
   };
 
   // Room for the largest number each can get, so that none moves the others
@@ -342,6 +361,35 @@ export function LibraryOverview({
     ...(health && !collections ? [{ name: HEALTH_NAMES[health], remove: () => change({ health: undefined, language: undefined }) }] : []),
     ...(format && !collections ? [{ name: formatName(format), remove: () => change({ format: undefined }) }] : []),
   ];
+  const clearQuery = () => {
+    clearTimeout(pending.current);
+    setQuery("");
+    sent.current = "";
+    change({ find: undefined });
+  };
+  if (kind === "music") {
+    return (
+      <LibraryMusic
+        albums={albums}
+        search={search}
+        query={query}
+        appliedQuery={q}
+        onQuery={type}
+        onQueryLeft={() => pending.current && commit(query)}
+        onClearQuery={clearQuery}
+        view={view}
+        onView={changeView}
+        kinds={kinds}
+        onKind={changeKind}
+        onChange={change}
+        link={link}
+        onOpen={park}
+        language={titleLanguage}
+        folders={folders}
+      />
+    );
+  }
+
   const clear = () => {
     clearTimeout(pending.current);
     setQuery("");
@@ -492,6 +540,8 @@ export function LibraryOverview({
               onOpen={park}
               link={link}
             />
+          ) : titles.length === 0 ? (
+            nothing()
           ) : listed.length === 0 ? (
             <Panel className="px-5 py-6 text-center text-sm text-muted">{m.library_noMatches()}</Panel>
           ) : (

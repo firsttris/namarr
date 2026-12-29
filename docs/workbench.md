@@ -411,6 +411,9 @@ audio itself. An opened track shows old and new of each tag before anything happ
 - **Undo** takes the tags back first, then the move, and gives the very same bytes. It works also after the trash was
   emptied, but never over a file that was changed since.
 
+When every file is where it belongs already, the button says what the run does: *Write tags into 4 songs*, *Fetch
+cover* or both, not *Move 4 files*. The [library](library.md#music) opens albums here to fix them.
+
 ### Covers
 
 *Fetch a cover where there is none* asks the [Cover Art Archive](https://coverartarchive.org) for the front picture

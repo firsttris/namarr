@@ -2,13 +2,18 @@
 import type { OverviewFilter } from "~/lib/library-health";
 import { type Search, searchEnum, searchNumber } from "~/lib/search";
 
-export const KINDS = ["all", "movie", "series", "collections"] as const;
+export const KINDS = ["all", "movie", "series", "collections", "music"] as const;
 export type Kind = (typeof KINDS)[number];
 export const TITLE_SORTS = ["az", "year", "added", "rating", "issues"] as const;
 export type TitleSort = (typeof TITLE_SORTS)[number];
 export const COLLECTION_SORTS = ["az", "near", "newest"] as const;
 export type CollectionSort = (typeof COLLECTION_SORTS)[number];
-export type Sort = TitleSort | CollectionSort;
+export const ALBUM_SORTS = ["az", "artist", "year", "added", "issues"] as const;
+export type AlbumSort = (typeof ALBUM_SORTS)[number];
+export type Sort = TitleSort | CollectionSort | AlbumSort;
+/** "State" of albums: what is amiss with their files. */
+export const ALBUM_LACKS = ["cover", "tags", "damaged"] as const;
+export type AlbumLack = (typeof ALBUM_LACKS)[number];
 export const COLLECTION_STATES = ["incomplete", "complete", "ignored"] as const;
 export type CollectionState = (typeof COLLECTION_STATES)[number];
 
@@ -19,10 +24,19 @@ export type Years = { year?: number; until?: number };
  * The overview's names in the address. Not `q`, `kind`, `genre`, `year` or `sort`: those are of "Could be better" and
  * "Clean up", which share it.
  */
-export type Listed = { find?: string; show?: Kind; topic?: string; since?: number; until?: number; rank?: Sort };
+export type Listed = {
+  find?: string;
+  show?: Kind;
+  topic?: string;
+  since?: number;
+  until?: number;
+  rank?: Sort;
+  lack?: AlbumLack;
+};
 
 const searchKind = searchEnum(KINDS);
-const searchSort = searchEnum([...TITLE_SORTS, "near", "newest"] as const);
+const searchSort = searchEnum([...TITLE_SORTS, "near", "newest", "artist"] as const);
+const searchLack = searchEnum(ALBUM_LACKS);
 
 /** The part of the address that says what is listed. Only what is set is there. */
 export function listedSearch(s: Search): Listed {
@@ -33,11 +47,12 @@ export function listedSearch(s: Search): Listed {
   const since = searchNumber(s.since);
   const found: Listed = {
     find: text(s.find),
-    show: show === "all" ? undefined : show,
+    show,
     topic: text(s.topic),
     since,
     until: since === undefined ? undefined : searchNumber(s.until),
     rank: searchSort(s.rank),
+    lack: searchLack(s.lack),
   };
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined));
 }

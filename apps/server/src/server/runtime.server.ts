@@ -6,6 +6,7 @@ import {
   type Db,
   dailyBackup,
   failInterruptedJobs,
+  getItem,
   getLibraryFileByJobItem,
   getSettings,
   getUser,
@@ -34,6 +35,7 @@ import { IntroService } from "./intro.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
+import { MusicLibrary } from "./music-library.server.ts";
 import { NfoService, settleNfo } from "./nfo.server.ts";
 import { afterDamage, afterUndo, errorCode } from "./notify.server.ts";
 import { OmdbRatings } from "./omdb.server.ts";
@@ -61,6 +63,8 @@ export type Runtime = {
   cache: ProviderCache;
   jobs: JobService;
   library: LibraryService;
+  /** The albums of the music folders. */
+  music: MusicLibrary;
   titleChecks: TitleChecks;
   content: ContentCheckService;
   /** Info files (`.nfo`) for episodes. */
@@ -237,6 +241,12 @@ export function runtime(): Runtime {
     unpacker,
     renamed: (ids) => {
       subtitles.want(ids);
+      music.touched(
+        ids.flatMap((id) => {
+          const item = getItem(db, id);
+          return item ? [item.sourcePath, ...(item.targetPath ? [item.targetPath] : [])] : [];
+        }),
+      );
       void library.syncRenamedItems(ids).catch((err) => log.error({ err }, "Library sync after rename failed"));
     },
     onCheckDone: (jobId) => {
@@ -244,6 +254,7 @@ export function runtime(): Runtime {
     },
     onUndone: (ops) => {
       library.syncUndoneOperations(ops);
+      music.touched(ops.flatMap((o) => [o.fromPath, o.toPath]));
     },
     onVersionsRestored: (files) => {
       void tracks.reread(files).catch((err) => log.error({ err }, "Library sync after undo failed"));
@@ -273,6 +284,13 @@ export function runtime(): Runtime {
       // New titles: what genres they have
       void filmInfo.fillAll();
     },
+  });
+  const music: MusicLibrary = new MusicLibrary({
+    db,
+    bus,
+    log,
+    provider: () => provider(getSettings(db), { media: "music" }),
+    probe,
   });
   const content = new ContentCheckService({
     db,
@@ -416,6 +434,7 @@ export function runtime(): Runtime {
     cache,
     jobs,
     library,
+    music,
     titleChecks: new TitleChecks({
       db,
       bus,
@@ -457,7 +476,10 @@ export function runtime(): Runtime {
   setInterval(() => void quasarr.poll(), QUASARR_POLL_MS).unref();
   // Does nothing unless the check is on and its window open
   setInterval(() => void checksums.tick(), CHECKSUMS_EVERY_MS).unref();
-  setInterval(() => void library.runScheduledRescan(), LIBRARY_RESCAN_CHECK_MS).unref();
+  setInterval(() => {
+    void library.runScheduledRescan();
+    music.scheduledRescan();
+  }, LIBRARY_RESCAN_CHECK_MS).unref();
   setInterval(() => void library.refreshDueSeries(), EPISODES_REFRESH_MS).unref();
   // A library from before an update, or files changed while namarr was off; not at once, a drive may still be mounting
   setTimeout(inspect, INSPECT_FIRST_MS).unref();

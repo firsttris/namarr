@@ -38,6 +38,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     cache: new MemoryCache(),
     jobs,
     library: undefined as never,
+    music: undefined as never,
     content: undefined as never,
     intro: undefined as never,
     nfo: undefined as never,

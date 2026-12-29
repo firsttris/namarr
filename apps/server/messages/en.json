@@ -3991,5 +3991,72 @@
   "trash_undo_gone": "Deleted for good: the file was removed from the trash, there is nothing to bring back.",
   "workbench_unsureAll": "Show all files",
   "trash_newDamaged": "The new file is damaged or cannot be read. This may be the last intact copy.",
-  "trash_stayLinked": "A link lies on the way to it. namarr does not delete it."
+  "trash_stayLinked": "A link lies on the way to it. namarr does not delete it.",
+  "refresh_noMusic": "There is no music in “{name}”.",
+  "library_kindMusic": "Music",
+  "library_searchMusic": "Search album, artist or song",
+  "library_musicState": "State of the files",
+  "library_musicStateAny": "Any state",
+  "library_musicNoCover": "Without cover",
+  "library_musicTags": "Incomplete tags",
+  "library_musicDamaged": "Damaged",
+  "library_sortArtist": "Artist",
+  "library_songsOfTotal": "{have}/{total} songs",
+  "library_badgeNoCover": "No cover",
+  "library_badgeTagsMissing": "Tags missing",
+  "library_hintNoCover": "These albums have no cover.",
+  "library_loadCovers": "Fetch covers",
+  "library_hintTags": "These albums lack tags such as album, artist or number.",
+  "library_completeTags": "View and complete tags",
+  "library_wrongAlbumsHint": "With your format these files would have other names. Under “Rename” you see the new names and rename them.",
+  "library_colAlbum": "Album",
+  "library_colArtist": "Artist",
+  "library_colSongs": "Songs",
+  "library_colFormat": "Format",
+  "library_albumSongsOfTotal": "{have} of {total} songs",
+  "library_albumFix": "Fix names, tags and cover",
+  "library_albumWrong": "Wrong album",
+  "library_albumWrongHint": "Search for the right album if this one was matched wrongly.",
+  "library_albumSearch": "Search albums…",
+  "library_albumIgnore": "Ignore",
+  "library_albumUnignore": "Stop ignoring",
+  "library_songsHeading": "Songs",
+  "library_colNumber": "No.",
+  "library_colSongTitle": "Title",
+  "library_colLength": "Length",
+  "library_colFile": "File",
+  "library_songOk": "Fine",
+  "library_songCopies": "{n} files",
+  "library_songMissing": "Missing",
+  "library_songNoFile": "no file",
+  "workbench_runCover": "Fetch cover",
+  "workbench_runTagsCover": "Write tags and fetch cover",
+  "library_songs": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} song", "countPlural=other": "{n} songs" }
+    }
+  ],
+  "library_resultAlbums": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} album", "countPlural=other": "{n} albums" }
+    }
+  ],
+  "workbench_runTags": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "Write tags into {n} song", "countPlural=other": "Write tags into {n} songs" }
+    }
+  ],
+  "library_albumMissing": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} missing", "countPlural=other": "{n} missing" }
+    }
+  ]
 }

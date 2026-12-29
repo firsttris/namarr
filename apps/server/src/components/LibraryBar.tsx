@@ -109,9 +109,10 @@ export function LibraryBar<S extends string, O extends string>({
   kinds: Choice<Kind>[];
   kind: Kind;
   onKind: (kind: Kind) => void;
-  genres: string[];
-  genre: string;
-  onGenre: (genre: string) => void;
+  /** Unset: the kind has no genres. */
+  genres?: string[];
+  genre?: string;
+  onGenre?: (genre: string) => void;
   years: Set<number>;
   period: Years;
   onPeriod: (period: Years) => void;
@@ -197,19 +198,21 @@ export function LibraryBar<S extends string, O extends string>({
 
       <div className="flex flex-wrap items-center gap-2.5">
         <Segments label={m.library_kindLabel()} choices={kinds} value={kind} onChange={onKind} />
-        <Select
-          aria-label={m.library_genre()}
-          className={cx("w-36 flex-grow sm:flex-grow-0", chosen(Boolean(genre)))}
-          value={genre}
-          onChange={(e) => onGenre(e.target.value)}
-        >
-          <option value="">{m.library_genreAny()}</option>
-          {genres.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
-        </Select>
+        {genres && (
+          <Select
+            aria-label={m.library_genre()}
+            className={cx("w-36 flex-grow sm:flex-grow-0", chosen(Boolean(genre)))}
+            value={genre ?? ""}
+            onChange={(e) => onGenre?.(e.target.value)}
+          >
+            <option value="">{m.library_genreAny()}</option>
+            {genres.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </Select>
+        )}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: only notes that the focus left, its buttons are the controls */}
         <div
           // As wide whatever is chosen; on phones a row of its own, so that the years open right below it
