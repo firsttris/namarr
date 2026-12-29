@@ -168,10 +168,6 @@
   "dashboard_trigger": "Auslöser",
   "dashboard_progress": "Fortschritt",
   "dashboard_noJobs": "Noch keine Jobs.",
-  "dashboard_triggerWatch": "Überwachter Ordner",
-  "dashboard_triggerHook": "Download-Client",
-  "dashboard_triggerRules": "Regel-Modus",
-  "dashboard_triggerWorkbench": "Werkbank",
   "inbox_title": "Eingang",
   "inbox_subtitle": [
     {
@@ -401,11 +397,6 @@
   "inbox_result": "{done} von {approved} ausgeführt.",
   "history_title": "Verlauf",
   "history_subtitle": "Jede Operation ist rückgängig machbar, solange die Zieldatei unverändert ist.",
-  "history_searchLabel": "Operationen durchsuchen",
-  "history_searchPlaceholder": "Pfad suchen",
-  "history_showUndone": "Rückgängig gemachte zeigen",
-  "history_undoSince": "Alles rückgängig seit",
-  "history_confirmSince": "Alles seit {when} rückgängig machen?",
   "history_result": "{undone} rückgängig gemacht",
   "history_refused": " · {n} verweigert: {reason}",
   "history_time": "Zeitpunkt",
@@ -1096,7 +1087,6 @@
   "folders_loading": "Lädt…",
   "folders_path": "Pfad",
   "folders_pathLabel": "Pfad",
-  "history_confirmSinceBody": "Jede Operation seit diesem Zeitpunkt wird zurückgenommen, soweit die Zieldatei unverändert ist.",
   "history_loadMore": "Mehr laden",
   "history_newest": [
     {
@@ -1349,7 +1339,6 @@
   "library_tabOverview": "Übersicht",
   "library_tabUpcoming": "Demnächst",
   "library_tabCheck": "Prüfung",
-  "library_tabDownloads": "Downloads",
   "library_filterAll": "Alles",
   "library_filterIncomplete": "Unvollständig",
   "library_filterDuplicates": "Doppelt",
@@ -2769,6 +2758,226 @@
   "nfo_checkShow": "Ansehen",
   "nfo_reason_doubt": "Bei dieser Datei ist die Folgennummer nicht sicher (Laufzeit oder Name). Klären Sie das zuerst",
   "nfo_undo_written": "Infodateien wurden danach neu geschrieben: Nehmen Sie zuerst das zurück. Sind die Sicherungen geleert, geht es nicht mehr",
+  "history_viewActions": "Aktionen",
+  "history_viewJobs": "Jobs",
+  "history_state": "Zustand",
+  "history_stateAll": "Alle",
+  "history_stateReview": "Zu prüfen {n}",
+  "history_stateDone": "Fertig {n}",
+  "history_stateFailed": "Fehlgeschlagen {n}",
+  "history_stateExecuted": "Ausgeführt {n}",
+  "history_stateUndone": "Rückgängig gemacht {n}",
+  "history_actionFilter": "Aktion",
+  "history_actionAll": "Alle Aktionen",
+  "history_typeFilter": "Art",
+  "history_jobsSearch": "Name oder #12",
+  "history_pathSearch": "Pfad oder #12",
+  "history_what": "Was",
+  "history_when": "Wann",
+  "history_outcome": "Ergebnis",
+  "history_foundActions": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Aktion",
+        "nPlural=other": "{n} Aktionen"
+      }
+    }
+  ],
+  "history_foundJobs": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Job",
+        "nPlural=other": "{n} Jobs"
+      }
+    }
+  ],
+  "history_reset": "Filter zurücksetzen",
+  "history_undoAll": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Diese rückgängig machen",
+        "nPlural=other": "Alle {n} rückgängig machen"
+      }
+    }
+  ],
+  "history_askTitle": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Aktion rückgängig machen?",
+        "nPlural=other": "{n} Aktionen rückgängig machen?"
+      }
+    }
+  ],
+  "history_askBody": "Jede Datei kommt an ihren alten Platz zurück, wenn sie seitdem unverändert ist.",
+  "history_undoAsked": "Rückgängig machen",
+  "history_undoing": "Wird rückgängig gemacht …",
+  "history_nothing": "Nichts passt zu diesen Filtern.",
+  "history_newestJobs": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Der neueste Job ist geladen.",
+        "nPlural=other": "Die neuesten {n} Jobs sind geladen."
+      }
+    }
+  ],
+  "history_error_outside": "Nicht zurückgenommen: dazu gehört eine Änderung, die nicht zum Filter passt.",
+  "history_error_expired": "Die Frage ist abgelaufen. Bitte noch einmal.",
+  "period_label": "Zeitraum wählen",
+  "period_all": "Alle Zeiten",
+  "period_today": "Heute",
+  "period_7d": "Letzte 7 Tage",
+  "period_30d": "Letzte 30 Tage",
+  "period_since": "Seit {day}",
+  "period_sinceHour": "Seit {day}, {hour} Uhr",
+  "period_fromHour": "{day} ab {hour} Uhr",
+  "period_atHour": "{day}, {hour} Uhr",
+  "period_prevMonth": "Monat zurück",
+  "period_nextMonth": "Monat vor",
+  "period_hint": "Ein Tag: alles seit diesem Tag. Zweiter Tag: bis dahin.",
+  "period_firstDayFrom": "Am ersten Tag ab",
+  "period_done": "Fertig",
+  "type_all": "Alle Arten",
+  "type_download": "Downloads",
+  "type_watch": "Überwachte Ordner",
+  "type_workbench": "Werkbank",
+  "type_check": "Prüfungen",
+  "typeName_download": "Download",
+  "typeName_watch": "Überwachter Ordner",
+  "typeName_check": "Prüfung",
+  "outcome_running": "Läuft",
+  "outcome_review": "Zu prüfen",
+  "outcome_done": "Fertig",
+  "outcome_failed": "Fehlgeschlagen",
+  "outcome_idle": "Nicht ausgeführt",
+  "result_running": "{done} von {total} Dateien",
+  "result_review": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei zu prüfen",
+        "nPlural=other": "{n} Dateien zu prüfen"
+      }
+    }
+  ],
+  "result_reviewOf": [
+    {
+      "declarations": ["input n", "input total", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} von {total} Dateien zu prüfen",
+        "nPlural=other": "{n} von {total} Dateien zu prüfen"
+      }
+    }
+  ],
+  "result_failedOf": [
+    {
+      "declarations": ["input n", "input total", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} von {total} Dateien fehlgeschlagen",
+        "nPlural=other": "{n} von {total} Dateien fehlgeschlagen"
+      }
+    }
+  ],
+  "result_files": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei",
+        "nPlural=other": "{n} Dateien"
+      }
+    }
+  ],
+  "result_checked": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Datei angesehen",
+        "nPlural=other": "{n} Dateien angesehen"
+      }
+    }
+  ],
+  "result_preview": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Nur Vorschau, {n} Datei",
+        "nPlural=other": "Nur Vorschau, {n} Dateien"
+      }
+    }
+  ],
+  "result_more": "+ {n} weitere",
+  "job_allJobs": "Alle Jobs",
+  "dashboard_allJobs": "Alle Jobs",
+  "dashboard_openParts": [
+    {
+      "declarations": ["input n", "input files", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{files} zu prüfen · {n} Download",
+        "nPlural=other": "{files} zu prüfen · {n} Downloads"
+      }
+    }
+  ],
+  "inbox_viewReview": "Zu prüfen {n}",
+  "inbox_viewDownloads": "Downloads",
+  "inbox_viewDownloadsCount": "Downloads {n}",
+  "inbox_downloadsSubtitle": "Was Quasarr gerade lädt und was davon angekommen ist",
+  "downloads_keepsLoading": "Quasarr lädt trotzdem weiter",
+  "downloads_clear": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} fertigen entfernen",
+        "nPlural=other": "{n} fertige entfernen"
+      }
+    }
+  ],
+  "download_state_queued": "In der Warteschlange",
+  "download_state_downloading": "Lädt",
+  "download_state_extracting": "Wird entpackt",
+  "download_state_paused": "Angehalten",
+  "download_state_captcha": "Wartet auf ein Captcha",
+  "download_state_failed": "Fehlgeschlagen",
+  "download_state_completed": "Geladen",
+  "download_state_removed": "Nicht mehr in Quasarr",
+  "download_result_renaming": "wird gerade umbenannt",
+  "download_result_review": "wartet unter „Zu prüfen“",
+  "download_result_renamed": "umbenannt",
+  "download_result_failed": "fehlgeschlagen",
+  "download_result_undone": "rückgängig gemacht",
+  "download_result_cancelled": "abgebrochen",
+  "download_result_compare": "wartet auf den Vergleich",
+  "download_result_skipped": "nicht umbenannt",
+  "quasarr_error_outsideFolders": "Liegt außerhalb der freigegebenen Ordner: {path}",
+  "quasarr_error_noTarget": "Es ist kein Zielordner für Filme oder Serien eingerichtet.",
+  "history_askAlong": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "Dazu {n} Aktion, die dazugehört.",
+        "nPlural=other": "Dazu {n} Aktionen, die dazugehören."
+      }
+    }
+  ],
+  "history_error_withVideo": "Nicht zurückgenommen: der Untertitel bleibt bei seinem Video, das nicht zurückging.",
+  "history_error_movedAlong": "Der Untertitel ist mit seinem Video zurückgewandert und bleibt bei ihm.",
   "storage_saves": "spart ca. {size}",
   "storage_fine": "passt so",
   "storage_protected": "bleibt besser so · {reasons}",
@@ -2903,5 +3112,6 @@
   "library_filmsMissing": "Fehlt:",
   "library_colGenre": "Genre",
   "library_colRating": "IMDb",
-  "library_colResolution": "Auflösung"
+  "library_colResolution": "Auflösung",
+  "download_state_notImported": "Nicht übernommen"
 }
