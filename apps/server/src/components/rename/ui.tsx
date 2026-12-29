@@ -37,17 +37,21 @@ export function Card({
   tone,
   className,
   role,
+  question,
 }: {
   label?: string;
   children: ReactNode;
   tone?: "ask" | "ok" | "bad";
   className?: string;
   role?: "status" | "alert";
+  /** Waits for an answer: where the keyboard goes after the one before. */
+  question?: boolean;
 }) {
   return (
     <section
       aria-label={label}
       role={role}
+      data-question={question || undefined}
       className={cx(
         "rounded-xl border bg-panel",
         tone === "ask" ? "border-accent/60" : tone === "ok" ? "border-ok/40" : tone === "bad" ? "border-danger/50" : "border-line",

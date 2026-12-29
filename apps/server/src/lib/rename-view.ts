@@ -28,7 +28,7 @@ export function wayOf(entries: Partial<Counts>[]): { way: Way; media: Media } {
 // ---------- ticks ----------
 
 /** A ticked file or folder; the counts of what lies in it, as far as they are known. */
-export type Picked = Partial<Counts> & { path: string };
+export type Picked = Partial<Counts> & { path: string; companion?: boolean };
 export type Selection = ReadonlyMap<string, Picked>;
 
 const inside = (path: string, folder: string) => path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
@@ -37,10 +37,10 @@ export const isPicked = (selection: Selection, path: string) =>
   selection.has(path) || [...selection.keys()].some((folder) => inside(path, folder));
 
 /**
- * Ticks or unticks `entry`. `siblings` are the entries of the folder it is listed in: a tick on that folder stands for
- * all of them, and taking one out turns it into ticks on the others.
+ * Ticks or unticks `entry`. A tick on a folder stands for all in it: taking one out turns it into ticks on everything
+ * else, on each level down to the entry. `listings`: what lies in those folders.
  */
-export function togglePick(selection: Selection, entry: Picked, siblings: Picked[]): Selection {
+export function togglePick(selection: Selection, entry: Picked, listings: ReadonlyMap<string, Picked[]>): Selection {
   const next = new Map(selection);
   if (next.delete(entry.path)) return next;
   const folder = [...next.keys()].find((f) => inside(entry.path, f));
@@ -51,7 +51,15 @@ export function togglePick(selection: Selection, entry: Picked, siblings: Picked
     return next;
   }
   next.delete(folder);
-  for (const sibling of siblings) if (sibling.path !== entry.path) next.set(sibling.path, sibling);
+  // Subtitles named like the file that is taken out go with it
+  const stem = `${entry.path.replace(/\.[^./]+$/, "")}.`;
+  for (let at: string | undefined = folder; at !== undefined; ) {
+    const children: Picked[] = listings.get(at) ?? [];
+    const down = children.find((c) => inside(entry.path, c.path));
+    for (const child of children)
+      if (child !== down && child.path !== entry.path && !(child.companion && child.path.startsWith(stem))) next.set(child.path, child);
+    at = down?.path;
+  }
   return next;
 }
 
@@ -124,16 +132,31 @@ export function groupItems(items: JobItem[], way: Way): Group[] {
   return [...groups.values()].sort((a, b) => Number(a.kind === "open") - Number(b.kind === "open"));
 }
 
+/** Skipped when the files were read, not by the run. */
+const READ_SKIPS = /"(jobs_reason_sample|jobs_reason_extra|jobs_reason_excluded|unpack_reason_\w+)"/;
+
+/**
+ * After a run: what of this file did not arrive. It failed, its target was taken, or something that goes with it
+ * stayed behind.
+ */
+export function isLeftBehind(i: JobItem): boolean {
+  if (i.excluded) return false;
+  if (i.state === "done") return Boolean(i.error);
+  if (i.state === "skipped") return !READ_SKIPS.test(i.reasons.at(-1) ?? "");
+  return i.state === "failed" || stateOf(i) === "exists";
+}
+
 export const FILTERS = {
   media: ["all", "ready", "waiting", "exists"],
   rules: ["all", "changed", "unchanged"],
 } as const;
-export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged";
+export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged" | "behind";
 
 export const isChanged = (i: JobItem) => stateOf(i) !== "skipped" && Boolean(i.targetPath) && i.targetPath !== i.sourcePath;
 
 export function isShownBy(i: JobItem, filter: Filter): boolean {
   if (filter === "all") return true;
+  if (filter === "behind") return isLeftBehind(i);
   if (filter === "changed") return isChanged(i);
   if (filter === "unchanged") return !isChanged(i);
   return stateOf(i) === filter;

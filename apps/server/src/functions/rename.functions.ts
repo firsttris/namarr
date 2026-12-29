@@ -36,5 +36,5 @@ export const chooseMatch = createServerFn({ method: "POST" })
 
 export const getReplacements = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ jobId: id }))
-  .handler(async ({ data, context: { rt } }) => wouldReplace(rt.db, data.jobId));
+  .validator(z.object({ jobId: id, itemIds: z.array(id).optional() }))
+  .handler(async ({ data, context: { rt } }) => wouldReplace(rt.db, data.jobId, data.itemIds));

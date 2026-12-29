@@ -38,6 +38,8 @@ export type SourceEntry = {
   more: boolean;
   size: number;
   mtime: number;
+  /** Belongs to a video or album beside it (subtitle, NFO, artwork): not shown, goes along. */
+  companion: boolean;
   /** The title the name says, for videos. */
   title?: string;
   year?: number;
@@ -67,6 +69,16 @@ async function* walk(dir: string): AsyncGenerator<string> {
   }
 }
 
+const isMedia = (file: string) => VIDEO_EXTENSIONS.includes(ext(file)) || AUDIO_EXTENSIONS.includes(ext(file));
+/** A subtitle, NFO or artwork goes with a video or album in its folder; without one it is a file like any other. */
+const belongs = (file: string, media: string[]) =>
+  media.some((m) => path.dirname(m) === path.dirname(file)) &&
+  (kindOf(file) === "sidecar" ||
+    isArtwork(
+      file,
+      media.filter((m) => kindOf(m) === "video"),
+    ));
+
 /** Which of the counts a file goes into. */
 function kindOf(file: string): "video" | "audio" | "other" | "archive" | "sidecar" {
   const e = ext(file);
@@ -76,7 +88,7 @@ function kindOf(file: string): "video" | "audio" | "other" | "archive" | "sideca
   return SIDECAR_EXTENSIONS.includes(e) && !IMAGES.includes(e) ? "sidecar" : "other";
 }
 
-async function entryOf(file: string, name: string, dir: boolean): Promise<SourceEntry | undefined> {
+async function entryOf(file: string, name: string, dir: boolean, companion: boolean): Promise<SourceEntry | undefined> {
   const st = await fs.stat(file).catch(() => undefined);
   if (!st) return undefined;
   const entry: SourceEntry = {
@@ -90,13 +102,14 @@ async function entryOf(file: string, name: string, dir: boolean): Promise<Source
     more: false,
     size: 0,
     mtime: st.mtimeMs,
+    companion,
   };
   const count = (f: string) => {
     const kind = kindOf(f);
-    if (kind !== "sidecar") entry[kind]++;
+    entry[kind === "sidecar" ? "other" : kind]++;
   };
   if (!dir) {
-    count(file);
+    if (!companion) count(file);
     entry.size = st.size;
   } else {
     const breathe = pacer();
@@ -109,9 +122,9 @@ async function entryOf(file: string, name: string, dir: boolean): Promise<Source
       found.push(f);
       await breathe();
     }
-    const videos = found.filter((f) => kindOf(f) === "video");
+    const media = found.filter(isMedia);
     for (const f of found) {
-      if (!isArtwork(f, videos)) count(f);
+      if (!belongs(f, media)) count(f);
       entry.size += (await fs.lstat(f).catch(() => undefined))?.size ?? 0;
       await breathe();
     }
@@ -127,11 +140,14 @@ async function entryOf(file: string, name: string, dir: boolean): Promise<Source
 export async function listSources(db: Db, dir?: string) {
   const roots = allowedRoots(getSettings(db));
   if (!dir) return { path: null, roots, entries: [] as SourceEntry[] };
-  const real = await resolveInRoots(dir, roots);
+  let real = await resolveInRoots(dir, roots);
+  // A link to a single file: its folder, where it can be ticked
+  if ((await fs.stat(real).catch(() => undefined))?.isFile()) real = await resolveInRoots(path.dirname(real), roots);
   const entries: SourceEntry[] = [];
   const dirents = (await fs.readdir(real, { withFileTypes: true }))
     .filter((d) => !hidden(d.name))
     .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name, "de", { numeric: true }));
+  const media = dirents.filter((d) => !d.isDirectory() && isMedia(d.name)).map((d) => path.join(real, d.name));
   for (const d of dirents) {
     const file = path.join(real, d.name);
     let dir = d.isDirectory();
@@ -141,9 +157,8 @@ export async function listSources(db: Db, dir?: string) {
       if (target === undefined) continue;
       dir = (await fs.stat(target).catch(() => undefined))?.isDirectory() ?? false;
     }
-    const entry = await entryOf(file, d.name, dir);
-    // A subtitle or NFO on its own goes with its video and is no choice of its own
-    if (entry && (entry.dir || kindOf(entry.name) !== "sidecar")) entries.push(entry);
+    const entry = await entryOf(file, d.name, dir, !dir && belongs(file, media));
+    if (entry) entries.push(entry);
   }
   return { path: real, roots, entries };
 }
@@ -163,9 +178,9 @@ export async function jobLeftovers(db: Db, jobId: number) {
     for await (const file of st.isFile() ? [source] : walk(source)) {
       if (++n > COUNT_MAX * 5) break;
       await breathe();
-      // Subtitles and NFOs without a video are not worth a line, archives have rows of their own
+      // With "unpack archives" they have rows of their own
       const kind = kindOf(file);
-      if (part.has(onDisk(file)) || kind === "sidecar" || kind === "archive") continue;
+      if (part.has(onDisk(file)) || kind === "sidecar" || (kind === "archive" && job.config.unpack)) continue;
       const found = folders.get(folder) ?? { folder, count: 0, names: [] };
       folders.set(folder, found);
       found.count++;
@@ -203,9 +218,10 @@ export function assertSeen(db: Db, jobId: number, seen: string, conflictPolicy: 
 }
 
 /** How many files of a run have something at their target already, the files or what goes with them. */
-export async function wouldReplace(db: Db, jobId: number): Promise<number> {
+export async function wouldReplace(db: Db, jobId: number, itemIds?: number[]): Promise<number> {
   let n = 0;
-  for (const item of runsOf(allItems(db, jobId))) {
+  const only = itemIds && new Set(itemIds);
+  for (const item of runsOf(allItems(db, jobId)).filter((i) => !only || only.has(i.id))) {
     const moves = [{ from: item.sourcePath, to: item.targetPath! }, ...item.companions];
     for (const { from, to } of moves) {
       if (to && to !== from && (await exists(to))) {

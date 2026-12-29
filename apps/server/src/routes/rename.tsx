@@ -50,6 +50,7 @@ import {
   fileOf,
   filterRows,
   groupItems,
+  isLeftBehind,
   isShownBy,
   matchOf,
   needsAnswer,
@@ -476,11 +477,27 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const plan = useRef((): string => "");
   const [overtaken, setOvertaken] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [refused, setRefused] = useState<unknown>();
+  // A button that goes with what it did must not take the keyboard with it: on to the next question, the running
+  // bar, then the result
+  const refocus = useRef<"card" | "run">(undefined);
+  const runningBar = useRef<HTMLDivElement>(null);
   const undone = undo.isSuccess;
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at once the undo and its new status are on screen
   useEffect(() => {
     if (undone && document.activeElement === document.body) outcome.current?.focus({ preventScroll: true });
   }, [undone, known]);
+
+  // Looked at after every render: what takes the place of a button appears some renders after the click
+  useEffect(() => {
+    const from = refocus.current;
+    if (!from || document.activeElement !== document.body) return;
+    const to =
+      from === "run"
+        ? (outcome.current ?? runningBar.current)
+        : (document.querySelector<HTMLElement>("[data-question] button") ?? document.querySelector<HTMLElement>('[role="grid"]'));
+    to?.focus({ preventScroll: true });
+  });
 
   const j = job.data?.job;
   if (job.error && !j) return <ErrorNote error={job.error} onRetry={reload} />;
@@ -493,7 +510,10 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const waiting = list.filter((i) => stateOf(i) === "waiting").length;
   const done = list.filter((i) => i.state === "done").length;
   const failed = list.filter((i) => i.state === "failed" && !i.excluded);
-  const finished = j !== undefined && !busy && status === "done" && done > 0 && j.config.action !== "test";
+  /** After a run: what did not arrive, whole or in part. */
+  const ran = done > 0 || failed.length > 0 || status === "done";
+  const behind = ran ? list.filter(isLeftBehind).length : 0;
+  const finished = j !== undefined && !busy && status === "done" && (done > 0 || behind > 0) && j.config.action !== "test";
 
   // ---------- where to ----------
   const folders = settings.data?.folders ?? [];
@@ -573,35 +593,40 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const actionWord = pickMsg(msgGroup.actions, action) ?? action;
   const runLabel = m.workbench_run({ n: n(todo.length), count: todo.length, action });
 
+  /** The question before a run that replaces files; `files`: how many run. */
+  const askReplace = async (count: number, files: number) =>
+    (await ask({
+      title: m.confirm_runTitle({ action: pickMsg(msgGroup.actionVerbs, action) ?? action }),
+      body: (
+        <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+          <li>{m.confirm_runFiles({ n: n(files), count: files, action })}</li>
+          <li className="[overflow-wrap:anywhere]">{m.confirm_runTarget({ target: where })}</li>
+          <li>
+            {n(count)} {m.workbench_conflicts({ n: count })}: {pickMsg(msgGroup.conflictOutcomes, conflict)}
+          </li>
+          {waiting > 0 && <li>{m.workbench_notRun({ n: n(waiting), count: waiting })}</li>}
+          {action === "move" && <li>{m.confirm_undoHint()}</li>}
+        </ul>
+      ),
+      confirm: m.workbench_run({ n: n(files), count: files, action }),
+    })) !== null;
+
   /**
    * Runs at once: names, number, target and what stays behind are on screen. Only when a file is to be replaced it
    * asks first.
    */
   const run = async () => {
     setOvertaken(false);
+    setRefused(undefined);
+    refocus.current = "run";
     if (action !== "test" && replaces(conflict)) {
       setChecking(true);
       const asked = plan.current();
       try {
         const count = await getReplacements({ data: { jobId } });
-        if (count > 0) {
-          const ok = await ask({
-            title: m.confirm_runTitle({ action: pickMsg(msgGroup.actionVerbs, action) ?? action }),
-            body: (
-              <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
-                <li>{m.confirm_runFiles({ n: n(todo.length), count: todo.length, action })}</li>
-                <li className="[overflow-wrap:anywhere]">{m.confirm_runTarget({ target: where })}</li>
-                <li>
-                  {n(count)} {m.workbench_conflicts({ n: count })}: {pickMsg(msgGroup.conflictOutcomes, conflict)}
-                </li>
-                {waiting > 0 && <li>{m.workbench_notRun({ n: n(waiting), count: waiting })}</li>}
-                {action === "move" && <li>{m.confirm_undoHint()}</li>}
-              </ul>
-            ),
-            confirm: runLabel,
-          });
-          if (ok === null) return;
-        }
+        if (count > 0 && !(await askReplace(count, todo.length))) return;
+      } catch (error) {
+        return setRefused(error);
       } finally {
         setChecking(false);
       }
@@ -611,17 +636,31 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
     start();
   };
 
+  /**
+   * Once more what failed, under the names on screen: computed again first (a full disk or a file in the way may be
+   * gone by now), and if that gives other names, they are shown instead of run.
+   */
   const tryFailed = async () => {
-    // Computed again first: a full disk or a file in the way may be gone by now
-    await recomputePreview({ data: { jobId } });
-    await reload();
-    const fresh = await getJobItems({ data: { jobId, limit: 5000 } });
-    execute.mutate({
-      action,
-      conflictPolicy: conflict,
-      itemIds: failed.map((i) => i.id),
-      seen: runFingerprint(fresh.nextCursor ? await fetchAllItems(jobId, new AbortController().signal) : fresh.items, conflict),
-    });
+    setOvertaken(false);
+    setRefused(undefined);
+    const namesOf = (i: JobItem) => JSON.stringify([i.targetPath, i.companions.map((c) => c.to)]);
+    const before = new Map(failed.map((i) => [i.id, namesOf(i)]));
+    const ids = [...before.keys()];
+    setChecking(true);
+    try {
+      await recomputePreview({ data: { jobId } });
+      const fresh = await fetchAllItems(jobId, new AbortController().signal);
+      await reload();
+      if (fresh.some((i) => before.has(i.id) && namesOf(i) !== before.get(i.id))) return setOvertaken(true);
+      const count = replaces(conflict) && action !== "test" ? await getReplacements({ data: { jobId, itemIds: ids } }) : 0;
+      if (count > 0 && !(await askReplace(count, ids.length))) return;
+      // The server refuses when the job holds other names than these by now
+      execute.mutate({ action, conflictPolicy: conflict, itemIds: ids, seen: runFingerprint(fresh, conflict) });
+    } catch (error) {
+      setRefused(error);
+    } finally {
+      setChecking(false);
+    }
   };
 
   const undoAsk = async () => {
@@ -681,7 +720,9 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
         ]),
   ];
 
-  const counts = Object.fromEntries(FILTERS[way].map((f) => [f, list.filter((i) => isShownBy(i, f)).length])) as Record<Filter, number>;
+  const counts = Object.fromEntries(
+    [...FILTERS[way], "behind" as const].map((f) => [f, list.filter((i) => isShownBy(i, f)).length]),
+  ) as Record<Filter, number>;
   const templateOf = (item: JobItem) => {
     if (!config || way === "rules") return undefined;
     const kind = music ? "album" : (matchOf(item)?.best?.kind ?? (item.parsedJson as Parsed | null)?.kind.value);
@@ -695,6 +736,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
 
       <ErrorNote error={outdated} onRetry={onRetry} />
       <ErrorNote error={overtaken ? new Error(m.workbench_overtaken()) : null} />
+      <ErrorNote error={refused} />
       <ErrorNote
         error={
           update.error ??
@@ -736,11 +778,13 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
           <div className="min-w-0 flex-[1_1_15rem]">
             <div className="text-base font-semibold text-ok">{m.rename_done({ n: n(done), count: done })}</div>
             <div className="text-[13px] text-muted">
-              {waiting
-                ? m.rename_stillWaiting({ n: n(waiting), count: waiting })
-                : failed.length
-                  ? m.rename_restPlaced()
-                  : m.rename_allPlaced()}
+              {[
+                behind ? m.rename_behind({ n: n(behind), count: behind }) : "",
+                waiting ? m.rename_stillWaiting({ n: n(waiting), count: waiting }) : "",
+                behind || waiting ? "" : m.rename_allPlaced(),
+              ]
+                .filter(Boolean)
+                .join(" ")}
             </div>
           </div>
           <Button size="lg" onClick={undoAsk} disabled={undo.isPending}>
@@ -770,7 +814,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
             <div className="text-base font-semibold text-danger">{m.rename_failed({ n: n(failed.length), count: failed.length })}</div>
             <div className="text-[13px] text-muted [overflow-wrap:anywhere]">{localize(failed[0]!.error ?? "")}</div>
           </div>
-          <Button size="lg" onClick={tryFailed} disabled={execute.isPending}>
+          <Button size="lg" onClick={tryFailed} disabled={execute.isPending || checking}>
             {m.rename_tryAgain()}
           </Button>
         </Card>
@@ -952,8 +996,14 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
                 key={item.id}
                 item={item}
                 busy={working}
-                onPick={(candidate, keep) => match.mutateAsync({ itemIds: [item.id], candidate, remember: keep })}
-                onLeave={() => update.mutate({ itemId: item.id, excluded: true })}
+                onPick={(candidate, keep) => {
+                  refocus.current = "card";
+                  return match.mutateAsync({ itemIds: [item.id], candidate, remember: keep });
+                }}
+                onLeave={() => {
+                  refocus.current = "card";
+                  update.mutate({ itemId: item.id, excluded: true });
+                }}
               />
             ))}
           {editable &&
@@ -971,10 +1021,10 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
               );
             })}
 
-          {(list.length >= FILTER_FROM || filtering) && (
+          {(list.length >= FILTER_FROM || filtering || behind > 0) && (
             <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label={m.workbench_filterState()} className="flex flex-wrap gap-2">
-                {FILTERS[way].map((f) => (
+                {[...FILTERS[way], ...(behind || only === "behind" ? (["behind"] as const) : [])].map((f) => (
                   <button
                     key={f}
                     type="button"
@@ -1041,6 +1091,8 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
 
       {running && (
         <div
+          ref={runningBar}
+          tabIndex={-1}
           role="status"
           className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-xl border border-line bg-panel px-4 py-3.5 sm:px-5 phone:bottom-[calc(64px+env(safe-area-inset-bottom))]"
         >
@@ -1131,6 +1183,7 @@ const FILTER_LABELS: Record<Filter, () => string> = {
   exists: m.rename_filterExists,
   changed: m.rename_filterChanged,
   unchanged: m.rename_filterUnchanged,
+  behind: m.rename_filterBehind,
 };
 
 /** "Dateien" folded out: the tick list again, and what the choice makes of it with "Fertig". */

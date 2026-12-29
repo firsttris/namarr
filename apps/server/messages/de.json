@@ -3073,7 +3073,6 @@
       }
     }
   ],
-  "rename_restPlaced": "Der Rest liegt an seinem Platz.",
   "rename_allPlaced": "Alles liegt an seinem Platz.",
   "rename_toHistory": "Im Verlauf ansehen",
   "rename_more": "Weitere umbenennen",
@@ -3442,5 +3441,22 @@
   "convert_noEstimate": "Ohne Schätzung: {n}. Diese Dateien sind bei „Danach“ und „Du sparst“ nicht mitgerechnet.",
   "convert_after": "Danach",
   "convert_hardlySmaller": "Wird kaum kleiner: Dann bleibt das Original.",
-  "convert_now": "jetzt {size}"
+  "convert_now": "jetzt {size}",
+  "jobs_error_rule": "Regel „{rule}“, Schritt {step}: {why}",
+  "jobs_error_diskFull": "Auf {folder} ist kein Platz mehr. Mach Platz und versuch es nochmal.",
+  "jobs_error_sourceGone": "{file} ist nicht mehr da.",
+  "rename_originalStays": "Das Original liegt noch am alten Ort.",
+  "rename_notAlong": "Nicht mitgekommen: {error}",
+  "rename_filterBehind": "Liegen geblieben",
+  "rules_tooSlow": "Dieses Suchmuster sucht zu lange.",
+  "rename_behind": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei ist ganz oder teilweise liegen geblieben.",
+        "countPlural=other": "{n} Dateien sind ganz oder teilweise liegen geblieben."
+      }
+    }
+  ]
 }

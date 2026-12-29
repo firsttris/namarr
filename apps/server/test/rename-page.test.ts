@@ -81,6 +81,32 @@ describe("Umbenennen: Dateien wählen", () => {
   });
 });
 
+describe("Umbenennen: was die Liste zeigt", () => {
+  it("Textdateien und Untertitel ohne Video sind Dateien wie andere", async () => {
+    await touch("downloads/notes/readme.txt");
+    await touch("downloads/notes/sub.srt");
+    const list = await listSources(db, path.join(tmp, "downloads/notes"));
+    expect(list.entries.map((e) => [e.name, e.other, e.companion])).toEqual([
+      ["readme.txt", 1, false],
+      ["sub.srt", 1, false],
+    ]);
+    // Neben ihrem Video gehört der Untertitel dazu
+    const tvList = await listSources(db, tv());
+    expect(tvList.entries.filter((e) => e.companion).map((e) => e.name)).toEqual(["Severance.S02E01.German.DL.1080p.WEB.h264-GRP.de.srt"]);
+  });
+
+  it("ein Archiv, das nicht entpackt wird, wird genannt", async () => {
+    await touch("downloads/tv/packed.rar");
+    const { job } = await analyzed();
+    expect((await jobLeftovers(db, job.id)).map((l) => l.names)).toEqual([["packed.rar"]]);
+  });
+
+  it("ein Pfad zu einer Datei zeigt ihren Ordner", async () => {
+    const list = await listSources(db, path.join(tmp, "downloads/photos/IMG_0001.jpg"));
+    expect(list.path).toBe(path.join(tmp, "downloads/photos"));
+  });
+});
+
 describe("Umbenennen: von Hand", () => {
   it("Anderer Treffer gilt für alle Dateien der Gruppe und wird auf Wunsch gemerkt", async () => {
     const { job, items } = await analyzed();
@@ -133,5 +159,8 @@ describe("Umbenennen: ausführen", () => {
     const subtitled = items.find((i) => i.companions.length)!;
     await touch(path.relative(tmp, subtitled.companions[0]!.to), "old");
     expect(await wouldReplace(db, job.id)).toBe(1);
+    // Nur nach den Dateien gefragt, die jetzt laufen sollen
+    const others = items.filter((i) => i.id !== subtitled.id).map((i) => i.id);
+    expect(await wouldReplace(db, job.id, others)).toBe(0);
   });
 });

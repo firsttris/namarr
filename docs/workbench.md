@@ -41,7 +41,8 @@ The fields fold out one at a time:
 Original name and new name side by side, the changed parts highlighted, grouped by title with the target folder
 once per title. A click on a file shows where the parts of its new name come from, what comes along (subtitles,
 NFOs), and lets you choose **another episode** or **another target folder** for it. **Other match** at a group
-searches for another title for all its files; *Remember for this file name* keeps the choice, so the same release
+searches for another title for all its files; *Search manually* at a file without a match, and *Other match* in an
+opened file, do so for that file alone. *Remember for this file name* keeps the choice, so the same release
 name always lands on the same entry (**Settings → Metadata** lists and removes these).
 
 What needs an answer is asked above the list: **Which film is this?** with the matcher's guesses, *Search yourself*
@@ -69,7 +70,10 @@ library for its kind stays in its folder, and the page says so. Rules rename in 
 
 While it runs, each row shows a sign (done, running, waiting) and the bar the bytes, the speed, the time left and
 *Cancel*. Afterwards a card says how many files were handled, with **Undo**, the history and *Rename more*. A file
-that failed (a full disk, say) is named in a red card with the reason and **Try again**.
+that failed (a full disk, say) is named in a red card with the reason and **Try again**; it runs under the names
+on screen and asks like the first run when it would replace something. What did not arrive, whole or in part (a
+target that was taken, a subtitle that stayed behind), is said at its file and in the card, and the chip
+**Left behind** shows only those.
 
 ## Doubtful seasons
 
@@ -309,7 +313,9 @@ what your first file would become. One click takes a rule, a second one lets it 
 **Open ›** and **+ Own rule** lead to the page of the rule, with your chosen files as a live preview, old name →
 new name. A new rule starts with *What should happen?* (*Replace text*), *Search* and *Write instead*; *With a search
 pattern (regex)* offers building blocks to click and explains each part of the pattern in words. A pattern that is
-not complete is explained, and one that would search forever (such as `(a+)+`) is refused. *More* has the rarer
+not complete is explained, one that would search forever (such as `(a+)+`) is refused, and one that takes too long
+while you type is stopped with a note. A watch folder whose rule is refused leaves the files where they are and
+says which rule, which step and why. *More* has the rarer
 options: case, what the step changes (name, extension, full path). *+ Another step* adds one; steps can be switched
 off, reordered (drag, buttons, Alt+↑↓) and removed with *Undo*.
 

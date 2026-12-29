@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { getSources } from "~/functions/rename.functions";
@@ -20,7 +20,14 @@ type Props = {
   compact?: boolean;
 };
 
-const countsOf = (e: SourceEntry): Picked => ({ path: e.path, video: e.video, audio: e.audio, other: e.other, archive: e.archive });
+const countsOf = (e: SourceEntry): Picked => ({
+  path: e.path,
+  video: e.video,
+  audio: e.audio,
+  other: e.other,
+  archive: e.archive,
+  companion: e.companion,
+});
 
 function whatOf(e: SourceEntry): string {
   const more = e.more ? "+" : "";
@@ -53,7 +60,9 @@ export function PickFiles({ selection, onChange, start, compact }: Props) {
     enabled: at !== undefined,
     retry: false,
   });
-  const entries = list.data?.entries ?? [];
+  const listed = list.data?.entries ?? [];
+  // What goes with a video is no choice of its own
+  const entries = listed.filter((e) => !e.companion);
   const current = list.data?.path ?? at;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = entries.filter((e) => words.every((w) => `${e.name} ${e.title ?? ""}`.toLowerCase().includes(w)));
@@ -65,7 +74,19 @@ export function PickFiles({ selection, onChange, start, compact }: Props) {
     setPath(to);
     setQ("");
   };
-  const toggle = (e: SourceEntry) => onChange(togglePick(selection, countsOf(e), entries.map(countsOf)));
+  const qc = useQueryClient();
+  const toggle = async (e: SourceEntry) => {
+    // Out of a ticked folder: everything else in it stays ticked, so each level down to here has to be known
+    const listings = new Map<string, Picked[]>();
+    let folder = [...selection.keys()].find((f) => e.path.startsWith(`${f}/`));
+    while (folder !== undefined) {
+      const at: string = folder;
+      const level = await qc.ensureQueryData({ queryKey: ["sources", at], queryFn: () => getSources({ data: { path: at } }) });
+      listings.set(at, level.entries.map(countsOf));
+      folder = level.entries.find((c) => c.dir && e.path.startsWith(`${c.path}/`))?.path;
+    }
+    onChange(togglePick(selection, countsOf(e), listings));
+  };
   const all = () => {
     if (selection.size) return onChange(new Map());
     onChange(new Map(shown.filter((e) => e.video + e.audio + e.other + e.archive > 0).map((e) => [e.path, countsOf(e)])));
@@ -136,13 +157,13 @@ export function PickFiles({ selection, onChange, start, compact }: Props) {
                 aria-checked={on}
                 aria-label={e.name}
                 disabled={nothing}
-                onClick={() => toggle(e)}
+                onClick={() => void toggle(e)}
                 className="flex min-h-12 min-w-0 flex-auto cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-0 bg-transparent py-2 pr-2 pl-4 text-left text-ink hover:bg-hover disabled:cursor-default disabled:opacity-60 sm:pl-5"
               >
                 <Tick state={on} />
                 <span className="min-w-0 flex-[1_1_12rem]">
                   <span className="block text-sm font-medium [overflow-wrap:anywhere]">{compact ? e.name : titleOf(e)}</span>
-                  {!compact && e.dir && e.title && (
+                  {!compact && e.dir && e.title && titleOf(e) !== e.name && (
                     <span className="block font-mono text-xs text-dim [overflow-wrap:anywhere]">{e.name}</span>
                   )}
                 </span>

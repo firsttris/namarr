@@ -3073,7 +3073,6 @@
       }
     }
   ],
-  "rename_restPlaced": "The rest is in its place.",
   "rename_allPlaced": "Everything is in its place.",
   "rename_toHistory": "See in the history",
   "rename_more": "Rename more",
@@ -3442,5 +3441,22 @@
   "convert_noEstimate": "Without an estimate: {n}. These files are not counted in “Afterwards” and “You save”.",
   "convert_after": "Afterwards",
   "convert_hardlySmaller": "Gets hardly smaller: then the original stays.",
-  "convert_now": "now {size}"
+  "convert_now": "now {size}",
+  "jobs_error_rule": "Rule “{rule}”, step {step}: {why}",
+  "jobs_error_diskFull": "There is no space left on {folder}. Make room and try again.",
+  "jobs_error_sourceGone": "{file} is not there any more.",
+  "rename_originalStays": "The original is still where it was.",
+  "rename_notAlong": "Did not come along: {error}",
+  "rename_filterBehind": "Left behind",
+  "rules_tooSlow": "This search pattern searches too long.",
+  "rename_behind": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} file was left behind, in whole or in part.",
+        "countPlural=other": "{n} files were left behind, in whole or in part."
+      }
+    }
+  ]
 }

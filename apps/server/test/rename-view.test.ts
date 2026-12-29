@@ -1,6 +1,7 @@
+import { msg } from "@namarr/core/i18n";
 import type { JobItem } from "@namarr/db/types";
 import { describe, expect, it } from "vitest";
-import { filterRows, groupItems, isPicked, needsAnswer, runnable, stateOf, togglePick, wayOf } from "~/lib/rename-view";
+import { filterRows, groupItems, isLeftBehind, isPicked, needsAnswer, runnable, stateOf, togglePick, wayOf } from "~/lib/rename-view";
 
 const counts = (video: number, audio: number, other: number, archive = 0) => ({ video, audio, other, archive });
 const item = (id: number, source: string, extra: { [K in keyof JobItem]?: unknown } = {}): JobItem =>
@@ -42,12 +43,12 @@ describe("Umbenennen: der Weg zu den gewählten Dateien", () => {
 
 describe("Umbenennen: Häkchen", () => {
   it("ein Haken am Ordner gilt für alles darin; einer weniger darin löst ihn auf", () => {
-    let picked = togglePick(new Map(), { path: "/d/tv" }, []);
+    let picked = togglePick(new Map(), { path: "/d/tv" }, new Map());
     expect(isPicked(picked, "/d/tv/a.mkv")).toBe(true);
     expect(isPicked(picked, "/d/tvx")).toBe(false);
-    picked = togglePick(picked, { path: "/d/tv/a.mkv" }, [{ path: "/d/tv/a.mkv" }, { path: "/d/tv/b.mkv" }]);
+    picked = togglePick(picked, { path: "/d/tv/a.mkv" }, new Map([["/d/tv", [{ path: "/d/tv/a.mkv" }, { path: "/d/tv/b.mkv" }]]]));
     expect([...picked.keys()]).toEqual(["/d/tv/b.mkv"]);
-    picked = togglePick(picked, { path: "/d/tv/b.mkv" }, []);
+    picked = togglePick(picked, { path: "/d/tv/b.mkv" }, new Map());
     expect(picked.size).toBe(0);
   });
 });
@@ -112,5 +113,31 @@ describe("Umbenennen: Zustand und Gruppen", () => {
     const items = [item(1, "/a/Foo.mkv"), item(2, "/a/Bar.mkv", { state: "needs_review" })];
     expect(filterRows(items, "", "waiting").map((i) => i.id)).toEqual([2]);
     expect(filterRows(items, "foo", "all").map((i) => i.id)).toEqual([1]);
+  });
+});
+
+describe("Umbenennen: Häkchen über mehrere Ebenen", () => {
+  it("einer weniger tief in einem angehakten Ordner lässt alles andere angehakt", () => {
+    const listings = new Map([
+      ["/d", [{ path: "/d/movies" }, { path: "/d/tv" }]],
+      ["/d/tv", [{ path: "/d/tv/a.mkv" }, { path: "/d/tv/a.de.srt", companion: true }, { path: "/d/tv/b.mkv" }]],
+    ]);
+    const ticked = togglePick(new Map(), { path: "/d" }, new Map());
+    const picked = togglePick(ticked, { path: "/d/tv/a.mkv" }, listings);
+    // Was zu der einen Datei gehört, geht mit ihr; alles andere bleibt
+    expect([...picked.keys()].sort()).toEqual(["/d/movies", "/d/tv/b.mkv"]);
+  });
+});
+
+describe("Umbenennen: was nach dem Lauf liegen geblieben ist", () => {
+  it("ein Untertitel, ein belegtes Ziel; nicht das Sample und nicht das Abgewählte", () => {
+    const skipped = (reason: string) => item(1, "/a.mkv", { state: "skipped", reasons: [reason] });
+    expect(isLeftBehind(item(1, "/a.mkv", { state: "done", error: "a.srt: belegt" }))).toBe(true);
+    expect(isLeftBehind(item(1, "/a.mkv", { state: "done" }))).toBe(false);
+    expect(isLeftBehind(skipped(msg("fileops_error_targetExists")))).toBe(true);
+    expect(isLeftBehind(item(1, "/a.mkv", { conflict: "exists" }))).toBe(true);
+    expect(isLeftBehind(item(1, "/a.mkv", { state: "failed", error: "x" }))).toBe(true);
+    expect(isLeftBehind(skipped(msg("jobs_reason_sample")))).toBe(false);
+    expect(isLeftBehind(item(1, "/a.mkv", { excluded: true, state: "skipped" }))).toBe(false);
   });
 });

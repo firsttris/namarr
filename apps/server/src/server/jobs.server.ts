@@ -46,6 +46,7 @@ import {
   parseTrack,
   pathKey,
   putBack,
+  type RuleError,
   realpathOrName,
   resolveEpisodes,
   resolveInRoots,
@@ -65,6 +66,7 @@ import {
   type Db,
   deleteItems,
   type FileVersion,
+  findRuleSet,
   getItem,
   getJob,
   getLibraryTitle,
@@ -126,6 +128,7 @@ import {
   undoNoted,
   unsettled,
 } from "./decided.server.ts";
+import { friendlyError } from "./friendly-error.server.ts";
 import {
   ALWAYS_REVIEW,
   BUSY,
@@ -185,6 +188,7 @@ import {
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
+import { ruleError } from "./rule-problem.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 import { downloadHint, wishClaims } from "./wishes.server.ts";
 
@@ -703,11 +707,19 @@ export class JobService {
       // What is to replace a file of the library waits for the user to compare the two.
       if (job.kind !== "manual" && !job.config.wish) this.autoProcess(jobId);
     } catch (e) {
-      updateJob(db, jobId, { status: "failed", error: (e as Error).message, finishedAt: new Date() });
+      // A rule that cannot run: nobody is looking, so say which one. Trying again would only say it again.
+      const ruled = job.kind !== "manual" && (e as Error).name === "RuleError" ? (e as RuleError) : undefined;
+      const error = ruled ? ruleError(this.ruleNameOf(job), ruled.ruleIndex + 1, ruled.message) : (e as Error).message;
+      updateJob(db, jobId, { status: "failed", error, finishedAt: new Date() });
       this.deps.bus.emit({ type: "job.progress", jobId, status: "failed", done: 0, total: 0 });
-      if (job.kind === "watch" && !signal.aborted) this.tryAgain(jobId);
+      if (job.kind === "watch" && !signal.aborted && !ruled) this.tryAgain(jobId);
       throw e;
     }
+  }
+
+  private ruleNameOf(job: Job): string {
+    const folder = listWatchFolders(this.deps.db).find((w) => w.id === job.watchFolderId);
+    return findRuleSet(this.settings(), folder?.options.ruleSet)?.name ?? "–";
   }
 
   /** Matches files with the job's source; `error` is the first one of a source that did not answer. */
@@ -1717,6 +1729,8 @@ export class JobService {
     // In a test run: the names that would be free by then
     const leaving = new Leaving();
     const replaces = replacesFiles(conflict);
+    const folders = settings.folders.map((f) => f.path);
+    const friendly = (item: JobItem, error: string) => friendlyError(error, { from: item.sourcePath, to: item.targetPath! }, folders);
     const summary: JobSummary = { jobId, done: 0, failed: 0, skipped: 0, source: job.sourcePaths.join(", ") };
     this.progress(job, "executing", 0, items.length);
     // A single large file between two disks takes minutes; the file count alone would sit at 0 / 1.
@@ -1904,12 +1918,13 @@ export class JobService {
           updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, result.reason] });
           summary.skipped++;
         } else {
-          updateItem(db, item.id, { state: "failed", error: result.status === "failed" ? result.error : result.reason });
+          const error = result.status === "failed" ? result.error : result.reason;
+          updateItem(db, item.id, { state: "failed", error: friendly(item, error) });
           this.dropConsent(jobId, [item.id]);
           summary.failed++;
         }
       } catch (e) {
-        updateItem(db, item.id, { state: "failed", error: (e as Error).message });
+        updateItem(db, item.id, { state: "failed", error: friendly(item, (e as Error).message) });
         this.dropConsent(jobId, [item.id]);
         summary.failed++;
       }

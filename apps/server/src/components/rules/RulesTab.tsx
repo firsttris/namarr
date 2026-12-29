@@ -1,21 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { handOver } from "~/lib/rename-memory";
 import { importRules } from "~/lib/rule-file";
 import type { NamedRule } from "~/lib/rule-list";
 import * as m from "~/paraglide/messages";
 import { LinkButton } from "../rename/ui";
 import { ErrorNote, Panel } from "../ui";
-import { EXAMPLES, stepsOf } from "./preview";
+import { EXAMPLES, useRuleRuns } from "./preview";
 import { RuleList } from "./RuleList";
 import { useRules } from "./useRules";
-
-/** What a rule makes of an example file, for the list. */
-export const exampleOf = (rule: NamedRule) => {
-  const sample = EXAMPLES.find((s) => (stepsOf([s], rule.steps).names?.at(-1)?.[0] ?? s.path.slice(1)) !== s.path.slice(1)) ?? EXAMPLES[0]!;
-  const names = stepsOf([sample], rule.steps).names;
-  return names ? `${names[0]![0]} → ${names.at(-1)![0]}` : "";
-};
 
 /** The tab "Regeln" under Formats: every rule, to open, import or start a new one. */
 export function RulesTab() {
@@ -23,6 +16,20 @@ export function RulesTab() {
   const navigate = useNavigate();
   const file = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<Error>();
+  // Each rule on every example; the list shows the first one it changes
+  const jobs = useMemo(() => list.map((r) => ({ key: r.id, samples: EXAMPLES, steps: r.steps })), [list]);
+  const runs = useRuleRuns(jobs);
+  const exampleOf = (rule: NamedRule) => {
+    const run = runs.get(rule.id);
+    if (run?.slow) return m.rules_tooSlow();
+    const names = run?.names;
+    if (!names) return "";
+    const i = Math.max(
+      0,
+      names[0]!.findIndex((name, i) => names.at(-1)![i] !== name),
+    );
+    return `${names[0]![i]} → ${names.at(-1)![i]}`;
+  };
   const upload = async (chosen: File | undefined) => {
     if (!chosen) return;
     try {

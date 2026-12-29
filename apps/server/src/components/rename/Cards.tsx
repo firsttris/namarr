@@ -30,7 +30,7 @@ export function QuestionCard({
     .slice(0, 3);
   const file = fileOf(item.sourcePath);
   return (
-    <Card tone="ask" label={`${title} ${file}`}>
+    <Card tone="ask" label={`${title} ${file}`} question>
       <div className="px-4 pt-3.5 sm:px-5">
         <h2 className="m-0 text-base font-semibold text-accent-soft">{title}</h2>
         <div className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{file}</div>

@@ -7,7 +7,7 @@ import { type KeyboardEvent, useDeferredValue, useEffect, useMemo, useRef, useSt
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { GripIcon } from "~/components/icons";
 import { LinkButton } from "~/components/rename/ui";
-import { EXAMPLES, type Sample, stepsOf } from "~/components/rules/preview";
+import { EXAMPLES, type Run, type Sample, useRuleRuns } from "~/components/rules/preview";
 import { NEW_STEPS, StepFields } from "~/components/rules/StepFields";
 import { useRules } from "~/components/rules/useRules";
 import { Button, cx, ErrorNote, inputClass, PageHeader, Panel } from "~/components/ui";
@@ -91,7 +91,13 @@ function Editor({ opened }: { opened?: NamedRule }) {
 
   // Typing stays fluent with thousands of files: the list follows when there is time
   const slow = useDeferredValue(steps);
-  const result = useMemo(() => stepsOf(samples, slow), [samples, slow]);
+  const jobs = useMemo(() => [{ key: "page", samples, steps: slow }], [samples, slow]);
+  const run = useRuleRuns(jobs).get("page");
+  // Until the next answer the last one stays on screen; nothing can be used meanwhile
+  const last = useRef<Run>({});
+  if (run) last.current = run;
+  const result = last.current;
+  const pending = !run || slow !== steps;
   const before = result.names?.[0] ?? [];
   const after = result.names?.at(-1) ?? [];
   const changed = after.reduce((n, after, i) => n + (after === before[i] ? 0 : 1), 0);
@@ -195,8 +201,9 @@ function Editor({ opened }: { opened?: NamedRule }) {
 
   const busy = save.isPending || use.isPending;
   const unfinished = result.error !== undefined;
+  const hanging = result.slow === true;
   // What runs on the files: not a broken pattern, not a step that does nothing yet
-  const usable = !unfinished && !emptySearch && (job === undefined || changed > 0);
+  const usable = !pending && !hanging && !unfinished && !emptySearch && (job === undefined || changed > 0);
 
   return (
     <>
@@ -332,16 +339,18 @@ function Editor({ opened }: { opened?: NamedRule }) {
           )}
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 sm:px-5">
             {(steps.length !== 1 || changed > 0) && <Button onClick={add}>{m.rules_addStep()}</Button>}
-            <p role="status" className={cx("m-0 text-sm", unfinished ? "text-danger" : changed ? "text-ok" : "text-accent")}>
-              {unfinished
-                ? m.rules_patternUnfinished()
-                : emptySearch
-                  ? m.rules_typeSearch()
-                  : job !== undefined && facts.isPending
-                    ? m.workbench_computing()
-                    : changed
-                      ? m.rules_changes({ n: num(changed, localeOf()), total: num(samples.length, localeOf()), count: samples.length })
-                      : m.rules_changesNone()}
+            <p role="status" className={cx("m-0 text-sm", unfinished || hanging ? "text-danger" : changed ? "text-ok" : "text-accent")}>
+              {hanging
+                ? m.rules_tooSlow()
+                : unfinished
+                  ? m.rules_patternUnfinished()
+                  : emptySearch
+                    ? m.rules_typeSearch()
+                    : pending || (job !== undefined && facts.isPending)
+                      ? m.workbench_computing()
+                      : changed
+                        ? m.rules_changes({ n: num(changed, localeOf()), total: num(samples.length, localeOf()), count: samples.length })
+                        : m.rules_changesNone()}
             </p>
           </div>
         </Panel>
@@ -375,7 +384,7 @@ function Editor({ opened }: { opened?: NamedRule }) {
           size="lg"
           variant="accent"
           className="max-sm:basis-full"
-          disabled={busy || unfinished || !name.trim() || (!dirty && job === undefined) || emptySearch}
+          disabled={busy || pending || hanging || unfinished || !name.trim() || (!dirty && job === undefined) || emptySearch}
           onClick={() => void saveRule()}
         >
           {job === undefined ? m.common_save() : m.rules_saveAndUse()}

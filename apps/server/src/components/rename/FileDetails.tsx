@@ -22,6 +22,8 @@ type Props = {
   /** Without it the file can only be looked at. */
   onChange?: (change: { targetPath?: string | null; episodes?: { season: number; episode: number }[] }) => void;
   busy?: boolean;
+  /** Another title for this file alone. */
+  onSearch?: () => void;
 };
 
 export const explanationOf = (item: JobItem, template: string | undefined) => {
@@ -43,7 +45,7 @@ export const explanationOf = (item: JobItem, template: string | undefined) => {
 const code = (e: { season: number; episode: number }) => `S${String(e.season).padStart(2, "0")}E${String(e.episode).padStart(2, "0")}`;
 
 /** Below a file: where the parts of its new name come from, what goes with it, another episode, another folder. */
-export function FileDetails({ item, media, template, onChange, busy }: Props) {
+export function FileDetails({ item, media, template, onChange, busy, onSearch }: Props) {
   const localize = useLocalize();
   const [hot, setHot] = useState("");
   const [episode, setEpisode] = useState(false);
@@ -78,6 +80,7 @@ export function FileDetails({ item, media, template, onChange, busy }: Props) {
         </p>
       )}
       {item.reasons.length > 0 && <p className="m-0 text-[13px] text-muted">{localize(item.reasons.join(" · "))}</p>}
+      {item.error && <p className="m-0 text-[13px] text-danger [overflow-wrap:anywhere]">{localize(item.error)}</p>}
       {item.companions.length > 0 && (
         <p className="m-0 text-[13px] text-muted [overflow-wrap:anywhere]">
           {m.rename_comesAlong({ files: item.companions.map((c) => fileOf(c.to || c.from)).join(", ") })}
@@ -86,6 +89,7 @@ export function FileDetails({ item, media, template, onChange, busy }: Props) {
       {onChange && (
         <>
           <div className="flex flex-wrap gap-2">
+            {onSearch && <Button onClick={onSearch}>{m.rename_otherMatch()}</Button>}
             {media && series && (
               <Button aria-expanded={episode} onClick={() => setEpisode(!episode)}>
                 {m.rename_otherEpisode()}

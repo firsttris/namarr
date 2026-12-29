@@ -7,7 +7,7 @@ import { diffChars, diffWords, num, pct } from "~/lib/format";
 import { tokenClass } from "~/lib/format-tokens";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
-import { dirOf, fileOf, type Group, isSeasonReason, type RowState, stateOf, testNote, type Way } from "~/lib/rename-view";
+import { dirOf, fileOf, type Group, isSeasonReason, matchOf, type RowState, stateOf, testNote, type Way } from "~/lib/rename-view";
 import * as m from "~/paraglide/messages";
 import { Button, cx, Poster } from "../ui";
 import { explanationOf, FileDetails } from "./FileDetails";
@@ -84,7 +84,7 @@ export function RenameList({
 }: ListProps) {
   const [open, setOpen] = useState<number | undefined>(reveal);
   const [selected, setSelected] = useState<number | undefined>(reveal);
-  /** The group whose search for another title is open. */
+  /** Whose search for another title is open: a group by its key, or one file by "i<id>". */
   const [searching, setSearching] = useState<string>();
   const rows = useMemo(() => {
     const rows: Row[] = [];
@@ -161,7 +161,8 @@ export function RenameList({
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(fileRows.length - 1);
     else if (e.key === " " && row?.type === "file" && onToggle && row.item.state !== "done") onToggle(row.item);
-    else if (e.key === "Enter" && row?.type === "file" && onMatch && way === "media") setSearching(row.group.key);
+    else if (e.key === "Enter" && row?.type === "file" && onMatch && way === "media" && row.item.state !== "done")
+      setSearching(`i${row.item.id}`);
     else return;
     e.preventDefault();
   };
@@ -210,7 +211,9 @@ export function RenameList({
                   onApprove={onApprove}
                   searching={searching === row.group.key}
                   onSearch={
-                    onMatch && way === "media" ? () => setSearching(searching === row.group.key ? undefined : row.group.key) : undefined
+                    onMatch && way === "media" && row.group.items.some((i) => i.state !== "done")
+                      ? () => setSearching(searching === row.group.key ? undefined : row.group.key)
+                      : undefined
                   }
                   busy={busy}
                 >
@@ -251,7 +254,29 @@ export function RenameList({
                   }}
                   onToggle={onToggle}
                   onApprove={onApprove}
-                  onSearch={onMatch && way === "media" ? () => setSearching(row.group.key) : undefined}
+                  // One file alone: the others of its group keep their title
+                  onSearch={
+                    onMatch && way === "media" && row.item.state !== "done"
+                      ? () => setSearching(searching === `i${row.item.id}` ? undefined : `i${row.item.id}`)
+                      : undefined
+                  }
+                  search={
+                    searching === `i${row.item.id}` && onMatch ? (
+                      <div className="border-t border-row px-4 py-3.5 sm:pl-14">
+                        <TitleSearch
+                          jobId={jobId}
+                          parsed={row.item.parsedJson as Parsed}
+                          current={matchOf(row.item)?.best}
+                          alternatives={matchOf(row.item)?.alternatives.map((a) => a.candidate)}
+                          autoFocus
+                          onPick={async (c, remember) => {
+                            await onMatch([row.item.id], c, remember);
+                            setSearching((open) => (open === `i${row.item.id}` ? undefined : open));
+                          }}
+                        />
+                      </div>
+                    ) : undefined
+                  }
                   onChange={onChange}
                   busy={busy}
                   signs={signs}
@@ -422,6 +447,7 @@ function FileRow({
   onToggle,
   onApprove,
   onSearch,
+  search,
   onChange,
   busy,
   signs,
@@ -436,6 +462,7 @@ function FileRow({
   open: boolean;
   onOpen: () => void;
   onSearch?: () => void;
+  search?: ReactNode;
   signs?: boolean;
   writing: boolean;
 } & Pick<ListProps, "onToggle" | "onApprove" | "onChange" | "busy">) {
@@ -444,20 +471,23 @@ function FileRow({
   const state = stateOf(item);
   const file = fileOf(item.sourcePath);
   const [old, next] = names(item, way, dir, template(item));
-  const sign = SIGNS[writing ? "writing" : state];
+  const sign = SIGNS[writing ? "writing" : state === "done" && item.error ? "failed" : state];
   const last = item.reasons.at(-1);
+  // What goes with a moved file and stayed behind is said at the file
   const note =
     state === "failed"
-      ? localize(item.error ?? "")
-      : state === "exists"
-        ? EXISTS_NOTE[conflictPolicy]()
-        : item.conflict === "duplicate" && state !== "skipped"
-          ? m.rename_duplicate()
-          : state === "waiting" && item.targetPath
-            ? [m.preview_review({ pct: pct(item.confidence) }), localize(item.reasons.filter((r) => !isSeasonReason(r)).join(" · "))]
-                .filter(Boolean)
-                .join(": ")
-            : localize(testNote(item) ?? "");
+      ? [localize(item.error ?? ""), item.error?.includes('"jobs_error_sourceGone"') ? "" : m.rename_originalStays()].join(" ")
+      : state === "done" && item.error
+        ? m.rename_notAlong({ error: localize(item.error) })
+        : state === "exists"
+          ? EXISTS_NOTE[conflictPolicy]()
+          : item.conflict === "duplicate" && state !== "skipped"
+            ? m.rename_duplicate()
+            : state === "waiting" && item.targetPath
+              ? [m.preview_review({ pct: pct(item.confidence) }), localize(item.reasons.filter((r) => !isSeasonReason(r)).join(" · "))]
+                  .filter(Boolean)
+                  .join(": ")
+              : localize(testNote(item) ?? "");
   return (
     <div
       id={`row-${item.id}`}
@@ -473,12 +503,14 @@ function FileRow({
     >
       <div className="flex items-center">
         {signs ? (
-          <span
-            role="img"
-            aria-label={sign.label()}
-            className={cx("grid min-h-11 w-[52px] flex-none place-items-center text-[15px] font-bold", sign.tone)}
-          >
-            {sign.icon}
+          <span role="gridcell" className="flex w-[52px] flex-none">
+            <span
+              role="img"
+              aria-label={sign.label()}
+              className={cx("grid min-h-11 flex-1 place-items-center text-[15px] font-bold", sign.tone)}
+            >
+              {sign.icon}
+            </span>
           </span>
         ) : (
           <span role="gridcell" className="flex w-[52px] flex-none justify-center">
@@ -496,33 +528,34 @@ function FileRow({
             </button>
           </span>
         )}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onOpen}
-          className={cx(
-            "flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 border-0 bg-transparent py-1.5 pr-4 pl-1 text-left font-mono text-[13px] leading-[1.55] text-ink hover:bg-hover",
-            state === "skipped" && "opacity-60",
-          )}
-        >
-          <span role="gridcell" className="min-w-0 flex-[1_1_15rem] text-muted [overflow-wrap:anywhere]">
-            {old}
-          </span>
-          <span aria-hidden="true" className="flex-none text-faint">
-            →
-          </span>
-          <span role="gridcell" className="min-w-0 flex-[1_1_15rem] text-strong [overflow-wrap:anywhere]">
-            {next ?? (
-              <span className="text-muted">
-                {state === "skipped" && item.excluded
-                  ? m.preview_excluded()
-                  : last
-                    ? localize(state === "skipped" ? last : item.reasons[0]!)
-                    : m.preview_noMatch()}
-              </span>
+        {/* The cell around the button: what is inside a button is no cell to a screen reader */}
+        <div role="gridcell" className="flex min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onOpen}
+            className={cx(
+              "flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 border-0 bg-transparent py-1.5 pr-4 pl-1 text-left font-mono text-[13px] leading-[1.55] text-ink hover:bg-hover",
+              state === "skipped" && "opacity-60",
             )}
-          </span>
-        </button>
+          >
+            <span className="min-w-0 flex-[1_1_15rem] text-muted [overflow-wrap:anywhere]">{old}</span>
+            <span aria-hidden="true" className="flex-none text-faint">
+              →
+            </span>
+            <span className="min-w-0 flex-[1_1_15rem] text-strong [overflow-wrap:anywhere]">
+              {next ?? (
+                <span className="text-muted">
+                  {state === "skipped" && item.excluded
+                    ? m.preview_excluded()
+                    : last
+                      ? localize(state === "skipped" ? last : item.reasons[0]!)
+                      : m.preview_noMatch()}
+                </span>
+              )}
+            </span>
+          </button>
+        </div>
       </div>
       {(note || (state === "skipped" && next)) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-4 pb-2 pl-14 text-[13px]">
@@ -543,12 +576,14 @@ function FileRow({
           </Button>
         </div>
       )}
+      {search}
       {open && (
         <FileDetails
           item={item}
           media={way === "media"}
           template={template(item)}
           busy={busy}
+          onSearch={onSearch}
           onChange={onChange && state !== "done" ? (change) => onChange(item, change) : undefined}
         />
       )}
