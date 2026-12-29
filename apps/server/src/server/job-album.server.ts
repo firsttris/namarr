@@ -62,10 +62,11 @@ export class AlbumCache {
 
 const PLAYLIST_NOTE = "jobs_reason_playlistNames";
 
-/** The folder of the album this file is part of; a file that was named itself is part of none. */
+/** The folder of the album this file is part of; a file named itself or looked up on its own is part of none. */
 function folderOfAlbum(item: JobItem): string | undefined {
   const music = (item.parsedJson as Parsed | null)?.music;
-  return isNote(item) || music?.loose ? undefined : music?.folder;
+  const alone = music?.loose || (item.matchJson as MatchResult | null)?.alone;
+  return isNote(item) || alone ? undefined : music?.folder;
 }
 
 function albums(items: JobItem[]): Map<string, JobItem[]> {
