@@ -46,6 +46,8 @@ const CHOICE_FACTOR: Record<Format, Record<ConvertQuality, number>> = {
  */
 const CODEC_NEED: Record<string, number> = { "H.264": 1.6, "H.265": 1, VP9: 1.1, AV1: CHOICE_FACTOR.av1.balanced };
 
+export const codecNeed = (codec: string | undefined): number | undefined => CODEC_NEED[codec ?? ""];
+
 /** Video bit rate, in bit/s, a usual picture of this resolution and codec has. Undefined where nothing can be said. */
 export function usualVideoRate(resolution: string | undefined, codec: string | undefined): number | undefined {
   const video = VIDEO_MBIT[resolution ?? ""];

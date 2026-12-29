@@ -886,10 +886,24 @@ describe("Ohne Rückfrage nur das eindeutig Bessere, auch beim Server", () => {
 
   it("ersetzt das eindeutig Bessere auch ohne Bestätigung", async () => {
     const id = await inLibrary("movie", OLD, "720p de");
-    await arrive(id, { [NEW]: "1080p de" });
+    await arrive(id, { [NEW]: "1080p de,en" });
     await upgrade.replace("d1", "de", await seenNow());
     await jobs.idle();
     expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
+  });
+
+  it("liest beim Ersetzen neu und fragt mit den neuen Gründen", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de,en" });
+    expect(await arrived()).toMatchObject([{ free: true, asks: [] }]);
+    const picks = await seenNow();
+    // The same size and time, but another content: only reading it again can tell
+    const file = at(`dl/pack/${NEW}`);
+    const st = await fs.stat(file);
+    await fs.writeFile(file, "1080p en,en");
+    await fs.utimes(file, st.atime, st.mtime);
+    await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_changed/);
+    expect(await arrived()).toMatchObject([{ free: false }]);
   });
 
   it("merkt die andere Fassung auch, wenn nur der Name des Release sie nennt", async () => {

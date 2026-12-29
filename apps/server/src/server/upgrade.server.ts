@@ -53,7 +53,6 @@ import {
   DEFAULT_SORT,
   type Direction,
   firstDirection,
-  isClearlyBetter,
   type Kind,
   REASONS,
   type Reason,
@@ -65,6 +64,7 @@ import { fetchedFor } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { longFiles, runningTimes, tooShort } from "./library-health.server.ts";
 import type { ParsedQuasarrRelease, QuasarrService, SearchContext } from "./quasarr.server.ts";
+import { type Fact, isFree, STARVED, unproven } from "./replace-rule.server.ts";
 
 /** "Could be better": what of the library is below what the user wants, and replacing it with a download. */
 
@@ -175,9 +175,6 @@ const keptKey = (k: Pick<KeptRow, "provider" | "kind" | "externalId" | "season">
 const titleKey = (t: Pick<KeptRow, "provider" | "kind" | "externalId">) => `${t.provider}|${t.kind}|${t.externalId}`;
 const audioOf = (f: LibraryFileRow) => [...new Set(f.media?.audio.map((a) => a.language ?? "und"))];
 const resolutionOf = (f: LibraryFileRow) => f.media?.resolution ?? f.quality ?? undefined;
-
-/** Below this share of the usual bit rate a picture is compressed hard enough to say so. */
-const STARVED = 0.25;
 
 /** Bit/s of the picture, where ffprobe or the size and the sound tell. */
 const pictureRate = (f: LibraryFileRow) => videoRate({ media: f.media ?? undefined, size: f.size });
@@ -573,6 +570,10 @@ export type Candidate = {
   otherEdition?: boolean;
   /** The film is in parts, and this would replace one of them. */
   onePart?: boolean;
+  /** The facts not proven equal or better: with any of them it is asked before replacing. */
+  asks?: Fact[];
+  /** May replace without asking. */
+  free?: boolean;
   /** There is no old one because it was deleted on purpose ("can go"). */
   deleted?: boolean;
   /** A label in the old name, which the new file would take, that no longer fits: `720p`. */
@@ -680,8 +681,8 @@ const seenOf = (st: { size: number; mtimeMs: number; ino: number }, file: string
 type Seen = { old: Replacement["old"] | null; source: Replacement["source"]; judged: string };
 
 /** All that is shown before the question: with another of it, the answer no longer holds. */
-const judgedOf = ({ judgement, deleted, label, otherEdition, onePart }: Omit<Candidate, "seen">) =>
-  JSON.stringify([judgement, deleted, label, otherEdition, onePart]);
+const judgedOf = ({ judgement, deleted, label, otherEdition, onePart, asks }: Omit<Candidate, "seen">) =>
+  JSON.stringify([judgement, deleted, label, otherEdition, onePart, asks]);
 
 /** Field by field: what comes back from the browser has its keys in another order. */
 const same = (a: Seen, b: Seen) =>
@@ -917,8 +918,9 @@ export class UpgradeService {
         const languageIn = (file: string) => subtitleLanguage(file.slice(old.path.length - path.extname(old.path).length)) ?? "und";
         gone = fetched.map(languageIn);
         staying = (old.sidecars ?? []).filter((l) => !gone.includes(l));
-        oldMedia =
-          old.media?.size === oldStat.size && old.media.mtime === Math.round(oldStat.mtimeMs) ? old.media : await this.media(old.path);
+        // Read from the file itself, as the new one is; what the library holds only where it cannot be read
+        const held = old.media?.size === oldStat.size && old.media.mtime === Math.round(oldStat.mtimeMs) ? old.media : undefined;
+        oldMedia = (await this.media(old.path)) ?? held;
         candidate.old = factsOf(old.path, oldStat.size, oldMedia, this.releaseOf(old.path).source, old.sidecars ?? []);
       }
       if (old && oldStat) candidate.label = staleLabel(old.path, media, release?.source);
@@ -931,37 +933,44 @@ export class UpgradeService {
           ...episodes.filter((e) => e.season === at.season && at.episodes.includes(e.episode)).flatMap((e) => e.title ?? []),
         ];
         const before = old ? findDoneItemByTarget(this.deps.db, old.path)?.sourcePath : undefined;
-        const judgement = old
-          ? judgeReplacement(
-              {
-                size: stat!.size,
-                media,
-                release,
-                name: [dl.title, path.basename(item.sourcePath)],
-                titles,
-                sidecars: [...subtitles, ...staying],
-              },
-              {
-                size: oldStat!.size,
-                media: oldMedia,
-                release: this.releaseOf(old.path),
-                name: [path.basename(old.path), ...(before ? [path.basename(before)] : [])],
-                titles,
-                sidecars: gone,
-                broken: broken.has(old.path),
-              },
-              wanted,
-              expected.get(old),
-            )
-          : ("new" as const);
+        const sides = old && {
+          next: {
+            size: stat!.size,
+            media,
+            release,
+            name: [dl.title, path.basename(item.sourcePath)],
+            titles,
+            sidecars: [...subtitles, ...staying],
+          },
+          old: {
+            size: oldStat!.size,
+            media: oldMedia,
+            release: this.releaseOf(old.path),
+            name: [path.basename(old.path), ...(before ? [path.basename(before)] : [])],
+            titles,
+            sidecars: gone,
+            broken: broken.has(old.path),
+          },
+        };
+        const judgement = sides ? judgeReplacement(sides.next, sides.old, wanted, expected.get(old!)) : ("new" as const);
+        const asks = sides
+          ? unproven({
+              ...sides,
+              expected: expected.get(old!),
+              otherEdition: Boolean(at.otherEdition),
+              onePart: Boolean(at.onePart),
+              sure: !obstacle,
+            })
+          : [];
         // Another cut is not the same film in better
         if (judgement !== "new" && (at.otherEdition || at.onePart) && judgement.verdict === "better") judgement.verdict = "unsure";
+        const said = { ...candidate, judgement, asks, free: isFree({ ...candidate, judgement, asks }) };
         const seen = {
           old: old ? seenOf(oldStat!, old.path) : null,
           source: { size: stat!.size, mtime: Math.floor(stat!.mtimeMs) },
-          judged: judgedOf({ ...candidate, judgement }),
+          judged: judgedOf(said),
         };
-        out.push({ ...candidate, judgement, seen });
+        out.push({ ...said, seen });
       }
     }
     return out.sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episodes[0] ?? 0) - (b.episodes[0] ?? 0));
@@ -1015,13 +1024,15 @@ export class UpgradeService {
     /** The user was asked and said yes. Without it only one clearly better file is replaced. */
     confirmed = false,
   ): Promise<void> {
+    // Decided again, on what the files hold now
+    this.read.clear();
     const [arrival] = await this.arrivals(wanted, downloadId);
     if (arrival?.state !== "arrived" || !arrival.jobId) throw new Error(msg("upgrade_error_changed"));
     const chosen = picks.map((pick) => {
       const c = arrival.files.find((f) => f.itemId === pick.itemId);
       if (!c?.seen || !same(c.seen, pick.seen)) throw new Error(msg("upgrade_error_changed"));
       if (c.judgement !== "new" && c.judgement?.verdict === "notBetter") throw new Error(msg("upgrade_error_notBetter"));
-      if (!confirmed && (picks.length > 1 || !isClearlyBetter(c))) throw new Error(msg("upgrade_error_confirm"));
+      if (!confirmed && (picks.length > 1 || !c.free)) throw new Error(msg("upgrade_error_confirm"));
       const row = c.seen.old && getLibraryFileByPath(this.deps.db, c.seen.old.file);
       return { itemId: c.itemId, ...c.seen, entry: row ? entryOf(row) : null };
     });

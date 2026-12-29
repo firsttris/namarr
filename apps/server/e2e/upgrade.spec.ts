@@ -202,6 +202,9 @@ async function openList(page: Page) {
 
 test("„So lassen“ mit der Tastatur: der Fokus bleibt in der Liste, und es geht zurück", async ({ page }) => {
   await openList(page);
+  // Tall enough to hit with a finger or a shaky hand
+  const box = await page.getByRole("button", { name: "So lassen: Quiet Harbour" }).boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(24);
   await page.getByRole("button", { name: "So lassen: Quiet Harbour" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "1 Film" })).toBeVisible();
@@ -273,26 +276,44 @@ test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig l
   await hit.getByRole("button", { name: `Laden: ${release}` }).click();
 
   const arrived = page.getByRole("region", { name: "Angekommen: vergleichen" });
-  await expect(arrived.getByText("Wirklich besser")).toBeVisible({ timeout: 30_000 });
+  // What ffmpeg made names no bit rate: better, but not all of it proven
+  await expect(arrived.getByText("Besser, aber nicht alles belegt")).toBeVisible({ timeout: 30_000 });
+  await expect(arrived.getByText("Nicht belegt, dass das Bild so viel hergibt")).toBeVisible();
   expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
   const backups = () => fs.readdirSync(path.dirname(old)).filter((n) => n.includes(".namarr-bak-"));
 
-  // Clearly better and nothing lost: the card is the question
-  await arrived.getByRole("button", { name: "Ersetzen" }).click();
+  const replace = async () => {
+    await arrived.getByRole("button", { name: "Ersetzen" }).press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Nicht belegt, dass das Bild so viel hergibt")).toBeVisible();
+    await dialog.getByRole("button", { name: "Ersetzen" }).press("Enter");
+  };
+  // The question names why, and the focus does not get lost with the card
+  await replace();
+  const head = page.getByRole("heading", { name: /Filme?$/ });
+  await expect(head).toBeFocused();
   await expect(page.getByText("Dune (2021) ist ersetzt")).toBeVisible({ timeout: 30_000 });
   expect(backups()).toHaveLength(1);
-  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await page.getByRole("button", { name: "Rückgängig" }).press("Enter");
+  await expect(head).toBeFocused();
   await expect(page.getByText("Die Ersetzung ist zurückgenommen.")).toBeVisible({ timeout: 30_000 });
   expect(backups()).toHaveLength(0);
 
-  await expect(arrived.getByText("Wirklich besser")).toBeVisible({ timeout: 30_000 });
-  await arrived.getByRole("button", { name: "Ersetzen" }).click();
+  await expect(arrived.getByText("Besser, aber nicht alles belegt")).toBeVisible({ timeout: 30_000 });
+  await replace();
   await page.getByRole("button", { name: "Endgültig löschen" }).click({ timeout: 30_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).press("Enter");
+  await expect(head).toBeFocused();
   await expect(page.getByText("Die alte Datei ist endgültig gelöscht.")).toBeVisible();
   expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
 
   await expect(page.getByRole("link", { name: "Dune" })).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("Leer wegen Suche: die Seite behauptet nicht, alles passe", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/library?tab=upgrade&q=gibtesnicht");
+  await expect(page.getByText("Nichts passt zur Suche oder zum gewählten Grund.")).toBeVisible();
 });
 
 test("Die gestapelte Tabelle sagt ihre Rollen selbst, damit kein Browser sie vergisst", async ({ page }) => {

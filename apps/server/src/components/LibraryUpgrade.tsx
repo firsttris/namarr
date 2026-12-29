@@ -79,7 +79,7 @@ const Stacked = ({ label }: { label: string }) => (
   </span>
 );
 
-const linkButton = "cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium pointer-coarse:min-h-11";
+const linkButton = "min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium";
 
 export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; onChange: (next: Partial<UpgradeSearch>) => void }) {
   const qc = useQueryClient();
@@ -123,6 +123,9 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
     setOpen(new Set());
     if (view) setLeft(undefined);
   }, [view]);
+
+  // A button that is about to go away hands the focus to the head of the table, after a dialog has given it back
+  const focusHead = () => setTimeout(() => head.current?.focus(), 0);
 
   const data = list.data;
   if (!data)
@@ -304,7 +307,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
                     aria-expanded={unfolded}
                     aria-label={m.upgrade_actionFor({ action: fold, name: short })}
                     onClick={() => setOpen(new Set(unfolded ? [...open].filter((o) => o !== key) : [...open, key]))}
-                    className={cx(linkButton, "min-h-8 text-accent")}
+                    className={cx(linkButton, "text-accent")}
                   >
                     {fold}
                   </button>
@@ -421,8 +424,8 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
           </Link>
         </StatusNote>
       )}
-      <UpgradeReplaced list={replacements.list} onRemove={replacements.remove} />
-      <UpgradeArrivals wanted={chosen} onReplacing={replacements.add} />
+      <UpgradeReplaced list={replacements.list} onRemove={replacements.remove} onAct={focusHead} />
+      <UpgradeArrivals wanted={chosen} onReplacing={replacements.add} onAct={focusHead} />
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
         <div role="group" aria-label={m.upgrade_kinds()} className={segmentGroupClass()}>
@@ -508,7 +511,7 @@ export function LibraryUpgrade({ search, onChange }: { search: UpgradeSearch; on
         )}
         {data.rows.length === 0 ? (
           <p className="m-0 border-t border-line px-4 py-4 text-[13px] text-muted sm:px-5">
-            {kept ? m.upgrade_keptEmpty() : m.upgrade_empty()}
+            {kept ? m.upgrade_keptEmpty() : q || reason ? m.upgrade_emptyFiltered() : m.upgrade_empty()}
           </p>
         ) : (
           <table role="table" aria-label={m.upgrade_table()} className="w-full border-collapse text-sm @max-4xl:block">

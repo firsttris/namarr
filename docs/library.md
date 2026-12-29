@@ -151,9 +151,12 @@ namarr reads both files with `ffprobe` and shows them side by side, **Now** and 
 The bit rate compared is that of the picture. Where a file only names its total, the known rates of the sound come off
 it; where they are not known either, the bit rate is not compared.
 
-Everything that would be lost or stays open is named. Where exactly one file is replaced, it is clearly better and
-nothing is lost or open, the click on **Replace** is your consent; in every other case namarr asks first, and the
-server holds to the same rule. A season pack
+Everything that would be lost or stays open is named. **Replace** acts without a second question only where exactly one
+file is replaced and every fact is known on both sides and proven equal or better: running time (for a damaged old file
+against the one the metadata says), resolution, picture bit rate for its codec, HDR, every audio track with language,
+channels, format and role, subtitles, cut, 3D, all parts, the title and episode, no warning in the name, and nothing the
+name says that the file does not hold. Anything unknown asks first and says why; many MKV files name no bit rate, so
+most replacements ask. The server decides this again from the files at the moment of replacing. A season pack
 keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like

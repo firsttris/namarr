@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import type { Replacing } from "~/components/UpgradeReplaced";
 import { Button, buttonClass, cx, ErrorNote, Panel, Poster, Progress } from "~/components/ui";
@@ -10,8 +10,8 @@ import { localeOf, useLocalize } from "~/lib/i18n";
 import { languageName } from "~/lib/library-health";
 import { formatName } from "~/lib/library-savings";
 import { formatBytes } from "~/lib/transfer";
-import { isClearlyBetter } from "~/lib/upgrade";
 import * as m from "~/paraglide/messages";
+import type { Fact } from "~/server/replace-rule.server";
 
 export type Arrival = Awaited<ReturnType<typeof getUpgradeArrivals>>[number];
 type Candidate = Extract<Arrival, { state: "arrived" }>["files"][number];
@@ -83,6 +83,23 @@ const DOUBTS = {
   noRuntime: m.upgrade_doubtNoRuntime,
 };
 const doubtsOf = (c: Candidate) => (c.judgement && c.judgement !== "new" ? (c.judgement.doubts ?? []) : []);
+/** What is not proven equal or better, in plain words. */
+const OPEN: Record<Fact, () => string> = {
+  runtime: m.upgrade_open_runtime,
+  resolution: m.upgrade_open_resolution,
+  bitrate: m.upgrade_open_bitrate,
+  hdr: m.upgrade_open_hdr,
+  audio: m.upgrade_open_audio,
+  subtitles: m.upgrade_open_subtitles,
+  edition: m.upgrade_open_edition,
+  threeD: m.upgrade_open_threeD,
+  parts: m.upgrade_open_parts,
+  identity: m.upgrade_open_identity,
+  warnings: m.upgrade_open_warnings,
+  claims: m.upgrade_open_claims,
+};
+/** Said where it looks better, so that the question does not come out of nowhere. */
+const openOf = (c: Candidate) => (c.judgement !== "new" && c.judgement?.verdict === "better" ? (c.asks ?? []) : []);
 const DAMAGED = { unreadable: m.upgrade_newUnreadable, truncated: m.upgrade_newTruncated, short: m.upgrade_newShort };
 const OBSTACLES = {
   unsure: m.upgrade_obstacleUnsure,
@@ -104,6 +121,7 @@ function verdictOf(c: Candidate) {
   if (!c.judgement) return undefined;
   if (c.judgement === "new") return { text: m.upgrade_verdictNew(), tone: "text-muted" };
   const { verdict } = c.judgement;
+  if (openOf(c).length) return { text: m.upgrade_verdictBetterOpen(), tone: "text-accent" };
   return {
     text: VERDICTS[verdict](),
     tone: verdict === "better" ? "text-ok" : verdict === "notBetter" ? "text-danger" : "text-accent",
@@ -152,6 +170,11 @@ function Notes({ c }: { c: Candidate }) {
       {doubtsOf(c).map((d) => (
         <p key={d} className="m-0 text-xs text-accent">
           {DOUBTS[d]()}
+        </p>
+      ))}
+      {openOf(c).map((fact) => (
+        <p key={fact} className="m-0 text-xs text-accent">
+          {OPEN[fact]()}
         </p>
       ))}
       {c.label && <p className="m-0 text-xs text-accent">{m.upgrade_staleLabel({ label: c.label })}</p>}
@@ -230,11 +253,14 @@ function ArrivalPanel({
   wanted,
   onPut,
   onReplacing,
+  onAct,
 }: {
   arrival: Extract<Arrival, { state: "arrived" }>;
   wanted?: string;
   onPut: (put: Put) => void;
   onReplacing: (r: Replacing) => void;
+  /** The button that was used is about to go away: the focus moves on. */
+  onAct: () => void;
 }) {
   const qc = useQueryClient();
   const localize = useLocalize();
@@ -250,6 +276,10 @@ function ArrivalPanel({
       replaceFilesFn({
         data: { downloadId: arrival.downloadId, wanted, picks: files.map((c) => ({ itemId: c.itemId, seen: c.seen! })), confirmed },
       }),
+    onMutate: onAct,
+    onError: (error, { files }) => {
+      if (/upgrade_error_(changed|confirm)/.test(String(error))) setRefused(JSON.stringify(files.map((c) => c.seen)));
+    },
     onSuccess: (_, { files }) =>
       onReplacing({ downloadId: arrival.downloadId, itemIds: files.map((c) => c.itemId), name: nameOf(arrival) }),
     onSettled: () => {
@@ -259,15 +289,25 @@ function ArrivalPanel({
   });
   const dismiss = useMutation({
     mutationFn: () => dismissArrivalFn({ data: { downloadId: arrival.downloadId } }),
+    onMutate: onAct,
     onSuccess: () => {
       onPut(arrival);
       return refresh();
     },
   });
 
-  const confirm = async () => {
+  // What was on the card when the server refused it: once the card shows something else, the question is put again
+  const [refused, setRefused] = useState<string>();
+  const shown = JSON.stringify(picked.map((c) => c.seen));
+  useEffect(() => {
+    if (refused === undefined || !picked.length || shown === refused) return;
+    setRefused(undefined);
+    void confirm(true);
+  });
+
+  const confirm = async (always = false) => {
     // A click on a card that loses nothing is the answer; what was seen still holds for exactly these two files
-    if (picked.length === 1 && isClearlyBetter(picked[0]!)) return replace.mutate({ files: picked, confirmed: false });
+    if (!always && picked.length === 1 && picked[0]!.free) return replace.mutate({ files: picked, confirmed: false });
     const losses = picked.flatMap((c) =>
       c.judgement && c.judgement !== "new" ? c.judgement.losses.map((l) => `${codeOf(c)}: ${lossText(l)}`) : [],
     );
@@ -277,6 +317,7 @@ function ArrivalPanel({
       const notes = [
         ...(unclear ? [verdictOf(c)!.text] : []),
         ...doubtsOf(c).map((d) => DOUBTS[d]()),
+        ...openOf(c).map((fact) => OPEN[fact]()),
         ...(c.deleted ? [m.upgrade_oldDeleted()] : []),
         ...(c.otherEdition ? [m.upgrade_otherEdition()] : []),
         ...(c.onePart ? [m.upgrade_onePart()] : []),
@@ -374,11 +415,20 @@ function ArrivalPanel({
 }
 
 /** Still on its way, or not coming: then it says why and can be put away. */
-function Loading({ arrival, onPut }: { arrival: Exclude<Arrival, { state: "arrived" }>; onPut: (put: Put) => void }) {
+function Loading({
+  arrival,
+  onPut,
+  onAct,
+}: {
+  arrival: Exclude<Arrival, { state: "arrived" }>;
+  onPut: (put: Put) => void;
+  onAct: () => void;
+}) {
   const qc = useQueryClient();
   const localize = useLocalize();
   const dismiss = useMutation({
     mutationFn: () => dismissArrivalFn({ data: { downloadId: arrival.downloadId } }),
+    onMutate: onAct,
     onSuccess: () => {
       onPut(arrival);
       return qc.invalidateQueries({ queryKey: ["library"] });
@@ -436,7 +486,8 @@ export function useArrivals(wanted?: string) {
 }
 
 /** What still loads, and what arrived to be compared. Gone once there is none. */
-export function UpgradeArrivals({ wanted, onReplacing }: { wanted?: string; onReplacing: (r: Replacing) => void }) {
+export function UpgradeArrivals(props: { wanted?: string; onReplacing: (r: Replacing) => void; onAct: () => void }) {
+  const { wanted, onReplacing, onAct } = props;
   const query = useArrivals(wanted);
   const [put, setPut] = useState<Put>();
   const arrivals = query.data ?? [];
@@ -452,11 +503,11 @@ export function UpgradeArrivals({ wanted, onReplacing }: { wanted?: string; onRe
       {arrived.length > 0 && (
         <section aria-label={m.upgrade_arrivals()} className="flex flex-col gap-2.5">
           {arrived.map((a) => (
-            <ArrivalPanel key={a.downloadId} arrival={a} wanted={wanted} onPut={setPut} onReplacing={onReplacing} />
+            <ArrivalPanel key={a.downloadId} arrival={a} wanted={wanted} onPut={setPut} onReplacing={onReplacing} onAct={onAct} />
           ))}
         </section>
       )}
-      {arrivals.map((a) => a.state !== "arrived" && <Loading key={a.downloadId} arrival={a} onPut={setPut} />)}
+      {arrivals.map((a) => a.state !== "arrived" && <Loading key={a.downloadId} arrival={a} onPut={setPut} onAct={onAct} />)}
     </>
   );
 }

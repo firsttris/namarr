@@ -114,6 +114,12 @@ function flawsOf(name: string, titles: string[] = []): Flaw[] {
   return (Object.keys(FLAWS) as Flaw[]).filter((flaw) => words.some((w) => FLAWS[flaw].test(w)));
 }
 
+/** What a name warns of behind the title: filmed in a cinema, two pictures in one, poorer sound, an early copy. */
+export const nameWarnings = (name: string, titles: string[] = []): ("cam" | Flaw)[] => [
+  ...(isCamRip(name, titles) ? (["cam"] as const) : []),
+  ...flawsOf(name, titles),
+];
+
 /** Of the picture. Where only the file's total is known, the sound comes off it: unset where that cannot be told. */
 export function videoRate(v: Pick<Version, "media" | "size">): number | undefined {
   const m = v.media;

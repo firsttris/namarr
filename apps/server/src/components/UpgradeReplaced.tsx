@@ -44,7 +44,7 @@ export function useReplacements() {
   return { list, add, remove };
 }
 
-function Replaced({ of, onDone }: { of: Replacing; onDone: (said?: string) => void }) {
+function Replaced({ of, onDone, onAct }: { of: Replacing; onDone: (said?: string) => void; onAct: () => void }) {
   const qc = useQueryClient();
   const locale = localeOf();
   const localize = useLocalize();
@@ -64,6 +64,7 @@ function Replaced({ of, onDone }: { of: Replacing; onDone: (said?: string) => vo
   const refresh = () => qc.invalidateQueries({ queryKey: ["library"] });
   const undo = useMutation({
     mutationFn: (operationIds: number[]) => undoJob({ data: { operationIds } }),
+    onMutate: onAct,
     onSuccess: async (result) => {
       await refresh();
       // What could not be taken back stays in the note, with the reason
@@ -72,6 +73,7 @@ function Replaced({ of, onDone }: { of: Replacing; onDone: (said?: string) => vo
   });
   const drop = useMutation({
     mutationFn: (operationIds: number[]) => deleteBackupsFn({ data: { operationIds } }),
+    onMutate: onAct,
     onSuccess: async (result) => {
       await refresh();
       await qc.invalidateQueries({ queryKey: ["backups"] });
@@ -125,7 +127,8 @@ function Replaced({ of, onDone }: { of: Replacing; onDone: (said?: string) => vo
 }
 
 /** A note per replacement, with the ways back and to be done with the old file. */
-export function UpgradeReplaced({ list, onRemove }: { list: Replacing[]; onRemove: (downloadId: string) => void }) {
+export function UpgradeReplaced(props: { list: Replacing[]; onRemove: (downloadId: string) => void; onAct: () => void }) {
+  const { list, onRemove, onAct } = props;
   const [said, setSaid] = useState<string>();
   return (
     <>
@@ -134,6 +137,7 @@ export function UpgradeReplaced({ list, onRemove }: { list: Replacing[]; onRemov
         <Replaced
           key={r.downloadId}
           of={r}
+          onAct={onAct}
           onDone={(text) => {
             if (text) setSaid(text);
             onRemove(r.downloadId);
