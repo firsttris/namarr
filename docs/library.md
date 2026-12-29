@@ -141,7 +141,7 @@ file in the [trash](#trash), and **History** can undo it. The old name stays as 
 choose another match or target in the workbench, it is gone and nothing is replaced. **Keep the old ones** ends the
 comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
 download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
-download from **Downloads**.
+download from the **Downloads** view of the [inbox](automation.md#inbox).
 
 A film or season you have deleted under [Sort out](#sort-out) is not listed and nothing new is loaded for it. A download
 that was already on its way says that you deleted the old one.

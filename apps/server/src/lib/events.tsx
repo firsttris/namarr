@@ -10,6 +10,7 @@ export type LiveEvent =
   | { type: "item.updated"; jobId: number; itemIds: number[] }
   | { type: "inbox.added"; itemIds: number[] }
   | { type: "watch.detected"; watchFolderId: number; path: string }
+  | { type: "quasarr.updated" }
   | { type: "tracks.progress" }
   | { type: "subsync.progress" }
   | { type: "checksums.progress" }
@@ -29,7 +30,7 @@ const LiveContext = createContext<Live>({ connected: false, progress: {}, transf
  */
 export async function catchUp(qc: QueryClient): Promise<void> {
   await Promise.all(
-    ["dashboard", "inbox", "shell", "job", "items", "library", "tracks", "checksums", "subsync"].map((key) =>
+    ["dashboard", "inbox", "shell", "job", "jobs", "quasarr", "items", "library", "tracks", "checksums", "subsync"].map((key) =>
       refetch(qc, { queryKey: [key] }),
     ),
   );
@@ -97,6 +98,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       "job.bytes",
       "item.updated",
       "inbox.added",
+      "quasarr.updated",
       "watch.detected",
       "tracks.progress",
       "subsync.progress",

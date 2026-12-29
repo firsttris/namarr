@@ -38,7 +38,7 @@ change can be undone.
 
 > [!TIP]
 > **Nothing moves until you say so:** new jobs start in test mode and only show old → new. Every rename lands in
-> the history and can be undone per file, per job or back to a point in time
+> the history and can be undone per file, per job or everything since a day
 > (see [Actions](https://firsttris.github.io/namarr/workbench.html#actions)).
 
 ## Why namarr?
@@ -56,7 +56,7 @@ collections, and for everything else (photos, music, scans) rules like in ReName
 - **One way from download to library**: watch folder, match, preview, rename, library refresh
 - **Preview instead of "trust me"**: every name shows old → new with the match, its confidence and the reason;
   uncertain matches wait in an inbox for you
-- **Undo, always**: per file, per job or back to a point in time, as long as the target is unchanged
+- **Undo, always**: per file, per job or everything since a day, as long as the target is unchanged
 - **Your names, your format**: Plex, Jellyfin, Emby and Kodi built in, or your own template, or the format
   **detected from your existing library**
 
@@ -68,7 +68,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 |---|---|
 | 🎬 [Movies, series, anime](https://firsttris.github.io/namarr/metadata.html) | Matching against TMDB, TheTVDB, TVmaze and AniDB, IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`), aired, DVD and absolute order, ffprobe for names without resolution or codec |
 | 🎵 [Music](https://firsttris.github.io/namarr/workbench.html#music) | Albums like a season pack: matching against MusicBrainz by tags, folder and file names, track count and track lengths, `[mbid-…]` in folder names, multi-disc albums, compilations, built-in formats for Jellyfin, Emby, Plex, Kodi and Navidrome; files are only renamed or moved, never changed |
-| 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Test mode by default, diff view, keyboard control, match picker, choices remembered per release name, undo per file, job or point in time |
+| 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Test mode by default, diff view, keyboard control, match picker, choices remembered per release name, undo per file, job or everything since a day |
 | ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite (old file to the trash), suffix, or *keep better* by resolution, source, HDR, codec and audio |
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
 | ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style rules (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rule sets as YAML |
@@ -213,7 +213,7 @@ The software is free (AGPL). TMDB, TheTVDB and AniDB need your own key or client
 <summary><b>Will it mess up my library?</b></summary>
 
 Not without you seeing it first: new jobs start in test mode and only show old → new, conflicts included. When you
-run a job, every operation lands in the history and can be undone per file, per job or back to a point in time, as
+run a job, every operation lands in the history and can be undone per file, per job or everything since a day, as
 long as the target file is unchanged. A file replaced by *Overwrite* or *keep better* is kept in the trash and restored
 on undo ([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
 [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts)).

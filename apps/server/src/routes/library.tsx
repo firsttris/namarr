@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { isAnalyzing } from "~/components/AnalysisProgress";
@@ -15,7 +15,6 @@ import {
   Button,
   buttonClass,
   cx,
-  ErrorNote,
   inputClass,
   PageHeader,
   Panel,
@@ -25,12 +24,7 @@ import {
   tileStyle,
 } from "~/components/ui";
 import { getLibrary } from "~/functions/check.functions";
-import {
-  getLibraryOverview,
-  getQuasarrDownloadsFn,
-  removeQuasarrDownloadFn,
-  retryQuasarrDownloadFn,
-} from "~/functions/collection.functions";
+import { getLibraryOverview } from "~/functions/collection.functions";
 import { type UpcomingSearch, upcomingSearch } from "~/lib/calendar";
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
@@ -51,16 +45,18 @@ import { FILTERS, type Filter } from "~/lib/sortout";
 import { type UpgradeSearch, upgradeSearch } from "~/lib/upgrade";
 import * as m from "~/paraglide/messages";
 
-const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "series", "storage", "gone", "trash", "downloads"] as const;
+const LIBRARY_TABS = ["overview", "upgrade", "upcoming", "series", "storage", "gone", "trash"] as const;
 type LibraryTab = (typeof LIBRARY_TABS)[number];
-// "check": old links to the tab that is gone now
-const searchLibraryTab = searchEnum([...LIBRARY_TABS, "check"] as const);
+// Old links: "check" to the tab that is gone, "downloads" to where they moved
+const searchLibraryTab = searchEnum([...LIBRARY_TABS, "check", "downloads"] as const);
 const searchSortFilter = searchEnum(FILTERS);
 
 export const Route = createFileRoute("/library")({
   validateSearch: (
     s: Search,
-  ): Filtered & UpcomingSearch & UpgradeSearch & { folder?: string; tab?: LibraryTab | "check"; space?: Space; gone?: Filter } => ({
+  ): Filtered &
+    UpcomingSearch &
+    UpgradeSearch & { folder?: string; tab?: LibraryTab | "check" | "downloads"; space?: Space; gone?: Filter } => ({
     gone: searchSortFilter(s.gone),
     space: searchSpace(s.space),
     folder: searchString(s.folder),
@@ -69,6 +65,10 @@ export const Route = createFileRoute("/library")({
     ...upcomingSearch(s),
     ...upgradeSearch(s),
   }),
+  // The downloads moved to the inbox; old links follow them
+  beforeLoad: ({ search }) => {
+    if (search.tab === "downloads") throw redirect({ to: "/inbox", search: { tab: "downloads" } });
+  },
   loader: async () => {
     const [check, overview] = await Promise.all([getLibrary(), getLibraryOverview()]);
     return { check, overview };
@@ -112,9 +112,9 @@ function Library() {
     { id: "storage", label: m.library_tabStorage() },
     { id: "gone", label: m.library_tabGone() },
     { id: "trash", label: m.library_tabTrash() },
-    ...(quasarrConfigured ? [{ id: "downloads" as const, label: m.library_tabDownloads() }] : []),
   ];
-  const requested = legacy || !search.tab || search.tab === "check" ? "overview" : search.tab;
+  // An old link to the downloads has left before this
+  const requested = legacy || !search.tab || search.tab === "check" ? "overview" : (search.tab as LibraryTab);
   const tab: LibraryTab = tabs.some((t) => t.id === requested) ? requested : "overview";
 
   return (
@@ -186,11 +186,6 @@ function Library() {
       {tab === "trash" && (
         <div role="tabpanel" id={tabPanelId("library", "trash")} aria-labelledby={tabId("library", "trash")}>
           <LibraryTrash />
-        </div>
-      )}
-      {tab === "downloads" && quasarrConfigured && (
-        <div role="tabpanel" id={tabPanelId("library", "downloads")} aria-labelledby={tabId("library", "downloads")}>
-          <QuasarrDownloadsSection />
         </div>
       )}
     </>
@@ -952,77 +947,6 @@ function OverviewSection({
         </div>
       )}
     </div>
-  );
-}
-
-function QuasarrDownloadsSection() {
-  const qc = useQueryClient();
-  const query = useQuery({
-    queryKey: ["quasarr", "downloads"],
-    queryFn: () => getQuasarrDownloadsFn(),
-    refetchInterval: 10_000,
-  });
-  const retry = useMutation({
-    mutationFn: (id: string) => retryQuasarrDownloadFn({ data: { id } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => removeQuasarrDownloadFn({ data: { id } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["quasarr", "downloads"] }),
-  });
-
-  const downloads = query.data?.downloads ?? [];
-  return (
-    <Panel className="flex flex-col">
-      {query.data && !query.data.downloaderConnected && (
-        <div role="status" className="border-b border-row bg-panel-2 px-4 py-3 text-[13px] text-accent sm:px-5">
-          {m.quasarr_downloaderOffline()}
-        </div>
-      )}
-      <ErrorNote error={query.error ?? retry.error} />
-      {downloads.length === 0 ? (
-        <p className="m-0 px-5 py-4 text-[13px] text-muted">{m.quasarr_downloadsEmpty()}</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {downloads.map((d) => (
-            <li
-              key={d.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-b border-solid border-row px-4 py-3 text-sm sm:px-5"
-            >
-              <div className="flex min-w-0 flex-grow flex-col gap-0.5">
-                <span className="truncate font-mono text-xs text-strong">{d.title}</span>
-                <span className="text-xs text-muted">
-                  {d.state}
-                  {d.stage ? ` · ${d.stage}` : ""}
-                  {d.progressPercent !== null ? ` · ${Math.round(d.progressPercent)}%` : ""}
-                  {d.error ? ` · ${d.error}` : ""}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {d.state === "awaiting_interaction" && d.interactionUrl && (
-                  <a href={d.interactionUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "accent", size: "sm" })}>
-                    {m.quasarr_solveCaptcha()}
-                  </a>
-                )}
-                {d.state === "failed" && (
-                  <Button size="sm" variant="accent" onClick={() => retry.mutate(d.id)} disabled={retry.isPending}>
-                    {m.quasarr_retry()}
-                  </Button>
-                )}
-                {d.importedJobId && (
-                  <Link to="/jobs/$jobId" params={{ jobId: String(d.importedJobId) }} className={buttonClass({ size: "sm" })}>
-                    {m.quasarr_openJob()}
-                  </Link>
-                )}
-                <Button size="sm" onClick={() => remove.mutate(d.id)} disabled={remove.isPending}>
-                  {m.quasarr_removeEntry()}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
   );
 }
 
