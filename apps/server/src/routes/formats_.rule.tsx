@@ -140,14 +140,14 @@ function Editor({ opened }: { opened?: NamedRule }) {
       setSettled(true);
       await qc.invalidateQueries({ queryKey: ["job", job] });
       await qc.invalidateQueries({ queryKey: ["items", job] });
-      // Once the guard has seen that nothing is left to lose
-      requestAnimationFrame(() => void back());
     },
   });
 
   const finish = (id: string | undefined) => {
     setSettled(true);
-    if (job !== undefined) return use.mutate(id);
+    // Back only for someone still waiting here: these callbacks are not called once the page was left
+    // (and the frame lets the guard see that nothing is left to lose)
+    if (job !== undefined) return use.mutate(id, { onSuccess: () => void requestAnimationFrame(() => void back()) });
     requestAnimationFrame(() => void back());
   };
 
@@ -207,142 +207,145 @@ function Editor({ opened }: { opened?: NamedRule }) {
           subtitle={job === undefined ? m.rules_subtitleSamples() : m.rules_subtitleFiles()}
         />
       </div>
-      <Panel aria-label={m.rules_one()} className="overflow-hidden">
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-line px-4 py-4 sm:px-5">
-          <label className="flex min-w-0 flex-[0_1_22rem] flex-col gap-1 text-[13px] text-muted">
-            {m.rules_name()}
-            <input
-              className={cx(inputClass, "h-11 w-full text-sm")}
-              value={name}
-              maxLength={100}
-              placeholder={m.rules_nameExample()}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          {opened && !opened.own && <p className="m-0 flex-[1_1_14rem] pb-3 text-[13px] text-muted">{m.rules_builtinNote()}</p>}
-        </div>
-
-        <ol className="m-0 list-none p-0">
-          {steps.map((step, i) => {
-            const isOpen = single || open === step.id;
-            const out = result.names?.[i + 1]?.[0];
-            const off = step.enabled === false;
-            return (
-              <li
-                key={step.id}
-                draggable={!single && !isOpen}
-                onDragStart={() => setDrag(i)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (drag !== undefined) move(drag, i);
-                  setDrag(undefined);
-                }}
-                className={cx("border-b border-line", isOpen && !single && "bg-active/30", drag === i && "opacity-50")}
-              >
-                {!single && (
-                  <div className={cx("flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-1.5 sm:px-5", off && "opacity-60")}>
-                    <span aria-hidden="true" title={m.rules_drag()} className="cursor-grab text-faint">
-                      <GripIcon />
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!off}
-                      aria-label={m.rules_active({ n: i + 1 })}
-                      onClick={() => update(i, { enabled: off })}
-                      className={cx(
-                        "flex h-6 w-10 flex-none cursor-pointer rounded-full border-0 p-[3px] pointer-coarse:h-7 pointer-coarse:w-12",
-                        off ? "justify-start bg-line-3" : "justify-end bg-accent-fill",
-                      )}
-                    >
-                      <span className="h-[18px] w-[18px] rounded-full bg-strong pointer-coarse:h-[22px] pointer-coarse:w-[22px]" />
-                    </button>
-                    <button
-                      type="button"
-                      id={`step-${step.id}`}
-                      aria-expanded={isOpen}
-                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      onClick={() => setOpen(isOpen ? undefined : step.id)}
-                      onKeyDown={(e) => moveByKey(e, i)}
-                      className="min-h-9 min-w-0 flex-[1_1_12rem] cursor-pointer border-0 bg-transparent p-0 text-left text-sm font-medium text-ink pointer-coarse:min-h-11"
-                    >
-                      {localize(describeRule(step))}
-                    </button>
-                    <span className="min-w-0 flex-[1_1_14rem] font-mono text-xs text-muted [overflow-wrap:anywhere]">
-                      {out === undefined ? "" : out === result.names?.[i]?.[0] ? m.rules_nothingHere() : `→ ${out}`}
-                    </span>
-                    <LinkButton onClick={() => setOpen(isOpen ? undefined : step.id)}>
-                      {isOpen ? m.rules_close() : m.common_change()}
-                    </LinkButton>
-                  </div>
-                )}
-                {isOpen && (
-                  <div className={cx("flex flex-col gap-3 px-4 py-4 sm:px-5", !single && "pt-1 sm:pl-[70px]")}>
-                    <StepFields
-                      rule={step}
-                      onChange={(patch) => update(i, patch)}
-                      replaceWith={(next) => setSteps(steps.map((s, k) => (k === i ? next : s)))}
-                    />
-                    {result.error?.ruleIndex === i && (
-                      <p role="alert" className="m-0 text-sm text-danger">
-                        {m.rules_patternBroken()} {localize(result.error.message)}
-                      </p>
-                    )}
-                    {!single && (
-                      <div className="flex flex-wrap items-center gap-x-4">
-                        <LinkButton disabled={i === 0} aria-label={m.rules_moveUp({ n: i + 1 })} onClick={() => move(i, i - 1)}>
-                          {m.rules_up()}
-                        </LinkButton>
-                        <LinkButton
-                          disabled={i === steps.length - 1}
-                          aria-label={m.rules_moveDown({ n: i + 1 })}
-                          onClick={() => move(i, i + 1)}
-                        >
-                          {m.rules_down()}
-                        </LinkButton>
-                        <span className="flex-grow" />
-                        <LinkButton aria-label={m.rules_remove({ n: i + 1 })} onClick={() => drop(i)}>
-                          {m.rules_removeStep()}
-                        </LinkButton>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-        {removed && (
-          <div role="status" className="flex flex-wrap items-center gap-x-3 border-b border-line px-4 text-[13px] text-muted sm:px-5">
-            {m.rules_removed({ rule: localize(describeRule(removed.step)) })}
-            <LinkButton
-              onClick={() => {
-                const next = [...steps];
-                next.splice(Math.min(removed.index, next.length), 0, removed.step);
-                setSteps(next);
-                setOpen(removed.step.id);
-                setRemoved(undefined);
-              }}
-            >
-              {m.common_undo()}
-            </LinkButton>
+      {/* What is on its way cannot be edited: it would be lost without a word */}
+      <fieldset disabled={busy} className="contents">
+        <Panel aria-label={m.rules_one()} className="overflow-hidden">
+          <div className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-line px-4 py-4 sm:px-5">
+            <label className="flex min-w-0 flex-[0_1_22rem] flex-col gap-1 text-[13px] text-muted">
+              {m.rules_name()}
+              <input
+                className={cx(inputClass, "h-11 w-full text-sm")}
+                value={name}
+                maxLength={100}
+                placeholder={m.rules_nameExample()}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            {opened && !opened.own && <p className="m-0 flex-[1_1_14rem] pb-3 text-[13px] text-muted">{m.rules_builtinNote()}</p>}
           </div>
-        )}
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 sm:px-5">
-          {(steps.length !== 1 || changed > 0) && <Button onClick={add}>{m.rules_addStep()}</Button>}
-          <p role="status" className={cx("m-0 text-sm", unfinished ? "text-danger" : changed ? "text-ok" : "text-accent")}>
-            {unfinished
-              ? m.rules_patternUnfinished()
-              : emptySearch
-                ? m.rules_typeSearch()
-                : job !== undefined && facts.isPending
-                  ? m.workbench_computing()
-                  : changed
-                    ? m.rules_changes({ n: num(changed, localeOf()), total: num(samples.length, localeOf()), count: samples.length })
-                    : m.rules_changesNone()}
-          </p>
-        </div>
-      </Panel>
+
+          <ol className="m-0 list-none p-0">
+            {steps.map((step, i) => {
+              const isOpen = single || open === step.id;
+              const out = result.names?.[i + 1]?.[0];
+              const off = step.enabled === false;
+              return (
+                <li
+                  key={step.id}
+                  draggable={!single && !isOpen}
+                  onDragStart={() => setDrag(i)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (drag !== undefined) move(drag, i);
+                    setDrag(undefined);
+                  }}
+                  className={cx("border-b border-line", isOpen && !single && "bg-active/30", drag === i && "opacity-50")}
+                >
+                  {!single && (
+                    <div className={cx("flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-1.5 sm:px-5", off && "opacity-60")}>
+                      <span aria-hidden="true" title={m.rules_drag()} className="cursor-grab text-faint">
+                        <GripIcon />
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!off}
+                        aria-label={m.rules_active({ n: i + 1 })}
+                        onClick={() => update(i, { enabled: off })}
+                        className={cx(
+                          "flex h-6 w-10 flex-none cursor-pointer rounded-full border-0 p-[3px] pointer-coarse:h-7 pointer-coarse:w-12",
+                          off ? "justify-start bg-line-3" : "justify-end bg-accent-fill",
+                        )}
+                      >
+                        <span className="h-[18px] w-[18px] rounded-full bg-strong pointer-coarse:h-[22px] pointer-coarse:w-[22px]" />
+                      </button>
+                      <button
+                        type="button"
+                        id={`step-${step.id}`}
+                        aria-expanded={isOpen}
+                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                        onClick={() => setOpen(isOpen ? undefined : step.id)}
+                        onKeyDown={(e) => moveByKey(e, i)}
+                        className="min-h-9 min-w-0 flex-[1_1_12rem] cursor-pointer border-0 bg-transparent p-0 text-left text-sm font-medium text-ink pointer-coarse:min-h-11"
+                      >
+                        {localize(describeRule(step))}
+                      </button>
+                      <span className="min-w-0 flex-[1_1_14rem] font-mono text-xs text-muted [overflow-wrap:anywhere]">
+                        {out === undefined ? "" : out === result.names?.[i]?.[0] ? m.rules_nothingHere() : `→ ${out}`}
+                      </span>
+                      <LinkButton onClick={() => setOpen(isOpen ? undefined : step.id)}>
+                        {isOpen ? m.rules_close() : m.common_change()}
+                      </LinkButton>
+                    </div>
+                  )}
+                  {isOpen && (
+                    <div className={cx("flex flex-col gap-3 px-4 py-4 sm:px-5", !single && "pt-1 sm:pl-[70px]")}>
+                      <StepFields
+                        rule={step}
+                        onChange={(patch) => update(i, patch)}
+                        replaceWith={(next) => setSteps(steps.map((s, k) => (k === i ? next : s)))}
+                      />
+                      {result.error?.ruleIndex === i && (
+                        <p role="alert" className="m-0 text-sm text-danger">
+                          {m.rules_patternBroken()} {localize(result.error.message)}
+                        </p>
+                      )}
+                      {!single && (
+                        <div className="flex flex-wrap items-center gap-x-4">
+                          <LinkButton disabled={i === 0} aria-label={m.rules_moveUp({ n: i + 1 })} onClick={() => move(i, i - 1)}>
+                            {m.rules_up()}
+                          </LinkButton>
+                          <LinkButton
+                            disabled={i === steps.length - 1}
+                            aria-label={m.rules_moveDown({ n: i + 1 })}
+                            onClick={() => move(i, i + 1)}
+                          >
+                            {m.rules_down()}
+                          </LinkButton>
+                          <span className="flex-grow" />
+                          <LinkButton aria-label={m.rules_remove({ n: i + 1 })} onClick={() => drop(i)}>
+                            {m.rules_removeStep()}
+                          </LinkButton>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {removed && (
+            <div role="status" className="flex flex-wrap items-center gap-x-3 border-b border-line px-4 text-[13px] text-muted sm:px-5">
+              {m.rules_removed({ rule: localize(describeRule(removed.step)) })}
+              <LinkButton
+                onClick={() => {
+                  const next = [...steps];
+                  next.splice(Math.min(removed.index, next.length), 0, removed.step);
+                  setSteps(next);
+                  setOpen(removed.step.id);
+                  setRemoved(undefined);
+                }}
+              >
+                {m.common_undo()}
+              </LinkButton>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 sm:px-5">
+            {(steps.length !== 1 || changed > 0) && <Button onClick={add}>{m.rules_addStep()}</Button>}
+            <p role="status" className={cx("m-0 text-sm", unfinished ? "text-danger" : changed ? "text-ok" : "text-accent")}>
+              {unfinished
+                ? m.rules_patternUnfinished()
+                : emptySearch
+                  ? m.rules_typeSearch()
+                  : job !== undefined && facts.isPending
+                    ? m.workbench_computing()
+                    : changed
+                      ? m.rules_changes({ n: num(changed, localeOf()), total: num(samples.length, localeOf()), count: samples.length })
+                      : m.rules_changesNone()}
+            </p>
+          </div>
+        </Panel>
+      </fieldset>
 
       <ErrorNote error={facts.error ?? library.error} />
       {result.names && <Names before={before} after={after} />}
@@ -360,7 +363,7 @@ function Editor({ opened }: { opened?: NamedRule }) {
           </>
         )}
         <span className="flex-grow max-sm:hidden" />
-        <Button size="lg" className="max-sm:flex-1 max-sm:px-2" onClick={back}>
+        <Button size="lg" className="max-sm:flex-1 max-sm:px-2" onClick={back} disabled={busy}>
           {m.common_cancel()}
         </Button>
         {job !== undefined && (dirty || !opened) && (

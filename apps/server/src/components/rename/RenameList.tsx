@@ -228,7 +228,8 @@ export function RenameList({
                             c,
                             remember,
                           );
-                          setSearching(undefined);
+                          // Only its own search: another group's may be open by now
+                          setSearching((open) => (open === row.group.key ? undefined : open));
                         }}
                       />
                     </div>

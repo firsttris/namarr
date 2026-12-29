@@ -433,3 +433,64 @@ test("Nach dem Lauf bleiben offene Fragen beantwortbar, und die Antwort lässt s
   await page.getByRole("button", { name: "1 Datei verschieben" }).click();
   await expect.poll(() => fs.existsSync(path.join(movies, "The Matrix (1999)/The Matrix (1999).mp4"))).toBe(true);
 });
+
+test("Regeln: eine späte Antwort holt niemanden zurück, und was gespeichert wird, ändert sich nicht mehr", async ({ page }) => {
+  await page.goto("/rename?mode=rules");
+  await pick(page, "photos");
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await page.getByLabel("Suche", { exact: true }).fill("0");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // The new names take a while (a big job)
+  await page.route("**/_serverFn/**", async (r) => {
+    if ((r.request().postData() ?? "").includes("rules")) await held;
+    await r.continue();
+  });
+  await page.getByRole("button", { name: "Nur dieses Mal benutzen" }).click();
+  // What is on its way cannot be edited any more: it would be lost without a word
+  await expect(page.getByLabel("Suche", { exact: true })).toBeDisabled();
+  // Meanwhile the user goes elsewhere
+  await page.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("link", { name: "Verlauf" }).click();
+  const leave = page.getByRole("dialog").getByRole("button", { name: "Verlassen" });
+  if (await leave.isVisible().catch(() => false)) await leave.click();
+  await expect(page).toHaveURL(/\/history/);
+  release();
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/\/history/);
+});
+
+test("Anderer Treffer: eine späte Antwort schließt nicht die Suche, die inzwischen offen ist", async ({ page }) => {
+  const dir = path.join(data, "zwei-gruppen");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "Severance.S02E06.German.DL.1080p.WEB.h264-GRP.mkv"), "six");
+  fs.writeFileSync(path.join(dir, "Dune.2021.German.1080p.BluRay.mkv"), "dune");
+  await page.goto(`/rename?path=${encodeURIComponent(dir)}`);
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
+  const others = page.getByRole("grid").getByRole("button", { name: "Anderer Treffer" });
+  await expect(others).toHaveCount(2);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/_serverFn/**", async (r) => {
+    if ((r.request().postData() ?? "").includes("itemIds")) await held;
+    await r.continue();
+  });
+  await others.first().click();
+  const query = page.getByRole("grid").getByRole("searchbox", { name: "Suchbegriff" });
+  await page
+    .getByRole("grid")
+    .getByRole("button", { name: /jetzt gewählt/ })
+    .click();
+  // The other group's search, while the first choice is still on its way
+  await others.last().click();
+  await expect(query).toHaveCount(1);
+  const asked = await query.inputValue();
+  const answered = page.waitForResponse((r) => (r.request().postData() ?? "").includes("itemIds"));
+  release();
+  await answered;
+  await page.waitForTimeout(1000);
+  await expect(query).toHaveValue(asked);
+});
