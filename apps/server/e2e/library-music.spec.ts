@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { writeTags } from "../../../packages/core/src/tags/index.ts";
 
 /** Its own process: a music folder in the shared one would change what the other specs see. */
@@ -63,6 +63,29 @@ test.afterAll(() => {
   proc.kill("SIGTERM");
 });
 
+/** Nothing of the album's card may stick out of it on a phone, in either language. */
+async function fitsPhones(page: Page) {
+  const size = page.viewportSize()!;
+  for (const language of ["de", "en"]) {
+    await page.context().addCookies([{ name: "namarr_lang", value: language, url: base }]);
+    await page.reload();
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      const outside = await page.getByRole("heading", { level: 1 }).evaluate((heading) => {
+        const card = heading.closest(".grid")!;
+        const { left, right } = card.getBoundingClientRect();
+        return [...card.querySelectorAll("*")]
+          .filter((e) => e.getBoundingClientRect().right > right + 0.5 || e.getBoundingClientRect().left < left - 0.5)
+          .map((e) => e.textContent);
+      });
+      expect({ language, width, outside }).toEqual({ language, width, outside: [] });
+    }
+  }
+  await page.context().addCookies([{ name: "namarr_lang", value: "de", url: base }]);
+  await page.setViewportSize(size);
+  await page.reload();
+}
+
 test("Musik in der Mediathek: einlesen, Liste, Albumseite, zum Umbenennen", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Benutzername").fill("mediathek");
@@ -112,6 +135,7 @@ test("Musik in der Mediathek: einlesen, Liste, Albumseite, zum Umbenennen", asyn
   await expect(page.getByRole("listitem").filter({ hasText: "Last Light" })).toContainText("keine Datei");
   await expect(page.getByRole("listitem").filter({ hasText: "Long Way Home" })).toContainText("Tags fehlen");
   await expect(page.getByRole("button", { name: "Falsches Album" })).toBeVisible();
+  await fitsPhones(page);
   await page.getByRole("button", { name: "Ignorieren", exact: true }).click();
   await expect(page.getByRole("button", { name: "Nicht mehr ignorieren" })).toBeVisible();
   await page.getByRole("button", { name: "Nicht mehr ignorieren" }).click();

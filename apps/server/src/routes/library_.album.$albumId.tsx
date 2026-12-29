@@ -93,9 +93,9 @@ function AlbumPage() {
   return (
     <div className="flex flex-col gap-5">
       {back}
-      <Panel className="grid grid-cols-[6rem_minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6 sm:p-7">
-        <AlbumCover album={album} className="w-full self-start rounded-xl border border-line-2 shadow-lg" />
-        <div className="flex min-w-0 flex-col gap-2 self-center sm:gap-3">
+      <Panel className="grid grid-cols-[6rem_minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[1fr_auto] sm:gap-x-6 sm:gap-y-3 sm:p-7">
+        <AlbumCover album={album} className="w-full self-start rounded-xl border border-line-2 shadow-lg sm:row-span-2" />
+        <div className="flex min-w-0 flex-col gap-2 self-center sm:gap-3 sm:self-end">
           <div className="flex flex-col gap-1">
             <h1 className="m-0 text-2xl font-bold tracking-tight text-strong sm:text-3xl">
               {album.year ? `${album.title} (${album.year})` : album.title}
@@ -108,6 +108,9 @@ function AlbumPage() {
               {f}
             </p>
           ))}
+        </div>
+        {/* On phones below cover and text, over the whole card: the column next to the cover is too narrow */}
+        <div className="col-span-2 flex min-w-0 flex-col gap-2 sm:col-span-1 sm:col-start-2">
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {toCorrect && (
               <Button
