@@ -1,5 +1,5 @@
 ---
-title: The self-hosted renamer for movies, series and anime
+title: The self-hosted renamer for movies, series, anime and music
 description: >-
   namarr renames movies, series, anime and music on your own server: FileBot-style matching against
   TMDB, TheTVDB, TVmaze, AniDB and MusicBrainz, ReNamer-style rules for everything else. Every change
@@ -31,7 +31,7 @@ and every change can be undone.</p>
 </div>
 
 <div class="showcase-shot showcase-shot--hero" markdown>
-![namarr workbench: eight Severance files with their new names, the template editor and the selected episode](screenshot-workbench.png){ width="1600" height="960" }
+![namarr rename page: a season of Severance with old and new names side by side, the sample file skipped, and the button that moves seven files](screenshot-workbench.png){ width="1600" height="960" }
 </div>
 
 <div class="showcase-feature showcase-feature--ganz showcase-feature--flip" markdown>
@@ -42,8 +42,8 @@ and every change can be undone.</p>
 
 `Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv` looked up in TMDB, TheTVDB, TVmaze or AniDB,
 with the match and its confidence. IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`) are read
-directly, ffprobe fills in resolution and codec where the name has none. New jobs start in test mode
-and only show old → new, as on the rename page above; pick another match if one is wrong.
+directly, ffprobe fills in resolution and codec where the name has none. The rename page shows old → new
+first, as above, and nothing moves until you press the button; pick another match if one is wrong.
 
 [Metadata sources](metadata.md) · [The list](workbench.md#the-list)
 </div>
@@ -66,6 +66,24 @@ when one is done. Sure matches go through, uncertain ones wait in the inbox for 
 </div>
 <div class="showcase-shot" markdown>
 ![namarr dashboard: renamed today, inbox, matched automatically and undoable operations, three files waiting for approval, two watch folders and the recent jobs](screenshot-dashboard.png){ width="1600" height="960" loading="lazy" }
+</div>
+</div>
+
+<div class="showcase-feature showcase-feature--flip" markdown>
+<div markdown>
+<span class="showcase-kicker">Library</span>
+
+## What is there, and what is wrong with it
+
+Films, series, film series and albums with what is missing, there twice or wrongly named. Videos that
+could be better, what takes the space, a table to clean up, and conversion to H.265 or AV1 with the
+original kept until you delete it.
+
+[Library](library.md) · [Could be better](library.md#could-be-better) · [Clean up](library.md#clean-up)
+</div>
+<div class="showcase-shot" markdown>
+![namarr library: seven films and series, marked with missing episodes, a duplicate and wrong names](screenshot-library.png){ width="1600" height="960" loading="lazy" }
+![namarr library: five albums with their covers, one with a missing song](screenshot-albums.png){ .showcase-next width="1600" height="960" loading="lazy" }
 </div>
 </div>
 

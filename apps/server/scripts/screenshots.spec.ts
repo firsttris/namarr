@@ -3,12 +3,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { shotsData } from "./screenshots-setup";
 
 /**
- * The README pictures docs/screenshot-dashboard.png and docs/screenshot-workbench.png, and
+ * The README pictures docs/screenshot-dashboard.png, docs/screenshot-workbench.png,
+ * docs/screenshot-library.png and docs/screenshot-albums.png, and
  * docs/screenshot-inbox.png and docs/screenshot-history.png for the AppImage catalog (its AppStream
  * metadata in packaging/appimage), in English,
  * from the demo backend (offline catalog) and the fake files of scripts/screenshots-setup.ts:
- * two libraries, two watch folders, three hook jobs (one renamed right away, two waiting in the
- * inbox), a season of Severance on the rename page. Run: bun run docs:screenshots
+ * three library folders, two watch folders, three hook jobs (one renamed right away, two waiting in the
+ * inbox), a season of Severance on the rename page, then the library. Run: bun run docs:screenshots
  */
 
 test.describe.configure({ mode: "serial" });
@@ -34,6 +35,7 @@ test("libraries and watch folders", async ({ page }) => {
   for (const [folder, kind] of [
     [at("media/tv"), "series"],
     [at("media/movies"), "movies"],
+    [at("media/music"), "music"],
   ] as const) {
     await page.getByRole("button", { name: "+ Add folder" }).click();
     const row = page.getByRole("group").last();
@@ -117,4 +119,26 @@ test("dashboard", async ({ page }) => {
   await expect(page.getByText("Waiting for approval")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await shot(page, "dashboard");
+});
+
+// Last: reading the library must not change what the other pictures show
+test("library with films and series, and its albums", async ({ page }) => {
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  const done = page.getByRole("status").filter({ hasText: "new files" });
+  await expect(done).toBeVisible({ timeout: 60_000 });
+  await done.locator("..").getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByRole("link", { name: /Frieren/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.mouse.move(0, 0);
+  await shot(page, "library");
+
+  await page.getByRole("button", { name: /^Music/ }).click();
+  await expect(page.getByRole("link", { name: /Static Garden/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect
+    .poll(() => page.locator("main img").evaluateAll((images) => images.every((i) => (i as HTMLImageElement).complete)))
+    .toBe(true);
+  await page.mouse.move(0, 0);
+  await shot(page, "albums");
 });

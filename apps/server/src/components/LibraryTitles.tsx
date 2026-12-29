@@ -120,12 +120,12 @@ export const LibraryTitles = memo(function LibraryTitles({
                 )}
                 {t.duplicateCount > 0 && (
                   <span className="rounded-md border border-line-2 bg-bg/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-danger backdrop-blur-xs">
-                    {m.library_duplicatesBadge({ n: t.duplicateCount })}
+                    {m.library_duplicatesBadge({ n: t.duplicateCount, count: t.duplicateCount })}
                   </span>
                 )}
                 {t.wrongNameCount > 0 && (
                   <span className="rounded-md border border-line-2 bg-bg/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink backdrop-blur-xs">
-                    {m.library_wrongBadge({ n: t.wrongNameCount })}
+                    {m.library_wrongBadge({ n: t.wrongNameCount, count: t.wrongNameCount })}
                   </span>
                 )}
                 {t.ignored && (
@@ -147,7 +147,7 @@ export const LibraryTitles = memo(function LibraryTitles({
               <div className="flex items-center justify-between gap-2 text-xs text-muted">
                 <span className="font-mono">{t.year ?? "—"}</span>
                 <span className="truncate font-mono">
-                  {t.kind === "series" ? `${t.haveEpisodes}/${t.totalEpisodes}` : m.library_movieFiles({ n: t.fileCount })}
+                  {t.kind === "series" ? `${t.haveEpisodes}/${t.totalEpisodes}` : m.library_fileCount({ n: t.fileCount })}
                 </span>
               </div>
               {t.upcomingCount > 0 && <div className="text-[11px] text-info">{m.library_upcomingCount({ n: t.upcomingCount })}</div>}
@@ -235,12 +235,12 @@ export const LibraryTitles = memo(function LibraryTitles({
                   )}
                   {t.duplicateCount > 0 && (
                     <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-danger">
-                      {m.library_duplicatesBadge({ n: t.duplicateCount })}
+                      {m.library_duplicatesBadge({ n: t.duplicateCount, count: t.duplicateCount })}
                     </span>
                   )}
                   {t.wrongNameCount > 0 && (
                     <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-accent">
-                      {m.library_wrongBadge({ n: t.wrongNameCount })}
+                      {m.library_wrongBadge({ n: t.wrongNameCount, count: t.wrongNameCount })}
                     </span>
                   )}
                   {t.ignored && <span className="rounded bg-panel-2 px-1.5 py-0.5 text-dim">{m.library_ignoredBadge()}</span>}
@@ -350,12 +350,12 @@ export const LibraryTitles = memo(function LibraryTitles({
                   )}
                   {t.duplicateCount > 0 && (
                     <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-danger">
-                      {m.library_duplicatesBadge({ n: t.duplicateCount })}
+                      {m.library_duplicatesBadge({ n: t.duplicateCount, count: t.duplicateCount })}
                     </span>
                   )}
                   {t.wrongNameCount > 0 && (
                     <span className="rounded bg-panel-2 px-1.5 py-0.5 font-medium text-accent">
-                      {m.library_wrongBadge({ n: t.wrongNameCount })}
+                      {m.library_wrongBadge({ n: t.wrongNameCount, count: t.wrongNameCount })}
                     </span>
                   )}
                   {t.ignored && <span className="rounded bg-panel-2 px-1.5 py-0.5 text-dim">{m.library_ignoredBadge()}</span>}

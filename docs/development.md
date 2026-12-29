@@ -109,14 +109,16 @@ comes out, in `matches.yaml` next to it.
 
 ## Screenshots
 
-The README pictures `docs/screenshot-dashboard.png` and `docs/screenshot-workbench.png` come from the
-demo backend, in English: `apps/server/scripts/screenshots.spec.ts` sets up two libraries, two watch
-folders and three download-client jobs (one renamed, two in the inbox) on the fake files of
-`scripts/screenshots-setup.ts`, then takes the rename page with a season of Severance and the
-dashboard. `bun run docs:screenshots` builds, takes them and renders `docs/social-preview.png` from
-them (`bun run docs:social-preview` alone renders only that). The fake files go to `/data`, like in
-the container, so the paths in the pictures read as in real use; `SHOTS_DATA=/tmp/namarr-shots`
-puts them elsewhere.
+The pictures `docs/screenshot-*.png` come from the demo backend, in English:
+`apps/server/scripts/screenshots.spec.ts` sets up three library folders, two watch folders and three
+download-client jobs (one renamed, two in the inbox) on the fake files of `scripts/screenshots-setup.ts`,
+then takes the rename page with a season of Severance, the inbox, the history, the dashboard and the
+library (films and series, and albums). The README, the home page and the AppImage's AppStream metadata
+use them. The demo backend is offline, so films and series show their title instead of a poster; the
+album covers are drawn by the setup, and a stand-in answers for `ffprobe`. `bun run docs:screenshots`
+builds, takes them and renders `docs/social-preview.png` from them (`bun run docs:social-preview` alone
+renders only that). The fake files go to `/data`, like in the container, so the paths in the pictures read
+as in real use; `SHOTS_DATA=/tmp/namarr-shots` puts them elsewhere.
 
 After a change to the look, run **Update screenshots** (Actions → Run workflow,
 `.github/workflows/screenshots.yml`) on the branch: it takes the pictures in the official
@@ -208,5 +210,9 @@ Run workflow).
   entries onto TVDB seasons (anime lists) is open.
 - **M6 libraries and formats**: folders with movie and series libraries, naming formats instead of
   profiles and detecting the format of an existing library are done.
+- **Music**: album matching against MusicBrainz, tags and covers are done.
+- **Library**: the overview with films, series, film series and albums, *Could be better*, upcoming
+  episodes, storage, clean up, trash and making videos smaller are done.
+- **AppImage and license** (AGPL-3.0): done.
 
-Still open: a license, name reservation, a desktop app.
+Still open: name reservation.

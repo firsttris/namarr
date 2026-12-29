@@ -7,11 +7,11 @@
   <img src="docs/banner-light.png" alt="namarr: Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv becomes Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv" width="900">
 </picture>
 
-**The self-hosted renamer for movies, series and anime: a FileBot alternative for your home server.**
+**The self-hosted renamer for movies, series, anime and music: a FileBot alternative for your home server.**
 
-FileBot-style matching against TMDB, TheTVDB, TVmaze and AniDB, and ReNamer-style rules for everything else, in one
-web UI in one Docker container, or as an AppImage on your Linux desktop. Every change starts as a preview, and every
-change can be undone.
+FileBot-style matching against TMDB, TheTVDB, TVmaze, AniDB and MusicBrainz, and ReNamer-style rules for everything
+else, in one web UI in one Docker container, or as an AppImage on your Linux desktop. Every change starts as a preview,
+and every change can be undone.
 
 [![CI](https://github.com/firsttris/namarr/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/namarr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/namarr?logo=github&label=release)](https://github.com/firsttris/namarr/releases/latest)
@@ -28,17 +28,18 @@ change can be undone.
 [Documentation](https://firsttris.github.io/namarr/) •
 [Development](#development)
 
-🖼️ **[Tour in pictures](https://firsttris.github.io/namarr/)**: renaming, matching and the inbox, without installing anything
+🖼️ **[Tour in pictures](https://firsttris.github.io/namarr/)**: renaming, the library and the inbox, without installing anything
 
 📥 **Sibling project: [Haul](https://github.com/firsttris/haul)**, the self-hosted download manager that fetches what namarr names, in the same look
 
-<sub>Deutsch: namarr benennt Filme, Serien, Anime und Musik auf deinem eigenen Server um, mit Abgleich gegen TMDB, TheTVDB, TVmaze, AniDB und MusicBrainz und Regeln wie in ReNamer; jede Änderung beginnt als Vorschau und lässt sich rückgängig machen. Die Oberfläche gibt es auf Deutsch und Englisch, die [Dokumentation](https://firsttris.github.io/namarr/) auf Englisch.</sub>
+<sub>Deutsch: namarr benennt Filme, Serien, Anime und Musik auf deinem eigenen Server um, mit Abgleich gegen TMDB, TheTVDB, TVmaze, AniDB und MusicBrainz und Regeln wie in ReNamer; jede Änderung beginnt als Vorschau und lässt sich rückgängig machen, und die Mediathek zeigt, was fehlt, doppelt ist oder besser sein könnte. Die Oberfläche gibt es auf Deutsch und Englisch, die [Dokumentation](https://firsttris.github.io/namarr/) auf Englisch.</sub>
 
 </div>
 
 > [!TIP]
-> **Nothing moves until you say so:** new jobs start in test mode and only show old → new. Every rename lands in
-> the history and can be undone per file, per job or everything since a day
+> **Preview first:** the rename page shows old → new, and nothing moves until you press the button. Watch folders and
+> the download hook rename on their own only what is above the auto threshold; the rest waits in the inbox. Every
+> rename lands in the history and can be undone per file, per job or everything since a day
 > (see [Actions](https://firsttris.github.io/namarr/workbench.html#actions)).
 
 ## Why namarr?
@@ -50,13 +51,15 @@ Jellyfin, Emby and Kodi want something else. namarr looks every file up in a rea
 new name before anything happens, and puts the file where your media server expects it. It runs on your own server,
 next to your download client.
 
-**For whom?** Anyone with a home server and a media library: movies, series and anime from downloads or old
-collections, and for everything else (photos, music, scans) rules like in ReNamer.
+**For whom?** Anyone with a home server and a media library: movies, series, anime and music from downloads or old
+collections, and for everything else (photos, scans) rules like in ReNamer.
 
 - **One way from download to library**: watch folder, match, preview, rename, library refresh
 - **Preview instead of "trust me"**: every name shows old → new with the match, its confidence and the reason;
   uncertain matches wait in an inbox for you
 - **Undo, always**: per file, per job or everything since a day, as long as the target is unchanged
+- **Your library at a glance**: what is missing, there twice or wrongly named, what could be better and what takes
+  the space
 - **Your names, your format**: Plex, Jellyfin, Emby and Kodi built in, or your own template, or the format
   **detected from your existing library**
 
@@ -67,7 +70,8 @@ Short per area; the details are on the linked page of the [documentation](https:
 | Area | What namarr does |
 |---|---|
 | 🎬 [Movies, series, anime](https://firsttris.github.io/namarr/metadata.html) | Matching against TMDB, TheTVDB, TVmaze and AniDB, IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`), aired, DVD and absolute order, ffprobe for names without resolution or codec |
-| 🎵 [Music](https://firsttris.github.io/namarr/workbench.html#music) | Albums like a season pack: matching against MusicBrainz by tags, folder and file names, track count and track lengths, `[mbid-…]` in folder names, multi-disc albums, compilations, built-in formats for Jellyfin, Emby, Plex, Kodi and Navidrome; tags and covers on request, with preview and undo; otherwise files are only renamed or moved. The library lists albums with missing songs, duplicates, wrong names and missing covers or tags |
+| 🎵 [Music](https://firsttris.github.io/namarr/workbench.html#music) | Albums like a season pack: matching against MusicBrainz by tags, folder and file names, track count and track lengths, `[mbid-…]` in folder names, multi-disc albums, compilations, built-in formats for Jellyfin, Emby, Plex, Kodi and Navidrome; tags and covers on request, with preview and undo; otherwise files are only renamed or moved |
+| 📚 [Library](https://firsttris.github.io/namarr/library.html) | Films, series, [film series](https://firsttris.github.io/namarr/library.html#film-series) and albums with what is missing, there twice or wrongly named; videos without your audio or subtitle language, damaged or cut off, on request also [silent damage](https://firsttris.github.io/namarr/library.html#silent-damage) (bit rot); [Upcoming](https://firsttris.github.io/namarr/library.html#upcoming) episodes, [Could be better](https://firsttris.github.io/namarr/library.html#could-be-better) with a comparison before replacing, [storage](https://firsttris.github.io/namarr/library.html#storage), [clean up](https://firsttris.github.io/namarr/library.html#clean-up) with optional [IMDb ratings](https://firsttris.github.io/namarr/library.html#imdb-ratings) and a [trash](https://firsttris.github.io/namarr/library.html#trash) |
 | 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Old and new names before anything moves, keyboard control, another match per title, choices remembered per release name, undo per file, job or everything since a day |
 | ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite (old file to the trash), suffix, or *keep better* by resolution, source, HDR, codec and audio |
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
@@ -75,8 +79,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
 | 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
 | 📦 [Packed downloads](https://firsttris.github.io/namarr/automation.html#packed-downloads) | Takes videos and subtitles out of RAR, ZIP and 7z archives, also in volumes, and leaves the archives for seeding |
-| 📚 [Libraries](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
-| 🩺 [Library check-up](https://firsttris.github.io/namarr/library.html#condition-of-the-files) | Finds files without your audio or subtitle language, damaged and cut-off videos, missing episodes, gaps in [film series](https://firsttris.github.io/namarr/library.html#film-series), duplicates, what takes the space and one table to [clean up](https://firsttris.github.io/namarr/library.html#clean-up) your films and series, and on request [silent damage](https://firsttris.github.io/namarr/library.html#silent-damage) (bit rot); [replaces what could be better](https://firsttris.github.io/namarr/library.html#could-be-better) after comparing both files |
+| 📁 [Folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
 | 📦 [Make smaller](https://firsttris.github.io/namarr/library.html#make-a-video-smaller) | Converts a film or episode to H.265 or AV1; says before what it gets and how long it takes, checks the new file and keeps the original until you delete it |
 | ⏭️ [Intros](https://firsttris.github.io/namarr/library.html#find-intro) | Finds the opening of a season by the sound its episodes share and writes chapters into MKV, checked by ear before and undone at any time |
 | ▶️ [Watch](https://firsttris.github.io/namarr/library.html#in-an-external-player) | Preview in the browser, or open the unchanged file in VLC, mpv and other players over a short-lived link |
@@ -107,6 +110,9 @@ example AniDB for an anime folder. Details: [Metadata sources](https://firsttris
 <table>
   <tr>
     <td><a href="docs/screenshot-workbench.png?raw=true"><img src="docs/screenshot-workbench.png" alt="namarr rename page: Severance files with their old and new names side by side"></a><br><sub><b>Rename</b>: a season of Severance, old → new</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshot-library.png?raw=true"><img src="docs/screenshot-library.png" alt="namarr library: films and series, some marked with missing episodes, a duplicate or a wrong name"></a><br><sub><b>Library</b>: what is there, and what is wrong with it</sub></td>
   </tr>
   <tr>
     <td><a href="docs/screenshot-dashboard.png?raw=true"><img src="docs/screenshot-dashboard.png" alt="namarr dashboard with the inbox, watch folders and recent jobs"></a><br><sub><b>Dashboard</b>: inbox, watch folders and the latest jobs at a glance</sub></td>
@@ -213,10 +219,11 @@ The software is free (AGPL). TMDB, TheTVDB and AniDB need your own key or client
 <details>
 <summary><b>Will it mess up my library?</b></summary>
 
-Not without you seeing it first: new jobs start in test mode and only show old → new, conflicts included. When you
-run a job, every operation lands in the history and can be undone per file, per job or everything since a day, as
-long as the target file is unchanged. A file replaced by *Overwrite* or *keep better* is kept in the trash and restored
-on undo ([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
+On the rename page you see old → new first, conflicts included, and nothing moves until you press the button. Watch
+folders and the download hook rename on their own only above the auto threshold. Every operation lands in the history
+and can be undone per file, per job or everything since a day, as long as the target file is unchanged. A file replaced
+by *Overwrite* or *keep better* is kept in the trash and restored on undo
+([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
 [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts)).
 </details>
 
@@ -284,7 +291,8 @@ entry in the parser corpus ([Parser corpus](https://firsttris.github.io/namarr/d
 
 Everything in detail, with search: **https://firsttris.github.io/namarr/**. To get started
 [Installation](https://firsttris.github.io/namarr/installation.html) and the
-[Rename](https://firsttris.github.io/namarr/workbench.html), for downloads that rename themselves
+[Rename](https://firsttris.github.io/namarr/workbench.html), for what you already have the
+[Library](https://firsttris.github.io/namarr/library.html), for downloads that rename themselves
 [Automation](https://firsttris.github.io/namarr/automation.html), for the databases behind the names
 [Metadata sources](https://firsttris.github.io/namarr/metadata.html), and for the current state the
 [Roadmap](https://firsttris.github.io/namarr/development.html#roadmap). The home page is a

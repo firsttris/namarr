@@ -1217,11 +1217,22 @@
   "library_filterIgnored": "Ignored",
   "library_overviewEmpty": "No titles recorded yet.",
   "library_episodesProgress": "{have} of {total} episodes",
-  "library_movieFiles": "{n} file(s)",
   "library_missingCount": "{n} missing",
   "library_upcomingCount": "{n} upcoming",
-  "library_duplicatesBadge": "{n} duplicates",
-  "library_wrongBadge": "{n} wrong name",
+  "library_duplicatesBadge": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} duplicate", "countPlural=other": "{n} duplicates" }
+    }
+  ],
+  "library_wrongBadge": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{n} wrong name", "countPlural=other": "{n} wrong names" }
+    }
+  ],
   "library_ignoredBadge": "Ignored",
   "library_viewCalendar": "Calendar",
   "library_calendarPrev": "Previous month",

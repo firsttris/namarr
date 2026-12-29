@@ -64,6 +64,10 @@
   object-position: top left;
 }
 
+.md-typeset .showcase-shot img.showcase-next {
+  margin-top: 1rem;
+}
+
 .showcase-feature {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
