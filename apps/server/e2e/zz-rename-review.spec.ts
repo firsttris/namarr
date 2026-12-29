@@ -193,3 +193,44 @@ test("eine Regel, die der Server nicht annimmt, geht nicht ohne Nachfrage verlor
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page).toHaveURL(/formats\/rule/);
 });
+
+test("mit einem angeklickten Zähler steht da, dass der Knopf auch Dateien bewegt, die nicht zu sehen sind", async ({ page }) => {
+  files("hidden", ["Severance.S02E08.German.DL.1080p.WEB.h264-GRP.mkv", "Severance.S02E09.German.DL.1080p.WEB.h264-GRP.mkv"]);
+  files("hidden", ["xxx_clip.mp4"]);
+  await preview(page, "hidden", "media");
+  await page.getByLabel("Ziel", { exact: true }).selectOption("");
+  await grid(page)
+    .getByRole("checkbox", { name: /S02E09/ })
+    .click();
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  await expect(page.getByRole("button", { name: "Weitere umbenennen" })).toBeVisible();
+  const card = page.getByRole("region", { name: /ist das\? xxx_clip\.mp4/ });
+  await card.getByRole("button", { name: "Selbst suchen" }).click();
+  await card.getByLabel("Art").selectOption("movie");
+  await card.getByLabel("Suchbegriff").fill("Matrix");
+  await card.getByRole("button", { name: /The Matrix/ }).click();
+  await expect(page.getByRole("button", { name: "1 Datei verschieben" })).toBeVisible();
+  await page.getByRole("button", { name: "1 übersprungen" }).click();
+  await expect(page.getByText(/Auch mit Filter/)).toBeVisible();
+});
+
+test("während eines Laufs wird nicht bei jedem Schritt neu gesucht, was liegen bleibt", async ({ page }) => {
+  files(
+    "walks",
+    Array.from({ length: 1500 }, (_, i) => `w_${i + 1000}.txt`),
+  );
+  await preview(page, "walks", "rules");
+  await numbering(page);
+  // Not part of the job: every answer about what stays behind names it
+  files("walks", ["later.xyz"]);
+  let asked = 0;
+  page.on("response", async (response) => {
+    if (!response.url().includes("/_serverFn/")) return;
+    if ((await response.text().catch(() => "")).includes("later.xyz")) asked++;
+  });
+  await page.getByRole("button", { name: "1.500 Dateien umbenennen" }).click();
+  await expect(page.getByRole("button", { name: "1 andere nicht gesucht" })).toBeVisible({ timeout: 120_000 });
+  await page.waitForTimeout(1000);
+  expect(asked).toBeGreaterThan(0);
+  expect(asked).toBeLessThanOrEqual(2);
+});

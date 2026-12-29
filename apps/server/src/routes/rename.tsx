@@ -449,10 +449,11 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const [picked, setPicked] = useState<Rest | "others">();
 
   const leftovers = useQuery({
-    // Asked again after a run: what it could not take along lies there now
+    // Asked again after a run: what it could not take along lies there now. Not while it goes: every answer walks the
+    // whole source folders
     queryKey: ["leftovers", jobId, list.length, list.filter((i) => i.state === "done").length, job.data?.job.status],
     queryFn: () => getLeftovers({ data: { jobId } }),
-    enabled: items.data !== undefined,
+    enabled: items.data !== undefined && job.data !== undefined && !BUSY.includes(progress[jobId]?.status ?? job.data.job.status),
   });
   // How many files each count stands for; the button shows exactly these, both by `restOf`
   const rests = useMemo(() => {
@@ -576,7 +577,9 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   };
   // Another template or rule is the way out of what these say; sending the same again is not
   const onRetry = /"(template|rules)_/.test(String(recompute.error)) ? undefined : tryAgain;
-  const hidden = filtering ? todo.length - runnable(filterRows(list, q, only), way, conflict).length : 0;
+  // Whatever narrows the list, a filter or a count: the button runs the files that are not in it too
+  const inList = new Set((view || filtering ? shown : list).map((i) => i.id));
+  const hidden = view || filtering ? todo.filter((i) => !inList.has(i.id)).length : 0;
 
   /** Matching anew starts a job of its own: what was changed by hand in this one is not in it. */
   const startOver = async (extra: Parameters<typeof rematch.mutate>[0]): Promise<boolean> => {
