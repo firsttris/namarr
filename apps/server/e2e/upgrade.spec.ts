@@ -245,7 +245,7 @@ test("Sortieren über die Spaltenköpfe: aria-sort und die Reihenfolge in Worten
   await expect(titles()).toHaveText(["Dune", "Quiet Harbour"]);
 });
 
-test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und die Sicherung löschen", async ({ page }) => {
+test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig löschen", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
   await page.goto("/library?tab=upgrade");
@@ -287,9 +287,9 @@ test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und die Sicherun
 
   await expect(arrived.getByText("Wirklich besser")).toBeVisible({ timeout: 30_000 });
   await arrived.getByRole("button", { name: "Ersetzen" }).click();
-  await page.getByRole("button", { name: "Sicherung löschen" }).click({ timeout: 30_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "Sicherung löschen" }).click();
-  await expect(page.getByText("Die Sicherung ist gelöscht.")).toBeVisible();
+  await page.getByRole("button", { name: "Endgültig löschen" }).click({ timeout: 30_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(page.getByText("Die alte Datei ist endgültig gelöscht.")).toBeVisible();
   expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
 
   await expect(page.getByRole("link", { name: "Dune" })).toHaveCount(0, { timeout: 30_000 });
