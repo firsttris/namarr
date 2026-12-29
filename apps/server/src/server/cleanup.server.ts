@@ -24,7 +24,7 @@ import {
 } from "@namarr/db";
 import { type CleanupFilm, type CleanupVersion, versionGroups, weakGenre, weakLines } from "~/lib/cleanup";
 import { isExtra } from "~/lib/library-copies";
-import { formatName } from "~/lib/library-savings";
+import { estimatedSize, formatName } from "~/lib/library-savings";
 import type { WatchedMode } from "~/lib/watched";
 import type { CriticsFilm, OmdbRatings, OmdbStatus } from "./omdb.server.ts";
 import type { DeleteResult, DeleteUnit, PreviewUnit, WatchedService, WatchedState } from "./watched.server.ts";
@@ -49,6 +49,8 @@ export type CleanupOverview = {
   /** What it says can be told: "never watched" and "not for long" mean something. */
   watchKnown: boolean;
   ratings: boolean;
+  /** How long backups are kept, as the dialog for shrinking says it; null: until deleted by hand. */
+  backupDays: number | null;
   /** Something is being loaded that will change the list. */
   busy: boolean;
   at: number;
@@ -246,6 +248,7 @@ export class CleanupService {
       configured,
       watchKnown: state !== undefined && configured && !blind(state, configured),
       ratings: Boolean(all.imdb?.enabled),
+      backupDays: all.backupDays ?? null,
       busy: Boolean(ratings?.busy || info?.busy || (all.critics?.enabled && omdb?.status(wanted).busy)),
       at: state?.at ?? this.now(),
     };
@@ -393,9 +396,19 @@ function versionsOf(files: LibraryFileRow[]): CleanupVersion[] {
         size: group.reduce((n, f) => n + f.file.size, 0),
         audio: [...new Set(group.flatMap((f) => f.file.media?.audio.map((a) => a.language ?? "und") ?? []))],
         edition: first.edition ?? undefined,
+        savings: savingsOf(group.map((f) => f.file)),
       };
     })
     .sort((a, b) => (b.rank ?? -1) - (a.rank ?? -1) || b.size - a.size || a.id - b.id);
+}
+
+/** What converting these files is estimated to save, as the storage page says it; undefined: not worth it. */
+function savingsOf(files: LibraryFileRow[]): number | undefined {
+  const saved = files.reduce((n, f) => {
+    const after = estimatedSize(f);
+    return after === undefined ? n : n + f.size - after;
+  }, 0);
+  return saved || undefined;
 }
 
 /** No track and no subtitle in a language the user understands, and every one of them says its language. */

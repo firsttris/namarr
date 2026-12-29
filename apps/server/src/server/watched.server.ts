@@ -19,6 +19,7 @@ import {
   type LibraryFileRow,
   type LibraryRestore,
   type LibraryTitleRow,
+  listConversions,
   listLibraryFiles,
   listLibraryTitles,
   OPEN,
@@ -324,7 +325,13 @@ export class WatchedService {
           const found = await this.collect(unit, all);
           const { files, rows } = found;
           if (found.signature !== signature) throw new Skip(msg("gone_skip_files"));
-          if (files.some((f) => isBeingHandled(this.deps.db, f.path))) throw new Skip(msg("gone_skip_busy"));
+          const converting = new Set(
+            listConversions(this.deps.db)
+              .filter((c) => c.state === "queued" || c.state === "running")
+              .map((c) => c.fileId),
+          );
+          if (files.some((f) => isBeingHandled(this.deps.db, f.path)) || unit.fileRows.some((f) => converting.has(f.id)))
+            throw new Skip(msg("gone_skip_busy"));
           const operationIds = await this.moveAside(unit, files, rows);
           out.push({ ...named, status: "deleted", frees: freedBytes(files), operationIds });
         } catch (e) {

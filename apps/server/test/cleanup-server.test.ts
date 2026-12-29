@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  addConversion,
   type Db,
   getLibraryFileByPath,
   getSettings,
@@ -20,6 +21,7 @@ import {
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { estimatedSize } from "~/lib/library-savings";
 import { CleanupService } from "~/server/cleanup.server";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
@@ -238,6 +240,19 @@ describe("Aufräumen: was die Liste sagt", () => {
     expect([unknown.unsure, unknown.watch]).toEqual([true, undefined]);
   });
 
+  it("schätzt, was Verkleinern spart, wie der Speicher-Reiter, und nur wo es sich lohnt", async () => {
+    await film("Groß", { versions: [{ name: "a", size: 10 }] });
+    const row = getLibraryFileByPath(db, path.join(movies, "Groß", "a.mkv"))!;
+    const media = { ...row.media!, duration: 5400 };
+    const size = 20 * 1024 ** 3;
+    upsertLibraryFile(db, { titleId: row.titleId, path: row.path, size });
+    setFileMedia(db, getLibraryFileByPath(db, row.path)!, media, []);
+    await film("Schon H.265", { versions: [{ codec: "H.265", size: 10 }] });
+    const big = (await the("Groß")).versions[0]!;
+    expect(big.savings).toBe(size - estimatedSize({ size, path: row.path, media })!);
+    expect((await the("Schon H.265")).versions[0]!.savings).toBeUndefined();
+  });
+
   it("behält und nimmt das zurück; gespeicherte Wahlen von früher bleiben gültig", async () => {
     await film("A");
     const { id } = await the("A");
@@ -398,6 +413,19 @@ describe("Aufräumen: die Prüfung direkt vor dem Löschen", () => {
     expect(o).toMatchObject({ watchKnown: false, films: [{ title: "A" }] });
     await expect(cleanup.preview([chosen])).rejects.toThrow();
     expect(getSettings(db).libraryRefresh).toHaveLength(1);
+  });
+});
+
+describe("Aufräumen: während umgewandelt wird", () => {
+  it("löscht keine Datei, die in der Warteschlange zum Verkleinern steht", async () => {
+    const { files } = await film("A");
+    const { chosen, preview } = await previewed("A");
+    const file = getLibraryFileByPath(db, files[0]!)!;
+    addConversion(db, { fileId: file.id, path: file.path, size: file.size, mtime: 0, format: "h265", quality: "balanced" });
+    expect(await cleanup.remove([{ ...chosen, signature: preview.signature }])).toMatchObject([
+      { status: "skipped", reason: expect.stringContaining("gone_skip_busy") },
+    ]);
+    await expect(fs.stat(files[0]!)).resolves.toBeDefined();
   });
 });
 

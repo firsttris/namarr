@@ -2766,5 +2766,17 @@
   "clean_serverGone": "Der Medienserver ist nicht mehr eingerichtet. namarr kennt keine Favoriten mehr und löscht deshalb nichts.",
   "clean_plex": "Plex kennt keine Favoriten, und Angefangenes sieht namarr dort nur beim Besitzer.",
   "clean_neverOff": "Plex: Im Verlauf stehen Einträge, die zu keinem Film mehr passen. Ob etwas nie angesehen wurde, lässt sich darum nicht sagen.",
-  "gone_skip_version": "Eine andere Fassung dieses Films ist nicht mehr da. Darum wurde nichts gelöscht."
+  "gone_skip_version": "Eine andere Fassung dieses Films ist nicht mehr da. Darum wurde nichts gelöscht.",
+  "clean_shrink": "Verkleinern",
+  "clean_shrinkSize": "Verkleinern −{size}",
+  "clean_films": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Film",
+        "nPlural=other": "{n} Filme"
+      }
+    }
+  ]
 }

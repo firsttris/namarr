@@ -2766,5 +2766,17 @@
   "clean_serverGone": "The media server is no longer set up. namarr does not know favourites any more, so it deletes nothing.",
   "clean_plex": "Plex has no favourites, and namarr only sees what the owner started there.",
   "clean_neverOff": "Plex: the history names items that no longer match a film. So it cannot be told whether something was never watched.",
-  "gone_skip_version": "Another version of this film is no longer there, so nothing was deleted."
+  "gone_skip_version": "Another version of this film is no longer there, so nothing was deleted.",
+  "clean_shrink": "Shrink",
+  "clean_shrinkSize": "Shrink −{size}",
+  "clean_films": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film",
+        "nPlural=other": "{n} films"
+      }
+    }
+  ]
 }

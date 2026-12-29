@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Deleted } from "~/components/CleanupDelete";
+import { ConvertDialog } from "~/components/ConvertDialog";
 import { Button, buttonClass, cx, ErrorNote, Panel, Select } from "~/components/ui";
 import { getCleanup, keepFilms, unkeepFilms } from "~/functions/cleanup.functions";
 import {
@@ -59,6 +60,8 @@ function Loaded({ data }: { data: CleanupOverview }) {
   /** Ticked versions, each with what the list said about its film when it was ticked. */
   const [ticks, setTicks] = useState<ReadonlyMap<number, string>>(new Map());
   const [reviewing, setReviewing] = useState<{ id: number; versions: number[]; mark: string }[]>();
+  /** The files the dialog for shrinking is open for. */
+  const [converting, setConverting] = useState<{ fileIds: number[]; name: string }>();
 
   const hasKept = data.films.some((f) => f.kept);
   const notes = NOTES.filter((n) => (n === "kept" ? hasKept : n === "never" || n === "long" ? data.watchKnown : true));
@@ -252,6 +255,19 @@ function Loaded({ data }: { data: CleanupOverview }) {
                   {m.gone_keep()}
                 </Button>
               )}
+              <Button
+                className="h-11"
+                disabled={!picked.versions}
+                onClick={() =>
+                  setConverting({
+                    // As the dialog takes at most
+                    fileIds: picked.chosen.flatMap((c) => c.versions.flatMap((v) => v.files)).slice(0, 1000),
+                    name: picked.films.length === 1 ? picked.films[0]!.title : m.clean_films({ n: picked.films.length }),
+                  })
+                }
+              >
+                {picked.savings ? m.clean_shrinkSize({ size: size(picked.savings) }) : m.clean_shrink()}
+              </Button>
               <Button variant="accent" className="h-11" disabled={!picked.versions} onClick={() => setReviewing(asked().slice(0, MAX))}>
                 {picked.versions ? m.clean_removeSize({ size: size(picked.size) }) : m.clean_remove()}
               </Button>
@@ -259,6 +275,14 @@ function Loaded({ data }: { data: CleanupOverview }) {
           )}
         </div>
       </section>
+      {converting && (
+        <ConvertDialog
+          fileIds={converting.fileIds}
+          name={converting.name}
+          backupDays={data.backupDays}
+          onClose={() => setConverting(undefined)}
+        />
+      )}
     </div>
   );
 }
