@@ -221,8 +221,9 @@ The software is free (AGPL). TMDB, TheTVDB and AniDB need your own key or client
 
 On the rename page you see old → new first, conflicts included, and nothing moves until you press the button. Watch
 folders and the download hook rename on their own only above the auto threshold. Every operation lands in the history
-and can be undone per file, per job or everything since a day, as long as the target file is unchanged. A file replaced by *Overwrite* or *keep better* is kept in the trash and restored
-on undo ([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
+and can be undone per file, per job or everything since a day, as long as the target file is unchanged. A file replaced
+by *Overwrite* or *keep better* is kept in the trash and restored on undo
+([Actions](https://firsttris.github.io/namarr/workbench.html#actions),
 [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts)).
 </details>
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { msg } from "@namarr/core/i18n";
 import { describe, expect, it } from "vitest";
 import { localizeIn } from "~/lib/i18n";
+import * as m from "~/paraglide/messages";
 import { uiLangFrom } from "~/server/lang.server";
 
 const read = (lang: string) =>
@@ -84,5 +85,18 @@ describe("Sprache der ersten Darstellung", () => {
   it("ungültige Werte im Cookie werden ignoriert", () => {
     expect(uiLangFrom(h({ cookie: "namarr_lang=xx", "accept-language": "de" }))).toBe("de");
     expect(uiLangFrom(h({ cookie: "namarr_language=en", "accept-language": "de" }))).toBe("de");
+  });
+});
+
+describe("Zähler in der Mediathek", () => {
+  it("eins steht in der Einzahl, mehrere in der Mehrzahl", () => {
+    const badges = (count: number, locale: "de" | "en") => {
+      const of = { n: String(count), count };
+      return [m.library_duplicatesBadge(of, { locale }), m.library_wrongBadge(of, { locale })];
+    };
+    expect(badges(1, "en")).toEqual(["1 duplicate", "1 wrong name"]);
+    expect(badges(2, "en")).toEqual(["2 duplicates", "2 wrong names"]);
+    expect(badges(1, "de")).toEqual(["1 doppelt", "1 falsch benannt"]);
+    expect([1, 2].map((n) => m.library_fileCount({ n }, { locale: "de" }))).toEqual(["1 Datei", "2 Dateien"]);
   });
 });
