@@ -463,3 +463,56 @@ describe("Die Grenzen der Bildrate sind belegt, nicht geschätzt", () => {
     expect(tagged.low).toBeLessThanOrEqual(bounds(silent({ codec: "truehd", channels: 8 }))!.low);
   });
 });
+
+describe.skipIf(!has)("Schriften und eine zweite Videospur sind kein Bild", () => {
+  const SECONDS = 4;
+  /** A lean picture, alone, with a large font beside it, or with a second video stream. */
+  async function lean(extra: "none" | "font" | "video") {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "namarr-lean-"));
+    const at = (name: string) => path.join(dir, name);
+    const rate = ["-b:v", "2500k", "-minrate", "2500k", "-maxrate", "2500k", "-bufsize", "1250k", "-x264-params", "nal-hrd=cbr"];
+    fs.writeFileSync(at("font.ttf"), Buffer.alloc(4_000_000, 7));
+    const out = at("lean.mkv");
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      `testsrc2=s=1920x1080:r=24:d=${SECONDS},noise=alls=60:allf=t`,
+      "-f",
+      "lavfi",
+      "-i",
+      `anoisesrc=r=48000:d=${SECONDS}`,
+      ...(extra === "video" ? ["-f", "lavfi", "-i", `testsrc2=s=640x360:r=24:d=${SECONDS},noise=alls=60:allf=t`] : []),
+      "-map",
+      "0",
+      "-map",
+      "1",
+      ...(extra === "video" ? ["-map", "2"] : []),
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      ...rate,
+      "-c:a",
+      "ac3",
+      "-b:a",
+      "640k",
+      ...(extra === "font" ? ["-attach", at("font.ttf"), "-metadata:s:t:0", "mimetype=font/ttf"] : []),
+      out,
+    ]);
+    const media = (await inspectVideo(out))!;
+    const size = fs.statSync(out).size;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { size, media };
+  }
+
+  it.each(["none", "font", "video"] as const)("rechnet dem Bild nichts zu, was nicht dazugehört (%s)", async (extra) => {
+    const found = pictureBounds(await lean(extra))!;
+    // The picture is 2.5 Mbit/s: what is taken for certain never lies above it
+    expect(found.low).toBeLessThanOrEqual(2_800_000);
+    if (extra === "video") expect(found.low).toBe(0);
+  });
+});
