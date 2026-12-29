@@ -417,7 +417,7 @@ view and the month are part of the address.
   and the path above lead back, and so does the browser's back button. A film or a season opens its title page. What is
   too small to see is one slice with its number. Where that would be many and a large part of the ring, as with
   thousands of films, they are divided by size instead (*over 10 GB*, *3–5 GB* …); a click on such a slice leads to
-  them in the list. The list has all of it, and does everything the chart does, by keyboard too.
+  them in the list, from the overview by way of the films' level with one more click. The list has all of it, and does everything the chart does, by keyboard too.
 - Everything below follows the level chosen above, the whole library or one series:
   - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
     files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
