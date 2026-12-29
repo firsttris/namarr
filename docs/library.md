@@ -4,8 +4,9 @@ The page **Library** shows what is already there and what is wrong with it. Look
 
 ## Refresh the library
 
-**Refresh** at the top of the overview reads every library folder again (type *Movies* or *Series* under **Settings →
-Folders**) and recognizes each video in it, like the preview in the workbench. It moves nothing. While it runs, the
+**Refresh** at the top of the overview reads every library folder again (type *Movies*, *Series* or *Music* under
+**Settings → Folders**) and recognizes each video in it, like the preview in the workbench. It moves nothing. Music
+folders are read as described under [Music](#music). While it runs, the
 header shows the folder and how far it is, **Cancel** stops it, and the page stays usable; several folders are read one
 after the other.
 
@@ -124,6 +125,43 @@ The page of a title shows for each file what `ffprobe` found, for a series once 
 What the file does not say is left out. Files that were never read come first. Those read before namarr kept these
 details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
 the next time. Until a file has all of it, **View tracks** reads it on the spot.
+
+## Music
+
+With at least one album in a folder of type *Music*, the **Overview** has a fifth choice next to *All, Films, Series,
+Film series*: **Music**. *All* stays films and series. Albums appear after the first **Refresh**; a folder that is both a
+film or series folder and a music folder is read for both.
+
+**Reading.** namarr reads the tags only (FLAC and MP3 from the start of the file, M4A and Ogg from their headers), and
+only of files that are new or changed (size or time). It writes nothing. It does not hold up the refresh of films. Files
+in disc folders (`CD 1`) belong to the album above, a folder with several album tags holds several albums, and loose files
+without an album tag directly in the music folder are none. A folder that cannot be read, or is suddenly empty (an
+unplugged drive), drops nothing. After a run or an undo only the folders of the touched files are read again.
+
+**Matching.** Albums are matched against MusicBrainz by the release ID in the tags or the folder name (`[mbid-…]`), else
+like on the rename page. This runs in the background, one request per second, and is cached; without a network the
+albums are listed with what their tags say and looked up at a later refresh. Only a **sure** match says which songs are
+missing: a match by ID, or a confident one with the track lengths (ffprobe). Otherwise the tile says *9 songs*, not
+*9/12*.
+
+**The list** searches album, artist and song, filters by year, format and *State of the files* (*Without cover*,
+*Incomplete tags*, *Damaged*), and by *Everything, Incomplete, Duplicates, Wrong name, Ignored*. Sorting: A–Z, artist,
+newest year, recently added, problems first. Each tile has one note: songs missing, songs there twice (also the same
+album in two folders), wrong name, no cover, tags missing.
+
+- **No cover:** no `cover`, `folder` or `front` picture in the album folder and no picture inside a music file.
+- **Tags missing:** album, artist, title or track number is empty. A spelling that differs from MusicBrainz is not
+  missing. Formats whose tags namarr does not read (WAV, AAC) are not judged.
+- **Damaged:** the start of the file cannot be read as what it is. Damage further into the audio is not noticed.
+- Tags embedded in M4A or Ogg files count as a cover, but their picture is not shown.
+
+With *Without cover*, *Incomplete tags* or *Wrong name* chosen, a button opens the shown albums on the rename page as a
+music job with the matching box ticked. **Nothing is written from the library**: preview and undo are on the rename page.
+
+**Album page:** cover, artist, how many songs, format and size, the folders, and every song with its length, file and
+state (*Fine*, *2 files*, *Wrong name*, *Tags missing*, *Missing*). **Fix names, tags and cover** opens the rename page
+when there is something to fix, **Wrong album** picks another release (it stays chosen), **Ignore** takes the album out
+of the counts. Albums take no part in *Could be better*, *Storage*, *Clean up* and ratings.
 
 ## Could be better
 
