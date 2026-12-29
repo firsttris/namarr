@@ -28,6 +28,8 @@ test.beforeAll(async () => {
       NAMARR_PASSWORD: "e2e-geheim",
       NAMARR_DEMO: "1",
       NAMARR_ROOTS: [tv, movies].join(","),
+      // The files here are a few letters each: ffprobe would call them all damaged, and a damaged file replaces nothing
+      NAMARR_FFPROBE: path.join(root, "no-ffprobe"),
     },
     stdio: "ignore",
   });
