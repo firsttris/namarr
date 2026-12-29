@@ -45,7 +45,7 @@ with the match and its confidence. IDs in folder names (`{tmdb-1399}`, `[tvdbid-
 directly, ffprobe fills in resolution and codec where the name has none. New jobs start in test mode
 and only show old → new, as on the rename page above; pick another match if one is wrong.
 
-[Metadata sources](metadata.md) · [The preview](workbench.md#the-preview)
+[Metadata sources](metadata.md) · [The list](workbench.md#the-list)
 </div>
 <div class="showcase-shot" markdown>
 ![namarr renames Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv to Severance (2022)/Season 02/Severance (2022) - S02E01 - Hallo, Frau Cobel.mkv, matched on TMDB with 92 %](banner-light.png#only-light){ width="1280" height="360" loading="lazy" }
