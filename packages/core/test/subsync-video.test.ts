@@ -76,7 +76,9 @@ describe.skipIf(!able)("Untertitel zu einer echten Videodatei", () => {
   it("ist in 5.1 der mittlere Kanal stumm, hört es auf alle", async () => {
     const run = (args: string[]) => execFileSync("ffmpeg", args, { stdio: "pipe" });
     const layout = "pan=5.1|FL=c0|FR=c0|FC=0*c0|LFE=0*c0|BL=c0|BR=c0";
-    run(["-v", "error", "-i", file("sound.mkv"), "-c:v", "copy", "-af", layout, "-c:a", "ac3", file("surround.mkv")]);
+    // Matroska does not say the layout: ffprobe has to decode a packet of the sound, and looks for one in the first 5 s only.
+    // While the sound is encoded slowly, ffmpeg otherwise writes more than that of the copied picture ahead of it.
+    run(["-v", "error", "-i", file("sound.mkv"), "-c:v", "copy", "-af", layout, "-c:a", "ac3", "-max_interleave_delta", "0", file("surround.mkv")]); // biome-ignore format: one command
     const media = (await inspectVideo(file("surround.mkv"), (f) => probeVerdict(f)))!;
     expect(media.audio[0]!.channelLayout).toMatch(/^5\.1/);
     const found = await new VideoSpeech("ffmpeg", file("surround.mkv"), media).compare(film.cues, "de");
