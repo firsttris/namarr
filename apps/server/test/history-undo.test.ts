@@ -192,4 +192,14 @@ describe("Gefiltertes rückgängig machen", () => {
     expect(result.undone + result.failed.length).toBe(n);
     expect(result.failed).toContainEqual({ id: sub, reason: expect.stringContaining("history_error_withVideo") });
   });
+
+  it("zählt nicht mehr, als gefragt war, wenn der Untertitel erst mit seinem Video mitwandert", async () => {
+    await moved("dl/a.mkv", "in/a.mkv");
+    await fs.mkdir(at("lib"));
+    await fs.rename(at("in/a.mkv"), at("lib/a.mkv"));
+    await moved("in/a.mkv", "lib/a.mkv");
+    await moved("lib/a.de.srt", "lib/a.de.srt", "download");
+    const { key, n, along } = prepareUndo(rt, {});
+    expect((await runPreparedUndo(rt, key)).undone).toBe(n + along);
+  });
 });

@@ -2107,8 +2107,9 @@ export class JobService {
     await this.settleFirst();
     if (target.jobId !== undefined) await this.takeBack(target.jobId);
     let ops = this.operationsOf(target);
-    /** `only`: those asked for that are tried; each is told as undone or refused. */
+    /** `only`: those asked for that are tried, each told as undone or refused, and what was there to go with them. */
     let asked: number[] = [];
+    let withThem: number[] = [];
     const downloads = this.downloadsByFolder();
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) => this.subtitlesOf(op, downloads, settled);
@@ -2136,6 +2137,7 @@ export class JobService {
       const along = new Set(going.flatMap(subtitlesOf).map((o) => o.id));
       ops = ops.filter((o) => going.includes(o) || (!chosen.has(o.id) && along.has(o.id)));
       asked = going.map((o) => o.id);
+      withThem = liveOperations(db, target.along ?? []).map((o) => o.id);
     }
     // A subtitle goes with its video, whichever job it belongs to, and only once that is back
     const withVideo = new Set(ops.flatMap(subtitlesOf).map((d) => d.id));
@@ -2336,12 +2338,14 @@ export class JobService {
       (o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew" && w.id > o.id),
     );
     // A subtitle that goes with its video says nothing by itself when that video stays, or takes it along
-    const silent = asked.filter((id) => !undone.includes(id) && !failed.some((f) => f.id === id));
-    const stayed = liveOperations(db, silent);
-    for (const { id } of stayed)
-      failed.push({ id, reason: settled.has(id) ? msg("history_error_movedAlong") : msg("history_error_withVideo") });
+    const refusedIds = new Set(failed.map((f) => f.id));
+    for (const { id } of liveOperations(db, asked))
+      if (!refusedIds.has(id))
+        failed.push({ id, reason: settled.has(id) ? msg("history_error_movedAlong") : msg("history_error_withVideo") });
+    // Counted as asked: an entry that moved along got a new one in the history, which is not a second action
+    const gone = (ids: number[]) => ids.length - liveOperations(db, ids).length;
     return {
-      undone: undone.length + silent.length - stayed.length,
+      undone: target.only ? gone([...asked, ...withThem]) : undone.length,
       failed: rewritten ? failed.map((f) => ({ ...f, reason: `${f.reason}; ${msg("nfo_undo_written")}` })) : failed,
     };
   }
