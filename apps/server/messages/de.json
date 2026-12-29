@@ -2395,10 +2395,10 @@
   "sort_imdb_unreachable": "IMDb ist nicht erreichbar ({detail}).",
   "sort_imdb_http": "IMDb antwortet mit Fehler {status}.",
   "sort_imdb_file": "Die Datei von IMDb ließ sich nicht lesen. Bleibt das so, schalte die Wertungen aus und wieder ein.",
-  "sort_criticsOff": "Zusätzlich zu IMDb: die Wertung von Metacritic, über OMDb.",
-  "sort_criticsEnable": "Metacritic einschalten",
-  "sort_criticsOn": "Metacritic-Wertungen sind eingeschaltet.",
-  "sort_criticsNoKey": "Sie kommen von OMDb, mit deinem eigenen Schlüssel. Trag ihn oben ein und speichere.",
+  "sort_criticsOff": "Zusätzlich zu IMDb: die Wertung von Metacritic über OMDb, ersatzweise die Kritikerwertung deines Medienservers.",
+  "sort_criticsEnable": "Kritikerwertungen einschalten",
+  "sort_criticsOn": "Kritikerwertungen sind eingeschaltet. Wo OMDb nichts hat, steht die deines Medienservers.",
+  "sort_criticsNoKey": "Metacritic kommt von OMDb, mit deinem eigenen Schlüssel. Trag ihn oben ein und speichere.",
   "sort_criticsLoaded": "OMDb: {loaded} von {wanted} Filmen geladen.",
   "sort_criticsTomorrow": "Für heute ist das Limit erreicht, morgen geht es weiter.",
   "sort_criticsLoading": "Wird geladen …",
@@ -3079,8 +3079,89 @@
   "clean_damagedStays": "Achtung: Was bleibt, ist beschädigt.",
   "clean_firstRemove": "„Weg damit“: höchstens {n} Filme auf einmal, zuerst die ersten {n}",
   "clean_firstShrink": "„Verkleinern“: höchstens {n} Dateien auf einmal, zuerst die ersten {n}",
-  "clean_warnUnreachable": "Der Medienserver antwortet nicht. Favoriten und Gesehenes fehlen, und gelöscht wird nichts.",
+  "clean_warnUnreachable": "Der Medienserver antwortet nicht. Favoriten und Gesehenes fehlen: „Alle“ nimmt keinen Film, und gelöscht wird nichts.",
   "clean_warnUnconfirmed": "Noch nicht bestätigt, wessen Stand zählt. Favoriten fehlen, und gelöscht wird nichts.",
   "clean_warnStale": "Eine gewählte Person oder der Medienserver fehlt. Favoriten können fehlen, und gelöscht wird nichts.",
-  "clean_warnNewUsers": "Neu am Medienserver und nicht mitgezählt, auch mit ihren Favoriten: {names}"
+  "clean_warnNewUsers": "Neu am Medienserver und nicht mitgezählt, auch mit ihren Favoriten: {names}",
+  "clean_hintFresh": "Neu dazugekommen",
+  "clean_hintUnsure": "Gesehen unbekannt",
+  "clean_hintUndated": "Gesehen, Datum unbekannt",
+  "clean_hintComing": "Bessere Fassung ist unterwegs",
+  "clean_countFavorite": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Favorit",
+        "nPlural=other": "{n} Favoriten"
+      }
+    }
+  ],
+  "clean_countRecent": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} vor Kurzem angesehener Film",
+        "nPlural=other": "{n} vor Kurzem angesehene Filme"
+      }
+    }
+  ],
+  "clean_countUnsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Film mit unbekanntem Stand",
+        "nPlural=other": "{n} Filme mit unbekanntem Stand"
+      }
+    }
+  ],
+  "clean_countUndated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} ohne Datum angesehener Film",
+        "nPlural=other": "{n} ohne Datum angesehene Filme"
+      }
+    }
+  ],
+  "clean_countFresh": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} neu dazugekommener Film",
+        "nPlural=other": "{n} neu dazugekommene Filme"
+      }
+    }
+  ],
+  "clean_leftOut": "„Alle“ lässt aus: {list}",
+  "clean_among": [
+    {
+      "declarations": ["input count", "input list", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Dabei ist {list}.",
+        "countPlural=other": "Dabei sind {list}."
+      }
+    }
+  ],
+  "clean_notListed": "Gerade nicht in der Liste",
+  "clean_askAgain": "Neu abfragen",
+  "clean_unmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Film ließ sich beim Medienserver nicht sicher zuordnen. Ob er gesehen wurde oder ein Favorit ist, ist unbekannt.",
+        "nPlural=other": "{n} Filme ließen sich beim Medienserver nicht sicher zuordnen. Ob sie gesehen wurden oder Favoriten sind, ist unbekannt."
+      }
+    }
+  ],
+  "clean_yearSpan": "{from} bis {to}",
+  "clean_yearHint": "Für einen Zeitraum ein zweites Jahr anklicken.",
+  "clean_criticStored": "Kritikerwertung {n} von 100, aus {source}",
+  "clean_criticTomatoes": "Rotten Tomatoes {n} %, aus Plex"
 }

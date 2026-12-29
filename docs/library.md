@@ -493,21 +493,28 @@ on it.
 ### The table
 
 Each film shows its poster, title, genre, running time and, where it belongs to a series of films, which part it is
-(*Part 2 of 3*, counted among the films of the series that are out; needs TMDB details), its IMDb rating, its Metacritic rating, the quality and video
-format of its best file, and its size, with a bar against your largest film. In amber under the title:
+(*Part 2 of 3*, counted among the films of the series that are out; needs TMDB details), its IMDb rating, its Metacritic
+rating, the quality and video format of its best file, and its size, with a bar against your largest film. In amber under
+the title:
 
 | Hint | When it holds |
 |---|---|
-| Weak for *genre* | Its IMDb rating is among the worst tenth of your films of that genre (from 20 rated films of the genre). |
+| Weak for *genre* | Its IMDb rating is among the worst tenth of your films of that genre (from 20 rated films of the genre), and below 6.5. |
 | Duplicate: *n* versions | The same film in several files of the same edition. The parts of a film (CD1, CD2) are one version, also when they differ in quality or format. |
+| Only *language* | No audio track and no subtitle (forced ones aside) in a language you understand, and every track names its language. |
 | Damaged | Cut off, unreadable by the [file check](#silent-damage), or far shorter than the film runs. A damaged version stands behind the whole ones. |
-| Only *language* | No audio track and no subtitle (forced ones aside) in a language to keep, and every track names its language. |
-| Favourite, Watched recently | Favourite on the media server, or started or watched in the last 6 months. **Select all** leaves these out; tick them one by one if you want them. |
+
+Framed below it, what speaks against ticking a film blindly: **Favourite**, **Watched recently** (started or watched in
+the last 6 months), **Added lately** (in the last 6 months), **Watch state unknown** (the media server does not say for
+sure), **Watched, date unknown**, and **A better version is on its way** ([Could be better](#could-be-better)).
+**Select all** leaves all but the last out and says how many and why; you can still tick them one by one, and the delete
+preview says what is among them.
 
 Ratings are red below 5.0 (Metacritic below 40) and green from 7.0 (from 61). **–** means no rating. An IMDb rating with
 fewer than 1,000 votes says nothing: it is shown in plain grey with the number of votes as its explanation, the film goes
-to the end when sorting by IMDb, and it is never *weak for the genre*. The languages are those under **Settings → Audio tracks → Languages to keep**; a
-choice made earlier under *Sort out* still holds while that is empty.
+to the end when sorting by IMDb, and it is never *weak for the genre*. Where there is no Metacritic rating, the column
+shows the critics' rating your media server has stored, with its name. The languages you understand are those under
+**Settings → Audio tracks → Languages to keep** and those once chosen under *Sort out*.
 
 ### Sorting and filters
 
@@ -516,11 +523,11 @@ the same time**, equally: each gives every listed film its place, and the places
 all of them come first. A film without a value in one of these columns goes to the end; equal ones are ordered by size.
 **Film** sorts by name and switches the others off. The page starts with *low on IMDb* and *large*.
 
-On the right you filter by genre, by one release year, and by note: weak for the genre, duplicates, foreign language, old
+On the right you filter by genre, by release year and by note: weak for the genre, duplicates, foreign language, old
 format (anything but H.265 and AV1; an unknown format is not old) and, with a media server whose answer is known, never
-watched and not watched for long (a year). *Never watched* counts only where the server could have told for two years:
-the files are that old, and so is the oldest sign that anybody watched something there. What the server does not know, or
-says in a way that contradicts itself, is never *never watched*.
+watched and not watched for long (a year). In the year panel, a second year makes a period. *Never watched* counts only
+where the server could have told for two years: the files are that old, and so is the oldest sign that anybody watched
+something there. What the server does not know, or says in a way that contradicts itself, is never *never watched*.
 
 ### Ticking
 
@@ -540,8 +547,9 @@ brings you to the list as you left it, ticks and position included. Leave anothe
 **Remove** takes at most 100 films at a time and **Shrink** at most 1,000 files; with more ticked the bar says so. What
 is left stays ticked for the next time, and files already waiting to be made smaller are not sent again.
 
-One line above the table says when the media server does not answer, whose state counts is not confirmed, a chosen person
-or the server is missing, or somebody new on the server does not count yet: then favourites may be unknown.
+One line above the table says when the media server does not answer (with **Ask again**), whose state counts is not
+confirmed, a chosen person or the server is missing, or somebody new on the server does not count yet: then favourites
+may be unknown. It also says how many films the server could not match surely.
 
 With the filter **Duplicates**, each film has its versions under it, the best first, each with its own checkbox. The bar
 says when no version of a film would stay. Without the filter, a tick on a duplicate film means all its versions.
@@ -597,8 +605,8 @@ when you open the tab, again after half a year and after you change the language
 
 ### Metacritic
 
-Optional, off until you turn it on under **Settings → Metadata**, with your own [OMDb](https://www.omdbapi.com) key
-entered there. namarr asks over https by IMDb ID; only the ID and your key are sent, and the key is never shown again or
+Optional, off until you turn the critics' ratings on under **Settings → Metadata**; for Metacritic with your own
+[OMDb](https://www.omdbapi.com) key entered there. namarr asks over https by IMDb ID; only the ID and your key are sent, and the key is never shown again or
 logged. It asks about your films, the weakest first, at most 900 a day (the free key is said to allow 1,000; namarr keeps
 a margin). What was loaded is kept for 90 days, for films older than ten years for a year. The settings say how many are
 loaded; the rest follows on the next days, also without the page open. A film OMDb gives no usable answer for is left out

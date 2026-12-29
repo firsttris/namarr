@@ -5,10 +5,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Deleted } from "~/components/CleanupDelete";
 import { ConvertDialog } from "~/components/ConvertDialog";
-import { Button, buttonClass, cx, ErrorNote, Panel, Select } from "~/components/ui";
+import { Button, buttonClass, Chip, cx, ErrorNote, Panel, Select } from "~/components/ui";
+import { YearPicker } from "~/components/YearPicker";
 import { getCleanup, keepFilms, unkeepFilms } from "~/functions/cleanup.functions";
 import {
   type CleanupFilm,
@@ -18,6 +19,7 @@ import {
   filmSize,
   filterFilms,
   hiddenFrom,
+  leftOut,
   NOTES,
   type Note,
   nextSort,
@@ -31,8 +33,11 @@ import {
   sortFilms,
   sortingOf,
   sortParam,
+  yearParam,
+  yearsOf,
 } from "~/lib/cleanup";
 import { forget, type Parked, park, peek } from "~/lib/cleanup-return";
+import { leftOutText } from "~/lib/cleanup-text";
 import { localeOf } from "~/lib/i18n";
 import { languageName } from "~/lib/library-health";
 import { formatBytes } from "~/lib/transfer";
@@ -46,16 +51,26 @@ type Address = {
 };
 
 export function Cleanup(address: Address) {
-  const { data, error, refetch } = useQuery({
+  // For the one request the button asks for, not for every one after it
+  const fresh = useRef(false);
+  const { data, error, refetch, isFetching } = useQuery({
     queryKey: ["cleanup"],
-    queryFn: () => getCleanup(),
+    queryFn: () => {
+      const asked = fresh.current;
+      fresh.current = false;
+      return getCleanup({ data: { fresh: asked } });
+    },
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     refetchInterval: (q) => (q.state.data?.busy ? 15_000 : false),
   });
   if (error) return <ErrorNote error={error} onRetry={() => void refetch()} />;
   if (!data) return <p className="m-0 text-sm text-muted">{m.gone_asking()}</p>;
-  return <Loaded data={data} {...address} />;
+  const askAgain = () => {
+    fresh.current = true;
+    void refetch();
+  };
+  return <Loaded data={data} {...address} onAskAgain={askAgain} asking={isFetching} />;
 }
 
 function warningText(warning: NonNullable<CleanupOverview["warning"]>): string {
@@ -67,10 +82,17 @@ function warningText(warning: NonNullable<CleanupOverview["warning"]>): string {
 /** A row of the table: a film, or in "Duplicates" one of its versions under it. */
 type Row = { key: string; film: CleanupFilm; version?: CleanupVersion; index?: number };
 
-function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address) {
+function Loaded({
+  data,
+  search,
+  onSearch,
+  onAskAgain,
+  asking,
+}: { data: CleanupOverview; onAskAgain: () => void; asking: boolean } & Address) {
   const locale = localeOf();
   const qc = useQueryClient();
-  const { year, note } = search;
+  const { note } = search;
+  const chosenYears = useMemo(() => yearsOf(search.year), [search.year]);
   const genre = search.genre ?? "";
   const sorting = useMemo(() => sortingOf(search.sort), [search.sort]);
   const change = (next: CleanupSearch) => onSearch({ ...search, ...next });
@@ -91,8 +113,8 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
   const kept = chosenNote === "kept";
 
   const listed = useMemo(
-    () => sortFilms(filterFilms(data.films, { genre: genre || undefined, year, note: chosenNote }), sorting, locale),
-    [data.films, genre, year, chosenNote, sorting, locale],
+    () => sortFilms(filterFilms(data.films, { genre: genre || undefined, years: chosenYears, note: chosenNote }), sorting, locale),
+    [data.films, genre, chosenYears, chosenNote, sorting, locale],
   );
   const rows = useMemo(
     () =>
@@ -118,6 +140,9 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
   const picked = selection(pickable, new Set(ticks.keys()));
   const hidden = hiddenFrom(picked.films, listed);
   const all = selectable(listed);
+  /** Set once "select all" was asked for: what it left out is said then. */
+  const [askedAll, setAskedAll] = useState(false);
+  const skipped = askedAll ? leftOut(listed) : [];
   const allOn = all.length > 0 && all.every((f) => f.versions.every((v) => ticks.has(v.id)));
   const tick = (films: { film: CleanupFilm; versions: CleanupVersion[] }[], on: boolean) =>
     setTicks((before) => {
@@ -184,11 +209,17 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
       {data.warning && (
         <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-accent sm:px-5">
           <span className="min-w-0 flex-grow basis-64">{warningText(data.warning)}</span>
+          {data.warning.kind === "unreachable" && (
+            <Button size="sm" disabled={asking} onClick={onAskAgain}>
+              {m.clean_askAgain()}
+            </Button>
+          )}
           <Link to="/settings" search={{ tab: "refresh" }} className={buttonClass({ size: "sm" })}>
             {m.clean_toSettings()}
           </Link>
         </Panel>
       )}
+      {data.unmatched > 0 && <p className="m-0 text-[13px] text-accent">{m.clean_unmatched({ n: data.unmatched })}</p>}
       {!data.ratings && (
         <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-muted sm:px-5">
           <span className="min-w-0 flex-grow basis-64">{m.clean_noRatings()}</span>
@@ -201,6 +232,7 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
       <Deleted
         reviewing={reviewing}
         onClose={() => setReviewing(undefined)}
+        listed={new Set(listed.map((f) => f.id))}
         onDone={(ids) =>
           setTicks((before) => {
             const next = new Map(before);
@@ -230,7 +262,7 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
                 </option>
               ))}
             </Select>
-            <YearPicker years={years} value={year} onChange={(year) => change({ year })} />
+            <YearPicker years={years} value={chosenYears} onChange={(next) => change({ year: next && yearParam(next) })} />
             <Select
               aria-label={m.clean_note()}
               value={chosenNote ?? ""}
@@ -263,12 +295,13 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
           duplicates={duplicates}
           note={chosenNote}
           allOn={allOn}
-          onAll={(on) =>
+          onAll={(on) => {
+            setAskedAll(on);
             tick(
               (on ? all : listed).map((film) => ({ film, versions: film.versions })),
               on,
-            )
-          }
+            );
+          }}
           onTick={(film, versions, on) => tick([{ film, versions }], on)}
         />
         {listed.length === 0 && <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">{m.clean_empty()}</p>}
@@ -280,6 +313,9 @@ function Loaded({ data, search, onSearch }: { data: CleanupOverview } & Address)
       >
         <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
           {said}
+          {skipped.length > 0 && (
+            <div className="text-xs font-normal text-muted">{m.clean_leftOut({ list: leftOutText(skipped, locale) })}</div>
+          )}
           {!kept && removing.more && (
             <div className="text-xs font-normal text-muted">{m.clean_firstRemove({ n: num(REMOVE_AT_ONCE) })}</div>
           )}
@@ -529,13 +565,20 @@ function TableRow({
     film.weakFor && m.clean_hintWeak({ genre: film.weakFor }),
     film.duplicate && m.clean_hintDuplicate({ n: film.versions.length }),
     film.foreign && m.clean_hintForeign({ languages: film.foreign.map((l) => languageName(l, locale)).join(", ") }),
-    film.favorite && m.clean_hintFavorite(),
-    film.recent && m.clean_hintRecent(),
     note === "never" && m.clean_noteNever(),
     note === "long" && film.lastYear && m.clean_hintLong({ year: film.lastYear }),
     // The best there is: every version of it is
     !duplicates && film.versions[0]?.damaged && m.clean_damaged(),
   ].filter(Boolean);
+  // What protects a film, or speaks against ticking it blindly: set apart by a frame, not by colour alone
+  const guards = [
+    film.favorite && m.clean_hintFavorite(),
+    film.recent && m.clean_hintRecent(),
+    film.unsure && m.clean_hintUnsure(),
+    film.undated && m.clean_hintUndated(),
+    film.fresh && m.clean_hintFresh(),
+    film.coming && m.clean_hintComing(),
+  ].filter(Boolean) as string[];
   const sub = [
     film.genres[0],
     film.runtime ? m.clean_minutes({ n: film.runtime }) : undefined,
@@ -617,6 +660,15 @@ function TableRow({
                   </span>
                 )}
               </span>
+              {guards.length > 0 && (
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {guards.map((g) => (
+                    <Chip key={g} tone="muted">
+                      {g}
+                    </Chip>
+                  ))}
+                </span>
+              )}
             </span>
           </span>
         )}
@@ -624,7 +676,9 @@ function TableRow({
       <td className={cx(CELL, "text-right")}>
         {!version && (film.few ? <FewVotes {...film.few} /> : <Rating value={film.rating} digits={1} low={5} high={7} />)}
       </td>
-      <td className={cx(CELL, "text-right")}>{!version && <Rating value={film.meta} digits={0} low={40} high={61} />}</td>
+      <td className={cx(CELL, "text-right")}>
+        {!version && (film.critic ? <StoredRating {...film.critic} /> : <Rating value={film.meta} digits={0} low={40} high={61} />)}
+      </td>
       <td className={cx(CELL, "text-right text-soft")}>
         {best && (
           <>
@@ -668,114 +722,18 @@ function FewVotes({ rating, votes }: { rating: number; votes: number }) {
   );
 }
 
-/** Twelve single years at a time, back and forth with the arrows. */
-function YearPicker({
-  years,
-  value,
-  onChange,
-}: {
-  years: Set<number>;
-  value: number | undefined;
-  onChange: (year: number | undefined) => void;
-}) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const oldest = Math.min(...years);
-  const newest = Math.max(...years);
-  const [from, setFrom] = useState<number>();
-  const start = from ?? (years.size ? newest - 11 : new Date().getFullYear() - 11);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  const pick = (year: number | undefined) => {
-    onChange(year);
-    setOpen(false);
-    button.current?.focus();
-  };
-  const arrow = "size-11 cursor-pointer rounded-lg border-0 bg-transparent text-lg text-ink disabled:cursor-default disabled:opacity-40";
+const SERVERS = { plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" };
+
+/** No Metascore: what the media server has stored, named as what it is. */
+function StoredRating({ percent, server }: NonNullable<CleanupFilm["critic"]>) {
+  const what = server === "plex" ? m.clean_criticTomatoes({ n: percent }) : m.clean_criticStored({ n: percent, source: SERVERS[server] });
   return (
-    <div ref={box} className="relative max-sm:static">
-      <button
-        ref={button}
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-        className={cx(
-          "h-11 cursor-pointer rounded-lg border bg-field px-3 text-[13px]",
-          value === undefined ? "border-line-3 text-ink" : "border-accent text-accent",
-        )}
-      >
-        {value ?? m.clean_yearAny()} <span aria-hidden="true">▾</span>
-      </button>
-      {open && (
-        <div
-          id={id}
-          role="group"
-          aria-label={m.clean_year()}
-          className="absolute top-12 right-0 z-20 w-[276px] max-w-[calc(100vw-32px)] rounded-xl border border-btn-line bg-panel-2 p-2.5 shadow-md max-sm:top-full max-sm:right-auto max-sm:left-0"
-        >
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              aria-label={m.clean_yearsEarlier()}
-              disabled={!(start > oldest)}
-              onClick={() => setFrom(start - 12)}
-              className={arrow}
-            >
-              ‹
-            </button>
-            <span aria-live="polite" className="text-sm font-semibold text-strong">
-              {start} – {start + 11}
-            </span>
-            <button
-              type="button"
-              aria-label={m.clean_yearsLater()}
-              disabled={!(start + 11 < newest)}
-              onClick={() => setFrom(start + 12)}
-              className={arrow}
-            >
-              ›
-            </button>
-          </div>
-          <div className="my-1.5 grid grid-cols-4 gap-1">
-            {Array.from({ length: 12 }, (_, i) => start + i).map((y) => (
-              <button
-                key={y}
-                type="button"
-                aria-pressed={value === y}
-                disabled={!years.has(y)}
-                onClick={() => pick(value === y ? undefined : y)}
-                className={cx(
-                  "min-h-11 cursor-pointer rounded-lg border p-0 text-sm disabled:cursor-default disabled:opacity-40",
-                  value === y ? "border-accent bg-accent/10 text-accent" : "border-transparent bg-chip text-ink",
-                )}
-              >
-                {y}
-              </button>
-            ))}
-          </div>
-          <Button className="h-11 w-full" onClick={() => pick(undefined)}>
-            {m.clean_yearAny()}
-          </Button>
-        </div>
-      )}
-    </div>
+    <span title={what} className="inline-block">
+      <Rating value={percent} digits={0} low={40} high={61} />
+      <span aria-hidden="true" className="block text-[11px] text-muted">
+        {SERVERS[server]}
+      </span>
+      <span className="sr-only">{what}</span>
+    </span>
   );
 }

@@ -216,7 +216,7 @@ test("ohne IMDb-Wertungen sagt die Seite das in einer Zeile, eingeschaltet wird 
   await expect(page.getByText("IMDb-Wertungen sind nicht eingeschaltet.")).toBeVisible();
   await page.getByRole("link", { name: "Einstellungen öffnen" }).click();
   await expect(page.getByRole("button", { name: "IMDb-Wertungen einschalten" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Metacritic einschalten" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kritikerwertungen einschalten" })).toBeVisible();
 });
 
 test("zwei Spalten sortieren gemeinsam, Klick um Klick, und der alte Link führt hierher", async ({ page }) => {
@@ -257,12 +257,20 @@ test("die Jahresauswahl zeigt einzelne Jahre, sperrt leere und verbindet sich mi
   await expect(years).toBeHidden();
   await button.click();
   await years.getByRole("button", { name: "2019" }).click();
-  await expect(page.getByRole("button", { name: /^2019/ })).toBeVisible();
+  const opener = page.getByRole("button", { expanded: true });
+  await expect(opener).toHaveText("2019 ▾");
+  // A second year makes a period
+  await years.getByRole("button", { name: "2021" }).click();
+  await expect(opener).toHaveText("2019 bis 2021 ▾");
+  await expect(films(page)).toHaveCount(2);
+  await years.getByRole("button", { name: "2019" }).click();
+  await page.keyboard.press("Escape");
   await expect(films(page)).toHaveText([/Sommer in Grünberg/]);
   await page.getByRole("combobox", { name: "Genre" }).selectOption("Drama");
   await expect(page.getByText("Kein Film passt dazu.")).toBeVisible();
-  await page.getByRole("button", { name: /^2019/ }).click();
+  await page.getByRole("button", { name: "2019", exact: true }).click();
   await years.getByRole("button", { name: "Alle Jahre" }).click();
+  await expect(page).not.toHaveURL(/year=/);
   await expect(page.getByRole("heading", { name: /2 Filme/ })).toBeVisible();
 });
 
@@ -350,6 +358,7 @@ test("„Alle auswählen“ lässt Favoriten weg, einzeln gehen sie; „Verklein
   await expect(page.getByText("Favorit", { exact: false }).first()).toBeVisible();
   await tick(page, /^Alle auswählen/).check();
   await expect(bar(page)).toContainText("2 ausgewählt");
+  await expect(bar(page)).toContainText("„Alle“ lässt aus: 1 Favorit");
   await tick(page, /Der lange Weg/).check();
   await expect(bar(page)).toContainText("3 ausgewählt");
   await shot(page, "desktop", false);
@@ -382,7 +391,7 @@ test("Metacritic kommt erst nach dem Einschalten dazu, und der Schlüssel kommt 
   await expect(page.getByRole("heading", { name: /3 Filme/ })).toBeVisible();
   await expect(page.getByRole("cell", { name: "31", exact: true })).toHaveCount(0);
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Metacritic einschalten" }).click();
+  await page.getByRole("button", { name: "Kritikerwertungen einschalten" }).click();
   await page.getByLabel("OMDb-Schlüssel (Kritikerwertungen)").fill("e2esecret");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText(/OMDb: (\d+) von \1 Filmen geladen\./)).toBeVisible();
@@ -461,4 +470,22 @@ test("eine Zeile sagt, warum nichts gelöscht wird, und führt in die Einstellun
   await expect(page.getByText("Noch nicht bestätigt, wessen Stand zählt.", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Einstellungen öffnen" }).click();
   await expect(page.getByRole("button", { name: "Auswahl bestätigen" })).toBeVisible();
+});
+
+test("ein von Hand angekreuzter Favorit: die Vorschau sagt es oben und in der letzten Frage", async ({ page }) => {
+  jellyfin.items.find((i) => i.id === "m0")!.watch = { anna: { favorite: true } };
+  const store = db();
+  setSettings(store, {
+    watched: { users: [`jellyfin:127.0.0.1:${jellyfinPort}:ben`, `jellyfin:127.0.0.1:${jellyfinPort}:anna`], mode: "all" },
+  });
+  store.$client.close();
+  await open(page);
+  await tick(page, /Der lange Weg/).check();
+  await bar(page)
+    .getByRole("button", { name: /Weg damit/ })
+    .click();
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  await expect(preview).toContainText("Dabei ist 1 Favorit.");
+  await preview.getByRole("button", { name: move, exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /in die Sicherung verschieben\?/ })).toContainText("Dabei ist 1 Favorit.");
 });

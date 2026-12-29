@@ -2395,10 +2395,10 @@
   "sort_imdb_unreachable": "IMDb cannot be reached ({detail}).",
   "sort_imdb_http": "IMDb answers with error {status}.",
   "sort_imdb_file": "The file from IMDb could not be read. If it stays like this, turn the ratings off and on again.",
-  "sort_criticsOff": "On top of IMDb: the Metacritic rating, through OMDb.",
-  "sort_criticsEnable": "Turn on Metacritic",
-  "sort_criticsOn": "Metacritic ratings are on.",
-  "sort_criticsNoKey": "They come from OMDb, with your own key. Enter it above and save.",
+  "sort_criticsOff": "On top of IMDb: the Metacritic rating through OMDb, or else the critics’ rating of your media server.",
+  "sort_criticsEnable": "Turn on critics’ ratings",
+  "sort_criticsOn": "Critics’ ratings are on. Where OMDb has none, your media server’s is shown.",
+  "sort_criticsNoKey": "Metacritic comes from OMDb, with your own key. Enter it above and save.",
   "sort_criticsLoaded": "OMDb: {loaded} of {wanted} films loaded.",
   "sort_criticsTomorrow": "Today’s limit is used up, it goes on tomorrow.",
   "sort_criticsLoading": "Loading …",
@@ -3079,8 +3079,89 @@
   "clean_damagedStays": "Careful: what stays is damaged.",
   "clean_firstRemove": "“Remove” takes {n} films at a time, the first {n} now",
   "clean_firstShrink": "“Shrink” takes {n} files at a time, the first {n} now",
-  "clean_warnUnreachable": "The media server does not answer. Favourites and what was watched are missing, and nothing is deleted.",
+  "clean_warnUnreachable": "The media server does not answer. Favourites and what was watched are missing: “All” takes no film, and nothing is deleted.",
   "clean_warnUnconfirmed": "Whose state counts is not confirmed yet. Favourites are missing, and nothing is deleted.",
   "clean_warnStale": "A chosen person or the media server is missing. Favourites may be missing, and nothing is deleted.",
-  "clean_warnNewUsers": "New on the media server and not counted, their favourites neither: {names}"
+  "clean_warnNewUsers": "New on the media server and not counted, their favourites neither: {names}",
+  "clean_hintFresh": "Added lately",
+  "clean_hintUnsure": "Watch state unknown",
+  "clean_hintUndated": "Watched, date unknown",
+  "clean_hintComing": "A better version is on its way",
+  "clean_countFavorite": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} favourite",
+        "nPlural=other": "{n} favourites"
+      }
+    }
+  ],
+  "clean_countRecent": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film watched recently",
+        "nPlural=other": "{n} films watched recently"
+      }
+    }
+  ],
+  "clean_countUnsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film with an unknown watch state",
+        "nPlural=other": "{n} films with an unknown watch state"
+      }
+    }
+  ],
+  "clean_countUndated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film watched at an unknown date",
+        "nPlural=other": "{n} films watched at an unknown date"
+      }
+    }
+  ],
+  "clean_countFresh": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film added lately",
+        "nPlural=other": "{n} films added lately"
+      }
+    }
+  ],
+  "clean_leftOut": "“All” leaves out: {list}",
+  "clean_among": [
+    {
+      "declarations": ["input count", "input list", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Among them is {list}.",
+        "countPlural=other": "Among them are {list}."
+      }
+    }
+  ],
+  "clean_notListed": "Not listed right now",
+  "clean_askAgain": "Ask again",
+  "clean_unmatched": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} film could not be matched surely on the media server. Whether it was watched or is a favourite is unknown.",
+        "nPlural=other": "{n} films could not be matched surely on the media server. Whether they were watched or are favourites is unknown."
+      }
+    }
+  ],
+  "clean_yearSpan": "{from} to {to}",
+  "clean_yearHint": "Click a second year for a period.",
+  "clean_criticStored": "Critics’ rating {n} out of 100, from {source}",
+  "clean_criticTomatoes": "Rotten Tomatoes {n}%, from Plex"
 }

@@ -5,6 +5,9 @@
  * Jellyfin: `/Users` and `/Items?userId=` (ItemsController, UserItemDataDto of Jellyfin 10.11).
  * Emby: `/Users/Query` and `/Users/{id}/Items`, not checked against Emby's documentation; `UserDataLastPlayedDate`
  * and `UserDataPlayCount` are asked for by name, as Emby's item fields list them as far as known.
+ * Critics' rating: Jellyfin's and Emby's `CriticRating` is a number in percent. Jellyfin's OMDb plugin fills it from
+ * Rotten Tomatoes, an NFO file may fill it with anything, so the server does not say where it is from. Plex: `rating`
+ * (0 to 10) with `ratingImage` `rottentomatoes://image.rating.ripe` or `.rotten`, as python-plexapi reads them.
  * Plex: `/accounts`, `/library/sections/{id}/all` and `/status/sessions/history/all` (as python-plexapi uses them);
  * only the token of the owner may read the history.
  */
@@ -29,12 +32,16 @@ export type UserState = {
   touched: boolean;
 };
 
+/** The critics' rating the server has stored, in percent. */
+export type Critic = { percent: number };
+
 export type ServerItem = {
   id: string;
   kind: "movie" | "episode" | "series" | "season";
   paths: string[];
   ids: { tmdb?: string; imdb?: string; tvdb?: string };
   added?: number;
+  critic?: Critic;
   /** By user id. No entry: the server did not say what this person did with it. */
   users: Map<string, UserState>;
 };
@@ -129,6 +136,7 @@ type EmbyItem = {
   Path?: string;
   ProviderIds?: Record<string, string>;
   DateCreated?: string;
+  CriticRating?: number;
   LocationType?: string;
   UserData?: { Played?: boolean; PlayCount?: number; LastPlayedDate?: string; PlaybackPositionTicks?: number; IsFavorite?: boolean };
 };
@@ -142,6 +150,15 @@ const idsOf = (ids: Record<string, string> = {}) => {
   const get = (name: string) => Object.entries(ids).find(([k]) => k.toLowerCase() === name)?.[1] || undefined;
   return { tmdb: get("tmdb"), imdb: get("imdb"), tvdb: get("tvdb") };
 };
+
+const inPercent = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 100;
+
+/**
+ * Jellyfin and Emby: the number stands as an NFO file had it, which may count to 10. So only whole numbers above 10
+ * are taken as out of 100; a real 0 to 10 is lost with that.
+ */
+const storedCritic = (value: unknown): Critic | undefined =>
+  inPercent(value) && Number.isInteger(value) && value > 10 ? { percent: value } : undefined;
 
 const KINDS: Record<string, ServerItem["kind"]> = { Movie: "movie", Episode: "episode", Series: "series", Season: "season" };
 
@@ -163,7 +180,9 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
         Recursive: "true",
         IncludeItemTypes: "Movie,Episode,Series,Season",
         Fields:
-          target.kind === "emby" ? "Path,ProviderIds,DateCreated,UserDataLastPlayedDate,UserDataPlayCount" : "Path,ProviderIds,DateCreated",
+          target.kind === "emby"
+            ? "Path,ProviderIds,DateCreated,UserDataLastPlayedDate,UserDataPlayCount,CriticRating"
+            : "Path,ProviderIds,DateCreated",
         // Otherwise a film may hide inside its box set
         CollapseBoxSetItems: "false",
         EnableUserData: "true",
@@ -189,6 +208,7 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
             paths: i.Path && (kind === "movie" || kind === "episode") ? [i.Path] : [],
             ids: idsOf(i.ProviderIds),
             added: time(i.DateCreated),
+            critic: storedCritic(i.CriticRating),
             users: new Map(),
           };
           items.set(i.Id, item);
@@ -231,6 +251,8 @@ type PlexItem = {
   viewCount?: number;
   lastViewedAt?: number;
   viewOffset?: number;
+  rating?: number;
+  ratingImage?: string;
   Guid?: { id: string }[];
   Media?: { Part?: { file?: string }[] }[];
 };
@@ -270,6 +292,13 @@ const plexIds = (guids: PlexItem["Guid"] = []) => {
   return { tmdb: get("tmdb"), imdb: get("imdb"), tvdb: get("tvdb") };
 };
 
+function plexCritic({ rating, ratingImage }: PlexItem): Critic | undefined {
+  // "upright" and "spilled" are the audience's
+  if (typeof rating !== "number" || !/^rottentomatoes:\/\/image\.rating\.(ripe|rotten)$/.test(ratingImage ?? "")) return undefined;
+  const percent = rating * 10;
+  return inPercent(percent) ? { percent: Math.round(percent) } : undefined;
+}
+
 const seconds = (s: number | undefined) => (s ? s * 1000 : undefined);
 
 async function readPlex(target: Target, userIds: string[], get: ReturnType<typeof client>): Promise<ServerState> {
@@ -292,6 +321,7 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       paths: (raw.Media ?? []).flatMap((m) => (m.Part ?? []).flatMap((p) => p.file ?? [])),
       ids: plexIds(raw.Guid),
       added: seconds(raw.addedAt),
+      critic: plexCritic(raw),
       users,
     });
   };

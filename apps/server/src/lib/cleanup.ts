@@ -37,6 +37,14 @@ export type CleanupFilm = {
   poster: string | null;
   rating?: number;
   meta?: number;
+  /** Where there is no Metascore: the percentage the media server has stored. */
+  critic?: { percent: number; server: "plex" | "jellyfin" | "emby" };
+  /** "Could be better" has a download on its way for it. */
+  coming?: boolean;
+  /** Added lately. */
+  fresh?: boolean;
+  /** Watched or started at a time nobody noted. */
+  undated?: boolean;
   /** A rating with too few votes to say anything: shown, but it counts for nothing. */
   few?: { rating: number; votes: number };
   /** Which part of its series of films it is, where that is known. */
@@ -83,7 +91,7 @@ export function nextSort({ name, ...rest }: Sorting, column: Column): Sorting {
 
 const VALUES: Record<Exclude<Column, "name">, (f: CleanupFilm) => number | undefined> = {
   rating: (f) => f.rating,
-  meta: (f) => f.meta,
+  meta: (f) => f.meta ?? f.critic?.percent,
   quality: (f) => f.versions[0]?.rank,
   size: filmSize,
 };
@@ -116,7 +124,9 @@ export function sortFilms(films: CleanupFilm[], sorting: Sorting, locale: string
 
 export const NOTES = ["weak", "duplicate", "foreign", "old", "never", "long", "kept"] as const;
 export type Note = (typeof NOTES)[number];
-export type Filters = { genre?: string; year?: number; note?: Note };
+/** The first and the last release year. */
+export type Years = [number, number];
+export type Filters = { genre?: string; years?: Years; note?: Note };
 
 const HAS: Record<Note, (f: CleanupFilm) => boolean> = {
   weak: (f) => Boolean(f.weakFor),
@@ -129,15 +139,17 @@ const HAS: Record<Note, (f: CleanupFilm) => boolean> = {
 };
 
 /** What is kept is only shown when asked for. */
-export const filterFilms = (films: CleanupFilm[], { genre, year, note }: Filters) =>
+export const filterFilms = (films: CleanupFilm[], { genre, years, note }: Filters) =>
   films.filter(
     (f) =>
       Boolean(f.kept) === (note === "kept") &&
       (!genre || f.genres.includes(genre)) &&
-      (year === undefined || f.year === year) &&
+      (!years || (f.year !== null && f.year >= years[0] && f.year <= years[1])) &&
       (!note || HAS[note](f)),
   );
 
+/** A film rated this high is not weak, whatever its genre. */
+const NEVER_WEAK = 6.5;
 /** Films of a genre it takes to say what is weak there. */
 const GENRE_FILMS = 20;
 
@@ -164,7 +176,8 @@ export function weakLines(films: Rated[]): Map<string, number> {
 /** The most forgiving of a film's genres counts. */
 export function weakGenre(film: Rated, lines: Map<string, number>): string | undefined {
   const [genre] = film.genres.filter((g) => lines.has(g)).sort((a, b) => lines.get(a)! - lines.get(b)!);
-  return genre !== undefined && film.rating !== undefined && film.rating < lines.get(genre)! ? genre : undefined;
+  const weak = genre !== undefined && film.rating !== undefined && film.rating < Math.min(lines.get(genre)!, NEVER_WEAK);
+  return weak ? genre : undefined;
 }
 
 type VersionFile = { path: string; part: number | null; edition: string | null; quality: string | null; codec?: string };
@@ -200,7 +213,17 @@ export function hiddenFrom(ticked: CleanupFilm[], listed: CleanupFilm[]): number
 }
 
 /** What of the page stands in the address. */
-export type CleanupSearch = { genre?: string; year?: number; note?: Note; sort?: string };
+export type CleanupSearch = { genre?: string; year?: string; note?: Note; sort?: string };
+
+/** "2019", or "2012-2019" for a period. */
+export function yearsOf(param: string | undefined): Years | undefined {
+  const found = /^(\d{4})(?:-(\d{4}))?$/.exec(param ?? "");
+  if (!found) return undefined;
+  const [a, b] = [Number(found[1]), Number(found[2] ?? found[1])];
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
+export const yearParam = ([from, to]: Years) => (from === to ? String(from) : `${from}-${to}`);
 
 const isColumn = (v: string): v is Column => (COLUMNS as readonly string[]).includes(v);
 
@@ -226,17 +249,33 @@ export function sortingOf(param: string | undefined): Sorting {
 }
 
 export function cleanupSearch(s: Record<string, unknown>): CleanupSearch {
-  const year = Number(s.year);
+  // A single year comes from the address as a number
+  const years = yearsOf(typeof s.year === "number" ? String(s.year) : typeof s.year === "string" ? s.year : undefined);
   return {
     genre: typeof s.genre === "string" && s.genre ? s.genre : undefined,
-    year: s.year !== undefined && Number.isInteger(year) ? year : undefined,
+    year: years && yearParam(years),
     note: NOTES.find((n) => n === s.note),
     sort: typeof s.sort === "string" ? s.sort : undefined,
   };
 }
 
-/** Favourites and what was watched lately are ticked one by one only. */
-export const selectable = (films: CleanupFilm[]) => films.filter((f) => !f.favorite && !f.recent);
+/** Why "select all" leaves a film out, the weightiest first. */
+export const LEFT_OUT = ["favorite", "recent", "unsure", "undated", "fresh"] as const;
+export type LeftOut = (typeof LEFT_OUT)[number];
+
+const whyNot = (f: CleanupFilm) => LEFT_OUT.find((why) => f[why]);
+
+/** Protected, unknown and new films are ticked one by one only. */
+export const selectable = (films: CleanupFilm[]) => films.filter((f) => !whyNot(f));
+
+/** How many "select all" leaves out, each film counted once. */
+export function leftOut(films: CleanupFilm[]): [LeftOut, number][] {
+  const why = films.map(whyNot);
+  return LEFT_OUT.flatMap((reason): [LeftOut, number][] => {
+    const n = why.filter((w) => w === reason).length;
+    return n ? [[reason, n]] : [];
+  });
+}
 
 /** What the ticks (version ids) mean for the listed films; a tick on a film that is not listed counts for nothing. */
 export function selection(films: CleanupFilm[], ticks: ReadonlySet<number>) {

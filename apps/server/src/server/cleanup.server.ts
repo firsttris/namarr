@@ -6,8 +6,10 @@ import { createHash } from "node:crypto";
 import { isParked, rankOf } from "@namarr/core";
 import {
   addKeep,
+  allItems,
   type Db,
   fileArrivals,
+  getJob,
   getSettings,
   type LibraryFileRow,
   type LibraryFolder,
@@ -20,6 +22,7 @@ import {
   listLibraryFiles,
   listLibraryTitles,
   listOmdbRatings,
+  listQuasarrDownloads,
   removeKeep,
   replaceImdbRatings,
   setSettings,
@@ -39,7 +42,7 @@ const MIN_VOTES = 1000;
 const SEEN_YEARS = 1;
 /** Never watched counts only where the server could have told for this long. */
 const NEVER_YEARS = 2;
-/** What was watched or started within this time is not ticked along with all. */
+/** What was watched, started or added within this time is not ticked along with all. */
 const RECENT_YEARS = 0.5;
 const YEAR_MS = 365.25 * 24 * 3600_000;
 
@@ -55,6 +58,8 @@ export type CleanupOverview = {
   ratings: boolean;
   /** Why nothing can be deleted, or whose favourites the list does not know. */
   warning?: { kind: "unreachable" | "unconfirmed" | "stale" } | { kind: "newUsers"; names: string[] };
+  /** Films the media servers do not say enough about, or cannot be found on. */
+  unmatched: number;
   /** Something is being loaded that will change the list. */
   busy: boolean;
   at: number;
@@ -65,6 +70,9 @@ export type CleanupPreview = PreviewUnit & {
   favorite?: boolean;
   recent?: boolean;
   unsure?: boolean;
+  undated?: boolean;
+  fresh?: boolean;
+  coming?: boolean;
   /** How many versions of the film stay. */
   stays?: number;
   /** Every one of them is damaged. */
@@ -164,9 +172,10 @@ export class CleanupService {
     const kept = new Set(listKeeps(db).map(keyText));
     const watches = known ? watched.films(state) : new Map<number, Watch>();
     const placed = placedBy(db, all.folders);
-    const languages = all.keepLanguages?.length ? all.keepLanguages : (all.sortOut?.languages ?? []);
+    const coming = downloadsOnTheWay(db);
+    // Those of the settings, and those once chosen under "Sort out"
+    const languages = [...new Set([...(all.keepLanguages ?? []), ...(all.sortOut?.languages ?? [])])];
     const seenBefore = this.now() - SEEN_YEARS * YEAR_MS;
-    const minVotes = all.sortOut?.minVotes ?? MIN_VOTES;
     const unseenBefore = this.now() - NEVER_YEARS * YEAR_MS;
     const converting = new Set(
       listConversions(db)
@@ -191,7 +200,7 @@ export class CleanupService {
       if (!files) return [];
       const imdb = title.imdbId ? ratings.get(title.imdbId) : undefined;
       const voted = imdb && imdb.rating !== null && imdb.votes !== null ? { rating: imdb.rating, votes: imdb.votes } : undefined;
-      const rating = voted && voted.votes >= minVotes ? voted.rating : undefined;
+      const rating = voted && voted.votes >= MIN_VOTES ? voted.rating : undefined;
       const meta = (title.imdbId ? omdb.get(title.imdbId)?.metascore : undefined) ?? undefined;
       const expected = runningTimes(title, files);
       const damaged = new Set(files.filter((f) => f.media?.problem || isBroken(f) || tooShort(f, expected.get(f))).map((f) => f.id));
@@ -214,15 +223,21 @@ export class CleanupService {
         duplicate: versions.some((v, i) => versions.findIndex((w) => w.edition === v.edition) !== i) || undefined,
         foreign: foreignIn(files, languages),
         kept: kept.has(keyText(identity)) || undefined,
+        coming: coming.has(`${title.provider}:${title.kind}:${title.externalId}`) || undefined,
+        critic: all.critics?.enabled && meta === undefined ? watch?.critic : undefined,
         mark: markOf(identity, files, [watch ? watchFacts(watch) : null, [...damaged].sort()]),
       };
+      const recentSince = this.now() - RECENT_YEARS * YEAR_MS;
+      const added = latest([watch?.added, ...files.map((f) => placed(f.path) ?? f.media?.mtime)]);
+      film.fresh = (added !== undefined && added >= recentSince) || undefined;
+      // With a server that cannot be asked, or nobody confirmed, nothing is known about any film
+      film.unsure = (configured || state?.stale) && (!known || !watch || watch.unsure) ? true : undefined;
       if (known) {
-        const recent = this.now() - RECENT_YEARS * YEAR_MS;
-        film.unsure = !watch || watch.unsure || undefined;
         film.favorite = watch?.favorite || undefined;
-        film.recent = (watch && ((watch.started && watch.undated) || (watch.touched && (watch.lastPlayed ?? 0) >= recent))) || undefined;
+        film.recent =
+          (watch && ((watch.started && watch.undated) || (watch.touched && (watch.lastPlayed ?? 0) >= recentSince))) || undefined;
+        film.undated = (watch?.undated && !film.recent) || undefined;
         if (watch && !watch.unsure) {
-          const added = latest([watch.added, ...files.map((f) => placed(f.path) ?? f.media?.mtime)]);
           if (!watch.touched && !watch.started) {
             if (watch.since !== undefined && added !== undefined && watch.since < unseenBefore && added < unseenBefore)
               film.watch = "never";
@@ -250,9 +265,9 @@ export class CleanupService {
   }
 
   /** What the media servers say; undefined: they could not be asked, and nothing about watching is told. */
-  private async stateIfAnswering(): Promise<WatchedState | undefined> {
+  private async stateIfAnswering(fresh: boolean): Promise<WatchedState | undefined> {
     try {
-      return await this.deps.watched.read(false);
+      return await this.deps.watched.read(fresh);
     } catch (e) {
       // By name: server.ts and the Start bundle each carry a copy of the class
       if ((e as Error).name === "MediaServerError") return undefined;
@@ -260,22 +275,24 @@ export class CleanupService {
     }
   }
 
-  async overview(): Promise<CleanupOverview> {
+  async overview(fresh = false): Promise<CleanupOverview> {
     const { db, ratings, info, omdb } = this.deps;
     // In the background: neither is waited for
     void info?.fill();
     void ratings?.refresh();
-    const state = await this.stateIfAnswering();
+    const state = await this.stateIfAnswering(fresh);
     const all = getSettings(db);
     const entries = this.collect(state);
     const wanted = this.wanted(entries);
     if (all.critics?.enabled) void omdb?.load(wanted);
     const configured = all.libraryRefresh.length > 0;
+    const watchKnown = state !== undefined && configured && !blind(state, configured);
     return {
       films: entries.map((e) => e.film),
+      unmatched: watchKnown ? entries.filter((e) => e.film.unsure).length : 0,
       configured,
       warning: warningOf(state, configured),
-      watchKnown: state !== undefined && configured && !blind(state, configured),
+      watchKnown,
       ratings: Boolean(all.imdb?.enabled),
       busy: Boolean(ratings?.busy || info?.busy || (all.critics?.enabled && omdb?.status(wanted).busy)),
       at: state?.at ?? this.now(),
@@ -381,6 +398,9 @@ export class CleanupService {
               favorite: film.favorite,
               recent: film.recent,
               unsure: film.unsure,
+              undated: film.undated,
+              fresh: film.fresh,
+              coming: film.coming,
               stays: film.versions.filter((v) => !chosen[i]!.versions.includes(v.id)).length || undefined,
               damagedStays: damagedStays(film, chosen[i]!.versions),
             }
@@ -409,6 +429,19 @@ function warningOf(state: WatchedState | undefined, configured: boolean): Cleanu
 function damagedStays(film: CleanupFilm, going: number[]): true | undefined {
   const stays = film.versions.filter((v) => !going.includes(v.id));
   return (stays.length > 0 && stays.every((v) => v.damaged)) || undefined;
+}
+
+/** Films a download of "Could be better" is loading for, or waits to be compared with. */
+function downloadsOnTheWay(db: Db): Set<string> {
+  const of = listQuasarrDownloads(db).flatMap((d) => {
+    const { wish } = d;
+    if (!wish || wish.dismissed || d.state === "removed") return [];
+    const job = d.importedJobId ? getJob(db, d.importedJobId) : undefined;
+    const items = job ? allItems(db, job.id) : [];
+    if (items.length && items.every((i) => i.state === "done" || i.state === "skipped")) return [];
+    return [`${wish.provider}:${wish.kind}:${wish.externalId}`];
+  });
+  return new Set(of);
 }
 
 /** The copies of a film, the best first: whole, the most lines, the newest format, the largest. */

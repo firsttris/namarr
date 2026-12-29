@@ -10,7 +10,8 @@ const chosen = z.object({ id, versions: z.array(id).min(1).max(100), mark: z.str
 /** Every film of the library, for the table. */
 export const getCleanup = createServerFn({ method: "GET" })
   .middleware([authed])
-  .handler(async ({ context: { rt } }) => rt.cleanup.overview());
+  .validator(z.object({ fresh: z.boolean().optional() }))
+  .handler(async ({ data, context: { rt } }) => rt.cleanup.overview(data.fresh));
 
 /** Whose watching counts and the two sources of ratings, for the settings. */
 export const getCleanupSettings = createServerFn({ method: "GET" })

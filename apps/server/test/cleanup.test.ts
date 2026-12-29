@@ -6,6 +6,7 @@ import {
   DEFAULT_SORT,
   filterFilms,
   hiddenFrom,
+  leftOut,
   nextSort,
   removeBatch,
   selectable,
@@ -17,6 +18,8 @@ import {
   versionGroups,
   weakGenre,
   weakLines,
+  yearParam,
+  yearsOf,
 } from "~/lib/cleanup";
 
 const version = (id: number, over: Partial<CleanupVersion> = {}): CleanupVersion => ({
@@ -156,9 +159,9 @@ describe("Aufräumen: Filter", () => {
   });
 
   it("verbindet Genre, Jahr und Hinweis", () => {
-    expect(by({ genre: "Drama", year: 1999, note: "old" })).toEqual(["schwach"]);
+    expect(by({ genre: "Drama", years: [1999, 1999], note: "old" })).toEqual(["schwach"]);
     expect(by({ genre: "Action", note: "weak" })).toEqual([]);
-    expect(by({ year: 1999 })).toEqual(["schwach"]);
+    expect(by({ years: [1999, 1999] })).toEqual(["schwach"]);
   });
 
   it("nennt ein unbekanntes Format nicht alt", () => {
@@ -285,7 +288,7 @@ describe("Aufräumen: Filter und Sortierung in der Adresse", () => {
   it("nimmt aus der Adresse nur, was es gibt", () => {
     expect(cleanupSearch({ genre: "Drama", year: "1999", note: "duplicate", sort: "size:desc" })).toEqual({
       genre: "Drama",
-      year: 1999,
+      year: "1999",
       note: "duplicate",
       sort: "size:desc",
     });
@@ -338,5 +341,58 @@ describe("Aufräumen: Teile eines Films in verschiedenen Formaten", () => {
       [1, 4],
       [2, 3],
     ]);
+  });
+});
+
+describe("Aufräumen: Jahre und Zeiträume", () => {
+  it("liest ein Jahr oder einen Zeitraum aus der Adresse, und nichts aus Leerem", () => {
+    expect(yearsOf("1999")).toEqual([1999, 1999]);
+    expect(yearsOf("2019-2012")).toEqual([2012, 2019]);
+    for (const nothing of ["", "x", "1999-x", undefined]) expect(yearsOf(nothing)).toBeUndefined();
+    expect(cleanupSearch({ year: "" }).year).toBeUndefined();
+    expect(cleanupSearch({ year: 1999 }).year).toBe("1999");
+    expect(yearParam([1999, 1999])).toBe("1999");
+    expect(yearParam([2012, 2019])).toBe("2012-2019");
+  });
+
+  it("filtert den ganzen Zeitraum", () => {
+    const films = [film("alt", { year: 2011 }), film("früh", { year: 2012 }), film("spät", { year: 2019 }), film("neu", { year: 2020 })];
+    expect(titles(filterFilms(films, { years: [2012, 2019] }))).toEqual(["früh", "spät"]);
+  });
+});
+
+describe("Aufräumen: was „alle auswählen“ liegen lässt", () => {
+  const all = [
+    film("Favorit", { favorite: true, fresh: true }),
+    film("neulich", { recent: true }),
+    film("unbekannt", { unsure: true }),
+    film("ohne Datum", { undated: true }),
+    film("neu", { fresh: true }),
+    film("normal"),
+  ];
+
+  it("lässt Geschützte, Unbekanntes und Neues weg", () => {
+    expect(titles(selectable(all))).toEqual(["normal"]);
+  });
+
+  it("zählt jeden Film einmal, mit dem wichtigsten Grund", () => {
+    expect(leftOut(all)).toEqual([
+      ["favorite", 1],
+      ["recent", 1],
+      ["unsure", 1],
+      ["undated", 1],
+      ["fresh", 1],
+    ]);
+    expect(leftOut([film("x")])).toEqual([]);
+  });
+});
+
+describe("Aufräumen: schwach fürs Genre hat eine Grenze", () => {
+  it("nennt nie einen Film ab 6,5 schwach", () => {
+    const bars = weakLines(Array.from({ length: 20 }, (_, i) => ({ genres: ["Drama"], rating: 6 + i * 0.1 })));
+    expect(weakGenre({ genres: ["Drama"], rating: 6.1 }, bars)).toBe("Drama");
+    const high = weakLines(Array.from({ length: 20 }, (_, i) => ({ genres: ["Doku"], rating: 8 + i * 0.05 })));
+    expect(weakGenre({ genres: ["Doku"], rating: 6.5 }, high)).toBeUndefined();
+    expect(weakGenre({ genres: ["Doku"], rating: 6.4 }, high)).toBe("Doku");
   });
 });

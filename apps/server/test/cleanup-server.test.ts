@@ -4,6 +4,7 @@ import * as path from "node:path";
 import {
   addConversion,
   type Db,
+  dismissQuasarrWish,
   getLibraryFileByPath,
   getSettings,
   insertOperation,
@@ -20,6 +21,7 @@ import {
   setSettings,
   upsertLibraryFile,
   upsertLibraryTitle,
+  upsertQuasarrDownload,
 } from "@namarr/db";
 import { DemoProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -752,5 +754,95 @@ describe("Aufräumen: Schutz, den je nur eine Zeile hält", () => {
     expect((await the("Erzwungen")).foreign).toEqual(["fr"]);
     expect((await the("Daneben")).foreign).toBeUndefined();
     expect((await the("Halb gelesen")).foreign).toBeUndefined();
+  });
+});
+
+describe("Aufräumen: Entscheidungen zu „alle auswählen“", () => {
+  it("nennt neu, was in den letzten sechs Monaten dazukam, auch in der Vorschau", async () => {
+    await film("Neu");
+    jellyfin.items.at(-1)!.added = "2026-10-01T00:00:00.0000000Z";
+    expect((await the("Neu")).fresh).toBe(true);
+    expect((await previewed("Neu")).preview.fresh).toBe(true);
+  });
+
+  it("nennt Gesehenes ohne Datum", async () => {
+    await film("Ohne Datum", { watch: { anna: { seen: true }, ben: { seen: true } } });
+    expect(await the("Ohne Datum")).toMatchObject({ undated: true });
+  });
+
+  it("weiß bei einem Server, der nicht antwortet oder unbestätigt ist, von keinem Film etwas", async () => {
+    await film("A");
+    setSettings(db, { watched: undefined });
+    expect((await the("A")).unsure).toBe(true);
+    setSettings(db, { watched: { users: ["jellyfin:media:8096:ben", "jellyfin:media:8096:anna"], mode: "all" } });
+    jellyfin.down = true;
+    expect((await the("A")).unsure).toBe(true);
+  });
+
+  it("zählt Sprachen aus den Einstellungen und die früher unter „Aussortieren“ gewählten", async () => {
+    setSettings(db, { keepLanguages: ["de"], sortOut: { languages: ["fr"] } });
+    await film("Französisch", { versions: [{ audio: ["fr"] }] });
+    await film("Italienisch", { versions: [{ audio: ["it"] }] });
+    expect((await the("Französisch")).foreign).toBeUndefined();
+    expect((await the("Italienisch")).foreign).toEqual(["it"]);
+  });
+
+  it("richtet sich nicht nach früher eingestellten Mindeststimmen", async () => {
+    await film("Wenige");
+    replaceImdbRatings(db, [{ imdbId: "tt1", rating: 3, votes: 500 }]);
+    setSettings(db, { sortOut: { minVotes: 100 } });
+    expect((await the("Wenige")).rating).toBeUndefined();
+  });
+
+  it("zeigt ohne Metascore die Wertung des Medienservers, mit Herkunft, nur wenn Kritiken eingeschaltet sind", async () => {
+    await film("A");
+    jellyfin.items.at(-1)!.critic = 31;
+    setSettings(db, { watched: { users: ["jellyfin:media:8096:ben", "jellyfin:media:8096:anna"], mode: "all" } });
+    expect((await the("A")).critic).toBeUndefined();
+    setSettings(db, { critics: { enabled: true } });
+    expect((await the("A")).critic).toEqual({ percent: 31, server: "jellyfin" });
+    saveOmdbRating(db, { imdbId: "tt1", metascore: 70, tomatoes: null, fetchedAt: NOW });
+    const f = await the("A");
+    expect([f.meta, f.critic]).toEqual([70, undefined]);
+  });
+});
+
+describe("Aufräumen: was der Server und „Geht besser“ sonst wissen", () => {
+  it("sagt, wenn eine bessere Fassung unterwegs ist, und nicht mehr, wenn der Wunsch weggelegt wurde", async () => {
+    const a = await film("A");
+    await film("B");
+    upsertQuasarrDownload(db, {
+      id: "d",
+      releaseId: "r",
+      title: "A.2160p",
+      category: "movies",
+      titleId: a.title.id,
+      state: "downloading",
+      wish: true,
+    });
+    expect((await listed()).map((f) => [f.title, f.coming])).toEqual([
+      ["A", true],
+      ["B", undefined],
+    ]);
+    expect((await previewed("A")).preview.coming).toBe(true);
+    dismissQuasarrWish(db, "d");
+    expect((await the("A")).coming).toBeUndefined();
+  });
+
+  it("zählt die Filme, die der Medienserver nicht sicher zuordnet", async () => {
+    await film("A");
+    await film("Fremd");
+    expect((await cleanup.overview()).unmatched).toBe(0);
+    jellyfin.items = jellyfin.items.filter((i) => !i.path?.includes("Fremd"));
+    await watched.read(true);
+    expect((await cleanup.overview()).unmatched).toBe(1);
+  });
+
+  it("fragt den Medienserver auf „Neu abfragen“ sofort neu", async () => {
+    await film("A");
+    await cleanup.overview();
+    jellyfin.items.at(-1)!.watch = { anna: { favorite: true } };
+    expect((await the("A")).favorite).toBeUndefined();
+    expect((await cleanup.overview(true)).films[0]!.favorite).toBe(true);
   });
 });

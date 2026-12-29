@@ -6,6 +6,8 @@ import { useConfirm } from "~/components/ConfirmDialog";
 import { Button, ErrorNote, PathName, StatusNote, splitPath } from "~/components/ui";
 import { deleteCleanup, previewCleanup } from "~/functions/cleanup.functions";
 import { undoJob } from "~/functions/jobs.functions";
+import { LEFT_OUT, type LeftOut } from "~/lib/cleanup";
+import { leftOutText } from "~/lib/cleanup-text";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -25,6 +27,9 @@ const hintsOf = (u: CleanupPreview) =>
     u.favorite && m.clean_hintFavorite(),
     u.recent && m.clean_hintRecent(),
     u.unsure && m.sort_unsure(),
+    u.undated && m.clean_hintUndated(),
+    u.fresh && m.clean_hintFresh(),
+    u.coming && m.clean_hintComing(),
     u.stays && m.clean_stays({ n: u.stays }),
   ].filter(Boolean) as string[];
 
@@ -33,7 +38,10 @@ export function Deleted({
   reviewing,
   onClose,
   onDone,
+  listed,
 }: {
+  /** The films the table shows right now: a ticked one that is not among them says so. */
+  listed: Set<number>;
   reviewing?: Asked[];
   onClose: () => void;
   /** The films whose files went: their ticks go too. */
@@ -63,6 +71,7 @@ export function Deleted({
       {reviewing && (
         <Preview
           films={reviewing}
+          listed={listed}
           onClose={onClose}
           onDeleted={(r, days) => {
             onDone(new Set(r.filter((x) => x.status === "deleted").map((x) => Number(x.key))));
@@ -110,10 +119,12 @@ export function Deleted({
 }
 
 function Preview({
+  listed,
   films,
   onClose,
   onDeleted,
 }: {
+  listed: Set<number>;
   films: Asked[];
   onClose: () => void;
   onDeleted: (results: DeleteResult[], backupDays?: number) => void;
@@ -142,6 +153,14 @@ function Preview({
   const frees = going.reduce((n, u) => n + u.frees, 0);
   // As the server has it now, not as the page had it when it was loaded
   const backupDays = going[0]?.backupDays;
+  // Protected films among them were ticked by hand: said above the list and in the last question
+  const among = LEFT_OUT.flatMap((why): [LeftOut, number][] => {
+    const n = going.filter((u) => LEFT_OUT.find((w) => u[w]) === why).length;
+    return n ? [[why, n]] : [];
+  });
+  const warned = among.length
+    ? m.clean_among({ count: among.reduce((n, [, c]) => n + c, 0), list: leftOutText(among, locale) })
+    : undefined;
   // What happens to the files, said before the click
   const fate = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
   const remove = useMutation({
@@ -171,12 +190,14 @@ function Preview({
       </h2>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list is reached by keyboard */}
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4" tabIndex={0}>
+        {warned && <p className="m-0 text-sm font-semibold text-danger">{warned}</p>}
         {going.length > 0 && <p className="m-0 text-[13px] text-ink">{fate}</p>}
         {preview.isPending && <p className="m-0 text-sm text-muted">{m.gone_reading()}</p>}
         <ErrorNote error={preview.error ?? remove.error} />
         {preview.data?.map((u) => (
           <section key={u.key} className="flex flex-col gap-1">
             <h3 className="m-0 text-sm font-semibold text-strong">{u.title ? nameOf(u) : u.key}</h3>
+            {!listed.has(Number(u.key)) && <span className="text-[13px] text-muted">{m.clean_notListed()}</span>}
             {u.damagedStays && <span className="text-[13px] text-danger">{m.clean_damagedStays()}</span>}
             {hintsOf(u).map((hint) => (
               <span key={hint} className="text-[13px] text-accent">
@@ -225,7 +246,11 @@ function Preview({
           variant="accent"
           disabled={!going.length || remove.isPending}
           onClick={async () => {
-            const ok = await ask({ title: m.gone_confirmTitle({ n: going.length }), body: fate, confirm: m.gone_move() });
+            const ok = await ask({
+              title: m.gone_confirmTitle({ n: going.length }),
+              body: warned ? `${warned} ${fate}` : fate,
+              confirm: m.gone_move(),
+            });
             if (ok !== null) remove.mutate();
           }}
         >

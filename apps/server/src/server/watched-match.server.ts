@@ -25,6 +25,8 @@ export type Watch = {
   undated: boolean;
   /** The most one of them played it; unset: nobody says. */
   plays?: number;
+  /** A server's critics' rating; it says nothing about watching, and no tick rests on it. */
+  critic?: { percent: number; server: Target["kind"] };
   /** A file of it has no date on a server. */
   dateless: boolean;
   lastPlayed?: number;
@@ -184,6 +186,10 @@ export function filmWatches(input: MatchInput): Map<number, Watch> {
       }
       // Whether it was seen is told by the items that are surely these files; other copies only protect
       const sureOwn = new Set(files.flatMap((f) => found.get(f.id)?.items[n] ?? []));
+      // Of several copies the kindest
+      for (const item of sureOwn)
+        if (item.critic && item.critic.percent > (watch.critic?.percent ?? -1))
+          watch.critic = { percent: item.critic.percent, server: server.kind };
       for (const user of server.users) people.push(sureOwn.size > 0 && [...sureOwn].every((i) => i.users.get(user)?.seen));
     }
     watch.seen = input.mode === "all" ? people.every(Boolean) : people.some(Boolean);
