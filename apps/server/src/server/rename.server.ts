@@ -14,7 +14,7 @@ import {
   SIDECAR_EXTENSIONS,
   VIDEO_EXTENSIONS,
 } from "@namarr/core";
-import { allItems, allowedRoots, type Db, getItem, getJob, getSettings, type SeriesProvider } from "@namarr/db";
+import { allItems, allowedRoots, type Db, getItem, getJob, getSettings, listOperations, type SeriesProvider } from "@namarr/db";
 import { runFingerprint, runsOf } from "~/lib/run-fingerprint";
 import { JOB_NOT_FOUND, JobError, NO_PROVIDER } from "./job-common.server.ts";
 
@@ -167,20 +167,25 @@ export async function listSources(db: Db, dir?: string) {
 export async function jobLeftovers(db: Db, jobId: number) {
   const job = getJob(db, jobId);
   if (!job) throw new JobError(JOB_NOT_FOUND);
-  const part = new Set(allItems(db, jobId).flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)].map(onDisk)));
+  // Its files and what goes with them, and whatever the job has put on disk: a name given in place is no leftover
+  const part = new Set(
+    [
+      ...allItems(db, jobId).flatMap((i) => [i.sourcePath, ...i.companions.map((c) => c.from)]),
+      ...listOperations(db, { jobId, limit: Number.MAX_SAFE_INTEGER }).map((o) => o.toPath),
+    ].map(onDisk),
+  );
   const folders = new Map<string, { folder: string; count: number; names: string[] }>();
   const breathe = pacer();
   for (const source of job.sourcePaths) {
     const st = await fs.stat(source).catch(() => undefined);
     if (!st) continue;
     const folder = st.isFile() ? path.dirname(source) : source;
-    let n = 0;
+    // All of them: "everything is in its place" hangs on it, and the job has read these folders whole anyway
     for await (const file of st.isFile() ? [source] : walk(source)) {
-      if (++n > COUNT_MAX * 5) break;
       await breathe();
       // With "unpack archives" they have rows of their own
       const kind = kindOf(file);
-      if (part.has(onDisk(file)) || kind === "sidecar" || (kind === "archive" && job.config.unpack)) continue;
+      if (part.has(onDisk(file)) || (kind === "archive" && job.config.unpack)) continue;
       const found = folders.get(folder) ?? { folder, count: 0, names: [] };
       folders.set(folder, found);
       found.count++;

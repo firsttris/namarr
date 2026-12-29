@@ -14,7 +14,7 @@ import { Fields } from "~/components/rename/Fields";
 import { PickFiles } from "~/components/rename/PickFiles";
 import { RenameList } from "~/components/rename/RenameList";
 import { RuleChooser } from "~/components/rename/RuleChooser";
-import { Card } from "~/components/rename/ui";
+import { Card, LinkButton } from "~/components/rename/ui";
 import { useRules } from "~/components/rules/useRules";
 import { TemplateEditor } from "~/components/TemplateEditor";
 import { TransferProgress } from "~/components/TransferProgress";
@@ -50,10 +50,12 @@ import {
   fileOf,
   filterRows,
   groupItems,
-  isLeftBehind,
   isShownBy,
   matchOf,
   needsAnswer,
+  RESTS,
+  type Rest,
+  restOf,
   runnable,
   type Selection,
   seasonDoubt,
@@ -443,18 +445,35 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<Filter>("all");
   const filtering = q.trim() !== "" || only !== "all";
+  /** After a run: the files one of the counts in the result line stands for. */
+  const [picked, setPicked] = useState<Rest | "others">();
 
   const leftovers = useQuery({
-    queryKey: ["leftovers", jobId, list.length],
+    // Asked again after a run: what it could not take along lies there now
+    queryKey: ["leftovers", jobId, list.length, list.filter((i) => i.state === "done").length, job.data?.job.status],
     queryFn: () => getLeftovers({ data: { jobId } }),
-    enabled: way === "media" && items.data !== undefined,
+    enabled: items.data !== undefined,
   });
+  // How many files each count stands for; the button shows exactly these, both by `restOf`
+  const rests = useMemo(() => {
+    const counts = new Map<Rest | "others", number>();
+    for (const i of list) {
+      const rest = restOf(i);
+      if (rest) counts.set(rest, (counts.get(rest) ?? 0) + 1);
+    }
+    const others = (leftovers.data ?? []).reduce((n, l) => n + l.count, 0);
+    if (others) counts.set("others", others);
+    return counts;
+  }, [list, leftovers.data]);
+  // Nothing of it left (tried again, approved): the list is whole again
+  const view = picked && rests.has(picked) ? picked : undefined;
 
   const cards = useMemo(() => (way === "media" ? list.filter(needsAnswer).slice(0, 3) : []), [list, way]);
   const shown = useMemo(() => {
+    if (view) return list.filter((i) => restOf(i) === view);
     const onCards = new Set(cards.map((i) => i.id));
     return filterRows(list, q, only).filter((i) => !onCards.has(i.id));
-  }, [list, q, only, cards]);
+  }, [list, q, only, cards, view]);
   const groups = useMemo(() => groupItems(shown, way), [shown, way]);
   const doubts = useMemo(
     () =>
@@ -511,9 +530,12 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const done = list.filter((i) => i.state === "done").length;
   const failed = list.filter((i) => i.state === "failed" && !i.excluded);
   /** After a run: what did not arrive, whole or in part. */
-  const ran = done > 0 || failed.length > 0 || status === "done";
-  const behind = ran ? list.filter(isLeftBehind).length : 0;
-  const finished = j !== undefined && !busy && status === "done" && (done > 0 || behind > 0) && j.config.action !== "test";
+  const stayed = [...RESTS, "others" as const].filter((r) => rests.has(r));
+  const finished = j !== undefined && !busy && status === "done" && (done > 0 || stayed.length > 0) && j.config.action !== "test";
+  // Also a run that was cancelled or broke off says what it left behind
+  const ran = finished || (!busy && status !== "undone" && (done > 0 || failed.length > 0));
+  /** Only with everything known: an unanswered question about other files is no "nothing". */
+  const allPlaced = !stayed.length && leftovers.data !== undefined && !leftovers.isError;
 
   // ---------- where to ----------
   const folders = settings.data?.folders ?? [];
@@ -581,15 +603,6 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
   const where = targetChoice === "library" ? library : targetChoice || m.workbench_inPlace();
   plan.current = () => JSON.stringify([current, busy, where, conflict, action, runFingerprint(list, conflict)]);
 
-  const start = (ids?: number[]) =>
-    execute.mutate({
-      action,
-      conflictPolicy: conflict,
-      // By rules a file that keeps its name has nothing to do
-      itemIds: ids ?? (way === "rules" ? todo.map((i) => i.id) : undefined),
-      seen: runFingerprint(list, conflict),
-    });
-
   const actionWord = pickMsg(msgGroup.actions, action) ?? action;
   const runLabel = m.workbench_run({ n: n(todo.length), count: todo.length, action });
 
@@ -612,28 +625,35 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
     })) !== null;
 
   /**
-   * Runs at once: names, number, target and what stays behind are on screen. Only when a file is to be replaced it
-   * asks first.
+   * The only way to a run. It asks first when a file would be replaced, and the server refuses it when the job holds
+   * other names than `seen` by now.
    */
+  const launch = async (itemIds: number[] | undefined, count: number, seen: string, stillSo = () => true) => {
+    if (action !== "test" && replaces(conflict)) {
+      const there = await getReplacements({ data: { jobId, itemIds } });
+      if (there > 0 && !(await askReplace(there, count))) return;
+      // Changed in another tab while the question was open: the answer was meant for something else
+      if (!stillSo()) return setOvertaken(true);
+    }
+    execute.mutate({ action, conflictPolicy: conflict, itemIds, seen });
+  };
+
+  /** Runs at once: names, number, target and what stays behind are on screen. */
   const run = async () => {
     setOvertaken(false);
     setRefused(undefined);
     refocus.current = "run";
-    if (action !== "test" && replaces(conflict)) {
-      setChecking(true);
-      const asked = plan.current();
-      try {
-        const count = await getReplacements({ data: { jobId } });
-        if (count > 0 && !(await askReplace(count, todo.length))) return;
-      } catch (error) {
-        return setRefused(error);
-      } finally {
-        setChecking(false);
-      }
-      // Changed in another tab while the question was open: the answer was meant for something else
-      if (plan.current() !== asked) return setOvertaken(true);
+    setChecking(true);
+    const asked = plan.current();
+    try {
+      // By rules a file that keeps its name has nothing to do
+      const ids = way === "rules" ? todo.map((i) => i.id) : undefined;
+      await launch(ids, todo.length, runFingerprint(list, conflict), () => plan.current() === asked);
+    } catch (error) {
+      setRefused(error);
+    } finally {
+      setChecking(false);
     }
-    start();
   };
 
   /**
@@ -652,10 +672,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
       const fresh = await fetchAllItems(jobId, new AbortController().signal);
       await reload();
       if (fresh.some((i) => before.has(i.id) && namesOf(i) !== before.get(i.id))) return setOvertaken(true);
-      const count = replaces(conflict) && action !== "test" ? await getReplacements({ data: { jobId, itemIds: ids } }) : 0;
-      if (count > 0 && !(await askReplace(count, ids.length))) return;
-      // The server refuses when the job holds other names than these by now
-      execute.mutate({ action, conflictPolicy: conflict, itemIds: ids, seen: runFingerprint(fresh, conflict) });
+      await launch(ids, ids.length, runFingerprint(fresh, conflict));
     } catch (error) {
       setRefused(error);
     } finally {
@@ -720,9 +737,45 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
         ]),
   ];
 
-  const counts = Object.fromEntries(
-    [...FILTERS[way], "behind" as const].map((f) => [f, list.filter((i) => isShownBy(i, f)).length]),
-  ) as Record<Filter, number>;
+  const counts = Object.fromEntries(FILTERS[way].map((f) => [f, list.filter((i) => isShownBy(i, f)).length])) as Record<Filter, number>;
+
+  const restLabel = (rest: Rest | "others", count: string) =>
+    rest === "unmatched" && way === "rules" ? m.rename_rest_unnamed({ n: count }) : REST_LABELS[rest]({ n: count });
+  const restLine = stayed.length > 0 && (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+      <span>{m.rename_stayed()}</span>
+      {stayed.map((rest) => (
+        <button
+          key={rest}
+          id={`rest-${rest}`}
+          type="button"
+          aria-pressed={view === rest}
+          onClick={() => {
+            setPicked(rest);
+            setQ("");
+            setOnly("all");
+          }}
+          className={cx(
+            "min-h-11 cursor-pointer rounded-lg border px-3 text-[13px] font-medium",
+            view === rest ? "border-dim bg-active text-strong" : "border-line-2 bg-panel-2 text-soft hover:border-line-hover",
+          )}
+        >
+          {restLabel(rest, n(rests.get(rest)!))}
+        </button>
+      ))}
+      {view && (
+        <LinkButton
+          onClick={() => {
+            // This button goes: the keyboard stays on the count it came from
+            document.getElementById(`rest-${view}`)?.focus();
+            setPicked(undefined);
+          }}
+        >
+          {m.rename_showAll()}
+        </LinkButton>
+      )}
+    </div>
+  );
   const templateOf = (item: JobItem) => {
     if (!config || way === "rules") return undefined;
     const kind = music ? "album" : (matchOf(item)?.best?.kind ?? (item.parsedJson as Parsed | null)?.kind.value);
@@ -777,15 +830,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
         >
           <div className="min-w-0 flex-[1_1_15rem]">
             <div className="text-base font-semibold text-ok">{m.rename_done({ n: n(done), count: done })}</div>
-            <div className="text-[13px] text-muted">
-              {[
-                behind ? m.rename_behind({ n: n(behind), count: behind }) : "",
-                waiting ? m.rename_stillWaiting({ n: n(waiting), count: waiting }) : "",
-                behind || waiting ? "" : m.rename_allPlaced(),
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            </div>
+            <div className="mt-1 text-[13px] text-muted">{allPlaced ? m.rename_allPlaced() : restLine}</div>
           </div>
           <Button size="lg" onClick={undoAsk} disabled={undo.isPending}>
             {m.common_undo()}
@@ -808,6 +853,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
           </Button>
         </div>
       )}
+      {ran && !finished && restLine && <Card className="px-4 py-3 text-[13px] text-muted sm:px-5">{restLine}</Card>}
       {!busy && failed.length > 0 && (
         <Card tone="bad" role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 sm:px-5">
           <div className="min-w-0 flex-[1_1_15rem]">
@@ -991,6 +1037,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
       {!analyzing && (
         <>
           {editable &&
+            !view &&
             cards.map((item) => (
               <QuestionCard
                 key={item.id}
@@ -1007,6 +1054,7 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
               />
             ))}
           {editable &&
+            !view &&
             doubts.map((group) => {
               const reason = seasonDoubt(group.items[0]!)!;
               return (
@@ -1021,10 +1069,10 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
               );
             })}
 
-          {(list.length >= FILTER_FROM || filtering || behind > 0) && (
+          {!view && (list.length >= FILTER_FROM || filtering) && (
             <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label={m.workbench_filterState()} className="flex flex-wrap gap-2">
-                {[...FILTERS[way], ...(behind || only === "behind" ? (["behind"] as const) : [])].map((f) => (
+                {FILTERS[way].map((f) => (
                   <button
                     key={f}
                     type="button"
@@ -1065,12 +1113,12 @@ function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }
             items.data && (
               <RenameList
                 groups={groups}
-                leftovers={filtering ? [] : (leftovers.data ?? [])}
+                leftovers={view === "others" || (!view && !filtering && way === "media") ? (leftovers.data ?? []) : []}
                 way={way}
                 jobId={jobId}
                 template={templateOf}
                 conflictPolicy={conflict}
-                filter={`${only} ${q.trim()}`}
+                filter={`${view ?? ""} ${only} ${q.trim()}`}
                 reveal={initialItem}
                 busy={working}
                 signs={running || (finished && !todo.length && !waiting)}
@@ -1183,7 +1231,16 @@ const FILTER_LABELS: Record<Filter, () => string> = {
   exists: m.rename_filterExists,
   changed: m.rename_filterChanged,
   unchanged: m.rename_filterUnchanged,
-  behind: m.rename_filterBehind,
+};
+
+const REST_LABELS: Record<Rest | "others", (p: { n: string }) => string> = {
+  failed: m.rename_rest_failed,
+  partial: m.rename_rest_partial,
+  skipped: m.rename_rest_skipped,
+  unmatched: m.rename_rest_unmatched,
+  waiting: m.rename_rest_waiting,
+  open: m.rename_rest_open,
+  others: m.rename_rest_others,
 };
 
 /** "Dateien" folded out: the tick list again, and what the choice makes of it with "Fertig". */

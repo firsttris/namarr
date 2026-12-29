@@ -1,7 +1,7 @@
 import { msg } from "@namarr/core/i18n";
 import type { JobItem } from "@namarr/db/types";
 import { describe, expect, it } from "vitest";
-import { filterRows, groupItems, isLeftBehind, isPicked, needsAnswer, runnable, stateOf, togglePick, wayOf } from "~/lib/rename-view";
+import { filterRows, groupItems, isPicked, needsAnswer, restOf, runnable, stateOf, togglePick, wayOf } from "~/lib/rename-view";
 
 const counts = (video: number, audio: number, other: number, archive = 0) => ({ video, audio, other, archive });
 const item = (id: number, source: string, extra: { [K in keyof JobItem]?: unknown } = {}): JobItem =>
@@ -130,14 +130,19 @@ describe("Umbenennen: Häkchen über mehrere Ebenen", () => {
 });
 
 describe("Umbenennen: was nach dem Lauf liegen geblieben ist", () => {
-  it("ein Untertitel, ein belegtes Ziel; nicht das Sample und nicht das Abgewählte", () => {
-    const skipped = (reason: string) => item(1, "/a.mkv", { state: "skipped", reasons: [reason] });
-    expect(isLeftBehind(item(1, "/a.mkv", { state: "done", error: "a.srt: belegt" }))).toBe(true);
-    expect(isLeftBehind(item(1, "/a.mkv", { state: "done" }))).toBe(false);
-    expect(isLeftBehind(skipped(msg("fileops_error_targetExists")))).toBe(true);
-    expect(isLeftBehind(item(1, "/a.mkv", { conflict: "exists" }))).toBe(true);
-    expect(isLeftBehind(item(1, "/a.mkv", { state: "failed", error: "x" }))).toBe(true);
-    expect(isLeftBehind(skipped(msg("jobs_reason_sample")))).toBe(false);
-    expect(isLeftBehind(item(1, "/a.mkv", { excluded: true, state: "skipped" }))).toBe(false);
+  it("nennt für jeden Zustand, warum die Datei nicht an ihrem Platz ist, auch für Sample und Abgewähltes", () => {
+    const at = (extra: Parameters<typeof item>[2]) => restOf(item(1, "/a.mkv", extra));
+    expect(at({ state: "done" })).toBeUndefined();
+    expect(at({ state: "done", error: "a.srt: belegt" })).toBe("partial");
+    expect(at({ state: "failed", error: "x" })).toBe("failed");
+    expect(at({ state: "skipped", reasons: [msg("jobs_reason_sample")] })).toBe("skipped");
+    expect(at({ state: "skipped", excluded: true })).toBe("skipped");
+    expect(at({ conflict: "exists" })).toBe("skipped");
+    expect(at({ targetPath: null })).toBe("unmatched");
+    expect(at({ state: "pending" })).toBe("waiting");
+    expect(at({})).toBe("open");
+    // Behält ihren Namen: sie ist, wo sie hingehört, außer ein Begleiter soll noch umziehen
+    expect(at({ targetPath: "/a.mkv" })).toBeUndefined();
+    expect(at({ targetPath: "/a.mkv", companions: [{ from: "/a.srt", to: "/b.srt" }] })).toBe("open");
   });
 });

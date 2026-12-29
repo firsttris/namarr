@@ -82,6 +82,29 @@ describe("Umbenennen: Dateien wählen", () => {
 });
 
 describe("Umbenennen: was die Liste zeigt", () => {
+  it("ein Untertitel, der zu keinem Video gehört, bleibt liegen und wird genannt", async () => {
+    await touch("downloads/tv/Another.Show.S01E01.en.srt");
+    const { job } = await analyzed();
+    expect((await jobLeftovers(db, job.id)).map((l) => l.names)).toEqual([["Another.Show.S01E01.en.srt"]]);
+  });
+
+  it("zählt alles, was liegen bleibt, auch über zehntausend Dateien hinaus", async () => {
+    const { job } = await analyzed();
+    await Promise.all(Array.from({ length: 10_001 }, (_, i) => touch(`downloads/tv/more/${i}.jpg`, "")));
+    expect((await jobLeftovers(db, job.id)).map((l) => l.count)).toEqual([10_001]);
+  }, 60_000);
+
+  it("was der Lauf an Ort und Stelle umbenannt hat, gilt nicht als liegen geblieben", async () => {
+    const { job } = await analyzed([tv()], { action: "move", targetRoot: tv() });
+    await jobs.executeNow(job.id);
+    await jobs.idle();
+    expect(allItems(db, job.id).map((i) => [i.state, i.error])).toEqual([
+      ["done", null],
+      ["done", null],
+    ]);
+    expect(await jobLeftovers(db, job.id)).toEqual([]);
+  });
+
   it("Textdateien und Untertitel ohne Video sind Dateien wie andere", async () => {
     await touch("downloads/notes/readme.txt");
     await touch("downloads/notes/sub.srt");

@@ -89,7 +89,11 @@ export function FileDetails({ item, media, template, onChange, busy, onSearch }:
       {onChange && (
         <>
           <div className="flex flex-wrap gap-2">
-            {onSearch && <Button onClick={onSearch}>{m.rename_otherMatch()}</Button>}
+            {onSearch && (
+              <Button onClick={onSearch}>
+                {m.rename_otherMatch()} <span className="font-normal text-muted">{m.rename_onlyThisFile()}</span>
+              </Button>
+            )}
             {media && series && (
               <Button aria-expanded={episode} onClick={() => setEpisode(!episode)}>
                 {m.rename_otherEpisode()}

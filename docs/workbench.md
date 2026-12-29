@@ -41,8 +41,8 @@ The fields fold out one at a time:
 Original name and new name side by side, the changed parts highlighted, grouped by title with the target folder
 once per title. A click on a file shows where the parts of its new name come from, what comes along (subtitles,
 NFOs), and lets you choose **another episode** or **another target folder** for it. **Other match** at a group
-searches for another title for all its files; *Search manually* at a file without a match, and *Other match* in an
-opened file, do so for that file alone. *Remember for this file name* keeps the choice, so the same release
+searches for another title for all its files; *Search manually* at a file without a match, and *Other match, this
+file only* in an opened file, do so for that file alone. *Remember for this file name* keeps the choice, so the same release
 name always lands on the same entry (**Settings → Metadata** lists and removes these).
 
 What needs an answer is asked above the list: **Which film is this?** with the matcher's guesses, *Search yourself*
@@ -71,9 +71,12 @@ library for its kind stays in its folder, and the page says so. Rules rename in 
 While it runs, each row shows a sign (done, running, waiting) and the bar the bytes, the speed, the time left and
 *Cancel*. Afterwards a card says how many files were handled, with **Undo**, the history and *Rename more*. A file
 that failed (a full disk, say) is named in a red card with the reason and **Try again**; it runs under the names
-on screen and asks like the first run when it would replace something. What did not arrive, whole or in part (a
-target that was taken, a subtitle that stayed behind), is said at its file and in the card, and the chip
-**Left behind** shows only those.
+on screen and asks like the first run when it would replace something.
+
+*Everything is in its place* stands there only when nothing at all was left behind. Otherwise the card counts what
+was: **failed**, **incomplete** (a subtitle or NFO stayed behind), **skipped** (left out, a sample, or the target is
+taken), **without a match**, **not approved**, **not run yet**, and **other files not looked up** (such as photos
+beside films). Each count is a button that shows exactly those files with their reason; **Show all** takes it back.
 
 ## Doubtful seasons
 

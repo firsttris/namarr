@@ -84,12 +84,8 @@ test("ein liegen gebliebener Untertitel steht an der Datei, die Karte behauptet 
   await page.getByRole("button", { name: "1 Datei verschieben" }).click();
   await expect(page.getByRole("button", { name: "Weitere umbenennen" })).toBeVisible();
   await expect(page.getByText("Alles liegt an seinem Platz.")).toHaveCount(0);
-  await expect(page.getByText("1 Datei ist ganz oder teilweise liegen geblieben.")).toBeVisible();
   await expect(grid(page).getByText(/Nicht mitgekommen:.*de\.srt/)).toBeVisible();
-  await page
-    .getByRole("group", { name: "Zustand" })
-    .getByRole("button", { name: /^Liegen geblieben 1/ })
-    .click();
+  await page.getByRole("button", { name: "1 nicht vollständig" }).click();
   await expect(grid(page).getByText(`${name}.mkv`)).toBeVisible();
 });
 
@@ -103,12 +99,13 @@ test("fehlgeschlagene unter vielen Dateien lassen sich für sich zeigen", async 
   fs.rmSync(path.join(root, "many/f_25.txt"));
   await page.getByRole("button", { name: "30 Dateien umbenennen" }).click();
   await expect(page.getByRole("button", { name: "Nochmal versuchen" })).toBeVisible();
-  await page
-    .getByRole("group", { name: "Zustand" })
-    .getByRole("button", { name: /^Liegen geblieben 1/ })
-    .click();
+  await expect(page.getByRole("button", { name: /^Liegen geblieben/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "1 fehlgeschlagen" }).click();
   await expect(grid(page).getByRole("checkbox").or(grid(page).getByRole("img"))).toHaveCount(1);
   await expect(grid(page).getByText("f_25.txt", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Alle zeigen" }).click();
+  await expect(grid(page).getByRole("checkbox").or(grid(page).getByRole("img"))).not.toHaveCount(1);
+  await expect.poll(() => bodyHasFocus(page)).toBe(false);
 });
 
 test("ein Suchmuster, das hängt, friert die Seite nicht ein", async ({ page }) => {
@@ -142,4 +139,57 @@ test("nach dem Lauf wird kein anderer Treffer mehr angeboten, und der Fokus blei
   await expect(page.getByRole("button", { name: "Weitere umbenennen" })).toBeVisible();
   await expect.poll(() => bodyHasFocus(page)).toBe(false);
   await expect(grid(page).getByRole("button", { name: "Anderer Treffer" })).toHaveCount(0);
+});
+
+test("„Alles liegt an seinem Platz“ steht nur, wenn nichts liegen geblieben ist; sonst, was blieb, zum Ansehen", async ({ page }) => {
+  files("rest", ["Severance.S02E03.German.DL.1080p.WEB.h264-GRP.mkv", "Severance.S02E04.German.DL.1080p.WEB.h264-GRP.mkv"]);
+  files("rest", ["yyy_unknown.mp4", "photo.jpg"]);
+  await preview(page, "rest", "media");
+  await page.getByLabel("Ziel", { exact: true }).selectOption("");
+  await grid(page)
+    .getByRole("checkbox", { name: /S02E04/ })
+    .click();
+  await page.getByRole("button", { name: "1 Datei verschieben" }).click();
+  await expect(page.getByRole("button", { name: "Weitere umbenennen" })).toBeVisible();
+  await expect(page.getByText("Alles liegt an seinem Platz.")).toHaveCount(0);
+  const rows = grid(page).getByRole("checkbox").or(grid(page).getByRole("img"));
+  await page.getByRole("button", { name: "1 übersprungen" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(grid(page).getByText("S02E04", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "1 ohne Treffer" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(grid(page).getByText("yyy_unknown.mp4").first()).toBeVisible();
+  await page.getByRole("button", { name: "1 andere nicht gesucht" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(grid(page).getByText("photo.jpg")).toBeVisible();
+});
+
+test("in den Details einer Datei gibt ein anderer Treffer nur dieser Datei einen anderen Titel", async ({ page }) => {
+  files("one-file", ["Severance.S02E06.German.DL.1080p.WEB.h264-GRP.mkv", "Severance.S02E07.German.DL.1080p.WEB.h264-GRP.mkv"]);
+  await preview(page, "one-file", "media");
+  const row = grid(page).getByRole("row").filter({ hasText: "S02E07.German" });
+  await row.getByRole("button", { name: /S02E07\.German/ }).click();
+  await row.getByRole("button", { name: "Anderer Treffer nur diese Datei" }).click();
+  await row.getByLabel("Art").selectOption("movie");
+  await row.getByRole("searchbox", { name: "Suchbegriff" }).fill("Matrix");
+  await grid(page)
+    .getByRole("button", { name: /The Matrix/ })
+    .click();
+  await expect(grid(page).getByRole("heading", { name: "The Matrix (1999)" })).toBeVisible();
+  await expect(grid(page).getByRole("heading", { name: "Severance (2022)" })).toBeVisible();
+});
+
+test("eine Regel, die der Server nicht annimmt, geht nicht ohne Nachfrage verloren", async ({ page }) => {
+  files("lost", ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]);
+  await preview(page, "lost", "rules");
+  await page.getByRole("button", { name: "+ Eigene Regel" }).click();
+  await page.getByLabel("Suche", { exact: true }).fill("IMG");
+  const once = page.getByRole("button", { name: "Nur dieses Mal benutzen" });
+  await expect(once).toBeEnabled();
+  await page.route("**/_serverFn/**", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500 }) : route.fallback()));
+  await once.click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("link", { name: "Verlauf" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(/formats\/rule/);
 });

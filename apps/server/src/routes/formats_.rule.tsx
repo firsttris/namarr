@@ -149,11 +149,12 @@ function Editor({ opened }: { opened?: NamedRule }) {
     },
   });
 
+  // Only once it succeeded: what the server did not take is still to lose
   const finish = (id: string | undefined) => {
-    setSettled(true);
     // Back only for someone still waiting here: these callbacks are not called once the page was left
     // (and the frame lets the guard see that nothing is left to lose)
     if (job !== undefined) return use.mutate(id, { onSuccess: () => void requestAnimationFrame(() => void back()) });
+    setSettled(true);
     requestAnimationFrame(() => void back());
   };
 

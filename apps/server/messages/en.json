@@ -3063,17 +3063,18 @@
       }
     }
   ],
-  "rename_stillWaiting": [
-    {
-      "declarations": ["input n", "input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "{n} file is still waiting for you.",
-        "countPlural=other": "{n} files are still waiting for you."
-      }
-    }
-  ],
   "rename_allPlaced": "Everything is in its place.",
+  "rename_stayed": "Left behind:",
+  "rename_showAll": "Show all",
+  "rename_onlyThisFile": "this file only",
+  "rename_rest_failed": "{n} failed",
+  "rename_rest_partial": "{n} incomplete",
+  "rename_rest_skipped": "{n} skipped",
+  "rename_rest_unmatched": "{n} without a match",
+  "rename_rest_unnamed": "{n} without a new name",
+  "rename_rest_waiting": "{n} not approved",
+  "rename_rest_open": "{n} not run yet",
+  "rename_rest_others": "{n} other files not looked up",
   "rename_toHistory": "See in the history",
   "rename_more": "Rename more",
   "rename_failed": [
@@ -3447,16 +3448,5 @@
   "jobs_error_sourceGone": "{file} is not there any more.",
   "rename_originalStays": "The original is still where it was.",
   "rename_notAlong": "Did not come along: {error}",
-  "rename_filterBehind": "Left behind",
-  "rules_tooSlow": "This search pattern searches too long.",
-  "rename_behind": [
-    {
-      "declarations": ["input n", "input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "{n} file was left behind, in whole or in part.",
-        "countPlural=other": "{n} files were left behind, in whole or in part."
-      }
-    }
-  ]
+  "rules_tooSlow": "This search pattern searches too long."
 }

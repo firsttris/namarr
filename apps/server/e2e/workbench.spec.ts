@@ -423,7 +423,7 @@ test("Nach dem Lauf bleiben offene Fragen beantwortbar, und die Antwort lässt s
   await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
   await page.getByRole("button", { name: "1 Datei verschieben" }).click();
   const done = page.getByRole("status").filter({ hasText: "1 Datei umbenannt" });
-  await expect(done.getByText("1 Datei wartet noch auf dich.")).toBeVisible();
+  await expect(done.getByRole("button", { name: "1 ohne Treffer" })).toBeVisible();
 
   const card = page.getByRole("region", { name: /ist das\? zzz_clip_final\.mp4/ });
   await card.getByRole("button", { name: "Selbst suchen" }).click();

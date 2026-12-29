@@ -132,31 +132,37 @@ export function groupItems(items: JobItem[], way: Way): Group[] {
   return [...groups.values()].sort((a, b) => Number(a.kind === "open") - Number(b.kind === "open"));
 }
 
-/** Skipped when the files were read, not by the run. */
-const READ_SKIPS = /"(jobs_reason_sample|jobs_reason_extra|jobs_reason_excluded|unpack_reason_\w+)"/;
-
 /**
- * After a run: what of this file did not arrive. It failed, its target was taken, or something that goes with it
- * stayed behind.
+ * Why a file is not at its place: it failed, something that goes with it stayed behind, it was skipped or its target
+ * is taken, it has no name, its name is not approved, or it simply has not run.
  */
-export function isLeftBehind(i: JobItem): boolean {
-  if (i.excluded) return false;
-  if (i.state === "done") return Boolean(i.error);
-  if (i.state === "skipped") return !READ_SKIPS.test(i.reasons.at(-1) ?? "");
-  return i.state === "failed" || stateOf(i) === "exists";
-}
+export const RESTS = ["failed", "partial", "skipped", "unmatched", "waiting", "open"] as const;
+export type Rest = (typeof RESTS)[number];
+
+// One answer for every state a file can be in: a new state does not compile until it says where its files are
+const REST_OF: Record<RowState, (i: JobItem) => Rest | undefined> = {
+  done: (i) => (i.error ? "partial" : undefined),
+  failed: () => "failed",
+  skipped: () => "skipped",
+  exists: () => "skipped",
+  waiting: (i) => (i.targetPath ? "waiting" : "unmatched"),
+  // A file that keeps its name, and all that goes with it, is where it belongs without a run
+  ready: (i) => (i.targetPath === i.sourcePath && i.companions.every((c) => !c.to || c.to === c.from) ? undefined : "open"),
+};
+
+/** Undefined only for a file that is at its place. */
+export const restOf = (i: JobItem): Rest | undefined => REST_OF[stateOf(i)](i);
 
 export const FILTERS = {
   media: ["all", "ready", "waiting", "exists"],
   rules: ["all", "changed", "unchanged"],
 } as const;
-export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged" | "behind";
+export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged";
 
 export const isChanged = (i: JobItem) => stateOf(i) !== "skipped" && Boolean(i.targetPath) && i.targetPath !== i.sourcePath;
 
 export function isShownBy(i: JobItem, filter: Filter): boolean {
   if (filter === "all") return true;
-  if (filter === "behind") return isLeftBehind(i);
   if (filter === "changed") return isChanged(i);
   if (filter === "unchanged") return !isChanged(i);
   return stateOf(i) === filter;
