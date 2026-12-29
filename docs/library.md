@@ -156,7 +156,7 @@ normal rename: the new file takes the old one's folder and name (with its own en
 choose another match or target in the workbench, it is gone and nothing is replaced. **Keep the old ones** ends the
 comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
 download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
-download from **Downloads**.
+download from the **Downloads** view of the [inbox](automation.md#inbox).
 
 After replacing, a note offers **Undo**, the same as in the history, and **Delete backup**. The latter asks first, is
 final and deletes only the backups of this replacement; a backup whose new file is gone stays, as it may be the last

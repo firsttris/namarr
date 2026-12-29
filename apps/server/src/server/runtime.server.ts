@@ -88,6 +88,8 @@ export type Runtime = {
   provider: (choice?: ProviderChoice) => MetadataProvider | undefined;
   log: pino.Logger;
   startedAt: Date;
+  /** Lists of actions the user was asked about and may now take back, by the key the question carries. */
+  preparedUndos: Map<string, { ids: number[]; along: number[] }>;
 };
 
 /** A preview of the workbench nobody ran goes after this time. */
@@ -366,6 +368,7 @@ export function runtime(): Runtime {
   });
   const setupCode = announceSetupCode(db, env);
   const rt: Runtime = {
+    preparedUndos: new Map(),
     env,
     db,
     setupCode,

@@ -78,6 +78,17 @@ Resolution and codec come from the names: ffprobe cannot look into an archive.
 
 ## Inbox
 
+With [Quasarr](https://github.com/rix1337/Quasarr) connected, the inbox has two views: **To check** (below) and
+**Downloads**. The number at *Inbox* counts what needs you: files to check, failed downloads (also those that arrived but namarr
+could not take in) and captchas.
+
+*Downloads* lists what Quasarr loads for namarr: first what needs you (captcha, failed), then what is loading, waiting
+and finished, with what became of each. **Retry**, **Solve CAPTCHA in Quasarr**, **Open job** and **Remove from list**
+work on one download. *Remove from list* only takes it off namarr's list: Quasarr keeps loading. **Remove finished**
+takes off every download whose files are all renamed; those still being renamed, waiting to be checked or failed stay.
+
+### Files to check
+
 Uncertain matches from watch folders and the hook wait here with the reason (two candidates with a
 similar score, a double episode, a season guessed from an absolute number, a [doubtful season](workbench.md#doubtful-seasons) …). A
 [notification](#notifications) can tell you when something new arrives.
