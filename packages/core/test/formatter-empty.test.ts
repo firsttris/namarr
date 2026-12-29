@@ -123,3 +123,21 @@ describe("eine leere Klammer lässt kein Trennzeichen davor stehen", () => {
     expect(name("{n}, [{vf}]", input)).toBe("Ja -");
   });
 });
+
+describe("eine leere Klammer nimmt nie das Letzte aus einem Teil des Pfads", () => {
+  const untitled: FormatInput = {
+    parsed: parse("moorland.s03e04.mkv"),
+    match: { provider: "tmdb", id: "1", kind: "series", title: "Moorland" },
+    episodes: [{ season: 3, episode: 4 }],
+    original: "moorland.s03e04.mkv",
+  };
+
+  it.each([
+    ["{t} - [{vf}]", "-"],
+    ["{n}/{t} - [{vf}]", "Moorland/-"],
+    ["{t} - [{vf}]/{n}", "-/Moorland"],
+    ["{n}/ - [{vf}]", "Moorland/-"],
+  ])("%s", (template, expected) => {
+    expect(name(template, untitled)).toBe(expected);
+  });
+});

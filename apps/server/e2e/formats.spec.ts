@@ -86,6 +86,7 @@ test("Formate: ein verspätetes Ereignis des verlassenen Felds nimmt den Fehler 
   await field(page).blur();
   await expect(newName(page)).toHaveText("Erst den Fehler im Format beheben");
   await field(page).dispatchEvent("focusin");
+  await field(page).dispatchEvent("select");
   await expect(page.getByRole("alert")).toContainText("Nach {?t} fehlt das Ende {/}.");
   await expect(newName(page)).toHaveText("Erst den Fehler im Format beheben");
 });
@@ -135,4 +136,70 @@ test("Formate am Handy: eine Spalte, nichts läuft seitlich hinaus", async ({ pa
     await expect(page.getByRole("tabpanel")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), kind).toBeLessThanOrEqual(360);
   }
+});
+
+test("Formate: ein Baustein kommt ans Ende, solange noch nie im Feld war", async ({ page }) => {
+  await page.goto("/formats?kind=series");
+  await page.getByRole("button", { name: "+ Neu" }).click();
+  const before = await field(page).inputValue();
+  await page
+    .getByRole("region", { name: "Bausteine" })
+    .getByRole("button", { name: /^Auflösung/ })
+    .click();
+  await expect(field(page)).toHaveValue(`${before}{vf}`);
+});
+
+test("Formate: solange die Testdateien laden, heißt kein Wert „fehlt“", async ({ page }) => {
+  await page.goto("/formats?kind=series");
+  await expect(newName(page)).toContainText("S0");
+  // From here on the server does not answer: the files of the next tab stay on their way
+  await page.route("**/_serverFn/**", () => {});
+  await page.getByRole("tab", { name: "Alben" }).click();
+  const blocks = page.getByRole("region", { name: "Bausteine" });
+  await expect(blocks.getByRole("button", { name: /^Album/ })).toBeVisible();
+  await expect(blocks.getByText("fehlt")).toHaveCount(0);
+});
+
+test("Formate: von zwei eigenen Dateien gilt die zuletzt gewählte, auch wenn die erste später ankommt", async ({ page }) => {
+  const folder = path.join(data, "media/two");
+  fs.mkdirSync(folder, { recursive: true });
+  for (const n of [1, 2]) fs.writeFileSync(path.join(folder, `Severance.S02E0${n}.mkv`), "x");
+  await page.goto("/formats?kind=series");
+  await expect(newName(page)).toContainText("S0");
+  await page.getByRole("button", { name: "Eigene Datei wählen" }).click();
+  await openFolder(page, "media", "two");
+  let held = false;
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() !== "POST" || held) return route.continue();
+    held = true;
+    await new Promise((later) => setTimeout(later, 2500));
+    await route.continue();
+  });
+  const first = page.waitForResponse((r) => r.request().postData()?.includes("S02E01") ?? false);
+  await page.getByRole("button", { name: "Severance.S02E01.mkv" }).click();
+  await page.getByRole("button", { name: "Severance.S02E02.mkv" }).click();
+  await first;
+  await expect(page.getByRole("button", { name: /^Severance\.S02E01\.mkv Severance/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Severance\.S02E02\.mkv Severance/, pressed: true })).toBeVisible();
+});
+
+test.describe("mit Touch", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test("Formate am Handy: ein angetippter Baustein lässt die Seite, wo sie ist, und holt keine Tastatur", async ({ page }) => {
+    await copyOfJellyfin(page);
+    const block = page.getByRole("region", { name: "Bausteine" }).getByRole("button", { name: /^Release-Gruppe/ });
+    await block.scrollIntoViewIfNeeded();
+    // Where it is on the screen: the page grows above it, so the scroll position alone says nothing
+    const top = async () => (await block.boundingBox())!.y;
+    const at = await top();
+    await block.tap();
+    await expect(field(page)).toHaveValue(/\{group\}$/);
+    await page.waitForTimeout(300);
+    expect(Math.abs((await top()) - at)).toBeLessThan(5);
+    await expect(field(page)).not.toBeFocused();
+    // The next one goes behind it
+    await page.getByRole("region", { name: "Bausteine" }).getByRole("button", { name: /^Jahr/ }).tap();
+    await expect(field(page)).toHaveValue(/\{group\}\{y\}$/);
+  });
 });
