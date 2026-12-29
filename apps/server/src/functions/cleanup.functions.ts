@@ -7,7 +7,11 @@ const id = z.number().int().positive();
 const ids = z.array(id).min(1).max(10_000);
 const chosen = z.object({ id, versions: z.array(id).min(1).max(100), mark: z.string().max(64) });
 
-/** Every film of the library, for the table. */
+const season = z.object({ id, season: z.number().int().min(0).max(100_000) });
+const seasons = z.array(season).min(1).max(10_000);
+const chosenSeason = season.extend({ mark: z.string().max(64) });
+
+/** Every film and season of the library, for the tables. */
 export const getCleanup = createServerFn({ method: "GET" })
   .middleware([authed])
   .validator(z.object({ fresh: z.boolean().optional() }))
@@ -61,3 +65,31 @@ export const deleteCleanup = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context: { rt } }) => rt.cleanup.remove(data.films, data.backupDays));
+
+export const keepSeasons = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ seasons }))
+  .handler(async ({ data, context: { rt } }) => rt.cleanup.keepSeasons(data.seasons));
+
+export const unkeepSeasons = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ seasons }))
+  .handler(async ({ data, context: { rt } }) => rt.cleanup.unkeepSeasons(data.seasons));
+
+export const previewSeasons = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ seasons: z.array(chosenSeason).min(1).max(MAX_DELETE) }))
+  .handler(async ({ data, context: { rt } }) => rt.cleanup.previewSeasons(data.seasons));
+
+export const deleteSeasons = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(
+    z.object({
+      seasons: z
+        .array(chosenSeason.extend({ signature: z.string().max(64) }))
+        .min(1)
+        .max(MAX_DELETE),
+      backupDays: z.number().optional(),
+    }),
+  )
+  .handler(async ({ data, context: { rt } }) => rt.cleanup.removeSeasons(data.seasons, data.backupDays));

@@ -1,5 +1,5 @@
 /**
- * Every file that goes when a film or one of its versions is deleted: the videos, what the scanner counts to them (subtitles,
+ * Every file that goes when a film, one of its versions or a season is deleted: the videos, what the scanner counts to them (subtitles,
  * NFO, artwork) and, where the folder holds nothing else, its extras. What may belong to something else stays.
  */
 import { createHash } from "node:crypto";
@@ -24,6 +24,7 @@ const EXTRA_DIR = /^(?:trailers|samples?|scenes|clips|interviews|behind the scen
 /** Art and information named after nothing but the folder. */
 const FOLDER_ART =
   /^(?:(?:poster|folder|fanart|backdrop|banner|clearlogo|clearart|logo|thumb|landscape|disc|movie)\.(?:jpe?g|png|webp|nfo))$/i;
+const SEASON_DIR = /^(?:(?:season|staffel|series|s)[ ._-]?\d{1,3}|specials)$/i;
 const EXTRA_FILE = /\.(?:mkv|mp4|m4v|avi|mov|wmv|ts|webm|mpg|mpeg|iso|srt|ass|ssa|sub|idx|vtt|sup|nfo|jpe?g|png|webp|mp3|flac)$/i;
 
 const ext = (file: string) => path.extname(file).slice(1).toLowerCase();
@@ -46,6 +47,7 @@ async function withCompanions(video: string): Promise<string[]> {
 }
 
 export type UnitSource = {
+  kind: "movie" | "series";
   /** Real paths of the videos that go. */
   videos: string[];
   /** Every video of the library that is not one of these: a folder with one of them is shared. */
@@ -67,14 +69,14 @@ async function otherVideo(dir: string, own: Set<string>): Promise<boolean> {
 }
 
 /**
- * The folders that hold these videos and nothing else: never a library folder, never one another film or version
- * shares.
+ * The folders that hold these videos and nothing else: never a library folder, for a series only a season folder (art
+ * in the folder of the series belongs to all seasons), never one another film, version or episode shares.
  */
-async function ownFolders({ videos, others, roots }: UnitSource): Promise<Set<string>> {
+async function ownFolders({ kind, videos, others, roots }: UnitSource): Promise<Set<string>> {
   const out = new Set<string>();
   const own = new Set(videos);
   for (const dir of new Set(videos.map((v) => path.dirname(v)))) {
-    if (roots.includes(dir)) continue;
+    if (roots.includes(dir) || (kind === "series" && !SEASON_DIR.test(path.basename(dir)))) continue;
     if (!others.some((o) => under(dir, o)) && !(await otherVideo(dir, own))) out.add(dir);
   }
   return out;

@@ -4,34 +4,57 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
 import { Button, ErrorNote, PathName, StatusNote, splitPath } from "~/components/ui";
-import { deleteCleanup, previewCleanup } from "~/functions/cleanup.functions";
+import { deleteCleanup, deleteSeasons, previewCleanup, previewSeasons } from "~/functions/cleanup.functions";
 import { undoJob } from "~/functions/jobs.functions";
 import { LEFT_OUT, type LeftOut } from "~/lib/cleanup";
 import { leftOutText } from "~/lib/cleanup-text";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
-import type { CleanupPreview } from "~/server/cleanup.server";
+import type { CleanupPreview, CleanupSeasonPreview } from "~/server/cleanup.server";
 import type { DeleteResult } from "~/server/watched.server";
 
 const ORDER = ["video", "subtitle", "extra"];
 /** Everything a deletion changes. */
 const CHANGED = ["cleanup", "library", "backups", "history"];
 
-type Asked = { id: number; versions: number[]; mark: string };
+type AskedFilm = { id: number; versions: number[]; mark: string };
+type AskedSeason = { id: number; season: number; mark: string };
+/** Films or seasons, never both at once. */
+export type Asked = AskedFilm[] | AskedSeason[];
+
+const isSeasons = (asked: Asked): asked is AskedSeason[] => asked[0] !== undefined && "season" in asked[0];
+
+/** As the preview and the results name a film or season. */
+const keyOf = (a: AskedFilm | AskedSeason) => ("season" in a ? `${a.id}:${a.season}` : String(a.id));
+
+export const seasonName = (season: number) => (season ? m.clean_season({ n: season }) : m.clean_specials());
+
+type Preview = CleanupPreview | CleanupSeasonPreview;
+const isSeason = (u: Preview): u is CleanupSeasonPreview => "episodes" in u;
 
 const nameOf = (u: { title: string; year: number | null }) => `${u.title}${u.year ? ` (${u.year})` : ""}`;
 
-const hintsOf = (u: CleanupPreview) =>
+const hintsOf = (u: Preview) =>
   [
-    u.favorite && m.clean_hintFavorite(),
+    !isSeason(u) && u.favorite && m.clean_hintFavorite(),
     u.recent && m.clean_hintRecent(),
     u.unsure && m.sort_unsure(),
     u.undated && m.clean_hintUndated(),
     u.fresh && m.clean_hintFresh(),
     u.coming && m.clean_hintComing(),
-    u.stays && m.clean_stays({ n: u.stays }),
+    !isSeason(u) && u.stays && m.clean_stays({ n: u.stays }),
   ].filter(Boolean) as string[];
+
+/** A season as the question shows it: how many episodes, when last watched, how large. */
+function seasonFacts(u: CleanupSeasonPreview, locale: string) {
+  const seen = u.lastPlayed
+    ? m.clean_seasonSeen({ year: new Date(u.lastPlayed).getUTCFullYear() })
+    : u.played === false
+      ? m.clean_seasonNever()
+      : m.clean_seasonSeenUnknown();
+  return [m.clean_episodes({ n: u.episodes }), seen, formatBytes(u.size, locale)].join(" · ");
+}
 
 /** The preview of what goes, its confirmation, and what came of it. */
 export function Deleted({
@@ -40,12 +63,12 @@ export function Deleted({
   onDone,
   listed,
 }: {
-  /** The films the table shows right now: a ticked one that is not among them says so. */
-  listed: Set<number>;
-  reviewing?: Asked[];
+  /** What the table shows right now, by key: a ticked one that is not among it says so. */
+  listed: Set<string>;
+  reviewing?: Asked;
   onClose: () => void;
-  /** The films whose files went: their ticks go too. */
-  onDone: (ids: Set<number>) => void;
+  /** The films or seasons whose files went: their ticks go too. */
+  onDone: (keys: Set<string>) => void;
 }) {
   const qc = useQueryClient();
   const locale = localeOf();
@@ -69,12 +92,12 @@ export function Deleted({
   return (
     <>
       {reviewing && (
-        <Preview
-          films={reviewing}
+        <Question
+          asked={reviewing}
           listed={listed}
           onClose={onClose}
           onDeleted={(r, days) => {
-            onDone(new Set(r.filter((x) => x.status === "deleted").map((x) => Number(x.key))));
+            onDone(new Set(r.filter((x) => x.status === "deleted").map((x) => x.key)));
             setBackupDays(days);
             undo.reset();
             setResults(r);
@@ -108,7 +131,7 @@ export function Deleted({
           <ErrorNote error={undo.error} />
           {left.map((r) => (
             <div key={r.key} role="alert" className="rounded-[10px] border border-danger/40 bg-danger/10 px-4 py-3 text-[13px] text-danger">
-              {r.title ? `${r.title}: ` : ""}
+              {r.title ? `${r.title}${r.season === undefined ? "" : `, ${seasonName(r.season)}`}: ` : ""}
               {localize(r.reason ?? "")}
             </div>
           ))}
@@ -118,14 +141,14 @@ export function Deleted({
   );
 }
 
-function Preview({
+function Question({
   listed,
-  films,
+  asked,
   onClose,
   onDeleted,
 }: {
-  listed: Set<number>;
-  films: Asked[];
+  listed: Set<string>;
+  asked: Asked;
   onClose: () => void;
   onDeleted: (results: DeleteResult[], backupDays?: number) => void;
 }) {
@@ -142,35 +165,43 @@ function Preview({
       if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
     };
   }, []);
+  const seasons = isSeasons(asked);
   const preview = useQuery({
-    queryKey: ["cleanupPreview", JSON.stringify(films)],
-    queryFn: () => previewCleanup({ data: { films } }),
+    queryKey: ["cleanupPreview", JSON.stringify(asked)],
+    queryFn: (): Promise<Preview[]> =>
+      isSeasons(asked) ? previewSeasons({ data: { seasons: asked } }) : previewCleanup({ data: { films: asked } }),
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
   });
-  const going = (preview.data ?? []).filter((u): u is Extract<CleanupPreview, { signature: string }> => "signature" in u);
+  const going = (preview.data ?? []).filter((u): u is Extract<Preview, { signature: string }> => "signature" in u);
   const frees = going.reduce((n, u) => n + u.frees, 0);
   // As the server has it now, not as the page had it when it was loaded
   const backupDays = going[0]?.backupDays;
   // Protected films among them were ticked by hand: said above the list and in the last question
   const among = LEFT_OUT.flatMap((why): [LeftOut, number][] => {
-    const n = going.filter((u) => LEFT_OUT.find((w) => u[w]) === why).length;
+    const n = going.filter((u) => LEFT_OUT.find((w) => (u as CleanupPreview)[w]) === why).length;
     return n ? [[why, n]] : [];
   });
   const warned = among.length
-    ? m.clean_among({ count: among.reduce((n, [, c]) => n + c, 0), list: leftOutText(among, locale) })
+    ? m.clean_among({ count: among.reduce((n, [, c]) => n + c, 0), list: leftOutText(among, locale, seasons) })
     : undefined;
   // What happens to the files, said before the click
-  const fate = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
+  const kept = backupDays ? m.gone_fateDays({ days: backupDays }) : m.gone_fateKept();
+  const fate = seasons ? `${kept} ${m.clean_notMissing()}` : kept;
+  const size = formatBytes(
+    going.reduce((n, u) => n + (isSeason(u) ? u.size : 0), 0),
+    locale,
+  );
+  const title = seasons ? m.clean_confirmSeasons({ count: going.length, n: going.length, size }) : m.gone_confirmTitle({ n: going.length });
   const remove = useMutation({
-    mutationFn: () =>
-      deleteCleanup({
-        data: {
-          films: going.map((u) => ({ ...films.find((f) => String(f.id) === u.key)!, signature: u.signature })),
-          backupDays,
-        },
-      }),
+    mutationFn: () => {
+      const signed = <T extends AskedFilm | AskedSeason>(list: T[]) =>
+        going.map((u) => ({ ...list.find((a) => keyOf(a) === u.key)!, signature: u.signature }));
+      return isSeasons(asked)
+        ? deleteSeasons({ data: { seasons: signed(asked), backupDays } })
+        : deleteCleanup({ data: { films: signed(asked), backupDays } });
+    },
     onSuccess: (results) => {
       onDeleted(results, backupDays);
       dialog.current?.close();
@@ -196,9 +227,13 @@ function Preview({
         <ErrorNote error={preview.error ?? remove.error} />
         {preview.data?.map((u) => (
           <section key={u.key} className="flex flex-col gap-1">
-            <h3 className="m-0 text-sm font-semibold text-strong">{u.title ? nameOf(u) : u.key}</h3>
-            {!listed.has(Number(u.key)) && <span className="text-[13px] text-muted">{m.clean_notListed()}</span>}
-            {u.damagedStays && <span className="text-[13px] text-danger">{m.clean_damagedStays()}</span>}
+            <h3 className="m-0 text-sm font-semibold text-strong">
+              {u.title ? nameOf(u) : u.key}
+              {isSeason(u) && `, ${seasonName(u.season!)}`}
+            </h3>
+            {isSeason(u) && <span className="text-[13px] text-muted">{seasonFacts(u, locale)}</span>}
+            {!listed.has(u.key) && <span className="text-[13px] text-muted">{m.clean_notListed()}</span>}
+            {!isSeason(u) && u.damagedStays && <span className="text-[13px] text-danger">{m.clean_damagedStays()}</span>}
             {hintsOf(u).map((hint) => (
               <span key={hint} className="text-[13px] text-accent">
                 {hint}
@@ -247,7 +282,7 @@ function Preview({
           disabled={!going.length || remove.isPending}
           onClick={async () => {
             const ok = await ask({
-              title: m.gone_confirmTitle({ n: going.length }),
+              title,
               body: warned ? `${warned} ${fate}` : fate,
               confirm: m.gone_move(),
             });

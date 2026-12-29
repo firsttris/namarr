@@ -486,9 +486,10 @@ on the picture: grain needs more space, calm cartoons less.
 
 ## Clean up
 
-**Clean up** (tab of the library) lists every film in one table, so that you find what can go or be made smaller without
-looking at all of them. It never ticks anything, and nothing is deleted except through the preview below. Series are not
-on it.
+**Clean up** (tab of the library) lists your films or your series in one table, so that you find what can go or be made
+smaller without looking at all of them. It never ticks anything, and nothing is deleted except through the preview below.
+**Films** and **Series** above the table switch between the two; what follows is about films, [Series](#series-and-seasons)
+differ as said there.
 
 ### The table
 
@@ -570,6 +571,27 @@ says when no version of a film would stay. Without the filter, a tick on a dupli
   seeding) frees nothing even then.
 - What was deleted here is not reported as missing: not in the library check, the calendar or the film series. Undo takes
   it back, and so does a file of that film entering the library again.
+
+### Series and seasons
+
+One row per series, its seasons under it (the arrow opens them): genre and number of seasons, when somebody last watched
+it, its IMDb rating where one is held (**–** otherwise), the quality of most of its episodes, and its size. Seasons show
+their number of episodes. Click a column header to sort; one column at a time, the largest first at the start.
+
+- **Filters:** genre (of the series that have one), release year and note: *never watched*, *not watched for long*, *old
+  format* (an episode of the season is neither H.265 nor AV1) and *kept*. With a note only the matching seasons are
+  shown, opened, as *2 seasons of 4*. A season is never watched, or not watched for long, only when every episode is,
+  also one only the media server has, and the file dates count as for films.
+- **What stays** cannot be ticked, is named in the row and is refused when deleting: a favourite (the series, the season
+  or one of its episodes), anything started or not watched to the end, the newest season of a series that is still going
+  on (by the media server, or an episode that has yet to air; Plex does not say when a series has ended), and a season
+  that shares a file with another one.
+- Ticking a series ticks its seasons that do not stay. **Select all** takes only what is listed, and leaves out what was
+  watched lately, added lately, or whose state is unknown or undated.
+- **Keep** keeps seasons; those kept under *Sort out* are still kept. **Shrink** sends all episodes of the ticked seasons.
+  **Remove** takes at most 100 seasons at a time, lists each with its episodes, when it was last watched and its size,
+  then every file, and is confirmed once more. Deleted seasons are not reported as missing.
+- Without a media server the list, the sizes and the quality work; nothing is said about watching.
 
 ### What was watched
 

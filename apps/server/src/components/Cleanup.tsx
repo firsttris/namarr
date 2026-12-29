@@ -7,6 +7,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Deleted } from "~/components/CleanupDelete";
+import { CleanupSeriesView } from "~/components/CleanupSeries";
 import { ConvertDialog } from "~/components/ConvertDialog";
 import { Button, buttonClass, Chip, cx, ErrorNote, Panel, Select } from "~/components/ui";
 import { YearPicker } from "~/components/YearPicker";
@@ -95,12 +96,16 @@ function Loaded({
   const chosenYears = useMemo(() => yearsOf(search.year), [search.year]);
   const genre = search.genre ?? "";
   const sorting = useMemo(() => sortingOf(search.sort), [search.sort]);
+  const series = search.kind === "series";
   const change = (next: CleanupSearch) => onSearch({ ...search, ...next });
   /** Set when coming back from a title page. */
   const [back] = useState(peek);
   useEffect(forget, []);
   /** Ticked versions, each with what the list said about its film when it was ticked. */
   const [ticks, setTicks] = useState<ReadonlyMap<number, string>>(() => back?.ticks ?? new Map());
+  // Held here, so that looking at the films in between forgets nothing
+  const [seasonTicks, setSeasonTicks] = useState<ReadonlyMap<string, string>>(() => back?.seasons ?? new Map());
+  const [toggled, setToggled] = useState<ReadonlySet<number>>(() => back?.toggled ?? new Set());
   const [reviewing, setReviewing] = useState<{ id: number; versions: number[]; mark: string }[]>();
   /** The files the dialog for shrinking is open for. */
   const [converting, setConverting] = useState<{ fileIds: number[]; name: string }>();
@@ -219,7 +224,10 @@ function Loaded({
           </Link>
         </Panel>
       )}
-      {data.unmatched > 0 && <p className="m-0 text-[13px] text-accent">{m.clean_unmatched({ n: data.unmatched })}</p>}
+      {!series && data.unmatched > 0 && <p className="m-0 text-[13px] text-accent">{m.clean_unmatched({ n: data.unmatched })}</p>}
+      {series && data.unmatchedSeasons > 0 && (
+        <p className="m-0 text-[13px] text-accent">{m.clean_unmatchedSeasons({ n: data.unmatchedSeasons })}</p>
+      )}
       {!data.ratings && (
         <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-muted sm:px-5">
           <span className="min-w-0 flex-grow basis-64">{m.clean_noRatings()}</span>
@@ -229,149 +237,191 @@ function Loaded({
         </Panel>
       )}
 
-      <Deleted
-        reviewing={reviewing}
-        onClose={() => setReviewing(undefined)}
-        listed={new Set(listed.map((f) => f.id))}
-        onDone={(ids) =>
-          setTicks((before) => {
-            const next = new Map(before);
-            for (const f of data.films) if (ids.has(f.id)) for (const v of f.versions) next.delete(v.id);
-            return next;
-          })
-        }
-      />
-
-      <Panel className="flex flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-5">
-          <h2 aria-live="polite" className="m-0 text-lg font-semibold">
-            {m.clean_head({ count: listed.length, n: num(listed.length), size: size(listed.reduce((n, f) => n + filmSize(f), 0)) })}
-          </h2>
-          <div className="flex-1 basis-60 text-[13px] text-soft">{order}</div>
-          <div className="relative flex flex-wrap gap-2">
-            <Select
-              aria-label={m.clean_genre()}
-              value={genre}
-              onChange={(e) => change({ genre: e.target.value || undefined })}
-              className="h-11"
-            >
-              <option value="">{m.clean_genreAny()}</option>
-              {genres.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </Select>
-            <YearPicker years={years} value={chosenYears} onChange={(next) => change({ year: next && yearParam(next) })} />
-            <Select
-              aria-label={m.clean_note()}
-              value={chosenNote ?? ""}
-              onChange={(e) => {
-                const next = (e.target.value || undefined) as Note | undefined;
-                // Versions and whole films are ticked differently
-                if ((next === "duplicate") !== duplicates) setTicks(new Map());
-                change({ note: next });
-              }}
-              className="h-11"
-            >
-              <option value="">{m.clean_noteAny()}</option>
-              {notes.map((n) => (
-                <option key={n} value={n}>
-                  {NOTE_NAMES[n]}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
-        <ErrorNote error={keep.error ?? unkeep.error} />
-        <Table
-          rows={rows}
-          sorting={sorting}
-          onSort={(column) => change({ sort: sortParam(nextSort(sorting, column)) })}
+      <fieldset className="m-0 flex w-fit flex-wrap gap-1 rounded-[10px] border border-line-2 bg-panel p-1">
+        <legend className="sr-only">{m.clean_kind()}</legend>
+        {(
+          [
+            [undefined, m.clean_kindFilms(), data.films.filter((f) => !f.kept).length],
+            ["series", m.clean_kindSeries(), data.series.filter((s) => s.seasons.some((x) => !x.kept)).length],
+          ] as const
+        ).map(([kind, label, n]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={search.kind === kind}
+            // Notes and columns are the other table's own
+            onClick={() =>
+              search.kind !== kind && onSearch({ kind, genre: search.genre, year: search.year, note: undefined, sort: undefined })
+            }
+            className={cx(
+              "min-h-11 cursor-pointer rounded-lg border px-3.5 text-[13px] font-medium",
+              search.kind === kind ? "border-muted bg-chip text-strong" : "border-transparent bg-transparent text-muted hover:text-strong",
+            )}
+          >
+            {label} <span className="opacity-75">{num(n)}</span>
+          </button>
+        ))}
+      </fieldset>
+      {series ? (
+        <CleanupSeriesView
+          data={data}
           search={search}
+          onSearch={onSearch}
           back={back}
-          ticks={ticks}
-          largest={largest}
-          duplicates={duplicates}
-          note={chosenNote}
-          allOn={allOn}
-          onAll={(on) => {
-            setAskedAll(on);
-            tick(
-              (on ? all : listed).map((film) => ({ film, versions: film.versions })),
-              on,
-            );
-          }}
-          onTick={(film, versions, on) => tick([{ film, versions }], on)}
+          ticks={seasonTicks}
+          setTicks={setSeasonTicks}
+          toggled={toggled}
+          setToggled={setToggled}
+          filmTicks={ticks}
         />
-        {listed.length === 0 && <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">{m.clean_empty()}</p>}
-      </Panel>
+      ) : (
+        <>
+          <Deleted
+            reviewing={reviewing}
+            onClose={() => setReviewing(undefined)}
+            listed={new Set(listed.map((f) => String(f.id)))}
+            onDone={(keys) =>
+              setTicks((before) => {
+                const next = new Map(before);
+                for (const f of data.films) if (keys.has(String(f.id))) for (const v of f.versions) next.delete(v.id);
+                return next;
+              })
+            }
+          />
 
-      <section
-        aria-label={m.clean_selection()}
-        className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20"
-      >
-        <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
-          {said}
-          {skipped.length > 0 && (
-            <div className="text-xs font-normal text-muted">{m.clean_leftOut({ list: leftOutText(skipped, locale) })}</div>
-          )}
-          {!kept && removing.more && (
-            <div className="text-xs font-normal text-muted">{m.clean_firstRemove({ n: num(REMOVE_AT_ONCE) })}</div>
-          )}
-          {!kept && shrinking.more && (
-            <div className="text-xs font-normal text-muted">{m.clean_firstShrink({ n: num(SHRINK_AT_ONCE) })}</div>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {kept ? (
-            <Button
-              className="h-11"
-              disabled={!picked.films.length || unkeep.isPending}
-              onClick={() => unkeep.mutate(picked.films.map((f) => f.id))}
-            >
-              {m.clean_unkeep()}
-            </Button>
-          ) : (
-            <>
-              {!duplicates && (
+          <Panel className="flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-5">
+              <h2 aria-live="polite" className="m-0 text-lg font-semibold">
+                {m.clean_head({ count: listed.length, n: num(listed.length), size: size(listed.reduce((n, f) => n + filmSize(f), 0)) })}
+              </h2>
+              <div className="flex-1 basis-60 text-[13px] text-soft">{order}</div>
+              <div className="relative flex flex-wrap gap-2">
+                <Select
+                  aria-label={m.clean_genre()}
+                  value={genre}
+                  onChange={(e) => change({ genre: e.target.value || undefined })}
+                  className="h-11"
+                >
+                  <option value="">{m.clean_genreAny()}</option>
+                  {genres.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </Select>
+                <YearPicker years={years} value={chosenYears} onChange={(next) => change({ year: next && yearParam(next) })} />
+                <Select
+                  aria-label={m.clean_note()}
+                  value={chosenNote ?? ""}
+                  onChange={(e) => {
+                    const next = (e.target.value || undefined) as Note | undefined;
+                    // Versions and whole films are ticked differently
+                    if ((next === "duplicate") !== duplicates) setTicks(new Map());
+                    change({ note: next });
+                  }}
+                  className="h-11"
+                >
+                  <option value="">{m.clean_noteAny()}</option>
+                  {notes.map((n) => (
+                    <option key={n} value={n}>
+                      {NOTE_NAMES[n]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <ErrorNote error={keep.error ?? unkeep.error} />
+            <Table
+              rows={rows}
+              sorting={sorting}
+              onSort={(column) => change({ sort: sortParam(nextSort(sorting, column)) })}
+              search={search}
+              back={back}
+              others={{ seasons: seasonTicks, toggled }}
+              ticks={ticks}
+              largest={largest}
+              duplicates={duplicates}
+              note={chosenNote}
+              allOn={allOn}
+              onAll={(on) => {
+                setAskedAll(on);
+                tick(
+                  (on ? all : listed).map((film) => ({ film, versions: film.versions })),
+                  on,
+                );
+              }}
+              onTick={(film, versions, on) => tick([{ film, versions }], on)}
+            />
+            {listed.length === 0 && <p className="m-0 border-t border-row px-4 py-4 text-[13px] text-muted sm:px-5">{m.clean_empty()}</p>}
+          </Panel>
+
+          <section
+            aria-label={m.clean_selection()}
+            className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel-2 px-4 py-3 shadow-md max-md:bottom-20"
+          >
+            <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
+              {said}
+              {skipped.length > 0 && (
+                <div className="text-xs font-normal text-muted">{m.clean_leftOut({ list: leftOutText(skipped, locale) })}</div>
+              )}
+              {!kept && removing.more && (
+                <div className="text-xs font-normal text-muted">{m.clean_firstRemove({ n: num(REMOVE_AT_ONCE) })}</div>
+              )}
+              {!kept && shrinking.more && (
+                <div className="text-xs font-normal text-muted">{m.clean_firstShrink({ n: num(SHRINK_AT_ONCE) })}</div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {kept ? (
                 <Button
                   className="h-11"
-                  disabled={!picked.films.length || keep.isPending}
-                  onClick={() => keep.mutate(picked.films.map((f) => f.id))}
+                  disabled={!picked.films.length || unkeep.isPending}
+                  onClick={() => unkeep.mutate(picked.films.map((f) => f.id))}
                 >
-                  {m.gone_keep()}
+                  {m.clean_unkeep()}
                 </Button>
+              ) : (
+                <>
+                  {!duplicates && (
+                    <Button
+                      className="h-11"
+                      disabled={!picked.films.length || keep.isPending}
+                      onClick={() => keep.mutate(picked.films.map((f) => f.id))}
+                    >
+                      {m.gone_keep()}
+                    </Button>
+                  )}
+                  <Button
+                    className="h-11"
+                    disabled={!shrinking.fileIds.length}
+                    onClick={() =>
+                      setConverting({
+                        fileIds: shrinking.fileIds,
+                        name: shrinking.films === 1 ? picked.films[0]!.title : m.clean_films({ n: shrinking.films }),
+                      })
+                    }
+                  >
+                    {shrinking.savings ? m.clean_shrinkSize({ size: size(shrinking.savings) }) : m.clean_shrink()}
+                  </Button>
+                  <Button variant="accent" className="h-11" disabled={!picked.versions} onClick={() => setReviewing(asked())}>
+                    {picked.versions ? m.clean_removeSize({ size: size(removing.size) }) : m.clean_remove()}
+                  </Button>
+                </>
               )}
-              <Button
-                className="h-11"
-                disabled={!shrinking.fileIds.length}
-                onClick={() =>
-                  setConverting({
-                    fileIds: shrinking.fileIds,
-                    name: shrinking.films === 1 ? picked.films[0]!.title : m.clean_films({ n: shrinking.films }),
-                  })
-                }
-              >
-                {shrinking.savings ? m.clean_shrinkSize({ size: size(shrinking.savings) }) : m.clean_shrink()}
-              </Button>
-              <Button variant="accent" className="h-11" disabled={!picked.versions} onClick={() => setReviewing(asked())}>
-                {picked.versions ? m.clean_removeSize({ size: size(removing.size) }) : m.clean_remove()}
-              </Button>
-            </>
+            </div>
+          </section>
+          {converting && (
+            <ConvertDialog
+              fileIds={converting.fileIds}
+              name={converting.name}
+              onClose={() => {
+                setConverting(undefined);
+                // What waits now is left out the next time
+                void qc.invalidateQueries({ queryKey: ["cleanup"] });
+              }}
+            />
           )}
-        </div>
-      </section>
-      {converting && (
-        <ConvertDialog
-          fileIds={converting.fileIds}
-          name={converting.name}
-          onClose={() => {
-            setConverting(undefined);
-            // What waits now is left out the next time
-            void qc.invalidateQueries({ queryKey: ["cleanup"] });
-          }}
-        />
+        </>
       )}
     </div>
   );
@@ -382,6 +432,7 @@ const ESTIMATE = { film: 66, version: 52 };
 function Table({
   search,
   back,
+  others,
   rows,
   sorting,
   onSort,
@@ -395,6 +446,8 @@ function Table({
 }: {
   search: CleanupSearch;
   back: Parked | undefined;
+  /** What the series view holds, to be kept on the way to a title page. */
+  others: Pick<Parked, "seasons" | "toggled">;
   rows: Row[];
   sorting: Sorting;
   onSort: (column: Column) => void;
@@ -437,7 +490,7 @@ function Table({
       }),
     );
   }, [back, top, rows, virtual]);
-  const leave = (film: number, row: Element | null) => park({ ticks, film, top: row?.getBoundingClientRect().top ?? 0 }, router);
+  const leave = (film: number, row: Element | null) => park({ ...others, ticks, film, top: row?.getBoundingClientRect().top ?? 0 }, router);
   const items = virtual.getVirtualItems();
   const before = items.length ? items[0]!.start - top : 0;
   const after = items.length ? virtual.getTotalSize() - (items.at(-1)!.end - top) : 0;

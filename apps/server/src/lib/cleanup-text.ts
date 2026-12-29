@@ -10,5 +10,14 @@ const WHY: Record<LeftOut, (inputs: { n: number }) => string> = {
   fresh: m.clean_countFresh,
 };
 
-export const leftOutText = (counts: [LeftOut, number][], locale: string) =>
-  new Intl.ListFormat(locale).format(counts.map(([why, n]) => WHY[why]({ n })));
+/** A favourite season cannot be ticked, so there is none to count. */
+const SEASONS: Record<LeftOut, (inputs: { n: number }) => string> = {
+  favorite: m.clean_countFavorite,
+  recent: m.clean_seasonCountRecent,
+  unsure: m.clean_seasonCountUnsure,
+  undated: m.clean_seasonCountUndated,
+  fresh: m.clean_seasonCountFresh,
+};
+
+export const leftOutText = (counts: [LeftOut, number][], locale: string, seasons = false) =>
+  new Intl.ListFormat(locale).format(counts.map(([why, n]) => (seasons ? SEASONS : WHY)[why]({ n })));

@@ -2,17 +2,12 @@
  * "Clean up": every film of the library with what there is to know about it. Deleting is `WatchedService`'s
  * (preview, backup, history, undo), of whole films or single versions; nothing is chosen on its own.
  */
-import { createHash } from "node:crypto";
 import { isParked, rankOf } from "@namarr/core";
 import {
   addKeep,
-  allItems,
   type Db,
-  fileArrivals,
-  getJob,
   getSettings,
   type LibraryFileRow,
-  type LibraryFolder,
   type LibraryKeepKey,
   type LibraryTitleRow,
   listCollections,
@@ -22,35 +17,48 @@ import {
   listLibraryFiles,
   listLibraryTitles,
   listOmdbRatings,
-  listQuasarrDownloads,
   removeKeep,
   replaceImdbRatings,
   setSettings,
 } from "@namarr/db";
 import { type CleanupFilm, type CleanupVersion, versionGroups, weakGenre, weakLines } from "~/lib/cleanup";
+import { type CleanupSeason, type CleanupSeries, seasonKey } from "~/lib/cleanup-series";
 import { isBroken, isExtra } from "~/lib/library-copies";
-import { estimatedSize, formatName } from "~/lib/library-savings";
+import { formatName } from "~/lib/library-savings";
 import type { WatchedMode } from "~/lib/watched";
+import { collectSeries } from "./cleanup-series.server.ts";
+import {
+  blind,
+  downloadsOnTheWay,
+  groupBy,
+  keyText,
+  latest,
+  MIN_VOTES,
+  markOf,
+  NEVER_YEARS,
+  placedBy,
+  RECENT_YEARS,
+  SEEN_YEARS,
+  savingsOf,
+  YEAR_MS,
+} from "./cleanup-shared.server.ts";
 import { withChecks } from "./library.server.ts";
 import { runningTimes, tooShort } from "./library-health.server.ts";
 import type { CriticsFilm, OmdbRatings, OmdbStatus } from "./omdb.server.ts";
 import type { DeleteResult, DeleteUnit, PreviewUnit, WatchedService, WatchedState } from "./watched.server.ts";
 import type { Watch } from "./watched-match.server.ts";
 
-/** A film with fewer votes than this has no rating: a handful of votes says nothing. */
-const MIN_VOTES = 1000;
-const SEEN_YEARS = 1;
-/** Never watched counts only where the server could have told for this long. */
-const NEVER_YEARS = 2;
-/** What was watched, started or added within this time is not ticked along with all. */
-const RECENT_YEARS = 0.5;
-const YEAR_MS = 365.25 * 24 * 3600_000;
-
 /** What a ticked film is asked with: the film, the versions ticked, and what the page showed. */
 export type Chosen = { id: number; versions: number[]; mark: string };
 
+/** What a ticked season is asked with. */
+export type ChosenSeason = { id: number; season: number; mark: string };
+
 export type CleanupOverview = {
   films: CleanupFilm[];
+  series: CleanupSeries[];
+  /** Seasons the media servers do not say enough about, or cannot be found on. */
+  unmatchedSeasons: number;
   /** A media server is set up. */
   configured: boolean;
   /** What it says can be told: "never watched" and "not for long" mean something. */
@@ -78,6 +86,12 @@ export type CleanupPreview = PreviewUnit & {
   /** Every one of them is damaged. */
   damagedStays?: boolean;
 };
+
+export type CleanupSeasonPreview = PreviewUnit &
+  Pick<CleanupSeason, "lastPlayed" | "played" | "recent" | "unsure" | "undated" | "fresh" | "coming"> & {
+    episodes: number;
+    size: number;
+  };
 
 export type CleanupSettings = {
   configured: boolean;
@@ -112,9 +126,6 @@ type Entry = {
   files: LibraryFileRow[];
   identity: LibraryKeepKey;
 };
-
-/** Whether the people whose watching counts are unknown: a favourite could look like nobody's. */
-const blind = (state: WatchedState, configured: boolean) => state.stale || (configured && (state.unchosen || !state.chosen.size));
 
 export class CleanupService {
   constructor(private readonly deps: Deps) {}
@@ -223,7 +234,7 @@ export class CleanupService {
         duplicate: versions.some((v, i) => versions.findIndex((w) => w.edition === v.edition) !== i) || undefined,
         foreign: foreignIn(files, languages),
         kept: kept.has(keyText(identity)) || undefined,
-        coming: coming.has(`${title.provider}:${title.kind}:${title.externalId}`) || undefined,
+        coming: coming.some((d) => d.of === `${title.provider}:${title.kind}:${title.externalId}`) || undefined,
         critic: all.critics?.enabled && meta === undefined ? watch?.critic : undefined,
         mark: markOf(identity, files, [watch ? watchFacts(watch) : null, [...damaged].sort()]),
       };
@@ -287,8 +298,11 @@ export class CleanupService {
     if (all.critics?.enabled) void omdb?.load(wanted);
     const configured = all.libraryRefresh.length > 0;
     const watchKnown = state !== undefined && configured && !blind(state, configured);
+    const { series } = collectSeries(this.seriesDeps(), state);
     return {
       films: entries.map((e) => e.film),
+      series,
+      unmatchedSeasons: watchKnown ? series.reduce((n, s) => n + s.seasons.filter((x) => x.unsure).length, 0) : 0,
       unmatched: watchKnown ? entries.filter((e) => e.film.unsure).length : 0,
       configured,
       warning: warningOf(state, configured),
@@ -349,6 +363,89 @@ export class CleanupService {
       const t = titles.get(id);
       if (t) removeKeep(this.deps.db, { provider: t.provider, kind: t.kind, externalId: t.externalId, season: -1 });
     }
+  }
+
+  private seriesDeps() {
+    return { db: this.deps.db, watched: this.deps.watched, now: this.now() };
+  }
+
+  /** Not shown any more, until taken back. Seasons kept under "Sort out" are the same entries. */
+  keepSeasons(chosen: { id: number; season: number }[]): void {
+    const titles = new Map(listLibraryTitles(this.deps.db).map((t) => [t.id, t]));
+    for (const { id, season } of chosen) {
+      const t = titles.get(id);
+      if (t) addKeep(this.deps.db, { provider: t.provider, kind: t.kind, externalId: t.externalId, season, title: t.title });
+    }
+  }
+
+  unkeepSeasons(chosen: { id: number; season: number }[]): void {
+    const titles = new Map(listLibraryTitles(this.deps.db).map((t) => [t.id, t]));
+    for (const { id, season } of chosen) {
+      const t = titles.get(id);
+      if (t) removeKeep(this.deps.db, { provider: t.provider, kind: t.kind, externalId: t.externalId, season });
+    }
+  }
+
+  /** As `eligible` for films: the season as it was shown, not kept since, and nothing that stays. */
+  private eligibleSeasons = (chosen: ChosenSeason[]) => (state: WatchedState) => {
+    const units = new Map<string, DeleteUnit>();
+    const { seasons } = collectSeries(this.seriesDeps(), state);
+    for (const c of chosen) {
+      const key = seasonKey(c.id, c.season);
+      const entry = seasons.get(key);
+      if (!entry || entry.season.kept || entry.season.lock || entry.season.mark !== c.mark) continue;
+      units.set(key, {
+        key,
+        titleId: c.id,
+        title: entry.title.title,
+        year: entry.title.year,
+        season: c.season,
+        row: entry.title,
+        fileRows: entry.files,
+        staying: [],
+        mark: entry.season.mark,
+      });
+    }
+    return units;
+  };
+
+  async previewSeasons(chosen: ChosenSeason[]): Promise<CleanupSeasonPreview[]> {
+    const state = await this.deps.watched.read(false);
+    const configured = getSettings(this.deps.db).libraryRefresh.length > 0;
+    const shown = collectSeries(this.seriesDeps(), state).seasons;
+    const results = await this.deps.watched.preview(
+      chosen.map((c) => seasonKey(c.id, c.season)),
+      this.eligibleSeasons(chosen),
+      blind(state, configured),
+    );
+    return results.map((r, i) => {
+      const c = chosen[i]!;
+      const entry = shown.get(seasonKey(c.id, c.season));
+      const s = entry?.season;
+      return {
+        ...r,
+        title: r.title || (entry?.title.title ?? ""),
+        year: r.year ?? entry?.title.year ?? null,
+        season: c.season,
+        episodes: s?.episodes ?? 0,
+        size: s?.size ?? 0,
+        lastPlayed: s?.lastPlayed,
+        played: s?.played,
+        recent: s?.recent,
+        unsure: s?.unsure,
+        undated: s?.undated,
+        fresh: s?.fresh,
+        coming: s?.coming,
+      };
+    });
+  }
+
+  removeSeasons(chosen: (ChosenSeason & { signature: string })[], backupDays?: number): Promise<DeleteResult[]> {
+    return this.deps.watched.remove(
+      chosen.map((c) => ({ key: seasonKey(c.id, c.season), signature: c.signature })),
+      this.eligibleSeasons(chosen),
+      backupDays,
+    );
   }
 
   /**
@@ -431,19 +528,6 @@ function damagedStays(film: CleanupFilm, going: number[]): true | undefined {
   return (stays.length > 0 && stays.every((v) => v.damaged)) || undefined;
 }
 
-/** Films a download of "Could be better" is loading for, or waits to be compared with. */
-function downloadsOnTheWay(db: Db): Set<string> {
-  const of = listQuasarrDownloads(db).flatMap((d) => {
-    const { wish } = d;
-    if (!wish || wish.dismissed || d.state === "removed") return [];
-    const job = d.importedJobId ? getJob(db, d.importedJobId) : undefined;
-    const items = job ? allItems(db, job.id) : [];
-    if (items.length && items.every((i) => i.state === "done" || i.state === "skipped")) return [];
-    return [`${wish.provider}:${wish.kind}:${wish.externalId}`];
-  });
-  return new Set(of);
-}
-
 /** The copies of a film, the best first: whole, the most lines, the newest format, the largest. */
 function versionsOf(files: LibraryFileRow[], damaged: Set<number>, converting: Set<number>): CleanupVersion[] {
   const read = files.map((file) => ({
@@ -485,15 +569,6 @@ function versionsOf(files: LibraryFileRow[], damaged: Set<number>, converting: S
   );
 }
 
-/** What converting these files is estimated to save, as the storage page says it; undefined: not worth it. */
-function savingsOf(files: LibraryFileRow[]): number | undefined {
-  const saved = files.reduce((n, f) => {
-    const after = estimatedSize(f);
-    return after === undefined ? n : n + f.size - after;
-  }, 0);
-  return saved || undefined;
-}
-
 /** No track and no subtitle in a language the user understands, and every one of them says its language. */
 function foreignIn(files: LibraryFileRow[], languages: string[]): string[] | undefined {
   if (!languages.length) return undefined;
@@ -511,39 +586,6 @@ function foreignIn(files: LibraryFileRow[], languages: string[]): string[] | und
   return audio.size ? [...audio].sort() : undefined;
 }
 
-/**
- * When namarr brought a file into the library, told by its history. Renames and moves within the library folders are
- * followed back to where it came from: tidying names adds nothing. A download folder is one of the folders too, but no
- * library; of folders inside each other the innermost says.
- */
-function placedBy(db: Db, folders: LibraryFolder[]): (file: string) => number | undefined {
-  const inside = (p: string) => {
-    const [folder] = folders
-      .filter((f) => p.startsWith(f.path.endsWith("/") ? f.path : `${f.path}/`))
-      .sort((a, b) => b.path.length - a.path.length);
-    return folder?.kind === "movies" || folder?.kind === "series";
-  };
-  const arrivals = fileArrivals(db);
-  const byTarget = new Map<string, number[]>();
-  for (const [n, a] of arrivals.entries()) byTarget.set(a.toPath, [...(byTarget.get(a.toPath) ?? []), n]);
-  return (file) => {
-    let at = file;
-    let before = arrivals.length;
-    for (;;) {
-      const n = byTarget.get(at)?.findLast((i) => i < before);
-      if (n === undefined) return undefined;
-      const { fromPath, executedAt } = arrivals[n]!;
-      if (!inside(fromPath)) return executedAt.getTime();
-      [at, before] = [fromPath, n];
-    }
-  };
-}
-
-const latest = (dates: (number | undefined)[]) => {
-  const known = dates.filter((d): d is number => d !== undefined);
-  return known.length ? Math.max(...known) : undefined;
-};
-
 /** What of the watching a tick rests on. */
 const watchFacts = (w: Watch) => [
   w.unsure,
@@ -555,28 +597,3 @@ const watchFacts = (w: Watch) => [
   w.lastPlayed ?? null,
   w.plays ?? null,
 ];
-
-/**
- * Of the title as it is matched, its files by the rows of the library (a file that left and came again is another one)
- * and what is known.
- */
-const markOf = (title: LibraryKeepKey, files: { id: number; path: string; size: number }[], known: unknown) =>
-  createHash("sha256")
-    .update(
-      JSON.stringify([keyText(title), files.map((f) => [f.id, f.path, f.size]).sort((a, b) => Number(a[0]) - Number(b[0])), known ?? null]),
-    )
-    .digest("hex")
-    .slice(0, 16);
-
-function groupBy<T, K>(list: T[], key: (item: T) => K): Map<K, T[]> {
-  const out = new Map<K, T[]>();
-  for (const item of list) {
-    const k = key(item);
-    const group = out.get(k);
-    if (group) group.push(item);
-    else out.set(k, [item]);
-  }
-  return out;
-}
-
-const keyText = (k: LibraryKeepKey) => `${k.provider}:${k.kind}:${k.externalId}:${k.season}`;

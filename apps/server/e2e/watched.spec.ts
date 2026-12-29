@@ -127,6 +127,12 @@ function seed() {
     upsertLibraryFile(db, { titleId: series.id, path: video, size: 3e9, season: 1, episode: e });
     jellyfin.items.push({ id: `e${e}`, type: "Episode", path: video, seriesId: "s", season: 1, episode: e, watch: both });
   }
+  // A second season nobody played
+  for (let e = 1; e <= 2; e++) {
+    const video = file(path.join(tv, "Hafenwache", "Staffel 2", `Hafenwache - S02E0${e}.mkv`), 2e9);
+    upsertLibraryFile(db, { titleId: series.id, path: video, size: 2e9, season: 2, episode: e });
+    jellyfin.items.push({ id: `f${e}`, type: "Episode", path: video, seriesId: "s", season: 2, episode: e });
+  }
   db.$client.close();
 }
 
@@ -488,4 +494,58 @@ test("ein von Hand angekreuzter Favorit: die Vorschau sagt es oben und in der le
   await expect(preview).toContainText("Dabei ist 1 Favorit.");
   await preview.getByRole("button", { name: move, exact: true }).click();
   await expect(page.getByRole("dialog", { name: /in die Sicherung verschieben\?/ })).toContainText("Dabei ist 1 Favorit.");
+});
+
+test("„Serien“ klappt Staffeln auf, filtert sie und löscht die angekreuzte nach Vorschau, mit Rückgängig", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /^Serien 1$/ }).click();
+  await expect(page).toHaveURL(/kind=series/);
+  await expect(page.getByRole("heading", { name: /^1 Serie ·/ })).toBeVisible();
+  await page.getByRole("button", { name: "Staffeln von Hafenwache (2016)" }).click();
+  const table = page.getByRole("table", { name: "Serien und Staffeln" });
+  await expect(table.getByRole("row", { name: /Staffel 1/ })).toContainText("2023");
+  await expect(table.getByRole("row", { name: /Staffel 2/ })).toContainText("Nie");
+  await shot(page, "series-desktop", false);
+  await page.getByRole("combobox", { name: "Hinweis" }).selectOption("never");
+  await expect(table).toContainText("1 Staffel von 2");
+  await expect(table.getByRole("row", { name: /Staffel 1/ })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Hinweis" }).selectOption("");
+  await page.getByRole("button", { name: "Staffeln von Hafenwache (2016)" }).click();
+
+  const all = tick(page, /alle Staffeln/);
+  await all.check();
+  await expect(bar(page)).toContainText("2 Staffeln ausgewählt");
+  await tick(page, /Staffel 2$/).uncheck();
+  expect(await all.evaluate((box: HTMLInputElement) => box.indeterminate)).toBe(true);
+  await bar(page)
+    .getByRole("button", { name: /Weg damit/ })
+    .click();
+  const preview = page.getByRole("dialog", { name: "Diese Dateien in die Sicherung verschieben" });
+  await expect(preview).toContainText("Hafenwache (2016), Staffel 1");
+  await expect(preview).toContainText("3 Folgen · zuletzt angesehen 2023");
+  await expect(preview).toContainText("zählen danach nicht als fehlend");
+  await shot(page, "series-preview", false);
+  await preview.getByRole("button", { name: move, exact: true }).click();
+  await page
+    .getByRole("dialog", { name: /1 Staffel löschen\?/ })
+    .getByRole("button", { name: move, exact: true })
+    .click();
+  await expect(page.getByText("1 Eintrag in die Sicherung verschoben.")).toBeVisible();
+  const first = path.join(tv, "Hafenwache", "Staffel 1", "Hafenwache - S01E01.mkv");
+  expect(fs.existsSync(first)).toBe(false);
+  expect(fs.existsSync(path.join(tv, "Hafenwache", "Staffel 2", "Hafenwache - S02E01.mkv"))).toBe(true);
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(page.getByText("Zurückgeholt.")).toBeVisible();
+  expect(fs.existsSync(first)).toBe(true);
+});
+
+test("am Telefon und hell passt auch die Serienansicht", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 }, baseURL: base, colorScheme: "light" });
+  const page = await context.newPage();
+  await open(page, "?tab=cleanup&kind=series");
+  await page.getByRole("button", { name: "Staffeln von Hafenwache (2016)" }).click();
+  await tick(page, /alle Staffeln/).check();
+  await fits(page);
+  await shot(page, "series-phone", false);
+  await context.close();
 });

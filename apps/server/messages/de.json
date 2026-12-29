@@ -3163,5 +3163,153 @@
   "clean_yearSpan": "{from} bis {to}",
   "clean_yearHint": "Für einen Zeitraum ein zweites Jahr anklicken.",
   "clean_criticStored": "Kritikerwertung {n} von 100, aus {source}",
-  "clean_criticTomatoes": "Rotten Tomatoes {n} %, aus Plex"
+  "clean_criticTomatoes": "Rotten Tomatoes {n} %, aus Plex",
+  "clean_kind": "Art",
+  "clean_kindFilms": "Filme",
+  "clean_kindSeries": "Serien",
+  "clean_noteAnySeries": "Alle Serien",
+  "clean_series": "Serie",
+  "clean_seriesTable": "Serien und Staffeln",
+  "clean_lastSeen": "Zuletzt angesehen",
+  "clean_season": "Staffel {n}",
+  "clean_specials": "Specials",
+  "clean_episodes": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 Folge",
+        "nPlural=other": "{n} Folgen"
+      }
+    }
+  ],
+  "clean_seasons": [
+    {
+      "declarations": ["input count", "input n", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 Staffel",
+        "countPlural=other": "{n} Staffeln"
+      }
+    }
+  ],
+  "clean_seasonsOf": [
+    {
+      "declarations": ["input count", "input n", "input total", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 Staffel von {total}",
+        "countPlural=other": "{n} Staffeln von {total}"
+      }
+    }
+  ],
+  "clean_allSeasons": "{name}, alle Staffeln",
+  "clean_unfold": "Staffeln von {name}",
+  "clean_never": "Nie",
+  "clean_dateUnknown": "Datum unbekannt",
+  "clean_noServer": "kein Medienserver verbunden",
+  "clean_lockFavorite": "Favorit, bleibt",
+  "clean_lockStarted": "Angefangen, bleibt",
+  "clean_lockPartial": "Nicht fertig angesehen, bleibt",
+  "clean_lockRunning": "Neueste Staffel, bleibt",
+  "clean_lockShared": "Datei mit Folgen aus zwei Staffeln, bleibt",
+  "clean_seriesHead": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 Serie · {size}",
+        "countPlural=other": "{n} Serien · {size}"
+      }
+    }
+  ],
+  "clean_seriesHeadSeasons": "{series} · {seasons} · {size}",
+  "clean_seriesCount": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 Serie",
+        "nPlural=other": "{n} Serien"
+      }
+    }
+  ],
+  "clean_selectedSeasons": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 Staffel ausgewählt · {size}",
+        "countPlural=other": "{n} Staffeln ausgewählt · {size}"
+      }
+    }
+  ],
+  "clean_seriesEmpty": "Keine Serie passt dazu.",
+  "clean_orderSeenAsc": "lange nicht angesehen",
+  "clean_orderSeenDesc": "vor Kurzem angesehen",
+  "clean_unmatchedSeasons": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 Staffel ließ sich beim Medienserver nicht sicher zuordnen. Ob sie gesehen wurde, ist unbekannt.",
+        "nPlural=other": "{n} Staffeln ließen sich beim Medienserver nicht sicher zuordnen. Ob sie gesehen wurden, ist unbekannt."
+      }
+    }
+  ],
+  "clean_confirmSeasons": [
+    {
+      "declarations": ["input count", "input n", "input size", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 Staffel löschen? {size}",
+        "countPlural=other": "{n} Staffeln löschen? {size}"
+      }
+    }
+  ],
+  "clean_notMissing": "Gelöschte Staffeln zählen danach nicht als fehlend.",
+  "clean_seasonSeen": "zuletzt angesehen {year}",
+  "clean_seasonNever": "nie angesehen",
+  "clean_seasonSeenUnknown": "Gesehen unbekannt",
+  "clean_seasonCountRecent": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 vor Kurzem angesehene Staffel",
+        "nPlural=other": "{n} vor Kurzem angesehene Staffeln"
+      }
+    }
+  ],
+  "clean_seasonCountUnsure": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 Staffel mit unbekanntem Stand",
+        "nPlural=other": "{n} Staffeln mit unbekanntem Stand"
+      }
+    }
+  ],
+  "clean_seasonCountUndated": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 ohne Datum angesehene Staffel",
+        "nPlural=other": "{n} ohne Datum angesehene Staffeln"
+      }
+    }
+  ],
+  "clean_seasonCountFresh": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "1 neu dazugekommene Staffel",
+        "nPlural=other": "{n} neu dazugekommene Staffeln"
+      }
+    }
+  ],
+  "clean_firstRemoveSeasons": "„Weg damit“: höchstens {n} Staffeln auf einmal, zuerst die ersten {n}"
 }

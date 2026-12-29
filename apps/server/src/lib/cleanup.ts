@@ -213,7 +213,7 @@ export function hiddenFrom(ticked: CleanupFilm[], listed: CleanupFilm[]): number
 }
 
 /** What of the page stands in the address. */
-export type CleanupSearch = { genre?: string; year?: string; note?: Note; sort?: string };
+export type CleanupSearch = { kind?: "series"; genre?: string; year?: string; note?: Note; sort?: string };
 
 /** "2019", or "2012-2019" for a period. */
 export function yearsOf(param: string | undefined): Years | undefined {
@@ -252,6 +252,7 @@ export function cleanupSearch(s: Record<string, unknown>): CleanupSearch {
   // A single year comes from the address as a number
   const years = yearsOf(typeof s.year === "number" ? String(s.year) : typeof s.year === "string" ? s.year : undefined);
   return {
+    kind: s.kind === "series" ? "series" : undefined,
     genre: typeof s.genre === "string" && s.genre ? s.genre : undefined,
     year: years && yearParam(years),
     note: NOTES.find((n) => n === s.note),

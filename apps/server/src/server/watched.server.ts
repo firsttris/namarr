@@ -28,6 +28,7 @@ import {
   removeLibraryFileByPath,
   setOperation,
   setSettings,
+  titlesWithEpisodesAfter,
 } from "@namarr/db";
 import { isExtra } from "~/lib/library-copies";
 import type { WatchedMode } from "~/lib/watched";
@@ -36,7 +37,7 @@ import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
 import { type FetchLike, type MediaServer, readItems, readUsers, serverName } from "./media-state.server.ts";
 import { filesOf, freedBytes, linked, signatureOf, type UnitFile } from "./watched-files.server.ts";
-import { filmWatches, type ServerData } from "./watched-match.server.ts";
+import { filmWatches, type ServerData, seasonWatches } from "./watched-match.server.ts";
 
 /** How long the answers of the media servers are kept; deleting asks again in any case. */
 const KEEP_STATE_MS = 5 * 60_000;
@@ -49,6 +50,8 @@ export type DeleteUnit = {
   titleId: number;
   title: string;
   year: number | null;
+  /** Of a series: the season that goes. */
+  season?: number;
   row: LibraryTitleRow;
   fileRows: LibraryFileRow[];
   /** Video files of the same film that stay. */
@@ -61,6 +64,7 @@ export type PreviewUnit = {
   key: string;
   title: string;
   year: number | null;
+  season?: number;
 } /** `older`: backups of earlier versions of these files, which stay. */ & (
   | {
       signature: string;
@@ -76,6 +80,7 @@ export type PreviewUnit = {
 export type DeleteResult = {
   key: string;
   title: string;
+  season?: number;
   status: "deleted" | "skipped" | "failed";
   reason?: string;
   frees?: number;
@@ -182,6 +187,19 @@ export class WatchedService {
     return filmWatches({ titles: listLibraryTitles(db), files: listLibraryFiles(db), servers: state.data, pathMap, mode });
   }
 
+  /** What the servers say about each season, by `titleId:season`. */
+  seasons(state: WatchedState) {
+    const { db, pathMap } = this.deps;
+    return seasonWatches({
+      titles: listLibraryTitles(db),
+      files: listLibraryFiles(db),
+      servers: state.data,
+      pathMap,
+      mode: getSettings(db).watched?.mode ?? "all",
+      upcoming: titlesWithEpisodesAfter(db, new Date(this.now()).toISOString().slice(0, 10)),
+    });
+  }
+
   /** Saved at once; who is on the servers is noted with it, asked first if namarr does not know since its start. */
   async choose(users: string[], mode: WatchedMode): Promise<void> {
     const everybody = () => this.state?.servers.flatMap((s) => s.users.map((u) => u.key));
@@ -233,7 +251,7 @@ export class WatchedService {
       if (f.titleId === unit.titleId && isExtra(f.path)) extras.set(f.path, f.id);
       else others.push(f.path);
     }
-    const files = await filesOf({ videos, others, roots });
+    const files = await filesOf({ kind: unit.row.kind, videos, others, roots });
     const going = new Set(files.map((f) => `${f.device}:${f.inode}`));
     // A version that stays has to be there: the list said it does, and it may be the only one left
     const staying: { file: string; seen: string }[] = [];
@@ -273,7 +291,7 @@ export class WatchedService {
     const { backupDays } = getSettings(this.deps.db);
     return mapLimit(keys, 4, async (key): Promise<PreviewUnit> => {
       const unit = units.get(key);
-      const named = { key, title: unit?.title ?? "", year: unit?.year ?? null };
+      const named = { key, title: unit?.title ?? "", year: unit?.year ?? null, season: unit?.season };
       try {
         // Without the people whose watching counts, nothing is deleted
         if (unsure) throw new Error(msg("gone_skip_people"));
@@ -322,7 +340,7 @@ export class WatchedService {
       const out: DeleteResult[] = [];
       for (const { key, signature } of chosen.slice(0, MAX_DELETE)) {
         const unit = units.get(key);
-        const named = { key, title: unit?.title ?? "" };
+        const named = { key, title: unit?.title ?? "", season: unit?.season };
         try {
           if (!unit) throw new Skip(msg("gone_skip_changed"));
           const found = await this.collect(unit, all);
@@ -470,7 +488,7 @@ export class WatchedService {
       const why = this.describe(e);
       throw new Failed(stuck.length ? msg("gone_error_half", { why, files: stuck.join(", ") }) : why);
     }
-    log.info({ title: unit.title, files: files.length }, "Moved aside to be deleted");
+    log.info({ title: unit.title, season: unit.season, files: files.length }, "Moved aside to be deleted");
     return moved.map((m) => m.id);
   }
 

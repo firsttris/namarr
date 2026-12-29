@@ -581,6 +581,17 @@ export function listOperationsForPaths(db: AnyDb, paths: string[], limit = 25): 
     .all();
 }
 
+/** Series with an episode that airs after `day`: more will come. */
+export const titlesWithEpisodesAfter = (db: AnyDb, day: string): Set<number> =>
+  new Set(
+    db
+      .selectDistinct({ id: libraryEpisodes.titleId })
+      .from(libraryEpisodes)
+      .where(gt(libraryEpisodes.airDate, day))
+      .all()
+      .map((r) => r.id),
+  );
+
 export type LibraryKeepRow = typeof libraryKeeps.$inferSelect;
 export type LibraryKeepKey = Pick<LibraryKeepRow, "provider" | "kind" | "externalId" | "season">;
 

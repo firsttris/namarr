@@ -488,7 +488,7 @@ describe("wer sonst Infodateien anfasst", () => {
 
   it("nimmt sie beim Löschen eines Titels mit dem Video mit", async () => {
     await writeAll(await library());
-    const files = await filesOf({ videos: [at(video(1))], others: [], roots: [tmp] });
+    const files = await filesOf({ kind: "series", videos: [at(video(1))], others: [], roots: [tmp] });
     expect(files.map((f) => path.basename(f.path))).toEqual(["Show - S01E01.mkv", "Show - S01E01.nfo"]);
   });
 

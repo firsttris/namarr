@@ -40,7 +40,14 @@ export type ServerItem = {
   kind: "movie" | "episode" | "series" | "season";
   paths: string[];
   ids: { tmdb?: string; imdb?: string; tvdb?: string };
+  seriesId?: string;
+  /** Of an episode, or the number of a season. */
+  season?: number;
+  episode?: number;
+  episodeEnd?: number;
   added?: number;
+  /** Series: the server says no more will come. */
+  ended?: boolean;
   critic?: Critic;
   /** By user id. No entry: the server did not say what this person did with it. */
   users: Map<string, UserState>;
@@ -135,7 +142,12 @@ type EmbyItem = {
   Type: string;
   Path?: string;
   ProviderIds?: Record<string, string>;
+  SeriesId?: string;
+  ParentIndexNumber?: number;
+  IndexNumber?: number;
+  IndexNumberEnd?: number;
   DateCreated?: string;
+  Status?: string;
   CriticRating?: number;
   LocationType?: string;
   UserData?: { Played?: boolean; PlayCount?: number; LastPlayedDate?: string; PlaybackPositionTicks?: number; IsFavorite?: boolean };
@@ -207,7 +219,12 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
             kind,
             paths: i.Path && (kind === "movie" || kind === "episode") ? [i.Path] : [],
             ids: idsOf(i.ProviderIds),
+            seriesId: i.SeriesId,
+            season: kind === "season" ? i.IndexNumber : i.ParentIndexNumber,
+            episode: kind === "episode" ? i.IndexNumber : undefined,
+            episodeEnd: i.IndexNumberEnd,
             added: time(i.DateCreated),
+            ended: kind === "series" ? i.Status === "Ended" : undefined,
             critic: storedCritic(i.CriticRating),
             users: new Map(),
           };
@@ -247,6 +264,9 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
 
 type PlexItem = {
   ratingKey: string;
+  grandparentRatingKey?: string;
+  parentIndex?: number;
+  index?: number;
   addedAt?: number;
   viewCount?: number;
   lastViewedAt?: number;
@@ -320,6 +340,9 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       kind,
       paths: (raw.Media ?? []).flatMap((m) => (m.Part ?? []).flatMap((p) => p.file ?? [])),
       ids: plexIds(raw.Guid),
+      seriesId: raw.grandparentRatingKey,
+      season: raw.parentIndex,
+      episode: kind === "episode" ? raw.index : undefined,
       added: seconds(raw.addedAt),
       critic: plexCritic(raw),
       users,

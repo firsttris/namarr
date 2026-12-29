@@ -4,7 +4,16 @@
  */
 import type { AnyRouter } from "@tanstack/react-router";
 
-export type Parked = { ticks: ReadonlyMap<number, string>; film: number; top: number };
+export type Parked = {
+  /** Versions of films, and seasons. */
+  ticks: ReadonlyMap<number, string>;
+  seasons: ReadonlyMap<string, string>;
+  /** The series that were folded or unfolded. */
+  toggled: ReadonlySet<number>;
+  /** The film or series that was clicked. */
+  film: number;
+  top: number;
+};
 
 let parked: Parked | undefined;
 let stop: (() => void) | undefined;
