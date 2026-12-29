@@ -1,5 +1,6 @@
 export * from "./anidb.ts";
 export * from "./cache.ts";
+export * from "./coverart.ts";
 export * from "./demo.ts";
 export { ProviderError } from "./http.ts";
 export * from "./music-only.ts";
