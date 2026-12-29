@@ -18,6 +18,8 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   const [active, setActive] = useState(0);
   /** Null while the field has no focus. */
   const [caret, setCaret] = useState<number | null>(null);
+  /** Whether the field ever had the focus: until then its cursor is nowhere anybody put it. */
+  const visited = useRef(false);
 
   const { segments, problems } = useMemo(() => scanTemplate(value), [value]);
   const broken = firstError(problems);
@@ -34,11 +36,18 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
   /**
    * Writes like typing does, so Ctrl+Z takes it back. The cursor is placed at once: put off to the next frame, it
    * would jump back over whatever was typed until then.
+   *
+   * A button pressed somewhere else leaves the page where it is. On a touch screen it brings no keyboard up and
+   * the field is left again; the cursor stays for the next one.
    */
   const write = (text: string, from: number, to: number, cursor: number) => {
     const el = area.current;
     if (!el) return;
-    el.focus();
+    const away = document.activeElement !== el;
+    const touch = away && window.matchMedia("(pointer: coarse)").matches;
+    const { scrollX, scrollY } = window;
+    if (touch) el.inputMode = "none";
+    el.focus({ preventScroll: true });
     el.setSelectionRange(from, to);
     // The one way a browser keeps a change in its undo history
     if (!document.execCommand("insertText", false, text)) {
@@ -47,15 +56,23 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
     }
     el.setSelectionRange(cursor, cursor);
     setCaret(cursor);
+    if (!away) return;
+    // Writing may have brought the cursor into view
+    window.scrollTo(scrollX, scrollY);
+    if (touch) {
+      el.blur();
+      el.inputMode = "";
+    }
   };
 
-  /** A token at the cursor, as from a button. */
+  /** A token at the cursor, as from a button; at the end while nobody has put the cursor anywhere. */
   const insert = (token: string) => {
     const el = area.current;
-    const from = el?.selectionStart ?? value.length;
+    const from = (visited.current ? el?.selectionStart : undefined) ?? value.length;
+    const to = (visited.current ? el?.selectionEnd : undefined) ?? from;
     const text = `{${token}}`;
     setSuggest(null);
-    write(text, from, el?.selectionEnd ?? from, from + text.length);
+    write(text, from, to, from + text.length);
   };
   const insertAtStart = (text: string) => write(text, 0, 0, text.length);
 
@@ -106,7 +123,11 @@ export function useFormatField(kind: FormatKind, value: string, onChange: (templ
     input,
     keyDown,
     // An event can arrive after the field was left
-    select: () => setCaret(document.activeElement === area.current ? (area.current?.selectionStart ?? null) : null),
+    select: () => {
+      const here = document.activeElement === area.current;
+      if (here) visited.current = true;
+      setCaret(here ? (area.current?.selectionStart ?? null) : null);
+    },
     // At once: a click on a suggestion does not take the focus (preventDefault), and put off, this would close
     // the suggestions of whoever is back by then
     blur: () => {

@@ -25,7 +25,9 @@ const TEXT =
   "box-border m-0 w-full px-3 py-2.5 font-mono text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere] pointer-coarse:text-base";
 
 export const valueText = (token: string, values: Values | undefined, unloaded?: string[]): string => {
-  const value = values?.[token];
+  // Not there yet is not missing
+  if (!values) return "…";
+  const value = values[token];
   if (value !== undefined && value !== "") return String(value);
   return unloaded?.includes(token) ? m.formats_unloaded() : m.formats_missing();
 };
@@ -119,7 +121,7 @@ export function FormatField({ field, id, readOnly, hot, onHot, values, unloaded,
             onKeyDown={field.keyDown}
             onSelect={() => {
               field.select();
-              onHot(caretToken());
+              if (document.activeElement === area.current) onHot(caretToken());
             }}
             onFocus={field.select}
             onBlur={() => {

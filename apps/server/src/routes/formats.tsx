@@ -311,11 +311,14 @@ function Editor({
   const library = useQuery({ queryKey: ["formatFiles", kind], queryFn: () => getFormatFiles({ data: { kind } }), staleTime: 60_000 });
   const [picking, setPicking] = useState(false);
   const { own: ownFiles, chosen: chosenPath } = tests;
+  /** The file chosen last: an earlier one that takes longer to recognise must not take its place. */
+  const wanted = useRef<string>(undefined);
   const recognise = useMutation({
     mutationFn: (path: string) => recognizeFormatFile({ data: { kind, path } }),
-    onSuccess: (file) => {
-      onTests((t) => ({ own: [...t.own.filter((f) => f.path !== file.path), file], chosen: file.path }));
-      setPicking(false);
+    onSuccess: (file, path) => {
+      const latest = wanted.current === path;
+      onTests((t) => ({ own: [...t.own.filter((f) => f.path !== file.path), file], chosen: latest ? file.path : t.chosen }));
+      if (latest) setPicking(false);
     },
   });
   const samples = library.data?.length === 0;
@@ -421,7 +424,13 @@ function Editor({
           <ErrorNote error={library.error} />
           {picking && (
             <div className="border-t border-row px-4 py-3 sm:px-5">
-              <FolderBrowser files={kind === "album" ? "audio" : "video"} onChooseFile={(p) => recognise.mutate(p)} />
+              <FolderBrowser
+                files={kind === "album" ? "audio" : "video"}
+                onChooseFile={(p) => {
+                  wanted.current = p;
+                  recognise.mutate(p);
+                }}
+              />
               {recognise.isPending && (
                 <p role="status" className="m-0 pt-2 text-[13px] text-muted">
                   {m.formats_ownFileRunning()}

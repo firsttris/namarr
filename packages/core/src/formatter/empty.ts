@@ -125,6 +125,9 @@ function dropSeparator(out: Atom[], all: boolean) {
   }
 }
 
+/** Whether the folder or file name being built holds more than what separates. */
+const holdsMore = (out: Atom[]) => !/^[\s\-–+_.,;|·•]*$/.test(plain(out).s.split("/").at(-1)!);
+
 /** The rendered name without what missing values left in brackets. */
 export function dropMissing(parts: Part[]): Rich {
   const stack: { open: Rich; atoms: Atom[] }[] = [{ open: rich(""), atoms: [] }];
@@ -169,7 +172,8 @@ export function dropMissing(parts: Part[]): Rich {
     const last = out.at(-1);
     if (last) last.text = trimEnd(last.text);
     const next = behind(atoms, i + 1);
-    if (next !== "text") dropSeparator(out, next === "nothing");
+    // Where nothing else follows, never the last there is: "Name/.mkv" would be a hidden file without a name
+    if (next === "separator" || (next === "nothing" && holdsMore(out))) dropSeparator(out, next === "nothing");
   }
   return plain(out);
 }
