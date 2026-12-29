@@ -58,7 +58,7 @@ export class Refresher {
         this.add(["checksums"]);
         break;
       case "library.updated":
-        this.add(["library"]);
+        this.add(["library"], ["cleanup"]);
         break;
       default:
         return;

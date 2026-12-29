@@ -98,7 +98,7 @@ export type Settings = {
   firstStepsHidden?: boolean;
   /** Files replaced by a better one are deleted after this many days; unset: kept until the user deletes them. */
   backupDays?: number;
-  /** "Sort out": thresholds, reasons switched off, and the languages the user understands. */
+  /** Stored under "Sort out"; "Clean up" still reads the languages. */
   sortOut?: {
     minRating?: number;
     minVotes?: number;
@@ -111,7 +111,7 @@ export type Settings = {
     goodRating?: number;
     apart?: number;
   };
-  /** Critics' ratings in "Sort out", off unless turned on; and what namarr asked OMDb. */
+  /** Metacritic ratings in "Clean up", off unless turned on; and what namarr asked OMDb. */
   critics?: {
     enabled: boolean;
     /** The day (UTC) of `used`, and how many requests went to OMDb on it. */
@@ -1494,4 +1494,15 @@ export function setChecksumRun(db: AnyDb, run: ChecksumRun): void {
     .values({ key: CHECKSUM_RUN, valueJson: run })
     .onConflictDoUpdate({ target: settings.key, set: { valueJson: run } })
     .run();
+}
+
+/** The newest renamed files of one kind, with what namarr knew about each when it named it. */
+export function renamedFiles(db: AnyDb, kind: "movie" | "series" | "album", limit: number): JobItem[] {
+  return db
+    .select()
+    .from(jobItems)
+    .where(and(eq(jobItems.state, "done"), sql`json_extract(${jobItems.matchJson}, '$.best.kind') = ${kind}`))
+    .orderBy(desc(jobItems.id))
+    .limit(limit)
+    .all();
 }
