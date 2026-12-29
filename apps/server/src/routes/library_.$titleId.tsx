@@ -33,6 +33,7 @@ import {
   setSeasonIgnoredFn,
   setTitleIgnoredFn,
 } from "~/functions/collection.functions";
+import { checkNfoFn } from "~/functions/nfo.functions";
 import { localeOf } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
 import { type Filtered, filteredSearch } from "~/lib/library-health";
@@ -97,6 +98,13 @@ function LibraryTitlePage() {
     queryKey: ["library", "title", numericId],
     queryFn: () => getTitleDetailFn({ data: { titleId: numericId } }),
     initialData: initial,
+  });
+
+  // Reads every info file: on its own, after the page
+  const nfoCheck = useQuery({
+    queryKey: ["library", "title", numericId, "nfo"],
+    queryFn: () => checkNfoFn({ data: { titleId: numericId } }),
+    enabled: Boolean(query.data.infoFiles && query.data.detail?.title.kind === "series"),
   });
 
   const refresh = () => {
@@ -554,12 +562,12 @@ function LibraryTitlePage() {
 
       {resultsAt("title")}
 
-      {query.data.infoFiles && query.data.nfoCheck && !infoFiles && (
+      {nfoCheck.data && !infoFiles && (
         <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px] text-muted">
           <span>
             {[
-              query.data.nfoCheck.wrong.length && m.nfo_checkWrong({ n: query.data.nfoCheck.wrong.length }),
-              query.data.nfoCheck.missing.length && m.nfo_checkMissing({ n: query.data.nfoCheck.missing.length }),
+              nfoCheck.data.wrong.length && m.nfo_checkWrong({ n: nfoCheck.data.wrong.length }),
+              nfoCheck.data.missing.length && m.nfo_checkMissing({ n: nfoCheck.data.missing.length }),
             ]
               .filter(Boolean)
               .join(" ")}
@@ -568,7 +576,7 @@ function LibraryTitlePage() {
             type="button"
             className={quiet}
             aria-label={`${m.nfo_checkShow()}: ${m.nfo_title()}`}
-            onClick={() => setInfoFiles({ only: [...query.data.nfoCheck!.wrong, ...query.data.nfoCheck!.missing] })}
+            onClick={() => setInfoFiles({ only: [...nfoCheck.data!.wrong, ...nfoCheck.data!.missing] })}
           >
             {m.nfo_checkShow()}
           </button>

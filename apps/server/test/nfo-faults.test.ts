@@ -126,6 +126,18 @@ describe("Infodatei neu schreiben und zurücknehmen", () => {
     expect(await fs.readFile(info(), "utf8")).toBe("von Hand");
   });
 
+  it("scheitert das Zurücklegen beim Zurücknehmen, bleibt die Datei unter ihrem Namen", async () => {
+    await write();
+    const before = await fs.readFile(info(), "utf8");
+    const backup = listOperations(db)[0]!.backupPath!;
+    fault.before = (call, file) => {
+      if (["link", "rename"].includes(call) && file === backup) throw Object.assign(new Error("EIO"), { code: "EIO" });
+    };
+    expect((await undo()).failed).toHaveLength(1);
+    reset();
+    expect(await fs.readFile(info(), "utf8")).toBe(before);
+  });
+
   it.each(["schreiben", "zurücknehmen"])(
     "Stopp an jeder Stelle (%s): die Datei ist ganz die alte oder ganz die neue",
     async (when) => {

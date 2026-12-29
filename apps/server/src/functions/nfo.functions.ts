@@ -10,6 +10,12 @@ export const previewNfoFn = createServerFn({ method: "GET" })
   .validator(z.object({ titleId: id }))
   .handler(({ data, context: { rt } }) => rt.nfo.preview(data.titleId));
 
+/** What of namarr's info files of a series no longer fits: asked on its own, so that the page does not wait. */
+export const checkNfoFn = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id }))
+  .handler(async ({ data, context: { rt } }) => (await rt.nfo.check(data.titleId)) ?? null);
+
 export const writeNfoFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(

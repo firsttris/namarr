@@ -324,6 +324,14 @@ describe("die Zeile auf der Serienseite", () => {
     expect(await nfo.check(titleId)).toBeUndefined();
   });
 
+  it("meldet nach dem Schreiben nichts, auch wenn die Mediathek noch den alten Titel der Folge hatte", async () => {
+    const titleId = await library([1]);
+    db.$client.run("UPDATE library_episodes SET title = 'Old title' WHERE season = 1 AND episode = 1");
+    await writeAll(titleId);
+    expect((await nfo.preview(titleId)).rows[0]!.state).toBe("same");
+    expect(await nfo.check(titleId)).toBeUndefined();
+  });
+
   it("nennt die eigenen, die nach einem Tausch nicht mehr passen, und die Folgen ohne, ohne die Quelle zu fragen", async () => {
     const titleId = await library([1, 2]);
     await writeAll(titleId);

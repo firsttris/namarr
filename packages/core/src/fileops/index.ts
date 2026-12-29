@@ -1025,7 +1025,13 @@ async function undoNfo({ action, to, digest = "", backup }: OperationRecord, cur
     }
   }
   if (former) {
-    await publish(backup!, to);
+    try {
+      await publish(backup!, to);
+    } catch (e) {
+      // It stays under its name, not under one nobody knows
+      if (aside && !(await exists(to))) await fs.rename(aside, to);
+      throw e;
+    }
     // As of now: a media server reads only what is newer than what it has
     await fs.utimes(to, new Date(), new Date()).catch(ignoreRefusedTimes);
   }

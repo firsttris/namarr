@@ -31,6 +31,7 @@ import {
   OPEN,
   openNfoOperations,
   type SeriesProvider,
+  setEpisodeTitles,
   setOperation,
   wroteNfo,
   wroteNfoAt,
@@ -374,6 +375,8 @@ export class NfoService {
     const result: NfoResult = { written: 0, failed: [] };
     // Asked before the queue: a slow source must not hold up other file work
     const source = await this.episodesOf(titleId);
+    // The page judges the files by the library's titles: they must not be older than what is written now
+    setEpisodeTitles(db, titleId, source);
     await this.deps.inFileQueue(async () => {
       await this.deps.settleFirst?.();
       await settleNfo(db);
