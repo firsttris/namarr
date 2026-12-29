@@ -3525,7 +3525,7 @@
     }
   ],
   "clean_incomplete": "Incomplete",
-  "clean_incompleteStays": "Careful: what stays is incomplete. The last whole copy goes.",
+  "clean_incompleteStays": "Careful: what stays is incomplete or damaged. No whole copy stays.",
   "clean_noneWholeOne": "Careful: no complete version of {name} stays",
   "clean_noneWhole": [
     {

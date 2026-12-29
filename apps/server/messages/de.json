@@ -3525,7 +3525,7 @@
     }
   ],
   "clean_incomplete": "Unvollständig",
-  "clean_incompleteStays": "Achtung: Was bleibt, ist unvollständig. Die letzte ganze Fassung geht.",
+  "clean_incompleteStays": "Achtung: Was bleibt, ist unvollständig oder beschädigt. Keine ganze Fassung bleibt.",
   "clean_noneWholeOne": "Achtung: Von {name} bleibt keine vollständige Fassung übrig",
   "clean_noneWhole": [
     {

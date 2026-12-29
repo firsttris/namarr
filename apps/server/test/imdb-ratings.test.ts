@@ -88,6 +88,12 @@ describe("IMDb-Wertungen", () => {
     expect(getSettings(db).imdb!.at).toBe(now);
   });
 
+  it("holt auch die Wertungen von Serien", async () => {
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: "9", kind: "series", title: "Serie", imdbId: "tt0000009", rootFolder: "/s" });
+    await ratings.refresh();
+    expect(held()).toHaveProperty("tt0000009", 9.9);
+  });
+
   it("holt die Datei ganz, wenn inzwischen ein Film dazugekommen ist", async () => {
     await ratings.refresh();
     film("tt0000003");

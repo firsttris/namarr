@@ -299,7 +299,8 @@ export function selection(films: CleanupFilm[], ticks: ReadonlySet<number>) {
     halves: chosen
       .filter(({ film, versions }) => {
         const stays = film.versions.filter((v) => !versions.includes(v));
-        return stays.length > 0 && stays.every((v) => v.incomplete) && versions.some((v) => !v.incomplete);
+        const broken = stays.some((v) => v.incomplete) && stays.every((v) => v.incomplete || v.damaged);
+        return broken && versions.some((v) => !v.incomplete && !v.damaged);
       })
       .map((c) => c.film),
     versions: all.length,
