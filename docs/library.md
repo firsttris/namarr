@@ -39,7 +39,7 @@ Genres come from the source of each title and are filled in the background, one 
 was asked for, the genre filter does not find it. AniDB names none. **Recently added** goes by when namarr
 took a title in. For what was there before (before this version, or at the first check of a folder) the date of the
 oldest file stands for it.
-**Best rated** needs the [IMDb ratings](#imdb-ratings), which exist for films only; the others come last.
+**Best rated** needs the [IMDb ratings](#imdb-ratings); films and series without one come last.
 
 **A–Z** leaves out a leading article: *Der, Die, Das* and *The* when titles are German, *The, A, An* when they are
 English, *The* in other languages. Its limits: no other languages' articles, and an English *Die …* is only kept under D

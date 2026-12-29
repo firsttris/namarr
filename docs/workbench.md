@@ -267,7 +267,7 @@ reserved names, 255 bytes per segment, NFC.
 ## Formats
 
 A format is a named template for movies, for series or for albums. **Formats** (`/formats`) has a tab for each, and one
-for the [rule sets](#rules). Each tab opens with its default:
+for the [rules](#rules). Each tab opens with its default:
 
 - **Built-in** formats for Plex, Jellyfin, Emby and Kodi. They cannot be changed; *Copy and adapt* makes an
   own format from one.
