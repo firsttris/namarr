@@ -1,8 +1,8 @@
 import { gzipSync } from "node:zlib";
 import { type Db, getSettings, listImdbRatings, openDatabase, setSettings, upsertLibraryTitle } from "@namarr/db";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CleanupService } from "~/server/cleanup.server";
 import { ImdbRatings, RATINGS_URL } from "~/server/imdb.server";
-import { SortOutService } from "~/server/sortout.server";
 
 /** As IMDb documents title.ratings.tsv: a header line, tab separated. Generated, not the real file. */
 const tsv = (rows: [string, number, number][]) => `tconst\taverageRating\tnumVotes\n${rows.map((r) => r.join("\t")).join("\n")}\n`;
@@ -188,7 +188,7 @@ describe("Keiner der bewerteten Filme steht in der neuen Datei", () => {
     await ratings.refresh();
     expect(held().tt0000001).toBe(5.7);
     expect(getSettings(db).imdb!.error).toContain("sort_imdb_file");
-    const service = new SortOutService({ db, watched: undefined as never, ratings });
+    const service = new CleanupService({ db, watched: undefined as never, ratings });
     await service.setRatings(false);
     await service.setRatings(true);
     await ratings.refresh();

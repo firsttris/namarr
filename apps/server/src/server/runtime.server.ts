@@ -21,6 +21,7 @@ import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
 import { setupGuard } from "./auth.server.ts";
 import { ChecksumService } from "./checksums.server.ts";
+import { CleanupService } from "./cleanup.server.ts";
 import { ContentCheckService } from "./content-check.server.ts";
 import { type Env, readEnv } from "./env.server.ts";
 import { EventBus } from "./events.server.ts";
@@ -38,7 +39,6 @@ import { PlayLinks } from "./play-links.server.ts";
 import { type ProviderChoice, providerFactory, type SubtitleSource, subtitleSource } from "./providers.server.ts";
 import { QuasarrService } from "./quasarr.server.ts";
 import { SampleService } from "./sample.server.ts";
-import { SortOutService } from "./sortout.server.ts";
 import { SubsyncService } from "./subsync.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
 import { TitleChecks } from "./title-check.server.ts";
@@ -74,7 +74,7 @@ export type Runtime = {
   tracks: TracksService;
   subsync: SubsyncService;
   watched: WatchedService;
-  sortOut: SortOutService;
+  cleanup: CleanupService;
   omdb: OmdbRatings;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
@@ -338,7 +338,7 @@ export function runtime(): Runtime {
   const filmInfo = new FilmInfo({ db, provider: (movies) => provider(getSettings(db), { movies }), log });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
   const omdb = new OmdbRatings({ db, log });
-  const sortOut = new SortOutService({ db, watched, ratings, omdb, info: filmInfo });
+  const cleanup = new CleanupService({ db, watched, ratings, omdb, info: filmInfo });
   const watch = new WatchService({
     db,
     bus,
@@ -393,7 +393,7 @@ export function runtime(): Runtime {
     tracks,
     subsync,
     watched,
-    sortOut,
+    cleanup,
     omdb,
     subtitleSource: source,
     unpacker,
@@ -434,7 +434,7 @@ export function runtime(): Runtime {
     // Downloads only when turned on, and at most once a day
     void ratings.refresh();
     // Only with critics' ratings on and a key; what the day's limit left over goes on here
-    void sortOut.loadCritics().catch((err) => log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded"));
+    void cleanup.loadCritics().catch((err) => log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded"));
     try {
       const jobsDeleted = pruneJobs(db, new Date(Date.now() - PREVIEW_DAYS * 86_400_000));
       if (jobsDeleted) log.info({ jobs: jobsDeleted }, "Old previews and library checks deleted");

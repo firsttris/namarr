@@ -164,7 +164,12 @@ describe("Aufräumen: schwach fürs Genre", () => {
   const rated = (genre: string, ratings: number[]) => ratings.map((rating) => ({ genres: [genre], rating }));
 
   it("nennt das schlechteste Zehntel eines Genres mit mindestens 20 Wertungen", () => {
-    const bars = weakLines(rated("Drama", Array.from({ length: 20 }, (_, i) => 4 + i * 0.2)));
+    const bars = weakLines(
+      rated(
+        "Drama",
+        Array.from({ length: 20 }, (_, i) => 4 + i * 0.2),
+      ),
+    );
     expect(weakGenre({ genres: ["Drama"], rating: 4.2 }, bars)).toBe("Drama");
     expect(weakGenre({ genres: ["Drama"], rating: 4.4 }, bars)).toBeUndefined();
   });
@@ -176,8 +181,14 @@ describe("Aufräumen: schwach fürs Genre", () => {
 
   it("zählt das nachsichtigste Genre eines Films", () => {
     const bars = weakLines([
-      ...rated("Drama", Array.from({ length: 20 }, (_, i) => 6 + i * 0.1)),
-      ...rated("Horror", Array.from({ length: 20 }, (_, i) => 3 + i * 0.1)),
+      ...rated(
+        "Drama",
+        Array.from({ length: 20 }, (_, i) => 6 + i * 0.1),
+      ),
+      ...rated(
+        "Horror",
+        Array.from({ length: 20 }, (_, i) => 3 + i * 0.1),
+      ),
     ]);
     expect(weakGenre({ genres: ["Drama", "Horror"], rating: 4 }, bars)).toBeUndefined();
     expect(weakGenre({ genres: ["Drama", "Horror"], rating: 3 }, bars)).toBe("Horror");
@@ -201,7 +212,12 @@ describe("Aufräumen: Fassungen eines Films", () => {
   });
 
   it("fasst Teile (CD1, CD2) zu einer Fassung zusammen, auch zweimal im selben Ordner", () => {
-    const parts = [file(1, { part: 1 }), file(2, { part: 2 }), file(3, { part: 1, quality: "480p" }), file(4, { part: 2, quality: "480p" })];
+    const parts = [
+      file(1, { part: 1 }),
+      file(2, { part: 2 }),
+      file(3, { part: 1, quality: "480p" }),
+      file(4, { part: 2, quality: "480p" }),
+    ];
     expect(ids2(versionGroups(parts))).toEqual([
       [1, 2],
       [3, 4],
