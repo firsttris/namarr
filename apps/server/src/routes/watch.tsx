@@ -11,7 +11,7 @@ import { UnpackSwitch } from "~/components/UnpackSwitch";
 import { Button, Chip, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { getSettingsFn, getWatchFolders, removeWatchFolder, saveWatchFolder } from "~/functions/library.functions";
 import { ago, pct } from "~/lib/format";
-import { pickMsg } from "~/lib/i18n";
+import { pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import { SERIES_SOURCES } from "~/lib/providers";
 import * as m from "~/paraglide/messages";
@@ -27,6 +27,7 @@ type Draft = Pick<WatchFolder, "name" | "path" | "targets" | "options" | "autoTh
 const EMPTY: Draft = { name: "", path: "", targets: {}, options: {}, autoThreshold: 0.9, stableSeconds: 30, enabled: true };
 
 function Watch() {
+  const localize = useLocalize();
   const initial = Route.useLoaderData();
   const qc = useQueryClient();
   const { data = initial } = useQuery({ queryKey: ["watch"], queryFn: () => getWatchFolders(), initialData: initial });
@@ -282,6 +283,11 @@ function Watch() {
                 <div className="font-mono text-xs [overflow-wrap:anywhere] text-soft" title={`${f.path} → ${targetsOf(f)}`}>
                   {f.path} → {targetsOf(f)}
                 </div>
+                {f.problem && (
+                  <p role="alert" className="m-0 text-[13px] text-danger [overflow-wrap:anywhere]">
+                    {localize(f.problem)}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Chip>{f.autoThreshold === null ? m.watch_alwaysReview() : m.dashboard_autoFrom({ pct: pct(f.autoThreshold) })}</Chip>

@@ -10,7 +10,7 @@ const kinds = z.object({ movie: z.string().optional(), series: z.string().option
 const targetKinds = z.object({ movie: z.string().optional(), series: z.string().optional(), music: z.string().optional() });
 
 export const createJobInput = z.object({
-  paths: z.array(z.string().min(1)).min(1).max(100),
+  paths: z.array(z.string().min(1)).min(1).max(2000),
   mode: z.enum(["media", "rules", "both"]).optional(),
   /** What is renamed: video (movies, series) or music (albums). Default: video. */
   media: z.enum(MEDIA_TYPES).optional(),
@@ -47,6 +47,18 @@ export const updateItemInput = z.object({
   excluded: z.boolean().optional(),
   remember: z.boolean().optional(),
   approve: z.boolean().optional(),
+  episodes: z
+    .array(z.object({ season: z.number().int().min(0), episode: z.number().int().min(0) }))
+    .min(1)
+    .max(20)
+    .optional(),
+});
+
+export const chooseMatchInput = z.object({
+  jobId: id,
+  itemIds: z.array(id).min(1).max(10_000),
+  match: z.object({ id: z.string(), kind: z.enum(["movie", "series", "album"]) }),
+  remember: z.boolean().optional(),
 });
 
 export const recomputeInput = z.object({
@@ -68,6 +80,8 @@ export const executeJobInput = z.object({
   action: z.enum(ACTIONS).optional(),
   conflictPolicy: z.enum(CONFLICT_POLICIES).optional(),
   itemIds: z.array(id).optional(),
+  /** `runFingerprint` of the names on screen: the run is refused when the job holds others by now. */
+  seen: z.string().max(20).optional(),
 });
 
 export const undoInput = z.object({

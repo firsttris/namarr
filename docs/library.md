@@ -7,7 +7,7 @@ The page **Library** shows what is already there and what is wrong with it. Look
 **Check** goes through one library folder (type *Movies* or *Series* under **Settings → Folders**) and
 recognizes every video in it, like the preview in the workbench. Then it shows:
 
-- **Different names:** files that your format would name differently. **View in the workbench** opens the
+- **Different names:** files that your format would name differently. **Open in “Rename”** opens the
   same files there, with the preview, the actions and undo.
 - **Series with missing episodes:** compared with the episode list of the source. Specials and episodes that
   have not aired do not count.
@@ -201,7 +201,7 @@ keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like
 `[720p]` in it is pointed out. Your consent holds for exactly these two files: if either changed, if you undo it, or
-choose another match or target in the workbench, it is gone and nothing is replaced. **Keep the old ones** ends the
+choose another match or target on the rename page, it is gone and nothing is replaced. **Keep the old ones** ends the
 comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
 download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
 download from the **Downloads** view of the [inbox](automation.md#inbox).
@@ -253,7 +253,7 @@ files get the same one. A file named as two episodes is never suggested as one o
 known. A film found among the files of a series goes to the film folder of the settings. Other orders (DVD, absolute)
 of a title are not tried out.
 
-The check changes nothing. The ticked groups go to the preview in the workbench, where you run it like any rename:
+The check changes nothing. The ticked groups go to the preview on the rename page, where you run it like any rename:
 swapped and shifted names are done in one go, one file of a circle waiting under a `namarr-swap-…` name for a
 moment. A circle is done completely or not at all: cancelling waits for its end, and when a file cannot be moved the
 others go back. After a restart, or once a drive that went away is there again, namarr puts a waiting file back; if its

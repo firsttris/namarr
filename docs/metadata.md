@@ -16,7 +16,7 @@ Under *Settings* you choose where **series** and where **movies** come from. TVm
 no movies, so movies come from TMDB or TheTVDB. A source without its key is marked right there.
 
 A **watch folder** can pick its own series source, for example AniDB for an anime folder, and the
-**workbench** can switch it per job. The download client hook uses the source of the watch folder
+**rename page** can switch it per job. The download client hook uses the source of the watch folder
 it names.
 
 ## Releases in another language
@@ -164,7 +164,7 @@ there it stays empty.
 
 ## Episode order
 
-The workbench offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order
+The rename page offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order
 through its episode groups, TheTVDB through its season types. TVmaze and AniDB have only one order.
 
 ## Info files for Jellyfin

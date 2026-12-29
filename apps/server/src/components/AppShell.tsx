@@ -167,7 +167,7 @@ function LogoutButton() {
 const BAR = NAV.slice(0, 4);
 const MORE = NAV.slice(4);
 const barItem =
-  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 sm:min-h-11 sm:flex-row sm:gap-2 border-0 bg-transparent px-0.5 text-[11px] leading-tight font-medium text-muted no-underline sm:text-[13px]";
+  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 sm:min-h-11 sm:flex-row sm:gap-2 border-0 bg-transparent px-0 text-[11px] leading-tight tracking-[-0.02em] sm:tracking-normal font-medium text-muted no-underline sm:text-[13px]";
 
 /** Phones, upright or on their side (`phone:` in styles.css): the four pages used most at the bottom, within reach of the thumb; the rest in a sheet. */
 function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; canLogout?: boolean }) {

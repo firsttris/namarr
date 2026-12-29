@@ -28,7 +28,7 @@ change can be undone.
 [Documentation](https://firsttris.github.io/namarr/) •
 [Development](#development)
 
-🖼️ **[Tour in pictures](https://firsttris.github.io/namarr/)**: workbench, matching and the inbox, without installing anything
+🖼️ **[Tour in pictures](https://firsttris.github.io/namarr/)**: renaming, matching and the inbox, without installing anything
 
 📥 **Sibling project: [Haul](https://github.com/firsttris/haul)**, the self-hosted download manager that fetches what namarr names, in the same look
 
@@ -68,10 +68,10 @@ Short per area; the details are on the linked page of the [documentation](https:
 |---|---|
 | 🎬 [Movies, series, anime](https://firsttris.github.io/namarr/metadata.html) | Matching against TMDB, TheTVDB, TVmaze and AniDB, IDs in folder names (`{tmdb-1399}`, `[tvdbid-72073]`), aired, DVD and absolute order, ffprobe for names without resolution or codec |
 | 🎵 [Music](https://firsttris.github.io/namarr/workbench.html#music) | Albums like a season pack: matching against MusicBrainz by tags, folder and file names, track count and track lengths, `[mbid-…]` in folder names, multi-disc albums, compilations, built-in formats for Jellyfin, Emby, Plex, Kodi and Navidrome; files are only renamed or moved, never changed |
-| 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Test mode by default, diff view, keyboard control, match picker, choices remembered per release name, undo per file, job or everything since a day |
+| 🔍 [Preview & undo](https://firsttris.github.io/namarr/workbench.html#the-preview) | Old and new names before anything moves, keyboard control, another match per title, choices remembered per release name, undo per file, job or everything since a day |
 | ⚖️ [Conflicts](https://firsttris.github.io/namarr/workbench.html#conflicts) | Skip, overwrite with backup, suffix, or *keep better* by resolution, source, HDR, codec and audio |
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
-| ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style rules (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rule sets as YAML |
+| ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style steps (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rules as YAML |
 | 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
 | 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
 | 📦 [Packed downloads](https://firsttris.github.io/namarr/automation.html#packed-downloads) | Takes videos and subtitles out of RAR, ZIP and 7z archives, also in volumes, and leaves the archives for seeding |
@@ -82,7 +82,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | ▶️ [Watch](https://firsttris.github.io/namarr/library.html#in-an-external-player) | Preview in the browser, or open the unchanged file in VLC, mpv and other players over a short-lived link |
 | 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
 | 💬 [Subtitles](https://firsttris.github.io/namarr/automation.html#missing-subtitles) | Missing subtitles from OpenSubtitles in your languages, by file hash or title ID, with your own account; [fits their times](https://firsttris.github.io/namarr/library.html#check-subtitles) to the sound |
-| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do in the workbench |
+| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do on the rename page |
 
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
 [health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
@@ -106,7 +106,7 @@ example AniDB for an anime folder. Details: [Metadata sources](https://firsttris
 
 <table>
   <tr>
-    <td><a href="docs/screenshot-workbench.png?raw=true"><img src="docs/screenshot-workbench.png" alt="namarr workbench: eight Severance files with their new names, the template editor and the selected episode"></a><br><sub><b>Workbench</b>: a season of Severance, old → new, with the template editor and the selected episode</sub></td>
+    <td><a href="docs/screenshot-workbench.png?raw=true"><img src="docs/screenshot-workbench.png" alt="namarr rename page: Severance files with their old and new names side by side"></a><br><sub><b>Rename</b>: a season of Severance, old → new</sub></td>
   </tr>
   <tr>
     <td><a href="docs/screenshot-dashboard.png?raw=true"><img src="docs/screenshot-dashboard.png" alt="namarr dashboard with the inbox, watch folders and recent jobs"></a><br><sub><b>Dashboard</b>: inbox, watch folders and the latest jobs at a glance</sub></td>
@@ -118,7 +118,7 @@ example AniDB for an anime folder. Details: [Metadata sources](https://firsttris
 | | What it is | How namarr compares |
 |---|---|---|
 | FileBot | Desktop and command-line renamer with matching against online databases | The same idea as a web UI on your server, with preview, undo history, watch folders and an inbox |
-| ReNamer | Rule-based batch renamer for the Windows desktop | The rule stack is built in, without a database or combined with one (*Both* mode) |
+| ReNamer | Rule-based batch renamer for the Windows desktop | Rules are built in, without a database, or after the lookup in watch folders |
 | Sonarr · Radarr | Download managers that rename what they import themselves | No automatic downloading or quality profiles — focused on naming, with optional manual search for missing episodes through [Quasarr](https://github.com/rix1337/Quasarr); their IDs in folder names are read directly |
 
 ## Quick start
@@ -247,7 +247,7 @@ tell you so ([Automation](https://firsttris.github.io/namarr/automation.html)).
 <details>
 <summary><b>Can I use Claude or other agents with namarr?</b></summary>
 
-Yes, over MCP: an agent previews, corrects, renames and undoes like you do in the workbench. Nothing moves without an
+Yes, over MCP: an agent previews, corrects, renames and undoes like you do on the rename page. Nothing moves without an
 explicit `execute_job`, and `NAMARR_MCP=readonly` leaves out every tool that changes files.
 
 ```bash
@@ -284,7 +284,7 @@ entry in the parser corpus ([Parser corpus](https://firsttris.github.io/namarr/d
 
 Everything in detail, with search: **https://firsttris.github.io/namarr/**. To get started
 [Installation](https://firsttris.github.io/namarr/installation.html) and the
-[Workbench](https://firsttris.github.io/namarr/workbench.html), for downloads that rename themselves
+[Rename](https://firsttris.github.io/namarr/workbench.html), for downloads that rename themselves
 [Automation](https://firsttris.github.io/namarr/automation.html), for the databases behind the names
 [Metadata sources](https://firsttris.github.io/namarr/metadata.html), and for the current state the
 [Roadmap](https://firsttris.github.io/namarr/development.html#roadmap). The home page is a

@@ -46,6 +46,7 @@ import {
   parseTrack,
   pathKey,
   putBack,
+  type RuleError,
   realpathOrName,
   resolveEpisodes,
   resolveInRoots,
@@ -65,6 +66,7 @@ import {
   type Db,
   deleteItems,
   type FileVersion,
+  findRuleSet,
   getItem,
   getJob,
   getLibraryTitle,
@@ -126,6 +128,7 @@ import {
   undoNoted,
   unsettled,
 } from "./decided.server.ts";
+import { friendlyError } from "./friendly-error.server.ts";
 import {
   ALWAYS_REVIEW,
   BUSY,
@@ -185,6 +188,7 @@ import {
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
+import { ruleError } from "./rule-problem.server.ts";
 import { byteReporter } from "./transfer.server.ts";
 import { downloadHint, wishClaims } from "./wishes.server.ts";
 
@@ -703,11 +707,19 @@ export class JobService {
       // What is to replace a file of the library waits for the user to compare the two.
       if (job.kind !== "manual" && !job.config.wish) this.autoProcess(jobId);
     } catch (e) {
-      updateJob(db, jobId, { status: "failed", error: (e as Error).message, finishedAt: new Date() });
+      // A rule that cannot run: nobody is looking, so say which one. Trying again would only say it again.
+      const ruled = job.kind !== "manual" && (e as Error).name === "RuleError" ? (e as RuleError) : undefined;
+      const error = ruled ? ruleError(this.ruleNameOf(job), ruled.ruleIndex + 1, ruled.message) : (e as Error).message;
+      updateJob(db, jobId, { status: "failed", error, finishedAt: new Date() });
       this.deps.bus.emit({ type: "job.progress", jobId, status: "failed", done: 0, total: 0 });
-      if (job.kind === "watch" && !signal.aborted) this.tryAgain(jobId);
+      if (job.kind === "watch" && !signal.aborted && !ruled) this.tryAgain(jobId);
       throw e;
     }
+  }
+
+  private ruleNameOf(job: Job): string {
+    const folder = listWatchFolders(this.deps.db).find((w) => w.id === job.watchFolderId);
+    return findRuleSet(this.settings(), folder?.options.ruleSet)?.name ?? "–";
   }
 
   /** Matches files with the job's source; `error` is the first one of a source that did not answer. */
@@ -1131,6 +1143,27 @@ export class JobService {
     return countItemsByState(db, jobId);
   }
 
+  /**
+   * What the rules of the files of a preview can read: dates, and with `meta` what lies inside them (EXIF, tags).
+   * The page that edits a rule shows the new names from this while typing.
+   */
+  async fileFacts(jobId: number, { meta, limit }: { meta?: boolean; limit?: number } = {}) {
+    const { db } = this.deps;
+    if (!getJob(db, jobId)) throw new JobError(JOB_NOT_FOUND);
+    const items = allItems(db, jobId)
+      .filter((i) => i.state !== "done" && !isNote(i) && !i.excluded)
+      .slice(0, limit);
+    const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
+    if (meta) await loadMetadata(this.deps, this.metaCache, inputs);
+    return inputs.map((input, i) => ({
+      id: items[i]!.id,
+      path: items[i]!.sourcePath,
+      mtime: input.file.mtime,
+      birthtime: input.file.birthtime,
+      meta: input.meta,
+    }));
+  }
+
   // ---------- manual corrections ----------
 
   /** Choose another match, set a target by hand, or exclude the file. */
@@ -1142,6 +1175,8 @@ export class JobService {
       excluded?: boolean;
       remember?: boolean;
       approve?: boolean;
+      /** Other episodes of the series the file is matched with. */
+      episodes?: { season: number; episode: number }[];
     },
   ) {
     const { db } = this.deps;
@@ -1177,6 +1212,11 @@ export class JobService {
         saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
       }
     }
+    if (change.episodes) {
+      values.matchJson = await this.chosenEpisodes(item, job, change.episodes);
+      // Said by hand, like a title chosen by hand
+      values.approved = true;
+    }
     Object.assign(values, await this.itemChanges(item, job, change));
     this.assertUnchanged(item);
     updateItem(db, itemId, values);
@@ -1208,6 +1248,70 @@ export class JobService {
         overridden: true,
       };
     };
+  }
+
+  /** The match of the file with these episodes of its series, as the source names them. */
+  private async chosenEpisodes(item: JobItem, job: Job, chosen: { season: number; episode: number }[]): Promise<StoredMatch> {
+    const match = item.matchJson as StoredMatch | null;
+    const best = match?.best;
+    if (!match || best?.kind !== "series") throw new JobError(msg("jobs_error_fileNotFound"));
+    const settings = this.settings();
+    const provider = this.deps.provider(settings, { series: best.provider as JobConfig["provider"] });
+    if (!provider) throw new JobError(NO_PROVIDER);
+    const list = await provider.episodes(best.id, { language: job.config.language ?? settings.language, order: job.config.order });
+    const episodes = chosen.map((c) => {
+      const found = list.find((e) => e.season === c.season && e.episode === c.episode);
+      if (!found) throw new JobError(msg("jobs_error_episodeUnknown"));
+      return found;
+    });
+    return { ...match, episodes, confidence: 1, reasons: [CHOSEN], otherTitle: undefined, overridden: true };
+  }
+
+  /**
+   * One title for several files of a preview, chosen at their group. They are approved: the user just said what
+   * they are. `remember` keeps the choice for these file names.
+   */
+  async chooseMatch(
+    jobId: number,
+    itemIds: number[],
+    chosen: { id: string; kind: "movie" | "series" | "album" },
+    remember?: boolean,
+  ): Promise<void> {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    if (!job) throw new JobError(JOB_NOT_FOUND);
+    this.assertIdle(job);
+    const asked = new Set(itemIds);
+    const items = allItems(db, jobId).filter((i) => asked.has(i.id) && i.state !== "done" && !isNote(i));
+    if (!items.length) return;
+    const settings = this.settings();
+    const provider = this.deps.provider(settings, {
+      series: job.config.provider,
+      media: chosen.kind === "album" ? "music" : undefined,
+    });
+    if (!provider) throw new JobError(NO_PROVIDER);
+    if (chosen.kind === "album") {
+      // One file stands for its album folder
+      const folders = new Map<string, JobItem>();
+      for (const item of items) {
+        const music = (item.parsedJson as Parsed | null)?.music;
+        if (!music) throw new JobError(msg("jobs_error_notMusic"));
+        folders.set(music.loose ? `#${item.id}` : (music.folder ?? `#${item.id}`), item);
+      }
+      for (const item of folders.values())
+        await this.chooseAlbum(item, job, provider, chosen.id, { remember, approve: true, excluded: false });
+      return;
+    }
+    const matchFor = await this.chosenMatch(provider, { id: chosen.id, kind: chosen.kind }, settings.language, job.config.order);
+    for (const item of items) this.assertUnchanged(item);
+    db.transaction(() => {
+      for (const item of items) updateItem(db, item.id, { matchJson: matchFor(item), approved: true, overrideTarget: null });
+    });
+    const pattern = overridePattern(items[0]!.parsedJson as Parsed);
+    const best = matchFor(items[0]!).best!;
+    if (remember && pattern)
+      saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
+    await this.computePreview(jobId);
   }
 
   /**
@@ -1625,6 +1729,8 @@ export class JobService {
     // In a test run: the names that would be free by then
     const leaving = new Leaving();
     const replaces = replacesFiles(conflict);
+    const folders = settings.folders.map((f) => f.path);
+    const friendly = (item: JobItem, error: string) => friendlyError(error, { from: item.sourcePath, to: item.targetPath! }, folders);
     const summary: JobSummary = { jobId, done: 0, failed: 0, skipped: 0, source: job.sourcePaths.join(", ") };
     this.progress(job, "executing", 0, items.length);
     // A single large file between two disks takes minutes; the file count alone would sit at 0 / 1.
@@ -1812,12 +1918,13 @@ export class JobService {
           updateItem(db, item.id, { state: "skipped", reasons: [...item.reasons, result.reason] });
           summary.skipped++;
         } else {
-          updateItem(db, item.id, { state: "failed", error: result.status === "failed" ? result.error : result.reason });
+          const error = result.status === "failed" ? result.error : result.reason;
+          updateItem(db, item.id, { state: "failed", error: friendly(item, error) });
           this.dropConsent(jobId, [item.id]);
           summary.failed++;
         }
       } catch (e) {
-        updateItem(db, item.id, { state: "failed", error: (e as Error).message });
+        updateItem(db, item.id, { state: "failed", error: friendly(item, (e as Error).message) });
         this.dropConsent(jobId, [item.id]);
         summary.failed++;
       }

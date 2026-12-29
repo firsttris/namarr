@@ -11,7 +11,7 @@ import { NewName, OldName } from "~/components/format/Coloured";
 import { FormatField } from "~/components/format/FormatField";
 import { useFormatField } from "~/components/format/useFormatField";
 import { Why } from "~/components/format/Why";
-import { RuleSetList } from "~/components/RuleSets";
+import { RulesTab } from "~/components/rules/RulesTab";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { COLLECTION_FOLDER } from "~/components/TemplateEditor";
 import { Button, buttonClass, cx, ErrorNote, inputClass, PageHeader, Panel } from "~/components/ui";
@@ -150,26 +150,13 @@ function Formats() {
       <Tabs
         label={m.formats_tabs()}
         prefix="formats"
-        tabs={TABS.map((id) => ({ id, label: id === "rules" ? m.ruleSets_title() : kindLabel(id) }))}
+        tabs={TABS.map((id) => ({ id, label: id === "rules" ? m.rules_title() : kindLabel(id) }))}
         value={tab}
         onChange={openTab}
       />
       <div role="tabpanel" id={tabPanelId("formats", tab)} aria-labelledby={tabId("formats", tab)} className="flex min-w-0 flex-col gap-4">
         {tab === "rules" && !detecting ? (
-          <Panel className="flex flex-col p-2" aria-labelledby="rulesets-h" role="group">
-            <div className="flex flex-col gap-1 px-3 py-2">
-              <h2 id="rulesets-h" className="m-0 text-sm font-semibold">
-                {m.ruleSets_title()}
-              </h2>
-              <p className="m-0 text-xs text-muted">
-                {m.ruleSets_hint()}{" "}
-                <Link to="/rename" search={{ mode: "rules" }}>
-                  {m.workbench_title()}
-                </Link>
-              </p>
-            </div>
-            <RuleSetList />
-          </Panel>
+          <RulesTab />
         ) : (
           <>
             {tab !== "rules" && (

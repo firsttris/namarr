@@ -22,6 +22,7 @@ import { Route as ApiEventsRouteImport } from './routes/api/events'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiJobsRouteImport } from './routes/api/jobs'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as FormatsRuleRouteImport } from './routes/formats_.rule'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
 import { Route as LibraryTitleIdRouteImport } from './routes/library_.$titleId'
 import { Route as ApiJobsJobIdRouteImport } from './routes/api/jobs.$jobId'
@@ -100,6 +101,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FormatsRuleRoute = FormatsRuleRouteImport.update({
+  id: '/formats_/rule',
+  path: '/formats/rule',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JobsJobIdRoute = JobsJobIdRouteImport.update({
   id: '/jobs/$jobId',
   path: '/jobs/$jobId',
@@ -176,6 +182,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/formats/rule': typeof FormatsRuleRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
@@ -203,6 +210,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/formats/rule': typeof FormatsRuleRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/library/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
@@ -231,6 +239,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/jobs': typeof ApiJobsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
+  '/formats_/rule': typeof FormatsRuleRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/library_/$titleId': typeof LibraryTitleIdRoute
   '/api/jobs/$jobId': typeof ApiJobsJobIdRoute
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/jobs'
     | '/api/mcp'
+    | '/formats/rule'
     | '/jobs/$jobId'
     | '/library/$titleId'
     | '/api/jobs/$jobId'
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/jobs'
     | '/api/mcp'
+    | '/formats/rule'
     | '/jobs/$jobId'
     | '/library/$titleId'
     | '/api/jobs/$jobId'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/jobs'
     | '/api/mcp'
+    | '/formats_/rule'
     | '/jobs/$jobId'
     | '/library_/$titleId'
     | '/api/jobs/$jobId'
@@ -342,6 +354,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiJobsRoute: typeof ApiJobsRouteWithChildren
   ApiMcpRoute: typeof ApiMcpRoute
+  FormatsRuleRoute: typeof FormatsRuleRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
   LibraryTitleIdRoute: typeof LibraryTitleIdRoute
   PlayTokenNameRoute: typeof PlayTokenNameRoute
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/formats_/rule': {
+      id: '/formats_/rule'
+      path: '/formats/rule'
+      fullPath: '/formats/rule'
+      preLoaderRoute: typeof FormatsRuleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/jobs/$jobId': {
@@ -570,6 +590,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiJobsRoute: ApiJobsRouteWithChildren,
   ApiMcpRoute: ApiMcpRoute,
+  FormatsRuleRoute: FormatsRuleRoute,
   JobsJobIdRoute: JobsJobIdRoute,
   LibraryTitleIdRoute: LibraryTitleIdRoute,
   PlayTokenNameRoute: PlayTokenNameRoute,

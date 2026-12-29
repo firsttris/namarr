@@ -1,45 +1,82 @@
-# Workbench
+# Rename
 
-The workbench (`/rename`) is where you rename by hand: pick a folder on the server, check the
-preview, fix what is wrong, run it, and undo it if you change your mind.
+**Rename** (`/rename`) is where you rename by hand: tick files and folders on the server, look at the new
+names, fix what is wrong, run it, and undo it if you change your mind.
 
-![Workbench](screenshot-workbench.png)
+![Rename](screenshot-workbench.png)
 
-## The preview
+## Choosing the files
 
-1. Say **what you want to rename** (*Movies & series*, *Music* or *Any files*) and **pick a folder**
-   on the server (one of the [folders in the settings](installation.md#folders-and-libraries)).
-   That sets the **mode**, which can still be switched in the job:
-   - *Media*: match against a [metadata source](metadata.md) and name by template
-   - *Rules*: rename with a rule stack, no database involved (*Any files*)
-   - *Both*: match first, then polish the result with rules
-2. The **virtualized preview** shows old → new with diff highlighting, series groups, companion files
-   (`↳ .de.srt`), confidence badges and skipped samples. In *Rules* mode the highlight is exact to the
-   character, so a changed case, a removed bracket or a double space is visible.
+Tick folders and files in one of the [folders in the settings](installation.md#folders-and-libraries); ticks
+from several folders make one run. A click on **›** opens a folder, the search narrows the list, and **Unpack
+archives** also lists the videos in RAR, ZIP and 7z archives: they are unpacked when the job runs, and the
+archives stay ([Packed downloads](automation.md#packed-downloads)). **See the new names** starts; nothing on the
+disk changes yet, and *Cancel* brings you back to your ticks.
 
-**Unpack archives** below the choice also lists the videos in RAR, ZIP and 7z archives; they are unpacked when the job
-runs, and the archives stay ([Packed downloads](automation.md#packed-downloads)).
+## Two ways
 
-From about 20 files on, a **filter** above the preview narrows it down by name and by state (ready,
-to review, without a match, …). It only changes what you see: the button below still runs every file that is ready, and says so.
+The switch above the list is preselected by what you ticked, and a click changes it:
 
-Keyboard: ↑ ↓ select, space includes or excludes a file, Enter opens the **match picker** to choose
-another series or movie. A choice can be remembered, so the same release name always lands on the
-same entry; **Settings → Metadata** lists the remembered ones with their titles and can remove them.
+| Way | For | Fields |
+|---|---|---|
+| **Films, series, music** | videos and music: titles and episodes are looked up at a [metadata source](metadata.md) and the name is built by a [format](#formats) | Files, Format, Lookup |
+| **Rules** | photos and everything else: only the file name changes, no source is asked | Files, Rule |
 
-On the right:
+A run of the first way takes either videos or music. Files that are not part of it (photos beside films, say)
+stay where they are, and the list says so. Changing the way, the ticks or the lookup (**Match again**) reads the
+files anew; if you changed files by hand (match, target, approval, ticks), namarr asks first, because these changes
+are not taken along. A job that a watch folder made with *Rules afterwards* keeps applying its rule; for renaming
+by hand there is no such mixed way.
 
-- the **template editor** with token auto-completion (type `{`) and a live example for the selected
-  file. Above it, pick one of the [formats](#formats); an edited template can be saved as a new one
-- the **rule stack** with drag and drop and a preview per rule
+The fields fold out one at a time:
 
-At the bottom: action, conflict policy, target and the button that runs the job. The button stays in view
-while you scroll. It runs exactly the names on screen: while a change of template, rules, target or a file is being
-computed it waits, and when the new preview does not arrive the page says why and offers to try again. The target is
-*Library* by default in media mode: movies go to the default movie library, series to the default
-series library. It can be switched to *rename in place* or to one folder for every
-file. A matched file without a library for its kind stays in its folder, and the preview says so.
-The target of a single file can be set in the side panel, typed or picked with *Browse …*.
+- **Files**: the tick list again
+- **Format**: series, movies and albums each have their own, with the [template field](#template-language),
+  the [built-in and own formats](#formats) and *Save as format*
+- **Lookup**: films and series or music, the series source, the episode order, the language of the titles
+- **Rule**: see [Rules](#rules)
+
+## The list
+
+Original name and new name side by side, the changed parts highlighted, grouped by title with the target folder
+once per title. A click on a file shows where the parts of its new name come from, what comes along (subtitles,
+NFOs), and lets you choose **another episode** or **another target folder** for it. **Other match** at a group
+searches for another title for all its files; *Search manually* at a file without a match, and *Other match, this
+file only* in an opened file, do so for that file alone. *Remember for this file name* keeps the choice, so the same release
+name always lands on the same entry (**Settings → Metadata** lists and removes these).
+
+What needs an answer is asked above the list: **Which film is this?** with the matcher's guesses, *Search yourself*
+and *Do not rename*; **doubtful seasons** (below) with the reason and *The names are fine* or *Two episodes each*.
+A match below the threshold waits in its row with **Approve**. A file whose target exists already says so in its
+row, with what will happen to it.
+
+From 20 files on, chips above the list narrow it to *Ready*, *Waiting* or *Already there* (by rules *Changed* or
+*Unchanged*), next to a filter by name. This only changes what you see: the button still runs every file that is
+ready, and says so.
+
+Keyboard: ↑ ↓ select a file, space ticks it or not, Enter opens the search for another title of its group.
+
+## Running
+
+The bar at the bottom holds the action, the target, what happens to a file that is there already, and the button,
+which names the action and the exact number. It runs at once: the names, the number, the target and what stays
+behind are on screen. **It asks first only when a file would be replaced** (*Overwrite* or *Keep better* with an
+existing file). The names it runs are the ones on screen: while a change is being computed the button waits, and
+when another tab changed the job meanwhile, nothing runs and you are told to look again.
+
+The target is *Library* by default for films, series and music: movies go to the default movie library, series to the
+default series library. It can be switched to *in place* or to one folder for every file. A matched file without a
+library for its kind stays in its folder, and the page says so. Rules rename in place unless you choose a folder.
+
+While it runs, each row shows a sign (done, running, waiting) and the bar the bytes, the speed, the time left and
+*Cancel*. Afterwards a card says how many files were handled, with **Undo**, the history and *Rename more*. A file
+that failed (a full disk, say) is named in a red card with the reason and **Try again**; it runs under the names
+on screen and asks like the first run when it would replace something.
+
+*Everything is in its place* stands there only when nothing at all was left behind. Otherwise the card counts what
+was: **failed**, **incomplete** (a subtitle or NFO stayed behind), **skipped** (left out, a sample, or the target is
+taken), **without a match**, **not approved**, **not run yet**, and **other files not looked up** (such as photos
+beside films). Each count is a button that shows exactly those files with their reason; **Show all** takes it back.
 
 ## Doubtful seasons
 
@@ -89,25 +126,22 @@ minutes or with *Match again*. When the drive does not answer, reading stops aft
 
 | Action | What happens |
 |---|---|
-| Test (preview only) | nothing; conflicts are marked. **New jobs start here.** |
+| Test (preview only) | nothing; conflicts are marked |
 | Move | moves the file (across file systems: copy, check size, delete) |
 | Copy | copies and checks the size |
 | Rename | renames in place |
 
-Hardlinks and symlinks are gone; operations of earlier versions that used them can still be undone.
+The page offers *Move* for films, series and music and *Rename* for rules; a job stays a test run until you press
+the button. Hardlinks and symlinks are gone; operations of earlier versions that used them can still be undone.
 
-While a job moves or copies, the workbench and the dashboard show the bytes: how much of the job is
-done, the speed and the time left; the workbench also names the file being written. A move within one file system is
+While a job moves or copies, the rename page and the dashboard show the bytes: how much of the job is
+done, the speed and the time left; the rename page also names the file being written. A move within one file system is
 a rename and finishes at once; between two disks it is a copy and takes as long as the disks need.
 **Cancel** stops the job right away, also in the middle of a large file: that file stays where it
 was and its partial copy is removed, files already finished stay finished. A copy is written under a
 hidden name (`.namarr-….part`) and gets its real name only when it is complete, so a media server never
 sees half a file; what a crash leaves behind is removed at the next start. A new preview does not wait
-for a running copy. When the job is done, a
-note above the preview says how many files were handled, links to the history and can undo the job.
-
-**Match again**, *Add files* and the way from *Rules* to *Media* start a new preview. If you changed files
-by hand (match, target, approval, selection, also a match assigned in the inbox), namarr asks first, because these changes are not taken along.
+for a running copy.
 
 Every operation lands in the **history** and can be undone, but only while the target file is unchanged since.
 Folders that namarr created are removed again when they are empty.
@@ -262,8 +296,8 @@ named before its title had one has none. Episode titles are compared in
 the language of the settings and in English. Without a metadata source only what the names say
 counts (no episode titles).
 
-In the workbench, the select above the template switches the format of the selected file's kind.
-Editing the template there changes only this job; *Save as format* keeps it for later. A format a
+On the rename page, *Format* switches the format of each kind of file in the run. Editing the template there
+changes only this job; *Save as format* keeps it for later. A format a
 watch folder still uses cannot be deleted.
 
 Profiles of earlier versions were taken over at the first start: their own templates became formats
@@ -273,12 +307,33 @@ them up again in the workbench and keep them as YAML.
 
 ## Rules
 
-In *Rules* mode namarr renames without any database, like ReNamer; in *Both* mode the rules polish
-the names that came from the database. Rules run top to bottom, each one shows its result for the
-selected file, and each can be switched off on its own. Unless noted, a rule works on the name, the
-extension or the full path.
+A rule renames without any database, like ReNamer: it is a name and one or more **steps** that run top to bottom.
 
-| Rule | What it does | Example |
+On the rename page you only **choose** one: the list has your own rules first (marked *own*), then the built-in
+ones (*Tidy up*, *Photos by capture date*, *Music into folders by tags*, *Number in order*, *Web-safe*), each with
+what your first file would become. One click takes a rule, a second one lets it go.
+
+**Open ›** and **+ Own rule** lead to the page of the rule, with your chosen files as a live preview, old name →
+new name. A new rule starts with *What should happen?* (*Replace text*), *Search* and *Write instead*; *With a search
+pattern (regex)* offers building blocks to click and explains each part of the pattern in words. A pattern that is
+not complete is explained, one that would search forever (such as `(a+)+`) is refused, and one that takes too long
+while you type is stopped with a note. A watch folder whose rule is refused leaves the files where they are and
+says which rule, which step and why. *More* has the rarer
+options: case, what the step changes (name, extension, full path). *+ Another step* adds one; steps can be switched
+off, reordered (drag, buttons, Alt+↑↓) and removed with *Undo*.
+
+**Use only this time** applies the rule without saving it, **Save and use** keeps it under its name. A built-in
+rule you change is saved as your own; the built-in one stays. A name that is taken asks first.
+
+**Formats → Rules** lists every rule with a search, *Import* and *+ Own rule*. An opened own rule can be renamed
+(its name field), exported and deleted; a rule a [watch folder](automation.md#watch-folders) uses (*Rules
+afterwards*) cannot be deleted.
+
+### The steps
+
+Unless noted, a step works on the name, the extension or the full path.
+
+| Step | What it does | Example |
 |---|---|---|
 | Replace | text or regex with `$1` groups, all or the first match, optionally case-sensitive | `IMG_(\d{8})` → `$1` |
 | Insert | text at the start, the end or a position | `Holiday - ` + name |
@@ -315,7 +370,7 @@ album folders. A slash inside a tag (`AC/DC`) does not, and every folder name is
 name. A file that lacks a value the template uses keeps its name, so a scan without EXIF never
 becomes a half-empty name.
 
-The values are read only when such a rule is active, and once per file version, so editing the rules
+The values are read only when such a step is active, and once per file version, so editing the rules
 stays fast. HEIC photos are not read yet.
 
 ## Music
@@ -325,10 +380,10 @@ and undo. How they are matched is described under [Metadata sources](metadata.md
 
 1. Under *Settings → Folders* add your music library with the type **Music** (the first one of the
    type is the default target).
-2. In the workbench choose **Music** next to the mode, pick the folder with the albums and create
-   the preview. A folder of tracks is one unit; the preview shows every track with its new name.
+2. Under **Rename** tick the folder with the albums: audio files are looked up as music. A folder of
+   tracks is one unit; the list shows every track with its new name.
 3. Unsure albums wait in the [inbox](automation.md#inbox); you can pick the release by hand (type
-   *Album* in the match picker) and the choice is remembered. Choosing a release for one track
+   *Album* in the search) and the choice can be remembered. Choosing a release for one track
    applies it to all tracks of the folder.
 4. A **watch folder** is set to *Music* in its settings: it has its own music target and format and
    treats every album folder as one job.
@@ -357,22 +412,10 @@ folders; Plex wants one folder per album and orders by the number in the file na
 only the tags and takes the disc number from them, so it only needs unique names. If your server
 does it differently, copy a format and change it.
 
-### Rule sets
+### Sharing rules
 
-An empty rule stack offers **presets** to start from: *Tidy up*, *Photos by capture date*,
-*Music into folders by tags*, *Number in order* and *Web-safe*. Each is a normal rule stack and can be
-changed.
-
-A rule stack can be saved under a name (*Save as rule set …*) and loaded again in any job from the
-select above the rules; *Save* overwrites the loaded set after a change. The saved sets are listed on
-the **Formats** page, where they can be renamed or deleted. A [watch folder](automation.md#watch-folders)
-can apply one after matching (*Rules afterwards*); a set in use by a watch folder cannot be deleted.
-
-### Sharing rule sets
-
-*Export* below the rule stack saves the rules as `namarr-rules.yaml`; *Import* loads such a file (or
-JSON) and replaces the current rules. That is how rule sets move between jobs, installations or
-people.
+*Export* in an opened rule saves it as `namarr-rules.yaml`; *Import* on **Formats → Rules** loads such a file (or
+JSON) as a new rule named after the file. That is how rules move between installations or people.
 
 ```yaml
 namarr: rules/1

@@ -26,12 +26,12 @@ test("Überwachter Ordner: „Archive entpacken“ ist aus, lässt sich einschal
   await expect(page.getByText("Archive entpacken", { exact: true })).toBeVisible();
 });
 
-test("Werkbank: Video aus dem Archiv in der Vorschau, entpacken, rückgängig machen", async ({ page }) => {
+test("Umbenennen: Video aus dem Archiv in der Vorschau, entpacken, rückgängig machen", async ({ page }) => {
   const dir = path.join(data, "packed", release);
   const videos = () => fs.readdirSync(data, { recursive: true }).filter((f) => /Dark \(2017\).*S01E02.*\.mkv$/.test(String(f)));
   await page.goto(`/rename?path=${encodeURIComponent(path.join(data, "packed"))}`);
   await page.getByRole("checkbox", { name: "Archive entpacken" }).check();
-  await page.getByRole("button", { name: "Vorschau erstellen" }).click();
+  await page.getByRole("button", { name: "Neue Namen ansehen" }).click();
   await expect(page).toHaveURL(/job=\d+/);
   await expect(
     page
@@ -43,7 +43,6 @@ test("Werkbank: Video aus dem Archiv in der Vorschau, entpacken, rückgängig ma
 
   await page.getByLabel("Aktion").selectOption("move");
   await page.getByRole("button", { name: "1 Datei verschieben" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "1 Datei verschieben" }).click();
   await expect.poll(() => videos().length).toBe(1);
   expect(fs.readdirSync(dir)).toContain("grp-dark102.rar");
 

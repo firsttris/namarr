@@ -59,6 +59,7 @@ import { prepareUndo, runPreparedUndo } from "~/server/history.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
+import { ruleProblem } from "~/server/rule-problem.server";
 import { hideAccess, hideTokens, restoreAccess, restoreToken } from "~/server/secrets.server";
 import { testSource } from "~/server/source-test.server";
 import { isOn, testSubtitles } from "~/server/subtitles.server";
@@ -290,7 +291,10 @@ export const recognizeFormatFile = createServerFn({ method: "POST" })
 
 export const getWatchFolders = createServerFn({ method: "GET" })
   .middleware([authed])
-  .handler(async ({ context: { rt } }) => listWatchFolders(rt.db));
+  .handler(async ({ context: { rt } }) => {
+    const settings = getSettings(rt.db);
+    return listWatchFolders(rt.db).map((folder) => ({ ...folder, problem: ruleProblem(settings, folder) }));
+  });
 
 export const saveWatchFolder = createServerFn({ method: "POST" })
   .middleware([authed])
