@@ -130,15 +130,16 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
   // The check reads every info file: the page is there while it still runs
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(
-    (url) => url.pathname.startsWith("/_serverFn/") && Buffer.from(url.pathname.split("/")[2]!, "base64url").includes("checkNfoFn"),
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-  );
+  // Every request of the page waits: in the build a function has a hash in its address, not its name
+  let waiting = 0;
+  await page.route("**/_serverFn/**", async (route) => {
+    waiting++;
+    await held;
+    await route.continue();
+  });
   await page.goto(`/library/${series}`);
   await expect(page.getByRole("button", { name: "Neu zuordnen" })).toBeVisible();
+  await expect.poll(() => waiting).toBeGreaterThan(0);
   await expect(page.getByText("Folgen ohne Infodatei: 1.")).toHaveCount(0);
   release();
   await expect(page.getByText("Folgen ohne Infodatei: 1.")).toBeVisible();
