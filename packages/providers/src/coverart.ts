@@ -115,6 +115,8 @@ export class CoverArtProvider {
           await res.body?.cancel();
           const location = res.headers.get("location");
           const next = location ? new URL(location, url) : undefined;
+          // The archive has named its own files with http; asked over TLS all the same
+          if (next?.protocol === "http:" && !next.port) next.protocol = "https:";
           if (!next || !allowed(next)) throw new CoverArtError("redirect", `Redirect to ${next?.host ?? "nowhere"} not followed`);
           url = next;
           hops++;

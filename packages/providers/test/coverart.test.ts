@@ -59,7 +59,10 @@ describe("Cover Art Archive", () => {
     "https://evil.test/front.jpg",
     "https://archive.org.evil.test/front.jpg",
     "https://notarchive.org/front.jpg",
-    "http://archive.org/front.jpg",
+    "http://evil.test/front.jpg",
+    "http://archive.org:8080/front.jpg",
+    "http://user@archive.org/front.jpg",
+    "ftp://archive.org/front.jpg",
     "https://user:pw@archive.org/front.jpg",
     "https://archive.org:8443/front.jpg",
     "https://127.0.0.1/front.jpg",
@@ -67,6 +70,12 @@ describe("Cover Art Archive", () => {
     const { provider, calls } = client({ [START]: to(location) });
     await expect(provider.front(ID)).rejects.toMatchObject({ code: "redirect" });
     expect(calls).toHaveLength(1);
+  });
+
+  it("fragt nach einer Weiterleitung zu http beim selben Ort über TLS", async () => {
+    const { provider, calls } = client({ [START]: to(ARCHIVE.replace("https:", "http:")), [ARCHIVE]: new Response(JPEG) });
+    expect(await provider.front(ID)).toMatchObject({ type: "image/jpeg" });
+    expect(calls.map((c) => c.url)).toEqual([START, ARCHIVE]);
   });
 
   it("gibt bei Weiterleitungen im Kreis auf", async () => {
