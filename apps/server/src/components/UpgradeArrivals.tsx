@@ -70,6 +70,8 @@ function lossText(loss: Judgement["losses"][number]): string {
       return m.upgrade_lostDubbed();
     case "screener":
       return m.upgrade_lostScreener();
+    case "altered":
+      return m.upgrade_lostAltered();
     case "shorter":
       return m.upgrade_lostShorter();
   }
@@ -84,7 +86,7 @@ const DOUBTS = {
 };
 const doubtsOf = (c: Candidate) => (c.judgement && c.judgement !== "new" ? (c.judgement.doubts ?? []) : []);
 /** What is not proven equal or better, in plain words. */
-const OPEN: Record<Fact, () => string> = {
+const OPEN: Record<Exclude<Fact, "words">, () => string> = {
   runtime: m.upgrade_open_runtime,
   resolution: m.upgrade_open_resolution,
   bitrate: m.upgrade_open_bitrate,
@@ -97,7 +99,16 @@ const OPEN: Record<Fact, () => string> = {
   identity: m.upgrade_open_identity,
   warnings: m.upgrade_open_warnings,
   claims: m.upgrade_open_claims,
+  bitDepth: m.upgrade_open_bitDepth,
+  frameRate: m.upgrade_open_frameRate,
+  shape: m.upgrade_open_shape,
+  interlaced: m.upgrade_open_interlaced,
+  chapters: m.upgrade_open_chapters,
+  fonts: m.upgrade_open_fonts,
+  source: m.upgrade_open_source,
 };
+const openText = (c: Candidate, fact: Fact) =>
+  fact === "words" ? m.upgrade_open_words({ words: (c.words ?? []).join(", ") }) : OPEN[fact]();
 /** Said where it looks better, so that the question does not come out of nowhere. */
 const openOf = (c: Candidate) => (c.judgement !== "new" && c.judgement?.verdict === "better" ? (c.asks ?? []) : []);
 const DAMAGED = { unreadable: m.upgrade_newUnreadable, truncated: m.upgrade_newTruncated, short: m.upgrade_newShort };
@@ -174,7 +185,7 @@ function Notes({ c }: { c: Candidate }) {
       ))}
       {openOf(c).map((fact) => (
         <p key={fact} className="m-0 text-xs text-accent">
-          {OPEN[fact]()}
+          {openText(c, fact)}
         </p>
       ))}
       {c.label && <p className="m-0 text-xs text-accent">{m.upgrade_staleLabel({ label: c.label })}</p>}
@@ -317,7 +328,7 @@ function ArrivalPanel({
       const notes = [
         ...(unclear ? [verdictOf(c)!.text] : []),
         ...doubtsOf(c).map((d) => DOUBTS[d]()),
-        ...openOf(c).map((fact) => OPEN[fact]()),
+        ...openOf(c).map((fact) => openText(c, fact)),
         ...(c.deleted ? [m.upgrade_oldDeleted()] : []),
         ...(c.otherEdition ? [m.upgrade_otherEdition()] : []),
         ...(c.onePart ? [m.upgrade_onePart()] : []),

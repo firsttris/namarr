@@ -26,7 +26,7 @@ export type Loss =
   | { kind: "subtitles"; language: string; forced?: boolean }
   /** A commentary or audio description, which is no dub of its language. */
   | { kind: "commentary" | "description"; language: string }
-  | { kind: "resolution" | "hdr" | "shorter" | "bitrate" | "source" | "sound" | "cam" | "threeD" | "dubbed" | "screener" };
+  | { kind: "resolution" | "hdr" | "shorter" | "bitrate" | "source" | "sound" | "cam" | "threeD" | "dubbed" | "screener" | "altered" };
 /** What leaves it open, beside what could not be read. */
 export type Doubt = "short" | "longer" | "noWanted" | "oldUnreadable" | "noRuntime";
 export type Gain = "resolution" | "language" | "hdr" | "channels" | "repaired";
@@ -51,9 +51,9 @@ const LONGER = 1.05;
 const LEAN = 0.6;
 const LEAN_NEWER = 0.3;
 
-const CAM = /^(cam|camrip|hdcam|ts|hdts|telesync|tc|hdtc|telecine)$/i;
+const CAM = /^(cam|camrip|hdcam|hqcam|ts|hdts|tsrip|hdtsrip|pdvdrip|telesync|tc|hdtc|telecine)$/i;
 
-const MAYBE_CAM = /cam|ts|tc|telesync|telecine/i;
+const MAYBE_CAM = /cam|ts|tc|telesync|telecine|pdvd/i;
 
 const wordsOf = (name: string) => name.split(/[. _()[\]-]+/).filter(Boolean);
 /** As two names of one title compare: case, accents and punctuation aside. */
@@ -101,9 +101,11 @@ export function isCamRip(name: string, titles: string[] = []): boolean {
 
 /** What else a name can say that makes a file less than its numbers: two pictures in one, other sound, an early copy. */
 const FLAWS = {
-  threeD: /^(3d|hsbs|sbs|hou)$/i,
-  dubbed: /^(md|ld|ac3md|ac3ld|linedubbed|micdubbed)$/i,
-  screener: /^(dvdscr|bdscr|screener)$/i,
+  threeD: /^(3d|hsbs|sbs|hou|htab)$/i,
+  dubbed: /^(md|ld|ac3md|ac3ld|linedubbed|micdubbed|mic|line)$/i,
+  screener: /^(dvdscr|bdscr|screener|scr|r5|workprint|sample)$/i,
+  /** Not what the disc or the stream had: burnt-in subtitles, a picture blown up. */
+  altered: /^(hc|korsub|hardsub|hardcoded|upscaled|upscale)$/i,
 };
 type Flaw = keyof typeof FLAWS;
 
@@ -132,8 +134,13 @@ export function videoRate(v: Pick<Version, "media" | "size">): number | undefine
 type Track = MediaInfo["audio"][number];
 
 /** A commentary and an audio description are no dub: they neither stand for a language nor get lost unnoticed. */
-const specialOf = (t: Track): "commentary" | "description" | undefined =>
-  t.commentary ? "commentary" : t.visualImpaired || t.descriptions ? "description" : undefined;
+export const specialOf = (t: Track): "commentary" | "description" | undefined => {
+  // The flag is often missing where the title of the track says it
+  if (t.commentary || /comment|kommentar/i.test(t.title ?? "")) return "commentary";
+  const title = t.title ?? "";
+  return t.visualImpaired || t.descriptions || DESCRIBES.test(title) || /\bAD\b/.test(title) ? "description" : undefined;
+};
+const DESCRIBES = /audio[ -]?descri|audiodeskription|descriptive|hörfilm|sehbehindert/i;
 const dubsOf = (media: MediaInfo) => media.audio.filter((t) => !specialOf(t));
 const languagesOf = (media: MediaInfo) => dubsOf(media).map((a) => a.language ?? "und");
 const tracksIn = (media: MediaInfo, language: string) => dubsOf(media).filter((a) => (a.language ?? "und") === language);

@@ -153,13 +153,25 @@ The bit rate compared is that of the picture. Where a file only names its total,
 it; where they are not known either, the bit rate is not compared.
 
 Everything that would be lost or stays open is named. **Replace** acts without a second question only where exactly one
-file is replaced and every fact is known on both sides and proven equal or better: running time (for a damaged old file
-against the one the metadata says), resolution, picture bit rate for its codec, HDR, every audio track with language,
-channels, format and role, subtitles, cut, 3D, all parts, the title and episode, no warning in the name, and nothing the
-name says that the file does not hold. Anything unknown asks first and says why. Where a file names no bit rate for its picture
-(mkvmerge's statistics count where they fit the file), namarr works with what is certain: the picture takes at most the
-whole file and at least what is left after the most its sound and subtitles can take; the least of the new one has to
-beat the most of the old one. Over an HDR10 or Dolby Vision picture it always asks, as HDR10+ cannot be seen there. The server decides this again from the files at the moment of replacing. A season pack
+file is replaced and every fact is known on both sides and proven equal or better. Anything unknown asks first and says
+why. The server decides this again from the files at the moment of replacing. What is compared:
+
+- **Picture:** resolution, bit rate for its codec, HDR with HDR10+ and the Dolby Vision profile, colour depth, frames
+  per second, shape, and no half pictures (interlaced) where there were none.
+- **Running time:** within a minute, or exactly the PAL speed-up at the frame rates both files name; for a damaged old
+  file against what the metadata says.
+- **Sound:** every track with a counterpart of the same language and role (commentary and audio description also where
+  only the track's title says it), with its channels, format, Atmos or DTS:X, sample rate and, for lossy sound, about
+  as much data.
+- **Subtitles:** one for one, told apart as full, forced, for the hard of hearing and commentary; captions in the
+  picture; chapters; and attached fonts where the old file has ASS or SSA subtitles.
+- **The rest:** the cut (also one namarr knows from the name a file had before), 3D, all parts, title and episode, the
+  source the old one is known to come from, no warning in the name, nothing the name says that the file does not hold,
+  and no word behind the title that namarr does not know (it is named; the release group does not count).
+
+Where a file names no bit rate for its picture, or one that does not fit its size and running time, namarr works with
+what is certain: the picture takes at most the whole file and at least what is left after the most its sound and
+subtitles can take; the least of the new one has to beat the most of the old one. A season pack
 keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like

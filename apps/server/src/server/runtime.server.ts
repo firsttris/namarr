@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { hasFfprobe, type MetadataProvider, prober, probeVerdict, Unpacker } from "@namarr/core";
+import { hasFfprobe, type MetadataProvider, probeFrames, prober, probeVerdict, Unpacker } from "@namarr/core";
 import {
   createUser,
   type Db,
@@ -293,7 +293,13 @@ export function runtime(): Runtime {
     tidy: () => tracks.tidy(),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
-  const upgrade = new UpgradeService({ db, jobs, quasarr, probe: (file) => probeVerdict(file, env.ffprobe) });
+  const upgrade = new UpgradeService({
+    db,
+    jobs,
+    quasarr,
+    probe: (file) => probeVerdict(file, env.ffprobe),
+    frames: (file) => probeFrames(file, env.ffprobe),
+  });
   const subtitles = new SubtitleService({
     db,
     bus,

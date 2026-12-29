@@ -4,12 +4,14 @@ import * as path from "node:path";
 import { type ProbeVerdict, partialOf, replaceFile } from "@namarr/core";
 import {
   allItems,
+  createJob,
   type Db,
   deleteItems,
   failInterruptedJobs,
   getChecksum,
   getJob,
   getSettings,
+  insertItems,
   listLibraryFiles,
   listOperations,
   openDatabase,
@@ -54,7 +56,15 @@ const probe = async (file: string): Promise<ProbeVerdict> => {
       // `rate=?`: the file names no bit rate
       ...(rate === "?" ? {} : { videoBitRate: Number(rate ?? 5) * 1e6 }),
       duration: Number(more.find((w) => w.startsWith("min="))?.slice(4) ?? 60) * 60,
-      audio: languages.split(",").map((language) => ({ codec: "ac3", channels: 6, language })),
+      // What ffprobe says of an ordinary file
+      bitDepth: 8,
+      frameRate: 23.976,
+      width: 1920,
+      height: 1080,
+      interlaced: false,
+      chapters: 0,
+      fonts: 0,
+      audio: languages.split(",").map((language) => ({ codec: "ac3", channels: 6, language, sampleRate: 48_000, bitRate: 640_000 })),
       subtitles: subs ? subs.split(",").map((language) => ({ language, forced: false })) : [],
     },
   };
@@ -147,7 +157,19 @@ async function inLibrary(
       audio: info?.audio ?? [],
       subtitles: info?.subtitles ?? [],
       ...(info
-        ? { resolution: info.resolution, duration: info.duration, videoCodec: info.videoCodec, videoBitRate: info.videoBitRate }
+        ? {
+            resolution: info.resolution,
+            duration: info.duration,
+            videoCodec: info.videoCodec,
+            videoBitRate: info.videoBitRate,
+            bitDepth: info.bitDepth,
+            frameRate: info.frameRate,
+            width: info.width,
+            height: info.height,
+            interlaced: info.interlaced,
+            chapters: info.chapters,
+            fonts: info.fonts,
+          }
         : { problem: "unreadable" }),
     },
     [],
@@ -869,6 +891,34 @@ describe("Nach dem Ersetzen: zurücknehmen oder die Sicherung löschen", () => {
 });
 
 describe("Ohne Rückfrage nur das eindeutig Bessere, auch beim Server", () => {
+  /** Large enough for the rates the fake probe names, over a running time of a moment. */
+  const full = (text: string) => `${text} min=0.001`.padEnd(44_000);
+  /** What namarr read in the name a file had before it was renamed. */
+  const renamed = (from: string, edition: string) => {
+    const job = createJob(db, { kind: "manual", sourcePaths: [], config: {} as never });
+    const [item] = insertItems(db, [{ jobId: job.id, sourcePath: at(from), size: 1 } as never]);
+    updateItem(db, item!.id, { state: "done", targetPath: at(OLD), parsedJson: { edition, release: {}, episodes: [] } as never });
+  };
+
+  it("kennt die Fassung der alten Datei aus dem Verlauf, wenn ihr Name sie nicht mehr sagt", async () => {
+    const id = await inLibrary("movie", OLD, full("720p de"));
+    renamed("dl/Dune.Extended.avi", "Extended");
+    await arrive(id, { [NEW]: full("1080p de,en") });
+    expect(await arrived()).toMatchObject([{ asks: ["edition"], free: false, otherEdition: true }]);
+  });
+
+  it("merkt eine andere Fassung auch bei einer Folge", async () => {
+    const id = await inLibrary("series", "tv/Dark/Dark - S01E01.avi", "720p de", { season: 1, episode: 1 });
+    await arrive(id, { "Dark.S01E01.UNCUT.German.1080p.BluRay.h264-GRP.mkv": "1080p de" }, { season: 1, episode: 1 });
+    expect((await arrived())[0]!.asks).toContain("edition");
+  });
+
+  it("nennt das Wort im Namen, das niemand liest", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { "Dune.2021.German.1080p.BluRay.ZZTOP.h264-GRP.mkv": "1080p de" });
+    expect(await arrived()).toMatchObject([{ words: ["ZZTOP"], free: false }]);
+  });
+
   const seenNow = async () => (await arrived()).map((c) => ({ itemId: c.itemId, seen: c.seen! }));
 
   it("ersetzt nicht, wenn sich das Urteil seit dem Blick geändert hat, obwohl beide Dateien gleich blieben", async () => {
@@ -894,22 +944,22 @@ describe("Ohne Rückfrage nur das eindeutig Bessere, auch beim Server", () => {
   });
 
   it("ersetzt das eindeutig Bessere auch ohne Bestätigung", async () => {
-    const id = await inLibrary("movie", OLD, "720p de");
-    await arrive(id, { [NEW]: "1080p de,en" });
+    const id = await inLibrary("movie", OLD, full("720p de"));
+    await arrive(id, { [NEW]: full("1080p de,en") });
     await upgrade.replace("d1", "de", await seenNow());
     await jobs.idle();
     expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
   });
 
   it("liest beim Ersetzen neu und fragt mit den neuen Gründen", async () => {
-    const id = await inLibrary("movie", OLD, "720p de");
-    await arrive(id, { [NEW]: "1080p de,en" });
+    const id = await inLibrary("movie", OLD, full("720p de"));
+    await arrive(id, { [NEW]: full("1080p de,en") });
     expect(await arrived()).toMatchObject([{ free: true, asks: [] }]);
     const picks = await seenNow();
     // The same size and time, but another content: only reading it again can tell
     const file = at(`dl/pack/${NEW}`);
     const st = await fs.stat(file);
-    await fs.writeFile(file, "1080p en,en");
+    await fs.writeFile(file, full("1080p en,en"));
     await fs.utimes(file, st.atime, st.mtime);
     await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_changed/);
     expect(await arrived()).toMatchObject([{ free: false }]);

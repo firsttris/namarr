@@ -602,3 +602,54 @@ export function assignParts(files: Parsed[]): void {
     for (const p of group) p.part = p.partHint;
   }
 }
+
+/** Words releases carry that no rule needs and that say nothing against a file: who streamed it, how it is coded. */
+const HARMLESS = new Set(
+  "amzn nf dsnp atvp hmax hulu pcok pmtp stan crav itunes ip mubi uhd 10bit 8bit sdr hybrid retail web hd".split(" "),
+);
+
+/**
+ * The words of a name behind the title that no rule here reads: they may say something about the file that nobody
+ * compares. The release group is read, so it is not among them. `titles`: what the film or series and its episode are
+ * known by.
+ */
+export function unreadWords(fileName: string, titles: string[] = []): string[] {
+  const { stem } = splitExtension(fileName.split(/[\\/]+/).pop() ?? "");
+  let name = extractIds(stem).rest.trim();
+  const lead = /^\[([^\]]+)\]\s*/.exec(name);
+  if (lead) name = name.slice(lead[0].length);
+  name = name.replace(/\s*\[[0-9a-f]{8}\]/gi, "");
+  const ctx: ParseContext = { name, out: emptyParsed(), hits: [], pending: [], episodeConfidence: 0, bracketGroup: Boolean(lead) };
+  for (const rule of RULES) rule.apply(ctx);
+  resolvePending(ctx);
+  groupRule.apply(ctx);
+
+  const plain = (w: string) =>
+    w
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, "");
+  const words = [...name.matchAll(/[^. _()[\]{}+,-]+/g)].map((m) => ({ text: m[0], at: m.index, plain: plain(m[0]) }));
+  // The first run of each known title is the title
+  const title = new Set<number>();
+  for (const known of titles) {
+    const parts = known
+      .split(/[. _()[\]{}+,-]+/)
+      .map(plain)
+      .filter(Boolean);
+    if (!parts.length) continue;
+    const at = words.findIndex((_, i) => !title.has(i) && parts.every((part, j) => words[i + j]?.plain === part));
+    if (at >= 0) for (let j = 0; j < parts.length; j++) title.add(at + j);
+  }
+  const boundaries = ctx.hits.filter((h) => h.boundsTitle).map((h) => h.start);
+  // A name without a title we know and without a tag is all title, and a foreign one stands before the first tag
+  if (!title.size && !boundaries.length) return [];
+  const from = title.size ? 0 : Math.min(...boundaries);
+  return (
+    words
+      // A lone digit is half of a channel count ("7.1")
+      .filter((w, i) => !title.has(i) && w.plain && !/^\d$/.test(w.plain) && !HARMLESS.has(w.plain) && w.at >= from)
+      .filter((w) => !ctx.hits.some((h) => w.at < h.end && w.at + w.text.length > h.start))
+      .map((w) => w.text)
+  );
+}

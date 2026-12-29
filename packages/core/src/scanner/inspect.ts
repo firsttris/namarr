@@ -23,6 +23,14 @@ export type MediaInfo = {
   bitDepth?: number;
   frameRate?: number;
   videoBitRate?: number;
+  interlaced?: boolean;
+  pixelAspect?: number;
+  dvProfile?: number;
+  captions?: boolean;
+  chapters?: number;
+  fonts?: number;
+  /** Set where it was looked for, which is only done to compare two files. */
+  hdr10plus?: boolean;
   /** Languages as `de`, `en`; unset: the track does not say. */
   audio: AudioTrack[];
   subtitles: SubtitleTrack[];
@@ -38,7 +46,7 @@ export function probeVerdict(file: string, ffprobe = "ffprobe"): Promise<ProbeVe
   return new Promise((resolve) => {
     execFile(
       ffprobe,
-      ["-v", "quiet", "-print_format", "json", "-show_streams", "-show_format", "-i", file],
+      ["-v", "quiet", "-print_format", "json", "-show_streams", "-show_format", "-show_chapters", "-i", file],
       { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout) => {
         // A number is ffprobe's own exit code; a missing program has a text there, a timeout a signal
@@ -88,6 +96,12 @@ export async function inspectVideo(
       bitDepth: info.bitDepth,
       frameRate: info.frameRate,
       videoBitRate: info.videoBitRate,
+      interlaced: info.interlaced,
+      pixelAspect: info.pixelAspect,
+      dvProfile: info.dvProfile,
+      captions: info.captions,
+      chapters: info.chapters,
+      fonts: info.fonts,
       audio: info.audio.slice(0, MAX_TRACKS).map((a) => ({ ...a, language: trackLanguage(a.language) })),
       subtitles: (info.subtitles ?? []).slice(0, MAX_TRACKS).map((s) => ({ ...s, language: trackLanguage(s.language) })),
       duration: Number.isFinite(info.duration) ? info.duration : undefined,
