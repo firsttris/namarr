@@ -240,9 +240,17 @@ test("Verkleinern: an der Datei verfolgen, zurückholen und das Original lösche
   await expect(card).toBeFocused();
   expect(fs.readFileSync(film).equals(before)).toBe(true);
   await convert();
-  // Undone ones are not listed: this is the second conversion
+  // The history lists both conversions, the first one as taken back, and can show each kind on its own
   await page.goto("/history");
-  await expect(page.getByText("Umgewandelt")).toBeVisible();
+  const list = page.getByRole("table", { name: "Aktionen" });
+  await page.getByRole("combobox", { name: "Aktion" }).selectOption({ label: "Umgewandelt" });
+  await expect(page).toHaveURL(/action=convert/);
+  await expect(list.getByRole("cell", { name: "Umgewandelt" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Rückgängig gemacht 1" }).click();
+  await expect(list.getByRole("cell", { name: "Umgewandelt" })).toHaveCount(1);
+  await expect(list.getByRole("cell", { name: "rückgängig", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ausgeführt 1" }).click();
+  await expect(list.getByRole("button", { name: /rückgängig machen/ })).toHaveCount(1);
   await page.goto(`/library/${movie}`);
   const remove = async () => {
     await box.getByRole("button", { name: "Original löschen" }).click();
@@ -262,6 +270,13 @@ test("Verkleinern: an der Datei verfolgen, zurückholen und das Original lösche
 
 test("Verkleinern: anhalten, abbrechen und ausblenden behalten den Fokus bei der Datei", async ({ page }) => {
   await login(page);
+  const conversions = async () => {
+    await page.goto("/history?action=convert");
+    await expect(page.getByRole("table", { name: "Aktionen" })).toBeVisible();
+    return page.getByRole("cell", { name: "Umgewandelt" }).count();
+  };
+  // A conversion called off changes no file: the history gets nothing
+  const listed = await conversions();
   await page.goto(`/library/${movie}`);
   const box = page.getByRole("region", { name: "Verkleinern: Arrival (2016).mkv" });
   const card = page.locator("[data-file]");
@@ -275,6 +290,7 @@ test("Verkleinern: anhalten, abbrechen und ausblenden behalten den Fokus bei der
   await box.getByRole("button", { name: "Abbrechen" }).press("Enter");
   await expect(box).toBeHidden();
   await expect(card).toBeFocused();
+  expect(await conversions()).toBe(listed);
 });
 
 test("Verkleinern: scheitert die Prüfung der Datei, lässt sie sich im Dialog wiederholen", async ({ page }) => {

@@ -17,6 +17,7 @@ import {
 } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { clearFinishedDownloads, describeDownloads } from "~/server/downloads.server";
 import { archiveDuplicate } from "~/server/library.server";
 import { authed } from "./middleware";
 
@@ -482,7 +483,8 @@ export const getQuasarrDownloadsFn = createServerFn({ method: "GET" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) => {
     if (!rt.quasarr.isConfigured()) return { downloads: [], downloaderConnected: true };
-    return rt.quasarr.poll();
+    const status = await rt.quasarr.poll();
+    return { ...status, downloads: describeDownloads(rt.db, status.downloads) };
   });
 
 export const removeQuasarrDownloadFn = createServerFn({ method: "POST" })
@@ -492,6 +494,10 @@ export const removeQuasarrDownloadFn = createServerFn({ method: "POST" })
     await rt.quasarr.removeTracked(data.id, data.alsoDeleteInQuasarr, data.deleteData);
     return { ok: true };
   });
+
+export const clearFinishedDownloadsFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => ({ removed: await clearFinishedDownloads(rt) }));
 
 export const retryQuasarrDownloadFn = createServerFn({ method: "POST" })
   .middleware([authed])

@@ -87,6 +87,7 @@ import {
   listOperations,
   listOverrides,
   listWatchFolders,
+  liveOperations,
   markQuasarrDownloadImported,
   markUndone,
   movedOn,
@@ -225,7 +226,18 @@ type Queue = "analysis" | "files" | "archives";
 /** Files written to the database in one go. */
 const CHUNK = 500;
 
-type UndoTarget = { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date };
+type UndoTarget = {
+  jobId?: number;
+  itemIds?: number[];
+  operationIds?: number[];
+  since?: Date;
+  /**
+   * With `operationIds`: nothing else is touched but `along`, what belongs to those files (`belongingTo`). What would
+   * take anything else is refused.
+   */
+  only?: boolean;
+  along?: number[];
+};
 /** By operation: how the unpacked file looked, and the result (`Unpacker.compare`). */
 type Compared = Map<number, { before: string; unchanged: Error | (() => Promise<void>) }>;
 
@@ -2001,10 +2013,45 @@ export class JobService {
   }
 
   private operationsOf(target: UndoTarget): Operation[] {
+    if (target.only) {
+      // As chosen, however old. Changes of times that belong to them are not on their own: their file takes them back
+      const chosen = new Set(target.operationIds);
+      return liveOperations(this.deps.db, [...chosen, ...(target.along ?? [])]).filter((o) => chosen.has(o.id) || o.action !== "retime");
+    }
     let ops = listOperations(this.deps.db, { jobId: target.jobId, limit: 100_000, until: target.since });
     if (target.itemIds) ops = ops.filter((o) => o.jobItemId !== null && target.itemIds!.includes(o.jobItemId));
     if (target.operationIds) ops = ops.filter((o) => target.operationIds!.includes(o.id));
     return this.withCircle(ops);
+  }
+
+  /** The downloads by their folder, for `subtitlesOf`. */
+  private downloadsByFolder() {
+    return grouped(listDownloads(this.deps.db), (d) => path.dirname(d.toPath));
+  }
+
+  /** The subtitles downloaded for the video of this operation since: they go when it goes back. */
+  private subtitlesOf(op: Operation, downloads: Map<string, Operation[]>, settled: Set<number> = new Set()): Operation[] {
+    // A new version of a video is still the same video: its subtitles stay
+    return (isVideo(op.toPath) && !isNewVersion(op.action) ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
+      (d) => d.id > op.id && !settled.has(d.id) && isSubtitleOf(op.toPath, d.toPath),
+    );
+  }
+
+  /** What belongs to the files of these operations and goes back with them: downloaded subtitles, changed times. */
+  belongingTo(operationIds: number[]): number[] {
+    const chosen = new Set(operationIds);
+    const downloads = this.downloadsByFolder();
+    const found = new Set<number>();
+    const queue = liveOperations(this.deps.db, operationIds);
+    for (const op of queue) {
+      const own = op.action !== "retime" && !isVideo(op.toPath) ? retimesSince(this.deps.db, op) : [];
+      for (const o of [...own, ...this.subtitlesOf(op, downloads)]) {
+        if (chosen.has(o.id) || found.has(o.id)) continue;
+        found.add(o.id);
+        queue.push(o);
+      }
+    }
+    return [...found];
   }
 
   /** Files that swapped names go back together: one half alone would find its name taken. */
@@ -2059,19 +2106,43 @@ export class JobService {
     const { db, bus } = this.deps;
     await this.settleFirst();
     if (target.jobId !== undefined) await this.takeBack(target.jobId);
-    const ops = this.operationsOf(target);
-    const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
+    let ops = this.operationsOf(target);
+    /** `only`: those asked for that are tried, each told as undone or refused, and what was there to go with them. */
+    let asked: number[] = [];
+    let withThem: number[] = [];
+    const downloads = this.downloadsByFolder();
     const settled = new Set<number>();
-    const subtitlesOf = (op: Operation) =>
-      // A new version of a video is still the same video: its subtitles stay
-      (isVideo(op.toPath) && !isNewVersion(op.action) ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
-        (d) => d.id > op.id && !settled.has(d.id) && isSubtitleOf(op.toPath, d.toPath),
+    const subtitlesOf = (op: Operation) => this.subtitlesOf(op, downloads, settled);
+    const failed: { id: number; reason: string }[] = [];
+    if (target.only) {
+      const chosen = new Set(target.operationIds);
+      const allowed = new Set([...chosen, ...(target.along ?? [])]);
+      const refused = new Set<number>();
+      // A swap of names goes back as a whole or not at all, and nothing that came since the question is taken along.
+      // The swaps are worked out once: each look reads all moves of the job
+      const swaps = new Map(this.circlesOf(ops).flatMap((c) => c.map((o) => [o.id, c] as const)));
+      const takesMore = (op: Operation) =>
+        (swaps.get(op.id) ?? []).some((o) => !chosen.has(o.id) || refused.has(o.id)) ||
+        (op.action !== "retime" && !isVideo(op.toPath) && retimesSince(db, op).some((o) => !allowed.has(o.id))) ||
+        subtitlesOf(op).some((o) => !allowed.has(o.id) || refused.has(o.id));
+      for (let size = -1; size !== refused.size; ) {
+        size = refused.size;
+        for (const op of ops) if (!refused.has(op.id) && takesMore(op)) refused.add(op.id);
+      }
+      failed.push(
+        ...ops.filter((o) => chosen.has(o.id) && refused.has(o.id)).map((o) => ({ id: o.id, reason: msg("history_error_outside") })),
       );
+      const going = ops.filter((o) => chosen.has(o.id) && !refused.has(o.id));
+      // What only belongs to one of these goes with it, not on its own
+      const along = new Set(going.flatMap(subtitlesOf).map((o) => o.id));
+      ops = ops.filter((o) => going.includes(o) || (!chosen.has(o.id) && along.has(o.id)));
+      asked = going.map((o) => o.id);
+      withThem = liveOperations(db, target.along ?? []).map((o) => o.id);
+    }
     // A subtitle goes with its video, whichever job it belongs to, and only once that is back
     const withVideo = new Set(ops.flatMap(subtitlesOf).map((d) => d.id));
     const touched = [...ops];
     const undone: number[] = [];
-    const failed: { id: number; reason: string }[] = [];
     // With names decided each step is noted before it happens, and `settle` makes items and library true afterwards
     const decided = new Set<number>();
     for (const jobId of new Set(ops.map((o) => o.jobId))) {
@@ -2268,8 +2339,15 @@ export class JobService {
     const rewritten = ops.some(
       (o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew" && w.id > o.id),
     );
+    // A subtitle that goes with its video says nothing by itself when that video stays, or takes it along
+    const refusedIds = new Set(failed.map((f) => f.id));
+    for (const { id } of liveOperations(db, asked))
+      if (!refusedIds.has(id))
+        failed.push({ id, reason: settled.has(id) ? msg("history_error_movedAlong") : msg("history_error_withVideo") });
+    // Counted as asked: an entry that moved along got a new one in the history, which is not a second action
+    const gone = (ids: number[]) => ids.length - liveOperations(db, ids).length;
     return {
-      undone: undone.length,
+      undone: target.only ? gone([...asked, ...withThem]) : undone.length,
       failed: rewritten ? failed.map((f) => ({ ...f, reason: `${f.reason}; ${msg("nfo_undo_written")}` })) : failed,
     };
   }

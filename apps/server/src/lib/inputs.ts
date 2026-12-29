@@ -2,6 +2,7 @@ import { ACTIONS, CONFLICT_POLICIES } from "@namarr/core";
 import { ITEM_STATES, MEDIA_TYPES, SERIES_PROVIDERS } from "@namarr/db";
 import { z } from "zod";
 import { rulesSchema, templateSchema } from "~/lib/schemas";
+import { HISTORY_MAX, HISTORY_SEARCH_MAX } from "./constants.ts";
 
 /** Inputs shared by the server functions (UI) and the MCP tools (agents): one validation for both. */
 export const id = z.number().int().positive();
@@ -104,6 +105,25 @@ export const testSourceInput = z.object({
   tvdbPin: z.string().max(100).optional(),
   anidbClient: z.string().max(50).optional(),
   anidbClientVersion: z.string().max(10).optional(),
+});
+
+const period = { from: z.string().datetime().optional(), to: z.string().datetime().optional() };
+const historyText = z.string().max(HISTORY_SEARCH_MAX).optional();
+const historyLimit = z.number().int().min(1).max(HISTORY_MAX).optional();
+/** The filters of the actions in the history page. */
+export const actionFilterInput = z.object({
+  ...period,
+  state: z.enum(["done", "undone"]).optional(),
+  action: z.string().max(40).optional(),
+  search: historyText,
+});
+export const actionHistoryInput = actionFilterInput.extend({ limit: historyLimit });
+export const jobHistoryInput = z.object({
+  ...period,
+  state: z.enum(["review", "done", "failed"]).optional(),
+  type: z.enum(["download", "watch", "workbench", "check"]).optional(),
+  search: historyText,
+  limit: historyLimit,
 });
 
 export const historyInput = z.object({

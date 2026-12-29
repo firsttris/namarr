@@ -62,6 +62,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     provider,
     log: log as never,
     startedAt: new Date(),
+    preparedUndos: new Map(),
   };
 }
 
