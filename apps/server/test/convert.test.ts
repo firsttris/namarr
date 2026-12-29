@@ -271,6 +271,39 @@ describe.skipIf(!canEncode || process.platform === "win32")("Warteschlange zum U
     await settled(["done"]);
   }, 90_000);
 
+  it("ein gelöschter Film, dessen Ordner nun leer ist, wartet nicht ewig: er ist nicht mehr da", async () => {
+    await fs.mkdir(film("Film (2020)"));
+    const id = await add("Film (2020)/Film.mkv");
+    await fs.writeFile(film("Anderes.txt"), "x");
+    service.pause();
+    await service.add([id], choice);
+    await fs.rm(film("Film (2020)/Film.mkv"));
+    service.resume();
+    await settled(["failed"]);
+    expect(listConversions(db)[0]!.reason).toContain("sample_refused_missing");
+  }, 90_000);
+
+  it("im Zweifel wartet er: eine leere oder fehlende Mediathek ist nicht eingehängt, und ein fehlender Ordner auch nicht gelöscht", async () => {
+    await fs.mkdir(film("Film (2020)"));
+    const id = await add("Film (2020)/Film.mkv");
+    service.pause();
+    await service.add([id], choice);
+    await fs.rm(film("Film (2020)/Film.mkv"));
+    // Nothing else in the library: it could be the empty folder of an unmounted drive
+    await fs.rmdir(film("Film (2020)"));
+    service.resume();
+    await service.tick();
+    expect(states()).toEqual(["queued"]);
+    await fs.rmdir(movies());
+    await service.tick();
+    expect(states()).toEqual(["queued"]);
+    // Filled, but without the film's folder
+    await fs.mkdir(movies());
+    await fs.writeFile(film("Anderes.txt"), "x");
+    await service.tick();
+    expect(states()).toEqual(["queued"]);
+  }, 90_000);
+
   it("ein getötetes ffmpeg und eine volle Platte lassen das Original und nichts Halbes", async () => {
     const id = await add();
     const before = await fs.readFile(film());
