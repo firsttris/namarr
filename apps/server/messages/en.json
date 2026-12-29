@@ -2787,5 +2787,6 @@
   "nfo_checkWrong": "Info files that no longer fit: {n}.",
   "nfo_checkMissing": "Episodes without an info file: {n}.",
   "nfo_checkShow": "Show",
-  "nfo_reason_doubt": "The episode number of this file is not sure (running time or name). Sort that out first"
+  "nfo_reason_doubt": "The episode number of this file is not sure (running time or name). Sort that out first",
+  "nfo_undo_written": "Info files were written anew since: undo that first. Once the backups are emptied, this cannot be undone"
 }

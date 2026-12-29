@@ -2787,5 +2787,6 @@
   "nfo_checkWrong": "Infodateien, die nicht mehr passen: {n}.",
   "nfo_checkMissing": "Folgen ohne Infodatei: {n}.",
   "nfo_checkShow": "Ansehen",
-  "nfo_reason_doubt": "Bei dieser Datei ist die Folgennummer nicht sicher (Laufzeit oder Name). Klären Sie das zuerst"
+  "nfo_reason_doubt": "Bei dieser Datei ist die Folgennummer nicht sicher (Laufzeit oder Name). Klären Sie das zuerst",
+  "nfo_undo_written": "Infodateien wurden danach neu geschrieben: Nehmen Sie zuerst das zurück. Sind die Sicherungen geleert, geht es nicht mehr"
 }

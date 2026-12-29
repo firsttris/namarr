@@ -90,6 +90,7 @@ import {
   markQuasarrDownloadImported,
   markUndone,
   movedOn,
+  nfoWritingsAt,
   type Operation,
   openOperations,
   operationsOfItem,
@@ -2261,7 +2262,12 @@ export class JobService {
       // An open check of subtitle times shows them as they were again
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });
     }
-    return { undone: undone.length, failed };
+    // Why a swap whose info files were written again stays: such a file is not the one the renaming put there
+    const rewritten = ops.some((o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew"));
+    return {
+      undone: undone.length,
+      failed: rewritten ? failed.map((f) => ({ ...f, reason: `${f.reason}; ${msg("nfo_undo_written")}` })) : failed,
+    };
   }
 
   /**

@@ -303,6 +303,17 @@ describe("Umbenennen nimmt jede .nfo mit wie jede andere Datei", () => {
     expect(await read(info(2))).toBe(old);
   });
 
+  it("sagt beim verweigerten Zurücknehmen eines Tauschs, dass die neu geschriebenen Dateien zuerst dran sind", async () => {
+    const titleId = await library([1, 2]);
+    await writeAll(titleId);
+    const job = await rename({ 1: 2, 2: 1 });
+    for (const n of [1, 2]) db.$client.run("UPDATE library_files SET path = ? WHERE episode = ?", [at(video(n)), n]);
+    await writeAll(titleId);
+    const { failed } = await jobs.undo({ jobId: job.id });
+    expect(failed.length).toBeGreaterThan(0);
+    expect(failed.every((f) => f.reason.includes("nfo_undo_written"))).toBe(true);
+  });
+
   it("nimmt ein Schreiben erst zurück, wenn die Datei wieder an ihrem Platz liegt", async () => {
     await writeAll(await library());
     const [write] = listOperations(db);
@@ -329,6 +340,13 @@ describe("die Zeile auf der Serienseite", () => {
     db.$client.run("UPDATE library_episodes SET title = 'Old title' WHERE season = 1 AND episode = 1");
     await writeAll(titleId);
     expect((await nfo.preview(titleId)).rows[0]!.state).toBe("same");
+    expect(await nfo.check(titleId)).toBeUndefined();
+  });
+
+  it("richtet sich nach dem, was geschrieben wurde, nicht nach einem Titel, den die Mediathek seither hat", async () => {
+    const titleId = await library([1]);
+    await writeAll(titleId);
+    db.$client.run("UPDATE library_episodes SET title = 'Newer title' WHERE season = 1 AND episode = 1");
     expect(await nfo.check(titleId)).toBeUndefined();
   });
 

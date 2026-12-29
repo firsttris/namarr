@@ -174,17 +174,6 @@ export const seasonsOfFile = (f: Numbered): number[] => [
   ...new Set(f.episodes?.map((e) => Number(e.split("x")[0])) ?? (f.season == null ? [] : [f.season])),
 ];
 
-/** The titles the source has now, for episodes the library knows. Nothing else of them changes. */
-export function setEpisodeTitles(db: AnyDb, titleId: number, episodes: { season: number; episode: number; title?: string }[]): void {
-  for (const e of episodes) {
-    if (!e.title) continue;
-    db.update(libraryEpisodes)
-      .set({ title: e.title })
-      .where(and(eq(libraryEpisodes.titleId, titleId), eq(libraryEpisodes.season, e.season), eq(libraryEpisodes.episode, e.episode)))
-      .run();
-  }
-}
-
 /**
  * A file of a film or a season that had been deleted on purpose is there again: it is wanted, and missed when it
  * goes another way.

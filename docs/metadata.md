@@ -189,8 +189,8 @@ it is called. **You only need this if your media server shows other titles than 
   opens the preview with just those.
 - **History:** every file written is an entry and can be undone there. One that was written anew keeps the old content
   as a [backup](library.md#backups-of-replaced-and-deleted-files). To undo a renaming, undo first what you wrote after
-  it: a changed file is not moved back. That
-  works only while the backup of what was written anew is there.
+  it: a changed file is not moved back. A swap
+  whose info files were written again needs that writing undone first, and cannot be undone once the backups are emptied.
 
 What media servers do with them:
 

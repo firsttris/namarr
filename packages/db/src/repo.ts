@@ -476,6 +476,15 @@ export const wroteNfoAt = (db: AnyDb, file: string): boolean =>
       .get(),
   );
 
+/** The history's live writings of info files at this path, the latest first. */
+export const nfoWritingsAt = (db: AnyDb, file: string): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), inArray(operations.action, NFO_ACTIONS), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .all();
+
 // ---------- job items ----------
 
 export function insertItems(db: AnyDb, items: NewJobItem[]): JobItem[] {

@@ -28,10 +28,10 @@ import {
   type LibraryFileRow,
   listLibraryEpisodes,
   listLibraryFiles,
+  nfoWritingsAt,
   OPEN,
   openNfoOperations,
   type SeriesProvider,
-  setEpisodeTitles,
   setOperation,
   wroteNfo,
   wroteNfoAt,
@@ -359,12 +359,20 @@ export class NfoService {
         if ("content" in built) found.missing.push(file.id);
         continue;
       }
-      const data = await contentOf(path.join(path.dirname(file.path), there[0]!));
+      const info = path.join(path.dirname(file.path), there[0]!);
+      const data = await contentOf(info);
       if (!data || !wroteNfo(db, nfoDigest(data))) continue;
       own++;
-      // Numbers and titles: plot and date may be newer at the source without the file being wrong
-      const says = (text: string) => JSON.stringify([numbersInNfo(text), titlesInNfo(text)]);
-      if (!("content" in built) || says(built.content) !== says(data.toString("utf8"))) found.wrong.push(file.id);
+      const text = data.toString("utf8");
+      const numbers = (of: string) => JSON.stringify(numbersInNfo(of));
+      // What was written for this very name fits it, whatever titles the library has by now. One that came along from
+      // another name is judged by the library's titles
+      const writtenHere = nfoWritingsAt(db, info)[0]?.digest === nfoDigest(data);
+      const fits =
+        "content" in built &&
+        numbers(built.content) === numbers(text) &&
+        (writtenHere || JSON.stringify(titlesInNfo(built.content)) === JSON.stringify(titlesInNfo(text)));
+      if (!fits) found.wrong.push(file.id);
     }
     return own && (found.wrong.length || found.missing.length) ? found : undefined;
   }
@@ -375,8 +383,6 @@ export class NfoService {
     const result: NfoResult = { written: 0, failed: [] };
     // Asked before the queue: a slow source must not hold up other file work
     const source = await this.episodesOf(titleId);
-    // The page judges the files by the library's titles: they must not be older than what is written now
-    setEpisodeTitles(db, titleId, source);
     await this.deps.inFileQueue(async () => {
       await this.deps.settleFirst?.();
       await settleNfo(db);

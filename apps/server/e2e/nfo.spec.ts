@@ -127,7 +127,20 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
   expect(fs.readFileSync(episode(3, "nfo"), "utf8")).toBe("von Hand");
 
   // One of the files is gone now: the page says so, and leads to exactly that one
+  // The check reads every info file: the page is there while it still runs
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn/") && Buffer.from(url.pathname.split("/")[2]!, "base64url").includes("checkNfoFn"),
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
   await page.goto(`/library/${series}`);
+  await expect(page.getByRole("button", { name: "Neu zuordnen" })).toBeVisible();
+  await expect(page.getByText("Folgen ohne Infodatei: 1.")).toHaveCount(0);
+  release();
   await expect(page.getByText("Folgen ohne Infodatei: 1.")).toBeVisible();
   await shot(page, "line");
   await page.getByRole("button", { name: "Ansehen: Infodateien für Jellyfin" }).click();
