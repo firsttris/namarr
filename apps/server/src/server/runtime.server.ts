@@ -30,6 +30,7 @@ import { IntroService } from "./intro.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
+import { NfoService, settleNfo } from "./nfo.server.ts";
 import { afterDamage, afterUndo, errorCode } from "./notify.server.ts";
 import { OmdbRatings } from "./omdb.server.ts";
 import { pageCacheDropper } from "./pagecache.server.ts";
@@ -59,6 +60,8 @@ export type Runtime = {
   library: LibraryService;
   titleChecks: TitleChecks;
   content: ContentCheckService;
+  /** Info files (`.nfo`) for episodes. */
+  nfo: NfoService;
   /** Finding the opening of a season. */
   intro: IntroService;
   /** Trying out what converting a video would do. */
@@ -313,6 +316,16 @@ export function runtime(): Runtime {
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
     chaptersChanged: (fileIds) => intro.reread(fileIds),
   });
+  const nfo = new NfoService({
+    db,
+    log,
+    provider: (choice) => provider(getSettings(db), choice),
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    settleFirst: () => jobs.settleFirst(),
+    refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
+  });
+  // An info file the last stop came in the middle of
+  void jobs.inFileQueue(() => settleNfo(db)).catch((err) => log.error({ err }, "Info files could not be looked at"));
   const watched = new WatchedService({
     db,
     bus,
@@ -369,6 +382,7 @@ export function runtime(): Runtime {
       refreshSeries: (id) => library.refreshSeries(id),
     }),
     content,
+    nfo,
     intro,
     samples,
     inspector,

@@ -7,6 +7,7 @@ import { ContentCheck, ContentCheckButton } from "~/components/ContentCheck";
 import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
 import { needsBetter, wantedAudio } from "~/components/FileCondition";
+import { InfoFiles } from "~/components/InfoFiles";
 import { FindIntroButton, IntroFinder } from "~/components/IntroFinder";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
@@ -32,6 +33,7 @@ import {
   setSeasonIgnoredFn,
   setTitleIgnoredFn,
 } from "~/functions/collection.functions";
+import { checkNfoFn } from "~/functions/nfo.functions";
 import { localeOf } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
 import { type Filtered, filteredSearch } from "~/lib/library-health";
@@ -98,6 +100,13 @@ function LibraryTitlePage() {
     initialData: initial,
   });
 
+  // Reads every info file: on its own, after the page
+  const nfoCheck = useQuery({
+    queryKey: ["library", "title", numericId, "nfo"],
+    queryFn: () => checkNfoFn({ data: { titleId: numericId } }),
+    enabled: Boolean(query.data.infoFiles && query.data.detail?.title.kind === "series"),
+  });
+
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["library", "title", numericId] });
     void qc.invalidateQueries({ queryKey: ["library", "overview"] });
@@ -135,6 +144,8 @@ function LibraryTitlePage() {
     onSuccess: refresh,
   });
 
+  /** The info files looked at; `only`: those of these videos. */
+  const [infoFiles, setInfoFiles] = useState<{ only?: number[] } | null>(null);
   const [queuedSubs, setQueuedSubs] = useState<Set<number>>(new Set());
   const fetchSubs = useMutation({
     mutationFn: (jobItemId: number) => fetchFileSubtitlesFn({ data: { jobItemId } }),
@@ -501,6 +512,11 @@ function LibraryTitlePage() {
                   {m.library_changeArtwork()}
                 </button>
               )}
+              {title.kind === "series" && files.length > 0 && query.data.infoFiles && (
+                <button type="button" className={quiet} onClick={() => setInfoFiles({})}>
+                  {m.nfo_open()}
+                </button>
+              )}
               <ContentCheckButton titleId={numericId} className={quiet} />
               {title.kind === "movie" && files.some((f) => canRetime(f.id)) && (
                 <SubtitleCheckButton titleId={numericId} className={quiet} />
@@ -545,6 +561,31 @@ function LibraryTitlePage() {
       />
 
       {resultsAt("title")}
+
+      {nfoCheck.data && !infoFiles && (
+        <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px] text-muted">
+          <span>
+            {[
+              nfoCheck.data.wrong.length && m.nfo_checkWrong({ n: nfoCheck.data.wrong.length }),
+              nfoCheck.data.missing.length && m.nfo_checkMissing({ n: nfoCheck.data.missing.length }),
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </span>
+          <button
+            type="button"
+            className={quiet}
+            aria-label={`${m.nfo_checkShow()}: ${m.nfo_title()}`}
+            onClick={() => setInfoFiles({ only: [...nfoCheck.data!.wrong, ...nfoCheck.data!.missing] })}
+          >
+            {m.nfo_checkShow()}
+          </button>
+        </p>
+      )}
+
+      {infoFiles && (
+        <InfoFiles key={infoFiles.only?.join() ?? "all"} titleId={numericId} only={infoFiles.only} onClose={() => setInfoFiles(null)} />
+      )}
 
       {title.kind === "series" && <IntroFinder titleId={numericId} />}
 

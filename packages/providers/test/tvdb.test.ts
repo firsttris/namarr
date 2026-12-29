@@ -17,6 +17,8 @@ const ep = (seasonNumber: number, number: number, absoluteNumber: number, name: 
   absoluteNumber,
   name,
   aired: `1993-01-${String(number).padStart(2, "0")}`,
+  id: seasonNumber * 1000 + number,
+  overview: ` Plot ${number} `,
 });
 
 const routes = {
@@ -110,6 +112,7 @@ describe("TheTVDB-Provider", () => {
       [1, 3, 3, "Die Khon-Ma"],
       [1, 7, 7, "Q-Less"],
     ]);
+    expect(all.find((e) => e.season === 1 && e.episode === 1)).toMatchObject({ id: "1001", overview: "Plot 1" });
     expect(await provider.episodes("72073", { season: 0 })).toHaveLength(1);
   });
 

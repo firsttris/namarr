@@ -21,6 +21,7 @@ import {
   folderOf,
   isInside,
   isNewVersion,
+  isNfoWrite,
   isParked,
   isUnchanged,
   type MatchResult,
@@ -89,6 +90,7 @@ import {
   markQuasarrDownloadImported,
   markUndone,
   movedOn,
+  nfoWritingsAt,
   type Operation,
   openOperations,
   operationsOfItem,
@@ -2124,7 +2126,7 @@ export class JobService {
       };
       // A download that is gone counts as undone, but this one is only somewhere else
       const result =
-        op.action === "download" && (await this.isElsewhere(op))
+        (op.action === "download" || isNfoWrite(op.action)) && (await this.isElsewhere(op))
           ? { status: "failed" as const, reason: msg("fileops_undo_laterFirst") }
           : isNoted(op)
             ? await undoNoted(db, op, () => undoOperation(record, compare, whenBack))
@@ -2260,7 +2262,14 @@ export class JobService {
       // An open check of subtitle times shows them as they were again
       if (back.some((o) => o.action === "retime")) bus.emit({ type: "subsync.progress" });
     }
-    return { undone: undone.length, failed };
+    // Why a swap whose info files were written again stays: such a file is not the one the renaming put there
+    const rewritten = ops.some(
+      (o) => !undone.includes(o.id) && nfoWritingsAt(db, o.toPath).some((w) => w.action === "nfo-renew" && w.id > o.id),
+    );
+    return {
+      undone: undone.length,
+      failed: rewritten ? failed.map((f) => ({ ...f, reason: `${f.reason}; ${msg("nfo_undo_written")}` })) : failed,
+    };
   }
 
   /**

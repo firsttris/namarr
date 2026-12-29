@@ -438,6 +438,53 @@ export const operationsOfItem = (db: AnyDb, itemId: number): Operation[] =>
     .where(and(eq(operations.jobItemId, itemId), isNull(operations.undoneAt)))
     .all();
 
+// ---------- info files (part of the history) ----------
+
+const NFO_ACTIONS = ["nfo", "nfo-renew"];
+
+/** Info files that are noted and not yet known to be on the disk. */
+export const openNfoOperations = (db: AnyDb): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.undoneAt, OPEN), inArray(operations.action, NFO_ACTIONS)))
+    .all();
+
+/** Whether namarr wrote any info file at all: else there is none of its own to look after. */
+export const hasNfoWrites = (db: AnyDb): boolean =>
+  Boolean(db.select({ id: operations.id }).from(operations).where(inArray(operations.action, NFO_ACTIONS)).limit(1).get());
+
+/** Whether namarr ever wrote an info file with this content, wherever it lies now and taken back or not. */
+export const wroteNfo = (db: AnyDb, digest: string): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(and(inArray(operations.action, NFO_ACTIONS), eq(operations.digest, digest)))
+      .limit(1)
+      .get(),
+  );
+
+/** Whether namarr ever wrote an info file to this path. */
+export const wroteNfoAt = (db: AnyDb, file: string): boolean =>
+  Boolean(
+    db
+      .select({ id: operations.id })
+      .from(operations)
+      .where(and(eq(operations.toPath, file), inArray(operations.action, NFO_ACTIONS)))
+      .limit(1)
+      .get(),
+  );
+
+/** The history's live writings of info files at this path, the latest first. */
+export const nfoWritingsAt = (db: AnyDb, file: string): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.toPath, file), inArray(operations.action, NFO_ACTIONS), isNull(operations.undoneAt)))
+    .orderBy(desc(operations.id))
+    .all();
+
 // ---------- job items ----------
 
 export function insertItems(db: AnyDb, items: NewJobItem[]): JobItem[] {

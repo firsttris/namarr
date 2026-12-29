@@ -40,6 +40,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     library: undefined as never,
     content: undefined as never,
     intro: undefined as never,
+    nfo: undefined as never,
     samples: undefined as never,
     inspector: undefined as never,
     titleChecks: undefined as never,

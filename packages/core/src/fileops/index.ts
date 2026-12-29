@@ -24,14 +24,29 @@ export type WatchAction = (typeof WATCH_ACTIONS)[number];
  * `unpack`: the file came out of an archive, which stays where it is, whatever the job's action was.
  * Earlier versions also linked files; those operations can still be undone. `download`: see `saveDownload`.
  * `retime`: a subtitle file with other times (`replaceFile`), the old one kept as backup.
+ * `nfo`: an info file written where there was none; `nfo-renew`: our own one written anew, the old one the backup.
  */
-export type RecordedAction = Action | "unpack" | "download" | "hardlink" | "symlink" | "tracks" | "chapters" | "delete" | "retime";
+export type RecordedAction =
+  | Action
+  | "unpack"
+  | "download"
+  | "hardlink"
+  | "symlink"
+  | "tracks"
+  | "chapters"
+  | "delete"
+  | "retime"
+  | "nfo"
+  | "nfo-renew";
 
 /**
  * The file was written anew under its name (tracks removed, chapters added), the old one is the backup: the same video,
  * not a rename.
  */
 export const isNewVersion = (action: string) => action === "tracks" || action === "chapters";
+
+/** An info file written or written anew: no renaming. */
+export const isNfoWrite = (action: string) => action === "nfo" || action === "nfo-renew";
 export type ConflictPolicy = (typeof CONFLICT_POLICIES)[number];
 
 /** Skip reason when the target exists. */
@@ -762,6 +777,87 @@ export async function saveDownload(
   }
 }
 
+/** A file as `writeNfo` recorded it, or the reason why nothing was written. */
+export type NfoResult = { status: "done"; record: OperationRecord } | { status: "failed"; error: string };
+
+/** A full disk and a read-only folder, said so that they are understood. */
+function nfoError(e: unknown, file: string): string {
+  const text = e instanceof Error ? `${(e as NodeJS.ErrnoException).code ?? ""} ${e.message}` : String(e);
+  if (/ENOSPC|EDQUOT/.test(text)) return msg("nfo_error_full");
+  if (/EACCES|EPERM|EROFS/.test(text)) return msg("nfo_error_readOnly", { path: path.dirname(file) });
+  return (e as Error).message;
+}
+
+/**
+ * Writes an info file: whole or not at all. Without `over` only where nothing is (a symbolic link is something). With
+ * `over`, the digest of our own file that is there, that one is replaced and kept as a backup; another content by now,
+ * or a link, and nothing happens. `onStep`: right before the first change, with the name of the backup.
+ */
+export async function writeNfo(file: string, content: string, over?: string, onStep?: (backup?: string) => void): Promise<NfoResult> {
+  const data = Buffer.from(content, "utf8");
+  const to = path.resolve(file);
+  if (over === undefined) {
+    const result = await saveDownload(to, to, data, () => onStep?.());
+    if (result.status === "done") return { status: "done", record: { ...result.record, action: "nfo" } };
+    const why = result.status === "failed" ? result.error : result.status === "skipped" ? result.reason : "";
+    return { status: "failed", error: nfoError(new Error(why), to) };
+  }
+  const part = partialOf(to);
+  try {
+    const before = await fs.lstat(to);
+    if (!(await isOwn(to, over))) throw new FileOpError(msg("nfo_error_changed"));
+    const backup = await freeBackup(to);
+    // Noted before anything of it is on the disk, the partial file included
+    onStep?.(backup);
+    // The new one is complete next to it before the old one is touched: a full disk changes nothing
+    await fs.rm(part, { force: true });
+    await fs.writeFile(part, data, { flag: "wx", flush: true });
+    // Not every file system takes them
+    await fs.chmod(part, before.mode & 0o7777).catch(() => {});
+    await fs.chown(part, before.uid, before.gid).catch(() => {});
+    // Aside first and compared there: what is saved under the name from now on is another file, which stays
+    await fs.rename(to, backup);
+    try {
+      if (!(await isOwn(backup, over))) throw new FileOpError(msg("nfo_error_changed"));
+      await publish(part, to);
+    } catch (e) {
+      if (!(await exists(to))) await fs.rename(backup, to);
+      throw e;
+    }
+    // A program that held the old one open has written into the backup meanwhile: that goes back to its name
+    if (!(await isOwn(backup, over))) {
+      await fs.rename(backup, to);
+      throw new FileOpError(msg("nfo_error_changed"));
+    }
+    const { size, ino, mtimeMs } = await fs.lstat(to);
+    const record: OperationRecord = {
+      action: "nfo-renew",
+      from: to,
+      to,
+      size,
+      inode: ino,
+      mtime: mtimeMs,
+      backup,
+      createdDirs: [],
+      digest: digestOf(data),
+    };
+    return { status: "done", record };
+  } catch (e) {
+    await fs.rm(part, { force: true }).catch(() => {});
+    return { status: "failed", error: nfoError(e, to) };
+  }
+}
+
+/** A real file with this content. */
+const isOwn = async (file: string, digest: string) => Boolean((await lstatOrUndefined(file))?.isFile()) && isUnchanged(file, digest);
+
+/** A backup name nobody has yet. */
+async function freeBackup(file: string): Promise<string> {
+  let at = Date.now();
+  while (await exists(backupNameOf(file, at))) at++;
+  return backupNameOf(file, at);
+}
+
 const isContent = async (file: string, digest?: string) => digestOf(await fs.readFile(file)) === digest;
 
 /** Whether a downloaded file still is as it was written. */
@@ -823,6 +919,7 @@ export async function undoOperation(
   try {
     if (record.action === "test") return { status: "undone" };
     const current = await lstatOrUndefined(record.to);
+    if (isNfoWrite(record.action)) return await undoNfo(record, current);
     // Nothing is lost: it can be downloaded again
     if (!current && record.action === "download" && (await exists(path.dirname(record.to)))) return { status: "undone" };
     if (!current) return { status: "failed", reason: msg("fileops_undo_targetMissing", { path: record.to }) };
@@ -906,6 +1003,40 @@ export async function undoOperation(
   } catch (e) {
     return { status: "failed", reason: (e as Error).message };
   }
+}
+
+/**
+ * An info file goes, or gets its former content back, only while it is as it was written. Its content is what tells: it
+ * may have been moved to another drive and back since. It is moved aside and compared there, so that nothing saved in
+ * the last moment is deleted with it. One that is gone already needs nothing but that content.
+ */
+async function undoNfo({ action, to, digest = "", backup }: OperationRecord, current: Stats | undefined): Promise<UndoResult> {
+  const failed = (reason: string): UndoResult => ({ status: "failed", reason });
+  const former = action === "nfo-renew";
+  if (!current && !(await exists(path.dirname(to)))) return failed(msg("fileops_undo_targetMissing", { path: to }));
+  if (current && !(await isOwn(to, digest))) return failed(msg("fileops_undo_targetChanged"));
+  if (former && !(backup && (await exists(backup)))) return failed(msg("fileops_undo_noBackup"));
+  const aside = current ? await freeBackup(to) : undefined;
+  if (aside) {
+    await fs.rename(to, aside);
+    if (!(await isOwn(aside, digest))) {
+      if (!(await exists(to))) await fs.rename(aside, to);
+      return failed(msg("fileops_undo_targetChanged"));
+    }
+  }
+  if (former) {
+    try {
+      await publish(backup!, to);
+    } catch (e) {
+      // It stays under its name, not under one nobody knows
+      if (aside && !(await exists(to))) await fs.rename(aside, to);
+      throw e;
+    }
+    // As of now: a media server reads only what is newer than what it has
+    await fs.utimes(to, new Date(), new Date()).catch(ignoreRefusedTimes);
+  }
+  if (aside) await fs.rm(aside, { force: true });
+  return { status: "undone" };
 }
 
 /** Removes the given folders if empty, innermost first as passed. */

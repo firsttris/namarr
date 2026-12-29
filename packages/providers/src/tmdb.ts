@@ -99,6 +99,8 @@ export function dropPlaceholderTitles(episodes: EpisodeInfo[]): EpisodeInfo[] {
   return episodes;
 }
 type TmdbEpisode = {
+  id?: number;
+  overview?: string | null;
   season_number: number;
   episode_number: number;
   name?: string;
@@ -473,6 +475,8 @@ export class TmdbProvider implements MetadataProvider {
       episode: e.episode_number,
       title: e.name || undefined,
       airDate: e.air_date || undefined,
+      overview: e.overview?.trim() || undefined,
+      id: e.id ? String(e.id) : undefined,
       runtime: e.runtime || undefined,
     };
   }
@@ -507,6 +511,8 @@ export class TmdbProvider implements MetadataProvider {
           absolute: type === GROUP_TYPE.absolute ? abs : undefined,
           title: e.name || undefined,
           airDate: e.air_date || undefined,
+          overview: e.overview?.trim() || undefined,
+          id: e.id ? String(e.id) : undefined,
         });
       }
     }

@@ -53,6 +53,8 @@ type TvdbExtended = {
   latestNetwork?: { name?: string } | null;
 };
 type TvdbEpisode = {
+  id?: number;
+  overview?: string | null;
   seasonNumber: number;
   number: number;
   absoluteNumber?: number;
@@ -352,6 +354,15 @@ export class TvdbProvider implements MetadataProvider {
     const absolute = e.absoluteNumber && e.absoluteNumber > 0 ? e.absoluteNumber : undefined;
     // Absolute order: one long season, as with TMDB's absolute episode groups.
     const [season, episode] = order === "absolute" && e.seasonNumber > 0 ? [1, absolute ?? e.number] : [e.seasonNumber, e.number];
-    return { season, episode, absolute, title: e.name || undefined, airDate: e.aired || undefined, runtime: e.runtime || undefined };
+    return {
+      season,
+      episode,
+      absolute,
+      title: e.name || undefined,
+      airDate: e.aired || undefined,
+      overview: e.overview?.trim() || undefined,
+      id: e.id ? String(e.id) : undefined,
+      runtime: e.runtime || undefined,
+    };
   }
 }

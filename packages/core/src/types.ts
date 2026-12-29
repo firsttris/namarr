@@ -202,6 +202,10 @@ export type EpisodeInfo = {
   absolute?: number;
   title?: string;
   airDate?: string;
+  /** What happens, in the language asked for. */
+  overview?: string;
+  /** The source's ID of this episode (not of the series). */
+  id?: string;
   /** Minutes this episode runs; TVmaze counts the time slot, with its ads. */
   runtime?: number;
 };

@@ -158,6 +158,11 @@ function filedDoubts(files: LibraryFileRow[], episodes: Runtimes) {
   });
 }
 
+/** Files whose numbers are in doubt, by what they run: a multiple of their time, or parts as long as a whole one. */
+export function doubtfulFiles(files: LibraryFileRow[], episodes: Runtimes): Set<LibraryFileRow> {
+  return new Set(filedDoubts(files, episodes).flatMap(({ own, found }) => own.filter((_, i) => found[i])));
+}
+
 /** Files that run a multiple of their episodes' time. */
 export function longFiles(files: LibraryFileRow[], episodes: Runtimes): Set<LibraryFileRow> {
   return new Set(filedDoubts(files, episodes).flatMap(({ own, found }) => own.filter((_, i) => found[i]?.cause === "long")));

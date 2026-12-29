@@ -17,9 +17,10 @@ import {
   splitExtension,
   VIDEO_EXTENSIONS,
 } from "@namarr/core";
-import { allItems, getSettings, type Job } from "@namarr/db";
+import { allItems, type Db, getSettings, type Job, wroteNfo } from "@namarr/db";
 import { movieHash } from "@namarr/providers";
 import type { JobServiceDeps } from "./job-common.server.ts";
+import { nfoDigest } from "./nfo.server.ts";
 
 // What speaks of a video besides its name: the NFO next to it, the title inside it, its checksum at OpenSubtitles.
 
@@ -55,12 +56,14 @@ const SUBTITLES = /(?:^|[ ._-])(?:vob)?subs?\.[a-z0-9]+$/i;
 const extensionOf = (name: string) => path.extname(name).slice(1).toLowerCase();
 const stemOf = (name: string) => splitExtension(name).stem.toLowerCase();
 
-async function readNfo(file: string): Promise<string | undefined> {
+/** The IMDb title an NFO links to. One that namarr wrote itself says only what namarr thought: it confirms nothing. */
+export async function nfoEvidence(db: Db, file: string): Promise<string | undefined> {
   const handle = await fs.open(file, "r").catch(() => undefined);
   if (!handle) return undefined;
   try {
     const buffer = Buffer.alloc(NFO_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, NFO_BYTES, 0);
+    if (wroteNfo(db, nfoDigest(buffer.subarray(0, bytesRead)))) return undefined;
     return imdbOfNfo(buffer.toString("latin1", 0, bytesRead));
   } catch {
     return undefined;
@@ -134,7 +137,7 @@ export async function askFiles(
   };
   const ids = new Map<string, Promise<string | undefined>>();
   const idIn = (file: string) => {
-    const id = ids.get(file) ?? readNfo(file);
+    const id = ids.get(file) ?? nfoEvidence(deps.db, file);
     ids.set(file, id);
     return id;
   };

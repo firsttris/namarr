@@ -90,7 +90,8 @@ Prada*, not the `grp-tdwp.bonusfilm.mkv` next to it.
 When the name and the folder are not enough and a video would wait for you, namarr asks what else speaks of it:
 
 1. **The NFO file** next to it, if it links to exactly one title at IMDb. Of several movies in one folder only an NFO
-   called like the video counts, and one that is called like another video or title never does.
+   called like the video counts, and one that is called like another video or title never does. An
+   [info file namarr wrote itself](#info-files-for-jellyfin) does not count: it only says what namarr thought.
 2. **The title inside the file**, which many MKV files still carry when their name is scrambled (needs ffprobe, which is
    in the Docker image). A title that only repeats the file name does not count.
 3. **OpenSubtitles**, if you turn on *Look up videos at OpenSubtitles* under *Settings → Subtitles*. It knows many
@@ -165,6 +166,47 @@ there it stays empty.
 
 The workbench offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order
 through its episode groups, TheTVDB through its season types. TVmaze and AniDB have only one order.
+
+## Info files for Jellyfin
+
+Jellyfin takes episode titles from TMDB. If you file a series by another source and the two number the episodes
+differently, Jellyfin shows wrong titles for rightly named files. An info file (`.nfo`) next to each episode says what
+it is called. **You only need this if your media server shows other titles than namarr.**
+
+- **Writing:** *Write info files for Jellyfin* on the page of a series (not offered when only Plex is set up). A preview
+  shows which video gets one, what is in it, which are left as they are and why. Nothing is written before you click,
+  and namarr writes none on its own.
+- **Doubtful numbers:** a file that [waits because of a doubt](workbench.md#doubtful-seasons), or that runs about
+  double or is filed as a part though it is as long as an episode, gets none: nobody is sure of its number. One namarr wrote
+  before is still named on the series page when it no longer fits.
+- **What is in it:** per episode of the file an `<episodedetails>` with title, season, episode, air date, plot and the
+  source's ID of that episode, in the language for titles. Season and episode are those of the file name; for
+  `Show - 014`, as the source counts them. No `lockdata`, so the media server still adds pictures and whatever the file
+  leaves out. No `tvshow.nfo`: it is not needed to read the episode files.
+- **Your own files stay.** An info file namarr did not write, or one that was changed since, is never overwritten or
+  deleted. namarr knows its own by their content, which the history keeps a checksum of.
+- **Renaming:** an info file moves with its video like any other, and undo takes it back like any other. For a series
+  namarr has written info files of, the page then says how many no longer fit and how many episodes have none; *Show*
+  opens the preview with just those.
+- **History:** every file written is an entry and can be undone there. One that was written anew keeps the old content
+  as a [backup](library.md#backups-of-replaced-and-deleted-files). To undo a renaming, undo first what you wrote after
+  it: a changed file is not moved back. A swap whose
+  info files were written again needs that writing undone first, and cannot be undone once the backups are emptied.
+
+What media servers do with them:
+
+| Server | |
+|---|---|
+| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). The ordinary library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is newer than what Jellyfin last saved of it (recent versions want more than a minute); that is the first thing to try, also by hand (*Scan for new and updated files*, German *Nach neuen und aktualisierten Dateien scannen*). *Search for missing metadata* does not replace a title. *Replace all metadata* helps only if Jellyfin does not save NFO files itself for this library: if it does, it ignores the files and overwrites them, hand-written ones too; there, what helps is a newer modification time of the file, then the ordinary scan. Jellyfin 10.11 takes the episode number from the file but keeps the season of the folder; newer versions take both. Pictures, and a plot the source does not have, still come from TMDB by number and may be those of another episode. If the library saves NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
+| Kodi | Reads them when it adds a video; for one that is there, use *Refresh* on the episode. Newer versions may read only the first episode of a file with two. |
+| Emby | Uses the same names. Reports say it takes season and episode from the file name, and only the first episode of a file with two. |
+| Plex | Reads them only with its NFO agent (Plex Media Server 1.43.1 or later). |
+
+The Jellyfin statements come from its source code
+([MediaBrowser.XbmcMetadata](https://github.com/jellyfin/jellyfin/tree/master/MediaBrowser.XbmcMetadata)); those about
+Emby and Plex rest on community reports.
+
+A deleted info file changes nothing in Jellyfin until the episode's metadata is fetched anew.
 
 ## Music
 
