@@ -1466,3 +1466,14 @@ export function setChecksumRun(db: AnyDb, run: ChecksumRun): void {
     .onConflictDoUpdate({ target: settings.key, set: { valueJson: run } })
     .run();
 }
+
+/** The newest renamed files of one kind, with what namarr knew about each when it named it. */
+export function renamedFiles(db: AnyDb, kind: "movie" | "series" | "album", limit: number): JobItem[] {
+  return db
+    .select()
+    .from(jobItems)
+    .where(and(eq(jobItems.state, "done"), sql`json_extract(${jobItems.matchJson}, '$.best.kind') = ${kind}`))
+    .orderBy(desc(jobItems.id))
+    .limit(limit)
+    .all();
+}
