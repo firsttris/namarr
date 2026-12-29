@@ -396,3 +396,34 @@ describe("Aufräumen: schwach fürs Genre hat eine Grenze", () => {
     expect(weakGenre({ genres: ["Doku"], rating: 6.4 }, high)).toBe("Doku");
   });
 });
+
+describe("Teile und Kopien", () => {
+  const part = (path: string, part: number, quality: string) => ({ path, part, edition: null, quality, codec: "H.264" });
+  const groups = (files: ReturnType<typeof part>[]) =>
+    versionGroups(files)
+      .map((g) => g.map((f) => f.path))
+      .sort();
+
+  it("einzelne CD2 in einem anderen Ordner zerreißt das vollständige Paar nicht", () => {
+    expect(groups([part("/m/A/CD2.mkv", 2, "1080p"), part("/m/B/CD1.mkv", 1, "480p"), part("/m/B/CD2.mkv", 2, "480p")])).toEqual([
+      ["/m/A/CD2.mkv"],
+      ["/m/B/CD1.mkv", "/m/B/CD2.mkv"],
+    ]);
+  });
+
+  it("einzelne CD2 im selben Ordner zerreißt das vollständige Paar nicht", () => {
+    expect(groups([part("/m/a CD2.mkv", 2, "1080p"), part("/m/b CD1.mkv", 1, "480p"), part("/m/b CD2.mkv", 2, "480p")])).toEqual([
+      ["/m/a CD2.mkv"],
+      ["/m/b CD1.mkv", "/m/b CD2.mkv"],
+    ]);
+  });
+
+  it("nennt den Dialog zum Verkleinern nach dem Film, der wirklich hineingeht", () => {
+    const version = (id: number, queued?: true) => ({ id, files: [id], queued, old: true, size: 1, audio: [] });
+    const chosen = [
+      { film: { id: 1, title: "Wartet" }, versions: [version(1, true)] },
+      { film: { id: 2, title: "Geht" }, versions: [version(2)] },
+    ];
+    expect(shrinkBatch(chosen as never).name).toBe("Geht");
+  });
+});

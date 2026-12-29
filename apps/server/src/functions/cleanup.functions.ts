@@ -4,11 +4,11 @@ import { MAX_DELETE } from "~/server/watched.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
-const ids = z.array(id).min(1).max(10_000);
+const ids = z.array(id).min(1).max(100_000);
 const chosen = z.object({ id, versions: z.array(id).min(1).max(100), mark: z.string().max(64) });
 
 const season = z.object({ id, season: z.number().int().min(0).max(100_000) });
-const seasons = z.array(season).min(1).max(10_000);
+const seasons = z.array(season).min(1).max(100_000);
 const chosenSeason = season.extend({ mark: z.string().max(64) });
 
 /** Every film and season of the library, for the tables. */

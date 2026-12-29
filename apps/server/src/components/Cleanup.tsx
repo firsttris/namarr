@@ -397,7 +397,7 @@ function Loaded({
                     onClick={() =>
                       setConverting({
                         fileIds: shrinking.fileIds,
-                        name: shrinking.films === 1 ? picked.films[0]!.title : m.clean_films({ n: shrinking.films }),
+                        name: shrinking.films === 1 ? shrinking.name! : m.clean_films({ n: shrinking.films }),
                       })
                     }
                   >

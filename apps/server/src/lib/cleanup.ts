@@ -189,21 +189,24 @@ type VersionFile = { path: string; part: number | null; edition: string | null; 
 export function versionGroups<F extends VersionFile>(files: F[]): F[][] {
   const folder = (f: F) => f.path.slice(0, f.path.lastIndexOf("/"));
   const kind = (f: F) => JSON.stringify([f.quality, f.codec ?? null]);
-  const out: F[][] = [];
-  const sorted = [...files].sort((a, b) => folder(a).localeCompare(folder(b)) || (a.part ?? 0) - (b.part ?? 0));
-  for (const file of sorted) {
-    if (file.part === null) {
-      out.push([file]);
-      continue;
-    }
-    const open = out.filter((g) => g[0]!.part !== null && g[0]!.edition === file.edition && g.every((o) => o.part !== file.part));
-    const near = (g: F[]) => folder(g[0]!) === folder(file);
-    const alike = (g: F[]) => kind(g[0]!) === kind(file);
-    const group = open.find((g) => near(g) && alike(g)) ?? open.find(near) ?? open.find(alike) ?? open[0];
+  const single = files.filter((f) => f.part === null).map((f) => [f]);
+  const groups: F[][] = [];
+  const near = (a: F[], b: F[]) => folder(a[0]!) === folder(b[0]!);
+  const alike = (a: F[], b: F[]) => kind(a[0]!) === kind(b[0]!);
+  /** No part twice, and the same cut of the film. */
+  const fit = (a: F[], b: F[]) => a[0]!.edition === b[0]!.edition && a.every((f) => b.every((o) => o.part !== f.part));
+  const parts = files.filter((f) => f.part !== null).sort((a, b) => folder(a).localeCompare(folder(b)) || a.part! - b.part!);
+  for (const file of parts) {
+    const group = groups.find((g) => fit(g, [file]) && near(g, [file]) && alike(g, [file]));
     if (group) group.push(file);
-    else out.push([file]);
+    else groups.push([file]);
   }
-  return out;
+  // Only then what is left over is joined: otherwise a lone part takes one half of a complete pair
+  for (const close of [near, alike, () => true])
+    for (let i = 0; i < groups.length; i++)
+      for (let j = i + 1; j < groups.length; j++)
+        if (fit(groups[i]!, groups[j]!) && close(groups[i]!, groups[j]!)) groups[i]!.push(...groups.splice(j--, 1)[0]!);
+  return [...single, ...groups];
 }
 
 /** How many of the ticked films the list does not show right now. */
@@ -316,6 +319,8 @@ export function removeBatch(chosen: Chosen, limit = REMOVE_AT_ONCE) {
 export function shrinkBatch(chosen: Chosen, limit = SHRINK_AT_ONCE) {
   const fileIds: number[] = [];
   const films = new Set<number>();
+  /** The first film that really goes in; a ticked one before it may already wait. */
+  let name: string | undefined;
   let savings = 0;
   let more = false;
   for (const { film, versions } of chosen)
@@ -327,7 +332,8 @@ export function shrinkBatch(chosen: Chosen, limit = SHRINK_AT_ONCE) {
       }
       fileIds.push(...version.files);
       films.add(film.id);
+      name ??= film.title;
       savings += version.savings ?? 0;
     }
-  return { fileIds, films: films.size, savings, more };
+  return { fileIds, films: films.size, name, savings, more };
 }

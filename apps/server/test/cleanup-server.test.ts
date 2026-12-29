@@ -12,6 +12,7 @@ import {
   listOperations,
   openDatabase,
   replaceImdbRatings,
+  saveChecksum,
   saveCollection,
   saveOmdbRating,
   setConversion,
@@ -844,5 +845,53 @@ describe("Aufräumen: was der Server und „Geht besser“ sonst wissen", () => 
     jellyfin.items.at(-1)!.watch = { anna: { favorite: true } };
     expect((await the("A")).favorite).toBeUndefined();
     expect((await cleanup.overview(true)).films[0]!.favorite).toBe(true);
+  });
+});
+
+describe("Schutz, den jeweils nur eine Zeile hält", () => {
+  it("lässt das vollständige Paar heil, wenn daneben eine einzelne CD2 liegt", async () => {
+    const { title } = await film("Paar", { versions: [] });
+    for (const [dir, n, lines] of [
+      ["A", 2, "1080p"],
+      ["B", 1, "480p"],
+      ["B", 2, "480p"],
+    ] as const) {
+      const file = await write(path.join(movies, "Paar", dir, `Paar CD${n}.mkv`));
+      const row = upsertLibraryFile(db, { titleId: title.id, path: file, size: 10, part: n });
+      const media = { size: 10, mtime: Date.parse("2015-01-01"), resolution: lines, videoCodec: "H.264", audio: [], subtitles: [] };
+      setFileMedia(db, row, media as never, []);
+    }
+    expect(await remove("Paar", 0)).toMatchObject([{ status: "deleted" }]);
+    expect((await tree()).filter((f) => f.endsWith(".mkv"))).toEqual(["Paar/B/Paar CD1.mkv", "Paar/B/Paar CD2.mkv"]);
+  });
+
+  it("löscht eine von zwei Fassungen, die ein Hardlink verbindet: die andere bleibt", async () => {
+    const { files } = await two();
+    await fs.rm(files[0]!);
+    await fs.link(files[1]!, files[0]!);
+    const { preview } = await previewed("Film", 1);
+    expect(preview.frees).toBe(0);
+    expect(await remove("Film", 1)).toMatchObject([{ status: "deleted" }]);
+    await expect(fs.stat(files[0]!)).resolves.toBeDefined();
+  });
+
+  it("nennt eine Fassung beschädigt, die die Dateiprüfung so nennt", async () => {
+    const { files } = await two();
+    saveChecksum(db, files[0]!, { state: "damaged" });
+    expect((await the("Film")).versions.find((v) => v.damaged)?.id).toBe(getLibraryFileByPath(db, files[0]!)!.id);
+  });
+
+  it("löscht nicht, wenn eine Fassung erst nach dem Ankreuzen als beschädigt auffällt", async () => {
+    const { files } = await two();
+    const { chosen, preview } = await previewed("Film", 1);
+    saveChecksum(db, files[0]!, { state: "damaged" });
+    expect(await cleanup.remove([{ ...chosen, signature: preview.signature }])).toMatchObject([{ status: "skipped" }]);
+  });
+
+  it("verweigert eine Auswahl mit einer Fassung, die es nicht gibt", async () => {
+    await two();
+    const chosen = await ticked("Film", 1);
+    const asked = { ...chosen, versions: [...chosen.versions, 999_999] };
+    expect((await cleanup.preview([asked]))[0]).toHaveProperty("refused");
   });
 });
