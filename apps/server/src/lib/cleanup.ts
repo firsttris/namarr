@@ -1,0 +1,205 @@
+/**
+ * "Clean up": the films of the library as one table. Sorting, filtering and ticking happen in the page, over what
+ * the server sent; nothing here touches a file.
+ */
+
+export type CleanupVersion = {
+  /** The first of its files stands for the version. */
+  id: number;
+  /** More than one where the film is split into parts. */
+  files: number[];
+  /** Lines of the picture, and as it is called. */
+  lines?: number;
+  quality?: string;
+  codec?: string;
+  /** What "worst quality first" goes by; unset: nobody knows. */
+  rank?: number;
+  /** Known to be neither H.265 nor AV1. */
+  old: boolean;
+  size: number;
+  /** Languages of the sound, `und` where a track names none. */
+  audio: string[];
+  edition?: string;
+  /** What converting is estimated to save; unset: not worth it. */
+  savings?: number;
+};
+
+export type CleanupFilm = {
+  id: number;
+  title: string;
+  year: number | null;
+  genres: string[];
+  runtime?: number;
+  poster: string | null;
+  rating?: number;
+  meta?: number;
+  /** The genre it is among the worst tenth of. */
+  weakFor?: string;
+  favorite?: boolean;
+  /** Watched or started lately. */
+  recent?: boolean;
+  /** A media server is set up and says nothing sure about it. */
+  unsure?: boolean;
+  /** Only where the media server says so for sure. */
+  watch?: "never" | "long";
+  lastYear?: number;
+  /** No sound and no subtitle in a language understood: the languages it has. */
+  foreign?: string[];
+  duplicate?: boolean;
+  kept?: boolean;
+  /** The files and what is known about watching, as shown: deleting refuses when it changed since. */
+  mark: string;
+  /** Best first. */
+  versions: CleanupVersion[];
+};
+
+export const filmSize = (f: Pick<CleanupFilm, "versions">) => f.versions.reduce((n, v) => n + v.size, 0);
+
+export const COLUMNS = ["name", "rating", "meta", "quality", "size"] as const;
+export type Column = (typeof COLUMNS)[number];
+export type Direction = "asc" | "desc";
+export type Sorting = Partial<Record<Column, Direction>>;
+
+const FIRST: Record<Column, Direction> = { name: "asc", rating: "asc", meta: "asc", quality: "asc", size: "desc" };
+export const DEFAULT_SORT: Sorting = { rating: "asc", size: "desc" };
+
+/** On, turned around, off. The name does not combine: it switches the others off, and the other way round. */
+export function nextSort({ name, ...rest }: Sorting, column: Column): Sorting {
+  const now = column === "name" ? name : rest[column];
+  const next: Sorting = column === "name" ? {} : rest;
+  delete next[column];
+  if (!now) next[column] = FIRST[column];
+  else if (now === FIRST[column]) next[column] = now === "asc" ? "desc" : "asc";
+  return next;
+}
+
+const VALUES: Record<Exclude<Column, "name">, (f: CleanupFilm) => number | undefined> = {
+  rating: (f) => f.rating,
+  meta: (f) => f.meta,
+  quality: (f) => f.versions[0]?.rank,
+  size: filmSize,
+};
+
+/**
+ * Every column switched on counts at the same time and equally: it gives each film its place from 0 to 1, the share
+ * of films it is ahead of or equal to, and the product of the places orders the list. A film without a value in one of
+ * them goes to the end. Ties by size.
+ */
+export function sortFilms(films: CleanupFilm[], sorting: Sorting, locale: string): CleanupFilm[] {
+  if (sorting.name) {
+    const turn = sorting.name === "asc" ? 1 : -1;
+    const names = new Intl.Collator(locale);
+    return [...films].sort((a, b) => turn * names.compare(a.title, b.title));
+  }
+  const score = new Map(films.map((f) => [f, 1]));
+  for (const [column, direction] of Object.entries(sorting) as [Exclude<Column, "name">, Direction][]) {
+    const values = films.map(VALUES[column]);
+    const have = values.filter((v): v is number => v !== undefined);
+    // The one furthest ahead comes last: it is ahead of or equal to all of them
+    have.sort((a, b) => (direction === "asc" ? b - a : a - b));
+    const place = new Map(have.map((v, i) => [v, (i + 1) / have.length]));
+    films.forEach((f, i) => {
+      score.set(f, score.get(f)! * (values[i] === undefined ? 0 : place.get(values[i])!));
+    });
+  }
+  const sizes = new Map(films.map((f) => [f, filmSize(f)]));
+  return [...films].sort((a, b) => score.get(b)! - score.get(a)! || sizes.get(b)! - sizes.get(a)!);
+}
+
+export const NOTES = ["weak", "duplicate", "foreign", "old", "never", "long", "kept"] as const;
+export type Note = (typeof NOTES)[number];
+export type Filters = { genre?: string; year?: number; note?: Note };
+
+const HAS: Record<Note, (f: CleanupFilm) => boolean> = {
+  weak: (f) => Boolean(f.weakFor),
+  duplicate: (f) => Boolean(f.duplicate),
+  foreign: (f) => Boolean(f.foreign),
+  old: (f) => Boolean(f.versions[0]?.old),
+  never: (f) => f.watch === "never",
+  long: (f) => f.watch === "long",
+  kept: (f) => Boolean(f.kept),
+};
+
+/** What is kept is only shown when asked for. */
+export const filterFilms = (films: CleanupFilm[], { genre, year, note }: Filters) =>
+  films.filter(
+    (f) =>
+      Boolean(f.kept) === (note === "kept") &&
+      (!genre || f.genres.includes(genre)) &&
+      (year === undefined || f.year === year) &&
+      (!note || HAS[note](f)),
+  );
+
+/** Films of a genre it takes to say what is weak there. */
+const GENRE_FILMS = 20;
+
+type Rated = { genres: string[]; rating?: number };
+
+/** Per genre the rating the worst tenth of its films lies below. */
+export function weakLines(films: Rated[]): Map<string, number> {
+  const ratings = new Map<string, number[]>();
+  for (const f of films) {
+    if (f.rating === undefined) continue;
+    for (const g of new Set(f.genres)) {
+      const list = ratings.get(g);
+      if (list) list.push(f.rating);
+      else ratings.set(g, [f.rating]);
+    }
+  }
+  return new Map(
+    [...ratings]
+      .filter(([, list]) => list.length >= GENRE_FILMS)
+      .map(([g, list]) => [g, list.sort((a, b) => a - b)[Math.floor(list.length / 10)]!]),
+  );
+}
+
+/** The most forgiving of a film's genres counts. */
+export function weakGenre(film: Rated, lines: Map<string, number>): string | undefined {
+  const [genre] = film.genres.filter((g) => lines.has(g)).sort((a, b) => lines.get(a)! - lines.get(b)!);
+  return genre !== undefined && film.rating !== undefined && film.rating < lines.get(genre)! ? genre : undefined;
+}
+
+type VersionFile = { path: string; part: number | null; edition: string | null; quality: string | null; codec?: string };
+
+/**
+ * Which files make up one copy of the film: each its own, but the parts of a split film (CD1, CD2) together, those of
+ * the same folder first.
+ */
+export function versionGroups<F extends VersionFile>(files: F[]): F[][] {
+  const folder = (f: F) => f.path.slice(0, f.path.lastIndexOf("/"));
+  const kind = (f: F) => JSON.stringify([f.edition, f.quality, f.codec ?? null]);
+  const out: F[][] = [];
+  const sorted = [...files].sort((a, b) => folder(a).localeCompare(folder(b)) || (a.part ?? 0) - (b.part ?? 0));
+  for (const file of sorted) {
+    if (file.part === null) {
+      out.push([file]);
+      continue;
+    }
+    const open = out.filter((g) => g[0]!.part !== null && kind(g[0]!) === kind(file) && g.every((o) => o.part !== file.part));
+    const group = open.find((g) => folder(g[0]!) === folder(file)) ?? open[0];
+    if (group) group.push(file);
+    else out.push([file]);
+  }
+  return out;
+}
+
+/** Favourites and what was watched lately are ticked one by one only. */
+export const selectable = (films: CleanupFilm[]) => films.filter((f) => !f.favorite && !f.recent);
+
+/** What the ticks (version ids) mean for the listed films; a tick on a film that is not listed counts for nothing. */
+export function selection(films: CleanupFilm[], ticks: ReadonlySet<number>) {
+  const chosen = films.flatMap((film) => {
+    const versions = film.versions.filter((v) => ticks.has(v.id));
+    return versions.length ? [{ film, versions }] : [];
+  });
+  const all = chosen.flatMap((c) => c.versions);
+  return {
+    chosen,
+    films: chosen.map((c) => c.film),
+    /** Of these no version stays. */
+    whole: chosen.filter((c) => c.versions.length === c.film.versions.length).map((c) => c.film),
+    versions: all.length,
+    size: all.reduce((n, v) => n + v.size, 0),
+    savings: all.reduce((n, v) => n + (v.savings ?? 0), 0),
+  };
+}
