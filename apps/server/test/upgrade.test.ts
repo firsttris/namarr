@@ -121,7 +121,7 @@ async function inLibrary(
   kind: "movie" | "series",
   file: string,
   text: string,
-  more: { season?: number; episode?: number; episodeEnd?: number } = {},
+  more: { season?: number; episode?: number; episodeEnd?: number; part?: number; edition?: string } = {},
 ) {
   await write(file, text);
   const movie = kind === "movie";
@@ -156,7 +156,12 @@ async function inLibrary(
 }
 
 /** The download of a wish arrives and is taken in. */
-async function arrive(titleId: number, files: Record<string, string>, about: { season?: number; episode?: number } = {}, id = "d1") {
+async function arrive(
+  titleId: number,
+  files: Record<string, string>,
+  about: { season?: number; episode?: number; title?: string } = {},
+  id = "d1",
+) {
   const folder = id === "d1" ? "dl/pack" : `dl/${id}`;
   for (const [name, text] of Object.entries(files)) await write(`${folder}/${name}`, text);
   const row = { id, releaseId: "r1", title: "Release", category: "movies", state: "completed", importReady: true };
@@ -173,7 +178,7 @@ const arrived = async () => {
 };
 const replaceAll = async () => {
   const picks = (await arrived()).map((c) => ({ itemId: c.itemId, seen: c.seen! }));
-  await upgrade.replace("d1", "de", picks);
+  await upgrade.replace("d1", "de", picks, true);
   await jobs.idle();
 };
 
@@ -456,8 +461,8 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     await arrive(id, { [NEW]: "1080p de" });
     const [c] = await arrived();
     // As it comes back from the browser: the validator puts the keys into its own order
-    const back = JSON.parse(JSON.stringify(c!.seen, ["source", "old", "size", "mtime", "file", "inode"]));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: back }]);
+    const back = JSON.parse(JSON.stringify(c!.seen, ["judged", "source", "old", "size", "mtime", "file", "inode"]));
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: back }], true);
     await jobs.idle();
     expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
   });
@@ -517,7 +522,7 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     const [c] = await arrived();
     let release!: () => void;
     void jobs.inFileQueue(() => new Promise<void>((done) => (release = done)));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     await write(OLD, "eine ganz andere");
     release();
     await jobs.idle();
@@ -549,7 +554,7 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     } else {
       let release!: () => void;
       void jobs.inFileQueue(() => new Promise<void>((done) => (release = done)));
-      await upgrade.replace("d1", "de", pick);
+      await upgrade.replace("d1", "de", pick, true);
       await addChapters();
       release();
       await jobs.idle();
@@ -572,7 +577,7 @@ describe("Angekommen: vergleichen und ersetzen", () => {
     const [c] = await arrived();
     // The server stops while the replacement still waits its turn
     void jobs.inFileQueue(() => new Promise<void>(() => {}));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     const again = new JobService({
       db,
       bus: new EventBus(),
@@ -794,7 +799,7 @@ describe("Nach dem Ersetzen: zurücknehmen oder die Sicherung löschen", () => {
     const [arrival] = await upgrade.arrivals("de", id);
     if (arrival?.state !== "arrived") throw new Error("not arrived");
     const picks = arrival.files.map((c) => ({ itemId: c.itemId, seen: c.seen! }));
-    await upgrade.replace(id, "de", picks);
+    await upgrade.replace(id, "de", picks, true);
     await jobs.idle();
     return upgrade.replaced(
       id,
@@ -851,6 +856,53 @@ describe("Nach dem Ersetzen: zurücknehmen oder die Sicherung löschen", () => {
     await jobs.undo({ operationIds: done.operationIds });
     expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).avi"]);
     expect((await upgrade.replaced("d1", [])).operationIds).toEqual([]);
+  });
+});
+
+describe("Ohne Rückfrage nur das eindeutig Bessere, auch beim Server", () => {
+  const seenNow = async () => (await arrived()).map((c) => ({ itemId: c.itemId, seen: c.seen! }));
+
+  it("ersetzt nicht, wenn sich das Urteil seit dem Blick geändert hat, obwohl beide Dateien gleich blieben", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    const picks = await seenNow();
+    db.$client.query("UPDATE library_files SET edition = 'extended'").run();
+    expect(await arrived()).toMatchObject([{ judgement: { verdict: "unsure" } }]);
+    await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_changed/);
+    await expect(upgrade.replace("d1", "de", picks, true)).rejects.toThrow(/upgrade_error_changed/);
+    expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).avi"]);
+  });
+
+  it("ersetzt ohne Bestätigung nichts, was nicht eindeutig besser ist", async () => {
+    const id = await inLibrary("movie", OLD, "720p de,en");
+    await arrive(id, { [NEW]: "1080p de" });
+    const picks = await seenNow();
+    await expect(upgrade.replace("d1", "de", picks)).rejects.toThrow(/upgrade_error_confirm/);
+    expect(await names("mv/Dune (2021)")).toEqual(["Dune (2021).avi"]);
+    await upgrade.replace("d1", "de", picks, true);
+    await jobs.idle();
+    expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
+  });
+
+  it("ersetzt das eindeutig Bessere auch ohne Bestätigung", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" });
+    await upgrade.replace("d1", "de", await seenNow());
+    await jobs.idle();
+    expect(await names("mv/Dune (2021)")).toContain("Dune (2021).mkv");
+  });
+
+  it("merkt die andere Fassung auch, wenn nur der Name des Release sie nennt", async () => {
+    const id = await inLibrary("movie", OLD, "720p de");
+    await arrive(id, { [NEW]: "1080p de" }, { title: "Dune.2021.Directors.Cut.German.1080p.BluRay.x264-GRP" });
+    expect(await arrived()).toMatchObject([{ otherEdition: true, judgement: { verdict: "unsure" } }]);
+  });
+
+  it("fragt, wenn nur eine von zwei CDs ersetzt würde", async () => {
+    await inLibrary("movie", "mv/Dune (2021)/Dune CD1.avi", "720p de", { part: 1 });
+    const id = await inLibrary("movie", "mv/Dune (2021)/Dune CD2.avi", "720p de", { part: 2 });
+    await arrive(id, { "Dune.2021.German.CD1.1080p.BluRay.h264-GRP.mkv": "1080p de" });
+    expect(await arrived()).toMatchObject([{ onePart: true, judgement: { verdict: "unsure" } }]);
   });
 });
 
@@ -989,7 +1041,7 @@ describe("Die Zustimmung hält", () => {
     );
     for (const n of [1, 2]) {
       const c = (await arrived()).find((f) => f.episodes[0] === n)!;
-      await upgrade.replace("d1", "de", [{ itemId: c.itemId, seen: c.seen! }]);
+      await upgrade.replace("d1", "de", [{ itemId: c.itemId, seen: c.seen! }], true);
       await jobs.idle();
       setSettings(db, { language: "en-US" });
     }
@@ -1026,7 +1078,7 @@ describe("Absturz mitten im Ersetzen", () => {
     const jobId = await arrive(id, { [NEW]: "1080p de" });
     const [c] = await arrived();
     void jobs.inFileQueue(() => new Promise<void>(() => {}));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     // What `executeOperation` notes and does until the power goes
     const to = at("mv/Dune (2021)/Dune (2021).mkv");
     const from = at("dl/pack", NEW);
@@ -1124,7 +1176,7 @@ describe("Jede Schicht der Zustimmung für sich", () => {
     const [c] = await arrived();
     let go!: () => void;
     void jobs.inFileQueue(() => new Promise<void>((done) => (go = done)));
-    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+    await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
     return { jobId, itemId: c!.itemId, go };
   }
   const untouched = async () => expect(await read(OLD)).toBe("720p de");

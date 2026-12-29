@@ -10,7 +10,11 @@ const downloadId = z.string().min(1).max(200);
 const seenFile = z.object({ size: z.number(), mtime: z.number() });
 const pick = z.object({
   itemId: id,
-  seen: z.object({ old: seenFile.extend({ file: z.string().max(4000), inode: z.number() }).nullable(), source: seenFile }),
+  seen: z.object({
+    old: seenFile.extend({ file: z.string().max(4000), inode: z.number() }).nullable(),
+    source: seenFile,
+    judged: z.string().max(10_000),
+  }),
 });
 
 /** The language looked for, if none is chosen: that of the titles. */
@@ -90,9 +94,11 @@ export const keepAsIsFn = createServerFn({ method: "POST" })
 
 export const replaceFilesFn = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ downloadId, wanted: language.optional(), picks: z.array(pick).min(1).max(1000) }))
+  .validator(
+    z.object({ downloadId, wanted: language.optional(), picks: z.array(pick).min(1).max(1000), confirmed: z.boolean().optional() }),
+  )
   .handler(async ({ data, context: { rt } }) => {
-    await rt.upgrade.replace(data.downloadId, wantedOr(data.wanted, getSettings(rt.db)), data.picks);
+    await rt.upgrade.replace(data.downloadId, wantedOr(data.wanted, getSettings(rt.db)), data.picks, data.confirmed);
     return { ok: true };
   });
 

@@ -25,6 +25,22 @@ const kind = searchEnum(KINDS);
 const sort = searchEnum(UPGRADE_SORTS);
 const dir = searchEnum(DIRECTIONS);
 
+/**
+ * Clearly better, nothing lost and nothing open: the one case in which the click on the card is the whole question.
+ * The page and the server both go by this.
+ */
+export const isClearlyBetter = (c: {
+  judgement?: { verdict: string; losses: unknown[]; doubts?: unknown[] } | "new";
+  deleted?: boolean;
+  label?: string;
+}) =>
+  c.judgement !== "new" &&
+  c.judgement?.verdict === "better" &&
+  !c.judgement.losses.length &&
+  !c.judgement.doubts?.length &&
+  !c.deleted &&
+  !c.label;
+
 export type UpgradeSearch = {
   below?: Threshold;
   wanted?: string;

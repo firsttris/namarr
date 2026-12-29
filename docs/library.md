@@ -141,6 +141,10 @@ namarr reads both files with `ffprobe` and shows them side by side, **Now** and 
   or a weaker audio format, a lesser source; a much longer running time; shorter than the other episodes but as long as
   the old one; the language you look for is missing in both;
   the old file cannot be read; a track that names no language; or only the name claims a better source or codec.
+- A commentary or audio description is no dub: it does not stand for a language, and losing one is named. A name that
+  says 3D, MD or LD sound (or line or mic dubbed) or a screener is a loss too. A new file without a running time, an
+  unnamed track on the old side, a sound format or channel count that cannot be compared, a release that names another
+  cut and one CD of a film in two leave it open.
 - **Not better:** nothing gained, or the new file is damaged or far too short. The old file stays, the new one is not
   deleted.
 
@@ -148,7 +152,8 @@ The bit rate compared is that of the picture. Where a file only names its total,
 it; where they are not known either, the bit rate is not compared.
 
 Everything that would be lost or stays open is named. Where exactly one file is replaced, it is clearly better and
-nothing is lost or open, the click on **Replace** is your consent; in every other case namarr asks first. A season pack
+nothing is lost or open, the click on **Replace** is your consent; in every other case namarr asks first, and the
+server holds to the same rule. A season pack
 keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like

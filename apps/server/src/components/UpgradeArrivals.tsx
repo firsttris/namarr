@@ -10,6 +10,7 @@ import { localeOf, useLocalize } from "~/lib/i18n";
 import { languageName } from "~/lib/library-health";
 import { formatName } from "~/lib/library-savings";
 import { formatBytes } from "~/lib/transfer";
+import { isClearlyBetter } from "~/lib/upgrade";
 import * as m from "~/paraglide/messages";
 
 export type Arrival = Awaited<ReturnType<typeof getUpgradeArrivals>>[number];
@@ -59,6 +60,16 @@ function lossText(loss: Judgement["losses"][number]): string {
       return m.upgrade_lostSound();
     case "cam":
       return m.upgrade_cam();
+    case "commentary":
+      return m.upgrade_lostCommentary({ language: languageOf(loss.language) });
+    case "description":
+      return m.upgrade_lostDescription({ language: languageOf(loss.language) });
+    case "threeD":
+      return m.upgrade_lost3d();
+    case "dubbed":
+      return m.upgrade_lostDubbed();
+    case "screener":
+      return m.upgrade_lostScreener();
     case "shorter":
       return m.upgrade_lostShorter();
   }
@@ -69,6 +80,7 @@ const DOUBTS = {
   longer: m.upgrade_doubtLonger,
   noWanted: m.upgrade_doubtNoWanted,
   oldUnreadable: m.upgrade_doubtOldUnreadable,
+  noRuntime: m.upgrade_doubtNoRuntime,
 };
 const doubtsOf = (c: Candidate) => (c.judgement && c.judgement !== "new" ? (c.judgement.doubts ?? []) : []);
 const DAMAGED = { unreadable: m.upgrade_newUnreadable, truncated: m.upgrade_newTruncated, short: m.upgrade_newShort };
@@ -129,6 +141,7 @@ function Notes({ c }: { c: Candidate }) {
       {j?.damaged && <p className="m-0 text-xs font-medium text-danger">{DAMAGED[j.damaged]()}</p>}
       {c.deleted && <p className="m-0 text-xs text-accent">{m.upgrade_oldDeleted()}</p>}
       {c.otherEdition && <p className="m-0 text-xs text-accent">{m.upgrade_otherEdition()}</p>}
+      {c.onePart && <p className="m-0 text-xs text-accent">{m.upgrade_onePart()}</p>}
       {j && j.losses.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-0.5 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
           {j.losses.map((loss) => (
@@ -209,15 +222,6 @@ function CandidateCard({ c, ticked, onTick }: { c: Candidate; ticked: boolean; o
   );
 }
 
-/** Clearly better, nothing lost and nothing open: then the card itself is the question. */
-const plain = (c: Candidate) =>
-  c.judgement !== "new" &&
-  c.judgement?.verdict === "better" &&
-  !c.judgement.losses.length &&
-  !c.judgement.doubts?.length &&
-  !c.deleted &&
-  !c.label;
-
 /** A download that was put away, for the note that says where its files are. */
 type Put = Pick<Arrival, "release" | "folder">;
 
@@ -242,9 +246,12 @@ function ArrivalPanel({
   const picked = arrival.files.filter(isTicked);
   const refresh = () => qc.invalidateQueries({ queryKey: ["library"] });
   const replace = useMutation({
-    mutationFn: (files: Candidate[]) =>
-      replaceFilesFn({ data: { downloadId: arrival.downloadId, wanted, picks: files.map((c) => ({ itemId: c.itemId, seen: c.seen! })) } }),
-    onSuccess: (_, files) => onReplacing({ downloadId: arrival.downloadId, itemIds: files.map((c) => c.itemId), name: nameOf(arrival) }),
+    mutationFn: ({ files, confirmed }: { files: Candidate[]; confirmed: boolean }) =>
+      replaceFilesFn({
+        data: { downloadId: arrival.downloadId, wanted, picks: files.map((c) => ({ itemId: c.itemId, seen: c.seen! })), confirmed },
+      }),
+    onSuccess: (_, { files }) =>
+      onReplacing({ downloadId: arrival.downloadId, itemIds: files.map((c) => c.itemId), name: nameOf(arrival) }),
     onSettled: () => {
       setChosen({});
       void refresh();
@@ -260,7 +267,7 @@ function ArrivalPanel({
 
   const confirm = async () => {
     // A click on a card that loses nothing is the answer; what was seen still holds for exactly these two files
-    if (picked.length === 1 && plain(picked[0]!)) return replace.mutate(picked);
+    if (picked.length === 1 && isClearlyBetter(picked[0]!)) return replace.mutate({ files: picked, confirmed: false });
     const losses = picked.flatMap((c) =>
       c.judgement && c.judgement !== "new" ? c.judgement.losses.map((l) => `${codeOf(c)}: ${lossText(l)}`) : [],
     );
@@ -271,6 +278,8 @@ function ArrivalPanel({
         ...(unclear ? [verdictOf(c)!.text] : []),
         ...doubtsOf(c).map((d) => DOUBTS[d]()),
         ...(c.deleted ? [m.upgrade_oldDeleted()] : []),
+        ...(c.otherEdition ? [m.upgrade_otherEdition()] : []),
+        ...(c.onePart ? [m.upgrade_onePart()] : []),
         ...(c.label ? [m.upgrade_staleLabel({ label: c.label })] : []),
       ];
       return notes.length ? [`${codeOf(c)}: ${notes.join(" · ")}`] : [];
@@ -301,7 +310,7 @@ function ArrivalPanel({
       ),
       confirm: m.upgrade_confirm(),
     });
-    if (ok !== null) replace.mutate(picked);
+    if (ok !== null) replace.mutate({ files: picked, confirmed: true });
   };
 
   const verdict = single && verdictOf(single);

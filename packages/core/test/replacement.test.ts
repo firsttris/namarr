@@ -369,3 +369,99 @@ describe("Weniger Kanäle und Kinoaufnahmen", () => {
     expect(judgeReplacement(cam, old, "de")).toMatchObject({ verdict: "unsure", losses: [{ kind: "cam" }] });
   });
 });
+
+describe("Nur eindeutig besser ersetzt ohne Rückfrage: was offen ist oder wegfällt, verhindert es", () => {
+  type Track = MediaInfo["audio"][number];
+  const de: Track = { codec: "ac3", channels: 6, language: "de" };
+  const en: Track = { codec: "ac3", channels: 6, language: "en" };
+  const bluray = { languages: [], source: "BluRay" };
+  const file = (media: Partial<MediaInfo>, more: Partial<Version> = {}): Version => ({
+    size: 5e9,
+    release: bluray,
+    ...more,
+    media: {
+      size: more.size ?? 5e9,
+      mtime: 1,
+      resolution: "1080p",
+      videoCodec: "H.264",
+      videoBitRate: 9e6,
+      duration: 7200,
+      audio: [de, en],
+      subtitles: [],
+      ...media,
+    },
+  });
+  const old = (media: Partial<MediaInfo> = {}, more: Partial<Version> = {}) =>
+    file({ resolution: "720p", videoBitRate: 4e6, ...media }, more);
+  const verdict = (next: Version, before: Version, expected?: number) => judgeReplacement(next, before, "de", expected).verdict;
+
+  it("ist im Grundfall besser", () => {
+    expect(verdict(file({}), old())).toBe("better");
+  });
+
+  it.each([
+    ["ein Kommentar fiele weg", file({}), old({ audio: [de, en, { ...en, commentary: true }] })],
+    ["Englisch ist neu nur ein Kommentar", file({ audio: [de, { ...en, commentary: true }] }), old()],
+    ["Deutsch ist neu nur eine Audiodeskription", file({ audio: [{ ...de, visualImpaired: true }, en] }), old()],
+    ["eine Audiodeskription fiele weg", file({}), old({ audio: [de, en, { ...de, visualImpaired: true }] })],
+    ["die Kanäle der neuen Spur sind unbekannt", file({ audio: [{ codec: "ac3", language: "de" }, en] }), old()],
+    [
+      "das Tonformat ist nicht einzuordnen",
+      file({ audio: [{ ...de, codec: "wmav2" }, en] }),
+      old({ audio: [{ ...de, codec: "truehd" }, en] }),
+    ],
+    ["niemand weiß, was die unbenannte Spur war", file({ audio: [de] }), old({ audio: [{ ...de, language: "und" }] })],
+    ["eine unbenannte Spur neben Deutsch", file({}), old({ audio: [de, { ...en, language: "und" }] })],
+    ["die neue nennt keine Laufzeit", file({ duration: undefined }), old()],
+    ["die alte ist beschädigt und die neue kürzer", file({ duration: 5400 }), old({}, { broken: true })],
+    ["die alte ist beschädigt und die neue viel länger", file({ duration: 10800 }), old({}, { broken: true })],
+  ])("%s", (_, next, before) => {
+    expect(verdict(next, before)).not.toBe("better");
+  });
+
+  it("eine beschädigte Datei durch eine gleich lange zu ersetzen bleibt eindeutig", () => {
+    expect(verdict(file({}), old({}, { broken: true }))).toBe("better");
+  });
+
+  it("HDR10+ sagt nur der Name: HDR10 ist weniger", () => {
+    const before = old({ resolution: "1080p", hdr: "HDR10" }, { release: { ...bluray, hdr: "HDR10+" } });
+    expect(judgeReplacement(file({ resolution: "2160p", hdr: "HDR10" }), before, "de").losses).toContainEqual({ kind: "hdr" });
+    const both = file({ resolution: "2160p", hdr: "HDR10" }, { release: { ...bluray, hdr: "HDR10+" } });
+    expect(verdict(both, before)).toBe("better");
+  });
+
+  it.each([
+    ["ohne beide Datenraten", undefined, 6.9e9],
+    ["gegen eine bekannte alte Datenrate", 8e6, 8e9],
+  ])("viel kleinere Dateien sprechen für weniger Bild, %s", (_, videoBitRate, size) => {
+    const audio = [de, en];
+    const next = file({ videoBitRate: undefined, audio }, { size: 0.7e9 });
+    expect(judgeReplacement(next, old({ videoBitRate, audio }, { size }), "de").losses).toContainEqual({ kind: "bitrate" });
+  });
+
+  it("eine unbekannte Datenrate allein macht nichts unklar", () => {
+    expect(verdict(file({ videoBitRate: undefined }, { size: 8e9 }), old({ videoBitRate: undefined }))).toBe("better");
+  });
+
+  it.each([
+    "Dune.2021.German.3D.HSBS.1080p.BluRay.x264-GRP",
+    "Dune.2021.German.1080p.BluRay.HOU.x264-GRP",
+    "Dune.2021.German.MD.1080p.BluRay.x264-GRP",
+    "Dune.2021.German.LD.1080p.BluRay.x264-GRP",
+    "Dune.2021.German.AC3MD.1080p.BluRay.x264-GRP",
+    "Dune.2021.German.Line.Dubbed.1080p.BluRay.x264-GRP",
+    "Dune.2021.German.Mic.Dubbed.1080p.BluRay.x264-GRP",
+    "Dune.2021.German.DVDSCR.1080p.x264-GRP",
+    "Dune.2021.German.SCREENER.1080p.x264-GRP",
+  ])("der Name %s sagt, dass sie schlechter ist", (name) => {
+    expect(verdict(file({}, { name, titles: ["Dune"] }), old())).not.toBe("better");
+  });
+
+  it.each([
+    ["Step.Up.3D.2010.German.1080p.BluRay.x264-GRP", "Step Up 3D"],
+    ["Step Up 3D (2010).mkv", "Step Up 3D"],
+    ["Dune.2021.German.DL.1080p.BluRay.x264-GRP", "Dune"],
+  ])("der Titel allein nicht: %s", (name, title) => {
+    expect(verdict(file({}, { name, titles: [title] }), old())).toBe("better");
+  });
+});

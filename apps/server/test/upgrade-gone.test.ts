@@ -165,7 +165,7 @@ const candidates = async () => {
 };
 const replace = async () => {
   const [c] = await candidates();
-  await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }]);
+  await upgrade.replace("d1", "de", [{ itemId: c!.itemId, seen: c!.seen! }], true);
 };
 const replaced = async (id: number) => {
   const jobId = await arrive(id);

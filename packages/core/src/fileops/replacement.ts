@@ -10,8 +10,10 @@ export type Version = {
   media?: MediaInfo;
   /** What its name says; only the source is taken from there. */
   release?: ReleaseInfo;
-  /** The release or file name, to tell a copy filmed in a cinema. */
-  name?: string;
+  /** The release and file names, to tell a copy filmed in a cinema and what else makes it less than it looks. */
+  name?: string | string[];
+  /** What the library knows the film or series by: their words are no tags in `name`. */
+  titles?: string[];
   /** Languages of the subtitle files that are with it and would be gone with it (old) or come along (new). */
   sidecars?: string[];
   /** Damaged or unreadable for sure by the file check, though it may still read like a whole one. */
@@ -22,9 +24,11 @@ export type Loss =
   | { kind: "audio"; language: string }
   | { kind: "channels" | "codec"; language: string }
   | { kind: "subtitles"; language: string; forced?: boolean }
-  | { kind: "resolution" | "hdr" | "shorter" | "bitrate" | "source" | "sound" | "cam" };
+  /** A commentary or audio description, which is no dub of its language. */
+  | { kind: "commentary" | "description"; language: string }
+  | { kind: "resolution" | "hdr" | "shorter" | "bitrate" | "source" | "sound" | "cam" | "threeD" | "dubbed" | "screener" };
 /** What leaves it open, beside what could not be read. */
-export type Doubt = "short" | "longer" | "noWanted" | "oldUnreadable";
+export type Doubt = "short" | "longer" | "noWanted" | "oldUnreadable" | "noRuntime";
 export type Gain = "resolution" | "language" | "hdr" | "channels" | "repaired";
 export type ReplacementVerdict = "better" | "unsure" | "notBetter" | "unknown";
 
@@ -75,15 +79,39 @@ function without(words: string[], titles: string[]): string[] {
  * Filmed in a cinema or copied from a reel, as the name says it behind the title. `titles`: what the library knows the
  * film, or the series and its episode, by; their words are no tags, wherever they stand.
  */
-export function isCamRip(name: string, titles: string[] = []): boolean {
-  // Said for nearly every name, so that a whole library is checked in no time
-  if (!MAYBE_CAM.test(name)) return false;
+/** The words of a name that are tags, not part of the title. */
+function tagsOf(name: string, titles: string[]): string[] {
   const all = wordsOf(name.replace(/\.(mkv|mp4|avi|m4v|ts|m2ts|mov|wmv)$/i, ""));
   const words = without(all, titles);
   // Before the year or the episode it is the title ("Cam (2018)")
   const from = words.findIndex((w) => /^((19|20)\d\d|s\d\d(e\d+)*|\d{3,4}[pi])$/i.test(w));
   // Without such a mark the first word is the title, unless the title is already taken out
-  return words.slice(from < 0 ? (words.length < all.length ? 0 : 1) : from + 1).some((w) => CAM.test(w));
+  return words.slice(from < 0 ? (words.length < all.length ? 0 : 1) : from + 1);
+}
+
+/**
+ * Filmed in a cinema or copied from a reel, as the name says it behind the title. `titles`: what the library knows the
+ * film, or the series and its episode, by; their words are no tags, wherever they stand.
+ */
+export function isCamRip(name: string, titles: string[] = []): boolean {
+  // Said for nearly every name, so that a whole library is checked in no time
+  if (!MAYBE_CAM.test(name)) return false;
+  return tagsOf(name, titles).some((w) => CAM.test(w));
+}
+
+/** What else a name can say that makes a file less than its numbers: two pictures in one, other sound, an early copy. */
+const FLAWS = {
+  threeD: /^(3d|hsbs|sbs|hou)$/i,
+  dubbed: /^(md|ld|ac3md|ac3ld|linedubbed|micdubbed)$/i,
+  screener: /^(dvdscr|bdscr|screener)$/i,
+};
+type Flaw = keyof typeof FLAWS;
+
+function flawsOf(name: string, titles: string[] = []): Flaw[] {
+  const tags = tagsOf(name, titles);
+  // "Line.Dubbed" and "Mic.Dubbed" are two words
+  const words = tags.map((w, i) => (/^(line|mic)$/i.test(w) && /^dubbed$/i.test(tags[i + 1] ?? "") ? `${w}Dubbed` : w));
+  return (Object.keys(FLAWS) as Flaw[]).filter((flaw) => words.some((w) => FLAWS[flaw].test(w)));
 }
 
 /** Of the picture. Where only the file's total is known, the sound comes off it: unset where that cannot be told. */
@@ -95,10 +123,21 @@ export function videoRate(v: Pick<Version, "media" | "size">): number | undefine
   return rest > 0 ? rest : undefined;
 }
 
-const languagesOf = (media: MediaInfo) => media.audio.map((a) => a.language ?? "und");
-/** The best of the tracks in a language. */
-const bestOf = (media: MediaInfo, language: string, of: (a: MediaInfo["audio"][number]) => number | undefined) =>
-  Math.max(0, ...media.audio.filter((a) => (a.language ?? "und") === language).map((a) => of(a) ?? 0));
+type Track = MediaInfo["audio"][number];
+
+/** A commentary and an audio description are no dub: they neither stand for a language nor get lost unnoticed. */
+const specialOf = (t: Track): "commentary" | "description" | undefined =>
+  t.commentary ? "commentary" : t.visualImpaired || t.descriptions ? "description" : undefined;
+const dubsOf = (media: MediaInfo) => media.audio.filter((t) => !specialOf(t));
+const languagesOf = (media: MediaInfo) => dubsOf(media).map((a) => a.language ?? "und");
+const tracksIn = (media: MediaInfo, language: string) => dubsOf(media).filter((a) => (a.language ?? "und") === language);
+/** The best of the tracks in a language; undefined: none of them tells. */
+const bestOf = (media: MediaInfo, language: string, of: (a: Track) => number | undefined) => {
+  const told = tracksIn(media, language).flatMap((a) => of(a) ?? []);
+  return told.length ? Math.max(...told) : undefined;
+};
+/** Bit/s of the whole file, which the picture cannot exceed. */
+const totalRate = (v: Version) => (v.media?.duration ? (v.size * 8) / v.media.duration : undefined);
 const subtitlesOf = (v: Version) => [
   ...(v.media?.subtitles ?? []).map((s) => ({ language: s.language ?? "und", forced: s.forced })),
   ...(v.sidecars ?? []).map((language) => ({ language, forced: false })),
@@ -124,8 +163,13 @@ export function judgeReplacement(next: Version, old: Version, wanted: string, ex
   let unsure = false;
   const short = !alike && Boolean(expected && b.duration && b.duration < expected * SHORT);
   if (old.broken || b.problem || short) gains.push("repaired");
-  else if (a.duration && b.duration && a.duration < b.duration * SHORTER) losses.push({ kind: "shorter" });
-  else if (a.duration && b.duration && a.duration > b.duration * LONGER) doubts.push("longer");
+  // How long it should be: as long as the old one, which also a damaged file mostly still tells. Where that one is too
+  // short itself or cannot be read, what is expected of it
+  const long = short ? expected : b.problem === "unreadable" ? undefined : (b.duration ?? expected);
+  if (a.duration && long && a.duration < long * SHORTER) losses.push({ kind: "shorter" });
+  else if (a.duration && long && a.duration > long * LONGER) doubts.push("longer");
+  // Neither a part nor another cut can be ruled out
+  if (!a.duration) doubts.push("noRuntime");
   // What it held cannot be told, so neither what would be lost
   if (b.problem === "unreadable") doubts.push("oldUnreadable");
   if (tooShort) doubts.push("short");
@@ -137,37 +181,66 @@ export function judgeReplacement(next: Version, old: Version, wanted: string, ex
     else if (rx < ry) losses.push({ kind });
   };
   compare("resolution", a.resolution, b.resolution);
-  compare("hdr", a.hdr ?? "SDR", b.hdr ?? "SDR");
+  // ffprobe reads HDR10+ as HDR10, only the name tells: it is believed for the old file, and for the new one only
+  // as far as it keeps up with it
+  const plus = (v: Version) => v.media?.hdr === "HDR10" && v.release?.hdr === "HDR10+";
+  const was10 = plus(old);
+  compare("hdr", was10 && plus(next) ? "HDR10+" : (a.hdr ?? "SDR"), was10 ? "HDR10+" : (b.hdr ?? "SDR"));
 
   const [codec, was] = [rankOf("codec", a.videoCodec), rankOf("codec", b.videoCodec)];
   const newer = codec !== undefined && was !== undefined && codec > was;
-  const [rate, bitRateBefore] = [videoRate(next), videoRate(old)];
+  // Where the new file does not tell the rate of its picture, its whole size still can speak against it
+  const own = videoRate(next);
+  const [rate, bitRateBefore] = own !== undefined ? [own, videoRate(old)] : [totalRate(next), videoRate(old) ?? totalRate(old)];
   if (!b.problem && rate && bitRateBefore && rate < bitRateBefore * (newer ? LEAN_NEWER : LEAN)) losses.push({ kind: "bitrate" });
 
   const [mine, theirs] = [qualityOf(next.release), qualityOf(old.release)];
   const [source, from] = [rankOf("source", mine.source), rankOf("source", theirs.source)];
   if (source !== undefined && from !== undefined && source < from) losses.push({ kind: "source" });
-  if (next.name && isCamRip(next.name)) losses.push({ kind: "cam" });
+  const namesOf = (v: Version) => [v.name ?? []].flat();
+  if (namesOf(next).some((n) => isCamRip(n, next.titles))) losses.push({ kind: "cam" });
+  const had = new Set(namesOf(old).flatMap((n) => flawsOf(n, old.titles)));
+  for (const kind of new Set(namesOf(next).flatMap((n) => flawsOf(n, next.titles)))) if (!had.has(kind)) losses.push({ kind });
 
   const [now, before] = [languagesOf(a), languagesOf(b)];
-  if (!a.audio.length) losses.push({ kind: "sound" });
+  if (!dubsOf(a).length) losses.push({ kind: "sound" });
   else if (!now.includes(wanted) && !now.includes("und") && !before.includes(wanted)) doubts.push("noWanted");
   if (before.length && !before.includes(wanted) && !before.includes("und") && now.includes(wanted)) gains.push("language");
   for (const language of new Set(before)) {
     if (!now.includes(language)) {
-      if (language === "und" || !a.audio.length) continue;
+      // What an unnamed track was, nobody knows, so neither whether it is still there
+      if (language === "und") unsure = true;
+      if (language === "und" || !dubsOf(a).length) continue;
       // A track that names no language may be the one
       if (now.includes("und")) unsure = true;
       else losses.push({ kind: "audio", language });
       continue;
     }
     const [x, y] = [bestOf(a, language, (t) => t.channels), bestOf(b, language, (t) => t.channels)];
-    if (x && y && x > y && language === wanted) gains.push("channels");
-    else if (x && y && x < y) losses.push({ kind: "channels", language });
+    // One side does not tell: fewer channels or a weaker sound cannot be ruled out
+    if ((x === undefined) !== (y === undefined)) unsure = true;
+    if (x !== undefined && y !== undefined && x > y && language === wanted) gains.push("channels");
+    else if (x !== undefined && y !== undefined && x < y) losses.push({ kind: "channels", language });
     const [c, d] = [bestOf(a, language, audioRank), bestOf(b, language, audioRank)];
-    if (c && d && c < d) losses.push({ kind: "codec", language });
+    const codecs = (media: MediaInfo) =>
+      tracksIn(media, language)
+        .map((t) => t.codec)
+        .sort()
+        .join();
+    if (c !== undefined && d !== undefined && c < d) losses.push({ kind: "codec", language });
+    else if ((c === undefined || d === undefined) && codecs(a) !== codecs(b)) unsure = true;
   }
-  if (before.includes("und") && a.audio.length < b.audio.length) unsure = true;
+  if (before.includes("und") && dubsOf(a).length < dubsOf(b).length) unsure = true;
+  const specials = (media: MediaInfo) =>
+    new Map(
+      media.audio.flatMap((t) => {
+        const kind = specialOf(t);
+        const language = t.language ?? "und";
+        return kind ? [[`${kind} ${language}`, { kind, language }] as const] : [];
+      }),
+    );
+  const kept = specials(a);
+  for (const [key, loss] of specials(b)) if (!kept.has(key)) losses.push(loss);
 
   const have = subtitlesOf(next);
   const lost = new Map(subtitlesOf(old).map((s) => [`${s.language}${s.forced}`, s]));

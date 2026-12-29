@@ -53,6 +53,7 @@ import {
   DEFAULT_SORT,
   type Direction,
   firstDirection,
+  isClearlyBetter,
   type Kind,
   REASONS,
   type Reason,
@@ -570,6 +571,8 @@ export type Candidate = {
   obstacle?: Obstacle;
   /** Another cut of the film than the old one. */
   otherEdition?: boolean;
+  /** The film is in parts, and this would replace one of them. */
+  onePart?: boolean;
   /** There is no old one because it was deleted on purpose ("can go"). */
   deleted?: boolean;
   /** A label in the old name, which the new file would take, that no longer fits: `720p`. */
@@ -612,6 +615,7 @@ type Planned = {
   old?: LibraryFileRow;
   obstacle?: Obstacle;
   otherEdition?: boolean;
+  onePart?: boolean;
 };
 
 export type Replaced = {
@@ -643,8 +647,6 @@ const entryOf = ({ season, episode, episodeEnd, episodes, quality, edition, part
   part,
 });
 
-const camName = (release: string, file: string) => (isCamRip(release) ? release : path.basename(file));
-
 /** The old name may call itself `720p` while the new file is more: the new one takes the name as it is. */
 function staleLabel(file: string, next: MediaInfo | undefined, source: string | undefined): string | undefined {
   const named = parse(path.basename(file)).release;
@@ -674,10 +676,16 @@ const seenOf = (st: { size: number; mtimeMs: number; ino: number }, file: string
   inode: st.ino,
 });
 
-type Seen = { old: Replacement["old"] | null; source: Replacement["source"] };
+/** The two files, and what was said about replacing one with the other. */
+type Seen = { old: Replacement["old"] | null; source: Replacement["source"]; judged: string };
+
+/** All that is shown before the question: with another of it, the answer no longer holds. */
+const judgedOf = ({ judgement, deleted, label, otherEdition, onePart }: Omit<Candidate, "seen">) =>
+  JSON.stringify([judgement, deleted, label, otherEdition, onePart]);
 
 /** Field by field: what comes back from the browser has its keys in another order. */
 const same = (a: Seen, b: Seen) =>
+  a.judged === b.judged &&
   a.source.size === b.source.size &&
   a.source.mtime === b.source.mtime &&
   a.old?.file === b.old?.file &&
@@ -875,6 +883,7 @@ export class UpgradeService {
     const files = listLibraryFiles(this.deps.db, title.id);
     const expected = runningTimes(title, files, longFiles(files, listLibraryEpisodes(this.deps.db, title.id)));
     const planned = items.map((item) => this.planned(dl, title, item, files));
+    const episodes = listLibraryEpisodes(this.deps.db, title.id);
     const uses = new Map<number, number>();
     for (const p of planned) if (p.old) uses.set(p.old.id, (uses.get(p.old.id) ?? 0) + 1);
     const gone = deletedOnPurpose(this.deps.db);
@@ -917,17 +926,41 @@ export class UpgradeService {
       if (why) out.push({ ...candidate, obstacle: why });
       else if (old && !oldStat) out.push({ ...candidate, obstacle: "oldGone" });
       else {
-        const seen = { old: old ? seenOf(oldStat!, old.path) : null, source: { size: stat!.size, mtime: Math.floor(stat!.mtimeMs) } };
+        const titles = [
+          title.title,
+          ...episodes.filter((e) => e.season === at.season && at.episodes.includes(e.episode)).flatMap((e) => e.title ?? []),
+        ];
+        const before = old ? findDoneItemByTarget(this.deps.db, old.path)?.sourcePath : undefined;
         const judgement = old
           ? judgeReplacement(
-              { size: stat!.size, media, release, name: camName(dl.title, item.sourcePath), sidecars: [...subtitles, ...staying] },
-              { size: oldStat!.size, media: oldMedia, release: this.releaseOf(old.path), sidecars: gone, broken: broken.has(old.path) },
+              {
+                size: stat!.size,
+                media,
+                release,
+                name: [dl.title, path.basename(item.sourcePath)],
+                titles,
+                sidecars: [...subtitles, ...staying],
+              },
+              {
+                size: oldStat!.size,
+                media: oldMedia,
+                release: this.releaseOf(old.path),
+                name: [path.basename(old.path), ...(before ? [path.basename(before)] : [])],
+                titles,
+                sidecars: gone,
+                broken: broken.has(old.path),
+              },
               wanted,
               expected.get(old),
             )
           : ("new" as const);
         // Another cut is not the same film in better
-        if (judgement !== "new" && at.otherEdition && judgement.verdict === "better") judgement.verdict = "unsure";
+        if (judgement !== "new" && (at.otherEdition || at.onePart) && judgement.verdict === "better") judgement.verdict = "unsure";
+        const seen = {
+          old: old ? seenOf(oldStat!, old.path) : null,
+          source: { size: stat!.size, mtime: Math.floor(stat!.mtimeMs) },
+          judged: judgedOf({ ...candidate, judgement }),
+        };
         out.push({ ...candidate, judgement, seen });
       }
     }
@@ -951,7 +984,8 @@ export class UpgradeService {
     let otherEdition = false;
     if (title.kind === "movie") {
       own = files.filter((f) => !isExtra(f.path) && (f.part ?? null) === (parsed?.part ?? null));
-      const edition = parsed?.edition?.toLowerCase() ?? null;
+      // The release may name the cut where the file in it does not
+      const edition = (parsed?.edition ?? parse(`${dl.title}.mkv`).edition)?.toLowerCase() ?? null;
       if (own.length > 1) own = own.filter((f) => (f.edition ?? null) === edition);
       else otherEdition = own.length === 1 && (own[0]!.edition ?? null) !== edition;
       // Files that are no part, or other parts: nothing says which one this stands for
@@ -965,20 +999,29 @@ export class UpgradeService {
       if (own.length > 1 && keys.length > 1) return { ...at, obstacle: "double" as const };
     }
     if (own.length > 1) return { ...at, obstacle: "several" as const };
-    return { ...at, old: own[0], otherEdition };
+    const part = own[0]?.part ?? null;
+    const onePart = title.kind === "movie" && part !== null && files.some((f) => !isExtra(f.path) && f.part !== part);
+    return { ...at, old: own[0], otherEdition, onePart };
   }
 
   /**
    * Replaces what the user ticked. Compared again first: only what still is as it was seen, and never with a file that
    * is not fit or does not improve anything.
    */
-  async replace(downloadId: string, wanted: string, picks: { itemId: number; seen: NonNullable<Candidate["seen"]> }[]): Promise<void> {
+  async replace(
+    downloadId: string,
+    wanted: string,
+    picks: { itemId: number; seen: NonNullable<Candidate["seen"]> }[],
+    /** The user was asked and said yes. Without it only one clearly better file is replaced. */
+    confirmed = false,
+  ): Promise<void> {
     const [arrival] = await this.arrivals(wanted, downloadId);
     if (arrival?.state !== "arrived" || !arrival.jobId) throw new Error(msg("upgrade_error_changed"));
     const chosen = picks.map((pick) => {
       const c = arrival.files.find((f) => f.itemId === pick.itemId);
       if (!c?.seen || !same(c.seen, pick.seen)) throw new Error(msg("upgrade_error_changed"));
       if (c.judgement !== "new" && c.judgement?.verdict === "notBetter") throw new Error(msg("upgrade_error_notBetter"));
+      if (!confirmed && (picks.length > 1 || !isClearlyBetter(c))) throw new Error(msg("upgrade_error_confirm"));
       const row = c.seen.old && getLibraryFileByPath(this.deps.db, c.seen.old.file);
       return { itemId: c.itemId, ...c.seen, entry: row ? entryOf(row) : null };
     });
