@@ -519,12 +519,21 @@ function FileRow({
               role="checkbox"
               aria-checked={state === "skipped" ? false : state === "waiting" ? "mixed" : true}
               aria-label={m.preview_include({ file })}
-              title={state === "waiting" ? (item.targetPath ? m.preview_waitsApproval() : m.preview_waitsMatch()) : undefined}
+              title={
+                state === "failed"
+                  ? m.states_failed()
+                  : state === "waiting"
+                    ? item.targetPath
+                      ? m.preview_waitsApproval()
+                      : m.preview_waitsMatch()
+                    : undefined
+              }
+              aria-invalid={state === "failed" || undefined}
               disabled={state === "done" || !onToggle}
               onClick={() => onToggle?.(item)}
               className="grid h-11 w-11 cursor-pointer place-items-center border-0 bg-transparent p-0 disabled:cursor-default disabled:opacity-50"
             >
-              <Tick state={state === "skipped" ? false : state === "waiting" ? "mixed" : true} />
+              <Tick state={state === "skipped" ? false : state === "waiting" ? "mixed" : state === "failed" ? "failed" : true} />
             </button>
           </span>
         )}
@@ -585,6 +594,7 @@ function FileRow({
           busy={busy}
           onSearch={onSearch}
           onChange={onChange && state !== "done" ? (change) => onChange(item, change) : undefined}
+          skipsTaken={conflictPolicy === "skip" && (state === "ready" || state === "waiting" || state === "exists")}
         />
       )}
     </div>

@@ -222,6 +222,15 @@ export function assertSeen(db: Db, jobId: number, seen: string, conflictPolicy: 
   if (runFingerprint(allItems(db, jobId), conflictPolicy) !== seen) throw new JobError(msg("jobs_error_outdated"));
 }
 
+/** The files that go with this one and whose name at the target is taken, by their names. */
+export async function takenCompanions(db: Db, jobId: number, itemId: number): Promise<string[]> {
+  const item = getItem(db, itemId);
+  if (item?.jobId !== jobId) throw new JobError(msg("jobs_error_fileNotFound"));
+  const taken: string[] = [];
+  for (const { from, to } of item.companions) if (to && to !== from && (await exists(to))) taken.push(path.basename(from));
+  return taken;
+}
+
 /** How many files of a run have something at their target already, the files or what goes with them. */
 export async function wouldReplace(db: Db, jobId: number, itemIds?: number[]): Promise<number> {
   let n = 0;

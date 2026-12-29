@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runFingerprint } from "~/lib/run-fingerprint";
 import { EventBus } from "~/server/events.server";
 import { JobService } from "~/server/jobs.server";
-import { assertSeen, jobLeftovers, listEpisodes, listSources, wouldReplace } from "~/server/rename.server";
+import { assertSeen, jobLeftovers, listEpisodes, listSources, takenCompanions, wouldReplace } from "~/server/rename.server";
 
 let tmp: string;
 let db: Db;
@@ -166,6 +166,39 @@ describe("Umbenennen: von Hand", () => {
   });
 });
 
+describe("Umbenennen: nach einem Fehlschlag", () => {
+  /** A run of the first file alone, which is gone by then. */
+  async function failedOne() {
+    const { job, items } = await analyzed();
+    const [gone, other] = items;
+    await fs.rm(gone!.sourcePath);
+    jobs.executeNow(job.id, { itemIds: [gone!.id], action: "copy" });
+    await jobs.idle();
+    const now = () => allItems(db, job.id).find((i) => i.id === gone!.id)!;
+    expect(now().state).toBe("failed");
+    return { job, other: other!, gone: gone!, now, error: now().error };
+  }
+
+  it("eine beantwortete Frage zu einer anderen Datei lässt sie fehlgeschlagen, mit ihrem Grund", async () => {
+    const { job, other, now, error } = await failedOne();
+    await jobs.chooseMatch(job.id, [other.id], { id: "603", kind: "movie" });
+    expect(now()).toMatchObject({ state: "failed", error });
+    await jobs.updateItem(other.id, { excluded: true });
+    expect(now()).toMatchObject({ state: "failed", error });
+    await jobs.approve([other.id]);
+    expect(now()).toMatchObject({ state: "failed", error });
+  });
+
+  it("bekommt sie selbst einen anderen Namen oder wird neu berechnet, ist sie wieder an der Reihe", async () => {
+    const { job, gone, now } = await failedOne();
+    await jobs.updateItem(gone.id, { targetPath: "anders.mkv" });
+    expect(now().state).toBe("ready");
+    const again = await failedOne();
+    await jobs.recompute(again.job.id);
+    expect(again.now().state).toBe("ready");
+  });
+});
+
 describe("Umbenennen: ausführen", () => {
   it("nichts läuft mit Namen, die nicht mehr die auf dem Bildschirm sind", async () => {
     const { job, items } = await analyzed();
@@ -174,6 +207,14 @@ describe("Umbenennen: ausführen", () => {
     // Ein anderer Tab ändert das Ziel einer Datei
     await jobs.updateItem(items[0]!.id, { targetPath: "anders.mkv" });
     expect(() => assertSeen(db, job.id, seen, "skip")).toThrow(/jobs_error_outdated/);
+  });
+
+  it("nennt, welcher Untertitel am Ziel schon liegt", async () => {
+    const { job, items } = await analyzed();
+    const subtitled = items.find((i) => i.companions.length)!;
+    expect(await takenCompanions(db, job.id, subtitled.id)).toEqual([]);
+    await touch(path.relative(tmp, subtitled.companions[0]!.to), "old");
+    expect(await takenCompanions(db, job.id, subtitled.id)).toEqual([path.basename(subtitled.companions[0]!.from)]);
   });
 
   it("zählt, was ersetzt würde, auch nur ein Untertitel", async () => {

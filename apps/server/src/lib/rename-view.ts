@@ -154,10 +154,10 @@ const REST_OF: Record<RowState, (i: JobItem) => Rest | undefined> = {
 export const restOf = (i: JobItem): Rest | undefined => REST_OF[stateOf(i)](i);
 
 export const FILTERS = {
-  media: ["all", "ready", "waiting", "exists"],
-  rules: ["all", "changed", "unchanged"],
+  media: ["all", "ready", "waiting", "exists", "skipped"],
+  rules: ["all", "changed", "unchanged", "skipped"],
 } as const;
-export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged";
+export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged" | "skipped";
 
 export const isChanged = (i: JobItem) => stateOf(i) !== "skipped" && Boolean(i.targetPath) && i.targetPath !== i.sourcePath;
 

@@ -3388,6 +3388,7 @@
   "rename_twoEach": "Two episodes each",
   "rename_manyEach": "{n} episodes each",
   "rename_comesAlong": "Comes along: {files}",
+  "rename_companionTaken": "{file}: Already at the target. Stays here as long as “Skip” is chosen below.",
   "rename_otherEpisode": "Other episode",
   "rename_otherFolder": "Other target folder",
   "rename_folderReset": "Remove own target",
@@ -3416,6 +3417,7 @@
   "rename_filterExists": "Already there",
   "rename_filterChanged": "Changed",
   "rename_filterUnchanged": "Unchanged",
+  "rename_filterSkipped": "Skipped",
   "rename_waiting": [
     {
       "declarations": ["input n", "input count", "local countPlural = count: plural"],

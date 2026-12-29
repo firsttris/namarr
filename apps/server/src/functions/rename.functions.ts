@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { chooseMatchInput, id } from "~/lib/inputs";
-import { jobLeftovers, listEpisodes, listSources, wouldReplace } from "~/server/rename.server";
+import { jobLeftovers, listEpisodes, listSources, takenCompanions, wouldReplace } from "~/server/rename.server";
 import { authed } from "./middleware";
 
 /** What the rename page and the page of a rule ask besides the jobs. */
@@ -38,3 +38,8 @@ export const getReplacements = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ jobId: id, itemIds: z.array(id).optional() }))
   .handler(async ({ data, context: { rt } }) => wouldReplace(rt.db, data.jobId, data.itemIds));
+
+export const getTakenCompanions = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ jobId: id, itemId: id }))
+  .handler(async ({ data, context: { rt } }) => takenCompanions(rt.db, data.jobId, data.itemId));

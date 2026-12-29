@@ -1,7 +1,7 @@
 import { msg } from "@namarr/core/i18n";
 import type { JobItem } from "@namarr/db/types";
 import { describe, expect, it } from "vitest";
-import { filterRows, groupItems, isPicked, needsAnswer, restOf, runnable, stateOf, togglePick, wayOf } from "~/lib/rename-view";
+import { FILTERS, filterRows, groupItems, isPicked, needsAnswer, restOf, runnable, stateOf, togglePick, wayOf } from "~/lib/rename-view";
 
 const counts = (video: number, audio: number, other: number, archive = 0) => ({ video, audio, other, archive });
 const item = (id: number, source: string, extra: { [K in keyof JobItem]?: unknown } = {}): JobItem =>
@@ -144,5 +144,14 @@ describe("Umbenennen: was nach dem Lauf liegen geblieben ist", () => {
     // Behält ihren Namen: sie ist, wo sie hingehört, außer ein Begleiter soll noch umziehen
     expect(at({ targetPath: "/a.mkv" })).toBeUndefined();
     expect(at({ targetPath: "/a.mkv", companions: [{ from: "/a.srt", to: "/b.srt" }] })).toBe("open");
+  });
+});
+
+describe("Umbenennen: übersprungene filtern", () => {
+  it("ausgelassene und übersprungene Dateien haben ihren eigenen Filter, auf beiden Wegen", () => {
+    const items = [item(1, "/s/a.mkv"), item(2, "/s/b.mkv", { excluded: true }), item(3, "/s/c.mkv", { state: "skipped" })];
+    expect(FILTERS.media).toContain("skipped");
+    expect(FILTERS.rules).toContain("skipped");
+    expect(filterRows(items, "", "skipped").map((i) => i.id)).toEqual([2, 3]);
   });
 });

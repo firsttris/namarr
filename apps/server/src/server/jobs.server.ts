@@ -988,6 +988,11 @@ export class JobService {
   /** Per job, which change set a key last. */
   private readonly patchedBy = new Map<number, Map<string, number>>();
 
+  /** After a change of these files by hand. */
+  private previewAfter(jobId: number, itemIds: Iterable<number>) {
+    return this.computePreview(jobId, undefined, undefined, 1, undefined, undefined, new Set(itemIds));
+  }
+
   private async computePreview(
     jobId: number,
     change?: TargetPatch & { order: number },
@@ -996,13 +1001,18 @@ export class JobService {
     onProgress?: (done: number, total: number) => void,
     /** What the analysis read already is not read again. */
     probe = this.deps.probe,
+    /**
+     * A change of these files by hand: a failed one among the others that keeps its names stays failed, with its
+     * reason. Without it the preview is computed anew for all of them, and a failed file has its turn again.
+     */
+    acted?: ReadonlySet<number>,
   ): Promise<ReturnType<typeof countItemsByState>> {
     const { db } = this.deps;
     let job = getJob(db, jobId);
     if (!job) throw new JobError(JOB_NOT_FOUND);
     const again = () => {
       if (round >= MAX_ROUNDS) throw new JobError(JOB_BUSY);
-      return this.computePreview(jobId, change, only, round + 1, onProgress, probe);
+      return this.computePreview(jobId, change, only, round + 1, onProgress, probe, acted);
     };
     job = this.dropStaleConsent(job);
     const { order = 0, ...asked } = change ?? {};
@@ -1130,6 +1140,8 @@ export class JobService {
           conflict: item.conflict,
           companions: item.companions,
         };
+        const names = (v: typeof before) => JSON.stringify([v.targetPath, v.companions.map((c) => c.to)]);
+        if (acted && !acted.has(item.id) && item.state === "failed" && names(next) === names(before)) next.state = "failed";
         if (JSON.stringify(next) === JSON.stringify(before)) return;
         updates.push({ id: item.id, values: next });
         changed.push(item.id);
@@ -1220,7 +1232,7 @@ export class JobService {
     Object.assign(values, await this.itemChanges(item, job, change));
     this.assertUnchanged(item);
     updateItem(db, itemId, values);
-    await this.computePreview(item.jobId);
+    await this.previewAfter(item.jobId, [itemId]);
     return getItem(db, itemId)!;
   }
 
@@ -1311,7 +1323,7 @@ export class JobService {
     const best = matchFor(items[0]!).best!;
     if (remember && pattern)
       saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
-    await this.computePreview(jobId);
+    await this.previewAfter(jobId, asked);
   }
 
   /**
@@ -1360,7 +1372,10 @@ export class JobService {
         });
       });
     });
-    await this.computePreview(jobId);
+    await this.previewAfter(
+      jobId,
+      ordered.map((o) => o.item.id),
+    );
   }
 
   /** Inbox files by job, without the ones already renamed; throws when one of the jobs is busy. */
@@ -1431,7 +1446,10 @@ export class JobService {
         const best = matchFor(items[0]!).best!;
         if (remember && pattern)
           saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
-        await this.computePreview(job.id);
+        await this.previewAfter(
+          job.id,
+          items.map((i) => i.id),
+        );
         parkAgain(items);
       }
     }
@@ -1454,7 +1472,10 @@ export class JobService {
     });
     let changed = 0;
     for (const { job, items } of chosen) {
-      await this.computePreview(job.id);
+      await this.previewAfter(
+        job.id,
+        items.map((i) => i.id),
+      );
       if (!ignored) for (const { id } of items) this.park(getItem(db, id)!, job);
       changed += items.length;
     }
@@ -1512,7 +1533,10 @@ export class JobService {
     const pattern = overridePattern(parsed);
     if (change.remember && pattern)
       saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
-    await this.computePreview(item.jobId);
+    await this.previewAfter(
+      item.jobId,
+      siblings.map((i) => i.id),
+    );
     return getItem(db, item.id)!;
   }
 
@@ -1551,7 +1575,7 @@ export class JobService {
       db.transaction(() => {
         for (const id of ids) updateItem(db, id, { approved: true });
       });
-      await this.computePreview(jobId);
+      await this.previewAfter(jobId, ids);
       ready.set(
         jobId,
         ids.filter((id) => getItem(db, id)?.state === "ready"),
@@ -1586,7 +1610,10 @@ export class JobService {
       }
       updateJob(db, jobId, { config: { ...job.config, replace } });
     });
-    await this.computePreview(jobId);
+    await this.previewAfter(
+      jobId,
+      picks.map((p) => p.itemId),
+    );
     void this.executeNow(jobId, { itemIds: picks.map((p) => p.itemId), action: "move" }).catch((err) =>
       this.deps.log.error({ err, jobId }, "Replacing did not run"),
     );
