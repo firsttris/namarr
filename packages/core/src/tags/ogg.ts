@@ -4,7 +4,7 @@
  * new numbers and checksums, their content stays.
  */
 import { type Parsed, unreadable, unsupported } from "./format.ts";
-import { bytesOf, lengthOf, type Piece, sha256, span } from "./pieces.ts";
+import { bytesOf, lengthOf, type Piece, sha256, sha256Of, span } from "./pieces.ts";
 import { keptComments, parseComments, readComments, writeComments } from "./vorbis.ts";
 
 const CRC = new Uint32Array(256).map((_, i) => {
@@ -193,6 +193,6 @@ export function parseOgg(data: Buffer): Parsed {
       ...keptComments(packet.data, magic.length, comments, fields),
     ],
     // What each page says of its sound: where it stands, how it is cut, and its bytes
-    audio: () => sha256(...audioPages.flatMap((p) => [data.subarray(p.at + 4, p.at + 18), data.subarray(p.at + 26, p.end)])),
+    audio: () => sha256Of(audioPages.flatMap((p) => [data.subarray(p.at + 4, p.at + 18), data.subarray(p.at + 26, p.end)])),
   };
 }

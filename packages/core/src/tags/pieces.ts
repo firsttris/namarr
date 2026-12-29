@@ -8,7 +8,10 @@ export type Piece = { at: number; length: number } | Uint8Array;
 
 export const span = (at: number, end: number): Piece => ({ at, length: end - at });
 
-export const sha256 = (...data: Uint8Array[]) => {
+export const sha256 = (...data: Uint8Array[]) => sha256Of(data);
+
+/** For more parts than a call takes as arguments: a long file has hundreds of thousands of pages. */
+export const sha256Of = (data: Uint8Array[]) => {
   const hash = createHash("sha256");
   for (const part of data) hash.update(part);
   return hash.digest("hex");

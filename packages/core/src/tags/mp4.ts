@@ -3,7 +3,7 @@
  * grows and the audio follows it, the chunk offsets (stco, co64) move with it.
  */
 import { clean, type Parsed, uint32, unreadable, unsupported } from "./format.ts";
-import { type Piece, sha256, span } from "./pieces.ts";
+import { type Piece, sha256, sha256Of, span } from "./pieces.ts";
 import type { Field, TagValues } from "./types.ts";
 
 const TEXT: Partial<Record<Field, string>> = {
@@ -299,9 +299,9 @@ export function parseMp4(data: Buffer): Parsed {
     ],
     // Each chunk where its table says it is: a table that was not moved along points at other bytes
     audio: () =>
-      sha256(
+      sha256Of([
         ...media.map((m) => data.subarray(m.at + m.head, m.end)),
         ...tables.flatMap((t) => Array.from({ length: t.count }, (_, i) => data.subarray(offsetAt(t, i), offsetAt(t, i) + 32))),
-      ),
+      ]),
   };
 }
