@@ -65,6 +65,11 @@ export function encodeArgs(video: VideoSource, { format, quality }: Choice, thre
     // Every frame stays, none twice: the pictures compared are the same ones
     "-fps_mode:v",
     "passthrough",
+    // And keeps its time: otherwise times are rounded to the steps of one frame rate, which a variable one has not
+    "-enc_time_base:v",
+    "demux",
+    // Off unless asked for: the captions would be gone without a word
+    ...(video.captions && format === "h265" ? ["-a53cc", "1"] : []),
     ...(color.primaries ? ["-color_primaries", color.primaries] : []),
     ...(color.transfer ? ["-color_trc", TRANSFER_OPTION[color.transfer] ?? color.transfer] : []),
     // RGB (`gbr`) becomes YUV: the matrix of the source would be wrong for it

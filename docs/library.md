@@ -323,9 +323,9 @@ and **Hide**.
 The new file is written next to the old one, under a hidden name that no scan and no media server takes for a video.
 All sound tracks, subtitles, chapters, attachments and covers, their languages and default and forced marks, HDR10 and
 HLG data, resolution and frame rate are kept; sound that MKV cannot hold as it is (Blu-ray and DVD PCM) becomes FLAC
-without loss, and MP4 subtitles become SRT. Before it takes the place of the old file, namarr checks that all of this is
+without loss, and MP4 subtitles become SRT. Data tracks, such as the timecode or the telemetry of a camera, are not kept. Before it takes the place of the old file, namarr checks that all of this is
 there, that the running time and the number of pictures and packets are the same, and that the new file can be read to
-its end. **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
+its end, every picture and sound decoded once. **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
 the new file is too large.
 
 The original stays next to it as a [backup](#backups-of-replaced-and-deleted-files), and the history can undo the
@@ -337,9 +337,9 @@ rest of the name stays as it is, even if it names the old codec (`x264`).
 
 **Not converted, with the reason:** Dolby Vision and HDR10+ (their picture data would be lost), interlaced video (DVD,
 TV recordings, also where only the storage is interlaced), damaged or incomplete files, files without a running time or
-resolution, symbolic links, several video tracks, a picture marked as rotated, chapters in an order of their own, and
+resolution, symbolic links, several video tracks, closed captions inside the picture when AV1 is chosen (H.265 keeps them), a picture marked as rotated, chapters in an order of their own, and
 MKV tracks with a more precise language than ffmpeg can write (`pt-BR` next to `por`). A file that changed, moved or
-disappeared since you started it, or whose folder cannot be reached, is left out and the queue goes on. namarr checks the
+disappeared since you started it is left out and the queue goes on. One whose drive is not there waits for it. namarr checks the
 free space before each file and while it runs, and never writes into the last 200 MB.
 
 H.265 cannot take a picture of an odd width or height. It needs `ffmpeg` and `ffprobe`, with `libx265` and `libsvtav1`
@@ -519,8 +519,8 @@ The bar at the bottom says how many films are ticked and their size. It acts on 
 
 - **Keep** takes them out of the list. The filter **Kept** shows them again, where *Stop keeping* takes it back. What you
   kept under *Sort out* is still kept.
-- **Shrink** opens the same window as [Make a video smaller](#make-a-video-smaller) for one ticked file, with the same
-  estimate. With several files ticked it waits: the window takes one at a time.
+- **Shrink** opens the same window as [Make a video smaller](#make-a-video-smaller) for the ticked files, with the same
+  estimate.
 - **Remove** opens the preview below.
 
 With the filter **Duplicates**, each film has its versions under it, the best first, each with its own checkbox. The bar

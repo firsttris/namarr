@@ -2255,6 +2255,7 @@ export class JobService {
             fromPath: o.fromPath,
             toPath: o.toPath,
             restore: o.restore,
+            ...(o.action === "convert" ? { converted: true } : {}),
             ...(replaced.has(o.id) ? { restored: replaced.get(o.id)!.old.file, entry: replaced.get(o.id)!.entry } : {}),
           })),
       );

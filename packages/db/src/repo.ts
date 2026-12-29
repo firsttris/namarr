@@ -61,6 +61,10 @@ export type ItemStateName = (typeof ITEM_STATES)[number];
 
 // ---------- settings ----------
 
+/** What the queue of conversions keeps (`conversions.ts`): no settings of the user. */
+export const CONVERT_PAUSED = "convertPaused";
+export const CONVERT_LEFTOVERS = "convertLeftovers";
+
 export type Settings = {
   tmdbApiKey?: string;
   tvdbApiKey?: string;
@@ -235,6 +239,8 @@ export function getSettings(db: AnyDb): Settings {
     [PAUSE]: _,
     [TRACK_STEPS]: __,
     [CHECKSUM_RUN]: ___,
+    [CONVERT_PAUSED]: ____,
+    [CONVERT_LEFTOVERS]: _____,
     ...stored
   } = Object.fromEntries(rows.map((r) => [r.key, r.valueJson])) as Record<string, unknown>;
   const result = { ...DEFAULT_SETTINGS, ...stored } as Settings;
@@ -767,7 +773,11 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
           eq(operations.fromPath, at),
           gt(operations.id, id),
           isNull(operations.undoneAt),
-          inArray(operations.action, ["move", "rename"]),
+          // A conversion that changed the container renamed the file too
+          or(
+            inArray(operations.action, ["move", "rename"]),
+            and(eq(operations.action, "convert"), ne(operations.fromPath, operations.toPath)),
+          ),
         ),
       )
       .orderBy(operations.id)

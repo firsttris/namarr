@@ -4,10 +4,14 @@ import * as path from "node:path";
 import {
   type Choice,
   choiceKey,
+  conversionPartOf,
   convertVideo,
   encodeArgs,
+  endOrphanedConversion,
+  exists,
   FORMATS,
   inspectVideo,
+  isInside,
   lookToConvert,
   mapLimit,
   msg,
@@ -26,29 +30,30 @@ import {
   addConversion,
   allowedRoots,
   type Conversion,
-  type ConvertSchedule,
   conversionOperation,
+  convertLeftovers,
   type Db,
   getConversion,
-  getConvertSchedule,
   getLibraryFileById,
+  getLibraryFileByPath,
   getSettings,
   insertOperation,
   isBeingHandled,
+  isConvertPaused,
   type LibraryFileRow,
   listConversions,
   listEncodeSpeeds,
   moveLibraryFilePath,
-  nextConversion,
+  noteConvertLeftover,
   removeConversions,
+  removeLibraryFileByPath,
   saveEncodeSpeed,
   setConversion,
-  setConvertSchedule,
+  setConvertPaused,
   setFileSize,
 } from "@namarr/db";
 import { convertSeconds, resolutionClass, type Speed } from "~/lib/encode-speed";
 import { convertedSize, convertRefusal } from "~/lib/library-savings";
-import { windowAt } from "~/lib/night";
 import type { EventBus } from "./events.server.ts";
 import { isThere } from "./job-recovery.server.ts";
 
@@ -72,7 +77,6 @@ export type ConvertDeps = {
   refresh: () => Promise<void>;
   /** Somebody watches, or a sample runs: nothing is measured then. */
   busy?: () => boolean;
-  now?: () => Date;
   pollMs?: number;
   freeSpace?: (dir: string) => Promise<number | undefined>;
 };
@@ -130,9 +134,8 @@ export type QueueItem = {
 export type QueueState = {
   items: QueueItem[];
   paused: boolean;
-  night: ConvertSchedule["night"];
   /** Why nothing is being converted although something waits. */
-  waiting?: "paused" | "night";
+  waiting?: "paused";
 };
 
 /** Leaves one processor to the rest of the machine. */
@@ -170,10 +173,6 @@ export class ConvertService {
   private timer?: ReturnType<typeof setInterval>;
 
   constructor(private readonly deps: ConvertDeps) {}
-
-  private now() {
-    return this.deps.now?.() ?? new Date();
-  }
 
   private emit() {
     this.deps.bus.emit({ type: "convert.progress" });
@@ -260,7 +259,21 @@ export class ConvertService {
   }
 
   private isOpen(fileId: number): boolean {
-    return listConversions(this.deps.db).some((c) => c.fileId === fileId && (c.state === "queued" || c.state === "running"));
+    // Also one whose exchange of the files is still to be settled
+    return listConversions(this.deps.db).some(
+      (c) => c.fileId === fileId && (c.state === "queued" || c.state === "running" || Boolean(c.step)),
+    );
+  }
+
+  /**
+   * Whether the drive of the file is there. A missing file in a folder that is there is gone; a missing folder, or a
+   * library folder with nothing at all in it (an unmounted drive), is waited for.
+   */
+  private async reachable(file: string): Promise<boolean> {
+    if ((await isThere(path.dirname(file))) !== true) return false;
+    if ((await isThere(file)) === true) return true;
+    const root = allowedRoots(getSettings(this.deps.db)).find((r) => isInside(file, r));
+    return !root || (await fs.readdir(root).catch(() => [])).length > 0;
   }
 
   /** Every file with what it would become, and what is left out. Reads the files, changes nothing. */
@@ -333,12 +346,6 @@ export class ConvertService {
     return { queued, skipped };
   }
 
-  private waiting(): "paused" | "night" | undefined {
-    const { paused, night } = getConvertSchedule(this.deps.db);
-    if (paused) return "paused";
-    return night.enabled && !windowAt(this.now(), night).open ? "night" : undefined;
-  }
-
   /** What became of the old file of a finished conversion. */
   private async originalOf(c: Conversion): Promise<Pick<QueueItem, "original" | "undone">> {
     const found = c.state === "done" ? conversionOperation(this.deps.db, c.path) : undefined;
@@ -350,7 +357,7 @@ export class ConvertService {
   }
 
   async list(): Promise<QueueState> {
-    const { paused, night } = getConvertSchedule(this.deps.db);
+    const paused = isConvertPaused(this.deps.db);
     const items = await mapLimit(listConversions(this.deps.db), 4, async (c): Promise<QueueItem> => {
       const original = await this.originalOf(c);
       const running = this.current?.id === c.id ? this.current : undefined;
@@ -372,13 +379,13 @@ export class ConvertService {
       };
     });
     const open = items.some((i) => i.state === "queued" || i.state === "running");
-    return { items, paused, night, waiting: open ? this.waiting() : undefined };
+    return { items, paused, waiting: open && paused ? "paused" : undefined };
   }
 
   /** Stops or continues the running one as the settings say, and begins the next where nothing runs. */
   async tick(): Promise<void> {
     if (this.stopped) return;
-    const held = Boolean(this.waiting());
+    const held = isConvertPaused(this.deps.db);
     const current = this.current;
     if (current) {
       if (current.pause.paused === held) return;
@@ -389,10 +396,19 @@ export class ConvertService {
       return;
     }
     // Left from a drive that was away
-    if (listConversions(this.deps.db).some((c) => c.step && c.state !== "queued")) await this.recover();
-    if (held || this.current || this.stopped) return;
-    const next = nextConversion(this.deps.db);
-    if (!next) return;
+    if (convertLeftovers(this.deps.db).length || listConversions(this.deps.db).some((c) => c.step)) await this.recover();
+    if (held) return;
+    // The first whose drive is there: one that is away keeps waiting and holds up nothing
+    let next: Conversion | undefined;
+    for (const row of listConversions(this.deps.db)) {
+      if (row.state !== "queued" || row.step) continue;
+      if (await this.reachable(getLibraryFileById(this.deps.db, row.fileId)?.path ?? row.path)) {
+        next = row;
+        break;
+      }
+    }
+    // Asked after all the waiting: two ticks start one
+    if (!next || this.current || this.stopped || getConversion(this.deps.db, next.id)?.state !== "queued") return;
     const running: Current = {
       id: next.id,
       abort: new AbortController(),
@@ -412,19 +428,13 @@ export class ConvertService {
   }
 
   pause(): void {
-    setConvertSchedule(this.deps.db, { paused: true });
+    setConvertPaused(this.deps.db, true);
     void this.tick();
     this.emit();
   }
 
   resume(): void {
-    setConvertSchedule(this.deps.db, { paused: false });
-    void this.tick();
-    this.emit();
-  }
-
-  setNight(night: ConvertSchedule["night"]): void {
-    setConvertSchedule(this.deps.db, { night });
+    setConvertPaused(this.deps.db, false);
     void this.tick();
     this.emit();
   }
@@ -460,6 +470,11 @@ export class ConvertService {
       if (!found) throw new Error(msg("sample_refused_missing"));
       // Renamed by namarr meanwhile: the same file under its new name
       file = found.path;
+      // The drive went since it was picked
+      if (!(await this.reachable(file))) {
+        setConversion(db, row.id, { state: "queued" });
+        return;
+      }
       const stat = await this.reach(file);
       if (stat.size !== row.size || Math.round(stat.mtimeMs) !== row.mtime) throw new Error(msg("tracks_refused_changed"));
       if (isBeingHandled(db, file)) throw new Error(msg("tracks_refused_busy"));
@@ -474,6 +489,7 @@ export class ConvertService {
         pollMs: this.deps.pollMs,
         freeSpace: this.deps.freeSpace,
         expected: convertedSize(found, choice),
+        onPart: () => noteConvertLeftover(db, file, true),
         onStep: (step) => setConversion(db, row.id, { step }),
         onProgress: (progress) => {
           if (Date.now() - reported < REPORT_MS) return;
@@ -516,7 +532,15 @@ export class ConvertService {
       if (!cancelled) log.warn({ file, error: (e as Error).message }, "Conversion failed");
       // Whatever is left of the exchange is settled, and a finished one gets into the history
       if (getConversion(db, row.id)?.step) await this.recover().catch((err) => log.error({ err }, "Left over of a conversion stays"));
+    } finally {
+      await this.settleLeftover(file);
     }
+  }
+
+  /** Forgets the file once it is seen that nothing of a conversion lies next to it. */
+  private async settleLeftover(file: string): Promise<void> {
+    if (!convertLeftovers(this.deps.db).includes(file) || !(await this.reachable(file))) return;
+    if (!(await exists(conversionPartOf(file)))) noteConvertLeftover(this.deps.db, file, false);
   }
 
   /** The new file into the history and the library, all at once. */
@@ -535,41 +559,72 @@ export class ConvertService {
         createdDirs: [],
         executedAt: new Date(),
       });
-      if (record.from !== record.to) moveLibraryFilePath(db, record.from, record.to);
+      if (record.from !== record.to) {
+        // An entry under the new name says nothing: no file was there
+        const wrong = getLibraryFileByPath(db, record.from)?.wrongTarget;
+        removeLibraryFileByPath(db, record.to);
+        // What was known of a wrong name stays known
+        const next = wrong ? targetOf(wrong) : null;
+        moveLibraryFilePath(db, record.from, record.to, next === record.to ? null : next);
+      }
       setFileSize(db, record.to, record.size);
       setConversion(db, row.id, { state: "done", reason: null, newSize: record.size, step: null, progress: 1, finishedAt: new Date() });
     });
   }
 
+  private recovering?: Promise<void>;
+
   /** After a crash, a full or a lost drive: the half file goes, a finished exchange gets into the history. */
-  private async recover(): Promise<void> {
+  private recover(): Promise<void> {
+    // One at a time: two would put the same exchange into the history twice
+    this.recovering ??= this.settleAll().finally(() => {
+      this.recovering = undefined;
+    });
+    return this.recovering;
+  }
+
+  private async settleAll(): Promise<void> {
     const { db, log } = this.deps;
-    for (const row of listConversions(db)) {
-      if (this.current?.id === row.id || (row.state !== "running" && !row.step)) continue;
+    const busy = () => (this.current ? getConversion(db, this.current.id) : undefined);
+    for (const { id } of listConversions(db)) {
+      const row = getConversion(db, id);
+      if (!row || this.current?.id === id || (row.state !== "running" && !row.step)) continue;
       try {
-        // A drive that hangs or is not there: it waits
-        if ((await isThere(path.dirname(row.path))) !== true) {
-          if (row.state === "running") setConversion(db, row.id, { state: "failed", reason: msg("convert_error_unreachable") });
-          continue;
+        // Whatever the drive says now: something may lie there, and the row waits for its turn again
+        if (row.state === "running") {
+          noteConvertLeftover(db, row.path, true);
+          setConversion(db, id, { state: "queued", progress: 0 });
         }
+        // A drive that hangs or is not there: it waits
+        if (!row.step || (await isThere(path.dirname(row.path))) !== true) continue;
         await this.deps.inFileQueue(async () => {
-          if (row.step) {
-            const { done, record } = await recoverReplace(row.step);
-            if (record) return this.commit(row, record);
-            if (!done) {
-              // The folder is there, the files are not: nothing runs, and the row can be cleared away
-              if (row.state === "running") setConversion(db, row.id, { state: "failed", reason: msg("sample_refused_missing") });
-              return;
-            }
+          const now = getConversion(db, id);
+          if (!now?.step) return;
+          await endOrphanedConversion(now.path);
+          const { done, record } = await recoverReplace(now.step);
+          if (record) return this.commit(now, record);
+          if (done) setConversion(db, id, { step: null });
+          // The folder is there, the files are not: nothing runs, and the row can be cleared away
+          else if (now.state === "queued") {
+            setConversion(db, id, { state: "failed", step: null, reason: msg("sample_refused_missing") });
           }
-          await removeConversionLeftovers(row.path);
-          setConversion(db, row.id, {
-            step: null,
-            ...(row.state === "running" ? { state: "queued" as const, progress: 0 } : {}),
-          });
         });
       } catch (err) {
         log.error({ err, file: row.path }, "Left over of a conversion could not be tidied up");
+      }
+    }
+    for (const file of convertLeftovers(db)) {
+      // What the running one writes, and what an open exchange may still need, stays
+      if (busy()?.path === file || listConversions(db).some((c) => c.step && c.path === file)) continue;
+      try {
+        if (!(await this.reachable(file))) continue;
+        await this.deps.inFileQueue(async () => {
+          await endOrphanedConversion(file);
+          await removeConversionLeftovers(file);
+          noteConvertLeftover(db, file, false);
+        });
+      } catch (err) {
+        log.error({ err, file }, "Left over of a conversion could not be tidied up");
       }
     }
   }

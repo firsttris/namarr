@@ -29,6 +29,8 @@ export type VideoSource = {
   /** More colour resolution than 4:2:0, which is what comes out. */
   reducedColor: boolean;
   hdr?: "HDR10" | "HLG";
+  /** Closed captions inside the picture (CEA-608/708), often the only subtitles of a broadcast or a DVD. */
+  captions?: boolean;
   mastering?: MasteringDisplay;
   contentLight?: { maxContent: number; maxAverage: number };
   color: { primaries?: string; transfer?: string; matrix?: string; range?: string };
@@ -116,6 +118,7 @@ export function videoFrom(json: ProbeJson, file: string): VideoSource | Refused 
     pixelAspect: aspect > 0 && Number.isFinite(aspect) ? aspect : 1,
     tenBit: /(?:10|12|16)(?:le|be)$/.test(video.pix_fmt ?? ""),
     reducedColor: /422|444|440|rgb|bgr|gbr/.test(video.pix_fmt ?? ""),
+    ...(has(/a53|closed captions/i) ? { captions: true } : {}),
     hdr: video.color_transfer === "smpte2084" ? "HDR10" : video.color_transfer === "arib-std-b67" ? "HLG" : undefined,
     mastering: mastering(side.find((d) => d.side_data_type === "Mastering display metadata")),
     contentLight: light ? { maxContent: Number(light.max_content) || 0, maxAverage: Number(light.max_average) || 0 } : undefined,

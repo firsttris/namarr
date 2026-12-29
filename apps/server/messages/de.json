@@ -2614,7 +2614,6 @@
   "convert_hardlinked": "Die Datei liegt noch unter einem zweiten Namen (etwa ein Download, der verteilt wird): Durch das Verkleinern wird nichts frei.",
   "convert_pause": "Anhalten",
   "convert_resume": "Weiter",
-  "convert_waitsNight": "Wartet bis zur Nacht: {choice}",
   "convert_queued": "Wartet: {choice}",
   "convert_running": "Wird verkleinert: {choice}",
   "convert_kept": "Wurde nicht mindestens 10 % kleiner: Das Original bleibt.",
@@ -2646,6 +2645,11 @@
   "convert_inBackupShared": "Das Original liegt noch in der Sicherung und außerdem unter einem zweiten Namen: Auch sein Löschen macht nichts frei.",
   "convert_playNew": "Neue Datei abspielen",
   "convert_deleteOriginal": "Original löschen",
+  "convert_refused_captions": "Im Bild stecken Untertitel (Closed Captions), die AV1 nicht mitnehmen kann. Mit H.265 bleiben sie.",
+  "convert_nowThen": "{now} → {after}",
+  "convert_looking": "Dateien werden angesehen ({n}) …",
+  "convert_start": "Verkleinern ({n})",
+  "convert_hardlinkedSome": "Dateien, die noch unter einem zweiten Namen liegen: {n}. Bei ihnen wird durch das Verkleinern nichts frei.",
   "library_tabCleanup": "Aufräumen",
   "clean_head": [
     {
@@ -2766,5 +2770,14 @@
   "gone_skip_version": "Eine andere Fassung dieses Films ist nicht mehr da. Darum wurde nichts gelöscht.",
   "clean_shrink": "Verkleinern",
   "clean_shrinkSize": "Verkleinern −{size}",
-  "clean_shrinkOne": "Verkleinern geht für eine Datei auf einmal"
+  "clean_films": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Film",
+        "nPlural=other": "{n} Filme"
+      }
+    }
+  ]
 }

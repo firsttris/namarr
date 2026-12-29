@@ -777,7 +777,7 @@ function LibraryTitlePage() {
           onClose={() => setRemoving(null)}
         />
       )}
-      {converting && <ConvertDialog fileId={converting.fileId} name={converting.name} onClose={() => setConverting(null)} />}
+      {converting && <ConvertDialog fileIds={[converting.fileId]} name={converting.name} onClose={() => setConverting(null)} />}
       {confirmDialog}
     </div>
   );

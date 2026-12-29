@@ -61,7 +61,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
   const [ticks, setTicks] = useState<ReadonlyMap<number, string>>(new Map());
   const [reviewing, setReviewing] = useState<{ id: number; versions: number[]; mark: string }[]>();
   /** The files the dialog for shrinking is open for. */
-  const [converting, setConverting] = useState<{ fileId: number; name: string }>();
+  const [converting, setConverting] = useState<{ fileIds: number[]; name: string }>();
 
   const hasKept = data.films.some((f) => f.kept);
   const notes = NOTES.filter((n) => (n === "kept" ? hasKept : n === "never" || n === "long" ? data.watchKnown : true));
@@ -108,9 +108,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
       versions: versions.map((v) => v.id),
       mark: ticks.get(versions[0]!.id)!,
     }));
-  // The dialog for shrinking takes one file
   const files = picked.chosen.flatMap((c) => c.versions.flatMap((v) => v.files));
-  const one = files.length === 1 ? files[0] : undefined;
   const done = () => {
     setTicks(new Map());
     return qc.invalidateQueries({ queryKey: ["cleanup"] });
@@ -237,7 +235,6 @@ function Loaded({ data }: { data: CleanupOverview }) {
       >
         <div aria-live="polite" className="min-w-0 text-[15px] font-semibold text-strong">
           {summary}
-          {files.length > 1 && !kept && <div className="text-xs font-normal text-muted">{m.clean_shrinkOne()}</div>}
           {picked.films.length > MAX && <div className="text-xs font-normal text-muted">{m.sort_firstOnly({ n: MAX })}</div>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -260,7 +257,17 @@ function Loaded({ data }: { data: CleanupOverview }) {
                   {m.gone_keep()}
                 </Button>
               )}
-              <Button className="h-11" disabled={!one} onClick={() => one && setConverting({ fileId: one, name: picked.films[0]!.title })}>
+              <Button
+                className="h-11"
+                disabled={!files.length}
+                onClick={() =>
+                  setConverting({
+                    // As the dialog takes at most
+                    fileIds: files.slice(0, 1000),
+                    name: picked.films.length === 1 ? picked.films[0]!.title : m.clean_films({ n: picked.films.length }),
+                  })
+                }
+              >
                 {picked.savings ? m.clean_shrinkSize({ size: size(picked.savings) }) : m.clean_shrink()}
               </Button>
               <Button variant="accent" className="h-11" disabled={!picked.versions} onClick={() => setReviewing(asked().slice(0, MAX))}>
@@ -270,7 +277,7 @@ function Loaded({ data }: { data: CleanupOverview }) {
           )}
         </div>
       </section>
-      {converting && <ConvertDialog fileId={converting.fileId} name={converting.name} onClose={() => setConverting(undefined)} />}
+      {converting && <ConvertDialog fileIds={converting.fileIds} name={converting.name} onClose={() => setConverting(undefined)} />}
     </div>
   );
 }
