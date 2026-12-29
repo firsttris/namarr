@@ -21,6 +21,8 @@ export const unreadable = (why: string) => new TagError("unreadable", `The file 
 export const unsupported = (why: string) => new TagError("unsupported", `namarr does not write this file: ${why}`);
 
 /** "3" or "3/12", as ID3 writes a number and its total, and some write Vorbis comments. */
+export const notMusic = () => Object.assign(unsupported("no MP3, FLAC, MP4, Ogg Vorbis or Opus"), { notMusic: true });
+
 export function numberPair(text: string | undefined): [number | undefined, number | undefined] {
   const [first, second] = (text ?? "").split("/").map((part) => (/^\s*\d+\s*$/.test(part) && Number(part) > 0 ? Number(part) : undefined));
   return [first, second];

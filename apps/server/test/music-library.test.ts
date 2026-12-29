@@ -1,7 +1,9 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { writeTags } from "@namarr/core/tags";
 import { listAlbums, listLibraryFiles, listLibraryTitles, setSettings, tracksOfAlbum } from "@namarr/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { albumCover, albumDetail, albumOverview } from "~/server/music-overview.server";
 import { goodTags, RELEASE, TRACKS, type World, world } from "./music-library";
 
 let w: World;
@@ -232,5 +234,146 @@ describe("Musik in der Mediathek: Nachschlagen", () => {
     expect(albums()).toHaveLength(6);
     expect(albums().filter((a) => a.lookedUp)).toEqual([]);
     expect(asked).toBeLessThan(6);
+  });
+});
+
+describe("Alben für die Seiten", () => {
+  const detail = async () => albumDetail(w.db, only().id)!;
+
+  it("listet jedes Lied der Veröffentlichung, auch das fehlende", async () => {
+    for (const n of [1, 2]) await w.track(ALBUM, n);
+    await w.track("Alt/First Light", 1);
+    await w.scan();
+    const songs = (await detail()).songList.map((s) => [s.number, s.title, s.state, s.files.length]);
+    expect(songs).toEqual([
+      [1, "Opening", "copies", 2],
+      [2, "Morning Run", "ok", 1],
+      [3, "Long Way Home", "missing", 0],
+      [4, "Last Light", "missing", 0],
+    ]);
+  });
+
+  it("gibt das Cover nur aus dem Musikordner heraus", async () => {
+    await w.track(ALBUM, 1);
+    await fs.writeFile(path.join(w.tmp, "secret.jpg"), Buffer.from([0xff, 0xd8, 0xff, 1]));
+    await fs.symlink(path.join(w.tmp, "secret.jpg"), path.join(w.music, ALBUM, "cover.jpg"));
+    await w.scan();
+    // The picture inside the file is left, the linked one is not read
+    expect(await albumCover(w.db, only().id)).toMatchObject({ type: "image/png" });
+    await fs.rm(path.join(w.music, ALBUM, "cover.jpg"));
+    await fs.writeFile(path.join(w.music, ALBUM, "cover.jpg"), Buffer.from([0xff, 0xd8, 0xff, 2]));
+    await w.scan();
+    expect(await albumCover(w.db, only().id)).toMatchObject({ type: "image/jpeg" });
+    // A link put there after the scan leads out of the folder too
+    await fs.rm(path.join(w.music, ALBUM, "cover.jpg"));
+    await fs.symlink(path.join(w.tmp, "secret.jpg"), path.join(w.music, ALBUM, "cover.jpg"));
+    expect(await albumCover(w.db, only().id)).toMatchObject({ type: "image/png" });
+  });
+
+  it("zeigt nichts von Alben eines Ordners, der kein Musikordner mehr ist", async () => {
+    await w.track(ALBUM, 1);
+    await w.scan();
+    const id = only().id;
+    setSettings(w.db, { folders: [] });
+    expect(albumOverview(w.db)).toEqual([]);
+    expect(albumDetail(w.db, id)).toBeNull();
+    expect(await albumCover(w.db, id)).toBeUndefined();
+  });
+
+  it("behält Ignorieren, wenn die Tags neu geschrieben werden", async () => {
+    const one = await w.put(`${ALBUM}/01.flac`, goodTags(1));
+    await w.scan();
+    w.library.setIgnored(only().id, true);
+    await w.library.idle();
+    await writeTags(one!, { album: "First Light (Deluxe)" });
+    await w.scan();
+    expect(only()).toMatchObject({ ignored: true, title: "First Light (Deluxe)" });
+  });
+
+  it("nimmt das gewählte Album, wenn das Gefundene falsch war", async () => {
+    await w.put("X/y/01.flac", goodTags(1, { album: "Nothing Like It", artist: ["Nobody"], albumArtist: ["Nobody"] }));
+    await w.scan();
+    expect(only().sure).toBe(false);
+    await w.library.assign(only().id, RELEASE);
+    await w.scan();
+    expect(only()).toMatchObject({ sure: true, manual: true, title: "First Light", total: 4 });
+  });
+});
+
+describe("Musik in der Mediathek: nach einem Lauf", () => {
+  const paths = () => albums().flatMap((a) => tracksOfAlbum(w.db, a.id).map((t) => path.relative(w.music, t.path)));
+
+  it("vergisst nicht, was während eines Scans dazukam", async () => {
+    await w.track(ALBUM, 1);
+    let late: Promise<void> | undefined;
+    w.onRead = () => {
+      late ??= w.track("Zweites/Album", 2, { album: "Zweites" }).then((file) => w.library.touched([file]));
+      return late;
+    };
+    await w.scan();
+    await w.library.idle();
+    expect(paths()).toHaveLength(2);
+  });
+
+  it("liest nur die Albumordner der berührten Dateien", async () => {
+    await w.track(ALBUM, 1);
+    await w.track("Other/Other (2000)", 1, { album: "Other" });
+    await w.scan();
+    w.read.length = 0;
+    const two = await w.track(ALBUM, 2);
+    await w.track("Other/Other (2000)", 2, { album: "Other" });
+    w.library.touched([two]);
+    await w.library.idle();
+    expect(w.read).toEqual([two]);
+    expect(paths()).toHaveLength(3);
+  });
+
+  it("nimmt heraus, was aus einem berührten Ordner weggezogen ist, und behält Ignorieren", async () => {
+    const one = await w.put("Old/a/01.flac", goodTags(1));
+    await w.scan();
+    w.library.setIgnored(only().id, true);
+    const moved = path.join(w.music, "New/a/01.flac");
+    await fs.mkdir(path.dirname(moved), { recursive: true });
+    await fs.rename(one, moved);
+    w.library.touched([one, moved]);
+    await w.library.idle();
+    expect(only().ignored).toBe(true);
+    expect(paths()).toEqual(["New/a/01.flac"]);
+  });
+
+  it("tut nichts, wenn keine berührte Datei Musik ist", async () => {
+    await w.track(ALBUM, 1);
+    await w.scan();
+    w.read.length = 0;
+    await w.track(ALBUM, 2);
+    w.library.touched([path.join(w.music, ALBUM, "info.nfo"), path.join(w.tmp, "film.mkv")]);
+    await w.library.idle();
+    expect(w.read).toEqual([]);
+  });
+});
+
+describe("Musik in der Mediathek: was der Scan nicht wiederholt oder verwechselt", () => {
+  it("liest lose Dateien ohne Albumtag im Musikordner nur einmal", async () => {
+    await w.put("single.flac", { album: null, releaseId: null });
+    await w.scan();
+    expect(w.read).toHaveLength(1);
+    w.read.length = 0;
+    await w.scan();
+    expect(w.read).toEqual([]);
+    expect(albums()).toEqual([]);
+  });
+
+  it.each(["tail.m4a", "rich.ogg", "rich.opus"])("zählt ein Bild in %s als Cover", async (name) => {
+    const file = path.join(w.music, "A/B", `01${path.extname(name)}`);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.copyFile(path.join(import.meta.dirname, "../../../packages/core/test/fixtures/tags", name), file);
+    await w.scan();
+    expect(only().embedded).toBe(true);
+  });
+
+  it("lädt für die Liste keine Titellisten", async () => {
+    await w.track(ALBUM, 1);
+    await w.scan();
+    expect(Object.keys(only())).not.toContain("release");
   });
 });

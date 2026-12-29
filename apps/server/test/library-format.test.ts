@@ -66,6 +66,7 @@ const render = (s: Search) => {
       language: "de",
       upcoming: [],
       filmSeries: [],
+      albums: [],
       quasarrConfigured: false,
     },
   };

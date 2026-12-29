@@ -13,7 +13,7 @@ const CRC = new Uint32Array(256).map((_, i) => {
   return r >>> 0;
 });
 
-function crc(crcSoFar: number, data: Uint8Array): number {
+export function crc(crcSoFar: number, data: Uint8Array): number {
   let c = crcSoFar;
   for (let i = 0; i < data.length; i++) c = ((c << 8) ^ CRC[(c >>> 24) ^ data[i]!]!) >>> 0;
   return c;

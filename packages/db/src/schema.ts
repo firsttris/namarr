@@ -826,6 +826,8 @@ export const libraryAlbums = sqliteTable(
     embedded: integer("embedded", { mode: "boolean" }).notNull().default(false),
     size: integer("size").notNull().default(0),
     formats: text("formats_json", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** The song titles, for searching the list. */
+    titles: text("titles").notNull().default(""),
     addedAt: integer("added_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
   },
@@ -837,9 +839,8 @@ export const libraryTracks = sqliteTable(
   "library_tracks",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    albumId: integer("album_id")
-      .notNull()
-      .references(() => libraryAlbums.id, { onDelete: "cascade" }),
+    /** Null: a loose file of no album, noted so that it is not read again. */
+    albumId: integer("album_id").references(() => libraryAlbums.id, { onDelete: "cascade" }),
     path: text("path").notNull().unique(),
     size: integer("size").notNull().default(0),
     mtime: integer("mtime").notNull().default(0),

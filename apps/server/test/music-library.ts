@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { type MediaCandidate, msg, type ProbeInfo } from "@namarr/core";
-import { readTags, type TagChange, writeTags } from "@namarr/core/tags";
+import { readHeader, type TagChange, writeTags } from "@namarr/core/tags";
 import { type Db, openDatabase, setSettings } from "@namarr/db";
 import { DemoMusicProvider, MusicOnlyProvider } from "@namarr/providers";
 import { EventBus } from "~/server/events.server";
@@ -31,6 +31,8 @@ export type World = {
   /** Lengths by path, as ffprobe would give them. */
   lengths: Map<string, number>;
   provider: DemoMusicProvider;
+  /** Awaited while a file's tags are read. */
+  onRead?: (file: string) => unknown;
   library: MusicLibrary;
   put: (relative: string, tags?: TagChange, seconds?: number) => Promise<string>;
   /** A track of the demo album, tagged the way a good rip is. */
@@ -92,9 +94,10 @@ export async function world(releases: MediaCandidate[] = []): Promise<World> {
     log: { info() {}, warn() {}, error() {} },
     provider: () => new MusicOnlyProvider(source),
     probe: async (file) => (lengths.has(file) ? ({ duration: lengths.get(file) } as ProbeInfo) : undefined),
-    readTags: (file) => {
+    read: async (file) => {
       read.push(file);
-      return readTags(file);
+      await world.onRead?.(file);
+      return readHeader(file);
     },
   });
   const put = async (relative: string, tags: TagChange = {}, seconds?: number) => {

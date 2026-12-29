@@ -1,5 +1,5 @@
 /** The albums of the music library and their files (`library_albums`, `library_tracks`). */
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, notInArray, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
 import { libraryAlbums, libraryMusicFolders, libraryTracks } from "./schema.ts";
@@ -10,8 +10,13 @@ export type LibraryAlbumRow = typeof libraryAlbums.$inferSelect;
 export type LibraryTrackRow = typeof libraryTracks.$inferSelect;
 export type MusicFolderRow = typeof libraryMusicFolders.$inferSelect;
 
-export const listAlbums = (db: AnyDb, roots: string[]): LibraryAlbumRow[] =>
-  db.select().from(libraryAlbums).where(inArray(libraryAlbums.rootFolder, roots)).all();
+/** Without the releases: whole tracklists, which no list needs. */
+export type LibraryAlbumListRow = Omit<LibraryAlbumRow, "release">;
+
+const { release: _release, ...listed } = getTableColumns(libraryAlbums);
+
+export const listAlbums = (db: AnyDb, roots: string[]): LibraryAlbumListRow[] =>
+  db.select(listed).from(libraryAlbums).where(inArray(libraryAlbums.rootFolder, roots)).all();
 
 export const getAlbum = (db: AnyDb, id: number): LibraryAlbumRow | undefined =>
   db.select().from(libraryAlbums).where(eq(libraryAlbums.id, id)).get();

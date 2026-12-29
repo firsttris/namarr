@@ -184,3 +184,15 @@ export function filterRows(items: JobItem[], q: string, filter: Filter): JobItem
     return words.every((w) => text.includes(w));
   });
 }
+
+/**
+ * Music: what a run does when every file it takes is in place already, so that the button does not speak of moving
+ * them. Undefined: some file moves, or nothing is asked for.
+ */
+export function inPlaceWork(todo: JobItem[], tags: boolean, coverDue: ReadonlySet<number>): "tags" | "cover" | "both" | undefined {
+  const stays = (i: JobItem) => i.targetPath === i.sourcePath && i.companions.every((c) => !c.to || c.to === c.from);
+  if (!todo.length || !todo.every(stays)) return undefined;
+  const cover = todo.some((i) => coverDue.has(i.id));
+  if (tags) return cover ? "both" : "tags";
+  return cover ? "cover" : undefined;
+}

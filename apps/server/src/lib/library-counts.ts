@@ -64,10 +64,21 @@ export function listedSeries<C extends ListedCollection>(library: Library<Title,
   return narrowedSeries(library, s).filter((c) => stateOf(c) === state);
 }
 
-/** What choosing a kind changes. Between titles and series of films, state and sorting are not the same: they start anew. */
+const listOf = (kind: Kind | undefined) => (kind === "collections" || kind === "music" ? kind : "titles");
+
+/** What choosing a kind changes. Between titles, series of films and albums the choices are not the same: they start anew. */
 export function chosenKind<S extends Filtered>(s: S, kind: Kind): S {
-  const crosses = (kind === "collections") !== (s.show === "collections");
-  return { ...s, show: kind === "all" ? undefined : kind, ...(crosses ? { filter: undefined, rank: undefined } : {}) };
+  const from = listOf(s.show);
+  const to = listOf(kind);
+  const crosses = from !== to;
+  // Albums have no genre, and their state and format are others than those of films
+  const music = crosses && (from === "music" || to === "music");
+  return {
+    ...s,
+    show: kind === "all" ? undefined : kind,
+    ...(crosses ? { filter: undefined, rank: undefined } : {}),
+    ...(music ? { topic: undefined, health: undefined, language: undefined, format: undefined, lack: undefined } : {}),
+  };
 }
 
 export function choiceCounts(library: Library<Title, ListedCollection>, s: Selection) {
@@ -75,7 +86,8 @@ export function choiceCounts(library: Library<Title, ListedCollection>, s: Selec
   const kinds = Object.fromEntries(
     KINDS.map((kind) => {
       const then = chosenKind(s, kind);
-      return [kind, (kind === "collections" ? listedSeries(library, then) : listedTitles(library, then)).length];
+      // Albums are counted by the page that has them
+      return [kind, kind === "music" ? 0 : (kind === "collections" ? listedSeries(library, then) : listedTitles(library, then)).length];
     }),
   ) as Record<Kind, number>;
   const series = collections ? narrowedSeries(library, s) : [];

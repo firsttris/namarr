@@ -57,6 +57,63 @@ const inMeta = (data: Buffer, meta: Box) => meta.at + meta.head + (data.toString
 const childrenOf = (data: Buffer, parent: Box) =>
   boxes(data, parent.type === "meta" ? inMeta(data, parent) : parent.at + parent.head, parent.end);
 
+/** What the items of an `ilst` say. */
+function readItems(data: Buffer, items: Box[]) {
+  const nameOf = (item: Box) => {
+    if (item.type !== "----") return undefined;
+    const parts = childrenOf(data, item);
+    const text = (type: string) => {
+      const found = parts.find((p) => p.type === type);
+      return found && data.toString("utf8", found.at + found.head + 4, found.end);
+    };
+    return text("mean") === MEAN ? text("name")?.toLowerCase() : undefined;
+  };
+  const fieldsOf = (item: Box): Field[] => {
+    if (item.type === "trkn") return ["track", "trackTotal"];
+    if (item.type === "disk") return ["disc", "discTotal"];
+    const name = nameOf(item);
+    if (name !== undefined) return (Object.keys(FREE) as Field[]).filter((f) => FREE[f]!.toLowerCase() === name);
+    return (Object.keys(TEXT) as Field[]).filter((f) => TEXT[f] === item.type);
+  };
+  const datasOf = (item: Box) =>
+    childrenOf(data, item)
+      .filter((b) => b.type === "data")
+      .map((b) => data.subarray(b.at + b.head + 8, b.end));
+
+  const read = (): TagValues => {
+    const values: Record<string, unknown> = {};
+    for (const field of [...Object.keys(TEXT), ...Object.keys(FREE)] as Field[]) {
+      const item = items.find((i) => fieldsOf(i).includes(field));
+      const all = item ? datasOf(item).map((d) => d.toString("utf8")) : [];
+      values[field] = LISTS.has(field) ? all.filter(Boolean) : all[0];
+    }
+    for (const [type, number, total] of [
+      ["trkn", "track", "trackTotal"],
+      ["disk", "disc", "discTotal"],
+    ] as const) {
+      const item = items.find((i) => i.type === type);
+      const value = item && datasOf(item)[0];
+      if (!value || value.length < 6) continue;
+      values[number] = value.readUInt16BE(2) || undefined;
+      values[total] = value.readUInt16BE(4) || undefined;
+    }
+    return clean(values as TagValues);
+  };
+  return { fieldsOf, tags: read() };
+}
+
+/** The tags and whether there is a cover, of a `moov` box read on its own. */
+export function readMoov(data: Buffer): { tags: TagValues; picture: boolean } {
+  const [moov] = boxes(data, 0, data.length);
+  const child = (parent: Box | undefined, type: string) => (parent ? childrenOf(data, parent).find((b) => b.type === type) : undefined);
+  const meta = child(child(moov, "udta"), "meta");
+  const ilst = child(meta, "ilst");
+  const items = ilst ? childrenOf(data, ilst) : [];
+  const handler = child(meta, "hdlr");
+  if (handler && data.toString("latin1", handler.at + 16, handler.at + 20) !== "mdir") throw unsupported("metadata of another kind");
+  return { tags: readItems(data, items).tags, picture: items.some((i) => i.type === "covr") };
+}
+
 export function parseMp4(data: Buffer): Parsed {
   const top = boxes(data, 0, data.length, true);
   const moovs = top.filter((b) => b.type === "moov");
@@ -106,46 +163,7 @@ export function parseMp4(data: Buffer): Parsed {
       if (!media.some((m) => offset >= m.at + m.head && offset < m.end)) throw unreadable("a chunk of audio lies outside the data");
     }
 
-  const nameOf = (item: Box) => {
-    if (item.type !== "----") return undefined;
-    const parts = childrenOf(data, item);
-    const text = (type: string) => {
-      const found = parts.find((p) => p.type === type);
-      return found && data.toString("utf8", found.at + found.head + 4, found.end);
-    };
-    return text("mean") === MEAN ? text("name")?.toLowerCase() : undefined;
-  };
-  const fieldsOf = (item: Box): Field[] => {
-    if (item.type === "trkn") return ["track", "trackTotal"];
-    if (item.type === "disk") return ["disc", "discTotal"];
-    const name = nameOf(item);
-    if (name !== undefined) return (Object.keys(FREE) as Field[]).filter((f) => FREE[f]!.toLowerCase() === name);
-    return (Object.keys(TEXT) as Field[]).filter((f) => TEXT[f] === item.type);
-  };
-  const datasOf = (item: Box) =>
-    childrenOf(data, item)
-      .filter((b) => b.type === "data")
-      .map((b) => data.subarray(b.at + b.head + 8, b.end));
-
-  const read = (): TagValues => {
-    const values: Record<string, unknown> = {};
-    for (const field of [...Object.keys(TEXT), ...Object.keys(FREE)] as Field[]) {
-      const item = items.find((i) => fieldsOf(i).includes(field));
-      const all = item ? datasOf(item).map((d) => d.toString("utf8")) : [];
-      values[field] = LISTS.has(field) ? all.filter(Boolean) : all[0];
-    }
-    for (const [type, number, total] of [
-      ["trkn", "track", "trackTotal"],
-      ["disk", "disc", "discTotal"],
-    ] as const) {
-      const item = items.find((i) => i.type === type);
-      const value = item && datasOf(item)[0];
-      if (!value || value.length < 6) continue;
-      values[number] = value.readUInt16BE(2) || undefined;
-      values[total] = value.readUInt16BE(4) || undefined;
-    }
-    return clean(values as TagValues);
-  };
+  const { fieldsOf, tags } = readItems(data, items);
 
   /** 1: UTF-8, 0: bytes of its own format. */
   const value = (type: number, content: Buffer) => box("data", uint32(type), Buffer.alloc(4), content);
@@ -282,7 +300,7 @@ export function parseMp4(data: Buffer): Parsed {
 
   return {
     format: "mp4",
-    tags: read(),
+    tags,
     stored: (values) => values,
     write,
     kept: (fields) => [

@@ -62,6 +62,9 @@ export type TagErrorCode = "unsupported" | "unreadable" | "not-a-file" | "value"
 
 /** The message is English, for the log; what the user reads is chosen by `code`. */
 export class TagError extends Error {
+  /** The file holds no music of a format namarr knows: more than a layout it does not handle. */
+  notMusic?: boolean;
+
   constructor(
     readonly code: TagErrorCode,
     message: string,

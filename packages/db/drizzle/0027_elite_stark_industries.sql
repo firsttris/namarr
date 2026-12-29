@@ -25,6 +25,7 @@ CREATE TABLE `library_albums` (
 	`embedded` integer DEFAULT false NOT NULL,
 	`size` integer DEFAULT 0 NOT NULL,
 	`formats_json` text DEFAULT '[]' NOT NULL,
+	`titles` text DEFAULT '' NOT NULL,
 	`added_at` integer,
 	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL
 );
@@ -47,7 +48,7 @@ CREATE TABLE `library_music_folders` (
 CREATE UNIQUE INDEX `library_music_folders_path_unique` ON `library_music_folders` (`path`);--> statement-breakpoint
 CREATE TABLE `library_tracks` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	`album_id` integer NOT NULL,
+	`album_id` integer,
 	`path` text NOT NULL,
 	`size` integer DEFAULT 0 NOT NULL,
 	`mtime` integer DEFAULT 0 NOT NULL,

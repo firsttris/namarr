@@ -180,6 +180,60 @@ function strings(body: Buffer): string[] {
   return out;
 }
 
+/** Which field a frame holds. */
+const fieldsOf = (f: Frame): Field[] => {
+  if (f.id === "TXXX") {
+    // Unreadable, it is none that could be told: see `check`
+    if (f.flags) return [];
+    const description = strings(f.content)[0]?.toLowerCase();
+    return (Object.keys(FREE) as Field[]).filter((field) => FREE[field]!.toLowerCase() === description);
+  }
+  if (f.id === "UFID") return !f.flags && f.content.toString("latin1").startsWith(`${UFID_OWNER}\0`) ? ["recordingId"] : [];
+  if (f.id === "TRCK") return ["track", "trackTotal"];
+  if (f.id === "TPOS") return ["disc", "discTotal"];
+  if (f.id === "TDRC" || f.id === "TYER" || f.id === "TDAT") return ["date"];
+  return (Object.keys(TEXT) as Field[]).filter((field) => TEXT[field] === f.id);
+};
+function tagsOfFrames(version: number, frames: Frame[]): TagValues {
+  // A compressed or encrypted frame cannot be read: its value is unknown
+  const readable = frames.filter((f) => f.flags === 0);
+  const textOf = (id: string) => readable.filter((f) => f.id === id).map((f) => strings(f.content))[0] ?? [];
+  const values: Record<string, unknown> = {};
+  for (const [field, id] of Object.entries(TEXT)) {
+    const all = textOf(id);
+    values[field] = LISTS.has(field as Field) ? all : all[0];
+  }
+  for (const field of Object.keys(FREE) as Field[]) {
+    const frame = readable.find((f) => f.id === "TXXX" && fieldsOf(f).includes(field));
+    // ID3v2.3 has no list: Picard joins with a slash, which no ID holds
+    let all = frame ? strings(frame.content).slice(1) : [];
+    if (version === 3) all = all.flatMap((v) => v.split("/"));
+    values[field] = LISTS.has(field) ? all : all[0];
+  }
+  const ufid = readable.find((f) => f.id === "UFID" && fieldsOf(f).length);
+  values.recordingId = ufid && ufid.content.toString("latin1", UFID_OWNER.length + 1);
+  [values.track, values.trackTotal] = numberPair(textOf("TRCK")[0]);
+  [values.disc, values.discTotal] = numberPair(textOf("TPOS")[0]);
+  let date = textOf("TDRC")[0]?.slice(0, 10);
+  const year = textOf("TYER")[0];
+  if (!date && year) {
+    const day = /^(\d\d)(\d\d)$/.exec(textOf("TDAT")[0] ?? "");
+    date = day ? `${year}-${day[2]}-${day[1]}` : year;
+  }
+  values.date = date;
+  return clean(values as TagValues);
+}
+
+/**
+ * The tags of a tag that was read on its own: `tag` is the whole ID3v2 tag, or empty, then `tail` (the last 128 bytes)
+ * may hold ID3v1. `picture`: an attached picture is among the frames.
+ */
+export function readId3(tag: Buffer, tail: Buffer): { tags: TagValues; picture: boolean } {
+  const found = parseTag(tag);
+  const frames = found.end ? found.frames : framesOfV1(tail);
+  return { tags: tagsOfFrames(found.version, frames), picture: frames.some((f) => f.id === "APIC") };
+}
+
 export function parseMp3(data: Buffer): Parsed {
   const found = parseTag(data);
   const { version, end, framesEnd } = found;
@@ -189,53 +243,9 @@ export function parseMp3(data: Buffer): Parsed {
   const head = data.subarray(end, end + 65536);
   if (!head.some((b, i) => b === 0xff && (head[i + 1]! & 0xe0) === 0xe0 && (head[i + 1]! & 0x06) !== 0)) throw unreadable("no MPEG audio");
 
-  /** Which field a frame holds. */
-  const fieldsOf = (f: Frame): Field[] => {
-    if (f.id === "TXXX") {
-      // Unreadable, it is none that could be told: see `check`
-      if (f.flags) return [];
-      const description = strings(f.content)[0]?.toLowerCase();
-      return (Object.keys(FREE) as Field[]).filter((field) => FREE[field]!.toLowerCase() === description);
-    }
-    if (f.id === "UFID") return !f.flags && f.content.toString("latin1").startsWith(`${UFID_OWNER}\0`) ? ["recordingId"] : [];
-    if (f.id === "TRCK") return ["track", "trackTotal"];
-    if (f.id === "TPOS") return ["disc", "discTotal"];
-    if (f.id === "TDRC" || f.id === "TYER" || f.id === "TDAT") return ["date"];
-    return (Object.keys(TEXT) as Field[]).filter((field) => TEXT[field] === f.id);
-  };
-  // A compressed or encrypted frame cannot be read: its value is unknown
-  const readable = frames.filter((f) => f.flags === 0);
-  const textOf = (id: string) => readable.filter((f) => f.id === id).map((f) => strings(f.content))[0] ?? [];
   /** The fields a frame that cannot be read may hold. */
   const hidden = (f: Frame): Field[] =>
     f.id === "TXXX" ? (Object.keys(FREE) as Field[]) : f.id === "UFID" ? ["recordingId"] : fieldsOf(f);
-
-  const read = (): TagValues => {
-    const values: Record<string, unknown> = {};
-    for (const [field, id] of Object.entries(TEXT)) {
-      const all = textOf(id);
-      values[field] = LISTS.has(field as Field) ? all : all[0];
-    }
-    for (const field of Object.keys(FREE) as Field[]) {
-      const frame = readable.find((f) => f.id === "TXXX" && fieldsOf(f).includes(field));
-      // ID3v2.3 has no list: Picard joins with a slash, which no ID holds
-      let all = frame ? strings(frame.content).slice(1) : [];
-      if (version === 3) all = all.flatMap((v) => v.split("/"));
-      values[field] = LISTS.has(field) ? all : all[0];
-    }
-    const ufid = readable.find((f) => f.id === "UFID" && fieldsOf(f).length);
-    values.recordingId = ufid && ufid.content.toString("latin1", UFID_OWNER.length + 1);
-    [values.track, values.trackTotal] = numberPair(textOf("TRCK")[0]);
-    [values.disc, values.discTotal] = numberPair(textOf("TPOS")[0]);
-    let date = textOf("TDRC")[0]?.slice(0, 10);
-    const year = textOf("TYER")[0];
-    if (!date && year) {
-      const day = /^(\d\d)(\d\d)$/.exec(textOf("TDAT")[0] ?? "");
-      date = day ? `${year}-${day[2]}-${day[1]}` : year;
-    }
-    values.date = date;
-    return clean(values as TagValues);
-  };
 
   const frame = (id: string, content: Buffer) => frameOf(version, id, 0, content);
 
@@ -269,7 +279,7 @@ export function parseMp3(data: Buffer): Parsed {
 
   return {
     format: "mp3",
-    tags: read(),
+    tags: tagsOfFrames(version, frames),
     check(fields) {
       if (frames.some((f) => f.flags && hidden(f).some((field) => fields.has(field))))
         throw unsupported("a tag to be changed sits in a compressed or encrypted frame");

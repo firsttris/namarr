@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "dadc21df-af30-43aa-8f45-b271b050a08f",
+  "id": "53e9cfcf-f755-42e5-b8f8-87bf2698bda4",
   "prevId": "768072be-c9ff-4057-99c1-531fb3e2891a",
   "tables": {
     "api_tokens": {
@@ -987,6 +987,14 @@
           "autoincrement": false,
           "default": "'[]'"
         },
+        "titles": {
+          "name": "titles",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
         "added_at": {
           "name": "added_at",
           "type": "integer",
@@ -1844,7 +1852,7 @@
           "name": "album_id",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "path": {

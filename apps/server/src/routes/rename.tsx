@@ -51,6 +51,7 @@ import {
   fileOf,
   filterRows,
   groupItems,
+  inPlaceWork,
   isShownBy,
   matchOf,
   needsAnswer,
@@ -687,7 +688,15 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
   plan.current = () => JSON.stringify([current, busy, where, conflict, action, runFingerprint(list, conflict)]);
 
   const actionWord = pickMsg(msgGroup.actions, action) ?? action;
-  const runLabel = m.workbench_run({ n: n(todo.length), count: todo.length, action });
+  const stays = isMusic ? inPlaceWork(todo, tags, coverDue) : undefined;
+  const runLabel =
+    stays === "tags"
+      ? m.workbench_runTags({ n: n(todo.length), count: todo.length })
+      : stays === "cover"
+        ? m.workbench_runCover()
+        : stays === "both"
+          ? m.workbench_runTagsCover()
+          : m.workbench_run({ n: n(todo.length), count: todo.length, action });
 
   /** The question before a run that replaces files; `files`: how many run. */
   const askReplace = async (count: number, files: number) =>

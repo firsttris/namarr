@@ -13,10 +13,13 @@ import {
   albumUnits,
   isDiscFolder,
   isInside,
+  isMainFile,
   type MatchResult,
+  type MediaCandidate,
   type MetadataProvider,
   type MusicFile,
   matchAll,
+  msg,
   namedRelease,
   type ProbeInfo,
   pacer,
@@ -26,7 +29,7 @@ import {
   songsOf,
   wrongName,
 } from "@namarr/core";
-import { embeddedPicture, readTags, TagError } from "@namarr/core/tags";
+import { embeddedPicture, readHeader, TagError } from "@namarr/core/tags";
 import {
   albumByKey,
   albumByRelease,
@@ -71,7 +74,7 @@ type Deps = {
   /** Lengths of files; only asked of albums that are looked up. */
   probe?: (file: string) => Promise<ProbeInfo | undefined>;
   /** For tests. */
-  readTags?: typeof readTags;
+  read?: typeof readHeader;
 };
 
 export type MusicScanState = { status: "pending" | "scanning"; done: number; total: number };
@@ -82,7 +85,7 @@ export const musicRoots = (s: { folders: { path: string; name: string; kind: str
   ...new Map(s.folders.filter((f) => f.kind === "music").map((f) => [f.path, { path: f.path, name: f.name }])).values(),
 ];
 
-type Known = Pick<LibraryTrackRow, "id" | "path" | "size" | "mtime" | "tags" | "damaged" | "duration">;
+type Known = Pick<LibraryTrackRow, "id" | "albumId" | "path" | "size" | "mtime" | "tags" | "damaged" | "duration">;
 
 const formatOf = (file: string) => path.extname(file).slice(1).toLowerCase();
 
@@ -100,6 +103,8 @@ export class MusicLibrary {
   private scans: Promise<unknown> = Promise.resolve();
   private matching?: Promise<void>;
   private matchAgain = false;
+  /** By music folder: the album folders that runs have touched and that are still to be read. */
+  private readonly queued = new Map<string, Set<string>>();
 
   constructor(private readonly deps: Deps) {}
 
@@ -142,15 +147,38 @@ export class MusicLibrary {
 
   /** Until every queued scan and lookup is done. */
   async idle(): Promise<void> {
+    let seen: Promise<unknown>;
     do {
-      await this.scans;
+      seen = this.scans;
+      await seen;
       await this.matching;
-    } while (this.running.size || this.matching);
+    } while (seen !== this.scans || this.running.size || this.matching);
   }
 
-  /** After a run or an undo moved or changed files: the folders they are in are read again. */
+  /**
+   * After a run or an undo moved or changed files: their album folders are read again, not the whole collection. Queued
+   * behind what runs, so that a scan that has passed the folder already does not swallow it.
+   */
   touched(files: string[]): void {
-    for (const root of musicRoots(getSettings(this.deps.db))) if (files.some((f) => isInside(f, root.path))) this.start(root.path);
+    const music = files.filter((f) => isMainFile(f, "music") || PICTURE.test(path.basename(f)));
+    if (!music.length) return;
+    for (const { path: root } of musicRoots(getSettings(this.deps.db))) {
+      const folders = music.filter((f) => isInside(f, root)).map((f) => albumFolder(f).folder);
+      if (!folders.length) continue;
+      const waiting = this.queued.get(root);
+      if (waiting) {
+        for (const folder of folders) waiting.add(folder);
+        continue;
+      }
+      this.queued.set(root, new Set(folders));
+      this.scans = this.scans
+        .then(() => this.rereadQueued(root))
+        .catch((err) => this.deps.log.error({ err, folder: root }, "The music folder could not be read"))
+        .finally(() => {
+          this.deps.bus.emit({ type: "library.updated" });
+          this.lookUp();
+        });
+    }
   }
 
   /** Folders not read within `settings.libraryScanHours`, as for films and series. */
@@ -203,7 +231,54 @@ export class MusicLibrary {
       updateMusicFolder(db, row.id, { scannedAt: new Date(), added: 0, gone: 0, files: 0, empty: true, error: null });
       return;
     }
+    const result = await this.take(root, real, found, known, signal, state);
+    if (!result) return;
+    // Covers come and go without a track changing, and the album format may be another one by now
+    const breathe = pacer();
+    for (const album of listAlbums(db, [root])) {
+      await this.recompute(album.id);
+      await breathe();
+    }
+    const { added, gone, read } = result;
+    updateMusicFolder(db, row.id, { scannedAt: new Date(), added, gone, files: found.length, empty: false, error: null });
+    this.deps.log.info({ folder: root, files: found.length, read, added, gone }, "Music folder read");
+  }
 
+  /** The album folders queued by {@link touched}, with their disc folders; the rest of the collection is not looked at. */
+  private async rereadQueued(root: string): Promise<void> {
+    const { db } = this.deps;
+    const folders = this.queued.get(root) ?? new Set<string>();
+    this.queued.delete(root);
+    const settings = getSettings(db);
+    const real = await resolveInRoots(root, allowedRoots(settings));
+    // A drive that is away, or its empty mount point, says nothing
+    if (!(await fs.readdir(real)).length) return;
+    // The files may be named through the music folder as the settings have it, or through its real path
+    const wanted = new Set([...folders].map((f) => (isInside(f, root) ? path.join(real, path.relative(root, f)) : f)));
+    const found: Found[] = [];
+    for (const folder of wanted) found.push(...(await albumListing(folder)));
+    const known = new Map(
+      [...wanted]
+        .flatMap((folder) => tracksBelow(db, folder))
+        .filter((t) => wanted.has(albumFolder(t.path).folder))
+        .map((t) => [t.path, t]),
+    );
+    const albums = new Set([...known.values()].flatMap((t) => (t.albumId === null ? [] : [t.albumId])));
+    await this.take(root, real, found, known);
+    for (const folder of wanted) for (const t of tracksBelow(db, folder)) if (t.albumId !== null) albums.add(t.albumId);
+    for (const id of albums) await this.recompute(id);
+  }
+
+  /** Brings the tracks and albums up to what was found; `known`: what the library had of the same folders. */
+  private async take(
+    root: string,
+    real: string,
+    found: Found[],
+    known: Map<string, LibraryTrackRow>,
+    signal?: AbortSignal,
+    state?: MusicScanState,
+  ): Promise<{ added: number; gone: number; read: number } | undefined> {
+    const { db } = this.deps;
     const changed = new Set(
       found
         .filter((f) => known.get(f.path)?.size !== f.size || known.get(f.path)?.mtime !== Math.floor(f.mtime.getTime()))
@@ -231,11 +306,11 @@ export class MusicLibrary {
       db,
       gone.map((t) => t.id),
     );
-    state.total = changed.size;
+    if (state) state.total = changed.size;
     const breathe = pacer();
     let added = 0;
     for (const [folder, files] of folders) {
-      if (signal.aborted) return;
+      if (signal?.aborted) return;
       if (!dirty.has(folder) && !files.some((f) => changed.has(f.path))) continue;
       const read = new Map<string, Read>();
       const current: MusicFile[] = [];
@@ -246,7 +321,7 @@ export class MusicLibrary {
           continue;
         }
         const now = await this.read(file.path, file.size);
-        state.done++;
+        if (state) state.done++;
         await breathe();
         // Not readable right now: what was known of it stays
         if (!now) {
@@ -257,19 +332,23 @@ export class MusicLibrary {
         current.push({ path: file.path, tags: now.tags ?? undefined, damaged: now.damaged });
       }
       db.transaction(() => {
-        for (const unit of albumUnits(folder, current, real)) {
-          const album = this.albumFor(unit, root);
+        const units = albumUnits(folder, current, real);
+        const grouped = new Set(units.flatMap((u) => u.files.map((f) => f.path)));
+        const loose = current.filter((f) => !grouped.has(f.path));
+        for (const unit of [...units, ...(loose.length ? [{ files: loose } as AlbumUnit] : [])]) {
+          const ids = unit.files.map((f) => known.get(f.path)?.albumId ?? undefined);
+          const albumId = unit.key ? this.albumFor(unit, root, ids).id : null;
           for (const member of unit.files) {
             const file = files.find((f) => f.path === member.path)!;
             const now = read.get(member.path);
             const before = known.get(member.path);
             if (!now) {
-              updateTrack(db, before!.id, { albumId: album.id });
+              updateTrack(db, before!.id, { albumId });
               continue;
             }
-            if (!before) added++;
+            if (!before && albumId !== null) added++;
             upsertTrack(db, {
-              albumId: album.id,
+              albumId,
               path: member.path,
               size: file.size,
               mtime: Math.floor(file.mtime.getTime()),
@@ -288,13 +367,7 @@ export class MusicLibrary {
       this.deps.bus.emit({ type: "library.updated" });
     }
     deleteEmptyAlbums(db);
-    // Covers come and go without a track changing, and the album format may be another one by now
-    for (const album of listAlbums(db, [root])) {
-      await this.recompute(album.id);
-      await breathe();
-    }
-    updateMusicFolder(db, row.id, { scannedAt: new Date(), added, gone: gone.length, files: found.length, empty: false, error: null });
-    this.deps.log.info({ folder: root, files: found.length, read: changed.size, added, gone: gone.length }, "Music folder read");
+    return { added, gone: gone.length, read: changed.size };
   }
 
   /** Tags and whether there is a picture inside; undefined: the file could not be opened. */
@@ -303,23 +376,32 @@ export class MusicLibrary {
     if (!size) return { tags: null, damaged: true, embedded: false };
     if (!TAGGED.has(ext)) return { tags: null, damaged: false, embedded: false };
     try {
-      const { tags } = await (this.deps.readTags ?? readTags)(file);
-      const embedded = Boolean(await embeddedPicture(file).catch(() => undefined));
-      return { tags, damaged: false, embedded };
+      const { tags, picture } = await (this.deps.read ?? readHeader)(file);
+      return { tags, damaged: false, embedded: picture };
     } catch (e) {
       if (!(e instanceof TagError)) {
         this.deps.log.warn({ err: e, file }, "A music file could not be read");
         return undefined;
       }
-      // "unsupported" is also a layout namarr does not write; only what is no music at all is damaged
-      const damaged = e.code === "unreadable" || (e.code === "unsupported" && e.message.includes("no MP3, FLAC"));
-      return { tags: null, damaged, embedded: false };
+      // A layout namarr does not handle is no damage; its picture may still be found
+      const damaged = e.code === "unreadable" || Boolean(e.notMusic);
+      return { tags: null, damaged, embedded: !damaged && Boolean(await embeddedPicture(file).catch(() => undefined)) };
     }
   }
 
-  private albumFor(unit: AlbumUnit, root: string): LibraryAlbumRow {
+  /** `before`: the albums the files of the unit were in. One whose files all stay together keeps what was chosen. */
+  private albumFor(unit: AlbumUnit, root: string, before: (number | undefined)[]): LibraryAlbumRow {
     const found = albumByKey(this.deps.db, unit.key);
     if (found) return found;
+    const [old, ...more] = new Set(before.filter((id) => id !== undefined));
+    if (old !== undefined && !more.length) {
+      const paths = new Set(unit.files.map((f) => f.path));
+      const album = getAlbum(this.deps.db, old);
+      if (album && tracksOfAlbum(this.deps.db, old).every((t) => paths.has(t.path))) {
+        updateAlbum(this.deps.db, old, { key: unit.key, aliases: [...album.aliases, album.key] });
+        return { ...album, key: unit.key };
+      }
+    }
     const identity = albumIdentity(unit.files);
     return insertAlbum(this.deps.db, {
       key: unit.key,
@@ -329,6 +411,47 @@ export class MusicLibrary {
       year: identity.year ?? null,
       compilation: identity.compilation,
       addedAt: new Date(),
+    });
+  }
+
+  setIgnored(albumId: number, ignored: boolean): void {
+    updateAlbum(this.deps.db, albumId, { ignored });
+    this.deps.bus.emit({ type: "library.updated" });
+    if (!ignored) this.lookUp();
+  }
+
+  /** "Wrong album": releases to choose from. */
+  async search(query: string): Promise<MediaCandidate[]> {
+    return (await this.source().searchAlbum({ album: query })).slice(0, 20);
+  }
+
+  /** The release chosen by hand: sure, and never looked up again. Returns the album it is in now. */
+  async assign(albumId: number, releaseId: string): Promise<number> {
+    const { db, bus } = this.deps;
+    const release = await this.source().album(releaseId);
+    const album = getAlbum(db, albumId);
+    if (!album) throw new Error("Album not found");
+    const same = albumByRelease(db, release.id, album.id);
+    const into = same ?? album;
+    if (same) this.merge(album, same);
+    updateAlbum(db, into.id, { releaseId: release.id, release, sure: true, manual: true });
+    await this.recompute(into.id);
+    bus.emit({ type: "library.updated" });
+    return into.id;
+  }
+
+  private source() {
+    const music = this.deps.provider()?.music;
+    if (!music) throw new Error(msg("matcher_reason_noMusicSource"));
+    return music;
+  }
+
+  private merge(from: LibraryAlbumRow, into: LibraryAlbumRow): void {
+    const { db } = this.deps;
+    db.transaction(() => {
+      for (const t of tracksOfAlbum(db, from.id)) updateTrack(db, t.id, { albumId: into.id });
+      updateAlbum(db, into.id, { aliases: [...new Set([...into.aliases, from.key, ...from.aliases])] });
+      deleteAlbum(db, from.id);
     });
   }
 
@@ -376,6 +499,14 @@ export class MusicLibrary {
       coverFile: coverFile ?? null,
       embedded: tracks.some((t) => t.embedded),
       size: tracks.reduce((sum, t) => sum + t.size, 0),
+      titles: [
+        ...new Set([
+          ...files.map((f) => parsedMusic(f).music!).map((m) => m.tags.title ?? m.names.title ?? ""),
+          ...(release?.tracks?.map((t) => t.title) ?? []),
+        ]),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       formats: [...new Set(tracks.map((t) => t.format))].sort(),
     });
   }
@@ -472,11 +603,7 @@ export class MusicLibrary {
     if (sure) {
       const same = albumByRelease(db, release!.id, album.id);
       if (same) {
-        db.transaction(() => {
-          for (const t of tracks) updateTrack(db, t.id, { albumId: same.id });
-          updateAlbum(db, same.id, { aliases: [...new Set([...same.aliases, album.key, ...album.aliases])] });
-          deleteAlbum(db, album.id);
-        });
+        this.merge(album, same);
         await this.recompute(same.id);
         return true;
       }
@@ -492,9 +619,33 @@ export class MusicLibrary {
   }
 }
 
+type Found = { path: string; size: number; mtime: Date };
+
+/** The music files of one album folder and its disc folders, without what lies deeper; a folder that is gone has none. */
+async function albumListing(folder: string): Promise<Found[]> {
+  const found: Found[] = [];
+  const list = async (dir: string, top: boolean) => {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT" || e.code === "ENOTDIR") return [];
+      throw e;
+    });
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory() && top && isDiscFolder(entry.name)) await list(file, false);
+      else if (entry.isFile() && isMainFile(file, "music")) {
+        const stat = await fs.stat(file).catch(() => undefined);
+        if (stat) found.push({ path: file, size: stat.size, mtime: stat.mtime });
+      }
+    }
+  };
+  await list(folder, true);
+  return found;
+}
+
 const RUNS = 1_000_000;
 /** Negative: a scan of a music folder is no job, and the page tells the two apart by it. */
-const runRef = (folderId: number, run: number) => -(folderId * RUNS + (run % RUNS));
+export const runRef = (folderId: number, run: number) => -(folderId * RUNS + (run % RUNS));
 
 /** A picture of the album: `cover`, `folder` or `front` in its folders, the rule of the rename page. Links are not followed. */
 async function coverOf(albums: string[], dirs: string[]): Promise<string | undefined> {
