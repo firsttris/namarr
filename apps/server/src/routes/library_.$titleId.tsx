@@ -363,7 +363,7 @@ function LibraryTitlePage() {
     conversion: (file, name) => {
       const item = conversionOf(conversions.data, file.id);
       if (!item) return undefined;
-      const play = () => setPlayingFile({ id: file.id, label: title.title, path: file.path, quality: file.quality, size: file.size });
+      const play = () => setPlayingFile({ id: file.id, label: name, path: file.path, quality: file.quality, size: file.size });
       return {
         instead: takesOver(item),
         box: <FileConversion item={item} waiting={conversions.data?.waiting} name={name} onPlay={play} />,

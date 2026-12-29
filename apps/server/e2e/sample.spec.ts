@@ -209,12 +209,16 @@ test("Verkleinern: an der Datei verfolgen, zurückholen und das Original lösche
   const button = page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" });
   const box = page.getByRole("region", { name: "Verkleinern: Arrival (2016).mkv" });
   const dialog = page.getByRole("dialog");
+  const card = page.locator("[data-file]");
   const convert = async () => {
     await button.click();
     // The choice and the start work with the keyboard
     await dialog.getByRole("button", { name: /^Klein/ }).press("Enter");
+    await expect(dialog.getByText("Frei wird der Platz erst, wenn du das Original löschst.")).toBeVisible();
     await dialog.getByRole("button", { name: "Verkleinern", exact: true }).press("Enter");
     await expect(dialog).toBeHidden();
+    // The button that had the focus is gone: it stays with the file
+    await expect(card).toBeFocused();
     await expect(box.getByText(/^Fertig und geprüft: .* → /)).toBeVisible({ timeout: 45_000 });
   };
 
@@ -227,21 +231,83 @@ test("Verkleinern: an der Datei verfolgen, zurückholen und das Original lösche
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await box.getByRole("button", { name: "Neue Datei abspielen" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading")).toContainText("Arrival (2016).mkv");
   await page.keyboard.press("Escape");
 
   await box.getByRole("button", { name: "Rückgängig" }).click();
   await expect(box).toBeHidden();
   await expect(button).toBeVisible();
+  await expect(card).toBeFocused();
   expect(fs.readFileSync(film).equals(before)).toBe(true);
   await convert();
-  // Undone ones are not listed: this is the second conversion
+  // The history lists both conversions, the first one as taken back, and can show each kind on its own
   await page.goto("/history");
-  await expect(page.getByText("Umgewandelt")).toBeVisible();
+  const list = page.getByRole("table", { name: "Aktionen" });
+  await page.getByRole("combobox", { name: "Aktion" }).selectOption({ label: "Umgewandelt" });
+  await expect(page).toHaveURL(/action=convert/);
+  await expect(list.getByRole("cell", { name: "Umgewandelt" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Rückgängig gemacht 1" }).click();
+  await expect(list.getByRole("cell", { name: "Umgewandelt" })).toHaveCount(1);
+  await expect(list.getByRole("cell", { name: "rückgängig", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ausgeführt 1" }).click();
+  await expect(list.getByRole("button", { name: /rückgängig machen/ })).toHaveCount(1);
   await page.goto(`/library/${movie}`);
-  await box.getByRole("button", { name: "Original löschen" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
+  const remove = async () => {
+    await box.getByRole("button", { name: "Original löschen" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Löschen" }).click();
+  };
+  // Without the new file the old one may be the last copy: it stays, and the page says so
+  fs.renameSync(film, `${film}.away`);
+  await remove();
+  await expect(box.getByText(/^namarr hat das Original nicht gelöscht/)).toBeVisible();
+  fs.renameSync(`${film}.away`, film);
+  await remove();
   await expect(box).toBeHidden();
+  await expect(card).toBeFocused();
   await expect(button).toBeVisible();
   expect(fs.readdirSync(path.dirname(film))).toEqual(["Arrival (2016).mkv"]);
+});
+
+test("Verkleinern: anhalten, abbrechen und ausblenden behalten den Fokus bei der Datei", async ({ page }) => {
+  await login(page);
+  const conversions = async () => {
+    await page.goto("/history?action=convert");
+    await expect(page.getByRole("table", { name: "Aktionen" })).toBeVisible();
+    return page.getByRole("cell", { name: "Umgewandelt" }).count();
+  };
+  // A conversion called off changes no file: the history gets nothing
+  const listed = await conversions();
+  await page.goto(`/library/${movie}`);
+  const box = page.getByRole("region", { name: "Verkleinern: Arrival (2016).mkv" });
+  const card = page.locator("[data-file]");
+  const dialog = page.getByRole("dialog");
+  // Held before it starts, so that there is time to look at it
+  await page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" }).click();
+  await dialog.getByRole("button", { name: "Verkleinern", exact: true }).click();
+  await box.getByRole("button", { name: "Anhalten" }).click();
+  // What is read out does not change with every percent
+  await expect(box.getByRole("status")).not.toContainText("%");
+  await box.getByRole("button", { name: "Abbrechen" }).press("Enter");
+  await expect(box).toBeHidden();
+  await expect(card).toBeFocused();
+  expect(await conversions()).toBe(listed);
+});
+
+test("Verkleinern: scheitert die Prüfung der Datei, lässt sie sich im Dialog wiederholen", async ({ page }) => {
+  await login(page);
+  await page.goto(`/library/${movie}`);
+  // The check is the only call the dialog makes with POST when it opens
+  let broken = true;
+  await page.route("**/_serverFn/**", (route) =>
+    broken && route.request().method() === "POST" ? route.fulfill({ status: 500, body: "kaputt" }) : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Verkleinern: Arrival (2016).mkv" }).click();
+  const dialog = page.getByRole("dialog");
+  const retry = dialog.getByRole("button", { name: "Erneut versuchen" });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", { name: "Verkleinern", exact: true })).toBeHidden();
+  broken = false;
+  await retry.click();
+  await expect(dialog.getByRole("button", { name: "Verkleinern", exact: true })).toBeVisible();
+  await expect(retry).toBeHidden();
 });

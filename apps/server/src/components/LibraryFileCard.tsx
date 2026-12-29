@@ -97,7 +97,7 @@ function LibraryFileCard(props: {
   const probe = complete ? undefined : actions.probes[file.id];
   const conversion = actions.conversion?.(file, name);
   return (
-    <div className="flex flex-col gap-2 text-xs">
+    <div data-file={file.id} tabIndex={-1} className="flex flex-col gap-2 text-xs">
       <div className="flex flex-col gap-0.5">
         <span className="break-all font-mono text-ink" title={file.path}>
           {within(actions.root, file.path)}

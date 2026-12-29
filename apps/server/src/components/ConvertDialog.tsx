@@ -7,6 +7,7 @@ import { Button, cx, ErrorNote } from "~/components/ui";
 import { convertFilesFn, getConvertEstimatesFn, previewConvertFn } from "~/functions/convert.functions";
 import { cancelSampleFn, closeSampleFn, getSampleFn, startSampleFn } from "~/functions/sample.functions";
 import { choiceName, FORMAT_TEXT, QUALITY_TEXT, roughText, timeText } from "~/lib/convert-text";
+import { focusFile } from "~/lib/focus-file";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { rough, sizeRange } from "~/lib/sample";
 import { formatBytes } from "~/lib/transfer";
@@ -191,7 +192,10 @@ function One({ fileId, name, onClose }: { fileId: number; name: string; onClose:
     mutationFn: () => convertFilesFn({ data: { fileIds: [fileId], ...choice } }),
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: ["convert"] });
-      if (!result.skipped.length) onClose();
+      if (result.skipped.length) return;
+      onClose();
+      // After the dialog has handed the focus back to its button, which is gone by now
+      setTimeout(() => focusFile(fileId));
     },
   });
 
@@ -233,6 +237,7 @@ function One({ fileId, name, onClose }: { fileId: number; name: string; onClose:
       )}
       <ErrorNote error={estimates.error && localize(estimates.error.message)} onRetry={() => void estimates.refetch()} />
       <ErrorNote error={sample.error && localize(sample.error.message)} onRetry={() => void sample.refetch()} />
+      <ErrorNote error={check.error && localize(check.error.message)} onRetry={() => void check.refetch()} />
       {refused && (
         <p role="alert" className="m-0 rounded-lg bg-panel-2 px-4 py-3 text-sm text-accent">
           {localize(refused)}
@@ -252,7 +257,7 @@ function One({ fileId, name, onClose }: { fileId: number; name: string; onClose:
           />
           <Figures label={choiceName(choice)} after={after} saves={saves} time={time} />
           <p className="m-0 text-[13px] text-muted">
-            {measured ? m.convert_measuredNote() : m.convert_estimatedNote()} {m.convert_keepsNote()}
+            {measured ? m.convert_measuredNote() : m.convert_estimatedNote()} {m.convert_keepsNote()} {m.convert_freeNote()}
           </p>
           {small && <p className="m-0 text-[13px] text-accent">{m.convert_hardlySmaller()}</p>}
           {measured?.verdict === "unsure" && <p className="m-0 text-[13px] text-accent">{m.sample_unsure()}</p>}
@@ -311,22 +316,36 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
     queryFn: () => previewConvertFn({ data: { fileIds, ...choice } }),
     placeholderData: keepPreviousData,
     // Asked again while the speed of this machine is being measured
-    refetchInterval: (q) => (q.state.dataUpdateCount < 20 && q.state.data?.files.some((f) => !f.skip && !f.seconds) ? 3000 : false),
+    refetchInterval: (q) =>
+      q.state.dataUpdateCount < 20 && q.state.data?.files.some((f) => !f.skip && f.estimate !== undefined && !f.seconds) ? 3000 : false,
     gcTime: 0,
   });
   const convert = useMutation({
     mutationFn: (ids: number[]) => convertFilesFn({ data: { fileIds: ids, ...choice } }),
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: ["convert"] });
-      if (!result.skipped.length) onClose();
+      if (result.skipped.length) {
+        // Still pending meanwhile: what is queued now is left out before the button can be pressed again
+        await client.invalidateQueries({ queryKey: ["convert-preview"] });
+        return;
+      }
+      onClose();
+      // Where the button that opened the dialog is gone, the focus would fall to the top of the page
+      setTimeout(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+      });
     },
   });
   const files = preview.data?.files ?? [];
   const chosen = files.filter((f) => !f.skip && !unticked.has(f.fileId));
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   const now = sum(chosen.map((f) => f.size));
-  const then = sum(chosen.map((f) => f.estimate ?? f.size));
-  const seconds = chosen.every((f) => f.seconds !== undefined) ? sum(chosen.map((f) => f.seconds!)) : undefined;
+  // What cannot be estimated is said, not counted as saving nothing
+  const estimable = chosen.filter((f) => f.estimate !== undefined);
+  const unestimated = chosen.length - estimable.length;
+  const before = sum(estimable.map((f) => f.size));
+  const then = sum(estimable.map((f) => f.estimate!));
+  const seconds = estimable.every((f) => f.seconds !== undefined) ? sum(estimable.map((f) => f.seconds!)) : undefined;
   const hardlinked = chosen.filter((f) => f.hardlinked).length;
   const bytes = (value: number) => m.convert_about({ value: formatBytes(value, locale) });
   const toggle = (fileId: number, ticked: boolean) => {
@@ -342,7 +361,10 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
       <ChoiceFields
         choice={choice}
         onChange={setChoice}
-        sizeOf={(c) => (chosen.length ? bytes(sum(chosen.map((f) => f.choices[choiceKey(c)]?.size ?? f.size))) : undefined)}
+        sizeOf={(c) => {
+          const sizes = chosen.flatMap((f) => f.choices[choiceKey(c)]?.size ?? []);
+          return sizes.length ? bytes(sum(sizes)) : undefined;
+        }}
       />
       {preview.isFetching && (
         <p role="status" className="m-0 text-sm text-muted">
@@ -353,13 +375,20 @@ function Many({ fileIds, name, onClose }: { fileIds: number[]; name: string; onC
         <>
           <Figures
             label={choiceName(choice)}
-            after={bytes(then)}
-            saves={bytes(Math.max(0, now - then))}
-            time={seconds === undefined ? m.convert_measuring() : m.convert_about({ value: roughText(rough(seconds), locale) })}
+            after={estimable.length ? bytes(then) : m.convert_unknown()}
+            saves={estimable.length ? bytes(Math.max(0, before - then)) : m.convert_unknown()}
+            time={
+              !estimable.length
+                ? m.convert_unknown()
+                : seconds === undefined
+                  ? m.convert_measuring()
+                  : m.convert_about({ value: roughText(rough(seconds), locale) })
+            }
           />
           <p className="m-0 text-[13px] text-muted">
-            {m.convert_estimatedNote()} {m.convert_keepsNote()}
+            {m.convert_estimatedNote()} {m.convert_keepsNote()} {m.convert_freeNote()}
           </p>
+          {unestimated > 0 && <p className="m-0 text-[13px] text-accent">{m.convert_noEstimate({ n: unestimated })}</p>}
           {hardlinked > 0 && <p className="m-0 text-[13px] text-accent">{m.convert_hardlinkedSome({ n: hardlinked })}</p>}
           <ul className="m-0 flex list-none flex-col divide-y divide-row p-0 text-[13px]">
             {files.map((f) => (
