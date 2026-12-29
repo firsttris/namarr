@@ -438,3 +438,11 @@ describe("Nur eine halbe Fassung bliebe", () => {
     expect(selection([film as never], new Set([1, 2])).halves).toEqual([]);
   });
 });
+
+describe("Beschädigt und halb", () => {
+  it("zählt als ohne ganze Fassung, wenn nur beides bliebe", () => {
+    const version = (id: number, over: object = {}) => ({ id, files: [id], old: true, size: 1, audio: [], ...over });
+    const film = { id: 1, title: "Drei", versions: [version(1), version(2, { damaged: true }), version(3, { incomplete: true })] };
+    expect(selection([film as never], new Set([1])).halves).toHaveLength(1);
+  });
+});

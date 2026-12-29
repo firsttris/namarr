@@ -501,7 +501,9 @@ export class CleanupService {
               fresh: film.fresh,
               coming: film.coming,
               // A copy that lacks a part is not another version
-              stays: film.versions.filter((v) => !v.incomplete && !chosen[i]!.versions.includes(v.id)).length || undefined,
+              stays: incompleteStays(film, chosen[i]!.versions)
+                ? undefined
+                : film.versions.filter((v) => !v.incomplete && !chosen[i]!.versions.includes(v.id)).length || undefined,
               incompleteStays: incompleteStays(film, chosen[i]!.versions),
               damagedStays: damagedStays(film, chosen[i]!.versions),
             }
@@ -527,9 +529,10 @@ function warningOf(state: WatchedState | undefined, configured: boolean): Cleanu
   return state.newUsers.length ? { kind: "newUsers", names: state.newUsers } : undefined;
 }
 
+/** Nothing that stays is whole and sound, and a part is missing somewhere. */
 function incompleteStays(film: CleanupFilm, going: number[]): true | undefined {
   const stays = film.versions.filter((v) => !going.includes(v.id));
-  return (stays.length > 0 && stays.every((v) => v.incomplete)) || undefined;
+  return (stays.some((v) => v.incomplete) && stays.every((v) => v.incomplete || v.damaged)) || undefined;
 }
 
 function damagedStays(film: CleanupFilm, going: number[]): true | undefined {

@@ -929,3 +929,17 @@ describe("Eine Fassung, der ein Teil fehlt", () => {
     expect([other.preview.stays, other.preview.incompleteStays]).toEqual([1, undefined]);
   });
 });
+
+describe("Beschädigt und unvollständig zusammen", () => {
+  it("warnt, wenn nur eine beschädigte und eine unvollständige Fassung bleiben", async () => {
+    await film("Drei", {
+      versions: [{ name: "gut", lines: "720p" }, { name: "kaputt" }, { name: "halb CD1", part: 1, lines: "480p" }],
+    });
+    const row = getLibraryFileByPath(db, path.join(movies, "Drei", "kaputt.mkv"))!;
+    setFileMedia(db, row, { ...row.media!, problem: "truncated" }, []);
+    const { preview } = await previewed("Drei", 0);
+    expect(preview.incompleteStays).toBe(true);
+    // Nothing that stays can be called a version of the film
+    expect(preview.stays).toBeUndefined();
+  });
+});
