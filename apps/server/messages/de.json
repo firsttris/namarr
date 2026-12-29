@@ -1745,17 +1745,6 @@
   "library_filmSeriesUnignore": "Reihe wieder beachten: {name}",
   "library_filmSearch": "{title} suchen",
   "library_filmOwned": "vorhanden",
-  "library_storageTotal": "{size} belegt",
-  "library_storageFiles": [
-    {
-      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
-      "selectors": ["nPlural"],
-      "match": {
-        "nPlural=one": "in {shown} Datei",
-        "nPlural=other": "in {shown} Dateien"
-      }
-    }
-  ],
   "library_storageDuplicates": "Duplikate aufräumen",
   "library_storageDuplicatesHint": "Ohne Qualitätsverlust: die kleineren Dateien, wenn ein Film oder eine Folge mehrfach da ist.",
   "library_storageByResolution": "Nach Auflösung",
@@ -1944,10 +1933,7 @@
   "jobs_doubt_numbered": "Der Reihe nach nummeriert, weil jede Datei mehrere Folgen enthält. Bitte ansehen und bestätigen.",
   "content_tickFirst": "Hake an, was umbenannt werden soll.",
   "content_previewNone": "Vorschau",
-  "library_saveTitle": "Platz sparen",
   "library_saveAbout": "ca. {size}",
-  "library_saveConvert": "Große Dateien umwandeln",
-  "library_saveConvertHint": "Geschätzt für H.265. Umwandeln kostet etwas Qualität. Ganze Dateien wandelt namarr noch nicht um; auf der Seite eines Titels kannst du es vorher an ein paar Szenen ausprobieren.",
   "library_saveMissing": [
     {
       "declarations": ["input n", "input shown", "local nPlural = n: plural"],
@@ -1960,7 +1946,6 @@
   ],
   "library_saveWorth": "Lohnt sich am meisten",
   "library_saveNothing": "Nichts, was sich lohnt: Keine untersuchte Datei ist deutlich größer als nötig.",
-  "library_saveLess": "ca. {size} weniger",
   "library_storageByFormat": "Nach Format",
   "library_filterFormat": "Format",
   "library_formatAny": "Alle Formate",
@@ -2086,18 +2071,17 @@
   "removed_done": "{tracks} entfernt",
   "storage_tracks": "Nicht benötigte Tonspuren",
   "storage_tracksHint": "Ohne Qualitätsverlust: Tonspuren in anderen Sprachen als denen, die bleiben sollen.",
-  "storage_tracksFirst": "Bei „Umwandeln“ zählt nur, was darüber hinaus frei würde.",
   "storage_tracksNoKeep": "Dafür fehlen die Sprachen, die bleiben sollen.",
   "storage_tracksNoTool": "Zum Entfernen braucht namarr ffprobe; es fehlt auf diesem System oder startet nicht.",
   "storage_tracksShow": "Dateien zeigen",
   "storage_tracksNothing": "Keine gefunden.",
   "storage_tracksUnknown": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} Datei ohne Angabe der Bitrate",
-        "nPlural=other": "{n} Dateien ohne Angabe der Bitrate"
+        "nPlural=one": "{shown} Datei ohne Angabe der Bitrate",
+        "nPlural=other": "{shown} Dateien ohne Angabe der Bitrate"
       }
     }
   ],
@@ -2785,6 +2769,95 @@
   "nfo_checkShow": "Ansehen",
   "nfo_reason_doubt": "Bei dieser Datei ist die Folgennummer nicht sicher (Laufzeit oder Name). Klären Sie das zuerst",
   "nfo_undo_written": "Infodateien wurden danach neu geschrieben: Nehmen Sie zuerst das zurück. Sind die Sicherungen geleert, geht es nicht mehr",
+  "storage_saves": "spart ca. {size}",
+  "storage_fine": "passt so",
+  "storage_protected": "bleibt besser so · {reasons}",
+  "storage_unread": "noch nicht untersucht",
+  "storage_unestimated": "nicht geschätzt",
+  "storage_films": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} Film",
+        "nPlural=other": "{shown} Filme"
+      }
+    }
+  ],
+  "storage_shows": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} Serie",
+        "nPlural=other": "{shown} Serien"
+      }
+    }
+  ],
+  "storage_seasons": [
+    {
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{n} Staffel",
+        "nPlural=other": "{n} Staffeln"
+      }
+    }
+  ],
+  "storage_whole": "Ganze Mediathek",
+  "storage_ways": "Das kannst du sparen",
+  "storage_waysTotal": "Zusammen",
+  "storage_convert": "Umwandeln in {format}",
+  "storage_convertHint": "Kostet etwas Qualität. Geschätzt: Ganze Dateien wandelt namarr noch nicht um; auf der Seite eines Titels kannst du es vorher an ein paar Szenen ausprobieren.",
+  "storage_worthKind": "Art",
+  "storage_worthSeasons": "Staffeln",
+  "storage_notListed": "Nicht dabei",
+  "storage_lostDv": "{names}: Dolby Vision ginge beim Umwandeln verloren.",
+  "storage_lostHdr10plus": "{names}: HDR10+ ginge beim Umwandeln verloren.",
+  "storage_more": "{n} weitere",
+  "storage_damaged": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} beschädigte oder zu kurze Datei",
+        "nPlural=other": "{shown} beschädigte oder zu kurze Dateien"
+      }
+    }
+  ],
+  "storage_noDetails": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} Datei ohne verlässliche Angaben zu Laufzeit oder Auflösung",
+        "nPlural=other": "{shown} Dateien ohne verlässliche Angaben zu Laufzeit oder Auflösung"
+      }
+    }
+  ],
+  "storage_format": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} Datei in einem Format, das kaum kleiner würde (AV1, XviD, DivX, VVC)",
+        "nPlural=other": "{shown} Dateien in einem Format, das kaum kleiner würde (AV1, XviD, DivX, VVC)"
+      }
+    }
+  ],
+  "storage_allListed": "Alle Dateien dieser Auswahl sind berücksichtigt.",
+  "storage_overlap": "Was beides freimachen würde, zählt hier nur einmal.",
+  "storage_fileCount": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} Datei",
+        "nPlural=other": "{shown} Dateien"
+      }
+    }
+  ],
+  "storage_convertTo": "Umwandeln in",
   "template_tokens_albumartist": "Künstler",
   "template_tokens_album": "Album",
   "template_tokens_s": "Staffel",
