@@ -129,6 +129,12 @@ describe("Speicher als Ringe", () => {
     }
   });
 
+  it("teilt die Staffeln einer Serie nie, auch wenn es sehr viele sind", () => {
+    const long = series(1, ...Array.from({ length: 200 }, (_, i) => (1 + (i % 40)) * GB));
+    const arcs = sunburst(spacePath(spaceTree([long], names), 1).at(-1)!);
+    expect(arcs.flatMap((a) => (a.other ? [a.other.range] : []))).toEqual([undefined]);
+  });
+
   it("zeigt Tausende gleich kleiner Titel als eine Scheibe", () => {
     const films = Array.from({ length: 5000 }, (_, i) => movie(i + 1, 1));
     const arcs = sunburst(spaceTree(films, names));

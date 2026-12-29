@@ -60,12 +60,10 @@ function rangeName({ from, to }: SizeRange, locale: string): string {
   return `${number(from)}–${number(to)} GB`;
 }
 
-/** "165 Filme", or series or seasons, whatever lies in the node. */
-/** "165 Filme", or series or seasons, whatever lies in the node. */
+/** "165 Filme" or "165 Serien": the two that are counted by key, in a list and in a group by size. */
 function countName(key: string, n: number, locale: string): string {
   const about = { n, shown: num(n, locale) };
-  if (key === "/movie") return m.storage_films(about);
-  return key === "/series" ? m.storage_shows(about) : m.storage_seasons(about);
+  return key === "/movie" ? m.storage_films(about) : m.storage_shows(about);
 }
 
 const REASONS = { dv: "Dolby Vision", hdr10plus: "HDR10+" };

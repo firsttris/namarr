@@ -100,7 +100,7 @@ export const MIN_TURN = 1 / 90;
 const RINGS = 3;
 
 /*
- * Many small ones that are a large part of their ring say nothing in one slice: they are divided by size. A group is
+ * Many small films or series that are a large part of their ring say nothing in one slice: they are divided by size. A group is
  * wide enough to carry its label.
  */
 const GROUPED_SHARE = 0.25;
@@ -145,7 +145,7 @@ function bySize(parent: SpaceNode, nodes: SpaceNode[], turn: (bytes: number) => 
 
 /**
  * The rings inside `level`. What is too small to see becomes one slice per node, itself wide enough to see; where that
- * would be a large part of the ring and many, it is divided by size.
+ * would be a large part of the ring and many films or series, it is divided by size; seasons never are.
  */
 export function sunburst(level: SpaceNode): Arc[] {
   const arcs: Arc[] = [];
@@ -166,7 +166,9 @@ export function sunburst(level: SpaceNode): Arc[] {
     }
     if (rest <= 0) return;
     const small = parent.children.slice(shown);
-    const many = small.length > GROUPED_COUNT && rest > parent.bytes * GROUPED_SHARE;
+    // Films and series; the seasons of a series are an order of their own, which ranges of size would take apart
+    const bySizes = parent.key === "/movie" || parent.key === "/series";
+    const many = bySizes && small.length > GROUPED_COUNT && rest > parent.bytes * GROUPED_SHARE;
     const groups = many ? bySize(parent, small, turn) : [];
     // One group alone would say no more than "the rest"
     for (const other of groups.length > 1 ? groups : [{ parent, nodes: small, bytes: rest }]) {

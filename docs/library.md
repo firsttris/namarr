@@ -416,9 +416,10 @@ view and the month are part of the address.
   is*, or *better left as it is* with the reason (Dolby Vision, HDR10+). A slice or an entry leads into it, the middle
   and the path above lead back, and so does the browser's back button. A film or a season opens its title page. What is
   too small to see is one slice with its number. Where that would be many and a large part of the ring, as with
-  thousands of films, they are divided by size instead (*10 GB and more*, *3–5 GB* …), many small series likewise. A
-  click on such a slice leads to them in the list; from the overview it takes two clicks, the first one opens the films.
-  The list has all of it, and does everything the chart does, by keyboard too.
+  thousands of films, they are divided by size instead (*10 GB and more*, *3–5 GB* …), and so are very many small series;
+  the seasons of a series never are. A click on such a slice leads to them in the list; from the overview it takes two
+  clicks, the first one opens the films or series. The list has all of it, and does everything the chart does, by
+  keyboard too.
 - Everything below follows the level chosen above, the whole library or one series:
   - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
     files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
