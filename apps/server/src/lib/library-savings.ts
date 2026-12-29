@@ -58,7 +58,7 @@ export function convertRefusal({
 
 /**
  * About what a file would take after converting it, never more than it takes now; undefined where that cannot be
- * told. The storage page and the dialog show this same number.
+ * told. Whatever shows a size after converting takes it from here, so that the same file has the same number everywhere.
  */
 export function convertedSize(file: Sized, { format, quality }: Choice): number | undefined {
   const { media } = file;
