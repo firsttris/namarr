@@ -49,7 +49,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     subsync: undefined as never,
     checksums: undefined as never,
     watched: undefined as never,
-    sortOut: undefined as never,
+    cleanup: undefined as never,
     omdb: undefined as never,
     quasarr: undefined as never,
     upgrade: undefined as never,

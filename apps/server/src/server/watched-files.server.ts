@@ -1,5 +1,5 @@
 /**
- * Every file that goes when a film or a season is deleted: the videos, what the scanner counts to them (subtitles,
+ * Every file that goes when a film, one of its versions or a season is deleted: the videos, what the scanner counts to them (subtitles,
  * NFO, artwork) and, where the folder holds nothing else, its extras. What may belong to something else stays.
  */
 import { createHash } from "node:crypto";
@@ -48,7 +48,7 @@ async function withCompanions(video: string): Promise<string[]> {
 
 export type UnitSource = {
   kind: "movie" | "series";
-  /** Real paths of the videos of this film or season. */
+  /** Real paths of the videos that go. */
   videos: string[];
   /** Every video of the library that is not one of these: a folder with one of them is shared. */
   others: string[];
@@ -69,8 +69,8 @@ async function otherVideo(dir: string, own: Set<string>): Promise<boolean> {
 }
 
 /**
- * The folders that hold this film or season and nothing else: never a library folder, for a series only a season
- * folder (art in the folder of the series belongs to all seasons), never one another film or episode shares.
+ * The folders that hold these videos and nothing else: never a library folder, for a series only a season folder (art
+ * in the folder of the series belongs to all seasons), never one another film, version or episode shares.
  */
 async function ownFolders({ kind, videos, others, roots }: UnitSource): Promise<Set<string>> {
   const out = new Set<string>();
@@ -106,14 +106,29 @@ const namedAfter = (video: string, file: string) => {
   return name.startsWith(stem) && /^[.-]/.test(name.slice(stem.length));
 };
 
+/**
+ * Whether another video in the folder has the better claim on a file: "Film.1080p.de.srt" is named after "Film" too,
+ * but belongs to "Film.1080p".
+ */
+async function claimed(video: string, file: string, own: Set<string>): Promise<boolean> {
+  const stem = path.parse(video).name.length;
+  const entries = await fs.readdir(path.dirname(video), { withFileTypes: true });
+  return entries.some((e) => {
+    const other = path.join(path.dirname(video), e.name);
+    return !e.isDirectory() && isMainFile(other) && !own.has(other) && path.parse(other).name.length >= stem && namedAfter(other, file);
+  });
+}
+
 /** The files as they are on the disk right now. Throws when one of the videos is not there. */
 export async function filesOf(source: UnitSource): Promise<UnitFile[]> {
   const paths = new Set<string>();
   const folders = await ownFolders(source);
+  const own = new Set(source.videos);
   for (const video of source.videos) {
-    // In a folder of others, only what is named after the video goes with it
+    // In a folder of others, only what is named after the video, and after none of them more closely, goes with it
     const alone = folders.has(path.dirname(video));
-    for (const f of await withCompanions(video)) if (alone || f === video || namedAfter(video, f)) paths.add(f);
+    for (const f of await withCompanions(video))
+      if (alone || f === video || (namedAfter(video, f) && !(await claimed(video, f, own)))) paths.add(f);
   }
   for (const f of await extrasOf(source.videos, folders)) paths.add(f);
   const videos = new Set(source.videos);
