@@ -6,6 +6,9 @@ import * as m from "~/paraglide/messages";
 import { PeriodPicker } from "./PeriodPicker";
 import { cx, inputClass, Select } from "./ui";
 
+/** "Reset filters" goes away with them: the focus moves to "all" before it does. */
+export const focusAll = () => document.querySelector<HTMLElement>("[data-all]")?.focus();
+
 /** Typing pauses this long before the search goes into the address. */
 const PAUSE = 300;
 
@@ -62,6 +65,7 @@ export function HistoryFilters<S extends string>({
             key={s.value ?? "all"}
             type="button"
             aria-pressed={state === s.value}
+            data-all={s.value === undefined || undefined}
             onClick={() => onState(s.value)}
             className={cx(
               "inline-flex h-9 cursor-pointer items-center rounded-full border px-3.5 text-[13px] pointer-coarse:h-11",

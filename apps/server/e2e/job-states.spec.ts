@@ -164,3 +164,30 @@ test("Downloads: eine Spalte für den Zustand, nicht Übernommenes heißt so, de
   const bar = await page.getByRole("progressbar").boundingBox();
   expect(bar!.width).toBeGreaterThan(250);
 });
+
+test("Kalender: verlässt die Tastatur das Fenster, geht es zu; quer am Handy passt es auf den Schirm", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await signIn(page);
+  await page.goto("/history?from=2026-12-01");
+  const button = page.getByRole("button", { name: /Seit 01\.12\./ });
+  const panel = page.getByRole("dialog", { name: "Zeitraum wählen" });
+  await button.click();
+  await panel.getByRole("button", { name: "Fertig" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(panel).toHaveCount(0);
+
+  await page.setViewportSize({ width: 740, height: 360 });
+  await button.click();
+  const box = await panel.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(360);
+});
+
+test("Filter zurücksetzen: der Fokus bleibt bei den Filtern", async ({ page }) => {
+  await signIn(page);
+  for (const url of ["/history?q=mkv", "/history?view=jobs&state=review"]) {
+    await page.goto(url);
+    await page.getByRole("button", { name: "Filter zurücksetzen" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Alle", exact: true })).toBeFocused();
+  }
+});

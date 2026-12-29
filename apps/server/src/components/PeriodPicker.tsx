@@ -58,7 +58,15 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
   return (
-    <div ref={root} className="relative">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only notices the focus leaving its button and panel
+    <div
+      ref={root}
+      className="relative"
+      // Left with the keyboard: it would hide what has the focus, which stays where it went
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
         ref={button}
         type="button"
@@ -135,7 +143,7 @@ function Panel({ id, value, onChange, onClose }: { id: string; value: Period; on
         e.preventDefault();
         onClose();
       }}
-      className="absolute top-[calc(100%+8px)] left-0 z-30 flex w-[340px] flex-col gap-3 rounded-xl border border-btn-line bg-panel p-4 shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-auto max-sm:bottom-[calc(72px+env(safe-area-inset-bottom))] max-sm:max-h-[80dvh] max-sm:w-auto max-sm:overflow-y-auto max-sm:p-3"
+      className="absolute top-[calc(100%+8px)] left-0 z-30 flex w-[340px] flex-col gap-3 rounded-xl border border-btn-line bg-panel p-4 shadow-lg phone:fixed phone:inset-x-2 phone:top-auto phone:bottom-[calc(72px+env(safe-area-inset-bottom))] phone:max-h-[calc(100dvh-88px-env(safe-area-inset-bottom))] phone:w-auto phone:overflow-y-auto phone:p-3"
     >
       <div className="flex flex-wrap gap-2">
         {[undefined, ...RANGES].map((r) => {
@@ -198,7 +206,7 @@ function Panel({ id, value, onChange, onClose }: { id: string; value: Period; on
                       tabIndex={day === focus ? 0 : -1}
                       disabled={later}
                       aria-label={full.format(dateOf(day))}
-                      aria-pressed={edge}
+                      aria-pressed={edge || inside}
                       aria-current={day === today ? "date" : undefined}
                       onKeyDown={(e) => keys(e, day)}
                       onClick={() => {

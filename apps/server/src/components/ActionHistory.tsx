@@ -12,7 +12,7 @@ import { msgGroup } from "~/lib/msg-groups";
 import { removedText } from "~/lib/removed-text";
 import { shiftText } from "~/lib/subsync";
 import * as m from "~/paraglide/messages";
-import { HistoryFilters } from "./HistoryFilters";
+import { focusAll, HistoryFilters } from "./HistoryFilters";
 import { periodName } from "./PeriodPicker";
 
 export type ActionList = Awaited<ReturnType<typeof listActions>>;
@@ -113,7 +113,8 @@ export function ActionHistory({
           <span role="status">{m.history_foundActions({ n: data.total })}</span>
           <Button
             size="sm"
-            onClick={() =>
+            onClick={() => {
+              focusAll();
               setSearch({
                 q: undefined,
                 state: undefined,
@@ -122,8 +123,8 @@ export function ActionHistory({
                 from: undefined,
                 to: undefined,
                 hour: undefined,
-              })
-            }
+              });
+            }}
           >
             {m.history_reset()}
           </Button>
@@ -174,17 +175,20 @@ export function ActionHistory({
           </Button>
         </div>
       )}
-      <ErrorNote error={error ?? prepare.error ?? undo.error} />
-      {(undo.isPending || undo.data) && (
-        <StatusNote ref={note} tone={undo.data ? "ok" : undefined}>
-          {undo.data ? <span>{m.history_result({ undone: undo.data.undone })}</span> : m.history_undoing()}
-          {[...reasons].map(([reason, n]) => (
-            <span key={reason} className="text-danger">
-              {m.history_refused({ n, reason })}
-            </span>
-          ))}
-        </StatusNote>
-      )}
+      {/* One place for what became of the question, also an error: it keeps the focus it was given */}
+      <div ref={note} tabIndex={-1} className="flex flex-col gap-2 empty:hidden">
+        <ErrorNote error={error ?? prepare.error ?? undo.error} />
+        {(undo.isPending || undo.data) && (
+          <StatusNote tone={undo.data ? "ok" : undefined}>
+            {undo.data ? <span>{m.history_result({ undone: undo.data.undone })}</span> : m.history_undoing()}
+            {[...reasons].map(([reason, n]) => (
+              <span key={reason} className="text-danger">
+                {m.history_refused({ n, reason })}
+              </span>
+            ))}
+          </StatusNote>
+        )}
+      </div>
       <Panel className="overflow-hidden">
         {rows.length === 0 ? (
           <p className="m-0 px-5 py-6 text-sm text-muted">{!data ? "…" : filtered ? m.history_nothing() : m.history_empty()}</p>

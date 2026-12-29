@@ -11,7 +11,7 @@ import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { msgGroup } from "~/lib/msg-groups";
 import { OUTCOMES } from "~/lib/outcomes";
 import * as m from "~/paraglide/messages";
-import { HistoryFilters } from "./HistoryFilters";
+import { focusAll, HistoryFilters } from "./HistoryFilters";
 
 /** The second line of a result: how many files, or why it failed. */
 function detail(job: JobListRow, localize: (text: string) => string, live?: { done: number; total: number }): string {
@@ -98,7 +98,8 @@ export function JobHistory({
           <span role="status">{m.history_foundJobs({ n: data.total })}</span>
           <Button
             size="sm"
-            onClick={() =>
+            onClick={() => {
+              focusAll();
               setSearch({
                 q: undefined,
                 state: undefined,
@@ -107,8 +108,8 @@ export function JobHistory({
                 from: undefined,
                 to: undefined,
                 hour: undefined,
-              })
-            }
+              });
+            }}
           >
             {m.history_reset()}
           </Button>
