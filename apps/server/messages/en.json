@@ -2861,5 +2861,7 @@
       }
     }
   ],
+  "storage_over": "over {size}",
+  "storage_under": "under {size}",
   "storage_convertTo": "Convert to"
 }

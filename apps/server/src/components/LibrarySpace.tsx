@@ -6,7 +6,18 @@ import { Button, cx, Panel, segmentClass, segmentGroupClass } from "~/components
 import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
 import { formatName } from "~/lib/library-savings";
-import { arcLabel, arcPath, LINE, labelCandidates, type Space, type SpaceNode, shade, sunburst } from "~/lib/library-space";
+import {
+  arcLabel,
+  arcPath,
+  LINE,
+  labelCandidates,
+  type Others,
+  type SizeRange,
+  type Space,
+  type SpaceNode,
+  shade,
+  sunburst,
+} from "~/lib/library-space";
 import { type Part, selection, type Tally, tally, type Verdict, verdict } from "~/lib/library-storage";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
@@ -41,6 +52,21 @@ export const Chevron = () => (
 );
 
 export const FORMAT_NAMES: Record<Format, string> = { h265: "H.265", av1: "AV1" };
+/** "über 10 GB", "7–10 GB", "unter 1 GB": whole numbers, in the unit the sizes are shown in. */
+function rangeName({ from, to }: SizeRange, locale: string): string {
+  const number = (n: number) => num(n, locale);
+  if (to === undefined) return m.storage_over({ size: `${number(from)} GB` });
+  if (!from) return m.storage_under({ size: `${number(to)} GB` });
+  return `${number(from)}–${number(to)} GB`;
+}
+
+/** "165 Filme", or series or seasons, whatever lies in the node. */
+function countName({ parent, nodes }: Others, locale: string): string {
+  const about = { n: nodes.length, shown: num(nodes.length, locale) };
+  if (parent.key === "/movie") return m.storage_films(about);
+  return parent.key === "/series" ? m.storage_shows(about) : m.storage_seasons(about);
+}
+
 const REASONS = { dv: "Dolby Vision", hdr10plus: "HDR10+" };
 
 /** What converting would do, as it stands under a size. */
@@ -113,6 +139,18 @@ export function LibrarySpace({
     });
   };
   paint(level, 0);
+  // A group by size is coloured like a node, by its place among the slices; its rows point at it with the same colour
+  const fills = new Map<string, string>();
+  const ranks = new Map<string, number>();
+  for (const a of arcs) {
+    const parent = a.other?.parent.key ?? a.key.slice(0, a.key.lastIndexOf("/"));
+    const rank = ranks.get(parent) ?? 0;
+    ranks.set(parent, rank + 1);
+    if (!a.other?.range) continue;
+    const fill = tint(HUE[a.kind], shade(rank, Math.min(a.depth, 2)));
+    fills.set(a.key, fill);
+    for (const node of a.other.nodes) colors.set(node.key, fill);
+  }
   const nodes = new Map<string, SpaceNode>();
   const index = (node: SpaceNode) => {
     for (const child of node.children) {
@@ -130,9 +168,11 @@ export function LibrarySpace({
       : [];
   const inside = (key: string, of: string) => key === of || key.startsWith(`${of}/`);
   // A row without a slice of its own lights up the one it is part of
-  const lit = !at.active || arcs.some((a) => a.key === at.active) ? at.active : at.active.replace(/[^/]*$/, "~");
-  const other = arcs.find((a) => a.key === at.active)?.other;
-  const about = nodes.get(at.active) ?? (other ? { name: m.library_spaceOther({ n: other.nodes.length }), bytes: other.bytes } : level);
+  const slice = arcs.find((a) => a.key === at.active);
+  const lit = slice ? at.active : (arcs.find((a) => a.other?.nodes.some((n) => n.key === at.active))?.key ?? at.active);
+  const other = slice?.other;
+  const othersName = ({ range, nodes }: Others) => (range ? rangeName(range, locale) : m.library_spaceOther({ n: nodes.length }));
+  const about = nodes.get(at.active) ?? (other ? { name: othersName(other), bytes: other.bytes } : level);
   const aboutParts = nodes.get(at.active)
     ? selection(nodes.get(at.active)!, parts)
     : (other?.nodes.flatMap((n) => selection(n, parts)) ?? selection(level, parts));
@@ -286,13 +326,15 @@ export function LibrarySpace({
               <svg viewBox="-180 -180 360 360" aria-hidden="true" className="h-full w-full">
                 {arcs.map((a) => {
                   const inner = HOLE + a.depth * width;
-                  const fill = a.other ? OTHER : colors.get(a.key)!;
-                  const name = a.node?.name ?? m.library_spaceOther({ n: a.other!.nodes.length });
-                  const candidates = labelCandidates(
-                    name,
-                    size(a.node?.bytes ?? a.other!.bytes),
-                    a.node ? a.node.short : `+${a.other!.nodes.length}`,
-                  );
+                  const fill = a.other ? (fills.get(a.key) ?? OTHER) : colors.get(a.key)!;
+                  // A range of sizes is short already: it is never given up for a bare number where it fits
+                  const candidates = a.other?.range
+                    ? [[othersName(a.other), countName(a.other, locale)], [othersName(a.other)], [`+${num(a.other.nodes.length, locale)}`]]
+                    : labelCandidates(
+                        a.node?.name ?? othersName(a.other!),
+                        size(a.node?.bytes ?? a.other!.bytes),
+                        a.node ? a.node.short : `+${a.other!.nodes.length}`,
+                      );
                   const label = measure && arcLabel(candidates, inner, inner + width, a.from, a.to, measure);
                   return (
                     // biome-ignore lint/a11y/noStaticElementInteractions: the list next to the chart does the same by keyboard
@@ -341,7 +383,8 @@ export function LibrarySpace({
                 name={about.name}
                 size={size(about.bytes)}
                 saves={verdictText(verdict(tally(aboutParts, format)), size)}
-                share={about === level ? undefined : share}
+                // Of a group by size, how many are in it says more than its share
+                share={about === level ? undefined : other?.range ? countName(other, locale) : share}
                 up={parent && (() => onSpace(parent.space))}
                 label={parent && m.library_spaceUp({ name: parent.name })}
               />
