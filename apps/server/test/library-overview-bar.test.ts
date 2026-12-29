@@ -23,8 +23,9 @@ beforeEach(() => {
   library = new LibraryService({ db, bus: new EventBus(), jobs: { create: async () => Promise.reject() }, provider: () => undefined, log });
 });
 
+/** As a first check finds it: when it came is not known. */
 const title = (externalId: string, kind: "movie" | "series", name = externalId, imdbId?: string) =>
-  upsertLibraryTitle(db, { provider: "tmdb", externalId, kind, title: name, imdbId, rootFolder: "/m" });
+  upsertLibraryTitle(db, { provider: "tmdb", externalId, kind, title: name, imdbId, rootFolder: "/m", addedAt: null });
 
 const file = (titleId: number, path: string, mtime?: number) => {
   const row = upsertLibraryFile(db, { titleId, path, size: 1 });
@@ -103,5 +104,24 @@ describe("Genres von Serien", () => {
         }) as unknown as MetadataProvider,
     }).fillSeries();
     expect(calls).toBe(3);
+  });
+});
+
+describe("Wann ein Titel dazukam", () => {
+  const added = (externalId: string, addedAt?: Date | null) =>
+    upsertLibraryTitle(db, { provider: "tmdb", externalId, kind: "movie", title: externalId, rootFolder: "/m", addedAt }, new Date(5000));
+
+  it("ist der Zeitpunkt, an dem namarr ihn aufnahm, auch wenn die Datei älter ist oder ersetzt wird", () => {
+    const t = added("1");
+    file(t.id, "/m/a.mkv", 100);
+    expect(of(t.id).added).toBe(5000);
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: "1", kind: "movie", title: "1", rootFolder: "/m" }, new Date(9000));
+    expect(of(t.id).added).toBe(5000);
+  });
+
+  it("ist bei der ersten Prüfung eines Ordners das Datum der ältesten Datei", () => {
+    const t = added("1", null);
+    file(t.id, "/m/a.mkv", 100);
+    expect(of(t.id).added).toBe(100);
   });
 });

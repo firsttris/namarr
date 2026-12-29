@@ -42,6 +42,8 @@ export type UpsertLibraryTitleInput = {
   order?: "aired" | "dvd" | "absolute";
   seasonsAsEntries?: boolean;
   rootFolder: string;
+  /** Only for a new title: unset is now, null that it was there before anybody noted it. */
+  addedAt?: Date | null;
 };
 
 export type UpsertLibraryFileInput = {
@@ -113,6 +115,7 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
       order: input.order ?? "aired",
       seasonsAsEntries: input.seasonsAsEntries ?? false,
       rootFolder: input.rootFolder,
+      addedAt: input.addedAt === undefined ? now : input.addedAt,
       updatedAt: now,
     })
     .returning()
@@ -532,6 +535,8 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
           imdbId: next.imdbId ?? collision.imdbId,
           tmdbId: next.tmdbId ?? collision.tmdbId,
           tvdbId: next.tvdbId ?? collision.tvdbId,
+          // The earlier of the two: it was here since then
+          addedAt: collision.addedAt && current.addedAt && collision.addedAt < current.addedAt ? collision.addedAt : current.addedAt,
           updatedAt: new Date(),
         })
         .where(eq(libraryTitles.id, collision.id))

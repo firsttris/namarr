@@ -36,8 +36,9 @@ The **Overview** has one bar for films, series and film series.
   list) is kept in the browser.
 
 Genres come from the source of each title and are filled in the background, one title after the other; until a title
-was asked for, the genre filter does not find it. AniDB names none. **Recently added** goes by the date of the oldest
-file of a title, so a title whose only file was replaced counts as new, and one copied in with its old date as old.
+was asked for, the genre filter does not find it. AniDB names none. **Recently added** goes by when namarr
+took a title in. For what was there before (before this version, or at the first check of a folder) the date of the
+oldest file stands for it.
 **Best rated** needs the [IMDb ratings](#imdb-ratings), which exist for films only; the others come last.
 
 **A–Z** leaves out a leading article: *Der, Die, Das* and *The* when titles are German, *The, A, An* when they are

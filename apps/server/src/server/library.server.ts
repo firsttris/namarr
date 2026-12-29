@@ -88,7 +88,7 @@ export type LibraryTitleSummary = {
   poster: string | null;
   /** As far as they were asked for. */
   genres?: string[];
-  /** When the oldest of its files was written, in ms: the nearest thing to when it came. */
+  /** When it came, in ms; where nobody noted that, when the oldest of its files was written. */
   added?: number;
   /** IMDb's, while its ratings are loaded. */
   rating?: number;
@@ -177,7 +177,8 @@ export const proposedName = (item: JobItem) => (item.approved || !item.reasons.s
  * Puts the file of a checked item into the library, unless it is an extra of a film.
  * `keepTitle`: an entry that exists stays as it is.
  */
-export function addFromCheck(db: Db, job: Job, item: JobItem, root: string, now: Date, keepTitle = false) {
+/** `first`: the folder is checked for the first time, so what it holds did not just arrive. */
+export function addFromCheck(db: Db, job: Job, item: JobItem, root: string, now: Date, keepTitle = false, first = false) {
   const match = item.matchJson as MatchResult;
   const best = match.best!;
   if (best.kind !== "movie" && best.kind !== "series") return undefined;
@@ -208,6 +209,7 @@ export function addFromCheck(db: Db, job: Job, item: JobItem, root: string, now:
         order: job.config.order ?? "aired",
         seasonsAsEntries: Boolean(best.seasonsAsEntries),
         rootFolder: root,
+        addedAt: first ? null : now,
       },
       now,
     );
@@ -402,8 +404,9 @@ export class LibraryService {
     const seriesToSync = new Map<number, LibraryTitleRow>();
     const now = new Date();
 
+    const first = !listLibraryTitles(db).some((t) => t.rootFolder === root);
     for (const item of sure) {
-      const added = addFromCheck(db, job, item, root, now);
+      const added = addFromCheck(db, job, item, root, now, false, first);
       if (!added) continue;
       presentPaths.add(added.path);
       if (added.title.kind === "series") seriesToSync.set(added.title.id, added.title);
@@ -545,7 +548,8 @@ export class LibraryService {
       const gone = !listLibraryTitles(this.deps.db).some(
         (t) => t.provider === restore.title.provider && t.kind === restore.title.kind && t.externalId === restore.title.externalId,
       );
-      const title = upsertLibraryTitle(this.deps.db, restore.title);
+      // It was here before: not one that just arrived
+      const title = upsertLibraryTitle(this.deps.db, { ...restore.title, addedAt: null });
       // What the user had ignored of a title that had gone with its last file
       if (gone && restore.title.ignored) setTitleIgnored(this.deps.db, title.id, true);
       if (gone) for (const s of restore.title.ignoredSeasons) setSeasonIgnored(this.deps.db, title.id, s, true);
@@ -788,7 +792,7 @@ export class LibraryService {
       const long = longFiles(files, eps);
       const duplicates = duplicatesOf(t, files, broken, long);
       const wrongNameCount = files.filter((f) => Boolean(f.wrongTarget)).length;
-      const added = files.reduce((oldest, f) => Math.min(oldest, f.media?.mtime ?? oldest), Infinity);
+      const added = t.addedAt?.getTime() ?? files.reduce((oldest, f) => Math.min(oldest, f.media?.mtime ?? oldest), Infinity);
       const rating = (t.imdbId && ratings.get(t.imdbId)) || undefined;
 
       return {
