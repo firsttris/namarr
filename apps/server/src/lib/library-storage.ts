@@ -11,6 +11,7 @@ export type Part = Held & {
   title: Title;
   season: number | null;
   duplicateBytes: number;
+  counted: number;
   formats: LibraryHealth["formats"];
   resolutions: LibraryHealth["resolutions"];
   left: LibraryHealth["left"];
@@ -67,9 +68,10 @@ export function tally(parts: Part[], format: Format) {
   const formats = new Map<string, Share>();
   const resolutions = new Map<string, Share>();
   const left = new Map<LeftOut, Kept>();
-  const sums = { files: 0, bytes: 0, duplicates: 0, saved: 0, overlap: 0, sound: 0, soundUnknown: 0 };
+  const sums = { files: 0, counted: 0, bytes: 0, duplicates: 0, saved: 0, overlap: 0, sound: 0, soundUnknown: 0 };
   for (const part of parts) {
     sums.files += part.files;
+    sums.counted += part.counted;
     sums.bytes += part.bytes;
     sums.duplicates += part.duplicateBytes;
     const saving = part.savings[format];
@@ -95,6 +97,19 @@ export function tally(parts: Part[], format: Format) {
 
 export type Tally = ReturnType<typeof tally>;
 
+const filesLeft = (left: Tally["left"], ...reasons: LeftOut[]) => left.reduce((n, l) => n + (reasons.includes(l.reason) ? l.files : 0), 0);
+
+/** Before a single file was looked into, "0 B" would claim that there is nothing to gain. */
+export const isKnown = ({ counted, left }: Pick<Tally, "counted" | "left">) => counted > filesLeft(left, "unread");
+
+/**
+ * What converting and removing sound tracks free each, as the chart and the lists say. What both of them would free is
+ * taken off the total only.
+ */
+export function savable({ saved, sound, overlap, duplicates }: Pick<Tally, "saved" | "sound" | "overlap" | "duplicates">) {
+  return { convert: saved, sound, total: duplicates + saved + sound - overlap };
+}
+
 /** The formats whose extra picture data converting would lose. */
 export type Protected = Extract<LeftOut, "dv" | "hdr10plus">;
 
@@ -104,13 +119,12 @@ export type Verdict =
   | { kind: "unread" | "unestimated" | "fine" };
 
 /** What converting a selection would do, in one word. */
-export function verdict({ files, saved, left }: Tally): Verdict {
+export function verdict({ counted, saved, left }: Tally): Verdict {
   if (saved > 0) return { kind: "saves", bytes: saved };
   if (left.some((l) => l.reason === "unread")) return { kind: "unread" };
   const reasons = (["dv", "hdr10plus"] as const).filter((r) => left.some((l) => l.reason === r));
   if (reasons.length) return { kind: "protected", reasons };
-  const bad = left.reduce((n, l) => n + (l.reason === "damaged" || l.reason === "unknown" ? l.files : 0), 0);
-  return { kind: files && bad >= files ? "unestimated" : "fine" };
+  return { kind: counted && filesLeft(left, "damaged", "unknown") >= counted ? "unestimated" : "fine" };
 }
 
 /** Films or seasons that are worth converting, the largest saving first. */

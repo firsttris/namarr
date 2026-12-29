@@ -3,6 +3,8 @@ import { type Db, openDatabase, setFileMedia, setMovieDetails, upsertLibraryFile
 import { beforeEach, describe, expect, it } from "vitest";
 import { affected } from "../src/lib/library-health.ts";
 import { convertedSize, estimatedSize, formatName } from "../src/lib/library-savings.ts";
+import { spaceTree } from "../src/lib/library-space.ts";
+import { isKnown, partsOf, savable, selection, tally, verdict } from "../src/lib/library-storage.ts";
 import { EventBus } from "../src/server/events.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
 
@@ -244,6 +246,7 @@ describe("Warum etwas nicht in der Liste steht", () => {
         files: 2,
         bytes: 12 * GB,
         duplicateBytes: 2 * GB,
+        counted: 1,
         formats: [{ codec: "H.264", files: 2, bytes: 12 * GB }],
         resolutions: [{ resolution: "1080p", files: 2, bytes: 12 * GB }],
         left: [],
@@ -253,6 +256,7 @@ describe("Warum etwas nicht in der Liste steht", () => {
         files: 1,
         bytes: 9 * GB,
         duplicateBytes: 0,
+        counted: 1,
         formats: [{ codec: "H.265", files: 1, bytes: 9 * GB }],
         resolutions: [{ resolution: "2160p", files: 1, bytes: 9 * GB }],
         left: [{ reason: "dv", files: 1, bytes: 9 * GB }],
@@ -280,5 +284,40 @@ describe("Umwandeln in H.265 oder AV1", () => {
       .find((s) => estimatedSize(file(s), "h265") === undefined && estimatedSize(file(s), "av1") !== undefined)!;
     add(id, "/m/Film.mkv", size);
     expect(health(id).savings).toMatchObject({ h265: [], av1: [{ files: 1, bytes: size }] });
+  });
+});
+
+/** What the storage page makes of the whole library. */
+const storage = () => {
+  const titles = library.listOverview();
+  const names = { root: "Mediathek", movie: "Filme", series: "Serien", season: String };
+  return tally(selection(spaceTree(titles, names), partsOf(titles)), "h265");
+};
+const unread = (titleId: number, path: string, size: number) => upsertLibraryFile(db, { titleId, path, size });
+
+describe("Befunde aus dem Review", () => {
+  it("behauptet nicht, dass nichts zu gewinnen ist, solange von den gezählten Dateien keine untersucht ist", () => {
+    const copies = title("movie", "Zwei Kopien").id;
+    unread(copies, "/m/a.mkv", 20 * GB);
+    unread(copies, "/m/b.mkv", 15 * GB);
+    expect(isKnown(storage())).toBe(false);
+    const trailer = title("movie", "Mit Trailer").id;
+    unread(trailer, "/m/Film.mkv", 20 * GB);
+    unread(trailer, "/m/Film-trailer.mkv", GB);
+    expect(isKnown(storage())).toBe(false);
+  });
+
+  it("sagt bei einem beschädigten Film nicht „passt so“, auch neben Trailer oder zweiter Kopie", () => {
+    const { id } = title("movie", "Film");
+    add(id, "/m/Film.mkv", 20 * GB, { problem: "truncated" });
+    add(id, "/m/Film-trailer.mkv", GB);
+    expect(verdict(storage())).toEqual({ kind: "unestimated" });
+    add(id, "/m/Film2.mkv", 10 * GB, { problem: "truncated" });
+    expect(verdict(storage())).toEqual({ kind: "unestimated" });
+  });
+
+  it("nennt beim Umwandeln dieselbe Zahl wie Ringe und Liste, und zählt nur in der Summe nichts doppelt", () => {
+    const sum = { saved: 100, sound: 30, overlap: 10, duplicates: 5 };
+    expect(savable(sum)).toEqual({ convert: 100, sound: 30, total: 125 });
   });
 });

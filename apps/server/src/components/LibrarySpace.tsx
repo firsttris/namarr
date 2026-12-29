@@ -217,9 +217,9 @@ export function LibrarySpace({
     if (n.key === "/movie") return m.storage_films({ n: n.children.length, shown: num(n.children.length, locale) });
     if (n.key === "/series") return m.storage_shows({ n: n.children.length, shown: num(n.children.length, locale) });
     if (n.space !== undefined) return m.storage_seasons({ n: n.children.length });
-    if (n.kind === "series") return m.library_fileCount({ n: n.files });
+    if (n.kind === "series") return m.storage_fileCount({ n: n.files, shown: num(n.files, locale) });
     const known = [...own.resolutions.map((r) => r.key), ...own.formats.map((f) => formatName(f.key))].filter(Boolean);
-    if (n.files > 1) known.push(m.library_fileCount({ n: n.files }));
+    if (n.files > 1) known.push(m.storage_fileCount({ n: n.files, shown: num(n.files, locale) }));
     return known.join(" · ");
   };
 

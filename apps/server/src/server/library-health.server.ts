@@ -69,7 +69,7 @@ type Held = {
 };
 
 /** What one season of a series holds, so that the storage page can sum up a selection. */
-export type SeasonHealth = Held & { season: number | null; duplicateBytes: number; left: Left[] };
+export type SeasonHealth = Held & { season: number | null; duplicateBytes: number; counted: number; left: Left[] };
 
 /** What the files of a title hold, counted so that the page can filter without asking again. */
 export type LibraryHealth = {
@@ -84,7 +84,8 @@ export type LibraryHealth = {
   /** The seasons of a series, all files; none for a movie, whose title says it all. */
   seasons: SeasonHealth[];
   formats: Held["formats"];
-  /** The spare copies are counted as duplicates, not here. */
+  /** Files that are estimated or in `left`: neither spare copies (they are duplicates) nor extras of movies. */
+  counted: number;
   left: Left[];
   /** Files that are worth converting, summed up per season (movies: null), by the format converted to. */
   savings: Record<Format, Saving[]>;
@@ -343,10 +344,12 @@ function leftOf(
   files: LibraryFileRow[],
   spare: Set<LibraryFileRow>,
   expected: Map<LibraryFileRow, number>,
-): Left[] {
+): { counted: number; left: Left[] } {
   const reasons = new Map<LeftOut, Left>();
+  let counted = 0;
   for (const f of files) {
     if (spare.has(f) || (title.kind === "movie" && isExtra(f.path))) continue;
+    counted++;
     const reason = tooShort(f, expected.get(f)) ? "damaged" : leftOut(f);
     if (!reason) continue;
     const sum = reasons.get(reason) ?? { reason, files: 0, bytes: 0 };
@@ -354,7 +357,7 @@ function leftOf(
     sum.bytes += f.size;
     reasons.set(reason, sum);
   }
-  return [...reasons.values()];
+  return { counted, left: [...reasons.values()] };
 }
 
 export function libraryHealth(
@@ -395,9 +398,9 @@ export function libraryHealth(
       season,
       ...held(own),
       duplicateBytes: spareBytes(own),
-      left: leftOf(title, own, spare, expected),
+      ...leftOf(title, own, spare, expected),
     })),
-    left: leftOf(title, files, spare, expected),
+    ...leftOf(title, files, spare, expected),
     savings: Object.fromEntries(
       FORMATS.map((format) => [format, savingsOf(title, files, spare, expected, keep, format)]),
     ) as LibraryHealth["savings"],

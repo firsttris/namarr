@@ -24,6 +24,7 @@ const saving = (season: number | null, bytes: number, estimate: number, overlap 
 const health = (more: Partial<LibraryHealth> & { bytes: number }): LibraryHealth => ({
   inspected: 1,
   duplicateBytes: 0,
+  counted: 1,
   audio: [],
   subtitles: [],
   resolutions: held(more.bytes).resolutions,
@@ -45,6 +46,7 @@ const movie = (id: number, bytes: number, more: Partial<LibraryHealth> = {}) => 
 const season = (n: number, bytes: number, more: Partial<SeasonHealth> = {}): SeasonHealth => ({
   season: n,
   duplicateBytes: 0,
+  counted: 1,
   left: [],
   ...held(bytes),
   ...more,

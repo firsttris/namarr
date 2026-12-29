@@ -8,7 +8,7 @@ import { num } from "~/lib/format";
 import { localeOf } from "~/lib/i18n";
 import { formatName } from "~/lib/library-savings";
 import { type Space, spacePath, spaceTree } from "~/lib/library-space";
-import { type Part, partsOf, selection, type Tally, tally, worth } from "~/lib/library-storage";
+import { isKnown, type Part, partsOf, savable, selection, type Tally, tally, worth } from "~/lib/library-storage";
 import { formatBytes } from "~/lib/transfer";
 import * as m from "~/paraglide/messages";
 
@@ -77,7 +77,7 @@ export function LibraryStorage({
         <h2 aria-live="polite" className="m-0 text-xl font-semibold [overflow-wrap:anywhere] text-strong">
           {scope}
         </h2>
-        <span className="text-[13px] text-muted">{m.library_fileCount({ n: sum.files })}</span>
+        <span className="text-[13px] text-muted">{m.storage_fileCount({ n: sum.files, shown: num(sum.files, locale) })}</span>
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(17rem,100%),1fr))] items-start gap-5">
@@ -123,9 +123,6 @@ function useFormat(): [Format, (format: Format) => void] {
   ];
 }
 
-/** Before a single file was looked into, "0 B" would claim that there is nothing to gain. */
-const isKnown = (sum: Tally) => sum.files > (sum.left.find((l) => l.reason === "unread")?.files ?? 0);
-
 const nameOf = ({ title, season }: Part) =>
   title.kind === "series"
     ? `${title.title} · ${season === null ? m.library_spaceNoSeason() : m.library_season({ n: season })}`
@@ -162,21 +159,17 @@ function Ways({
   const size = (bytes: number) => formatBytes(bytes, locale);
   const about = (bytes: number) => (bytes ? m.library_saveAbout({ size: size(bytes) }) : size(0));
   const known = isKnown(sum);
-  // What the sound tracks take is counted there, not again under converting
-  const convert = sum.saved - sum.overlap;
+  const { convert, sound, total } = savable(sum);
   const unneeded = parts.filter((p) => p.sound).sort((a, b) => b.sound!.bytes - a.sound!.bytes || b.sound!.files - a.sound!.files);
-  const total = sum.duplicates + convert + sum.sound;
   const value = (bytes: number) => (known ? about(bytes) : m.library_saveUnknown());
 
   return (
     <Card title={m.storage_ways()}>
       <ul className="m-0 flex list-none flex-col divide-y divide-row p-0">
-        <Way name={m.storage_convert({ format: FORMAT_NAMES[format] })} value={value(convert)} note={m.storage_convertHint()}>
-          {sum.overlap > 0 && <span className="text-xs text-muted">{m.storage_tracksFirst()}</span>}
-        </Way>
+        <Way name={m.storage_convert({ format: FORMAT_NAMES[format] })} value={value(convert)} note={m.storage_convertHint()} />
         <Way
           name={m.storage_tracks()}
-          value={tracks.keep.length ? value(sum.sound) : m.library_saveUnknown()}
+          value={tracks.keep.length ? value(sound) : m.library_saveUnknown()}
           note={tracks.keep.length ? m.storage_tracksHint() : m.storage_tracksNoKeep()}
         >
           {!tracks.keep.length && (
@@ -185,7 +178,11 @@ function Ways({
               <Chevron />
             </Link>
           )}
-          {sum.soundUnknown > 0 && <span className="text-xs text-muted">{m.storage_tracksUnknown({ n: sum.soundUnknown })}</span>}
+          {sum.soundUnknown > 0 && (
+            <span className="text-xs text-muted">
+              {m.storage_tracksUnknown({ n: sum.soundUnknown, shown: num(sum.soundUnknown, locale) })}
+            </span>
+          )}
           {!tracks.available && <span className="text-xs text-accent">{m.storage_tracksNoTool()}</span>}
           {tracks.keep.length > 0 && known && !unneeded.length && <span className="text-xs text-muted">{m.storage_tracksNothing()}</span>}
           {unneeded.length > 0 && (
@@ -201,7 +198,7 @@ function Ways({
                       <span className="min-w-0 flex-1">
                         <TitleLink part={part} space={space} described={described} />
                         <span id={described} className="block text-xs text-muted">
-                          {m.library_fileCount({ n: part.sound!.files })} ·{" "}
+                          {m.storage_fileCount({ n: part.sound!.files, shown: num(part.sound!.files, locale) })} ·{" "}
                           {part.sound!.bytes ? about(part.sound!.bytes) : m.library_saveUnknown()}
                         </span>
                       </span>
@@ -223,9 +220,10 @@ function Ways({
           )}
         </Way>
       </ul>
-      <div className="flex items-baseline justify-between gap-3 border-t border-line px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line px-4 py-3 sm:px-5">
         <span className="text-[13px] text-muted">{m.storage_waysTotal()}</span>
-        <span className="text-xl font-semibold text-strong">{known || total ? about(total) : m.library_saveUnknown()}</span>
+        <span className="ml-auto text-xl font-semibold text-strong">{known || total ? about(total) : m.library_saveUnknown()}</span>
+        {known && sum.overlap > 0 && <span className="basis-full text-xs text-muted">{m.storage_overlap()}</span>}
       </div>
     </Card>
   );
@@ -264,7 +262,7 @@ function Shares({ title, total, rows, linked }: { title: string; total: number; 
                     ) : (
                       <span className={cx("font-medium text-strong", r.key && "font-mono")}>{r.key || m.library_storageUnknown()}</span>
                     )}{" "}
-                    <span className="text-xs text-muted">{m.library_fileCount({ n: r.files })}</span>
+                    <span className="text-xs text-muted">{m.storage_fileCount({ n: r.files, shown: num(r.files, locale) })}</span>
                   </span>
                   <span className="ml-auto font-mono text-xs">{formatBytes(r.bytes, locale)}</span>
                 </span>
@@ -352,7 +350,7 @@ function Worth({
                     <span>{saving.resolutions.join(", ")}</span>
                     <span>{saving.codecs.map(formatName).join(", ")}</span>
                     <span>{rate.format((saving.bytes * 8) / saving.seconds / 1e6)} Mbit/s</span>
-                    {part.season !== null && <span>{m.library_fileCount({ n: saving.files })}</span>}
+                    {part.season !== null && <span>{m.storage_fileCount({ n: saving.files, shown: num(saving.files, locale) })}</span>}
                   </span>
                 </span>
                 <span id={described} className="flex flex-1 basis-56 flex-wrap items-baseline justify-between gap-x-3">
@@ -391,8 +389,8 @@ function NotListed({ sum, inspection }: { sum: Tally; inspection: Overview["insp
       return text({ names: list.format(names) });
     }
     if (l.reason === "unread") return m.library_saveMissing({ n, shown: num(n, locale) });
-    if (l.reason === "damaged") return m.storage_damaged({ n });
-    return l.reason === "unknown" ? m.storage_noDetails({ n }) : m.storage_format({ n });
+    if (l.reason === "damaged") return m.storage_damaged({ n, shown: num(n, locale) });
+    return (l.reason === "unknown" ? m.storage_noDetails : m.storage_format)({ n, shown: num(n, locale) });
   });
   return (
     <>

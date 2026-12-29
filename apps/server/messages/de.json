@@ -2075,18 +2075,17 @@
   "removed_done": "{tracks} entfernt",
   "storage_tracks": "Nicht benötigte Tonspuren",
   "storage_tracksHint": "Ohne Qualitätsverlust: Tonspuren in anderen Sprachen als denen, die bleiben sollen.",
-  "storage_tracksFirst": "Bei „Umwandeln“ zählt nur, was darüber hinaus frei würde.",
   "storage_tracksNoKeep": "Dafür fehlen die Sprachen, die bleiben sollen.",
   "storage_tracksNoTool": "Zum Entfernen braucht namarr ffprobe; es fehlt auf diesem System oder startet nicht.",
   "storage_tracksShow": "Dateien zeigen",
   "storage_tracksNothing": "Keine gefunden.",
   "storage_tracksUnknown": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} Datei ohne Angabe der Bitrate",
-        "nPlural=other": "{n} Dateien ohne Angabe der Bitrate"
+        "nPlural=one": "{shown} Datei ohne Angabe der Bitrate",
+        "nPlural=other": "{shown} Dateien ohne Angabe der Bitrate"
       }
     }
   ],
@@ -2822,34 +2821,45 @@
   "storage_more": "{n} weitere",
   "storage_damaged": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} beschädigte oder zu kurze Datei",
-        "nPlural=other": "{n} beschädigte oder zu kurze Dateien"
+        "nPlural=one": "{shown} beschädigte oder zu kurze Datei",
+        "nPlural=other": "{shown} beschädigte oder zu kurze Dateien"
       }
     }
   ],
   "storage_noDetails": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} Datei ohne verlässliche Angaben zu Laufzeit oder Auflösung",
-        "nPlural=other": "{n} Dateien ohne verlässliche Angaben zu Laufzeit oder Auflösung"
+        "nPlural=one": "{shown} Datei ohne verlässliche Angaben zu Laufzeit oder Auflösung",
+        "nPlural=other": "{shown} Dateien ohne verlässliche Angaben zu Laufzeit oder Auflösung"
       }
     }
   ],
   "storage_format": [
     {
-      "declarations": ["input n", "local nPlural = n: plural"],
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
       "selectors": ["nPlural"],
       "match": {
-        "nPlural=one": "{n} Datei in einem Format, das kaum kleiner würde (AV1, XviD, DivX, VVC)",
-        "nPlural=other": "{n} Dateien in einem Format, das kaum kleiner würde (AV1, XviD, DivX, VVC)"
+        "nPlural=one": "{shown} Datei in einem Format, das kaum kleiner würde (AV1, XviD, DivX, VVC)",
+        "nPlural=other": "{shown} Dateien in einem Format, das kaum kleiner würde (AV1, XviD, DivX, VVC)"
       }
     }
   ],
   "storage_allListed": "Alle Dateien dieser Auswahl sind berücksichtigt.",
+  "storage_overlap": "Was beides freimachen würde, zählt hier nur einmal.",
+  "storage_fileCount": [
+    {
+      "declarations": ["input n", "input shown", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
+      "match": {
+        "nPlural=one": "{shown} Datei",
+        "nPlural=other": "{shown} Dateien"
+      }
+    }
+  ],
   "storage_convertTo": "Umwandeln in"
 }
