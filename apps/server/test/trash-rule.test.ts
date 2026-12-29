@@ -108,7 +108,7 @@ describe("Die Regel fürs endgültige Löschen", () => {
 
   /** The new file of a run with the action "symlink": a link into the download folder. */
   async function linked(target: () => string) {
-    await replaced();
+    await replaced({ action: "symlink", fromPath: target() });
     await fs.rm(to());
     await fs.symlink(target(), to());
   }
@@ -139,6 +139,74 @@ describe("Die Regel fürs endgültige Löschen", () => {
         await fs.writeFile(download(), "the new one");
         await linked(download);
         saveChecksum(db, download(), { state: "damaged" } as never);
+      },
+    ],
+  ])("nein, wenn %s", async (_, why, set) => {
+    await set();
+    expect(await empty()).toMatchObject({ deleted: 0, stayed: [{ why }] });
+    expect(await there()).toBe(true);
+  });
+
+  const other = () => path.join(tmp, "other.mkv");
+  /** A link namarr made, which by now does not lead where it did. */
+  async function retargeted(to_: () => Promise<unknown>) {
+    await fs.writeFile(download(), "the new one");
+    await linked(download);
+    await fs.rm(to());
+    await to_();
+  }
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    [
+      "der Link inzwischen zu einem anderen Film führt",
+      "lastCopy",
+      () =>
+        retargeted(async () => {
+          await fs.writeFile(other(), "another film");
+          await fs.symlink(other(), to());
+        }),
+    ],
+    [
+      "die Datei am Ende über einen zweiten Link die im Papierkorb ist",
+      "lastCopy",
+      async () => {
+        await linked(download);
+        await fs.symlink(backup(), download());
+      },
+    ],
+    [
+      "die Datei am Ende ein zweiter Name der Datei im Papierkorb ist",
+      "lastCopy",
+      async () => {
+        await linked(download);
+        await fs.link(backup(), download());
+      },
+    ],
+    [
+      "die Datei am Ende leer ist",
+      "damaged",
+      async () => {
+        await fs.writeFile(download(), "");
+        await linked(download);
+      },
+    ],
+    [
+      "der Schaden unter dem Namen des Links notiert ist",
+      "damaged",
+      async () => {
+        await fs.writeFile(download(), "the new one");
+        await linked(download);
+        saveChecksum(db, to(), { state: "unreadable" } as never);
+      },
+    ],
+    [
+      "den Link nicht namarr gelegt hat",
+      "lastCopy",
+      async () => {
+        await replaced();
+        await fs.writeFile(download(), "the new one");
+        await fs.rm(to());
+        await fs.symlink(download(), to());
       },
     ],
   ])("nein, wenn %s", async (_, why, set) => {

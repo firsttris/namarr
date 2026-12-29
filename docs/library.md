@@ -753,7 +753,8 @@ size; the files and where they lie unfold.
   too long. The one
   exception: you deleted exactly that file under *Clean up*, under the title the old one was replaced by. Then the older
   version goes with it, after the same time counted from that deletion.
-- A replaced file may be deleted when the new one is a link (action *Symlink*) that leads to a real, undamaged file.
+- A replaced file may be deleted when the new one is the link namarr made (action *Symlink*) and it still leads to a real,
+  undamaged file outside the trash.
   Files behind a linked folder inside a library folder are listed and never deleted.
 - Of a replaced file namarr's history records no identity: it checks the size where one is known and that the file was
   not written after the replacement, and keeps the file when in doubt.

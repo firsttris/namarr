@@ -595,8 +595,9 @@ function JobView({ jobId, initialItem, show }: { jobId: number; initialItem?: nu
   // Another template or rule is the way out of what these say; sending the same again is not
   const onRetry = /"(template|rules)_/.test(String(recompute.error)) ? undefined : tryAgain;
   // Whatever narrows the list, a filter or a count: the button runs the files that are not in it too
-  const inList = new Set((view || filtering ? shown : list).map((i) => i.id));
-  const hidden = view || filtering ? todo.filter((i) => !inList.has(i.id)).length : 0;
+  const narrowed = unsure || view || filtering;
+  const inList = new Set((narrowed ? shown : list).map((i) => i.id));
+  const hidden = narrowed ? todo.filter((i) => !inList.has(i.id)).length : 0;
 
   /** Matching anew starts a job of its own: what was changed by hand in this one is not in it. */
   const startOver = async (extra: Parameters<typeof rematch.mutate>[0]): Promise<boolean> => {

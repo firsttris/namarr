@@ -575,3 +575,24 @@ test("Papierkorb: ein Duplikat hineinlegen, zurückholen, endgültig löschen", 
   await expect(page.getByRole("heading", { name: "Der Papierkorb ist leer" })).toBeVisible();
   expect(fs.readdirSync(tv)).toHaveLength(2);
 });
+
+test("Der Link auf nicht sicher erkannte Dateien sagt, dass der Lauf auch die anderen nimmt", async ({ page }) => {
+  const unknown = path.join(tv, "qqq.unknown.thing.mkv");
+  fs.writeFileSync(unknown, "?");
+  try {
+    await page.goto("/login");
+    await page.getByLabel("Benutzername").fill("mediathek");
+    await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+    await page.getByRole("button", { name: "Anmelden" }).click();
+    await expect(page.getByText("Heute umbenannt")).toBeVisible();
+    await page.goto("/library");
+    await page.getByRole("button", { name: "Aktualisieren", exact: true }).click();
+    await page.getByRole("link", { name: /nicht sicher erkannt: ansehen/ }).click();
+    await expect(page.getByText(/Nur nicht sicher erkannte Dateien: 1 von/)).toBeVisible();
+    await expect(page.getByText(/läuft jede bereite Datei|laufen alle bereiten Dateien/)).toBeVisible();
+    await page.getByRole("button", { name: "Alle Dateien zeigen" }).click();
+    await expect(page.getByText(/läuft jede bereite Datei|laufen alle bereiten Dateien/)).toHaveCount(0);
+  } finally {
+    fs.rmSync(unknown, { force: true });
+  }
+});

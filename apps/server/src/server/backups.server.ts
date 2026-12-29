@@ -23,6 +23,7 @@ import {
   operationsWithBackup,
   replacedBy,
   setOperation,
+  symlinksTo,
 } from "@namarr/db";
 import { episodeKey, isSpare } from "~/lib/library-copies";
 import { isVideo } from "./job-common.server.ts";
@@ -246,13 +247,29 @@ async function hasOtherCopy(db: Db, ctx: Context, op: Operation, than: Stats): P
 }
 
 /**
+ * Whether this link is the one namarr made for this replacement, wherever renaming has put it since, and still leads
+ * where it did. Another link may lead to another film.
+ */
+async function isOwnLink(db: Db, op: Operation, link: string): Promise<boolean> {
+  const target = path.resolve(path.dirname(link), await fs.readlink(link));
+  return symlinksTo(db, target).some((s) => s.id >= op.id && movedOn(db, s.toPath, s.id).path === link);
+}
+
+/**
  * What is wrong with the file that took the place of a replaced one; undefined: nothing. It may be a link (the action
  * "symlink") if that leads to a real file outside the trash, and not to the very file in question.
  */
-async function replacementFault(db: Db, ctx: Context, file: string, than: Stats): Promise<"lastCopy" | "damaged" | undefined> {
+async function replacementFault(
+  db: Db,
+  ctx: Context,
+  op: Operation,
+  file: string,
+  than: Stats,
+): Promise<"lastCopy" | "damaged" | undefined> {
   const lost = "lastCopy" as const;
   try {
     const link = (await fs.lstat(file)).isSymbolicLink();
+    if (link && !(await isOwnLink(db, op, file))) return lost;
     const real = link ? await fs.realpath(file) : file;
     const st = await fs.lstat(real);
     if (!st.isFile() || NAME.test(real) || (st.dev === than.dev && st.ino === than.ino)) return lost;
@@ -271,7 +288,7 @@ async function replacedStays(db: Db, ctx: Context, op: Operation, than: Stats): 
   if (!same) return "lastCopy";
   // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either
   if (deletedLater(db, op, now, standing)) return undefined;
-  return replacementFault(db, ctx, now, than);
+  return replacementFault(db, ctx, op, now, than);
 }
 
 const deletedLater = (db: Db, op: Operation, now: string, standing: Operation) =>

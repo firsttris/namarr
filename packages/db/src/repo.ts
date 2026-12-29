@@ -807,6 +807,14 @@ export const operationsSetAside = (db: AnyDb): Operation[] =>
     .orderBy(desc(operations.id))
     .all();
 
+/** The links namarr made to `source` (the action "symlink") that are not taken back. */
+export const symlinksTo = (db: AnyDb, source: string): Operation[] =>
+  db
+    .select()
+    .from(operations)
+    .where(and(eq(operations.action, "symlink"), eq(operations.fromPath, source), isNull(operations.undoneAt)))
+    .all();
+
 /** Where the file at `file` went since: later renames that are still in place, and the last of them. */
 export function movedOn(db: AnyDb, file: string, afterId: number): { path: string; last?: Operation } {
   let last: Operation | undefined;
