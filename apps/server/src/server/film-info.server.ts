@@ -39,6 +39,8 @@ export class FilmInfo {
       .catch((err) => this.deps.log.warn({ err }, "Details of the films could not be read"))
       .finally(() => {
         this.running = undefined;
+        // Asked after the run had looked for the last time
+        if (this.again.has("movie")) return this.fill();
       });
     return this.running;
   }
@@ -49,6 +51,8 @@ export class FilmInfo {
       .catch((err) => this.deps.log.warn({ err }, "Details of the series could not be read"))
       .finally(() => {
         this.series = undefined;
+        // Asked after the run had looked for the last time
+        if (this.again.has("series")) return this.fillSeries();
       });
     return this.series;
   }

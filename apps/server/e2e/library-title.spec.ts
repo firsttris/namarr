@@ -170,3 +170,14 @@ test("Folgenliste neu laden und Dateien neu einlesen sagen, was herauskam; der H
   await page.getByRole("link", { name: /Einstellen/ }).click();
   await expect(page.getByLabel("Automatischer Bibliotheks-Scan")).toBeVisible();
 });
+test("eine Serie aus „Aufräumen“ führt zu den Serien zurück, nicht zu den Filmen", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto(`/library/${id}?from=cleanup&kind=series`);
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
+  await expect(page).toHaveURL(/tab=cleanup/);
+  await expect(page).toHaveURL(/kind=series/);
+});

@@ -190,7 +190,7 @@ describe("Umbenennen: nach einem Fehlschlag", () => {
   });
 
   it("bekommt sie selbst einen anderen Namen oder wird neu berechnet, ist sie wieder an der Reihe", async () => {
-    const { job, gone, now } = await failedOne();
+    const { gone, now } = await failedOne();
     await jobs.updateItem(gone.id, { targetPath: "anders.mkv" });
     expect(now().state).toBe("ready");
     const again = await failedOne();
