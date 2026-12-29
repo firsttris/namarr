@@ -396,6 +396,15 @@ describe("Releases: ein Urteil je Zeile", () => {
     ]);
   });
 
+  it.each([
+    ["Dune.2021.German.3D.HSBS.1080p.BluRay.x264-GRP", "threeD"],
+    ["Dune.2021.German.MD.1080p.BluRay.x264-GRP", "dubbed"],
+    ["Dune.2021.German.LD.1080p.WEB.x264-GRP", "dubbed"],
+    ["Dune.2021.German.1080p.DVDSCR.x264-GRP", "screener"],
+  ])("nennt %s nie besser, sondern unsicher", async (name, why) => {
+    expect(await verdicts("480p de", [offer(name)])).toEqual([[name, "unknown", why]]);
+  });
+
   it("zählt die gesuchte Sprache und eine kaputte Datei als Gewinn", async () => {
     expect(await verdicts("1080p en", [offer("Dune.2021.German.DL.1080p.BluRay.x264-GRP")])).toEqual([
       ["Dune.2021.German.DL.1080p.BluRay.x264-GRP", "better", "language"],

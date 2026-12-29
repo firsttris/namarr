@@ -1,4 +1,4 @@
-import { audioRank, type MediaInfo, nameWarnings, parse, type ReplacementJudgement, rankOf, type Version, videoRate } from "@namarr/core";
+import { audioRank, type MediaInfo, nameWarnings, parse, type ReplacementJudgement, rankOf, type Version } from "@namarr/core";
 import { codecNeed, usualVideoRate } from "~/lib/library-savings";
 
 /**
@@ -45,14 +45,46 @@ export const STARVED = 0.25;
 const namesOf = (v: Version) => [v.name ?? []].flat();
 const warningsOf = (v: Version) => new Set(namesOf(v).flatMap((n) => nameWarnings(n, v.titles)));
 
+/**
+ * The most a sound track can plausibly take, in bit/s, where the file does not say: by its codec, per channel for
+ * what grows with them. Set high on purpose: what the sound may take is not the picture's for sure.
+ */
+function mostSound({ codec, profile, channels = 8 }: Track): number {
+  if (codec === "ac3") return 640_000;
+  if (codec === "eac3") return 1_700_000;
+  if (codec === "dts" && !/hd|x/i.test(profile ?? "")) return 1_536_000;
+  if (codec === "mp3" || codec === "mp2") return 400_000;
+  if (codec === "aac" || codec === "opus" || codec === "vorbis") return 128_000 * channels;
+  // Lossless, and whatever is not known: uncompressed at 24 bit and 96 kHz
+  return 2_304_000 * channels;
+}
+
+/** Of a file's size, what headers and the index may take, and what each subtitle track in it may. */
+const OVERHEAD = 0.02;
+const SUBTITLE_RATE = 50_000;
+
+/**
+ * What the picture takes, in bit/s, at least and at most. The rate the file names for it, where it does (ffprobe's, or
+ * mkvmerge's statistics where they fit the file). Else from its size and running time: at most all of it, at least what
+ * is left after the most everything else can take.
+ */
+export function pictureBounds(v: Pick<Version, "media" | "size">): { low: number; high: number } | undefined {
+  const media = v.media;
+  if (media?.videoBitRate) return { low: media.videoBitRate, high: media.videoBitRate };
+  if (!media?.duration) return undefined;
+  const high = (v.size * 8) / media.duration;
+  const rest = media.audio.reduce((sum, t) => sum + (t.bitRate ?? mostSound(t)), (media.subtitles?.length ?? 0) * SUBTITLE_RATE);
+  return { low: Math.max(0, high * (1 - OVERHEAD) - rest), high };
+}
+
 /** The kind of HDR, "SDR" for none; undefined where nobody can tell, also where the name says more than the file. */
 function hdrOf(v: Version, isOld: boolean): string | undefined {
   if (!v.media) return undefined;
   const has = v.media.hdr ?? "SDR";
   const said = v.release?.hdr;
-  if (!said || said === has || (rankOf("hdr", said) ?? 0) <= (rankOf("hdr", has) ?? 0)) return has;
-  // ffprobe reads HDR10+ as HDR10: of the old file the name is believed, what would be lost counts
-  return isOld && said === "HDR10+" && has === "HDR10" ? said : undefined;
+  if (isOld || !said || said === has || (rankOf("hdr", said) ?? 0) <= (rankOf("hdr", has) ?? 0)) return has;
+  // ffprobe reads HDR10+ as HDR10, so a name saying it takes nothing from a file that has HDR10
+  return said === "HDR10+" && has === "HDR10" ? has : undefined;
 }
 
 type Track = MediaInfo["audio"][number];
@@ -105,20 +137,19 @@ const PROVEN: Record<Fact, (p: Proof) => boolean> = {
     const [mine, theirs] = [rankOf("resolution", next.media?.resolution), rankOf("resolution", old.media?.resolution)];
     return mine !== undefined && theirs !== undefined && mine >= theirs;
   },
+  // The least the new picture takes has to do for both: not be starved, and be worth the most the old one takes
   bitrate: ({ next, old }) => {
-    // What the rate would be as H.265, so that codecs compare
-    const worth = (v: Version) => {
-      const rate = videoRate(v);
-      const need = codecNeed(v.media?.videoCodec);
-      return rate && need ? rate / need : undefined;
-    };
     const usual = usualVideoRate(next.media?.resolution, next.media?.videoCodec);
-    const [mine, theirs] = [worth(next), worth(old)];
-    return Boolean(usual && mine && theirs && videoRate(next)! >= usual * STARVED && mine >= theirs);
+    const [mine, theirs] = [pictureBounds(next), pictureBounds(old)];
+    const [need, needed] = [codecNeed(next.media?.videoCodec), codecNeed(old.media?.videoCodec)];
+    if (!usual || !mine || !theirs || !need || !needed) return false;
+    // Per codec, as what the rate would be as H.265
+    return mine.low >= usual * STARVED && mine.low / need >= theirs.high / needed;
   },
   hdr: ({ next, old }) => {
     const [mine, theirs] = [hdrOf(next, false), hdrOf(old, true)];
-    if (!mine || !theirs) return false;
+    // Over a PQ picture there may lie HDR10+ or other metadata that nothing here reads: it could be lost
+    if (!mine || !theirs || theirs === "HDR10" || theirs === "DV") return false;
     return mine === theirs || theirs === "SDR" || (rankOf("hdr", mine) ?? 0) > (rankOf("hdr", theirs) ?? Infinity);
   },
   audio: ({ next, old }) => Boolean(next.media && old.media && audioKept(next.media, old.media)),

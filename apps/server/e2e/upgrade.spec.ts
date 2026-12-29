@@ -277,7 +277,7 @@ test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig l
 
   const arrived = page.getByRole("region", { name: "Angekommen: vergleichen" });
   // What ffmpeg made names no bit rate: better, but not all of it proven
-  await expect(arrived.getByText("Besser, aber nicht alles belegt")).toBeVisible({ timeout: 30_000 });
+  await expect(arrived.getByText("Besser, aber nicht alles ist sicher")).toBeVisible({ timeout: 30_000 });
   await expect(arrived.getByText("Nicht belegt, dass das Bild so viel hergibt")).toBeVisible();
   expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
   const backups = () => fs.readdirSync(path.dirname(old)).filter((n) => n.includes(".namarr-bak-"));
@@ -288,6 +288,18 @@ test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig l
     await expect(dialog.getByText("Nicht belegt, dass das Bild so viel hergibt")).toBeVisible();
     await dialog.getByRole("button", { name: "Ersetzen" }).press("Enter");
   };
+  // The file changes while the question is open: the server refuses, and the question comes again
+  await arrived.getByRole("button", { name: "Ersetzen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const pack = path.join(root, "pack", `${release}.mkv`);
+  fs.utimesSync(pack, new Date(), new Date(Date.now() - 3_600_000));
+  await dialog.getByRole("button", { name: "Ersetzen" }).click();
+  await expect(page.getByText("Seit dem Vergleich hat sich etwas geändert")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  expect(fs.readdirSync(path.dirname(old))).toEqual(["Dune (2021).mkv"]);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+
   // The question names why, and the focus does not get lost with the card
   await replace();
   const head = page.getByRole("heading", { name: /Filme?$/ });
@@ -299,7 +311,7 @@ test("Geht besser: suchen, vergleichen, ersetzen, zurücknehmen und endgültig l
   await expect(page.getByText("Die Ersetzung ist zurückgenommen.")).toBeVisible({ timeout: 30_000 });
   expect(backups()).toHaveLength(0);
 
-  await expect(arrived.getByText("Besser, aber nicht alles belegt")).toBeVisible({ timeout: 30_000 });
+  await expect(arrived.getByText("Besser, aber nicht alles ist sicher")).toBeVisible({ timeout: 30_000 });
   await replace();
   await page.getByRole("button", { name: "Endgültig löschen" }).click({ timeout: 30_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).press("Enter");

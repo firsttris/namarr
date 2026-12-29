@@ -66,6 +66,12 @@ function verdictText({ verdict }: Release, wanted: string, locale: string): stri
       return m.upgrade_noGainSame({ to });
     case "cam":
       return m.upgrade_carefulCam();
+    case "threeD":
+      return m.upgrade_unsureThreeD();
+    case "dubbed":
+      return m.upgrade_unsureDubbed();
+    case "screener":
+      return m.upgrade_unsureScreener();
     case "wrongTitle":
       return m.upgrade_carefulTitle();
     case "wrongSeason":

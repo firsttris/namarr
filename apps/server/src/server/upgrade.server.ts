@@ -6,6 +6,7 @@ import {
   judgeRelease,
   judgeReplacement,
   type MediaInfo,
+  nameWarnings,
   type Parsed,
   type Present,
   type ProbeVerdict,
@@ -473,6 +474,9 @@ export type Verdict = {
     | "lessLanguage"
     | "same"
     | "cam"
+    | "threeD"
+    | "dubbed"
+    | "screener"
     | "wrongTitle"
     | "wrongSeason"
     | "wrongEpisode";
@@ -480,7 +484,12 @@ export type Verdict = {
   to?: string;
 };
 
-type Release = ParsedQuasarrRelease & { compare?: ReturnType<typeof judgeRelease>; cam?: boolean; verdict: Verdict };
+type Release = ParsedQuasarrRelease & {
+  compare?: ReturnType<typeof judgeRelease>;
+  cam?: boolean;
+  flaw?: "threeD" | "dubbed" | "screener";
+  verdict: Verdict;
+};
 
 /** Much more than what is there, and large in itself: said, not refused. */
 const LARGE_TIMES = 4;
@@ -498,6 +507,8 @@ export function releaseVerdict(
 ): Verdict {
   if (release.mismatch) return { kind: "caution", why: MISMATCHED[release.mismatch] };
   if (release.cam) return { kind: "caution", why: "cam" };
+  // A name that says so is never called better
+  if (release.flaw) return { kind: "unknown", why: release.flaw };
   const result = (key: string) => release.compare?.find((p) => p.key === key)?.result;
   const [resolution, language, source] = [result("resolution"), result("language"), result("source")];
   const to = { from: present.resolution, to: release.resolution };
@@ -803,7 +814,8 @@ export class UpgradeService {
       const comparable = !release.mismatch && (title.kind === "movie" || pack === (input.episode === undefined));
       const size = comparable ? release.sizeBytes : null;
       const compared = release.mismatch ? {} : { compare: judgeRelease(release, size, present, input.wanted) };
-      const next = { ...release, cam, ...compared };
+      const flaw = nameWarnings(release.title, [title.title]).find((w) => w !== "cam");
+      const next = { ...release, cam, flaw, ...compared };
       return { ...next, verdict: releaseVerdict(next, present, reasons, input.wanted, size) };
     });
     items.sort(bestFirst);

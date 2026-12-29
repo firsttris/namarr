@@ -125,7 +125,8 @@ library altogether is not listed there, and is left as it is again if it comes b
 With [Quasarr](https://github.com/rix1337/Quasarr) connected, **Find better** searches one film or episode, or the
 season pack of a season, only when you click. A title without an IMDb ID cannot be searched. Each release starts with a
 verdict: better (and what), better but very large (20 GB and more, and four times what is there), not better, unclear,
-or careful (filmed in a cinema, or another title, season or episode). The best comes first, and only the best one that
+or careful (filmed in a cinema, or another title, season or episode). A name that says 3D, MD or LD sound or screener
+is never called better, only uncertain. The best comes first, and only the best one that
 is really better has the filled button. **Comparison** puts each next to what you have: resolution, audio, source,
 codec and size, each better, worse, the same or unknown. That is what the name says, nothing is checked yet. Nothing is
 downloaded until you click **Download**.
@@ -155,8 +156,10 @@ Everything that would be lost or stays open is named. **Replace** acts without a
 file is replaced and every fact is known on both sides and proven equal or better: running time (for a damaged old file
 against the one the metadata says), resolution, picture bit rate for its codec, HDR, every audio track with language,
 channels, format and role, subtitles, cut, 3D, all parts, the title and episode, no warning in the name, and nothing the
-name says that the file does not hold. Anything unknown asks first and says why; many MKV files name no bit rate, so
-most replacements ask. The server decides this again from the files at the moment of replacing. A season pack
+name says that the file does not hold. Anything unknown asks first and says why. Where a file names no bit rate for its picture
+(mkvmerge's statistics count where they fit the file), namarr works with what is certain: the picture takes at most the
+whole file and at least what is left after the most its sound and subtitles can take; the least of the new one has to
+beat the most of the old one. Over an HDR10 or Dolby Vision picture it always asks, as HDR10+ cannot be seen there. The server decides this again from the files at the moment of replacing. A season pack
 keeps a tick per episode. **Replace** then runs a
 normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
 [backup](#backups-of-replaced-and-deleted-files), and **History** can undo it. The old name stays as it is, so a label like
