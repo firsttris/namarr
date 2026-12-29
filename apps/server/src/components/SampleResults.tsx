@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { choiceName, timeText } from "~/components/ConvertDialog";
 import { SampleCompare } from "~/components/SampleCompare";
 import { Button, buttonClass, cx, ErrorNote, Progress, segmentClass, segmentGroupClass } from "~/components/ui";
+import { choiceName, timeText } from "~/lib/convert-text";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import { clock, sizeRange } from "~/lib/sample";
 import { formatBytes } from "~/lib/transfer";
