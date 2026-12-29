@@ -5,6 +5,7 @@ import { createJobInput, executeJobInput, jobItemsInput, recomputeInput, searchI
 import { ROWS_MAX } from "~/lib/refresh";
 import * as commands from "~/server/commands.server";
 import { JOB_NOT_FOUND } from "~/server/jobs.server";
+import { assertSeen } from "~/server/rename.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -89,7 +90,10 @@ export const recomputePreview = createServerFn({ method: "POST" })
 export const executeJob = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(executeJobInput)
-  .handler(async ({ data, context: { rt } }) => {
+  .handler(async ({ data: { seen, ...data }, context: { rt } }) => {
+    const job = findJob(rt.db, data.jobId);
+    // The page sends along which names it showed; an agent has its own look at the preview
+    if (seen !== undefined && job) assertSeen(rt.db, data.jobId, seen, data.conflictPolicy ?? job.config.conflictPolicy);
     // Runs in the worker; progress arrives over SSE.
     void commands.executeJob(rt, data).catch((err) => rt.log.error({ err }, "Execution failed"));
     return { queued: true };

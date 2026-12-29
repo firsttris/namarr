@@ -1,0 +1,146 @@
+import type { ConflictPolicy } from "@namarr/core/fileops";
+import type { MatchResult } from "@namarr/core/matcher";
+import type { JobItem } from "@namarr/db/types";
+import { runsOf } from "./run-fingerprint";
+
+/** What the rename page shows, computed from the files: no React, no requests. */
+
+export type Way = "media" | "rules";
+export type Media = "video" | "music";
+
+export type Counts = { video: number; audio: number; other: number; archive: number };
+
+/**
+ * The way the chosen files suggest: films, series and music are looked up; photos and everything else are renamed by
+ * a rule. Without anything counted the lookup: it shows its names before anything runs, like the rules.
+ */
+export function wayOf(entries: Partial<Counts>[]): { way: Way; media: Media } {
+  let [video, audio, other] = [0, 0, 0];
+  for (const e of entries) {
+    // A packed download holds videos
+    video += (e.video ?? 0) + (e.archive ?? 0);
+    audio += e.audio ?? 0;
+    other += e.other ?? 0;
+  }
+  return { way: other > video + audio ? "rules" : "media", media: audio > video ? "music" : "video" };
+}
+
+// ---------- ticks ----------
+
+/** A ticked file or folder; the counts of what lies in it, as far as they are known. */
+export type Picked = Partial<Counts> & { path: string };
+export type Selection = ReadonlyMap<string, Picked>;
+
+const inside = (path: string, folder: string) => path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
+
+export const isPicked = (selection: Selection, path: string) =>
+  selection.has(path) || [...selection.keys()].some((folder) => inside(path, folder));
+
+/**
+ * Ticks or unticks `entry`. `siblings` are the entries of the folder it is listed in: a tick on that folder stands for
+ * all of them, and taking one out turns it into ticks on the others.
+ */
+export function togglePick(selection: Selection, entry: Picked, siblings: Picked[]): Selection {
+  const next = new Map(selection);
+  if (next.delete(entry.path)) return next;
+  const folder = [...next.keys()].find((f) => inside(entry.path, f));
+  if (folder === undefined) {
+    // What was ticked inside goes with its folder
+    for (const path of [...next.keys()]) if (inside(path, entry.path)) next.delete(path);
+    next.set(entry.path, entry);
+    return next;
+  }
+  next.delete(folder);
+  for (const sibling of siblings) if (sibling.path !== entry.path) next.set(sibling.path, sibling);
+  return next;
+}
+
+// ---------- the files of a job ----------
+
+export type RowState = "ready" | "waiting" | "exists" | "skipped" | "done" | "failed";
+
+export function stateOf(i: JobItem): RowState {
+  if (i.state === "done") return "done";
+  if (i.excluded || i.state === "skipped") return "skipped";
+  if (i.state === "failed") return "failed";
+  if (!i.targetPath || i.state !== "ready") return "waiting";
+  return i.conflict === "exists" ? "exists" : "ready";
+}
+
+/** What the button runs: the ready files, without those the policy leaves alone and, by rules, without unchanged ones. */
+export function runnable(items: JobItem[], way: Way, conflictPolicy: ConflictPolicy): JobItem[] {
+  return runsOf(items).filter(
+    (i) => !(i.conflict === "exists" && conflictPolicy === "skip") && (way === "media" || i.targetPath !== i.sourcePath),
+  );
+}
+
+export const matchOf = (i: JobItem) => i.matchJson as MatchResult | null | undefined;
+
+export const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+export const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+const DOUBT = /"(jobs_doubt_season\w+|jobs_doubt_numbered|jobs_doubt_unread)"/;
+/** Why a season waits, for every reason the server gives for it. */
+export const seasonDoubt = (i: JobItem) => (stateOf(i) === "waiting" ? i.reasons.find((r) => DOUBT.test(r)) : undefined);
+
+/** A question of its own: no title at all, or a film that could be one of several. */
+export function needsAnswer(i: JobItem): boolean {
+  if (stateOf(i) !== "waiting" || seasonDoubt(i)) return false;
+  // What a packed download says about itself is no question
+  if (i.reasons.some((r) => r.includes('"unpack_'))) return false;
+  if (!i.targetPath) return true;
+  const match = matchOf(i);
+  return match?.best?.kind === "movie" && !i.approved && match.alternatives.some((a) => a.candidate.id !== match.best!.id);
+}
+
+export type Group = {
+  key: string;
+  /** "title": one match; "folder": the files of a folder (rules); "open": no match. */
+  kind: "title" | "folder" | "open";
+  items: JobItem[];
+  match?: MatchResult;
+  season?: number;
+};
+
+/** One group per title (series and season, film, album); by rules one per source folder. In the order of the files. */
+export function groupItems(items: JobItem[], way: Way): Group[] {
+  const groups = new Map<string, Group>();
+  for (const item of items) {
+    const match = way === "media" ? matchOf(item) : undefined;
+    const best = match?.best;
+    const season = best?.kind === "series" ? match?.episodes[0]?.season : undefined;
+    const kind = way === "rules" ? "folder" : best ? "title" : "open";
+    const key = kind === "folder" ? `f:${dirOf(item.sourcePath)}` : best ? `t:${best.kind}|${best.id}|${season ?? ""}` : "open";
+    const group = groups.get(key);
+    if (group) group.items.push(item);
+    else groups.set(key, { key, kind, items: [item], match: match ?? undefined, season });
+  }
+  // The files without a title last
+  return [...groups.values()].sort((a, b) => Number(a.kind === "open") - Number(b.kind === "open"));
+}
+
+export const FILTERS = {
+  media: ["all", "ready", "waiting", "exists"],
+  rules: ["all", "changed", "unchanged"],
+} as const;
+export type Filter = "all" | "ready" | "waiting" | "exists" | "changed" | "unchanged";
+
+export const isChanged = (i: JobItem) => stateOf(i) !== "skipped" && Boolean(i.targetPath) && i.targetPath !== i.sourcePath;
+
+export function isShownBy(i: JobItem, filter: Filter): boolean {
+  if (filter === "all") return true;
+  if (filter === "changed") return isChanged(i);
+  if (filter === "unchanged") return !isChanged(i);
+  return stateOf(i) === filter;
+}
+
+/** By state and by words of the old or new path, in any order. */
+export function filterRows(items: JobItem[], q: string, filter: Filter): JobItem[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length && filter === "all") return items;
+  return items.filter((i) => {
+    if (!isShownBy(i, filter)) return false;
+    const text = `${i.sourcePath}\n${i.targetPath ?? ""}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}

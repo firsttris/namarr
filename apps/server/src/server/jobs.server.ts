@@ -1119,6 +1119,27 @@ export class JobService {
     return countItemsByState(db, jobId);
   }
 
+  /**
+   * What the rules of the files of a preview can read: dates, and with `meta` what lies inside them (EXIF, tags).
+   * The page that edits a rule shows the new names from this while typing.
+   */
+  async fileFacts(jobId: number, { meta, limit }: { meta?: boolean; limit?: number } = {}) {
+    const { db } = this.deps;
+    if (!getJob(db, jobId)) throw new JobError(JOB_NOT_FOUND);
+    const items = allItems(db, jobId)
+      .filter((i) => i.state !== "done" && !isNote(i) && !i.excluded)
+      .slice(0, limit);
+    const inputs = await mapLimit(items, FS_CONCURRENCY, (i) => toInput(i));
+    if (meta) await loadMetadata(this.deps, this.metaCache, inputs);
+    return inputs.map((input, i) => ({
+      id: items[i]!.id,
+      path: items[i]!.sourcePath,
+      mtime: input.file.mtime,
+      birthtime: input.file.birthtime,
+      meta: input.meta,
+    }));
+  }
+
   // ---------- manual corrections ----------
 
   /** Choose another match, set a target by hand, or exclude the file. */
@@ -1130,6 +1151,8 @@ export class JobService {
       excluded?: boolean;
       remember?: boolean;
       approve?: boolean;
+      /** Other episodes of the series the file is matched with. */
+      episodes?: { season: number; episode: number }[];
     },
   ) {
     const { db } = this.deps;
@@ -1165,6 +1188,11 @@ export class JobService {
         saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
       }
     }
+    if (change.episodes) {
+      values.matchJson = await this.chosenEpisodes(item, job, change.episodes);
+      // Said by hand, like a title chosen by hand
+      values.approved = true;
+    }
     Object.assign(values, await this.itemChanges(item, job, change));
     this.assertUnchanged(item);
     updateItem(db, itemId, values);
@@ -1196,6 +1224,70 @@ export class JobService {
         overridden: true,
       };
     };
+  }
+
+  /** The match of the file with these episodes of its series, as the source names them. */
+  private async chosenEpisodes(item: JobItem, job: Job, chosen: { season: number; episode: number }[]): Promise<StoredMatch> {
+    const match = item.matchJson as StoredMatch | null;
+    const best = match?.best;
+    if (!match || best?.kind !== "series") throw new JobError(msg("jobs_error_fileNotFound"));
+    const settings = this.settings();
+    const provider = this.deps.provider(settings, { series: best.provider as JobConfig["provider"] });
+    if (!provider) throw new JobError(NO_PROVIDER);
+    const list = await provider.episodes(best.id, { language: job.config.language ?? settings.language, order: job.config.order });
+    const episodes = chosen.map((c) => {
+      const found = list.find((e) => e.season === c.season && e.episode === c.episode);
+      if (!found) throw new JobError(msg("jobs_error_episodeUnknown"));
+      return found;
+    });
+    return { ...match, episodes, confidence: 1, reasons: [CHOSEN], otherTitle: undefined, overridden: true };
+  }
+
+  /**
+   * One title for several files of a preview, chosen at their group. They are approved: the user just said what
+   * they are. `remember` keeps the choice for these file names.
+   */
+  async chooseMatch(
+    jobId: number,
+    itemIds: number[],
+    chosen: { id: string; kind: "movie" | "series" | "album" },
+    remember?: boolean,
+  ): Promise<void> {
+    const { db } = this.deps;
+    const job = getJob(db, jobId);
+    if (!job) throw new JobError(JOB_NOT_FOUND);
+    this.assertIdle(job);
+    const asked = new Set(itemIds);
+    const items = allItems(db, jobId).filter((i) => asked.has(i.id) && i.state !== "done" && !isNote(i));
+    if (!items.length) return;
+    const settings = this.settings();
+    const provider = this.deps.provider(settings, {
+      series: job.config.provider,
+      media: chosen.kind === "album" ? "music" : undefined,
+    });
+    if (!provider) throw new JobError(NO_PROVIDER);
+    if (chosen.kind === "album") {
+      // One file stands for its album folder
+      const folders = new Map<string, JobItem>();
+      for (const item of items) {
+        const music = (item.parsedJson as Parsed | null)?.music;
+        if (!music) throw new JobError(msg("jobs_error_notMusic"));
+        folders.set(music.loose ? `#${item.id}` : (music.folder ?? `#${item.id}`), item);
+      }
+      for (const item of folders.values())
+        await this.chooseAlbum(item, job, provider, chosen.id, { remember, approve: true, excluded: false });
+      return;
+    }
+    const matchFor = await this.chosenMatch(provider, { id: chosen.id, kind: chosen.kind }, settings.language, job.config.order);
+    for (const item of items) this.assertUnchanged(item);
+    db.transaction(() => {
+      for (const item of items) updateItem(db, item.id, { matchJson: matchFor(item), approved: true, overrideTarget: null });
+    });
+    const pattern = overridePattern(items[0]!.parsedJson as Parsed);
+    const best = matchFor(items[0]!).best!;
+    if (remember && pattern)
+      saveOverride(db, { pattern, provider: best.provider, externalId: best.id, title: titleOf(best), seasonOffset: 0 });
+    await this.computePreview(jobId);
   }
 
   /**

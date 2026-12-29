@@ -1,37 +1,25 @@
 import type { Action, ConflictPolicy } from "@namarr/core/fileops";
 import { PRESETS, parseTemplate } from "@namarr/core/formatter";
-import type { MatchResult } from "@namarr/core/matcher";
 import { applyRules, type Rule } from "@namarr/core/rules";
-import type { Parsed } from "@namarr/core/types";
-import { formatsOf, type JobItem, jobTargetRoots, type NameFormat, newFormatId, type SeriesProvider } from "@namarr/db/types";
+import type { MediaCandidate, Parsed } from "@namarr/core/types";
+import { formatsOf, type JobItem, type NameFormat, newFormatId, type SeriesProvider } from "@namarr/db/types";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisProgress } from "~/components/AnalysisProgress";
 import { useConfirm } from "~/components/ConfirmDialog";
-import { FolderBrowser } from "~/components/FolderBrowser";
-import { SearchIcon } from "~/components/icons";
-import { MatchPicker } from "~/components/MatchPicker";
-import { PathInput } from "~/components/PathInput";
-import { PreviewTable } from "~/components/PreviewTable";
-import { RulePresets, RuleSetBar } from "~/components/RuleSets";
-import { RuleStack } from "~/components/RuleStack";
-import { renderSample, TemplateEditor } from "~/components/TemplateEditor";
+import { Bar } from "~/components/rename/Bar";
+import { DoubtCard, QuestionCard } from "~/components/rename/Cards";
+import { Fields } from "~/components/rename/Fields";
+import { PickFiles } from "~/components/rename/PickFiles";
+import { RenameList } from "~/components/rename/RenameList";
+import { RuleChooser } from "~/components/rename/RuleChooser";
+import { Card } from "~/components/rename/ui";
+import { useRules } from "~/components/rules/useRules";
+import { TemplateEditor } from "~/components/TemplateEditor";
 import { TransferProgress } from "~/components/TransferProgress";
 import { UnpackSwitch } from "~/components/UnpackSwitch";
-import {
-  Button,
-  cx,
-  ErrorNote,
-  ErrorText,
-  inputClass,
-  Panel,
-  Poster,
-  Select,
-  StatusNote,
-  segmentClass,
-  segmentGroupClass,
-} from "~/components/ui";
+import { Button, cx, ErrorNote, ErrorText, inputClass, Select, segmentClass, segmentGroupClass } from "~/components/ui";
 import {
   approveJobItems,
   cancelJob,
@@ -45,153 +33,137 @@ import {
   updateJobItem,
 } from "~/functions/jobs.functions";
 import { getSettingsFn, saveFormats } from "~/functions/library.functions";
+import { chooseMatch, getLeftovers, getReplacements } from "~/functions/rename.functions";
 import { refresherOf, useLive } from "~/lib/events";
-import { num, pct } from "~/lib/format";
+import { num } from "~/lib/format";
 import { localeOf, pickMsg, useLocalize } from "~/lib/i18n";
 import { libraryLabel, libraryTargets } from "~/lib/library";
 import { msgGroup } from "~/lib/msg-groups";
-import { changedByHand, filterItems, PREVIEW_STATES, type PreviewState, statesOf } from "~/lib/preview-filter";
+import { changedByHand } from "~/lib/preview-filter";
 import { SERIES_SOURCES } from "~/lib/providers";
 import { patchItems } from "~/lib/refresh";
+import { readMemory, remember } from "~/lib/rename-memory";
+import {
+  dirOf,
+  FILTERS,
+  type Filter,
+  fileOf,
+  filterRows,
+  groupItems,
+  isShownBy,
+  matchOf,
+  needsAnswer,
+  runnable,
+  type Selection,
+  seasonDoubt,
+  stateOf,
+  type Way,
+  wayOf,
+} from "~/lib/rename-view";
+import { sameSteps } from "~/lib/rule-list";
+import { runFingerprint } from "~/lib/run-fingerprint";
 import { type Search, searchEnum, searchNumber, searchString } from "~/lib/search";
 import { useTitle } from "~/lib/title";
 import * as m from "~/paraglide/messages";
 
-type Mode = "media" | "rules" | "both";
-const searchMode = searchEnum<Mode>(["media", "rules", "both"]);
+/** "both" comes from links of earlier versions and means the lookup: rules afterwards are not set by hand any more. */
+type LinkMode = "media" | "rules" | "both";
+const searchMode = searchEnum<LinkMode>(["media", "rules", "both"]);
 
 export const Route = createFileRoute("/rename")({
   // Tens of thousands of virtualized rows: SSR brings nothing here.
   ssr: false,
-  validateSearch: (s: Search): { path?: string; job?: number; item?: number; mode?: Mode } => ({
+  validateSearch: (s: Search): { path?: string; job?: number; item?: number; mode?: LinkMode } => ({
     path: searchString(s.path),
     job: searchNumber(s.job),
     item: searchNumber(s.item),
     mode: searchMode(s.mode),
   }),
-  component: Workbench,
+  component: RenamePage,
 });
 
-function Workbench() {
+function RenamePage() {
   const search = Route.useSearch();
-  useTitle(m.workbench_title());
-  return search.job ? <JobWorkbench key={search.job} jobId={search.job} initialItem={search.item} /> : <NewJob />;
+  useTitle(m.nav_workbench());
+  return search.job ? <JobView key={search.job} jobId={search.job} initialItem={search.item} /> : <PickStep />;
 }
 
-function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
+function Heading({ sub }: { sub: React.ReactNode }) {
   return (
-    <div role="group" aria-label={m.common_mode()} className={segmentGroupClass()}>
-      {(Object.keys(msgGroup.modes) as Mode[]).map((mode) => (
-        <button
-          key={mode}
-          type="button"
-          aria-pressed={value === mode}
-          onClick={() => onChange(mode)}
-          className={segmentClass(value === mode)}
-        >
-          {msgGroup.modes[mode]()}
-        </button>
-      ))}
-    </div>
+    <header className="flex flex-col gap-1">
+      <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.nav_workbench()}</h1>
+      <div className="text-sm text-dim">{sub}</div>
+    </header>
   );
 }
 
-function Breadcrumb({ path }: { path?: string }) {
-  if (!path) return null;
-  const parts = path.split("/").filter(Boolean);
-  return (
-    <>
-      {parts.map((p, i) => (
-        <span key={`${p}-${i}`} className="contents">
-          <span className={i === parts.length - 1 ? "text-ink" : undefined}>{i === 0 ? `/${p}` : p}</span>
-          {i < parts.length - 1 && <span>/</span>}
-        </span>
-      ))}
-    </>
-  );
-}
+// ---------- step 1: what to rename ----------
 
-// ---------- start: what to rename, then the folder ----------
+/** Ticks kept while the titles are searched: cancelling comes back to them. */
+let lastPick: Selection | undefined;
 
-/** The three ways in: matched against a database (video or music), or renamed by rules alone. */
-const KINDS = [
-  { id: "video", label: m.workbench_kindVideo, hint: m.workbench_kindVideoHint },
-  { id: "music", label: m.workbench_kindMusic, hint: m.workbench_kindMusicHint },
-  { id: "files", label: m.workbench_kindFiles, hint: m.workbench_kindFilesHint },
-] as const;
-type Kind = (typeof KINDS)[number]["id"];
-
-function KindChoice({ value, onChange }: { value: Kind; onChange: (k: Kind) => void }) {
-  return (
-    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-      <legend className="mb-2 p-0 text-sm font-semibold">{m.workbench_what()}</legend>
-      <div role="radiogroup" aria-label={m.workbench_what()} className="grid gap-2 sm:grid-cols-3">
-        {KINDS.map((k) => (
-          <button
-            key={k.id}
-            type="button"
-            role="radio"
-            aria-checked={value === k.id}
-            onClick={() => onChange(k.id)}
-            className={cx(
-              "flex cursor-pointer flex-col items-start gap-1 rounded-[10px] border px-4 py-3 text-left",
-              value === k.id
-                ? "border-accent bg-accent/10 ring-1 ring-accent ring-inset"
-                : "border-line-2 bg-panel-2 hover:border-line-hover hover:bg-hover",
-            )}
-          >
-            <span className="text-sm font-semibold text-ink">{k.label()}</span>
-            <span className="text-xs text-muted">{k.hint()}</span>
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-function NewJob() {
+function PickStep() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const [kind, setKind] = useState<Kind>(search.mode === "rules" ? "files" : "video");
+  const [selection, setSelection] = useState<Selection>(() =>
+    search.path ? new Map([[search.path, { path: search.path }]]) : (lastPick ?? new Map()),
+  );
   const [unpack, setUnpack] = useState(false);
-  // "Beides" (match, then rules) is chosen in the job itself; a link can still ask for it.
-  const mode: Mode = kind === "files" ? "rules" : search.mode === "both" ? "both" : "media";
+  const picked = [...selection.values()];
+  const guess = wayOf(picked);
+  const way: Way = search.mode === "rules" ? "rules" : search.mode ? "media" : guess.way;
+  const files = picked.reduce((n, p) => n + (p.video ?? 0) + (p.audio ?? 0) + (p.other ?? 0) + (p.archive ?? 0), 0);
   const create = useMutation({
-    mutationFn: (path: string) =>
+    mutationFn: () =>
       createJob({
-        data: { paths: [path], mode, media: kind === "music" ? "music" : "video", unpack: (kind !== "files" && unpack) || undefined },
+        data: {
+          paths: picked.map((p) => p.path),
+          mode: way,
+          media: way === "media" ? guess.media : "video",
+          unpack: (way === "media" && unpack) || undefined,
+        },
       }),
-    onSuccess: ({ jobId }) => navigate({ to: "/rename", search: { job: jobId } }),
+    onSuccess: ({ jobId }) => {
+      lastPick = selection;
+      return navigate({ to: "/rename", search: { job: jobId } });
+    },
   });
+  const tooMany = picked.length > 2000;
 
   return (
     <>
-      <header className="flex flex-col gap-1">
-        <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.workbench_title()}</h1>
-        <div className="text-sm text-dim">{m.workbench_intro()}</div>
-      </header>
+      <Heading sub={m.rename_intro()} />
       <ErrorNote error={create.error} />
-      <Panel className="flex flex-col gap-5 p-4 sm:p-5">
-        <KindChoice value={kind} onChange={setKind} />
-        {kind !== "files" && <UnpackSwitch id="unpack" checked={unpack} onChange={setUnpack} />}
-        <FolderBrowser
-          initial={search.path}
-          onChoose={(p) => create.mutate(p)}
-          chooseLabel={create.isPending ? m.workbench_creating() : m.workbench_createPreview()}
-        />
-      </Panel>
+      <Card label={m.rename_chooseFiles()} className="overflow-hidden">
+        <PickFiles selection={selection} onChange={setSelection} start={search.path} />
+      </Card>
+      <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3 shadow-[0_10px_30px_var(--color-shadow)] sm:px-5 phone:bottom-[calc(64px+env(safe-area-inset-bottom))]">
+        <p role="status" className={cx("m-0 text-sm", picked.length ? "text-strong" : "text-muted")}>
+          {tooMany
+            ? m.rename_tooMany()
+            : !picked.length
+              ? m.rename_tickSomething()
+              : files
+                ? m.rename_pickedFiles({
+                    n: num(picked.length),
+                    files: num(files),
+                    count: files,
+                  })
+                : m.rename_picked({ n: num(picked.length), count: picked.length })}
+        </p>
+        {way === "media" && picked.length > 0 && <UnpackSwitch id="unpack" checked={unpack} onChange={setUnpack} />}
+        <Button variant="accent" size="lg" disabled={!picked.length || tooMany || create.isPending} onClick={() => create.mutate()}>
+          {create.isPending ? m.workbench_creating() : m.rename_showNames()}
+        </Button>
+      </div>
     </>
   );
 }
 
-// ---------- job: preview, format, rules, execute ----------
+// ---------- the job: how the names come about, the names, and the run ----------
 
-/** Fewer files than this fit on the screen: no filter above them. */
+/** From this many files on there are filters above the list. */
 const FILTER_FROM = 20;
-
-/** The bar below the preview: one surface from lg on, below that each part has it itself. */
-const BAR = "lg:border-t lg:border-line lg:bg-panel-3 lg:px-4";
-const MAX_BAR = "max-lg:border-line max-lg:bg-panel-3 max-lg:px-4";
 
 async function fetchAllItems(jobId: number, signal: AbortSignal): Promise<JobItem[]> {
   const out: JobItem[] = [];
@@ -215,7 +187,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 /** The template per kind is always spelled out; `formats` names the format it came from, if unchanged. */
 type Config = {
-  mode: Mode;
+  mode: LinkMode;
   formats: { movie?: string; series?: string; album?: string };
   template: { movie: string; episode: string; album: string };
   rules: Rule[];
@@ -234,7 +206,10 @@ function isBroken({ mode, template, rules }: Config): boolean {
   }
 }
 
-function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: number }) {
+/** Whether a choice of this policy can replace a file that is there. */
+const replaces = (c: ConflictPolicy) => c === "overwrite" || c === "keep-better";
+
+function JobView({ jobId, initialItem }: { jobId: number; initialItem?: number }) {
   const localize = useLocalize();
   const n = (x: number) => num(x, localeOf());
   const qc = useQueryClient();
@@ -265,6 +240,8 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     queryKey: ["job", jobId],
     queryFn: ({ signal }) => asked("job", signal, () => getJob({ data: { jobId }, signal })),
     refetchOnMount: "always",
+    // Coming back (from the page of a rule), the settings are taken from the job: never from an earlier visit's copy
+    gcTime: 0,
     // SSE drives updates; polling only covers events sent before the stream connected.
     refetchInterval: (q) => (BUSY.includes(q.state.data?.job.status ?? "pending") ? 1500 : false),
   });
@@ -276,16 +253,20 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => getSettingsFn() });
 
   const [config, setConfig] = useState<Config | null>(null);
-  const [action, setAction] = useState<Action>("test");
-  const [conflict, setConflict] = useState<ConflictPolicy>("skip");
-  const [selectedId, setSelectedId] = useState<number | undefined>(initialItem);
-  const [picking, setPicking] = useState<JobItem | null>(null);
-  const [addingFolder, setAddingFolder] = useState(false);
-  /** A target being typed belongs to its file: a filter may select another one meanwhile. */
-  const [draft, setDraft] = useState<{ item?: number; text: string }>({ text: "" });
-  /** Source, order and language picked but not yet applied: "Neu zuordnen" applies them. */
-  const [pending, setPending] = useState<{ provider?: SeriesProvider; order?: "aired" | "dvd" | "absolute"; language?: string }>({});
+  const [kept] = useState(() => readMemory(jobId));
+  const [chosenAction, setChosenAction] = useState(kept.action);
+  const [chosenConflict, setChosenConflict] = useState(kept.conflict);
+  const [ruleId, setRuleId] = useState(kept.rule);
+  const [field, setField] = useState<string>();
+  /** Source, order, language and kind picked but not yet applied: "Neu zuordnen" applies them. */
+  const [pending, setPending] = useState<{
+    provider?: SeriesProvider;
+    order?: "aired" | "dvd" | "absolute";
+    language?: string;
+    media?: "video" | "music";
+  }>({});
   const [ask, confirmDialog] = useConfirm();
+  const rules = useRules();
 
   // Take the job's settings once; afterwards local edits lead.
   const loaded = useRef<string | null>(null);
@@ -311,8 +292,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     loaded.current = isBroken(initial) ? "" : JSON.stringify(initial);
     setComputed(loaded.current);
     setConfig(initial);
-    setAction(c.action);
-    setConflict(c.conflictPolicy);
+    if (initial.mode === "rules" && !initial.rules.length) setField("rule");
   }, [job.data, seen.job]);
 
   // One after the other: the last answer has to be the one for the last change
@@ -353,14 +333,22 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     recomputeNow(debounced);
   }, [debounced, recomputeNow]);
 
+  /** A change of files by hand: the server answers with the ones it moved. */
+  const patched = (answer: { items: JobItem[] | null } | undefined) => {
+    // A list on its way may be from before the change
+    if (!answer?.items || qc.getQueryState(["items", jobId])?.fetchStatus !== "idle") return reload();
+    patchItems(qc, jobId, answer.items);
+  };
   const update = useMutation({
     ...preview,
     mutationFn: (v: Parameters<typeof updateJobItem>[0]["data"]) => updateJobItem({ data: v }),
-    onSettled: (answer) => {
-      // A list on its way may be from before the change
-      if (!answer?.items || qc.getQueryState(["items", jobId])?.fetchStatus !== "idle") return reload();
-      patchItems(qc, jobId, answer.items);
-    },
+    onSettled: patched,
+  });
+  const match = useMutation({
+    ...preview,
+    mutationFn: (v: { itemIds: number[]; candidate: MediaCandidate; remember: boolean }) =>
+      chooseMatch({ data: { jobId, itemIds: v.itemIds, match: { id: v.candidate.id, kind: v.candidate.kind }, remember: v.remember } }),
+    onSettled: reload,
   });
   const approve = useMutation({
     ...preview,
@@ -373,8 +361,11 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     onSettled: reload,
   });
   const execute = useMutation({
-    mutationFn: () => executeJob({ data: { jobId, action, conflictPolicy: conflict } }),
+    mutationFn: (v: { action: Action; conflictPolicy: ConflictPolicy; itemIds?: number[]; seen: string }) =>
+      executeJob({ data: { jobId, ...v } }),
     onSuccess: () => void refresher.now(["job", jobId]),
+    // Refused because the names are old: get the new ones
+    onError: () => void reload(),
   });
   const undo = useMutation({
     mutationFn: () => undoJob({ data: { jobId } }),
@@ -397,27 +388,31 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   });
   const rematch = useMutation({
     mutationFn: (extra: {
-      mode?: Mode;
+      mode?: LinkMode;
       paths?: string[];
       order?: "aired" | "dvd" | "absolute";
       language?: string;
       provider?: SeriesProvider;
+      media?: "video" | "music";
+      unpack?: boolean;
     }) => {
       const j = job.data!.job;
+      const mode = extra.mode ?? config!.mode;
       return createJob({
         data: {
           paths: extra.paths ?? j.sourcePaths,
-          mode: extra.mode ?? config?.mode,
-          media: j.config.media,
+          mode,
+          media: extra.media ?? j.config.media,
           formats: config?.formats,
           template: config?.template,
-          rules: config?.rules,
-          targetRoot: j.config.targetRoot,
-          targets: j.config.targets ?? null,
+          rules: mode === "media" ? undefined : config?.rules,
+          // By rules the files stay where they are; the lookup sorts into the library
+          targetRoot: extra.mode ? undefined : j.config.targetRoot,
+          targets: extra.mode ? (extra.mode === "rules" ? null : undefined) : (j.config.targets ?? null),
           order: extra.order ?? j.config.order,
           provider: extra.provider ?? j.config.provider,
           language: extra.language ?? j.config.language,
-          unpack: j.config.unpack,
+          unpack: extra.unpack ?? j.config.unpack,
         },
       });
     },
@@ -435,27 +430,39 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     lastStatus.current = known;
   }, [known]);
 
+  const way: Way = (config?.mode ?? job.data?.job.config.mode) === "rules" ? "rules" : "media";
+  const conflict = chosenConflict ?? job.data?.job.config.conflictPolicy ?? "skip";
+  // A job made by hand is stored as a test run; the button names what it does, so it starts with the usual action
+  const jobAction = job.data?.job.config.action;
+  const action: Action =
+    chosenAction ??
+    (jobAction && jobAction !== "test" ? jobAction : way === "media" || job.data?.job.config.targetRoot ? "move" : "rename");
   const list = items.data ?? [];
   const [q, setQ] = useState("");
-  const [only, setOnly] = useState<PreviewState>();
-  const shown = useMemo(() => filterItems(list, q, only), [list, q, only]);
-  const filtering = q.trim() !== "" || only !== undefined;
-  const selected = shown.find((i) => i.id === selectedId) ?? shown.find((i) => i.targetPath) ?? shown[0];
-  const targetDraft = draft.item === selected?.id ? draft.text : "";
-  const search = useRef<HTMLInputElement>(null);
+  const [only, setOnly] = useState<Filter>("all");
+  const filtering = q.trim() !== "" || only !== "all";
 
-  const counts = useMemo(() => {
-    const c = { ready: 0, review: 0, noMatch: 0, conflicts: 0, skipped: 0, done: 0, failed: 0, undone: 0, changed: 0, unchanged: 0 };
-    for (const i of list) {
-      const states = statesOf(i);
-      for (const s of states) c[s]++;
-      // Rule mode: what the rules change at all
-      if (states.includes("skipped")) continue;
-      if (i.targetPath && i.targetPath !== i.sourcePath) c.changed++;
-      else c.unchanged++;
-    }
-    return c;
-  }, [list]);
+  const leftovers = useQuery({
+    queryKey: ["leftovers", jobId, list.length],
+    queryFn: () => getLeftovers({ data: { jobId } }),
+    enabled: way === "media" && items.data !== undefined,
+  });
+
+  const questions = useMemo(() => (way === "media" ? list.filter(needsAnswer) : []), [list, way]);
+  const cards = questions.slice(0, 3);
+  const onCards = new Set(cards.map((i) => i.id));
+  const shown = filterRows(list, q, only).filter((i) => !onCards.has(i.id));
+  const groups = useMemo(() => groupItems(shown, way), [shown, way]);
+  const doubts = useMemo(
+    () =>
+      way === "media"
+        ? groupItems(
+            list.filter((i) => seasonDoubt(i)),
+            way,
+          )
+        : [],
+    [list, way],
+  );
 
   const working = useIsMutating({ mutationKey: preview.mutationKey }) > 0;
   // A click that is answered at once does not have to say so
@@ -466,6 +473,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   // What a run would do right now, also for a question that was asked some renders ago
   const plan = useRef((): string => "");
   const [overtaken, setOvertaken] = useState(false);
+  const [checking, setChecking] = useState(false);
   const undone = undo.isSuccess;
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at once the undo and its new status are on screen
   useEffect(() => {
@@ -476,27 +484,21 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   if (job.error && !j) return <ErrorNote error={job.error} onRetry={reload} />;
   const status = known ?? "pending";
   const busy = BUSY.includes(status);
-  const sourceRoot = j?.sourcePaths.length === 1 ? j.sourcePaths[0] : undefined;
-  const parsed = selected?.parsedJson as Parsed | undefined;
-  const match = selected?.matchJson as MatchResult | null | undefined;
-  const sample = selected && parsed ? { parsed, match, original: selected.sourcePath.split("/").at(-1)! } : undefined;
+  const running = status === "executing";
+  const analyzing = busy && !running;
   const music = j?.config.media === "music";
-  // Rule mode renames by rules alone: no matches, posters, release info or confidence to show.
-  const rulesMode = (config?.mode ?? j?.config.mode) === "rules";
-  const kind: "movie" | "episode" | "track" = music
-    ? "track"
-    : match?.best?.kind === "movie" || parsed?.kind.value === "movie"
-      ? "movie"
-      : "episode";
-  const templateKey = kind === "track" ? "album" : kind;
-  const formatKind = kind === "movie" ? "movie" : kind === "track" ? "album" : "series";
-  const formatList = settings.data ? formatsOf(settings.data, formatKind) : [];
+  const todo = runnable(list, way, conflict);
+  const waiting = list.filter((i) => stateOf(i) === "waiting").length;
+  const done = list.filter((i) => i.state === "done").length;
+  const failed = list.filter((i) => i.state === "failed" && !i.excluded);
+  const finished = j !== undefined && !busy && status === "done" && done > 0 && action !== "test" && j.config.action !== "test";
+
+  // ---------- where to ----------
   const folders = settings.data?.folders ?? [];
   // Every allowed folder can take all files of the job; the one chosen stays listed even if no longer allowed.
   const fixedTargets = [...new Set([j?.config.targetRoot, ...folders.map((f) => f.path)].filter((t): t is string => Boolean(t)))];
   // Rules know no kinds: without a folder for all files they stay where they are.
-  const targetChoice = j?.config.targetRoot ?? (j?.config.targets && !rulesMode ? "library" : "");
-  // Says where "library" puts files instead of a name that sounds like one more folder.
+  const targetChoice = j?.config.targetRoot ?? (j?.config.targets && way === "media" ? "library" : "");
   const libraryFolders = libraryTargets(j?.config.targets, settings.data);
   const library = libraryLabel(libraryFolders);
   // The kinds this job has files of, and those without a library folder: their files would stay in the source folder.
@@ -504,15 +506,21 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     music
       ? ["music"]
       : list.flatMap((i) => {
-          const best = (i.matchJson as MatchResult | null)?.best;
+          const best = matchOf(i)?.best;
           return best?.kind === "movie" ? ["movie" as const] : best?.kind === "series" ? ["series" as const] : [];
         }),
   );
-  const missingLibraries = [...kinds].filter((k) => !libraryFolders[k]);
+  const missingLibraries = way === "media" ? [...kinds].filter((k) => !libraryFolders[k]) : [];
   const noLibraryAtAll = kinds.size > 0 && missingLibraries.length === kinds.size;
-  const targetRoots = j ? jobTargetRoots(j.config) : [];
-  const waiting = counts.review + counts.noMatch;
-  const runLabel = m.workbench_run({ n: n(counts.ready), count: counts.ready, action });
+  const targets = [
+    ...(way === "media"
+      ? // Without any library folder for this job's files "library" would only nest them in their source folder
+        [{ value: "library", label: library, disabled: noLibraryAtAll && targetChoice !== "library" }]
+      : []),
+    { value: "", label: m.workbench_inPlace() },
+    ...fixedTargets.map((t) => ({ value: t, label: t })),
+  ];
+
   const staged = Object.keys(pending).length > 0;
   const stale = config !== null && JSON.stringify(config) !== computed;
   /** What keeps the names on screen from being the ones the server has. */
@@ -524,28 +532,7 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
   };
   // Another template or rule is the way out of what these say; sending the same again is not
   const onRetry = /"(template|rules)_/.test(String(recompute.error)) ? undefined : tryAgain;
-  // Everything ran, or was undone: a button for no file at all would be left
-  const nothingLeft = !counts.ready && counts.done + counts.undone > 0;
-  const hidden = filtering ? counts.ready - shown.filter((i) => statesOf(i).includes("ready")).length : 0;
-  /** Next to the button: why it waits, or what it does besides what is shown. */
-  const runNote = outdated ? (
-    <span className="line-clamp-3 text-danger">
-      <ErrorText error={outdated} onRetry={onRetry} />
-    </span>
-  ) : busy || !j ? null : stale || slow || !items.data ? (
-    m.workbench_computing()
-  ) : hidden > 0 ? (
-    m.workbench_runsAll({ n: n(counts.ready), count: counts.ready })
-  ) : null;
-  // The name the rules start from: the old one, or what the template makes of it
-  let beforeRules = selected?.sourcePath;
-  if (config?.mode === "both" && sample) {
-    try {
-      beforeRules = renderSample(config.template[templateKey], sample);
-    } catch {
-      // A broken template: the editor says so
-    }
-  }
+  const hidden = filtering ? todo.length - runnable(filterRows(list, q, only), way, conflict).length : 0;
 
   /** Matching anew starts a job of its own: what was changed by hand in this one is not in it. */
   const startOver = async (extra: Parameters<typeof rematch.mutate>[0]): Promise<boolean> => {
@@ -562,594 +549,654 @@ function JobWorkbench({ jobId, initialItem }: { jobId: number; initialItem?: num
     return true;
   };
 
-  const setMode = async (mode: Mode) => {
-    if (!config) return;
-    // Rule-only jobs carry no matches: switching to media matches anew.
-    if (j?.config.mode === "rules" && mode !== "rules") {
-      await startOver({ mode });
-      return;
-    }
-    setConfig({ ...config, mode });
+  const switchWay = async (next: Way) => {
+    if (next === way || !j) return;
+    // The other way takes other files: it looks at the chosen ones again
+    const audio = list.filter((i) => /\.(flac|mp3|m4a|m4b|ogg|opus|wav|aac|wma)$/i.test(i.sourcePath)).length;
+    await startOver({ mode: next, media: next === "media" && audio > list.length / 2 ? "music" : "video" });
   };
 
   const where = targetChoice === "library" ? library : targetChoice || m.workbench_inPlace();
-  plan.current = () => JSON.stringify([current, busy, where, list.map((i) => [i.id, i.state, i.targetPath, i.conflict])]);
+  plan.current = () => JSON.stringify([current, busy, where, conflict, action, runFingerprint(list, conflict)]);
 
-  /** Moving, copying or renaming changes files: say what will happen first. A test only previews. */
+  const start = (ids?: number[]) =>
+    execute.mutate({
+      action,
+      conflictPolicy: conflict,
+      // By rules a file that keeps its name has nothing to do
+      itemIds: ids ?? (way === "rules" ? todo.map((i) => i.id) : undefined),
+      seen: runFingerprint(list, conflict),
+    });
+
+  const actionWord = pickMsg(msgGroup.actions, action) ?? action;
+  const runLabel = m.workbench_run({ n: n(todo.length), count: todo.length, action });
+
+  /**
+   * Runs at once: names, number, target and what stays behind are on screen. Only when a file is to be replaced it
+   * asks first.
+   */
   const run = async () => {
     setOvertaken(false);
-    if (action !== "test") {
+    if (action !== "test" && replaces(conflict)) {
+      setChecking(true);
       const asked = plan.current();
-      const ok = await ask({
-        title: m.confirm_runTitle({ action: pickMsg(msgGroup.actionVerbs, action) ?? action }),
-        body: (
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
-            <li>{m.confirm_runFiles({ n: n(counts.ready), count: counts.ready, action })}</li>
-            <li className="[overflow-wrap:anywhere]">{m.confirm_runTarget({ target: where })}</li>
-            <li>
-              {counts.conflicts
-                ? `${n(counts.conflicts)} ${m.workbench_conflicts({ n: counts.conflicts })}: ${pickMsg(msgGroup.conflictOutcomes, conflict)}`
-                : m.confirm_noConflicts()}
-            </li>
-            {waiting > 0 && <li>{m.workbench_notRun({ n: n(waiting), count: waiting })}</li>}
-            {action === "move" && <li>{m.confirm_undoHint()}</li>}
-          </ul>
-        ),
-        confirm: runLabel,
-      });
-      if (ok === null) return;
+      try {
+        const count = await getReplacements({ data: { jobId } });
+        if (count > 0) {
+          const ok = await ask({
+            title: m.confirm_runTitle({ action: pickMsg(msgGroup.actionVerbs, action) ?? action }),
+            body: (
+              <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+                <li>{m.confirm_runFiles({ n: n(todo.length), count: todo.length, action })}</li>
+                <li className="[overflow-wrap:anywhere]">{m.confirm_runTarget({ target: where })}</li>
+                <li>
+                  {n(count)} {m.workbench_conflicts({ n: count })}: {pickMsg(msgGroup.conflictOutcomes, conflict)}
+                </li>
+                {waiting > 0 && <li>{m.workbench_notRun({ n: n(waiting), count: waiting })}</li>}
+                {action === "move" && <li>{m.confirm_undoHint()}</li>}
+              </ul>
+            ),
+            confirm: runLabel,
+          });
+          if (ok === null) return;
+        }
+      } finally {
+        setChecking(false);
+      }
       // Changed in another tab while the question was open: the answer was meant for something else
       if (plan.current() !== asked) return setOvertaken(true);
     }
-    execute.mutate();
+    start();
+  };
+
+  const tryFailed = async () => {
+    // Computed again first: a full disk or a file in the way may be gone by now
+    await recomputePreview({ data: { jobId } });
+    await reload();
+    const fresh = await getJobItems({ data: { jobId, limit: 5000 } });
+    execute.mutate({
+      action,
+      conflictPolicy: conflict,
+      itemIds: failed.map((i) => i.id),
+      seen: runFingerprint(fresh.nextCursor ? await fetchAllItems(jobId, new AbortController().signal) : fresh.items, conflict),
+    });
   };
 
   const undoAsk = async () => {
     const ok = await ask({
       title: m.confirm_undoJobTitle({ id: jobId }),
-      body: m.confirm_undoJobBody({ n: counts.done, source: j?.sourcePaths.join(", ") ?? "" }),
+      body: m.confirm_undoJobBody({ n: done, source: j?.sourcePaths.join(", ") ?? "" }),
       confirm: m.job_undoJob(),
     });
     if (ok !== null) undo.mutate();
   };
 
-  const tools = (
-    <>
-      {busy && (
-        <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
-          {m.common_cancel()}
-        </Button>
-      )}
-      <Button onClick={() => setAddingFolder((a) => !a)} aria-expanded={addingFolder}>
-        {m.workbench_addFiles()}
-      </Button>
-    </>
-  );
-
-  const applyStaged = async () => {
-    if (await startOver(pending)) setPending({});
+  const cancelSearch = async () => {
+    await cancel.mutateAsync();
+    await navigate({ to: "/rename", search: {} });
   };
 
+  const transfer = transfers[jobId];
+  const sourceFolders = new Set(list.map((i) => dirOf(i.sourcePath))).size;
+  const bothKind = config?.mode === "both";
+
+  // ---------- the fields ----------
+  const formatKinds = (["series", "movie", "album"] as const).filter((k) =>
+    k === "album" ? music : !music && kinds.has(k === "series" ? "series" : "movie"),
+  );
+  const activeRule = config ? rules.list.find((r) => sameSteps(r.steps, config.rules)) : undefined;
+  const changedRule = rules.list.find((r) => r.id === ruleId);
+  const ruleName = !config?.rules.length
+    ? m.rules_choose()
+    : (activeRule?.name ?? (changedRule ? m.rules_changedName({ name: changedRule.name }) : m.rules_onlyOnce()));
+  const formatName = (kind: "series" | "movie" | "album") => {
+    if (!config || !settings.data) return "";
+    const template = config.template[kind === "series" ? "episode" : kind];
+    const chosen = formatsOf(settings.data, kind).find((f) => f.id === config.formats[kind]);
+    return !chosen ? m.template_custom() : chosen.template === template ? chosen.name : m.rules_changedName({ name: chosen.name });
+  };
+  const provider = pending.provider ?? j?.config.provider ?? settings.data?.seriesProvider ?? "tmdb";
+  const language = pending.language ?? j?.config.language ?? settings.data?.language ?? "de-DE";
+  const fields = [
+    {
+      id: "files",
+      label: m.rename_fieldFiles(),
+      value: m.rename_filesFrom({ n: n(list.length), count: sourceFolders, folders: n(sourceFolders) }),
+    },
+    ...(way === "rules"
+      ? [{ id: "rule", label: m.rules_one(), value: ruleName }]
+      : [
+          {
+            id: "format",
+            label: m.template_format(),
+            value: (formatKinds.length ? formatKinds : ["movie" as const]).map(formatName).join(" · "),
+          },
+          {
+            id: "match",
+            label: m.rename_fieldMatch(),
+            value: `${music ? "MusicBrainz" : pickMsg(msgGroup.providers, provider)}, ${pickMsg(msgGroup.titleLanguages, language) ?? language}`,
+          },
+        ]),
+  ];
+
+  const counts = Object.fromEntries(FILTERS[way].map((f) => [f, list.filter((i) => isShownBy(i, f)).length])) as Record<Filter, number>;
+  const templateOf = (item: JobItem) => {
+    if (!config || way === "rules") return undefined;
+    const kind = music ? "album" : (matchOf(item)?.best?.kind ?? (item.parsedJson as Parsed | null)?.kind.value);
+    return config.template[kind === "movie" ? "movie" : kind === "album" ? "album" : "episode"];
+  };
+  const editable = !busy && status !== "undone";
+
   return (
-    // From xl on as high as the window (less the page's padding): the preview takes what the parts above it leave
-    <div className="flex flex-col gap-5 sm:gap-6 xl:h-[calc(100dvh-56px)]">
-      <header className="flex flex-wrap items-center gap-3 sm:gap-4">
-        <div className="flex min-w-0 flex-grow basis-64 flex-col gap-1">
-          <h1 className="m-0 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px]">{m.workbench_title()}</h1>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-muted">
-            <span className="min-w-0 truncate">
-              <Breadcrumb path={j?.sourcePaths[0]} />
-            </span>
-            {j && j.sourcePaths.length > 1 && <span>+{j.sourcePaths.length - 1}</span>}
-            <Link to="/rename" search={{}} className="ml-1 inline-flex min-h-6 items-center font-sans text-[13px]">
-              {m.workbench_changeFolder()}
-            </Link>
-          </div>
-        </div>
-        {rulesMode && <div className="flex flex-wrap gap-2">{tools}</div>}
-        {config && <ModeToggle value={config.mode} onChange={setMode} />}
-      </header>
-
-      {/* Sources, order and language only matter for matching; in rule mode the buttons sit in the header */}
-      {!rulesMode && (
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="prov" className="text-xs font-medium text-muted">
-              {m.common_seriesSource()}
-            </label>
-            <Select
-              id="prov"
-              value={pending.provider ?? j?.config.provider ?? settings.data?.seriesProvider ?? "tmdb"}
-              onChange={(e) => setPending({ ...pending, provider: e.target.value as SeriesProvider })}
-            >
-              {SERIES_SOURCES.map((p) => (
-                <option key={p} value={p}>
-                  {pickMsg(msgGroup.providers, p)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="order" className="text-xs font-medium text-muted">
-              {m.workbench_order()}
-            </label>
-            <Select
-              id="order"
-              aria-describedby="order-hint"
-              value={pending.order ?? j?.config.order ?? "aired"}
-              onChange={(e) => setPending({ ...pending, order: e.target.value as "aired" })}
-            >
-              <option value="aired">{m.workbench_orderAired()}</option>
-              <option value="dvd">{m.workbench_orderDvd()}</option>
-              <option value="absolute">{m.workbench_orderAbsolute()}</option>
-            </Select>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="lang" className="text-xs font-medium text-muted">
-              {m.common_language()}
-            </label>
-            <Select
-              id="lang"
-              value={pending.language ?? j?.config.language ?? settings.data?.language ?? "de-DE"}
-              onChange={(e) => setPending({ ...pending, language: e.target.value })}
-            >
-              {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label()}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="flex-grow" />
-          {tools}
-          {/* Changed sources take effect here, not on every turn of a select (WCAG 3.2.2) */}
-          <Button variant={staged ? "marked" : "ghost"} onClick={applyStaged} disabled={!j || rematch.isPending}>
-            <SearchIcon size={15} /> {staged ? m.workbench_rematchStaged() : m.workbench_rematch()}
-          </Button>
-          <p id="order-hint" className={cx("m-0 basis-full text-xs text-dim", !staged && "xl:[@media(height<50rem)]:sr-only")}>
-            {staged ? m.workbench_stagedHint() : m.workbench_orderHint()}
-          </p>
-        </div>
-      )}
-
-      {addingFolder && j && (
-        <Panel className="p-4">
-          <FolderBrowser
-            initial={j.sourcePaths[0]}
-            chooseLabel={m.folders_add()}
-            onChoose={(p) => {
-              setAddingFolder(false);
-              void startOver({ paths: [...new Set([...j.sourcePaths, p])] });
-            }}
-          />
-        </Panel>
-      )}
+    <>
+      <Heading sub={running ? m.rename_subRunning() : finished ? m.rename_subDone() : analyzing ? m.rename_intro() : m.rename_subReady()} />
 
       <ErrorNote error={outdated} onRetry={onRetry} />
       <ErrorNote error={overtaken ? new Error(m.workbench_overtaken()) : null} />
       <ErrorNote
         error={
           update.error ??
+          match.error ??
           approve.error ??
           number.error ??
           execute.error ??
           rematch.error ??
           retarget.error ??
           undo.error ??
+          saveAsFormat.error ??
           (j?.error ? new Error(j.error) : null)
         }
       />
 
-      {/* What became of the click: the button alone would only turn grey and back. */}
-      {j && j.config.action !== "test" && status === "done" && counts.done > 0 && (
-        <StatusNote ref={outcome} className="justify-between">
-          <span className="mr-auto text-ok">{m.workbench_finished({ n: n(counts.done) })}</span>
-          <Link to="/history" className="font-medium no-underline">
-            {m.dashboard_toHistory()}
-          </Link>
-          <Button size="sm" onClick={undoAsk} disabled={undo.isPending}>
+      {analyzing && (
+        <Card className="flex flex-wrap items-center gap-x-5 gap-y-2.5 px-4 py-4 sm:px-5">
+          <div className="min-w-0 flex-[1_1_20rem]">
+            <AnalysisProgress
+              status={status}
+              done={live?.done ?? j?.progressDone ?? 0}
+              total={live?.total ?? j?.progressTotal ?? 0}
+              mode={j?.config.mode}
+            />
+          </div>
+          <Button size="lg" onClick={cancelSearch} disabled={cancel.isPending}>
+            {m.common_cancel()}
+          </Button>
+        </Card>
+      )}
+
+      {finished && (
+        <div
+          ref={outcome}
+          tabIndex={-1}
+          role="status"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-ok/40 bg-ok/10 px-4 py-4 sm:px-5"
+        >
+          <div className="min-w-0 flex-[1_1_15rem]">
+            <div className="text-base font-semibold text-ok">{m.rename_done({ n: n(done), count: done })}</div>
+            <div className="text-[13px] text-muted">
+              {waiting
+                ? m.rename_stillWaiting({ n: n(waiting), count: waiting })
+                : failed.length
+                  ? m.rename_restPlaced()
+                  : m.rename_allPlaced()}
+            </div>
+          </div>
+          <Button size="lg" onClick={undoAsk} disabled={undo.isPending}>
             {m.common_undo()}
           </Button>
-        </StatusNote>
+          <Link
+            to="/history"
+            className="inline-flex h-11 items-center rounded-[10px] border border-btn-line bg-panel-2 px-4 text-sm font-medium text-ink no-underline hover:border-line-hover"
+          >
+            {m.rename_toHistory()}
+          </Link>
+          <Button size="lg" variant="accent" onClick={() => navigate({ to: "/rename", search: {} })}>
+            {m.rename_more()}
+          </Button>
+        </div>
+      )}
+      {!busy && failed.length > 0 && (
+        <Card tone="bad" role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 sm:px-5">
+          <div className="min-w-0 flex-[1_1_15rem]">
+            <div className="text-base font-semibold text-danger">{m.rename_failed({ n: n(failed.length), count: failed.length })}</div>
+            <div className="text-[13px] text-muted [overflow-wrap:anywhere]">{localize(failed[0]!.error ?? "")}</div>
+          </div>
+          <Button size="lg" onClick={tryFailed} disabled={execute.isPending}>
+            {m.rename_tryAgain()}
+          </Button>
+        </Card>
       )}
       {undo.data && undo.data.failed.length > 0 && (
-        <StatusNote>
+        <Card role="status" className="px-4 py-3 text-[13px] text-muted">
           {m.job_undoResult({ undone: undo.data.undone })}
           {m.job_undoFailed({ n: undo.data.failed.length, reason: localize(undo.data.failed[0]!.reason) })}
-        </StatusNote>
+        </Card>
       )}
-      {j && j.config.action !== "test" && status === "cancelled" && <StatusNote>{m.workbench_cancelled()}</StatusNote>}
+      {j && j.config.action !== "test" && status === "cancelled" && (
+        <Card role="status" className="px-4 py-3 text-[13px] text-muted">
+          {m.workbench_cancelled()}
+        </Card>
+      )}
       {/* Undone (here, on the dashboard or in the history): the job's files are back, nothing left to run */}
       {status === "undone" && (
-        <StatusNote ref={outcome} className="justify-between">
-          <span>{m.workbench_undone({ n: n(counts.undone), count: counts.undone })}</span>
+        <div
+          ref={outcome}
+          tabIndex={-1}
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-btn-line bg-panel px-4 py-3 text-[13px] text-muted"
+        >
+          <span>{m.workbench_undone({ n: n(list.filter((i) => i.state === "undone").length || list.length), count: list.length })}</span>
           <Link to="/history" search={{ undone: true }} className="font-medium no-underline">
             {m.dashboard_toHistory()}
           </Link>
-        </StatusNote>
+          <Button size="sm" onClick={() => navigate({ to: "/rename", search: {} })}>
+            {m.rename_more()}
+          </Button>
+        </div>
       )}
 
-      {/* From xl on, preview and sidebar side by side at a fixed height; below that, one after the other and the page scrolls */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:min-h-[400px] xl:flex-1 xl:grid-cols-[minmax(0,1fr)_312px]">
-        <section
-          aria-label={m.workbench_preview()}
-          // clip, not hidden: the bar with the button sticks to the bottom of the window
-          className="flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border border-line bg-panel"
-        >
-          {status === "executing" && (
-            <div className="flex items-center border-b border-line px-4 py-3">
-              <TransferProgress
-                transfer={transfers[jobId]}
-                done={live?.done ?? j?.progressDone ?? 0}
-                total={live?.total ?? j?.progressTotal ?? 0}
-              />
+      {editable && !finished && config && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div role="radiogroup" aria-label={m.rename_how()} className={cx(segmentGroupClass(), "flex-wrap")}>
+              {(["media", "rules"] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  role="radio"
+                  aria-checked={way === w}
+                  onClick={() => switchWay(w)}
+                  className={segmentClass(way === w)}
+                >
+                  {w === "media" ? m.rename_wayMedia() : m.rename_wayRules()}
+                </button>
+              ))}
             </div>
-          )}
-          {(list.length > FILTER_FROM || filtering) && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-              <input
-                ref={search}
-                type="search"
-                aria-label={m.workbench_filter()}
-                placeholder={m.workbench_filter()}
-                spellCheck={false}
-                autoComplete="off"
-                className={cx(inputClass, "flex-grow basis-40 sm:max-w-80")}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-              <Select
-                aria-label={m.workbench_filterState()}
-                value={only ?? ""}
-                onChange={(e) => setOnly((e.target.value || undefined) as PreviewState | undefined)}
-              >
-                <option value="">{m.job_all()}</option>
-                {(Object.keys(PREVIEW_STATES) as PreviewState[])
-                  .filter((s) => counts[s] > 0 || s === only)
-                  .map((s) => (
-                    <option key={s} value={s}>
-                      {PREVIEW_STATES[s]()}
-                    </option>
-                  ))}
-              </Select>
-              {filtering && (
-                <>
-                  <span role="status" className="text-xs text-muted">
-                    {m.workbench_shown({ n: n(shown.length), total: n(list.length) })}
-                  </span>
-                  {shown.length < list.length && (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setQ("");
-                        setOnly(undefined);
-                        // This button goes with the filter
-                        search.current?.focus();
-                      }}
-                    >
-                      {m.workbench_filterReset()}
-                    </Button>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-          <div className="flex h-[65vh] min-h-[320px] flex-col xl:h-auto xl:min-h-0 xl:flex-grow">
-            {busy && status !== "executing" ? (
-              <div className="p-6">
-                <AnalysisProgress
-                  status={status}
-                  done={live?.done ?? j?.progressDone ?? 0}
-                  total={live?.total ?? j?.progressTotal ?? 0}
-                  mode={j?.config.mode}
-                />
-              </div>
-            ) : filtering && !shown.length ? (
-              <p className="m-0 p-6 text-sm text-muted">{m.workbench_filterNone()}</p>
-            ) : (
-              <PreviewTable
-                items={shown}
-                reveal={initialItem}
-                filter={`${only ?? ""} ${q.trim()}`}
-                targetRoots={targetRoots}
-                sourceRoot={sourceRoot}
-                selectedId={selected?.id}
-                onSelect={setSelectedId}
-                onToggle={(item) => update.mutate({ itemId: item.id, excluded: !(item.excluded || item.state === "skipped") })}
-                onSearch={rulesMode ? undefined : (item) => setPicking(item)}
-                onApprove={(itemIds) => approve.mutate(itemIds)}
-                approving={approve.isPending}
-                onNumber={(itemId) => number.mutate(itemId)}
-                numbering={number.isPending}
+            <span className="text-[13px] text-muted">
+              {way === "rules" ? m.rename_wayRulesNote() : bothKind ? m.rename_rulesAfter() : m.rename_wayMediaNote()}
+            </span>
+          </div>
+          <Fields fields={fields} open={field} onOpen={setField}>
+            {field === "files" && j && (
+              <FilesField
+                paths={j.sourcePaths}
+                unpack={Boolean(j.config.unpack)}
+                canUnpack={way === "media"}
+                onDone={async (paths, unpack) => {
+                  const same = JSON.stringify([...paths].sort()) === JSON.stringify([...j.sourcePaths].sort());
+                  if (same && unpack === Boolean(j.config.unpack)) return setField(undefined);
+                  await startOver({ paths, unpack });
+                }}
               />
             )}
-          </div>
-          {/* Always in view: the whole bar from lg on, below that only its button (above a phone's navigation) */}
-          <div className={cx("max-lg:contents", BAR, "lg:@container lg:sticky lg:bottom-0 lg:z-20 lg:py-3")}>
-            {/* Narrow: the button next to the counts, so the target has the width of a row to itself */}
-            <div className="max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-4 lg:gap-y-2.5">
-              <div
-                className={cx(
-                  "flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] max-lg:border-t max-lg:pt-3.5 lg:@min-[44rem]:col-span-2",
-                  MAX_BAR,
-                )}
-              >
-                {rulesMode ? (
-                  <>
-                    <span>
-                      <strong className="font-semibold">{n(counts.changed)}</strong>{" "}
-                      <span className="text-muted">{m.workbench_changed()}</span>
-                    </span>
-                    <span>
-                      <strong className="font-semibold">{n(counts.unchanged)}</strong>{" "}
-                      <span className="text-muted">{m.workbench_unchanged()}</span>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      <strong className="font-semibold">{n(counts.ready)}</strong> <span className="text-muted">{m.states_ready()}</span>
-                    </span>
-                    <span>
-                      <strong className="font-semibold text-accent">{n(counts.review)}</strong>{" "}
-                      <span className="text-muted">{m.workbench_review()}</span>
-                    </span>
-                    {counts.noMatch > 0 && (
-                      <span>
-                        <strong className="font-semibold text-accent">{n(counts.noMatch)}</strong>{" "}
-                        <span className="text-muted">{m.workbench_noMatch()}</span>
-                      </span>
-                    )}
-                  </>
-                )}
-                <span>
-                  <strong className="font-semibold">{n(counts.skipped)}</strong> <span className="text-muted">{m.workbench_skipped()}</span>
-                </span>
-                <span className="text-muted">
-                  {n(counts.conflicts)} {m.workbench_conflicts({ n: counts.conflicts })}
-                </span>
-                {counts.done > 0 && <span className="text-ok">{m.workbench_done({ n: n(counts.done) })}</span>}
-                {counts.failed > 0 && <span className="text-danger">{m.workbench_failed({ n: n(counts.failed) })}</span>}
-                <span role="status" className="text-muted max-lg:hidden">
-                  {runNote}
-                </span>
-              </div>
-              <div
-                className={cx(
-                  "grid grid-cols-1 gap-3 sm:grid-cols-2 max-lg:py-3 lg:col-span-2 lg:row-start-2 lg:flex lg:items-end lg:@min-[44rem]:col-span-1 lg:@min-[44rem]:justify-end",
-                  MAX_BAR,
-                )}
-              >
-                <div className="flex min-w-0 flex-col gap-1">
-                  <label htmlFor="action" className="text-xs font-medium text-muted">
-                    {m.common_action()}
-                  </label>
-                  <Select id="action" value={action} onChange={(e) => setAction(e.target.value as Action)}>
-                    {Object.entries(msgGroup.actions).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v()}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <label htmlFor="conflict" className="text-xs font-medium text-muted">
-                    {m.common_conflicts()}
-                  </label>
-                  <Select id="conflict" value={conflict} onChange={(e) => setConflict(e.target.value as ConflictPolicy)}>
-                    {Object.entries(msgGroup.conflictPolicies).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v()}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:flex-1 lg:@min-[44rem]:max-w-96">
-                  <label htmlFor="target" className="text-xs font-medium text-muted">
-                    {m.common_target()}
-                  </label>
-                  <Select
-                    id="target"
-                    className="font-mono"
-                    // The one just chosen, while the names for it are on their way
-                    value={retarget.isPending ? retarget.variables : targetChoice}
-                    title={targetChoice === "library" ? library : targetChoice || undefined}
-                    aria-describedby={targetChoice === "library" && missingLibraries.length ? "target-warning" : undefined}
-                    onChange={(e) => retarget.mutate(e.target.value)}
-                  >
-                    {!rulesMode && (
-                      // Without any library folder for this job's files "library" would only nest them in their source folder
-                      <option value="library" disabled={noLibraryAtAll && targetChoice !== "library"}>
-                        {library}
-                      </option>
-                    )}
-                    <option value="">{m.workbench_inPlace()}</option>
-                    {fixedTargets.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-              <div
-                className={cx(
-                  "flex flex-col gap-1.5 empty:hidden lg:col-start-2 lg:row-start-1 lg:@min-[44rem]:row-start-2 lg:@min-[44rem]:self-end max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:order-last max-lg:border-t max-lg:py-2.5 phone:bottom-[calc(57px+env(safe-area-inset-bottom))] phone:sm:bottom-[calc(45px+env(safe-area-inset-bottom))]",
-                  MAX_BAR,
-                )}
-              >
-                {runNote && (
-                  <div role="status" className="text-xs text-muted lg:hidden">
-                    {runNote}
-                  </div>
-                )}
-                {!nothingLeft && (
-                  <Button
-                    variant="accent"
-                    size="lg"
-                    className="max-lg:w-full"
-                    onClick={run}
-                    disabled={!counts.ready || busy || !current || execute.isPending}
-                  >
-                    {runLabel}
-                  </Button>
-                )}
-              </div>
-              {targetChoice === "library" && missingLibraries.length > 0 && !rulesMode && (
-                <p id="target-warning" role="status" className={cx("m-0 text-[13px] text-accent max-lg:pb-3 lg:col-span-2", MAX_BAR)}>
-                  {m.workbench_noLibrary({ kinds: missingLibraries.map((k) => pickMsg(msgGroup.libraryKinds, k)).join(", ") })}{" "}
-                  <Link to="/settings" search={{ tab: "folders" }}>
-                    {m.targets_setUpLibrary()}
-                  </Link>
-                </p>
-              )}
-              {waiting > 0 && !rulesMode && counts.ready > 0 && (
-                <p className={cx("m-0 text-xs text-dim max-lg:pb-3 lg:col-span-2 lg:text-right lg:[@media(height<50rem)]:hidden", MAX_BAR)}>
-                  {m.workbench_notRun({ n: n(waiting), count: waiting })}
-                </p>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <aside aria-label={m.workbench_sidebar()} className="flex min-h-0 min-w-0 flex-col gap-4 xl:overflow-auto">
-          {config && config.mode !== "rules" && (
-            <TemplateEditor
-              kind={kind}
-              value={config.template[templateKey]}
-              onChange={(v) => setConfig({ ...config, template: { ...config.template, [templateKey]: v } })}
-              sample={sample}
-              formats={{
-                list: formatList,
-                selected: config.formats[formatKind],
-                onSelect: (f) =>
-                  setConfig({
-                    ...config,
-                    formats: { ...config.formats, [formatKind]: f.id },
-                    template: { ...config.template, [templateKey]: f.template },
-                  }),
-                onSaveAs: async () => {
+            {field === "format" && (
+              <FormatFold
+                kinds={formatKinds.length ? formatKinds : ["movie"]}
+                config={config}
+                list={list}
+                formats={settings.data ? (k) => formatsOf(settings.data!, k) : () => []}
+                onChange={setConfig}
+                onSaveAs={async (kind, template) => {
                   const name = await ask({
                     title: m.template_saveAsFormat(),
                     input: { label: m.template_saveAsName() },
                     confirm: m.common_save(),
                   });
-                  if (name) saveAsFormat.mutate({ name, kind: formatKind, template: config.template[templateKey] });
-                },
-              }}
-            />
-          )}
-          <ErrorNote error={saveAsFormat.error} />
-          {config && config.mode !== "media" && (
-            <RuleStack
-              rules={config.rules}
-              onChange={(rules) => setConfig({ ...config, rules })}
-              sample={beforeRules}
-              title={config.mode === "rules" ? m.workbench_rules() : m.workbench_rulesAfter()}
-              note={config.mode === "rules" ? m.workbench_rulesNote() : m.workbench_rulesAfterNote()}
-              empty={config.mode === "rules" ? <RulePresets onPick={(rules) => setConfig({ ...config, rules })} /> : undefined}
-            >
-              <RuleSetBar rules={config.rules} onLoad={(rules) => setConfig({ ...config, rules })} />
-            </RuleStack>
-          )}
-          {selected && (
-            <section aria-labelledby="sel-h" className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-              <div className="flex gap-3">
-                {!rulesMode && <Poster title={match?.best?.title ?? parsed?.title} src={match?.best?.poster} size="lg" />}
-                <div className="flex min-w-0 flex-col gap-1">
-                  <h2 id="sel-h" className="m-0 text-sm font-semibold [overflow-wrap:anywhere]">
-                    {rulesMode ? selected.sourcePath.split("/").at(-1) : selectedTitle(selected, parsed, match)}
-                  </h2>
-                  {!rulesMode && match?.best && (
-                    <div className="text-xs text-muted">
-                      {match.best.title}
-                      {match.best.year ? ` (${match.best.year})` : ""} · {match.best.provider.toUpperCase()}
-                    </div>
-                  )}
-                  {!rulesMode && (
-                    <div className="text-xs text-muted">
-                      {[parsed?.release.resolution, parsed?.release.videoCodec, languageNames(parsed?.release.languages)]
-                        .filter(Boolean)
-                        .join(" · ") || m.workbench_noRelease()}
-                    </div>
-                  )}
-                  {!rulesMode && selected.confidence > 0 && (
-                    <div className="text-xs text-muted">{m.workbench_confidence({ pct: pct(selected.confidence) })}</div>
-                  )}
-                  {!rulesMode && (
-                    <button
-                      type="button"
-                      onClick={() => setPicking(selected)}
-                      className="mt-1 min-h-6 pointer-coarse:min-h-11 cursor-pointer self-start border-0 bg-transparent p-0 text-left text-xs text-accent underline underline-offset-2 hover:text-accent-soft"
-                    >
-                      {m.workbench_otherMatch()}
-                    </button>
-                  )}
-                </div>
-              </div>
-              {selected.reasons.length > 0 && <div className="text-xs text-muted">{localize(selected.reasons.join(" · "))}</div>}
-              {selected.error && <div className="text-xs text-danger">{localize(selected.error)}</div>}
-              <form
-                className="flex flex-col gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  update.mutate({ itemId: selected.id, targetPath: targetDraft || null });
+                  if (name) saveAsFormat.mutate({ name, kind, template });
                 }}
-              >
-                <label htmlFor="target-override" className="text-xs font-medium text-muted">
-                  {m.workbench_targetOverride()}
-                </label>
-                <PathInput
-                  id="target-override"
-                  size="sm"
-                  label={m.workbench_targetOverride()}
-                  fileName={(targetDraft || selected.targetPath || selected.sourcePath).split("/").at(-1)}
-                  placeholder={selected.overrideTarget ? m.workbench_targetClear() : m.workbench_targetPlaceholder()}
-                  value={targetDraft}
-                  onChange={(text) => setDraft({ item: selected.id, text })}
-                />
+              />
+            )}
+            {field === "match" && (
+              <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-4 py-4 text-xs text-muted sm:px-5">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="kind-of">{m.rename_kindOf()}</label>
+                  <Select
+                    id="kind-of"
+                    className="h-11"
+                    value={pending.media ?? j?.config.media ?? "video"}
+                    onChange={(e) => setPending({ ...pending, media: e.target.value as "video" | "music" })}
+                  >
+                    <option value="video">{m.workbench_kindVideo()}</option>
+                    <option value="music">{m.workbench_kindMusic()}</option>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="prov">{m.common_seriesSource()}</label>
+                  <Select
+                    id="prov"
+                    className="h-11"
+                    value={provider}
+                    onChange={(e) => setPending({ ...pending, provider: e.target.value as SeriesProvider })}
+                  >
+                    {SERIES_SOURCES.map((p) => (
+                      <option key={p} value={p}>
+                        {pickMsg(msgGroup.providers, p)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="order">{m.workbench_order()}</label>
+                  <Select
+                    id="order"
+                    className="h-11"
+                    aria-describedby="order-hint"
+                    value={pending.order ?? j?.config.order ?? "aired"}
+                    onChange={(e) => setPending({ ...pending, order: e.target.value as "aired" })}
+                  >
+                    <option value="aired">{m.workbench_orderAired()}</option>
+                    <option value="dvd">{m.workbench_orderDvd()}</option>
+                    <option value="absolute">{m.workbench_orderAbsolute()}</option>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="lang">{m.common_language()}</label>
+                  <Select
+                    id="lang"
+                    className="h-11"
+                    value={language}
+                    onChange={(e) => setPending({ ...pending, language: e.target.value })}
+                  >
+                    {Object.entries(msgGroup.titleLanguages).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label()}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {/* Changed sources take effect here, not on every turn of a select (WCAG 3.2.2) */}
                 <Button
-                  size="sm"
-                  type="submit"
-                  className="self-end"
-                  disabled={update.isPending || (!targetDraft && !selected.overrideTarget)}
+                  size="lg"
+                  variant={staged ? "marked" : "ghost"}
+                  disabled={rematch.isPending}
+                  onClick={async () => {
+                    if (await startOver(pending)) setPending({});
+                  }}
                 >
-                  {m.workbench_set()}
+                  {staged ? m.workbench_rematchStaged() : m.workbench_rematch()}
                 </Button>
-              </form>
-            </section>
-          )}
-        </aside>
-      </div>
+                <p id="order-hint" className="m-0 basis-full text-xs text-dim">
+                  {staged ? m.workbench_stagedHint() : m.workbench_orderHint()}
+                </p>
+              </div>
+            )}
+            {field === "rule" && (
+              <RuleChooser
+                jobId={jobId}
+                rules={config.rules}
+                onChoose={(rules, id) => {
+                  setRuleId(id);
+                  remember(jobId, { rule: id });
+                  setConfig({ ...config, rules });
+                }}
+              />
+            )}
+          </Fields>
+        </>
+      )}
 
-      <MatchPicker
-        item={picking}
-        onClose={() => setPicking(null)}
-        onPick={(c, remember) =>
-          update.mutateAsync({
-            itemId: picking!.id,
-            match: { id: c.id, kind: c.kind },
-            remember,
-            approve: true,
-          })
-        }
-      />
+      {!analyzing && (
+        <>
+          {editable &&
+            !finished &&
+            cards.map((item) => (
+              <QuestionCard
+                key={item.id}
+                item={item}
+                busy={working}
+                onPick={(candidate, keep) => match.mutateAsync({ itemIds: [item.id], candidate, remember: keep })}
+                onLeave={() => update.mutate({ itemId: item.id, excluded: true })}
+              />
+            ))}
+          {editable &&
+            doubts.map((group) => {
+              const reason = seasonDoubt(group.items[0]!)!;
+              return (
+                <DoubtCard
+                  key={group.key}
+                  group={group}
+                  reason={reason}
+                  busy={working}
+                  onApprove={() => approve.mutate(group.items.map((i) => i.id))}
+                  onNumber={reason.includes('"jobs_doubt_seasonFits"') ? () => number.mutate(group.items[0]!.id) : undefined}
+                />
+              );
+            })}
+
+          {(list.length >= FILTER_FROM || filtering) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label={m.workbench_filterState()} className="flex flex-wrap gap-2">
+                {FILTERS[way].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={only === f}
+                    onClick={() => setOnly(f)}
+                    className={cx(
+                      "min-h-11 cursor-pointer rounded-lg border px-3 text-[13px] font-medium",
+                      only === f ? "border-dim bg-active text-strong" : "border-line-2 bg-panel-2 text-soft hover:border-line-hover",
+                    )}
+                  >
+                    {FILTER_LABELS[f]()} {n(counts[f])}
+                  </button>
+                ))}
+              </div>
+              <span className="flex-grow" />
+              <input
+                type="search"
+                aria-label={m.workbench_filter()}
+                placeholder={m.workbench_filter()}
+                spellCheck={false}
+                autoComplete="off"
+                className={cx(inputClass, "h-11 flex-[0_1_14rem]")}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+          )}
+          {filtering && !shown.length ? (
+            <p role="status" className="m-0 py-4 text-sm text-muted">
+              {m.workbench_filterNone()}
+            </p>
+          ) : (
+            items.data && (
+              <RenameList
+                groups={groups}
+                leftovers={filtering ? [] : (leftovers.data ?? [])}
+                way={way}
+                jobId={jobId}
+                template={templateOf}
+                conflictPolicy={conflict}
+                filter={`${only} ${q.trim()}`}
+                reveal={initialItem}
+                busy={working}
+                signs={running || finished}
+                writing={running ? transfer?.file : undefined}
+                onToggle={
+                  editable
+                    ? (item) => update.mutate({ itemId: item.id, excluded: !(item.excluded || item.state === "skipped") })
+                    : undefined
+                }
+                onApprove={editable ? (ids) => approve.mutate(ids) : undefined}
+                onMatch={editable ? (itemIds, candidate, keep) => match.mutateAsync({ itemIds, candidate, remember: keep }) : undefined}
+                onChange={editable ? (item, change) => update.mutate({ itemId: item.id, ...change }) : undefined}
+              />
+            )
+          )}
+        </>
+      )}
+
+      {running && (
+        <div
+          role="status"
+          className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-xl border border-line bg-panel px-4 py-3.5 sm:px-5 phone:bottom-[calc(64px+env(safe-area-inset-bottom))]"
+        >
+          <div className="min-w-0 flex-[1_1_20rem]">
+            <div className="mb-2 text-sm font-medium">
+              {m.rename_running({
+                action: actionWord,
+                done: n(live?.done ?? j?.progressDone ?? 0),
+                total: n(live?.total ?? j?.progressTotal ?? 0),
+              })}
+            </div>
+            <TransferProgress transfer={transfer} done={live?.done ?? j?.progressDone ?? 0} total={live?.total ?? j?.progressTotal ?? 0} />
+          </div>
+          <Button size="lg" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+            {m.common_cancel()}
+          </Button>
+        </div>
+      )}
+
+      {!busy && !finished && status !== "undone" && config && items.data && (
+        <Bar
+          action={action}
+          onAction={(a) => {
+            setChosenAction(a);
+            remember(jobId, { action: a });
+          }}
+          conflict={conflict}
+          onConflict={(c) => {
+            setChosenConflict(c);
+            remember(jobId, { conflict: c });
+          }}
+          // The one just chosen, while the names for it are on their way
+          target={retarget.isPending ? retarget.variables : targetChoice}
+          targets={targets}
+          onTarget={(t) => retarget.mutate(t)}
+          notes={
+            <>
+              {outdated ? (
+                <span role="status" className="text-danger">
+                  <ErrorText error={outdated} onRetry={onRetry} />
+                </span>
+              ) : stale || slow ? (
+                <span role="status" className="text-muted">
+                  {m.workbench_computing()}
+                </span>
+              ) : null}
+              {waiting > 0 && way === "media" && (
+                <span className="text-accent-soft">{m.rename_waiting({ n: n(waiting), count: waiting })}</span>
+              )}
+              {hidden > 0 && <span className="text-muted">{m.workbench_runsAll({ n: n(todo.length), count: todo.length })}</span>}
+              {targetChoice === "library" && missingLibraries.length > 0 && (
+                <span role="status" className="text-accent">
+                  {m.workbench_noLibrary({ kinds: missingLibraries.map((k) => pickMsg(msgGroup.libraryKinds, k)).join(", ") })}{" "}
+                  <Link to="/settings" search={{ tab: "folders" }}>
+                    {m.targets_setUpLibrary()}
+                  </Link>
+                </span>
+              )}
+            </>
+          }
+        >
+          <Button
+            variant="accent"
+            size="lg"
+            className="max-sm:w-full"
+            onClick={run}
+            disabled={!todo.length || !current || execute.isPending || checking}
+          >
+            {runLabel}
+          </Button>
+        </Bar>
+      )}
+
       {confirmDialog}
-    </div>
+    </>
   );
 }
 
-function selectedTitle(item: JobItem, parsed?: Parsed, match?: MatchResult | null): string {
-  const ep = match?.episodes[0];
-  if (ep) {
-    const code = `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}`;
-    return ep.title ? `${code} · ${ep.title}` : code;
-  }
-  if (match?.best) return match.best.title;
-  return parsed?.title ?? item.sourcePath.split("/").at(-1)!;
+const FILTER_LABELS: Record<Filter, () => string> = {
+  all: m.job_all,
+  ready: m.rename_filterReady,
+  waiting: m.rename_filterWaiting,
+  exists: m.rename_filterExists,
+  changed: m.rename_filterChanged,
+  unchanged: m.rename_filterUnchanged,
+};
+
+/** "Dateien" folded out: the tick list again, and what the choice makes of it with "Fertig". */
+function FilesField({
+  paths,
+  unpack,
+  canUnpack,
+  onDone,
+}: {
+  paths: string[];
+  unpack: boolean;
+  canUnpack: boolean;
+  onDone: (paths: string[], unpack: boolean) => void;
+}) {
+  const [selection, setSelection] = useState<Selection>(() => new Map(paths.map((p) => [p, { path: p }])));
+  const [packed, setPacked] = useState(unpack);
+  // The folder the first source lies in, so its tick is in view
+  const start = dirOf(paths[0]!).slice(0, -1);
+  return (
+    <>
+      <PickFiles selection={selection} onChange={setSelection} start={start} compact />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
+        <Button variant="accent" disabled={!selection.size} onClick={() => onDone([...selection.keys()], packed)}>
+          {m.rename_finishPick()}
+        </Button>
+        <span className="text-[13px] text-muted">{m.rename_picked({ n: num(selection.size), count: selection.size })}</span>
+        {canUnpack && <UnpackSwitch id="unpack" checked={packed} onChange={setPacked} />}
+      </div>
+    </>
+  );
 }
 
-function languageNames(langs?: string[]) {
-  return langs?.length ? langs.map((l) => pickMsg(msgGroup.releaseLanguages, l)).join(", ") : undefined;
+/** "Format" folded out: one format per kind the selection has. */
+function FormatFold({
+  kinds,
+  config,
+  list,
+  formats,
+  onChange,
+  onSaveAs,
+}: {
+  kinds: readonly ("series" | "movie" | "album")[];
+  config: Config;
+  list: JobItem[];
+  formats: (kind: "series" | "movie" | "album") => NameFormat[];
+  onChange: (config: Config) => void;
+  onSaveAs: (kind: "series" | "movie" | "album", template: string) => void;
+}) {
+  const [picked, setPicked] = useState<"series" | "movie" | "album">();
+  const kind = picked && kinds.includes(picked) ? picked : kinds[0]!;
+  const key = kind === "series" ? "episode" : kind;
+  // The first file of this kind: the example below the field
+  const file = list.find((i) => matchOf(i)?.best?.kind === kind) ?? list.find((i) => i.parsedJson != null);
+  const sample = file?.parsedJson
+    ? { parsed: file.parsedJson as Parsed, match: matchOf(file), original: fileOf(file.sourcePath) }
+    : undefined;
+  return (
+    <div className="flex flex-col gap-3 px-4 py-4 sm:px-5">
+      {kinds.length > 1 && (
+        <div role="group" aria-label={m.rename_formatFor()} className={cx(segmentGroupClass(), "flex-wrap")}>
+          {kinds.map((k) => (
+            <button key={k} type="button" aria-pressed={k === kind} onClick={() => setPicked(k)} className={segmentClass(k === kind)}>
+              {k === "series" ? m.common_series() : k === "movie" ? m.common_movies() : m.common_albums()}
+            </button>
+          ))}
+        </div>
+      )}
+      <TemplateEditor
+        key={kind}
+        kind={kind === "series" ? "episode" : kind === "album" ? "track" : "movie"}
+        value={config.template[key]}
+        onChange={(v) => onChange({ ...config, template: { ...config.template, [key]: v } })}
+        sample={sample}
+        formats={{
+          list: formats(kind),
+          selected: config.formats[kind],
+          onSelect: (f) =>
+            onChange({ ...config, formats: { ...config.formats, [kind]: f.id }, template: { ...config.template, [key]: f.template } }),
+          onSaveAs: () => onSaveAs(kind, config.template[key]),
+        }}
+      />
+      <Link to="/formats" search={{ kind }} className="self-start text-[13px] font-medium no-underline">
+        {m.rename_allBlocks()}
+      </Link>
+    </div>
+  );
 }

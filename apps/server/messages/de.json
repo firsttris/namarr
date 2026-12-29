@@ -41,7 +41,7 @@
   "providers_anidb": "AniDB",
   "nav_main": "Hauptnavigation",
   "nav_dashboard": "Übersicht",
-  "nav_workbench": "Werkbank",
+  "nav_workbench": "Umbenennen",
   "nav_inbox": "Eingang",
   "nav_history": "Verlauf",
   "nav_watch": "Überwachte Ordner",
@@ -143,7 +143,7 @@
   ],
   "dashboard_search": "Suchen",
   "dashboard_searchPlaceholder": "Datei, Serie oder #12",
-  "dashboard_newJob": "Neuer Job",
+  "dashboard_newJob": "Dateien umbenennen",
   "dashboard_stats": "Kennzahlen",
   "dashboard_renamedToday": "Heute umbenannt",
   "dashboard_files": "Dateien",
@@ -534,8 +534,8 @@
   "rules_add": "Regel hinzufügen",
   "rules_none": "Keine Regeln.",
   "rules_drag": "Ziehen zum Sortieren",
-  "rules_active": "Regel {n} aktiv",
-  "rules_remove": "Regel {n} entfernen",
+  "rules_active": "Schritt {n} aktiv",
+  "rules_remove": "Schritt {n} löschen",
   "rules_types_replace": "Ersetzen",
   "rules_types_insert": "Einfügen",
   "rules_types_remove": "Löschen",
@@ -559,15 +559,15 @@
   "rules_position": "Position",
   "rules_start": "Anfang",
   "rules_end": "Ende",
-  "rules_find": "Suchen",
-  "rules_replace": "Ersetzen",
-  "rules_regex": "Regex",
+  "rules_find": "Suche",
+  "rules_replace": "Schreib dafür",
+  "rules_regex": "Mit Suchmuster (Regex)",
   "rules_caseSensitive": "Groß/klein",
   "rules_text": "Text",
   "rules_from": "Ab Zeichen",
   "rules_count": "Anzahl",
   "rules_fromEnd": "Von hinten",
-  "rules_mode": "Modus",
+  "rules_mode": "So schreiben",
   "rules_caseTitle": "Titel",
   "rules_caseSentence": "Satz",
   "rules_caseLower": "klein",
@@ -1122,9 +1122,9 @@
   "preview_waitsApproval": "Wartet auf Freigabe",
   "preview_waitsMatch": "Wartet auf einen Treffer",
   "preview_numberInOrder": "Der Reihe nach nummerieren",
-  "rules_moveUp": "Regel {n} nach oben",
-  "rules_moveDown": "Regel {n} nach unten",
-  "rules_removed": "Regel entfernt: {rule}",
+  "rules_moveUp": "Schritt {n} nach oben",
+  "rules_moveDown": "Schritt {n} nach unten",
+  "rules_removed": "Schritt entfernt: {rule}",
   "settings_anidbVersionHelp": "Die Versionsnummer, unter der du den Client bei AniDB registriert hast (meist 1).",
   "settings_ntfyPlaceholder": "https://ntfy.sh/mein-thema",
   "targets_noLibrary": "Kein Mediathek-Ordner dafür eingerichtet: diese Dateien bleiben im überwachten Ordner.",
@@ -2949,5 +2949,295 @@
   "mistake_unknownToken": "Den Baustein \\{{name}\\} gibt es nicht.",
   "mistake_didYouMean": "Meintest du \\{{name}\\}?",
   "mistake_invalid": "\\{{name}\\} ist kein Baustein.",
-  "formats_more": "{n} weitere zeigen"
+  "formats_more": "{n} weitere zeigen",
+  "jobs_error_outdated": "Die Namen haben sich inzwischen geändert. Es wurde nichts ausgeführt. Bitte sieh sie dir an und führe noch einmal aus.",
+  "jobs_error_episodeUnknown": "Diese Folge führt die Quelle nicht.",
+  "rules_error_slowRegex": "Dieses Suchmuster würde zu lange suchen: In einer Gruppe mit + oder * darf nicht alles selbst beliebig oft vorkommen, wie in (a+)+.",
+  "rename_intro": "Hak an, was einen neuen Namen braucht. Geändert wird noch nichts.",
+  "rename_subReady": "Geändert wird erst etwas, wenn du unten auf den Knopf drückst.",
+  "rename_subRunning": "Du kannst die Seite schließen, es läuft weiter.",
+  "rename_subDone": "Fertig.",
+  "rename_chooseFiles": "Dateien wählen",
+  "rename_tickAll": "Alle auswählen",
+  "rename_tickNone": "Alle abwählen",
+  "rename_openFolder": "{name} öffnen",
+  "rename_episodes": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Folge",
+        "countPlural=other": "{n} Folgen"
+      }
+    }
+  ],
+  "rename_videos": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Video",
+        "countPlural=other": "{n} Videos"
+      }
+    }
+  ],
+  "rename_songs": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Lied",
+        "countPlural=other": "{n} Lieder"
+      }
+    }
+  ],
+  "rename_others": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} andere Datei",
+        "countPlural=other": "{n} andere Dateien"
+      }
+    }
+  ],
+  "rename_files": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei",
+        "countPlural=other": "{n} Dateien"
+      }
+    }
+  ],
+  "rename_packed": "noch gepackt",
+  "rename_empty": "leer",
+  "rename_titleSeason": "{title}, Staffel {season}",
+  "rename_tickSomething": "Hak an, was einen neuen Namen braucht.",
+  "rename_picked": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} ausgewählt",
+        "countPlural=other": "{n} ausgewählt"
+      }
+    }
+  ],
+  "rename_pickedFiles": [
+    {
+      "declarations": ["input n", "input files", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} ausgewählt, {files} Datei",
+        "countPlural=other": "{n} ausgewählt, {files} Dateien"
+      }
+    }
+  ],
+  "rename_tooMany": "Das sind zu viele Einträge auf einmal (höchstens 2000). Wähl stattdessen den Ordner darüber.",
+  "rename_showNames": "Neue Namen ansehen",
+  "rename_how": "Wie umbenennen?",
+  "rename_howNames": "So entstehen die Namen",
+  "rename_wayMedia": "Filme, Serien, Musik",
+  "rename_wayRules": "Regeln",
+  "rename_wayMediaNote": "Sucht Titel und Folgen und baut daraus den Namen.",
+  "rename_wayRulesNote": "Ändert nur den Dateinamen, sucht nichts im Internet.",
+  "rename_rulesAfter": "Sucht Titel und Folgen. Danach wirken die Regeln, die der Job mitbringt.",
+  "rename_fieldFiles": "Dateien",
+  "rename_filesFrom": [
+    {
+      "declarations": ["input n", "input folders", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} aus {folders} Ordner",
+        "countPlural=other": "{n} aus {folders} Ordnern"
+      }
+    }
+  ],
+  "rename_fieldMatch": "Abgleich",
+  "rename_kindOf": "Das ist",
+  "rename_finishPick": "Fertig",
+  "rename_formatFor": "Format für",
+  "rename_allBlocks": "Alle Bausteine",
+  "rename_original": "Originalname",
+  "rename_newName": "Neuer Name",
+  "rename_goesTo": "nach",
+  "rename_staysIn": "bleibt in",
+  "rename_season": "Staffel {n}",
+  "rename_withCompanions": "mit Begleitdateien",
+  "rename_noTitle": "Ohne Treffer",
+  "rename_otherMatch": "Anderer Treffer",
+  "rename_chosenNow": "jetzt gewählt",
+  "rename_remember": "Für diesen Dateinamen merken",
+  "rename_whichMovie": "Welcher Film ist das?",
+  "rename_whichSeries": "Welche Serie ist das?",
+  "rename_whichAlbum": "Welches Album ist das?",
+  "rename_searchSelf": "Selbst suchen",
+  "rename_dontRename": "Nicht umbenennen",
+  "rename_doubtTitle": "Stimmen die Folgen von {title}?",
+  "rename_namesFit": "Namen passen so",
+  "rename_twoEach": "Je zwei Folgen",
+  "rename_manyEach": "Je {n} Folgen",
+  "rename_comesAlong": "Kommt mit: {files}",
+  "rename_otherEpisode": "Andere Folge",
+  "rename_otherFolder": "Anderer Zielordner",
+  "rename_folderReset": "Eigenes Ziel entfernen",
+  "rename_existsSkip": "Liegt schon am Ziel. Bleibt hier liegen, solange unten „Überspringen“ steht.",
+  "rename_existsOverwrite": "Liegt schon am Ziel und wird ersetzt. Die alte Datei bleibt als Sicherung.",
+  "rename_existsSuffix": "Liegt schon am Ziel. Beide bleiben, die neue bekommt eine Nummer.",
+  "rename_existsBetter": "Liegt schon am Ziel. Die bessere der beiden bleibt, die andere als Sicherung.",
+  "rename_duplicate": "Mehrere Dateien bekämen diesen Namen: gib die frei, die du meinst.",
+  "rename_leftover": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei, die nicht dazugehört",
+        "countPlural=other": "{n} Dateien, die nicht dazugehören"
+      }
+    }
+  ],
+  "rename_notFoundStays": "nicht gesucht, bleibt",
+  "rename_andMore": "und {n} weitere",
+  "rename_writing": "läuft",
+  "rename_waitsTurn": "wartet",
+  "rename_stays": "bleibt",
+  "rename_filterReady": "Bereit",
+  "rename_filterWaiting": "Wartet",
+  "rename_filterExists": "Schon da",
+  "rename_filterChanged": "Geändert",
+  "rename_filterUnchanged": "Unverändert",
+  "rename_waiting": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei wartet noch auf dich und bleibt solange liegen.",
+        "countPlural=other": "{n} Dateien warten noch auf dich und bleiben solange liegen."
+      }
+    }
+  ],
+  "rename_whenThere": "Schon da: {what}",
+  "rename_done": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei umbenannt",
+        "countPlural=other": "{n} Dateien umbenannt"
+      }
+    }
+  ],
+  "rename_stillWaiting": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei wartet noch auf dich.",
+        "countPlural=other": "{n} Dateien warten noch auf dich."
+      }
+    }
+  ],
+  "rename_restPlaced": "Der Rest liegt an seinem Platz.",
+  "rename_allPlaced": "Alles liegt an seinem Platz.",
+  "rename_toHistory": "Im Verlauf ansehen",
+  "rename_more": "Weitere umbenennen",
+  "rename_failed": [
+    {
+      "declarations": ["input n", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{n} Datei ging nicht",
+        "countPlural=other": "{n} Dateien gingen nicht"
+      }
+    }
+  ],
+  "rename_tryAgain": "Nochmal versuchen",
+  "rename_running": "{action}: {done} von {total}",
+  "rules_title": "Regeln",
+  "rules_one": "Regel",
+  "rules_search": "Regel suchen",
+  "rules_new": "+ Eigene Regel",
+  "rules_own": "eigene",
+  "rules_ownTitle": "Eigene Regel",
+  "rules_open": "Öffnen ›",
+  "rules_openNamed": "{name} öffnen",
+  "rules_noneFound": "Keine Regel passt zur Suche.",
+  "rules_choose": "Regel wählen",
+  "rules_changedName": "{name}, geändert",
+  "rules_onlyOnce": "Eigene Regel, nur dieses Mal",
+  "rules_nothingHere": "ändert hier nichts",
+  "rules_patternUnfinished": "Das Suchmuster ist noch nicht vollständig.",
+  "rules_patternBroken": "So kann das Muster nicht suchen.",
+  "rules_tabHint": "Regeln ändern nur den Dateinamen. Benutzt werden sie beim Umbenennen und in überwachten Ordnern.",
+  "rules_backToList": "‹ Alle Regeln",
+  "rules_backToRename": "‹ Zurück zum Umbenennen",
+  "rules_subtitleFiles": "Die Namen unten ändern sich sofort mit. Geändert wird noch keine Datei.",
+  "rules_subtitleSamples": "Die Namen unten zeigen Beispiele und ändern sich sofort mit.",
+  "rules_name": "Name der Regel",
+  "rules_nameExample": "zum Beispiel Urlaub Kreta",
+  "rules_builtinNote": "Fertige Regel. Was du änderst, wird als eigene gespeichert.",
+  "rules_what": "Was soll passieren?",
+  "rules_findExample": "zum Beispiel IMG_",
+  "rules_replaceExample": "leer lassen zum Löschen",
+  "rules_cutFrom": "Abschneiden ab",
+  "rules_newOrder": "Neue Reihenfolge",
+  "rules_firstOnly": "Nur die erste Stelle",
+  "rules_more": "Mehr",
+  "rules_less": "Weniger",
+  "rules_addStep": "+ Weiterer Schritt",
+  "rules_close": "Zuklappen",
+  "rules_up": "Nach oben",
+  "rules_down": "Nach unten",
+  "rules_removeStep": "Schritt löschen",
+  "rules_typeSearch": "Tipp oben ein, was im Namen ersetzt werden soll.",
+  "rules_changes": [
+    {
+      "declarations": ["input n", "input total", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Ändert {n} von {total} Datei",
+        "countPlural=other": "Ändert {n} von {total} Dateien"
+      }
+    }
+  ],
+  "rules_changesNone": "Ändert noch keine Datei",
+  "rules_preview": "Alte und neue Namen",
+  "rules_useOnce": "Nur dieses Mal benutzen",
+  "rules_saveAndUse": "Speichern und benutzen",
+  "rules_export": "Exportieren",
+  "rules_replaceTitle": "Es gibt schon eine Regel „{name}“",
+  "rules_replaceBody": "Die vorhandene Regel durch diese ersetzen? Ohne Ersetzen bleibt alles, wie es ist, und du kannst den Namen ändern.",
+  "rules_replaceConfirm": "Ersetzen",
+  "rules_builtinTitle": "So heißt eine fertige Regel: „{name}“",
+  "rules_builtinBody": "Die fertige bleibt, wie sie ist. Gib deiner einen eigenen Namen.",
+  "rules_ownCopy": "{name} 2",
+  "rules_deleteTitle": "Regel „{name}“ löschen?",
+  "rules_deleteBody": "Jobs, die sie schon benutzt haben, behalten ihre Schritte.",
+  "regex_blockDigits": "Ziffern",
+  "regex_blockLetters": "Buchstaben",
+  "regex_blockAnything": "Irgendetwas",
+  "regex_blockSpace": "Leerzeichen",
+  "regex_blockStart": "Anfang",
+  "regex_blockEnd": "Ende",
+  "regex_blockGroup": "Merken als $1",
+  "regex_explanation": "Was das Muster sucht",
+  "regex_start": "Anfang des Namens",
+  "regex_end": "Ende des Namens",
+  "regex_or": "oder",
+  "regex_open": "ab hier merken als ${n}",
+  "regex_group": "ab hier eine Gruppe",
+  "regex_close": "bis hier",
+  "regex_digit": "eine Ziffer",
+  "regex_letter": "ein Buchstabe, eine Ziffer oder _",
+  "regex_space": "ein Leerzeichen",
+  "regex_boundary": "eine Wortgrenze",
+  "regex_class": "ein Zeichen aus {chars}",
+  "regex_any": "irgendein Zeichen",
+  "regex_text": "genau „{text}“",
+  "regex_times": "{times}-mal",
+  "regex_oneOrMore": "einmal oder öfter",
+  "regex_anyNumber": "auch keinmal",
+  "regex_optional": "darf fehlen"
 }

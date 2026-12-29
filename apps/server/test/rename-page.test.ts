@@ -1,0 +1,137 @@
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { allItems, type Db, getJob, type JobConfig, listOverrides, openDatabase, setSettings } from "@namarr/db";
+import { DemoProvider } from "@namarr/providers";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runFingerprint } from "~/lib/run-fingerprint";
+import { EventBus } from "~/server/events.server";
+import { JobService } from "~/server/jobs.server";
+import { assertSeen, jobLeftovers, listEpisodes, listSources, wouldReplace } from "~/server/rename.server";
+
+let tmp: string;
+let db: Db;
+let jobs: JobService;
+const log = { info: () => {}, error: () => {} };
+const tv = () => path.join(tmp, "downloads/tv");
+const media = () => path.join(tmp, "media/tv");
+
+async function touch(rel: string, content = rel) {
+  const full = path.join(tmp, rel);
+  await fs.mkdir(path.dirname(full), { recursive: true });
+  await fs.writeFile(full, content);
+  return full;
+}
+
+beforeEach(async () => {
+  tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-rename-")));
+  db = openDatabase(":memory:");
+  setSettings(db, { folders: [{ path: tmp, name: "root", kind: "folder" }] });
+  jobs = new JobService({ db, bus: new EventBus(), provider: () => new DemoProvider(), log, notify: async () => {} });
+  await touch("downloads/tv/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv");
+  await touch("downloads/tv/Severance.S02E01.German.DL.1080p.WEB.h264-GRP.de.srt");
+  await touch("downloads/tv/Severance.S02E02.German.DL.1080p.WEB.h264-GRP.mkv");
+  await touch("downloads/photos/IMG_0001.jpg");
+  await touch("downloads/photos/IMG_0002.jpg");
+  await touch("downloads/music/01 - Opening.flac");
+  await touch("downloads/.hidden/secret.mkv");
+  await fs.mkdir(media(), { recursive: true });
+});
+
+afterEach(async () => {
+  await fs.rm(tmp, { recursive: true, force: true });
+});
+
+const config = (extra: Partial<JobConfig> = {}): JobConfig => ({
+  mode: "media",
+  preset: "jellyfin",
+  action: "copy",
+  conflictPolicy: "skip",
+  targetRoot: media(),
+  ...extra,
+});
+
+async function analyzed(paths = [tv()], extra: Partial<JobConfig> = {}) {
+  const job = await jobs.create({ paths, config: config(extra) });
+  await jobs.idle();
+  const items = allItems(db, job.id);
+  return { job: getJob(db, job.id)!, items, by: (name: string) => items.find((i) => i.sourcePath.endsWith(`/${name}`))! };
+}
+
+describe("Umbenennen: Dateien wählen", () => {
+  it("zählt je Eintrag Videos, Musik und andere Dateien, ohne versteckte Ordner", async () => {
+    const list = await listSources(db, path.join(tmp, "downloads"));
+    expect(list.entries.map((e) => [e.name, e.dir, e.video, e.audio, e.other])).toEqual([
+      ["music", true, 0, 1, 0],
+      ["photos", true, 0, 0, 2],
+      // Ein Untertitel gehört zu seinem Video und zählt nicht für sich
+      ["tv", true, 2, 0, 0],
+    ]);
+  });
+
+  it("ohne Ordner: die erlaubten Ordner; außerhalb davon wird nichts gelesen", async () => {
+    expect((await listSources(db)).roots).toEqual([tmp]);
+    await expect(listSources(db, os.tmpdir())).rejects.toThrow();
+  });
+
+  it("nennt, was bei Filmen und Serien liegen bleibt", async () => {
+    const { job } = await analyzed([path.join(tmp, "downloads/tv"), path.join(tmp, "downloads/photos")]);
+    const left = await jobLeftovers(db, job.id);
+    expect(left).toEqual([{ folder: path.join(tmp, "downloads/photos"), count: 2, names: ["IMG_0001.jpg", "IMG_0002.jpg"] }]);
+  });
+});
+
+describe("Umbenennen: von Hand", () => {
+  it("Anderer Treffer gilt für alle Dateien der Gruppe und wird auf Wunsch gemerkt", async () => {
+    const { job, items } = await analyzed();
+    await jobs.chooseMatch(
+      job.id,
+      items.map((i) => i.id),
+      { id: "603", kind: "movie" },
+      true,
+    );
+    const after = allItems(db, job.id);
+    expect(after.map((i) => [i.approved, path.basename(path.dirname(i.targetPath!))])).toEqual([
+      [true, "The Matrix (1999)"],
+      [true, "The Matrix (1999)"],
+    ]);
+    expect(listOverrides(db)).toHaveLength(1);
+  });
+
+  it("Andere Folge: die gewählte Folge gibt den Namen", async () => {
+    const { job, by } = await analyzed();
+    const item = by("Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv");
+    const rt = { db, provider: () => new DemoProvider() };
+    const list = await listEpisodes(rt, job.id, item.id);
+    expect(list.length).toBeGreaterThan(3);
+    await jobs.updateItem(item.id, { episodes: [{ season: 2, episode: 4 }] });
+    expect(allItems(db, job.id).find((i) => i.id === item.id)!.targetPath).toContain("S02E04");
+  });
+
+  it("Andere Folge: eine Folge, die die Quelle nicht kennt, wird abgelehnt", async () => {
+    const { job, by } = await analyzed();
+    const item = by("Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv");
+    const before = item.targetPath;
+    await expect(jobs.updateItem(item.id, { episodes: [{ season: 9, episode: 99 }] })).rejects.toThrow();
+    expect(allItems(db, job.id).find((i) => i.id === item.id)!.targetPath).toBe(before);
+  });
+});
+
+describe("Umbenennen: ausführen", () => {
+  it("nichts läuft mit Namen, die nicht mehr die auf dem Bildschirm sind", async () => {
+    const { job, items } = await analyzed();
+    const seen = runFingerprint(items, "skip");
+    expect(() => assertSeen(db, job.id, seen, "skip")).not.toThrow();
+    // Ein anderer Tab ändert das Ziel einer Datei
+    await jobs.updateItem(items[0]!.id, { targetPath: "anders.mkv" });
+    expect(() => assertSeen(db, job.id, seen, "skip")).toThrow(/jobs_error_outdated/);
+  });
+
+  it("zählt, was ersetzt würde, auch nur ein Untertitel", async () => {
+    const { job, items } = await analyzed();
+    expect(await wouldReplace(db, job.id)).toBe(0);
+    const subtitled = items.find((i) => i.companions.length)!;
+    await touch(path.relative(tmp, subtitled.companions[0]!.to), "old");
+    expect(await wouldReplace(db, job.id)).toBe(1);
+  });
+});

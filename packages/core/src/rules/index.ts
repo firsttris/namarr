@@ -89,7 +89,60 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+type Alternative = { atoms: ("fixed" | "optional" | "repeated")[]; text: string };
+
+/**
+ * Whether matching this pattern can take forever: a repeated group whose content is nothing but repetitions
+ * ("(a+)+", "(\\w+\\s?)+") or offers the same twice ("(a|a)*"). Such a pattern tries every way of splitting a
+ * name, and nothing can stop a match that runs, so it is refused before the first one.
+ */
+export function isRunawayPattern(source: string): boolean {
+  const fresh = (): Alternative => ({ atoms: [], text: "" });
+  const stack: Alternative[][] = [[fresh()]];
+  const tokens = source.match(/\\.|\[(?:\\.|[^\]\\])*\]|\(\?(?::|=|!|<=|<!|<[^>]*>)|(?:[*+?]|\{\d+(?:,\d*)?\})\??|[\s\S]/g) ?? [];
+  /** The group that was just closed, waiting to learn whether it is repeated. */
+  let closed: Alternative[] | undefined;
+  const flexible = (a: Alternative) => a.atoms.every((x) => x !== "fixed");
+  for (const token of tokens) {
+    const top = stack.at(-1)!;
+    const current = top.at(-1)!;
+    const quantifier = /^(?:[*+?]|\{\d+(?:,\d*)?\})\??$/.test(token);
+    if (quantifier) {
+      const unbounded = /^[*+]|,\}/.test(token);
+      if (closed && unbounded) {
+        const repeats = closed.some((a) => flexible(a) && a.atoms.includes("repeated"));
+        const twice = new Set(closed.map((a) => a.text)).size < closed.length;
+        if (repeats || twice) return true;
+      }
+      const last = current.atoms.length - 1;
+      if (last >= 0) current.atoms[last] = unbounded ? "repeated" : /^\?|^\{0/.test(token) ? "optional" : current.atoms[last]!;
+      current.text += token;
+      closed = undefined;
+      continue;
+    }
+    closed = undefined;
+    if (token.startsWith("(")) stack.push([fresh()]);
+    else if (token === ")" && stack.length > 1) {
+      closed = stack.pop()!;
+      const parent = stack.at(-1)!.at(-1)!;
+      // A group of nothing but repetitions is one itself
+      const kind = closed.some((a) => flexible(a) && a.atoms.includes("repeated")) ? "repeated" : "fixed";
+      parent.atoms.push(kind);
+      parent.text += `(${closed.map((a) => a.text).join("|")})`;
+    } else if (token === "|") top.push(fresh());
+    else if (token !== "^" && token !== "$" && token !== "\\b" && token !== "\\B") {
+      current.atoms.push("fixed");
+      current.text += token;
+    }
+  }
+  return false;
+}
+
+/** Matching that is slow without running away (many repetitions in a row) stops after this long. */
+const TIME_LIMIT_MS = 5000;
+
 function pattern(find: string, regex: boolean | undefined, flags: string, index: number): RegExp {
+  if (regex && isRunawayPattern(find)) throw new RuleError(msg("rules_error_slowRegex"), index);
   try {
     return new RegExp(regex ? find : escapeRegex(find), flags);
   } catch (e) {
@@ -259,10 +312,19 @@ function applyRule(rule: Rule, path: string, entry: RuleEntry, index: number, ru
  */
 export function previewRules(entries: RuleEntry[], rules: Rule[]): string[][] {
   const steps: string[][] = [entries.map((e) => e.path)];
+  const until = performance.now() + TIME_LIMIT_MS;
   rules.forEach((rule, ruleIndex) => {
     const prev = steps.at(-1)!;
     const order = (rule.type === "numbering" || rule.type === "list") && rule.sort === "name" ? nameOrder(prev) : undefined;
-    steps.push(rule.enabled === false ? prev : prev.map((path, i) => applyRule(rule, path, entries[i]!, order ? order[i]! : i, ruleIndex)));
+    const slow = "regex" in rule && rule.regex;
+    steps.push(
+      rule.enabled === false
+        ? prev
+        : prev.map((path, i) => {
+            if (slow && performance.now() > until) throw new RuleError(msg("rules_error_slowRegex"), ruleIndex);
+            return applyRule(rule, path, entries[i]!, order ? order[i]! : i, ruleIndex);
+          }),
+    );
   });
   return steps;
 }
