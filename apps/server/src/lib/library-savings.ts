@@ -29,16 +29,29 @@ const MAX_MBIT = 200;
 export const soundRate = (tracks: MediaInfo["audio"]) =>
   tracks.reduce((sum, a) => sum + (isLossless(a) ? LOSSLESS_MBIT : TRACK_MBIT), 0) * 1e6;
 
-/** What a file would take as H.265; undefined where converting it is not to be suggested. */
-export function estimatedSize(file: { size: number; path: string; media: MediaInfo | null }): number | undefined {
-  const { media } = file;
-  if (!media?.duration || media.problem || !media.videoCodec || SKIPPED.has(media.videoCodec)) return undefined;
-  if ((file.size * 8) / media.duration > MAX_MBIT * 1e6) return undefined;
+/** Why a file gets no estimate, whatever its size. */
+export const LEFT_OUT = ["dv", "hdr10plus", "unread", "damaged", "unknown", "format"] as const;
+export type LeftOut = (typeof LEFT_OUT)[number];
+
+type Weighed = { size: number; path: string; media: MediaInfo | null };
+
+export function leftOut({ size, path, media }: Weighed): LeftOut | undefined {
+  if (!media) return "unread";
+  if (media.problem) return "damaged";
   // Their extra picture data would get lost. ffprobe reads HDR10+ as HDR10, only the name tells them apart
-  if (media.hdr === "DV" || /hdr10(?:\+|plus)/i.test(file.path)) return undefined;
-  const video = VIDEO_MBIT[media.resolution ?? ""];
-  if (!video) return undefined;
-  const estimate = Math.round(((video * 1e6 + soundRate(media.audio)) * media.duration) / 8);
+  if (media.hdr === "DV") return "dv";
+  if (/hdr10(?:\+|plus)/i.test(path)) return "hdr10plus";
+  if (media.videoCodec && SKIPPED.has(media.videoCodec)) return "format";
+  if (!media.duration || !media.videoCodec || !VIDEO_MBIT[media.resolution ?? ""]) return "unknown";
+  if ((size * 8) / media.duration > MAX_MBIT * 1e6) return "unknown";
+  return undefined;
+}
+
+/** What a file would take as H.265; undefined where converting it is not to be suggested. */
+export function estimatedSize(file: Weighed): number | undefined {
+  if (leftOut(file)) return undefined;
+  const media = file.media!;
+  const estimate = Math.round(((VIDEO_MBIT[media.resolution!]! * 1e6 + soundRate(media.audio)) * media.duration!) / 8);
   const saved = file.size - estimate;
   return saved >= MIN_BYTES && saved >= file.size * MIN_SHARE ? estimate : undefined;
 }

@@ -187,3 +187,57 @@ describe("Was sich beim Umwandeln lohnt", () => {
     expect(affected(health(id), "damaged", "de")).toBe(0);
   });
 });
+
+describe("Warum etwas nicht in der Liste steht", () => {
+  it("nennt je Film den Grund: Dolby Vision, HDR10+, noch nicht untersucht, beschädigt, Angaben fehlen, altes Format", () => {
+    const cases: [string, Partial<MediaInfo>, string][] = [
+      ["dv", { hdr: "DV" }, "/m/dv.mkv"],
+      ["hdr10plus", { hdr: "HDR10" }, "/m/Film.HDR10+.mkv"],
+      ["damaged", { problem: "truncated" }, "/m/kaputt.mkv"],
+      ["unknown", { duration: undefined }, "/m/ohne.mkv"],
+      ["format", { videoCodec: "AV1" }, "/m/av1.mkv"],
+    ];
+    for (const [reason, more, path] of cases) {
+      const { id } = title("movie", reason);
+      add(id, path, 30 * GB, more);
+      expect(health(id).left).toEqual([{ reason, files: 1, bytes: 30 * GB }]);
+    }
+    const { id } = title("movie", "neu");
+    upsertLibraryFile(db, { titleId: id, path: "/m/neu.mkv", size: GB });
+    expect(health(id).left).toEqual([{ reason: "unread", files: 1, bytes: GB }]);
+  });
+
+  it("nennt keinen Grund für sparsame Dateien und für die überzähligen Kopien", () => {
+    const { id } = title("movie", "Film");
+    add(id, "/m/a.mkv", 4 * GB);
+    add(id, "/m/b.mkv", 3 * GB, { hdr: "DV" });
+    expect(health(id)).toMatchObject({ duplicateBytes: 3 * GB, left: [], savings: [] });
+  });
+
+  it("hält bei einer Serie alles je Staffel fest, was die Seite für eine Auswahl braucht", () => {
+    const { id } = title("series", "Serie");
+    add(id, "/m/S1E1.mkv", 10 * GB, { duration: 2700 }, { season: 1, episode: 1 });
+    add(id, "/m/S1E1b.mkv", 2 * GB, { duration: 2700 }, { season: 1, episode: 1 });
+    add(id, "/m/S2E1.mkv", 9 * GB, { duration: 2700, hdr: "DV", videoCodec: "H.265", resolution: "2160p" }, { season: 2, episode: 1 });
+    expect(health(id).seasons).toEqual([
+      {
+        season: 1,
+        files: 2,
+        bytes: 12 * GB,
+        duplicateBytes: 2 * GB,
+        formats: [{ codec: "H.264", files: 2, bytes: 12 * GB }],
+        resolutions: [{ resolution: "1080p", files: 2, bytes: 12 * GB }],
+        left: [],
+      },
+      {
+        season: 2,
+        files: 1,
+        bytes: 9 * GB,
+        duplicateBytes: 0,
+        formats: [{ codec: "H.265", files: 1, bytes: 9 * GB }],
+        resolutions: [{ resolution: "2160p", files: 1, bytes: 9 * GB }],
+        left: [{ reason: "dv", files: 1, bytes: 9 * GB }],
+      },
+    ]);
+  });
+});
