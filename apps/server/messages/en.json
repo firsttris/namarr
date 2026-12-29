@@ -3150,7 +3150,7 @@
   "trash_deleted": "Deleted",
   "trash_replaced": "Replaced",
   "trash_duplicate": "Duplicate",
-  "trash_tracks": "Tracks removed",
+  "trash_tracks": "Audio tracks removed",
   "trash_chapters": "Chapters written",
   "trash_converted": "Made smaller",
   "trash_retimed": "Subtitle times adjusted",
@@ -3191,5 +3191,11 @@
     }
   ],
   "refresh_emptyHere": "No video file found any more. Is the drive there?",
-  "trash_subtitle": "Subtitle removed"
+  "trash_subtitle": "Subtitle removed",
+  "trash_loading": "Looking through the trash …",
+  "trash_tracksBoth": "Tracks removed",
+  "trash_stayBusy": "This file is being worked on. It stays.",
+  "trash_stayChanged": "It is no longer the file namarr put there. It stays.",
+  "trash_undo_more": "Not brought back: that would move more than this entry. Undo it in the history.",
+  "trash_undo_gone": "Deleted for good: the file was removed from the trash, there is nothing to bring back."
 }

@@ -137,12 +137,6 @@ describe("Review: eine andere Datei ersetzt ein Duplikat nur, wenn sie es wirkli
     expect(await there(backup)).toBe(true);
   });
 
-  it("doch, wenn schon das Duplikat selbst nicht lesbar war, als es beiseitegelegt wurde", async () => {
-    await kept("Film (2011).mkv", film(), { media: { problem: "broken" } });
-    await setAside("film-480p.mkv", film(), { broken: true });
-    expect(await protectedFiles()).toEqual([false]);
-  });
-
   it.each([
     ["einer anderen Ausgabe", {}, { edition: "Extended" }],
     ["ein anderer Teil", { part: 1 }, { part: 2 }],
@@ -214,7 +208,7 @@ describe("Review: eine andere Datei ersetzt ein Duplikat nur, wenn sie es wirkli
     expect(await protectedFiles()).toEqual([false]);
   });
 
-  it("zeigt und löscht nichts, was nicht mehr die Datei ist, die namarr dorthin gelegt hat", async () => {
+  it("löscht nichts, was nicht mehr die Datei ist, die namarr dorthin gelegt hat, und sagt es", async () => {
     await kept("Film (2011).mkv", film());
     const duplicate = await setAside("film-480p.mkv", film());
     await fs.writeFile(duplicate, "something else");
@@ -233,7 +227,11 @@ describe("Review: eine andere Datei ersetzt ein Duplikat nur, wenn sie es wirkli
       executedAt: new Date(),
     });
     await fs.writeFile(gone, "another file under that name");
-    expect(await listBackups(db)).toEqual([]);
+    // Still shown, as what stays and why
+    expect((await listBackups(db)).map((b) => [b.replaced, b.why])).toEqual([
+      [false, "changed"],
+      [false, "changed"],
+    ]);
     await empty();
     expect([await there(duplicate), await there(gone)]).toEqual([true, true]);
   });
@@ -320,23 +318,53 @@ describe("Review: was zu einem Eintrag gehört", () => {
     const [one] = await listTrash(db);
     expect(
       await restoreTrash(
-        { db, jobs },
+        { jobs },
         one!.files.map((f) => f.operationId),
       ),
     ).toMatchObject({ total: 1, undone: 1 });
     expect(await there(at("Show - S01E01.mkv"))).toBe(true);
   });
 
-  it("„Zurückholen“ einer ersetzten Folge nimmt mit, was mit ihr kam", async () => {
+  it("„Zurückholen“ einer ersetzten Folge bringt nur, was der Eintrag hält: nichts anderes wird bewegt", async () => {
     await run("video");
     const [one] = await listTrash(db);
     expect(
       await restoreTrash(
-        { db, jobs },
+        { jobs },
         one!.files.map((f) => f.operationId),
       ),
-    ).toMatchObject({ total: 2, undone: 2 });
-    expect([await there(at("dl1.mkv")), await there(at("dl1.de.srt"))]).toEqual([true, true]);
+    ).toMatchObject({ total: 1, undone: 1 });
+    expect([await there(at("dl1.mkv")), await there(at("dl1.de.srt")), await there(at("Show - S01E01.de.srt"))]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it("„Zurückholen“ lehnt ab, was einen Untertitel mitnähme, den namarr seither geladen hat", async () => {
+    await run("video");
+    const subtitle = at("Show - S01E01.en.srt");
+    await fs.writeFile(subtitle, "lines");
+    const st = await fs.lstat(subtitle);
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "download",
+      fromPath: subtitle,
+      toPath: subtitle,
+      size: st.size,
+      inode: st.ino,
+      createdDirs: [],
+      executedAt: new Date(),
+    });
+    const [one] = await listTrash(db);
+    const result = await restoreTrash(
+      { jobs },
+      one!.files.map((f) => f.operationId),
+    );
+    expect(result).toMatchObject({ undone: 0 });
+    expect(result.failed[0]).toContain("trash_undo_more");
+    expect([await there(subtitle), await there(at("Show - S01E01.mkv"))]).toEqual([true, true]);
   });
 
   it("legt die Folgen zweier Staffeln eines Auftrags in zwei Einträge", async () => {

@@ -1,7 +1,8 @@
 import * as path from "node:path";
-import { isNewVersion, isNfoWrite, parse } from "@namarr/core";
-import { type Db, getItem, listOperations, type Operation, operationsSetAside, operationsWithBackup } from "@namarr/db";
-import { type Backup, listBackups } from "./backups.server.ts";
+import { isNfoWrite, parse } from "@namarr/core";
+import { msg } from "@namarr/core/i18n";
+import { type Db, getItem, type Operation, operationsSetAside, operationsWithBackup } from "@namarr/db";
+import { type Backup, listBackups, type StayReason } from "./backups.server.ts";
 import { isVideo } from "./job-common.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -14,8 +15,10 @@ export type TrashFile = {
   path: string;
   name: string;
   size: number;
-  /** May be the last copy: namarr does not delete it. */
+  /** Why namarr does not delete it; none: it can be deleted. */
+  why?: StayReason;
   protected: boolean;
+  frees: number;
 };
 
 /** One thing the user did: a deleted film with everything that went with it, or the episodes of a season. */
@@ -165,6 +168,8 @@ function entryOf(group: One[]): TrashEntry {
       name: o.backup.file,
       size: o.backup.size,
       protected: !o.backup.replaced,
+      why: o.backup.why,
+      frees: o.backup.frees,
     })),
   };
 }
@@ -189,21 +194,16 @@ export async function listTrash(db: Db, backups?: Backup[]): Promise<TrashEntry[
   return entries.sort((a, b) => b.at - a.at || b.id - a.id);
 }
 
-const RENAMING = (action: string) => !isNewVersion(action) && !isNfoWrite(action) && action !== "retime" && action !== "delete";
-
 /**
- * Brings an entry back: the ordinary undo, with all its checks. What a renaming moved along with a replacing file
- * goes back with it.
+ * Brings an entry back: the ordinary undo, with all its checks, of what the entry holds and nothing else. What would
+ * take another file along is refused.
  */
-export async function restoreTrash(rt: Pick<Runtime, "db" | "jobs">, operationIds: number[]) {
-  const chosen = new Set(operationIds);
-  // Only a video takes companions along: a replaced subtitle goes back alone, the film stays
-  const held = operationsWithBackup(rt.db).filter((o) => chosen.has(o.id) && RENAMING(o.action) && isVideo(o.toPath));
-  const items = new Set(held.flatMap((o) => (o.jobId !== null && o.jobItemId !== null ? [`${o.jobId}:${o.jobItemId}`] : [])));
-  for (const jobId of new Set(held.flatMap((o) => (o.jobId === null ? [] : [o.jobId])))) {
-    for (const o of listOperations(rt.db, { jobId, limit: 100_000 }))
-      if (RENAMING(o.action) && items.has(`${o.jobId}:${o.jobItemId}`)) chosen.add(o.id);
-  }
-  const { undone, failed } = await rt.jobs.undo({ operationIds: [...chosen] });
-  return { total: chosen.size, undone, failed: failed.map((f) => f.reason) };
+export async function restoreTrash(rt: Pick<Runtime, "jobs">, operationIds: number[]) {
+  const { undone, failed } = await rt.jobs.undo({ operationIds, only: true });
+  const other = msg("history_error_outside");
+  return {
+    total: operationIds.length,
+    undone,
+    failed: failed.map((f) => (f.reason === other ? msg("trash_undo_more") : f.reason)),
+  };
 }

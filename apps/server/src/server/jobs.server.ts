@@ -2195,6 +2195,9 @@ export class JobService {
           }
         }
       };
+      // Deleted from the trash: there is nothing to go back to, which says more than a missing file
+      if ((op.action === "delete" && !op.backupPath) || op.removed?.forGood)
+        return void failed.push({ id: op.id, reason: msg("trash_undo_gone") });
       // A download that is gone counts as undone, but this one is only somewhere else
       const result =
         (op.action === "download" || isNfoWrite(op.action)) && (await this.isElsewhere(op))

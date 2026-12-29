@@ -9,7 +9,7 @@ Folders**) and recognizes each video in it, like the preview in the workbench. I
 header shows the folder and how far it is, **Cancel** stops it, and the page stays usable; several folders are read one
 after the other.
 
-Next to the button, **Stand** (*As of*) says from when the list is. With several folders that is the oldest of them, so that it
+Next to the button, **As of** says from when the list is. With several folders that is the oldest of them, so that it
 never promises too much. Behind it, per folder: its path and time, what its last check found (also one that ran on
 its own), **Refresh** for this folder alone, and the files that
 were not recognized for sure, which the link shows in the workbench. There you also choose **Refresh on its own** (off
@@ -17,7 +17,7 @@ until you do; the same setting as under **Settings → Folders**) and get to the
 
 Afterwards a line says how many files are new and how many are gone, how many were not recognized for sure, and whether
 a folder could not be read, is empty although it had files, a source did not answer for a series or did not give the
-details a name needs. *Everything is up to date* is only said when nothing of that is the case. The same stays under **Stand**
+details a name needs. *Everything is up to date* is only said when nothing of that is the case. The same stays under **As of**
 until the next check of the folder.
 
 What a refresh finds is in the **Overview**:

@@ -1,10 +1,10 @@
-import { getJob, getSettings, lastCheck, lastDoneCheck, setSettings } from "@namarr/db";
+import { getJob, getSettings, lastCheck, lastDoneCheck, operationsSetAside, operationsWithBackup, setSettings } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { BACKUP_DAYS } from "~/lib/constants";
 import { id } from "~/lib/inputs";
 import { listBackups, olderThan } from "~/server/backups.server";
-import { checkTallies, libraryReport, startCheck } from "~/server/library-check.server";
+import { libraryReport, startCheck } from "~/server/library-check.server";
 import { listTrash, restoreTrash } from "~/server/trash.server";
 import { authed } from "./middleware";
 
@@ -32,7 +32,7 @@ export const getLibrary = createServerFn({ method: "GET" })
             progressTotal: job.progressTotal,
           },
           /** Of the last check that read the folder to the end. */
-          done: done && { jobId: done.id, at: done.createdAt, ...checkTallies(rt, done.id) },
+          done: done && { jobId: done.id, at: done.createdAt, ...rt.library.tallies(done.id) },
         };
       }),
     };
@@ -65,13 +65,18 @@ export const setScanHours = createServerFn({ method: "POST" })
     setSettings(rt.db, { libraryScanHours: data.hours || undefined });
   });
 
-/** What is in the trash, and how long it is kept. */
+/** The newest entries the page shows at once, while a large trash is still being looked through. */
+const FIRST = 300;
+
+/** What is in the trash, and how long it is kept. `first`: only the newest, quickly; `more` says there is more. */
 export const getTrash = createServerFn({ method: "GET" })
   .middleware([authed])
-  .handler(async ({ context: { rt } }) => {
-    const all = await listBackups(rt.db);
+  .validator(z.object({ first: z.boolean() }))
+  .handler(async ({ data, context: { rt } }) => {
+    const all = await listBackups(rt.db, data.first ? FIRST : undefined);
     return {
       entries: await listTrash(rt.db, all),
+      more: data.first && operationsWithBackup(rt.db).length + operationsSetAside(rt.db).length > FIRST,
       /** How many files each period would delete right away. */
       older: BACKUP_DAYS.map((days) => ({ days, n: olderThan(all, days).length })),
       days: getSettings(rt.db).backupDays ?? null,

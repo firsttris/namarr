@@ -1,22 +1,28 @@
+import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, type Parsed, resolveInRoots } from "@namarr/core";
+import { cleanupEmptyDirs, isInside, isNewVersion, mapLimit, originalOf, type Parsed } from "@namarr/core";
 import {
   allowedRoots,
   brokenFiles,
   type Db,
   deletionsOf,
   forgetBackup,
+  getChecksum,
   getItem,
+  getLibraryFileByPath,
   getSettings,
+  listConversions,
   listLibraryEpisodes,
   listLibraryFiles,
   listLibraryTitles,
+  liveOperations,
   movedOn,
   type Operation,
   operationsSetAside,
   operationsWithBackup,
   replacedBy,
+  setOperation,
 } from "@namarr/db";
 import { episodeKey, isSpare } from "~/lib/library-copies";
 import { isVideo } from "./job-common.server.ts";
@@ -37,7 +43,14 @@ export type Backup = {
   deleted: boolean;
   /** Moved aside by hand (a duplicate, a subtitle): namarr never deletes it on its own. */
   aside?: boolean;
+  /** Why it is not `replaced`: it stays. */
+  why?: StayReason;
+  /** What deleting it frees; nothing where another name (a hard link) holds the file too. */
+  frees: number;
 };
+
+/** Why a file of the trash stays. */
+export type StayReason = "lastCopy" | "noCopy" | "busy" | "changed";
 
 const DAY = 24 * 3600 * 1000;
 const NAME = /\.namarr-bak-\d+$/;
@@ -49,18 +62,75 @@ const alongOf = (op: Operation) => (op.along ?? []).filter((f) => NAME.test(f) &
 export const olderThan = (all: Backup[], days: number, now = Date.now()) =>
   all.filter((b) => b.replaced && !b.aside && b.at.getTime() <= now - days * DAY);
 
-/**
- * A real file with content; a dead link, a folder or an empty file replaces nothing, and neither does a link to a file
- * in the trash: it goes when that one is deleted.
- */
-const isFilled = async (file: string) => {
+/** A file put there before the operation is not written after it; the clock of a NAS may be a little off. */
+const CLOCK_SLACK_MS = 5 * 60_000;
+
+/** What is looked up once for a list, and again for every single deletion. */
+function context(db: Db) {
+  const dirs = new Map<string, Promise<boolean>>();
+  const roots = allowedRoots(getSettings(db));
+  return {
+    titles: new Map(listLibraryTitles(db).map((t) => [`${t.provider}:${t.kind}:${t.externalId}`, t.id])),
+    broken: brokenFiles(db),
+    converting: listConversions(db).filter((c) => c.state === "running" || c.step),
+    /** Inside a folder of the settings, and reached without a link below it. */
+    known(dir: string): Promise<boolean> {
+      const known = dirs.get(dir) ?? isKnownDir(dir, roots);
+      dirs.set(dir, known);
+      return known;
+    },
+  };
+}
+type Context = ReturnType<typeof context>;
+
+async function isKnownDir(dir: string, roots: string[]): Promise<boolean> {
   try {
-    const st = await fs.stat(file);
-    return st.isFile() && st.size > 0 && !NAME.test(await fs.realpath(file));
+    const real = await fs.realpath(dir);
+    for (const root of roots) {
+      const at = await fs.realpath(root).catch(() => undefined);
+      // As the settings name the folder, or as it really is: below it every step is what it says
+      for (const top of at ? [root, at] : []) {
+        const below = path.relative(top, dir);
+        if (!below.startsWith("..") && !path.isAbsolute(below) && real === path.join(at!, below)) return true;
+      }
+    }
+  } catch {
+    // gone, or not to be read
+  }
+  return false;
+}
+
+/** Whether it is the file namarr put there, as far as the history says what that was. */
+function isAsRecorded(db: Db, op: Operation, st: Stats): boolean {
+  // Moved aside as it was: size, inode and time are those of the file itself
+  if (op.action === "delete" || !op.backupPath)
+    return st.size === op.size && (!op.inode || st.ino === op.inode) && (op.mtime === null || Math.abs(st.mtimeMs - op.mtime) <= 1);
+  // Of a replaced file the history knows less: its size where it was noted, what the file check read, and that it
+  // was there before the operation
+  if (op.removed?.size !== undefined && st.size !== op.removed.size) return false;
+  const read = getChecksum(db, op.backupPath);
+  if (read?.value && read.size !== null && read.size !== st.size) return false;
+  // Records that noted a time are those of a real run. The latest of its two times: of the file it put there, which
+  // goes by the clock of the drive, and of the operation itself
+  return op.mtime === null || st.mtimeMs <= Math.max(op.mtime, op.executedAt.getTime()) + CLOCK_SLACK_MS;
+}
+
+/**
+ * A real file that stands for itself: no link, not the file in the trash under another name, with content, readable and
+ * not known to be damaged.
+ */
+async function isOtherFile(ctx: Context, file: string, than: Stats): Promise<boolean> {
+  try {
+    const st = await fs.lstat(file);
+    if (!st.isFile() || st.size === 0 || NAME.test(file)) return false;
+    if (st.dev === than.dev && st.ino === than.ino) return false;
+    if (ctx.broken.has(file)) return false;
+    await fs.access(file, fs.constants.R_OK);
+    return true;
   } catch {
     return false;
   }
-};
+}
 
 /**
  * Whether the replacement was only renamed. Corrected to another title (a wrong match), or named by hand or by
@@ -119,19 +189,6 @@ export async function olderBackups(
   return out;
 }
 
-const titleIds = (db: Db) => new Map(listLibraryTitles(db).map((t) => [`${t.provider}:${t.kind}:${t.externalId}`, t.id]));
-
-/** What was replaced, deleted or moved aside and is still on disk, newest first. */
-export async function listBackups(db: Db): Promise<Backup[]> {
-  const roots = allowedRoots(getSettings(db));
-  const titles = titleIds(db);
-  const [replaced, aside] = await Promise.all([
-    mapLimit(operationsWithBackup(db), 8, (op) => check(db, op, roots)),
-    mapLimit(operationsSetAside(db), 8, (op) => checkAside(db, op, roots, titles)),
-  ]);
-  return [...replaced, ...aside].filter((b): b is Backup => Boolean(b)).sort((a, b) => b.operationId - a.operationId);
-}
-
 /** What the file that was moved aside is: from its entry, or from the job that put it there. */
 function asideOf(db: Db, op: Operation) {
   if (op.restore) {
@@ -161,77 +218,86 @@ function asideOf(db: Db, op: Operation) {
  * a damaged file stands in for nothing, nor one that may hold something else. Where that cannot be told, the duplicate
  * counts as the last copy.
  */
-async function hasOtherCopy(db: Db, op: Operation, titles: Map<string, number>): Promise<boolean> {
+async function hasOtherCopy(db: Db, ctx: Context, op: Operation, than: Stats): Promise<boolean> {
   const aside = asideOf(db, op);
-  const titleId = aside && titles.get(`${aside.provider}:${aside.kind}:${aside.externalId}`);
+  const titleId = aside && ctx.titles.get(`${aside.provider}:${aside.kind}:${aside.externalId}`);
   if (!aside || !titleId || (aside.kind === "series" && aside.file.episode === null)) return false;
-  const known = listLibraryFiles(db, titleId).filter((f) => f.path !== op.toPath);
-  const filled = await Promise.all(known.map((f) => isFilled(f.path)));
-  const broken = brokenFiles(db);
-  const files = known.filter((_, i) => filled[i]).map((f) => ({ ...f, check: { state: broken.has(f.path) ? "damaged" : null } }));
+  const known = listLibraryFiles(db, titleId);
+  const real = await Promise.all(known.map((f) => isOtherFile(ctx, f.path, than)));
+  // What ffprobe could make nothing of, `isSpare` leaves out itself
+  const files = known.filter((_, i) => real[i]);
   const long = [...longFiles(files, listLibraryEpisodes(db, titleId))].map((f) => f.id);
   const { season, episode, episodeEnd, episodes, part, edition } = aside.file;
   // No row of the library any more: an id no file has
-  // Of an older one nobody noted whether it was whole: it counts as that
-  const media = "broken" in aside.file && aside.file.broken ? { problem: "broken" } : null;
-  const set = { id: 0, path: op.fromPath, season, episode, episodeEnd, episodes, part, edition, media };
+  const set = { id: 0, path: op.fromPath, season, episode, episodeEnd, episodes, part, edition, media: null };
   return isSpare(set, files, long);
 }
 
-async function checkAside(db: Db, op: Operation, roots: string[], titles: Map<string, number>): Promise<Backup | undefined> {
-  const file = op.toPath;
+/** Why a replaced file has to stay; undefined: another real file of its title took its place. */
+async function replacedStays(db: Db, ctx: Context, op: Operation, than: Stats): Promise<StayReason | undefined> {
+  const { now, last, file: standing } = standIn(db, op);
+  // A new version is the same content, whatever it is called later
+  const same = !last || isNewVersion(op.action) || op.action === "retime" || sameTitle(db, op, last);
+  if (!same) return "lastCopy";
+  // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either
+  if (deletedLater(db, op, now, standing)) return undefined;
+  const filed = getLibraryFileByPath(db, now);
+  return !filed?.media?.problem && (await isOtherFile(ctx, now, than)) ? undefined : "lastCopy";
+}
+
+const deletedLater = (db: Db, op: Operation, now: string, standing: Operation) =>
+  deletionsOf(db, now, standing.id).find((d) => isThatFile(db, op, standing, { inode: d.inode, size: d.size, title: d.restore }));
+
+/**
+ * What the trash holds of one operation, and whether it may be deleted: `replaced` is the one "yes", and only that
+ * deletes. Asked for the list, and again on fresh facts right before each file goes. Undefined: nothing of namarr's
+ * is there.
+ */
+async function inspect(db: Db, ctx: Context, op: Operation): Promise<Backup | undefined> {
+  const aside = !op.backupPath;
+  const file = op.backupPath ?? op.toPath;
   if (!NAME.test(file)) return;
   try {
-    await resolveInRoots(path.dirname(file), roots);
     const st = await fs.lstat(file);
-    // The very file that was moved there
-    if ((!st.isFile() && !st.isSymbolicLink()) || st.size !== op.size) return;
-    // A subtitle was removed because it was not wanted; a duplicate only while the other copy is there
-    const video = isVideo(op.fromPath);
-    const replaced = !video || (await hasOtherCopy(db, op, titles));
+    if ((!st.isFile() && !st.isSymbolicLink()) || !(await ctx.known(path.dirname(file)))) return;
+    // Removed on purpose: nothing has to take its place
+    const deleted = op.action === "delete" || (aside && !isVideo(op.fromPath));
+    let why: StayReason | undefined;
+    if (!isAsRecorded(db, op, st)) why = "changed";
+    else if (ctx.converting.some((c) => c.path === originalOf(file) || c.path === op.toPath || c.step?.backup === file)) why = "busy";
+    else if (!deleted && aside) why = (await hasOtherCopy(db, ctx, op, st)) ? undefined : "noCopy";
+    else if (!deleted) why = await replacedStays(db, ctx, op, st);
+    const along = aside ? [] : alongOf(op);
+    const extra = await Promise.all(along.map((f) => fs.lstat(f).catch(() => undefined)));
+    const all = [st, ...extra.filter((x) => x !== undefined)];
+    const gone = deleted ? undefined : deletedLater(db, op, standIn(db, op).now, standIn(db, op).file);
     return {
       operationId: op.id,
-      file: op.fromPath,
+      file: deleted || aside ? op.fromPath : op.toPath,
       path: file,
-      along: [],
-      size: st.size,
-      at: op.executedAt,
-      replaced,
-      deleted: !video,
-      aside: true,
+      along,
+      size: all.reduce((n, x) => n + x.size, 0),
+      frees: all.reduce((n, x) => n + (x.nlink > 1 ? 0 : x.size), 0),
+      // The time to bring things back counts from the later deletion
+      at: gone && gone.executedAt > op.executedAt ? gone.executedAt : op.executedAt,
+      replaced: !why,
+      why,
+      deleted,
+      ...(aside ? { aside: true } : {}),
     };
   } catch {
-    return;
+    return; // gone, or not to be read
   }
 }
 
-async function check(db: Db, op: Operation, roots: string[]): Promise<Backup | undefined> {
-  const file = op.backupPath!;
-  if (!NAME.test(file)) return;
-  try {
-    await resolveInRoots(path.dirname(file), roots);
-    const st = await fs.lstat(file);
-    if (!st.isFile() && !st.isSymbolicLink()) return;
-    // Another file under the name of a deleted one is not the one the user deleted
-    if (op.action === "delete" && st.size !== op.size) return;
-    const { now, last, file: standing } = standIn(db, op);
-    const deleted = op.action === "delete";
-    // A new version is the same content, whatever it is called later
-    const same = !last || isNewVersion(op.action) || op.action === "retime" || sameTitle(db, op, last);
-    // Its file was deleted on purpose later ("Can go"): then the older version is nobody's last copy either, and the
-    // time to bring things back counts from that deletion
-    const gone = deleted
-      ? undefined
-      : deletionsOf(db, now, standing.id).find((d) => isThatFile(db, op, standing, { inode: d.inode, size: d.size, title: d.restore }));
-    const replaced = deleted || (same && (Boolean(gone) || (await isFilled(now))));
-    const along = await Promise.all(alongOf(op).map((f) => fs.lstat(f).then((s) => s.size, () => 0))); // biome-ignore format: short
-    const size = along.reduce((sum, n) => sum + n, st.size);
-    const name = deleted ? op.fromPath : op.toPath;
-    const at = gone && gone.executedAt > op.executedAt ? gone.executedAt : op.executedAt;
-    return { operationId: op.id, file: name, path: file, along: alongOf(op), size, at, replaced, deleted };
-  } catch {
-    return; // gone, or its folder is not namarr's any more
-  }
+/** Every operation that may hold a file in the trash, the newest first. */
+const holding = (db: Db) => [...operationsWithBackup(db), ...operationsSetAside(db)].sort((a, b) => b.id - a.id);
+
+/** What was replaced, deleted or moved aside and is still on disk, newest first; `newest`: of that many operations. */
+export async function listBackups(db: Db, newest?: number): Promise<Backup[]> {
+  const ctx = context(db);
+  const found = await mapLimit(holding(db).slice(0, newest), 8, (op) => inspect(db, ctx, op));
+  return found.filter((b): b is Backup => Boolean(b));
 }
 
 /** The folder of a deleted file goes once nothing but junk is left in it, as after a rename. Never a library folder. */
@@ -243,35 +309,54 @@ async function tidyFolder(db: Db, file: string) {
 }
 
 /**
- * Deletes replaced files for good; undo then only puts the new file back. Runs in the file queue, never next
- * to an undo. A backup whose replacement is gone stays: it may be the last copy.
+ * Deletes files of the trash for good; undo then only puts the new file back. Runs in the file queue, never next to a
+ * rename or an undo. Each file is asked about right before it goes (`inspect`); what gets no yes stays, and why is told.
  */
 export async function deleteBackups(db: Db, which: { operationIds?: number[]; olderThanDays?: number; upTo?: number }, now = Date.now()) {
   const ids = which.operationIds && new Set(which.operationIds);
   const before = which.olderThanDays === undefined ? undefined : now - which.olderThanDays * DAY;
-  const result = { deleted: 0, bytes: 0, kept: 0 };
+  const result: { deleted: number; bytes: number; kept: number; stayed?: { name: string; why: StayReason }[] } = {
+    deleted: 0,
+    bytes: 0,
+    kept: 0,
+  };
   if (!ids && before === undefined && which.upTo === undefined) return result;
-  const roots = allowedRoots(getSettings(db));
-  const titles = titleIds(db);
-  const ops = new Map([...operationsWithBackup(db), ...operationsSetAside(db)].map((o) => [o.id, o]));
+  const stays = (name: string, why: StayReason) => {
+    result.kept++;
+    result.stayed ??= [];
+    result.stayed.push({ name, why });
+  };
   // The oldest first: forgetting an older one changes nothing about what stands in for a newer one
-  for (const listed of (await listBackups(db)).reverse()) {
-    const id = listed.operationId;
-    if (which.upTo !== undefined && id > which.upTo) continue;
-    if ((ids && !ids.has(id)) || (before !== undefined && (listed.aside || listed.at.getTime() > before))) continue;
+  const asked = holding(db)
+    .reverse()
+    .filter((o) => (!ids || ids.has(o.id)) && (which.upTo === undefined || o.id <= which.upTo));
+  for (const { id } of asked) {
+    // Read again: the one before may have changed what the history says
+    const [op] = liveOperations(db, [id]);
+    if (!op) continue;
+    const b = await inspect(db, context(db), op);
+    if (!b) {
+      // Asked for by hand: what namarr put there is not what lies there now
+      if (ids) stays(op.fromPath, "changed");
+      continue;
+    }
+    // Duplicates and removed subtitles never go by themselves
+    if (before !== undefined && (b.aside || b.at.getTime() > before)) continue;
+    if (!b.replaced) {
+      stays(b.file, b.why!);
+      continue;
+    }
     try {
-      // Asked again right before: what stands in for it may have gone while others were deleted
-      const b = listed.aside ? await checkAside(db, ops.get(id)!, roots, titles) : await check(db, ops.get(id)!, roots);
-      if (!b?.replaced) throw new Error("last copy");
       for (const f of b.along) await fs.rm(f, { force: true });
       await fs.unlink(b.path);
-      // Moved aside by hand: the history has nothing to forget, the file is just gone
-      if (!b.aside) forgetBackup(db, b.operationId);
+      // Moved aside by hand: the history only learns that there is nothing to go back to
+      if (b.aside) setOperation(db, id, { removed: { audio: 0, subtitles: 0, forGood: true } });
+      else forgetBackup(db, id);
       if (b.deleted) await tidyFolder(db, b.path);
       result.deleted++;
-      result.bytes += b.size;
+      result.bytes += b.frees;
     } catch {
-      result.kept++;
+      stays(b.file, "busy");
     }
   }
   return result;

@@ -56,7 +56,7 @@ import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra, isSpare } fr
 import type { EventBus } from "./events.server.ts";
 import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
-import { startCheck } from "./library-check.server.ts";
+import { checkTallies, startCheck } from "./library-check.server.ts";
 import {
   doubtfulSeasons,
   type FilmSeries,
@@ -283,7 +283,7 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
       jobId: null,
       jobItemId: target.jobItemId ?? null,
       // What it was, for the trash: the job that added it may be gone by then. Undo puts the entry back, too
-      restore: restoreOf(title, checked),
+      restore: restoreOf(title, target),
       action: "move",
       fromPath: resolved,
       toPath: backupPath,
@@ -302,7 +302,7 @@ export function archiveDuplicate(rt: Pick<Runtime, "db" | "jobs" | "bus" | "log"
 }
 
 /** The library entry of a file that is set aside. */
-function restoreOf(title: LibraryTitleRow, file: CheckedFile): LibraryRestore {
+function restoreOf(title: LibraryTitleRow, file: LibraryFileRow): LibraryRestore {
   const { provider, externalId, kind, year, poster, imdbId, tmdbId, tvdbId, order, seasonsAsEntries, rootFolder } = title;
   const { path, size, season, episode, episodeEnd, episodes, quality, edition, part, wrongTarget } = file;
   const { ignored, ignoredSeasons } = title;
@@ -334,7 +334,6 @@ function restoreOf(title: LibraryTitleRow, file: CheckedFile): LibraryRestore {
       edition,
       part,
       wrongTarget,
-      broken: Boolean(file.media?.problem) || isBroken(file),
     },
   };
 }
@@ -415,7 +414,20 @@ function owningRoot(db: Db, filePath: string): string | undefined {
 }
 
 export class LibraryService {
-  constructor(private readonly deps: Deps) {}
+  /** By check job: what it left open. Reading all its files each time the page asks would block the server. */
+  private readonly left = new Map<number, ReturnType<typeof checkTallies>>();
+
+  constructor(private readonly deps: Deps) {
+    deps.bus.subscribe((e) => {
+      if (e.type === "item.updated" || e.type === "job.progress") this.left.delete(e.jobId);
+    });
+  }
+
+  tallies(jobId: number): ReturnType<typeof checkTallies> {
+    const tallies = this.left.get(jobId) ?? checkTallies(this.deps, jobId);
+    this.left.set(jobId, tallies);
+    return tallies;
+  }
 
   /** Populates or updates the persistent library from a finished library-check job. */
   async syncFromCheckJob(jobId: number): Promise<void> {

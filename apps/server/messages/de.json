@@ -3150,7 +3150,7 @@
   "trash_deleted": "Gelöscht",
   "trash_replaced": "Ersetzt",
   "trash_duplicate": "Doppelt",
-  "trash_tracks": "Spuren entfernt",
+  "trash_tracks": "Tonspur entfernt",
   "trash_chapters": "Kapitel geschrieben",
   "trash_converted": "Verkleinert",
   "trash_retimed": "Untertitelzeiten angepasst",
@@ -3191,5 +3191,11 @@
     }
   ],
   "refresh_emptyHere": "Keine Videodatei mehr gefunden. Ist das Laufwerk da?",
-  "trash_subtitle": "Untertitel entfernt"
+  "trash_subtitle": "Untertitel entfernt",
+  "trash_loading": "Der Papierkorb wird durchgesehen …",
+  "trash_tracksBoth": "Spuren entfernt",
+  "trash_stayBusy": "Gerade wird an dieser Datei gearbeitet. Sie bleibt liegen.",
+  "trash_stayChanged": "Sie ist nicht mehr die Datei, die namarr dorthin gelegt hat. Sie bleibt liegen.",
+  "trash_undo_more": "Nicht zurückgeholt: Dabei würde mehr bewegt als dieser Eintrag. Mach das im Verlauf rückgängig.",
+  "trash_undo_gone": "Endgültig gelöscht: Aus dem Papierkorb ist die Datei entfernt, es gibt nichts zurückzuholen."
 }

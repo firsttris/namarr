@@ -55,14 +55,31 @@ const WHY = {
 
 const protectedOf = (e: Entry) => e.files.filter((f) => f.protected).length;
 const deletableOf = (e: Entry) => e.files.filter((f) => !f.protected);
-const sizeOf = (files: Entry["files"]) => files.reduce((n, f) => n + f.size, 0);
+/** What deleting them frees: a file another name holds too frees nothing. */
+const sizeOf = (files: Entry["files"]) => files.reduce((n, f) => n + f.frees, 0);
 
-/** The line under "what was": only what is known, and for a last copy why it stays. */
+const STAYS = {
+  lastCopy: m.trash_lastCopy,
+  noCopy: m.trash_lastCopyDuplicate,
+  busy: m.trash_stayBusy,
+  changed: m.trash_stayChanged,
+} as const;
+
+/** What happened: of removed tracks, which kind it was where it was only one. */
+function whyOf(e: Entry): string {
+  if (e.why === "tracks" && e.removed) {
+    if (!e.removed.audio) return m.trash_subtitle();
+    if (e.removed.subtitles) return m.trash_tracksBoth();
+  }
+  return WHY[e.why]();
+}
+
+/** The line under "what was": only what is known, and for what stays why it does. */
 function moreOf(e: Entry, locale: string): { text: string; warn: boolean } {
-  const held = protectedOf(e);
-  if (held) {
-    const why = e.why === "duplicate" ? m.trash_lastCopyDuplicate() : m.trash_lastCopy();
-    return { text: held < e.files.length ? `${m.trash_partly({ n: held })} ${why}` : why, warn: true };
+  const held = e.files.filter((f) => f.why);
+  if (held.length) {
+    const why = [...new Set(held.map((f) => STAYS[f.why!]()))].join(" ");
+    return { text: held.length < e.files.length ? `${m.trash_partly({ n: held.length })} ${why}` : why, warn: true };
   }
   if (e.why === "replaced") return { text: e.by ? m.trash_by({ by: e.by }) : "", warn: false };
   if (e.why === "duplicate") return { text: m.trash_otherThere(), warn: false };
@@ -96,7 +113,7 @@ export function sortEntries(entries: Entry[], key: SortKey, up: boolean, locale:
   const words = new Intl.Collator(locale, { numeric: true });
   const by: Record<SortKey, (a: Entry, b: Entry) => number> = {
     title: (a, b) => words.compare(titleOf(a), titleOf(b)),
-    why: (a, b) => words.compare(WHY[a.why](), WHY[b.why]()),
+    why: (a, b) => words.compare(whyOf(a), whyOf(b)),
     at: (a, b) => a.at - b.at,
     size: (a, b) => a.size - b.size,
   };
@@ -110,6 +127,8 @@ const COLUMNS: { key: SortKey; label: () => string; right?: boolean }[] = [
   { key: "size", label: m.trash_colSize, right: true },
 ];
 
+const PAGE = 200;
+
 export function LibraryTrash() {
   const qc = useQueryClient();
   const locale = localeOf();
@@ -117,9 +136,35 @@ export function LibraryTrash() {
   const headingId = useId();
   const keepId = useId();
   const [ask, dialog] = useConfirm();
-  const { data, error } = useQuery({ queryKey: ["backups"], queryFn: () => getTrash() });
+  // The newest at once; the whole trash, which may take a while, follows
+  const first = useQuery({ queryKey: ["backups", "first"], queryFn: () => getTrash({ data: { first: true } }) });
+  const whole = useQuery({
+    queryKey: ["backups", "whole"],
+    queryFn: () => getTrash({ data: { first: false } }),
+    enabled: Boolean(first.data?.more),
+  });
+  const data = first.data?.more ? (whole.data ?? first.data) : first.data;
+  const error = first.error ?? whole.error;
+  /** Sizes, questions and "Empty" need all of it. */
+  const loading = Boolean(data?.more);
   const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "at", up: false });
   const rows = useMemo(() => sortEntries(data?.entries ?? [], sort.key, sort.up, locale), [data, sort, locale]);
+  // Rows are drawn as they are scrolled to: ten thousand at once take seconds
+  const [drawn, setDrawn] = useState(PAGE);
+  const end = useRef<HTMLDivElement>(null);
+  const rest = rows.length > drawn;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: observed anew after each page, which tells again
+  useEffect(() => {
+    if (!rest || !end.current) return;
+    const seen = new IntersectionObserver(
+      (found) => {
+        if (found.some((f) => f.isIntersecting)) setDrawn((n) => n + PAGE);
+      },
+      { rootMargin: "1000px" },
+    );
+    seen.observe(end.current);
+    return () => seen.disconnect();
+  }, [rest, drawn]);
   // "Sort out" says how long the files are kept
   const refresh = () => Promise.all(["backups", "sortout", "library", "history"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const remove = useMutation({
@@ -184,7 +229,11 @@ export function LibraryTrash() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5">
         <div className="flex min-w-0 flex-grow basis-72 flex-col gap-0.5">
           <h2 id={headingId} aria-live="polite" className="m-0 text-lg font-semibold">
-            {entries.length ? m.trash_heading({ n: entries.length, size: formatBytes(size, locale) }) : m.trash_empty()}
+            {loading
+              ? m.trash_loading()
+              : entries.length
+                ? m.trash_heading({ n: entries.length, size: formatBytes(size, locale) })
+                : m.trash_empty()}
           </h2>
           <span className="text-[13px] text-muted">{m.trash_text()}</span>
           {data.days !== null && entries.some((e) => e.why === "duplicate" || e.why === "subtitle") && (
@@ -211,7 +260,7 @@ export function LibraryTrash() {
             ))}
           </Select>
         </div>
-        {emptiable.length > 0 && (
+        {!loading && emptiable.length > 0 && (
           <Button disabled={busy} className="border-danger/50 text-danger hover:text-danger" onClick={empty}>
             {m.trash_emptyNow()}
           </Button>
@@ -223,6 +272,11 @@ export function LibraryTrash() {
           <StatusNote tone={remove.data.kept ? "muted" : "ok"}>
             {m.backups_deleted({ n: remove.data.deleted, size: formatBytes(remove.data.bytes, locale) })}
             {remove.data.kept > 0 && ` ${m.backups_kept({ n: remove.data.kept })}`}
+            {remove.data.stayed?.slice(0, 5).map((f) => (
+              <span key={f.name} className="block break-all">
+                {splitPath(f.name).file}: {STAYS[f.why]()}
+              </span>
+            ))}
           </StatusNote>
         )}
         {restore.data && (
@@ -270,7 +324,7 @@ export function LibraryTrash() {
             </tr>
           </thead>
           <tbody role="rowgroup" className="max-md:block">
-            {rows.map((e) => (
+            {rows.slice(0, drawn).map((e) => (
               <Row
                 key={e.id}
                 entry={e}
@@ -283,6 +337,7 @@ export function LibraryTrash() {
           </tbody>
         </table>
       )}
+      {rest && <div ref={end} className="h-px" />}
       {dialog}
     </Panel>
   );
@@ -354,7 +409,7 @@ function Row({
         </div>
       </td>
       <td role="cell" className={CELL}>
-        <span className="block">{WHY[e.why]()}</span>
+        <span className="block">{whyOf(e)}</span>
         {more.text && <span className={cx("block text-[13px]", more.warn ? "text-accent" : "text-muted")}>{more.text}</span>}
         {/* A last copy has no delete button: where it lies, so that it can be found */}
         {e.files

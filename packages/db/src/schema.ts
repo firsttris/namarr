@@ -305,10 +305,7 @@ export type LibraryRestore = {
   file: Pick<
     typeof libraryFiles.$inferSelect,
     "path" | "size" | "season" | "episode" | "episodeEnd" | "episodes" | "quality" | "edition" | "part" | "wrongTarget"
-  > & {
-    /** A duplicate that was damaged or unreadable when it was set aside: then a damaged file may stand in for it. */
-    broken?: boolean;
-  };
+  >;
 };
 
 /** What tells one file from another of the same name. */
@@ -336,7 +333,8 @@ export const operations = sqliteTable(
     along: text("along_json", { mode: "json" }).$type<string[]>(),
     /** Tracks a new version of a video (`tracks`) left out. */
     /** `size`: of the old file, known after its backup is deleted. */
-    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number }>(),
+    /** `forGood`: of a file set aside by hand, deleted from the trash since. */
+    removed: text("removed_json", { mode: "json" }).$type<{ audio: number; subtitles: number; size?: number; forGood?: boolean }>(),
     /** How the times of a subtitle were changed: rewritten (`retime`) or corrected while it was downloaded. */
     /** `before`: the file a `retime` was made on. Only that file's history takes it back. */
     shift: text("shift_json", { mode: "json" }).$type<{ offsetMs: number; scale: number; before?: FileVersion }>(),

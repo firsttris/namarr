@@ -1,0 +1,168 @@
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import {
+  addConversion,
+  type Db,
+  insertOperation,
+  openDatabase,
+  saveChecksum,
+  setFileMedia,
+  setSettings,
+  upsertLibraryFile,
+  upsertLibraryTitle,
+} from "@namarr/db";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deleteBackups } from "~/server/backups.server";
+
+let tmp: string;
+let dir: string;
+let db: Db;
+beforeEach(async () => {
+  tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "namarr-rule-")));
+  dir = path.join(tmp, "movies");
+  await fs.mkdir(path.join(dir, "Film"), { recursive: true });
+  db = openDatabase(":memory:");
+  setSettings(db, { folders: [{ path: dir, name: "movies", kind: "movies" }] });
+});
+afterEach(() => fs.rm(tmp, { recursive: true, force: true }));
+
+const to = () => path.join(dir, "Film", "Film (2020).mkv");
+const backup = () => `${to()}.namarr-bak-1`;
+
+/** A replaced file that may go: everything about it is as it should be. */
+async function replaced(over: object = {}) {
+  await fs.writeFile(to(), "new version");
+  await fs.writeFile(backup(), "old");
+  const st = await fs.lstat(to());
+  insertOperation(db, {
+    jobId: null,
+    jobItemId: null,
+    action: "move",
+    fromPath: path.join(dir, "dl.mkv"),
+    toPath: to(),
+    size: st.size,
+    inode: st.ino,
+    mtime: Math.floor(st.mtimeMs),
+    backupPath: backup(),
+    removed: { audio: 0, subtitles: 0, size: 3 },
+    createdDirs: [],
+    executedAt: new Date(),
+    ...over,
+  });
+}
+
+function filed(media: object | null) {
+  const title = upsertLibraryTitle(db, {
+    provider: "tmdb",
+    externalId: "1",
+    kind: "movie",
+    title: "Film",
+    rootFolder: dir,
+  });
+  const file = upsertLibraryFile(db, { titleId: title.id, path: to(), size: 11 });
+  setFileMedia(db, file, media as never, null);
+}
+
+const empty = () => deleteBackups(db, { operationIds: [1] });
+const there = () =>
+  fs.lstat(backup()).then(
+    () => true,
+    () => false,
+  );
+
+describe("Die Regel fürs endgültige Löschen", () => {
+  it("sagt ja, wenn alles stimmt", async () => {
+    await replaced();
+    expect(await empty()).toEqual({ deleted: 1, bytes: 3, kept: 0 });
+    expect(await there()).toBe(false);
+  });
+
+  it.each<[string, string, () => unknown]>([
+    ["die Datei hat eine andere Größe als notiert", "changed", () => fs.writeFile(backup(), "longer")],
+    ["sie wurde nach dem Vorgang geschrieben", "changed", () => fs.utimes(backup(), new Date(), new Date(Date.now() + 3_600_000))],
+    ["die Dateiprüfung las sie in anderer Größe", "changed", () => saveChecksum(db, backup(), { value: "x", size: 99 } as never)],
+    [
+      "gerade wird an der neuen Datei umgewandelt",
+      "busy",
+      () => addConversion(db, { fileId: 1, path: to(), size: 1, mtime: 1, format: "h265", quality: "balanced", state: "running" }),
+    ],
+    ["die neue Datei fehlt", "lastCopy", () => fs.rm(to())],
+    ["die neue Datei ist leer", "lastCopy", () => fs.writeFile(to(), "")],
+    [
+      "die neue Datei ist nur ein Link auf eine andere",
+      "lastCopy",
+      async () => {
+        await fs.writeFile(path.join(tmp, "elsewhere.mkv"), "x");
+        await fs.rm(to());
+        await fs.symlink(path.join(tmp, "elsewhere.mkv"), to());
+      },
+    ],
+    [
+      "die neue Datei ist dieselbe wie die im Papierkorb, nur unter anderem Namen",
+      "lastCopy",
+      async () => {
+        await fs.rm(to());
+        await fs.link(backup(), to());
+      },
+    ],
+    ["die Dateiprüfung führt die neue als beschädigt", "lastCopy", () => saveChecksum(db, to(), { state: "damaged" } as never)],
+    ["ffprobe konnte mit der neuen nichts anfangen", "lastCopy", () => filed({ problem: "broken" })],
+  ])("nein, wenn %s", async (_, why, change) => {
+    await replaced();
+    await change();
+    expect(await empty()).toMatchObject({ deleted: 0, kept: 1, stayed: [{ why }] });
+    expect(await there()).toBe(true);
+  });
+
+  it("nein, und nichts wird angefasst, wenn der Ordner nicht mehr zu namarr gehört", async () => {
+    await replaced();
+    setSettings(db, { folders: [{ path: path.join(tmp, "other"), name: "other", kind: "movies" }] });
+    expect(await empty()).toMatchObject({ deleted: 0 });
+    expect(await there()).toBe(true);
+  });
+
+  it("nein, wenn unterwegs ein Link liegt, auch in einen bekannten Ordner", async () => {
+    await replaced();
+    await fs.rename(path.join(dir, "Film"), path.join(dir, "Anderswo"));
+    await fs.symlink(path.join(dir, "Anderswo"), path.join(dir, "Film"));
+    expect(await empty()).toMatchObject({ deleted: 0 });
+    expect(await there()).toBe(true);
+  });
+
+  it("ja, wenn der Bibliotheksordner selbst ein Link ist: so nennen ihn die Einstellungen", async () => {
+    const link = path.join(tmp, "library");
+    await fs.symlink(dir, link);
+    setSettings(db, { folders: [{ path: link, name: "movies", kind: "movies" }] });
+    await replaced();
+    expect(await empty()).toMatchObject({ deleted: 1 });
+  });
+
+  it.each<[string, (op: { size: number; inode: number; mtime: number }) => object]>([
+    ["die Größe", (op) => ({ ...op, size: op.size + 1 })],
+    ["die Inode", (op) => ({ ...op, inode: op.inode + 1 })],
+    ["die Änderungszeit", (op) => ({ ...op, mtime: op.mtime - 10_000 })],
+  ])("nein bei einer gelöschten Datei, wenn %s nicht stimmt", async (_, change) => {
+    await fs.writeFile(backup(), "old");
+    const st = await fs.lstat(backup());
+    insertOperation(db, {
+      jobId: null,
+      jobItemId: null,
+      action: "delete",
+      fromPath: to(),
+      toPath: backup(),
+      backupPath: backup(),
+      createdDirs: [],
+      executedAt: new Date(),
+      ...(change({ size: st.size, inode: st.ino, mtime: Math.floor(st.mtimeMs) }) as { size: number; inode: number }),
+    });
+    expect(await empty()).toMatchObject({ deleted: 0, stayed: [{ why: "changed" }] });
+    expect(await there()).toBe(true);
+  });
+
+  it("zählt Platz nicht als frei, den ein zweiter Name festhält", async () => {
+    await replaced();
+    await fs.link(backup(), path.join(tmp, "seeding.mkv"));
+    expect(await empty()).toEqual({ deleted: 1, bytes: 0, kept: 0 });
+  });
+});
