@@ -348,12 +348,12 @@ test("Speicher: viele Filme liegen nach Größe in Scheiben, ein Klick führt in
   await page.goto("/library?tab=storage");
   // From the overview a group leads into the films, there to its first one in the list. An arc has no name of its own:
   // the chart is a picture of the list
-  const group = page.locator('[data-arc="/movie/~1"]');
+  const group = page.locator('[data-arc="/movie/~0"]');
   await expect(group).toBeVisible();
   await group.dispatchEvent("click");
   await expect(page).toHaveURL(/space=movie/);
   await expect(page.getByRole("navigation", { name: "Ebenen" }).getByRole("heading", { name: "Filme" })).toBeVisible();
-  await page.locator('[data-arc="/movie/~1"]').dispatchEvent("click");
+  await page.locator('[data-arc="/movie/~0"]').dispatchEvent("click");
   const first = page.locator("[data-key]:focus");
   await expect(first).toHaveText(/Sammlung/);
   await expect(page.getByRole("listitem").filter({ has: first })).toContainText("2,0 GB");
