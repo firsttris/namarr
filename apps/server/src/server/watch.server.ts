@@ -470,10 +470,7 @@ function isBelow(sources: Set<string>, file: string, root: string): boolean {
 
 /** Below a job that was given up, and there before that. */
 function isAbandoned(sources: Map<string, number>, file: string, root: string, st: { ctimeMs: number }): boolean {
-  // The history keeps whole milliseconds, the file system finer ones: compared in the same, or a file of the
-  // millisecond the job was given up in would be newer than it
-  const changed = Math.floor(st.ctimeMs);
-  return isBelow(new Set([...sources].filter(([, until]) => changed <= until).map(([source]) => source)), file, root);
+  return isBelow(new Set([...sources].filter(([, until]) => st.ctimeMs <= until).map(([source]) => source)), file, root);
 }
 
 /** What lay in a watch folder before it was one, and no job has taken yet: new files only, says `catchUp`. */
