@@ -108,8 +108,10 @@ test("Untertitel: Zugang prüfen und speichern, nach dem Umbenennen liegen sie d
   await expect(open.getByText("Das Tageslimit bei OpenSubtitles ist erreicht")).toBeVisible();
 
   await page.goto("/history");
-  await expect(page.getByText("Geladen")).toHaveCount(2);
+  const table = page.getByRole("table");
+  await expect(table.getByText("Geladen", { exact: true })).toHaveCount(2);
   await page.getByRole("button", { name: /S01E02.*\.de\.srt.*rückgängig/i }).click();
-  await expect(page.getByText("Geladen")).toHaveCount(1);
+  // Undone ones stay in the list, marked
+  await expect(table.getByText("rückgängig", { exact: true })).toHaveCount(1);
   expect(fs.readdirSync(season).filter((f) => f.endsWith(".srt"))).toEqual(["Dark (2017) - S01E01 - Geheimnisse.de.srt"]);
 });

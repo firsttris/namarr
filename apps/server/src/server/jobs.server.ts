@@ -87,6 +87,7 @@ import {
   listOperations,
   listOverrides,
   listWatchFolders,
+  liveOperations,
   markQuasarrDownloadImported,
   markUndone,
   movedOn,
@@ -225,7 +226,14 @@ type Queue = "analysis" | "files" | "archives";
 /** Files written to the database in one go. */
 const CHUNK = 500;
 
-type UndoTarget = { jobId?: number; itemIds?: number[]; operationIds?: number[]; since?: Date };
+type UndoTarget = {
+  jobId?: number;
+  itemIds?: number[];
+  operationIds?: number[];
+  since?: Date;
+  /** With `operationIds`: nothing else is touched. What would take something else along is refused. */
+  only?: boolean;
+};
 /** By operation: how the unpacked file looked, and the result (`Unpacker.compare`). */
 type Compared = Map<number, { before: string; unchanged: Error | (() => Promise<void>) }>;
 
@@ -2001,6 +2009,8 @@ export class JobService {
   }
 
   private operationsOf(target: UndoTarget): Operation[] {
+    // As chosen, however old, and without what belongs to them
+    if (target.only) return liveOperations(this.deps.db, target.operationIds ?? []);
     let ops = listOperations(this.deps.db, { jobId: target.jobId, limit: 100_000, until: target.since });
     if (target.itemIds) ops = ops.filter((o) => o.jobItemId !== null && target.itemIds!.includes(o.jobItemId));
     if (target.operationIds) ops = ops.filter((o) => target.operationIds!.includes(o.id));
@@ -2059,7 +2069,7 @@ export class JobService {
     const { db, bus } = this.deps;
     await this.settleFirst();
     if (target.jobId !== undefined) await this.takeBack(target.jobId);
-    const ops = this.operationsOf(target);
+    let ops = this.operationsOf(target);
     const downloads = grouped(listDownloads(db), (d) => path.dirname(d.toPath));
     const settled = new Set<number>();
     const subtitlesOf = (op: Operation) =>
@@ -2067,11 +2077,26 @@ export class JobService {
       (isVideo(op.toPath) && !isNewVersion(op.action) ? (downloads.get(path.dirname(op.toPath)) ?? []) : []).filter(
         (d) => d.id > op.id && !settled.has(d.id) && isSubtitleOf(op.toPath, d.toPath),
       );
+    const failed: { id: number; reason: string }[] = [];
+    if (target.only) {
+      // Taking one of these back would touch what was not chosen: a name swap, later subtitle times, a download
+      const along = (op: Operation) => [
+        ...this.circlesOf([op]).flat(),
+        ...(op.action !== "retime" && !isVideo(op.toPath) ? retimesSince(db, op) : []),
+        ...subtitlesOf(op),
+      ];
+      const chosen = new Set(ops.map((o) => o.id));
+      for (let size = -1; size !== chosen.size; ) {
+        size = chosen.size;
+        for (const op of ops) if (chosen.has(op.id) && along(op).some((o) => !chosen.has(o.id))) chosen.delete(op.id);
+      }
+      failed.push(...ops.filter((o) => !chosen.has(o.id)).map((o) => ({ id: o.id, reason: msg("history_error_outside") })));
+      ops = ops.filter((o) => chosen.has(o.id));
+    }
     // A subtitle goes with its video, whichever job it belongs to, and only once that is back
     const withVideo = new Set(ops.flatMap(subtitlesOf).map((d) => d.id));
     const touched = [...ops];
     const undone: number[] = [];
-    const failed: { id: number; reason: string }[] = [];
     // With names decided each step is noted before it happens, and `settle` makes items and library true afterwards
     const decided = new Set<number>();
     for (const jobId of new Set(ops.map((o) => o.jobId))) {

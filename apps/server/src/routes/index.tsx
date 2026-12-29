@@ -74,6 +74,8 @@ function Dashboard() {
   const { stats } = data;
   const activeFolders = data.watchFolders.filter((f) => f.enabled).length;
   const { sure } = data.inboxShares;
+  // What needs the user: files to check, and downloads that failed or wait for a captcha
+  const waiting = stats.inboxOpen + data.downloads;
   const renamedDays = stats.renamedByDay.reduce((s, d) => s + d.files, 0);
   const inboxParts: { name: string; value: number; tone: Tone }[] = [
     { name: m.dashboard_shareSure({ pct: pct(AUTO_APPROVE) }), value: sure, tone: "fine" },
@@ -164,17 +166,19 @@ function Dashboard() {
         />
         <Stat
           label={m.dashboard_inboxOpen()}
-          value={n(stats.inboxOpen)}
-          unit={stats.inboxOpen ? m.dashboard_needYou() : m.dashboard_nothingOpen()}
-          highlight={stats.inboxOpen > 0}
+          value={n(waiting)}
+          unit={waiting ? m.dashboard_needYou() : m.dashboard_nothingOpen()}
+          highlight={waiting > 0}
           chart={stats.inboxOpen > 0 && <Shares parts={inboxParts} />}
           detail={
-            inboxParts
-              .filter((p) => p.value > 0)
-              .map((p) => `${n(p.value)} ${p.name}`)
-              .join(" · ") || undefined
+            data.downloads
+              ? m.dashboard_openParts({ files: n(stats.inboxOpen), n: data.downloads })
+              : inboxParts
+                  .filter((p) => p.value > 0)
+                  .map((p) => `${n(p.value)} ${p.name}`)
+                  .join(" · ") || undefined
           }
-          action={stats.inboxOpen > 0 ? { to: "/inbox", label: m.dashboard_openInbox() } : undefined}
+          action={waiting > 0 ? { to: "/inbox", label: m.dashboard_openInbox() } : undefined}
         />
         <Stat
           label={m.dashboard_autoRate()}
@@ -279,8 +283,12 @@ function Dashboard() {
           <h2 id="jobs-h" className="m-0 flex-grow text-base font-semibold">
             {m.dashboard_recentJobs()}
           </h2>
-          <Link to="/history" className="inline-flex min-h-6 items-center text-[13px] font-medium no-underline">
-            {m.dashboard_toHistory()}
+          <Link
+            to="/history"
+            search={{ view: "jobs" }}
+            className="inline-flex min-h-6 items-center text-[13px] font-medium no-underline pointer-coarse:min-h-11"
+          >
+            {m.dashboard_allJobs()}
           </Link>
         </div>
         {data.jobs.length === 0 ? (

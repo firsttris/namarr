@@ -18,9 +18,10 @@ import {
   inboxItems,
   inboxShares,
   type LibraryFolder,
+  listActionHistory,
   listInbox,
+  listJobHistory,
   listJobs,
-  listOperations,
   listOverrides,
   listWatchFolders,
   MEDIA_TYPES,
@@ -36,12 +37,23 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { AUTO_APPROVE, HISTORY_PAGE, INBOX_PAGE } from "~/lib/constants";
-import { approveInboxInput, assignInboxInput, browseInput, historyInput, ignoreInboxInput, testSourceInput } from "~/lib/inputs";
+import {
+  actionFilterInput,
+  actionHistoryInput,
+  approveInboxInput,
+  assignInboxInput,
+  browseInput,
+  ignoreInboxInput,
+  jobHistoryInput,
+  testSourceInput,
+} from "~/lib/inputs";
 import { rulesSchema } from "~/lib/schemas";
 import { authMethod } from "~/server/auth.server";
 import * as commands from "~/server/commands.server";
 import { desktop } from "~/server/desktop.server";
+import { downloadsNeedingYou } from "~/server/downloads.server";
 import { firstSteps } from "~/server/first-steps.server";
+import { prepareUndo, runPreparedUndo } from "~/server/history.server";
 import { libraryFormat } from "~/server/infer.server";
 import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
@@ -59,10 +71,13 @@ export const getDashboard = createServerFn({ method: "GET" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) => {
     const stats = dashboardStats(rt.db);
+    const downloads = downloadsNeedingYou(rt);
     const folders = listWatchFolders(rt.db);
     const jobs = listJobs(rt.db, 5);
     return {
       stats,
+      /** Failed downloads and captchas: they need the user like the files of the inbox. */
+      downloads,
       inbox: listInbox(rt.db, 4),
       inboxTotal: stats.inboxOpen,
       /** The open inbox as sure, to check and without a match: the bar on the start page. */
@@ -126,6 +141,8 @@ export const getInbox = createServerFn({ method: "GET" })
       ).map((e) => [e.item.id, e]),
     );
     return {
+      /** The downloads view: only with Quasarr, and its number is what needs the user. */
+      downloads: rt.quasarr.isConfigured() ? downloadsNeedingYou(rt) : null,
       total,
       sure,
       more: groups.length - shown.length,
@@ -160,10 +177,32 @@ export const approveInbox = createServerFn({ method: "POST" })
 
 // ---------- history ----------
 
-export const listHistory = createServerFn({ method: "GET" })
+const instants = <T extends { from?: string; to?: string }>({ from, to, ...rest }: T) => ({
+  ...rest,
+  from: from ? new Date(from) : undefined,
+  to: to ? new Date(to) : undefined,
+});
+
+export const listActions = createServerFn({ method: "GET" })
   .middleware([authed])
-  .validator(historyInput)
-  .handler(async ({ data, context: { rt } }) => listOperations(rt.db, { ...data, limit: data.limit ?? HISTORY_PAGE }));
+  .validator(actionHistoryInput)
+  .handler(async ({ data: { limit, ...filter }, context: { rt } }) => listActionHistory(rt.db, instants(filter), limit ?? HISTORY_PAGE));
+
+export const listJobsHistory = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(jobHistoryInput)
+  .handler(async ({ data: { limit, ...filter }, context: { rt } }) => listJobHistory(rt.db, instants(filter), limit ?? HISTORY_PAGE));
+
+/** The question "take all of these back?": fixes what they are, and answers with their number. */
+export const prepareActionUndo = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(actionFilterInput)
+  .handler(async ({ data, context: { rt } }) => prepareUndo(rt, instants(data)));
+
+export const runActionUndo = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ key: z.string().uuid() }))
+  .handler(async ({ data, context: { rt } }) => runPreparedUndo(rt, data.key));
 
 // ---------- naming formats ----------
 
@@ -527,7 +566,7 @@ export const forgetMatch = createServerFn({ method: "POST" })
 export const getShellInfo = createServerFn({ method: "GET" })
   .middleware([authed])
   .handler(async ({ context: { rt } }) => ({
-    inboxOpen: dashboardStats(rt.db).inboxOpen,
+    inboxOpen: dashboardStats(rt.db).inboxOpen + downloadsNeedingYou(rt),
     demo: rt.env.demo,
     // Signed in with a browser session; the desktop window signs in by itself and a proxy login
     // ends at the proxy: no logout there

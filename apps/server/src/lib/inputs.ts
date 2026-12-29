@@ -106,6 +106,25 @@ export const testSourceInput = z.object({
   anidbClientVersion: z.string().max(10).optional(),
 });
 
+const period = { from: z.string().datetime().optional(), to: z.string().datetime().optional() };
+const historyText = z.string().max(200).optional();
+const historyLimit = z.number().int().min(1).max(10_000).optional();
+/** The filters of the actions in the history page. */
+export const actionFilterInput = z.object({
+  ...period,
+  state: z.enum(["done", "undone"]).optional(),
+  action: z.string().max(40).optional(),
+  search: historyText,
+});
+export const actionHistoryInput = actionFilterInput.extend({ limit: historyLimit });
+export const jobHistoryInput = z.object({
+  ...period,
+  state: z.enum(["review", "done", "failed"]).optional(),
+  type: z.enum(["download", "watch", "workbench", "check"]).optional(),
+  search: historyText,
+  limit: historyLimit,
+});
+
 export const historyInput = z.object({
   search: z.string().max(200).optional(),
   before: z.number().int().optional(),
