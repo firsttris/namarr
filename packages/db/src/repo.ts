@@ -47,7 +47,7 @@ import {
   watchFolders,
 } from "./schema.ts";
 
-type AnyDb = BunSQLiteDatabase<typeof schema>;
+export type AnyDb = BunSQLiteDatabase<typeof schema>;
 
 export type WatchFolder = typeof watchFolders.$inferSelect;
 export type NewWatchFolder = typeof watchFolders.$inferInsert;
@@ -60,6 +60,10 @@ export type MatchOverrideRow = typeof matchOverrides.$inferSelect;
 export type ItemStateName = (typeof ITEM_STATES)[number];
 
 // ---------- settings ----------
+
+/** What the queue of conversions keeps (`conversions.ts`): no settings of the user. */
+export const CONVERT_PAUSED = "convertPaused";
+export const CONVERT_LEFTOVERS = "convertLeftovers";
 
 export type Settings = {
   tmdbApiKey?: string;
@@ -235,6 +239,8 @@ export function getSettings(db: AnyDb): Settings {
     [PAUSE]: _,
     [TRACK_STEPS]: __,
     [CHECKSUM_RUN]: ___,
+    [CONVERT_PAUSED]: ____,
+    [CONVERT_LEFTOVERS]: _____,
     ...stored
   } = Object.fromEntries(rows.map((r) => [r.key, r.valueJson])) as Record<string, unknown>;
   const result = { ...DEFAULT_SETTINGS, ...stored } as Settings;
@@ -767,14 +773,19 @@ export function movedOn(db: AnyDb, file: string, afterId: number): { path: strin
           eq(operations.fromPath, at),
           gt(operations.id, id),
           isNull(operations.undoneAt),
-          inArray(operations.action, ["move", "rename"]),
+          // A conversion that changed the container renamed the file too
+          or(
+            inArray(operations.action, ["move", "rename"]),
+            and(eq(operations.action, "convert"), ne(operations.fromPath, operations.toPath)),
+          ),
         ),
       )
       .orderBy(operations.id)
       .limit(1)
       .get();
     if (!next) return { path: at, last };
-    last = next;
+    // A conversion changes the name and not the title: whose file it is says the last real rename
+    if (next.action !== "convert") last = next;
     [at, id] = [next.toPath, next.id];
   }
 }
@@ -1105,7 +1116,7 @@ export const fileArrivals = (db: AnyDb): Pick<Operation, "fromPath" | "toPath" |
   db
     .select({ fromPath: operations.fromPath, toPath: operations.toPath, executedAt: operations.executedAt })
     .from(operations)
-    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "retime"])))
+    .where(and(isNull(operations.undoneAt), notInArray(operations.action, ["delete", "tracks", "chapters", "convert", "retime"])))
     .orderBy(asc(operations.id))
     .all();
 
