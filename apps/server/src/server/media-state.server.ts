@@ -5,9 +5,6 @@
  * Jellyfin: `/Users` and `/Items?userId=` (ItemsController, UserItemDataDto of Jellyfin 10.11).
  * Emby: `/Users/Query` and `/Users/{id}/Items`, not checked against Emby's documentation; `UserDataLastPlayedDate`
  * and `UserDataPlayCount` are asked for by name, as Emby's item fields list them as far as known.
- * Critics' rating: Jellyfin's and Emby's `CriticRating` is a number in percent. Jellyfin's OMDb plugin fills it from
- * Rotten Tomatoes, an NFO file may fill it with anything, so the server does not say where it is from. Plex: `rating`
- * (0 to 10) with `ratingImage` `rottentomatoes://image.rating.ripe` or `.rotten`, as python-plexapi reads them.
  * Plex: `/accounts`, `/library/sections/{id}/all` and `/status/sessions/history/all` (as python-plexapi uses them);
  * only the token of the owner may read the history.
  */
@@ -27,32 +24,17 @@ export type UserState = {
   started: boolean;
   /** How often it was played; unset: the server does not say. */
   plays?: number;
-  /** `plays` counts every start, finished or not (Jellyfin and Emby). */
-  starts?: boolean;
-  /** Started and for sure never watched to the end. */
-  unfinished?: boolean;
   favorite: boolean;
   /** Any sign of it: seen, played, started. */
   touched: boolean;
 };
-
-/** The critics' rating the server has stored, in percent. `tomatoes`: the server says it is from Rotten Tomatoes. */
-export type Critic = { percent: number; tomatoes?: boolean };
 
 export type ServerItem = {
   id: string;
   kind: "movie" | "episode" | "series" | "season";
   paths: string[];
   ids: { tmdb?: string; imdb?: string; tvdb?: string };
-  seriesId?: string;
-  /** Of an episode, or the number of a season. */
-  season?: number;
-  episode?: number;
-  episodeEnd?: number;
   added?: number;
-  /** Series: the server says no more will come. */
-  ended?: boolean;
-  critic?: Critic;
   /** By user id. No entry: the server did not say what this person did with it. */
   users: Map<string, UserState>;
 };
@@ -146,13 +128,7 @@ type EmbyItem = {
   Type: string;
   Path?: string;
   ProviderIds?: Record<string, string>;
-  SeriesId?: string;
-  ParentIndexNumber?: number;
-  IndexNumber?: number;
-  IndexNumberEnd?: number;
   DateCreated?: string;
-  Status?: string;
-  CriticRating?: number;
   LocationType?: string;
   UserData?: { Played?: boolean; PlayCount?: number; LastPlayedDate?: string; PlaybackPositionTicks?: number; IsFavorite?: boolean };
 };
@@ -166,15 +142,6 @@ const idsOf = (ids: Record<string, string> = {}) => {
   const get = (name: string) => Object.entries(ids).find(([k]) => k.toLowerCase() === name)?.[1] || undefined;
   return { tmdb: get("tmdb"), imdb: get("imdb"), tvdb: get("tvdb") };
 };
-
-const inPercent = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 100;
-
-/**
- * Jellyfin and Emby: the number stands as an NFO file had it, which may count to 10. So only whole numbers above 10
- * are taken as out of 100; a real 0 to 10 is lost with that.
- */
-const storedCritic = (value: unknown): Critic | undefined =>
-  inPercent(value) && Number.isInteger(value) && value > 10 ? { percent: value } : undefined;
 
 const KINDS: Record<string, ServerItem["kind"]> = { Movie: "movie", Episode: "episode", Series: "series", Season: "season" };
 
@@ -196,9 +163,7 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
         Recursive: "true",
         IncludeItemTypes: "Movie,Episode,Series,Season",
         Fields:
-          target.kind === "emby"
-            ? "Path,ProviderIds,DateCreated,UserDataLastPlayedDate,UserDataPlayCount,CriticRating"
-            : "Path,ProviderIds,DateCreated",
+          target.kind === "emby" ? "Path,ProviderIds,DateCreated,UserDataLastPlayedDate,UserDataPlayCount" : "Path,ProviderIds,DateCreated",
         // Otherwise a film may hide inside its box set
         CollapseBoxSetItems: "false",
         EnableUserData: "true",
@@ -223,13 +188,7 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
             kind,
             paths: i.Path && (kind === "movie" || kind === "episode") ? [i.Path] : [],
             ids: idsOf(i.ProviderIds),
-            seriesId: i.SeriesId,
-            season: kind === "season" ? i.IndexNumber : i.ParentIndexNumber,
-            episode: kind === "episode" ? i.IndexNumber : undefined,
-            episodeEnd: i.IndexNumberEnd,
             added: time(i.DateCreated),
-            ended: kind === "series" ? i.Status === "Ended" : undefined,
-            critic: storedCritic(i.CriticRating),
             users: new Map(),
           };
           items.set(i.Id, item);
@@ -250,9 +209,6 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
           lastSeen,
           started,
           plays: data.PlayCount > 0 ? data.PlayCount : undefined,
-          starts: true,
-          // Every start takes "played" back (SessionManager.OnPlaybackStart), so after a second one nobody knows
-          unfinished: !data.Played && (data.PlayCount === 1 || (data.PlayCount === 0 && started)),
           favorite: data.IsFavorite,
           touched: data.Played || started || data.PlayCount > 0 || lastSeen !== undefined,
         });
@@ -271,15 +227,10 @@ async function readEmby(target: Target, userIds: string[], get: ReturnType<typeo
 
 type PlexItem = {
   ratingKey: string;
-  grandparentRatingKey?: string;
-  parentIndex?: number;
-  index?: number;
   addedAt?: number;
   viewCount?: number;
   lastViewedAt?: number;
   viewOffset?: number;
-  rating?: number;
-  ratingImage?: string;
   Guid?: { id: string }[];
   Media?: { Part?: { file?: string }[] }[];
 };
@@ -319,13 +270,6 @@ const plexIds = (guids: PlexItem["Guid"] = []) => {
   return { tmdb: get("tmdb"), imdb: get("imdb"), tvdb: get("tvdb") };
 };
 
-function plexCritic({ rating, ratingImage }: PlexItem): Critic | undefined {
-  // "upright" and "spilled" are the audience's
-  if (typeof rating !== "number" || !/^rottentomatoes:\/\/image\.rating\.(ripe|rotten)$/.test(ratingImage ?? "")) return undefined;
-  const percent = rating * 10;
-  return inPercent(percent) ? { percent: Math.round(percent), tomatoes: true } : undefined;
-}
-
 const seconds = (s: number | undefined) => (s ? s * 1000 : undefined);
 
 async function readPlex(target: Target, userIds: string[], get: ReturnType<typeof client>): Promise<ServerState> {
@@ -340,20 +284,14 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       const started = own && (raw.viewOffset ?? 0) > 0;
       // Of others than the owner only the history says how often
       const plays = own && raw.viewCount ? raw.viewCount : undefined;
-      // A position to resume from and nothing in the history (looked at below): never finished
-      const unfinished = own && started && !seen;
-      users.set(id, { seen, lastSeen, started, plays, unfinished, favorite: false, touched: seen || started || lastSeen !== undefined });
+      users.set(id, { seen, lastSeen, started, plays, favorite: false, touched: seen || started || lastSeen !== undefined });
     }
     items.set(raw.ratingKey, {
       id: raw.ratingKey,
       kind,
       paths: (raw.Media ?? []).flatMap((m) => (m.Part ?? []).flatMap((p) => p.file ?? [])),
       ids: plexIds(raw.Guid),
-      seriesId: raw.grandparentRatingKey,
-      season: raw.parentIndex,
-      episode: kind === "episode" ? raw.index : undefined,
       added: seconds(raw.addedAt),
-      critic: plexCritic(raw),
       users,
     });
   };
@@ -393,7 +331,6 @@ async function readPlex(target: Target, userIds: string[], get: ReturnType<typeo
       state.plays = (state.plays ?? 0) + 1;
     }
     state.touched = true;
-    state.unfinished = false;
     if (at !== undefined) state.lastSeen = Math.max(state.lastSeen ?? 0, at);
   }
   return { items, since, lostHistory };
