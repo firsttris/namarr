@@ -266,7 +266,7 @@ export function LibraryFilmSeries({
   );
 }
 
-function Poster({ film, missing, small }: { film: Film; missing?: boolean; small?: boolean }) {
+export function Poster({ film, missing, small }: { film: Pick<Film, "title" | "poster">; missing?: boolean; small?: boolean }) {
   const shape = cx("aspect-[2/3] w-full rounded-lg border border-line-2", missing && "opacity-60 grayscale");
   return film.poster ? (
     <img src={film.poster} alt="" loading="lazy" className={cx(shape, "object-cover")} />

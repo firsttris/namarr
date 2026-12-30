@@ -13,12 +13,16 @@ const keyOf = (titleId: number) => ["content-check", titleId];
 const full = (n: Named) => [n.title, n.code, n.episodeTitle].filter(Boolean).join(" · ");
 
 /** Asks what the files of the title on screen are, or those of one season. */
-export function ContentCheckButton({ titleId, season, className }: { titleId: number; season?: number; className?: string }) {
+export function useStartContentCheck(titleId: number, season?: number) {
   const client = useQueryClient();
-  const start = useMutation({
+  return useMutation({
     mutationFn: () => startContentCheckFn({ data: { titleId, season } }),
     onSettled: () => client.invalidateQueries({ queryKey: keyOf(titleId) }),
   });
+}
+
+export function ContentCheckButton({ titleId, season, className }: { titleId: number; season?: number; className?: string }) {
+  const start = useStartContentCheck(titleId, season);
   return (
     <>
       <button

@@ -1,5 +1,6 @@
 /** IMDb's and Metacritic's ratings for "Clean up", off until turned on; in the settings. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Button, ErrorNote, Panel } from "~/components/ui";
 import { getCleanupSettings, setCritics, setRatings } from "~/functions/cleanup.functions";
 import { localeOf, useLocalize } from "~/lib/i18n";
@@ -18,12 +19,17 @@ export function RatingSources() {
   const reload = () => Promise.all(["cleanup-settings", "cleanup"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const turn = useMutation({ mutationFn: (enabled: boolean) => setRatings({ data: { enabled } }), onSuccess: reload });
   const critic = useMutation({ mutationFn: (enabled: boolean) => setCritics({ data: { enabled } }), onSuccess: reload });
+  const there = Boolean(data);
+  // Only there once asked: the browser looked for the address before
+  useEffect(() => {
+    if (there && window.location.hash === "#ratings") document.getElementById("ratings")?.scrollIntoView();
+  }, [there]);
   if (!data) return null;
   const { ratings, critics } = data;
   const date = ratings.at && new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(ratings.at);
 
   return (
-    <Panel className="flex flex-col">
+    <Panel id="ratings" className="flex scroll-mt-4 flex-col">
       <h2 className="m-0 px-5 pt-5 text-base font-semibold">{m.clean_ratingsTitle()}</h2>
       <div className="flex flex-col gap-2 px-5 py-4 text-[13px]">
         <div className="flex flex-wrap items-center gap-3">

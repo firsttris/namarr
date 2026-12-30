@@ -188,6 +188,11 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       meta,
       ratings: detail ? await ratingsFor(rt, detail.title, own) : undefined,
       /** OMDb has no answer about this title yet and may be asked: the page does so once it is there. */
+      /** A film's series of films, as the overview of the library has it. */
+      collection:
+        detail?.title.kind === "movie" && detail.title.collectionId
+          ? rt.library.listFilmSeries().find((s) => s.id === detail.title.collectionId)
+          : undefined,
       askCritics: Boolean(detail?.title.imdbId && rt.omdb.due({ imdbId: detail.title.imdbId, year: detail.title.year })),
       subtitlesEnabled,
       subtitleFileIds,

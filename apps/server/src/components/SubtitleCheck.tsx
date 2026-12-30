@@ -14,6 +14,14 @@ const keyOf = (titleId: number) => ["subsync", titleId];
 const STEPS = [-1000, -100, 100, 1000];
 
 /** Asks whether the subtitle files of a title, a season or one file fit. */
+export function useStartSubtitleCheck(titleId: number, season?: number, fileId?: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => startSubsyncFn({ data: { titleId, season, fileId } }),
+    onSettled: () => client.invalidateQueries({ queryKey: keyOf(titleId) }),
+  });
+}
+
 export function SubtitleCheckButton({
   titleId,
   season,
@@ -28,11 +36,7 @@ export function SubtitleCheckButton({
   name?: string;
   className?: string;
 }) {
-  const client = useQueryClient();
-  const start = useMutation({
-    mutationFn: () => startSubsyncFn({ data: { titleId, season, fileId } }),
-    onSettled: () => client.invalidateQueries({ queryKey: keyOf(titleId) }),
-  });
+  const start = useStartSubtitleCheck(titleId, season, fileId);
   return (
     <>
       <button
