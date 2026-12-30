@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
 import { useRef, useState } from "react";
 import { ApiTokens } from "~/components/ApiTokens";
 import { CHECK_DEFAULTS, ChecksumSettingsPanel } from "~/components/ChecksumSettings";
+import { ClaudeConnector } from "~/components/ClaudeConnector";
 import { useConfirm, useLeaveGuard } from "~/components/ConfirmDialog";
 import { FolderList } from "~/components/FolderList";
 import { ChevronIcon, XIcon } from "~/components/icons";
@@ -651,9 +652,18 @@ function SettingsPage() {
       {tab === "metadata" && <RatingSources />}
       {tab === "metadata" && <RememberedMatches />}
       {tab === "refresh" && <WatchPeople />}
-      <Panel className="flex flex-col gap-4 p-5" {...tabPanel("api", tab)}>
-        <ApiTokens />
-      </Panel>
+      <div className="flex flex-col gap-5" {...tabPanel("api", tab)}>
+        <ClaudeConnector
+          onShowAddress={() =>
+            navigate({ search: { tab: "notifications" } }).then(() =>
+              requestAnimationFrame(() => document.getElementById("s-public-url")?.focus()),
+            )
+          }
+        />
+        <Panel className="flex flex-col gap-4 p-5">
+          <ApiTokens />
+        </Panel>
+      </div>
       <DesktopPanel hidden={tab !== "desktop"} />
       {confirmDialog}
     </>

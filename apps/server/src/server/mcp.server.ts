@@ -41,6 +41,7 @@ import { JOB_NOT_FOUND, JobError } from "./jobs.server.ts";
 import { LIBRARY_TOOLS } from "./mcp-library.server.ts";
 import { TIDY_TOOLS } from "./mcp-tidy.server.ts";
 import { en, pad, type Tool, tool } from "./mcp-tool.server.ts";
+import { challenge, hasAccessToken, oauthConfig } from "./oauth.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
 /**
@@ -455,11 +456,16 @@ export function handleMcp(rt: Runtime, request: Request, authInfo?: AuthInfo): P
   return endpointFor(rt, ownOrigins(rt, request))(request, authInfo ? { authInfo } : undefined);
 }
 
-/** POST /api/mcp: off, then signed in like the API (token, session, proxy header), then the endpoint. */
+/** POST /api/mcp: off, then signed in like the API (token, session, proxy header) or by OAuth, then the endpoint. */
 export function serveMcp(rt: Runtime, request: Request): Promise<Response> | Response {
   if (rt.env.mcp === "off") return Response.json({ error: "MCP is turned off (NAMARR_MCP=off)" }, { status: 404 });
-  const method = authMethod(rt, request.headers);
-  if (!method) return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "www-authenticate": 'Bearer realm="namarr"' } });
+  // An access token of a connected chat program counts here and nowhere else
+  const oauth = oauthConfig(rt);
+  const method = authMethod(rt, request.headers) ?? (oauth && hasAccessToken(rt, oauth, request.headers) ? "oauth" : undefined);
+  if (!method) {
+    const how = oauth ? challenge(oauth, request.headers) : 'Bearer realm="namarr"';
+    return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "www-authenticate": how } });
+  }
   // One account, no scopes: the tools need only to know that someone signed in, and how. The token stays here.
   return handleMcp(rt, request, { token: "", clientId: method, scopes: [] });
 }

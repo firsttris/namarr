@@ -482,6 +482,60 @@ export const apiTokens = sqliteTable("api_tokens", {
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
 });
 
+// ---------- OAuth for chat programs (the storage contract of @speicherstadt/mcp/oauth) ----------
+// Times are Unix milliseconds, hashes SHA-256 in hex: no secret is stored.
+
+export const oauthClients = sqliteTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  /** What the program calls itself: untrusted text. */
+  name: text("name").notNull(),
+  redirectUris: text("redirect_uris_json", { mode: "json" }).$type<string[]>().notNull(),
+  scopes: text("scopes_json", { mode: "json" }).$type<string[]>().notNull(),
+  method: text("method", { enum: ["none", "client_secret_basic", "client_secret_post"] }).notNull(),
+  secretHash: text("secret_hash"),
+  refresh: integer("refresh", { mode: "boolean" }).notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+/** One consent: a connection once its code was exchanged. */
+export const oauthGrants = sqliteTable(
+  "oauth_grants",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    codeHash: text("code_hash").notNull().unique(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    resource: text("resource").notNull(),
+    scopes: text("scopes_json", { mode: "json" }).$type<string[]>().notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    challenge: text("challenge").notNull(),
+    codeExpiresAt: integer("code_expires_at").notNull(),
+    accessHash: text("access_hash").unique(),
+    accessExpiresAt: integer("access_expires_at"),
+    refreshHash: text("refresh_hash"),
+    expiresAt: integer("expires_at"),
+    /** Why the connection was ended by the protocol; it stays until the grant would have ended anyway. */
+    revokedReason: text("revoked_reason"),
+    createdAt: integer("created_at").notNull(),
+    lastUsedAt: integer("last_used_at"),
+  },
+  (t) => [index("oauth_grants_client_idx").on(t.clientId)],
+);
+
+/** Every refresh digest a grant ever had: a spent one that comes back ends the connection. */
+export const oauthRefreshTokens = sqliteTable(
+  "oauth_refresh_tokens",
+  {
+    hash: text("hash").primaryKey(),
+    codeHash: text("code_hash")
+      .notNull()
+      .references(() => oauthGrants.codeHash, { onDelete: "cascade" }),
+  },
+  (t) => [index("oauth_refresh_tokens_grant_idx").on(t.codeHash)],
+);
+
 /** Persistent library: movies and series recognized in library folders. */
 export const libraryTitles = sqliteTable(
   "library_titles",
