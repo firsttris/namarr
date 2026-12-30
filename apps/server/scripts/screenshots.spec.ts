@@ -124,7 +124,10 @@ test("dashboard", async ({ page }) => {
 // Last: reading the library must not change what the other pictures show
 test("library with films and series, and its albums", async ({ page }) => {
   await page.goto("/library");
+  // The arrow in the head opens the folders; from there everything is read
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh all" }).click();
+  await page.keyboard.press("Escape");
   const done = page.getByRole("status").filter({ hasText: "new files" });
   await expect(done).toBeVisible({ timeout: 60_000 });
   await done.locator("..").getByRole("button", { name: "Hide" }).click();

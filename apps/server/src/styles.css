@@ -202,3 +202,41 @@
     font-size: 16px;
   }
 }
+
+/* The colours behind the top of the library (LibraryGlow.tsx). The veil keeps the background close enough to the
+   page's own that its texts stay readable over a picture of any brightness, in both themes. */
+#main:has(> .library-glow) {
+  position: relative;
+  isolation: isolate;
+}
+.library-glow {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 40rem;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 35%, transparent);
+}
+.library-glow > div {
+  position: absolute;
+  inset: -4rem;
+}
+.library-glow-picture {
+  background-position: center;
+  background-size: cover;
+  filter: blur(60px) saturate(1.8) brightness(0.62);
+}
+.library-glow-veil {
+  background: light-dark(color-mix(in srgb, var(--color-bg) 89%, transparent), color-mix(in srgb, var(--color-bg) 70%, transparent));
+}
+@keyframes library-glow-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .library-glow-picture {
+    animation: library-glow-in 0.5s ease-out;
+  }
+}

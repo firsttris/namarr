@@ -3,8 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { LibraryAlbums } from "~/components/LibraryAlbums";
-import { type Chip, type Choice, chosen, LibraryBar, type ViewMode } from "~/components/LibraryBar";
-import { LetterColumn, LetterStrip } from "~/components/LibraryLetters";
+import { type Chip, type Choice, chosen, FilterField, LibraryBar, type LibraryHead, type ViewMode } from "~/components/LibraryBar";
+import { LetterColumn, LetterStrip, showLetter } from "~/components/LibraryLetters";
 import type { Folder } from "~/components/LibraryRefresh";
 import { Button, cx, ErrorNote, Panel, Select } from "~/components/ui";
 import { renameAlbumsFn } from "~/functions/music.functions";
@@ -33,6 +33,7 @@ export function LibraryMusic({
   onOpen,
   language,
   folders,
+  head,
 }: {
   albums: AlbumSummary[];
   search: Filtered;
@@ -50,6 +51,7 @@ export function LibraryMusic({
   onOpen: () => void;
   language: string;
   folders: Folder[];
+  head: LibraryHead;
 }) {
   const locale = localeOf();
   const navigate = useNavigate();
@@ -77,7 +79,7 @@ export function LibraryMusic({
   const pickLetter = (letter: string) => {
     // Letters only stand together in their own order: sort first
     if (!byName) onChange({ rank: undefined });
-    requestAnimationFrame(() => document.getElementById(`lib-letter-${letter}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => showLetter(letter));
   };
 
   const years = new Set(albums.flatMap((a) => (a.year ? [a.year] : [])));
@@ -136,6 +138,7 @@ export function LibraryMusic({
   return (
     <div className="flex flex-col gap-4">
       <LibraryBar
+        head={head}
         placeholder={m.library_searchMusic()}
         query={query}
         onQuery={onQuery}
@@ -150,33 +153,37 @@ export function LibraryMusic({
         onPeriod={(next) => onChange({ since: next.year, until: next.until })}
         fileFilters={
           <>
-            <Select
-              aria-label={m.library_musicState()}
-              className={cx("w-40 flex-grow sm:w-48 sm:flex-grow-0", chosen(Boolean(lack)))}
-              value={lack ?? ""}
-              onChange={(e) => onChange({ lack: (e.target.value || undefined) as AlbumLack | undefined })}
-            >
-              <option value="">{m.library_musicStateAny()}</option>
-              {ALBUM_LACKS.map((id) => (
-                <option key={id} value={id}>
-                  {LACK_NAMES[id]}
-                </option>
-              ))}
-            </Select>
-            {formats.length > 0 && (
+            <FilterField label={m.library_fieldState()}>
               <Select
-                aria-label={m.library_filterFormat()}
-                className={cx("w-36 flex-grow sm:flex-grow-0", chosen(Boolean(format)))}
-                value={format ?? ""}
-                onChange={(e) => onChange({ format: e.target.value || undefined })}
+                aria-label={m.library_musicState()}
+                className={cx("w-full", chosen(Boolean(lack)))}
+                value={lack ?? ""}
+                onChange={(e) => onChange({ lack: (e.target.value || undefined) as AlbumLack | undefined })}
               >
-                <option value="">{m.library_formatAny()}</option>
-                {formats.map((f) => (
-                  <option key={f} value={f}>
-                    {f.toUpperCase()}
+                <option value="">{m.library_musicStateAny()}</option>
+                {ALBUM_LACKS.map((id) => (
+                  <option key={id} value={id}>
+                    {LACK_NAMES[id]}
                   </option>
                 ))}
               </Select>
+            </FilterField>
+            {formats.length > 0 && (
+              <FilterField label={m.library_filterFormat()}>
+                <Select
+                  aria-label={m.library_filterFormat()}
+                  className={cx("w-full", chosen(Boolean(format)))}
+                  value={format ?? ""}
+                  onChange={(e) => onChange({ format: e.target.value || undefined })}
+                >
+                  <option value="">{m.library_formatAny()}</option>
+                  {formats.map((f) => (
+                    <option key={f} value={f}>
+                      {f.toUpperCase()}
+                    </option>
+                  ))}
+                </Select>
+              </FilterField>
             )}
           </>
         }
@@ -190,7 +197,7 @@ export function LibraryMusic({
         result={m.library_resultAlbums({ count: listed.length, n: num(listed.length, locale) })}
         onClear={() => {
           onClearQuery();
-          onChange({ find: undefined, since: undefined, until: undefined, lack: undefined, format: undefined });
+          onChange({ find: undefined, filter: undefined, since: undefined, until: undefined, lack: undefined, format: undefined });
         }}
       />
 
@@ -227,7 +234,15 @@ export function LibraryMusic({
           {listed.length === 0 ? (
             <Panel className="px-5 py-6 text-center text-sm text-muted">{m.library_noMatches()}</Panel>
           ) : (
-            <LibraryAlbums albums={listed} view={view} firstIdByLetter={anchors} link={link} onOpen={onOpen} />
+            <LibraryAlbums
+              albums={listed}
+              view={view}
+              firstIdByLetter={anchors}
+              link={link}
+              onOpen={onOpen}
+              sort={sort}
+              onSort={(next) => onChange({ rank: next === "az" ? undefined : next })}
+            />
           )}
         </div>
         {listed.length > 0 && <LetterColumn letters={letters} onPick={pickLetter} />}

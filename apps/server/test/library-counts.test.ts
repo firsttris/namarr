@@ -56,13 +56,30 @@ const length = (s: Selection) => (s.show === "collections" ? listedSeries(librar
 describe("Die Zahlen an der Leiste", () => {
   it.each(SELECTIONS)("sind die Länge der Liste, die die Auswahl ergibt: %o", (selection) => {
     const counts = choiceCounts(library, selection);
-    for (const kind of KINDS) expect(counts.kinds[kind], kind).toBe(length(chosenKind(selection, kind)));
+    for (const kind of KINDS) {
+      const then = chosenKind(selection, kind);
+      // Series of films are counted all of them, whichever state the list then shows
+      expect(counts.kinds[kind], kind).toBe(length(kind === "collections" ? { ...then, filter: "all" } : then));
+    }
     if (selection.show === "collections") {
       for (const filter of COLLECTION_STATES) expect(counts.states[filter], filter).toBe(length({ ...selection, filter }));
       return;
     }
     for (const filter of OVERVIEW_FILTERS) expect(counts.states[filter], filter).toBe(length({ ...selection, filter }));
     for (const id of HEALTH_FILTERS) expect(counts.health[id], id).toBe(length({ ...selection, health: id }));
+  });
+
+  it("zählen bei Filmreihen alle nicht ignorierten, auch die vollständigen", () => {
+    const kept = series.filter((c) => !c.ignored).length;
+    expect(choiceCounts(library, base).kinds.collections).toBe(kept);
+    expect(choiceCounts(library, { ...base, show: "collections", filter: "complete" }).kinds.collections).toBe(kept);
+  });
+
+  it("zeigen bei „Alles“ jede Filmreihe, die nicht ignoriert ist", () => {
+    const all = listedSeries(library, { ...base, show: "collections", filter: "all" });
+    expect(all.map((c) => c.id)).toEqual(series.filter((c) => !c.ignored).map((c) => c.id));
+    // Without a filter in the address it stays the incomplete ones
+    expect(listedSeries(library, { ...base, show: "collections" }).every((c) => c.missing && !c.ignored)).toBe(true);
   });
 
   it("zählen ignorierte Titel bei den Arten nicht mit", () => {

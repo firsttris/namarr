@@ -2,26 +2,30 @@
 
 The page **Library** shows what is already there and what is wrong with it. Looking at it moves nothing.
 
+The library page shows films, series, film series and albums. Its other pages (**Upcoming**, **Could be better**,
+**Storage**, **Clean up**, **Trash**) are in the menu below **Library** while you are there; on a phone they are in the
+menu **More**.
+
 ## Refresh the library
 
-**Refresh** at the top of the overview reads every library folder again (type *Movies*, *Series* or *Music* under
-**Settings → Folders**) and recognizes each video in it, like the preview in the workbench. It moves nothing. Music
-folders are read as described under [Music](#music). While it runs, the
-header shows the folder and how far it is, **Cancel** stops it, and the page stays usable; several folders are read one
-after the other.
+The **refresh** button next to the heading (two arrows in a circle) opens the state of the library: **Refresh all** reads
+every library folder again (type *Movies*, *Series* or *Music* under **Settings → Folders**) and recognizes each video in
+it, like the preview in the workbench. It moves nothing. Music folders are read as described under [Music](#music). While
+it runs, the button shows how far it is, the panel also the folder, **Cancel** stops it, and the page stays usable;
+several folders are read one after the other.
 
-Next to the button, **As of** says from when the list is. With several folders that is the oldest of them, so that it
-never promises too much. Behind it, per folder: its path and time, what its last check found (also one that ran on
-its own), **Refresh** for this folder alone, and the files that
-were not recognized for sure, which the link shows on the rename page. There you also choose **Refresh on its own** (off
-until you do; the same setting as under **Settings → Folders**) and get to the folder settings.
+**As of** says from when the list is, also in the tooltip of the button. With several folders that is the oldest of them,
+so that it never promises too much. Below, per folder: its path and time, what its last check found (also one that ran on
+its own), **Refresh** for this folder alone, and the files that were not recognized for sure, which the link shows on the
+rename page. There you also choose **Refresh on its own** (off until you do; the same setting as under **Settings →
+Folders**) and get to the folder settings.
 
 Afterwards a line says how many files are new and how many are gone, how many were not recognized for sure, and whether
 a folder could not be read, is empty although it had files, a source did not answer for a series or did not give the
-details a name needs. *Everything is up to date* is only said when nothing of that is the case. The same stays under **As of**
-until the next check of the folder.
+details a name needs. *Everything is up to date* is only said when nothing of that is the case. The same stays in the panel until
+the next check of the folder.
 
-What a refresh finds is in the **Overview**:
+What a refresh finds is on the library page:
 
 - **Wrong name:** files that your format would name differently. **Fix all in “Rename”** opens the files of a folder
   there, with the preview, the actions and undo.
@@ -34,18 +38,22 @@ Files without a sure match are not listed there.
 
 ## Search, filter and sort
 
-The **Overview** has one bar for films, series and film series.
+One row above the list holds the kinds, the search, **Filter**, the sorting and the view.
 
 - **Search** finds a title by its name; with **Film series** chosen also a series by any film in it, owned or missing.
-- **All** (films and series), **Films**, **Series**, **Film series**, then genre, year, state of the files and format.
-  State and format are not there for film series. A year takes one click; a second year makes it a period. Film series
-  match if any of their films is from then, and have the genres of the films you own.
-- The state buttons (**Everything**, **Incomplete**, **Duplicates**, **Wrong name**, **Ignored**; for film series
-  **Incomplete**, **Complete**, **Ignored**) count within the other filters. Sorting is apart from them: A–Z, newest
-  year, recently added, best rated, problems first; for film series A–Z, almost complete, newest film.
-- What is filtered for is listed below the bar, each removable; **Remove all filters** leaves kind, state, sorting and
-  view alone. All of it is in the address, so it is still there after a look at a title. The view (posters, cards,
-  list) is kept in the browser.
+- **All** (films and series), **Films**, **Series**, **Film series**. The chosen one shows how many there are; for film
+  series that is all you have not ignored.
+- **Filter** opens a panel: **Show** (**Everything**, **Incomplete**, **Duplicates**, **Wrong name**, **Ignored**; for
+  film series **Everything**, **Incomplete**, **Complete**, **Ignored**), genre, year, condition of the files and format.
+  Condition and format are not there for film series. A year takes one click; a second year makes it a period. Film
+  series match if any of their films is from then, and have the genres of the films you own. Every choice applies at
+  once; the number next to each choice of **Show** counts within the other filters.
+- Sorting is apart from the filters: A–Z, newest year, recently added, best rated, problems first; for film series A–Z,
+  almost complete, newest film. On a narrow screen it is in the panel.
+- What is filtered for stands below the row, each removable, and the button shows how many. **Reset** in the panel
+  removes them all and leaves kind, sorting and view alone. Film series start with **Incomplete**: remove it to see all.
+  All of it is in the address, so it is still there after a look at a title. The view (posters, cards, list) is kept in
+  the browser.
 
 Genres come from the source of each title and are filled in the background, one title after the other; until a title
 was asked for, the genre filter does not find it. AniDB names none. **Recently added** goes by when namarr
@@ -56,6 +64,23 @@ oldest file stands for it.
 **A–Z** leaves out a leading article: *Der, Die, Das* and *The* when titles are German, *The, A, An* when they are
 English, *The* in other languages. Its limits: no other languages' articles, and an English *Die …* is only kept under D
 if namarr knows the word after it (*Die Hard, Die Hart, Die Another Day, Die My Love, Die Trying, Die Young*).
+
+## The three views
+
+**Posters**, **Cards** and **List** show the same titles. Behind the top of the page lie the colours of the title under
+the mouse or keyboard focus, else of the first one.
+
+- **Posters:** under each the title, the year (series: the episodes there; albums: artist and format) and the IMDb
+  rating. On the picture stand what is missing and, where it applies, what is damaged, there twice or ignored; a series
+  has a bar for its episodes at the bottom edge. A dot beside the title: files named wrongly. Resting the mouse on a
+  poster, or keyboard focus, opens a large card with picture, rating, genres, resolution, episodes and plot (albums:
+  the first songs); Escape closes it. Touch screens open the title directly.
+- **Cards:** the wide picture behind poster, rating, plot and hints; albums list their first three songs.
+- **List:** a table with a preview of the row under the mouse or focus beside it (from 1280 px width). **Year** and
+  **IMDb** sort by a click.
+
+The rating on posters and in the list is IMDb's; cards name TMDB's where IMDb's is not there. Everything shown is what
+namarr has stored: looking through the views asks no source.
 
 ## The page of a film or series
 
@@ -91,9 +116,9 @@ nothing.
   its entry too if its size and what its name says stayed the same, or if nothing can be made of the new name and it
   is the only missing file of that size.
 - A file leaves the library only if it is gone while its folder can still be read. If the drive is away, the folder
-  cannot be read or is left empty, or the source does not answer about a new file, the files stay. **Refresh** in the overview reads
+  cannot be read or is left empty, or the source does not answer about a new file, the files stay. **Refresh** on the library page reads
   the whole folder.
-- A file moved into another library folder where the title had no file is only reported as missing; **Refresh** in the overview finds
+- A file moved into another library folder where the title had no file is only reported as missing; **Refresh** on the library page finds
   it there.
 - It does not count as a refresh of the library folder: that one's time stays as it was.
 
@@ -103,8 +128,8 @@ exception: it bans who asks too often, so its answer may be up to a week old.
 ## Condition of the files
 
 After a refresh and after every rename, namarr looks into the videos in the background, with the `ffprobe` that comes with
-the container. It reads each file once and again only when it changed. In the **Overview**, the list next to the other
-filters then shows the titles where at least one file
+the container. It reads each file once and again only when it changed. Under **Filter → Condition** you then find the
+titles where at least one file
 
 - has **no audio** or **no subtitles** in a language. It starts with the language of your titles; pick another one next
   to it. Subtitle files next to the video count, forced subtitles do not. A track that names no language does not count as
@@ -148,8 +173,8 @@ the next time. Until a file has all of it, **View tracks** reads it on the spot.
 
 ## Music
 
-With at least one album in a folder of type *Music*, the **Overview** has a fifth choice next to *All, Films, Series,
-Film series*: **Music**. *All* stays films and series; with no film or series at all the overview starts with *Music*.
+With at least one album in a folder of type *Music*, the library has a fifth choice next to *All, Films, Series,
+Film series*: **Music**. *All* stays films and series; with no film or series at all the page starts with *Music*.
 Albums appear after the first **Refresh**; a folder that is both a film or series folder and a music folder is read for
 both.
 
@@ -165,7 +190,7 @@ albums are listed with what their tags say and looked up at a later refresh. Onl
 missing: a match by ID, or a confident one with the track lengths (ffprobe). Otherwise the tile says *9 songs*, not
 *9/12*.
 
-**The list** searches album, artist and song, filters by year, format and *State of the files* (*Without cover*,
+**The list** searches album, artist and song, filters by year, format and *Condition* (*Without cover*,
 *Incomplete tags*, *Damaged*), and by *Everything, Incomplete, Duplicates, Wrong name, Ignored*. Sorting: A–Z, artist,
 newest year, recently added, problems first. Each tile has one note: songs missing, songs there twice (also the same
 album in two folders), wrong name, no cover, tags missing.
@@ -207,7 +232,7 @@ A row says what is wrong with it, the worst first:
   the dozen. Where the bit rate, the resolution or the codec is not known (also the older codecs), nothing is said.
 
 A film or episode is listed only when every file you have of it has the problem. Titles and seasons you ignore in the
-overview are not listed. The list works without Quasarr.
+library are not listed. The list works without Quasarr.
 
 The table is sorted by quality, worst first: resolution, then source, then picture bit rate, then size. A click on a
 column head sorts by it, a second click turns it round; the line above the table says the order in words. Filtering is
@@ -371,7 +396,7 @@ What a later reading can say:
 | The disk answers with a read error, again after a pause | **Not readable:** a defect of the disk | Reports it |
 | Drive or folder missing, or the file changes while it is read | Unknown | Nothing, it is read again later |
 
-Nothing is ever repaired, moved or deleted. Damaged files show under **damaged or too short** in the overview and on the
+Nothing is ever repaired, moved or deleted. Damaged files show under **damaged or too short** on the library page and on the
 page of the title; a damaged copy of a duplicate is never the one that is kept. One notification per night goes to your
 [notification targets](automation.md#after-a-job); what could not be sent is sent the next night. For a damaged file you
 can:
@@ -591,10 +616,13 @@ The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and
 
 ## Film series
 
-**Film series**, a kind in the overview, lists the series of films you have at least one film of, with the ones that are
+**Film series**, a kind on the library page, lists the series of films you have at least one film of, with the ones that are
 missing. They come from
 TMDB, so this needs a TMDB key, also when your movies come from another source. Announced films do not count. *Ignore* hides
 a series you do not want to complete.
+
+As posters and cards each series is a box with its films in order, a bar with one part per film and the picture of one
+you have. A missing film is grey and, with Quasarr, has **Search** on it.
 
 ## Upcoming
 
@@ -824,7 +852,7 @@ permission.* [Could be better](#could-be-better) shows them too, for films and s
 written against the documented format and tested with generated files, not yet with the real one.
 
 Genres come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the background
-when you open the tab, again after half a year and after you change the language of the titles.
+when you open the page, again after half a year and after you change the language of the titles.
 
 ### Rotten Tomatoes and Metacritic
 
@@ -842,7 +870,7 @@ running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
 ## Trash
 
 What you delete or replace with namarr is not gone at once. It stays next to where it was as `*.namarr-bak-*`, a name
-media servers do not read, so undo can bring it back. **The files stay where they are:** the tab **Trash** is a view of
+media servers do not read, so undo can bring it back. **The files stay where they are:** the page **Trash** is a view of
 them, and they still take their space until you delete them there.
 
 There is one entry for each thing you did: a deleted film with its pictures and info file is one, episodes replaced or

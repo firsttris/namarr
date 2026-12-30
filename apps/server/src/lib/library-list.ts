@@ -14,7 +14,8 @@ export type Sort = TitleSort | CollectionSort | AlbumSort;
 /** "State" of albums: what is amiss with their files. */
 export const ALBUM_LACKS = ["cover", "tags", "damaged"] as const;
 export type AlbumLack = (typeof ALBUM_LACKS)[number];
-export const COLLECTION_STATES = ["incomplete", "complete", "ignored"] as const;
+/** "all": every one that is not ignored. A missing filter in the address still means the incomplete ones. */
+export const COLLECTION_STATES = ["all", "incomplete", "complete", "ignored"] as const;
 export type CollectionState = (typeof COLLECTION_STATES)[number];
 
 /** A year, or with `until` a period. */

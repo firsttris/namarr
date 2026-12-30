@@ -348,11 +348,13 @@ test("„Geht besser“ behält seine Wahl in der Adresse, auch wenn man „Aufr
   await expect(page.getByLabel("Grund")).toHaveValue("language");
   const noScroll = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await noScroll();
-  await page.getByRole("tab", { name: "Aufräumen" }).click();
+  await page.getByRole("button", { name: "Mehr", exact: true }).click();
+  await page.getByRole("dialog", { name: "Mehr" }).getByRole("link", { name: "Aufräumen" }).click();
   await expect(page).toHaveURL(/tab=cleanup/);
   await expect(page).toHaveURL(/reason=language/);
   await noScroll();
-  await page.getByRole("tab", { name: "Geht besser" }).click();
+  await page.getByRole("button", { name: "Mehr", exact: true }).click();
+  await page.getByRole("dialog", { name: "Mehr" }).getByRole("link", { name: "Geht besser" }).click();
   await expect(page.getByLabel("Grund")).toHaveValue("language");
   await noScroll();
 });

@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { isAnalyzing } from "~/components/AnalysisProgress";
 import { Button, buttonClass, cx, ErrorNote, Panel, Select } from "~/components/ui";
 import { cancelMusicScan, checkLibrary, getCheckResult, type getLibrary, setScanHours } from "~/functions/check.functions";
@@ -8,6 +8,7 @@ import { cancelJob } from "~/functions/jobs.functions";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
+import { joinJobs, NO_RUN, type Run, seenRunning } from "~/lib/library-run";
 import * as m from "~/paraglide/messages";
 
 type Library = Awaited<ReturnType<typeof getLibrary>>;
@@ -40,7 +41,7 @@ export function oldestOf(folders: Folder[]): number | undefined {
 
 /**
  * The checks of the library folders, started here or elsewhere. A run is what was seen running; once none of it
- * runs any more its jobs are what the line below the tabs tells about, until it is hidden or the next run starts.
+ * runs any more its jobs are what the line below the bar tells about, until it is hidden or the next run starts.
  */
 export function useRefresh(folders: Folder[]) {
   const qc = useQueryClient();
@@ -55,15 +56,7 @@ export function useRefresh(folders: Folder[]) {
       : [];
   });
 
-  type Run = {
-    jobs: { jobId: number; name: string }[];
-    failed: { name: string; error: unknown }[];
-    /** Still being collected: what is seen running now belongs to it, else it starts a new one. */
-    open: boolean;
-  };
-  const NONE: Run = { jobs: [], failed: [], open: false };
-  const [run, setRun] = useState<Run>(NONE);
-  const join = (a: Run["jobs"], b: Run["jobs"]) => [...new Map([...a, ...b].map((j) => [j.jobId, j])).values()];
+  const [run, setRun] = useState<Run>(NO_RUN);
   const busy = running.length > 0;
   const seen = running.map((r) => `${r.folder.check!.jobId}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: only what runs counts
@@ -74,7 +67,7 @@ export function useRefresh(folders: Folder[]) {
       return;
     }
     const now = running.map((x) => ({ jobId: x.folder.check!.jobId, name: x.folder.name }));
-    setRun((r) => (r.open ? { ...r, jobs: join(r.jobs, now) } : { jobs: now, failed: [], open: true }));
+    setRun((r) => seenRunning(r, now));
   }, [seen, busy]);
 
   const start = useMutation({
@@ -91,10 +84,10 @@ export function useRefresh(folders: Folder[]) {
       }
       return { jobs, failed };
     },
-    onMutate: () => setRun({ ...NONE, open: true }),
+    onMutate: () => setRun({ ...NO_RUN, open: true }),
     onSuccess: async (result) => {
       // Small folders are read before the page hears of them: they count all the same
-      setRun((r) => ({ jobs: join(r.jobs, result.jobs), failed: result.failed, open: true }));
+      setRun((r) => ({ jobs: joinJobs(r.jobs, result.jobs), failed: result.failed, open: true }));
       await qc.invalidateQueries({ queryKey: ["library"] });
       const now = qc.getQueryData<Library>(["library"]);
       if (!now?.folders.some((f) => isAnalyzing(f.check?.status ?? ""))) setRun((r) => ({ ...r, open: false }));
@@ -117,14 +110,17 @@ export function useRefresh(folders: Folder[]) {
     finished: busy || start.isPending ? undefined : run,
     start: (which: Folder[] = folders) => start.mutate(which),
     cancel: () => cancel.mutate(),
-    hide: () => setRun(NONE),
+    hide: () => setRun(NO_RUN),
     error: cancel.error,
   };
 }
 
 export type Refresh = ReturnType<typeof useRefresh>;
 
-/** "Stand" and "Aktualisieren" in the page header; while it runs, the progress. */
+/**
+ * The small button next to the heading of the library: it opens when the folders were read, reading them, and while
+ * that runs the progress.
+ */
 export function RefreshHeader({
   folders,
   scanHours,
@@ -143,27 +139,31 @@ export function RefreshHeader({
   const panelId = useId();
   const locale = localeOf();
   const { running, busy } = refresh;
-  const shown = open && !busy;
 
   useEffect(() => {
-    if (!shown) return;
+    if (!open) return;
     const outside = (e: Event) => {
       if (!wrapper.current?.contains(e.target as Node)) onOpen(false);
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [shown, onOpen]);
+  }, [open, onOpen]);
 
   if (!folders.length) return null;
   const current = running.find((r) => r.status !== "pending") ?? running[0];
   const oldest = oldestOf(folders);
+  const asOf = m.refresh_asOf({ when: oldest === undefined ? m.refresh_never() : whenText(oldest, locale) });
+  const reading = current && current.status !== "pending" ? m.refresh_reading({ name: current.folder.name }) : m.refresh_waiting();
+  const progress =
+    current && current.total > 0 ? m.refresh_progress({ done: num(current.done, locale), total: num(current.total, locale) }) : "";
+  const percent = current?.total ? Math.min(100, (current.done / current.total) * 100) : 0;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: closes the panel it wraps
     <div
       ref={wrapper}
-      className="relative flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 sm:w-auto"
+      className="relative -ml-1 flex-shrink-0 @max-[660px]/bar:static @max-[660px]/bar:ml-0"
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || !shown) return;
+        if (e.key !== "Escape" || !open) return;
         onOpen(false);
         toggle.current?.focus();
       }}
@@ -172,59 +172,101 @@ export function RefreshHeader({
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onOpen(false);
       }}
     >
-      {busy ? (
-        <>
-          <div role="status" className="w-full sm:w-[300px]">
-            <div className="flex justify-between gap-3 text-[13px] text-muted">
-              <span className="min-w-0 truncate">
-                {current && current.status !== "pending" ? m.refresh_reading({ name: current.folder.name }) : m.refresh_waiting()}
-              </span>
-              {current && current.total > 0 && (
-                <span className="font-mono">
-                  {m.refresh_progress({ done: num(current.done, locale), total: num(current.total, locale) })}
-                </span>
-              )}
-            </div>
-            <div
-              role="progressbar"
-              aria-label={m.refresh_action()}
-              aria-valuemin={0}
-              aria-valuemax={current?.total || undefined}
-              aria-valuenow={current?.total ? current.done : undefined}
-              className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-panel-2"
-            >
-              <div
-                className="h-full rounded-full bg-info"
-                style={{ width: `${current?.total ? Math.min(100, (current.done / current.total) * 100) : 0}%` }}
-              />
-            </div>
+      <button
+        ref={toggle}
+        type="button"
+        aria-label={m.refresh_action()}
+        title={`${m.refresh_action()}. ${busy ? `${reading} ${progress}`.trim() : asOf}`}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        onClick={() => onOpen(!open)}
+        className="relative grid size-9 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted hover:bg-hover hover:text-strong aria-expanded:bg-hover pointer-coarse:size-11"
+      >
+        <svg
+          aria-hidden="true"
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={cx(busy && "animate-spin text-info motion-reduce:animate-none")}
+        >
+          <path d="M20 11a8 8 0 1 0-2.3 6" />
+          <path d="M20 4v7h-7" />
+        </svg>
+        {busy && (
+          <span aria-hidden="true" className="absolute inset-x-1 bottom-0 h-[3px] overflow-hidden rounded-full bg-line-2">
+            <span className="block h-full rounded-full bg-info" style={{ width: `${percent}%` }} />
+          </span>
+        )}
+      </button>
+      {/* The folder, not every file of it: that would be read aloud without end */}
+      <span role="status" className="sr-only">
+        {busy ? reading : ""}
+      </span>
+      {open && (
+        <RefreshPanel id={panelId} folders={folders} scanHours={scanHours} refresh={refresh}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-row px-4 py-3.5">
+            {busy ? (
+              <>
+                <div className="min-w-0 flex-grow basis-48">
+                  <div className="flex justify-between gap-3 text-[13px] text-muted">
+                    <span className="min-w-0 truncate">{reading}</span>
+                    <span className="font-mono">{progress}</span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label={m.refresh_action()}
+                    aria-valuemin={0}
+                    aria-valuemax={current?.total || undefined}
+                    aria-valuenow={current?.total ? current.done : undefined}
+                    className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-panel-2"
+                  >
+                    <div className="h-full rounded-full bg-info" style={{ width: `${percent}%` }} />
+                  </div>
+                </div>
+                <Button disabled={!running.length} onClick={refresh.cancel}>
+                  {m.common_cancel()}
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="flex-grow text-[13px] text-muted">{asOf}</span>
+                <Button
+                  variant="accent"
+                  onClick={(e) => {
+                    // The button makes way for the progress: the focus stays in the panel
+                    e.currentTarget.closest<HTMLElement>("[tabindex]")?.focus();
+                    refresh.start();
+                  }}
+                >
+                  {m.refresh_all()}
+                </Button>
+              </>
+            )}
           </div>
-          <Button disabled={!running.length} onClick={refresh.cancel}>
-            {m.common_cancel()}
-          </Button>
-        </>
-      ) : (
-        <>
-          <button
-            ref={toggle}
-            type="button"
-            aria-expanded={shown}
-            aria-controls={shown ? panelId : undefined}
-            onClick={() => onOpen(!shown)}
-            className="min-h-9 cursor-pointer rounded-lg border-0 bg-transparent px-2.5 text-[13px] text-muted hover:text-strong pointer-coarse:min-h-11"
-          >
-            {m.refresh_asOf({ when: oldest === undefined ? m.refresh_never() : whenText(oldest, locale) })}{" "}
-            <span aria-hidden="true">▾</span>
-          </button>
-          <Button onClick={() => refresh.start()}>{m.refresh_action()}</Button>
-        </>
+        </RefreshPanel>
       )}
-      {shown && <RefreshPanel id={panelId} folders={folders} scanHours={scanHours} refresh={refresh} />}
     </div>
   );
 }
 
-function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders: Folder[]; scanHours: number; refresh: Refresh }) {
+function RefreshPanel({
+  id,
+  folders,
+  scanHours,
+  refresh,
+  children,
+}: {
+  id: string;
+  folders: Folder[];
+  scanHours: number;
+  refresh: Refresh;
+  children: ReactNode;
+}) {
   const qc = useQueryClient();
   const locale = localeOf();
   const selectId = useId();
@@ -240,8 +282,9 @@ function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders
       aria-label={m.refresh_panel()}
       // A click into it keeps the focus within
       tabIndex={-1}
-      className="absolute top-full right-0 z-20 mt-2 w-full overflow-hidden rounded-xl border border-line-2 bg-panel shadow-lg sm:w-[520px]"
+      className="absolute top-full left-0 z-20 mt-2 w-[520px] max-w-[calc(100vw-32px)] overflow-hidden rounded-xl border border-line-2 bg-panel text-left shadow-lg @max-[660px]/bar:right-0 @max-[660px]/bar:w-auto"
     >
+      {children}
       <ul className="m-0 flex max-h-[50vh] list-none flex-col overflow-y-auto p-0">
         {folders.map((f) => (
           <li key={f.path} className="flex items-center gap-3.5 border-b border-row px-4 py-3.5">
@@ -264,7 +307,7 @@ function RefreshPanel({ id, folders, scanHours, refresh }: { id: string; folders
                 </Link>
               )}
             </div>
-            <Button aria-label={m.refresh_folder({ name: f.name })} onClick={() => refresh.start([f])}>
+            <Button aria-label={m.refresh_folder({ name: f.name })} disabled={refresh.busy} onClick={() => refresh.start([f])}>
               {m.refresh_action()}
             </Button>
           </li>
