@@ -339,6 +339,7 @@ export function runtime(): Runtime {
       const file = getLibraryFileByJobItem(db, jobItemId);
       if (file) inspect([file.titleId]);
     },
+    added: (titleId) => inspect([titleId]),
     refresh: () => afterUndo(getSettings(db), (text, detail) => log.error(detail ? { detail } : {}, text)),
   });
   const intro = new IntroService({ db, log, ffmpeg: env.ffmpeg, ffprobe: env.ffprobe, tracks: () => tracks });

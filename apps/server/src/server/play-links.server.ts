@@ -120,6 +120,15 @@ export class PlayLinks {
     return this.revoked(asked) ? undefined : { url, subtitles };
   }
 
+  /**
+   * Links to subtitle files next to this video, for one that is still to come: who asked is noted now, not when the
+   * file is there.
+   */
+  linker(file: LinkedFile, roots: string[], session?: string): (subtitle: string) => Promise<string | undefined> {
+    const asked = this.asked(session);
+    return (subtitle) => this.add(file, subtitle, roots, asked);
+  }
+
   private asked(session: string | undefined): Asked {
     return { session, epoch: this.epoch, mark: this.mark(session) };
   }
@@ -275,7 +284,7 @@ export class PlayLinks {
  * The subtitle files of a video: its name, then language and flags. Not VobSub (`.idx` with `.sub`): a player asks
  * for the second file by the name of the first, which a link cannot answer.
  */
-async function subtitlesBeside(video: string): Promise<{ path: string; language: string }[]> {
+export async function subtitlesBeside(video: string): Promise<{ path: string; language: string }[]> {
   const folder = path.dirname(video);
   const fold = (s: string) => s.normalize("NFC").toLowerCase();
   const stem = `${fold(path.parse(video).name)}.`;

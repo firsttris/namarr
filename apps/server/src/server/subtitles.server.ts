@@ -14,17 +14,25 @@ import {
 } from "@namarr/core";
 import {
   allowedRoots,
+  dropOperation,
   dropWishes,
   dueWishes,
+  episodesOfFile,
   getItem,
   getJob,
+  getLibraryFileById,
+  getLibraryTitle,
   getSettings,
   holdWishes,
+  insertOperation,
   isReplaced,
   itemsIn,
   type JobItem,
   jobsOfItems,
   jobWishes,
+  type LibraryFileRow,
+  type LibraryTitleRow,
+  listLibraryFiles,
   MAX_PAUSE_MS,
   movedOn,
   operationsOfItem,
@@ -33,6 +41,7 @@ import {
   type SeriesProvider,
   type SubtitleSettings,
   savingWishes,
+  setOperation,
   setSubtitlePause,
   subtitlePause,
   targetsOf,
@@ -51,6 +60,8 @@ import {
 } from "@namarr/providers";
 import { localizeIn } from "~/lib/i18n";
 import { isVideo, type JobServiceDeps, recordOperation } from "./job-common.server.ts";
+import { isFilmExtra, within } from "./library-api.server.ts";
+import { subtitlesBeside } from "./play-links.server.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -61,6 +72,8 @@ const CANDIDATES = 3;
 /** How often a refusal that may pass is asked about again, once an hour. */
 const REFUSALS = 3;
 const MAX_NAME_BYTES = 255;
+/** How long a request that waits gives the check of the times; after that the subtitle stays as it came. */
+const ADJUST_WAIT_MS = 30_000;
 
 type Client = Pick<OpenSubtitles, "byHash" | "byId" | "download" | "check">;
 
@@ -74,6 +87,8 @@ export type SubtitleDeps = Pick<JobServiceDeps, "db" | "bus" | "log" | "probe" |
   adjust?: (video: string, data: Uint8Array, language: string) => Promise<{ bytes: Uint8Array; shift: Shift } | undefined>;
   /** A subtitle now lies next to the video of this job item. */
   saved?: (jobItemId: number) => void;
+  /** A subtitle asked for now lies next to a video of this title. */
+  added?: (titleId: number) => void;
   now?: () => number;
 };
 
@@ -92,6 +107,20 @@ export async function testSubtitles(
     return { ok: false, reason: (e as Error).message };
   }
 }
+
+/**
+ * What came of asking for a subtitle now. `path`: the file that is there, new or from before; null when there is none
+ * a player could be handed. `embedded`: the video has it inside.
+ */
+export type Fetched =
+  | { ok: true; path: string | null; embedded?: boolean }
+  | {
+      ok: false;
+      error: "not-set-up" | "not-found" | "file-missing" | "file-error" | "none-found" | "daily-limit" | "access-refused" | "unavailable";
+      /** A message (`msg`) or plain English. */
+      reason: string;
+      retryAt?: number;
+    };
 
 /** The source gives nothing now, to any file. */
 class Paused extends Error {}
@@ -142,6 +171,8 @@ export class SubtitleService {
   private refusals = 0;
   /** Whose titles got no answer since the last one that did. */
   private readonly unanswered = new Set<number>();
+  /** Subtitles being fetched for a waiting request, by file and language. */
+  private readonly asked = new Map<string, Promise<Fetched>>();
 
   constructor(private readonly deps: SubtitleDeps) {}
 
@@ -188,6 +219,169 @@ export class SubtitleService {
         file: path.basename(file ?? ""),
       })),
     };
+  }
+
+  /**
+   * One language for one file of the library, now, whether namarr renamed it or not, and whether fetching by itself is
+   * on or not. Asked twice at once, it is fetched once. Never rejects.
+   */
+  fetchNow(fileId: number, language: string): Promise<Fetched> {
+    const key = `${fileId}:${language}`;
+    let running = this.asked.get(key);
+    if (!running) {
+      running = this.fetchFile(fileId, language)
+        .catch((e) => this.failure(fileId, e as SourceError))
+        .finally(() => this.asked.delete(key));
+      this.asked.set(key, running);
+    }
+    return running;
+  }
+
+  private async fetchFile(fileId: number, language: string): Promise<Fetched> {
+    const { db, probe, client } = this.deps;
+    const row = getLibraryFileById(db, fileId);
+    const title = row && getLibraryTitle(db, row.titleId);
+    if (!row || !title) return { ok: false, error: "not-found", reason: "No such file" };
+    const file = row.path;
+    const names = await fs.readdir(path.dirname(file)).catch(() => [] as string[]);
+    const settings = getSettings(db);
+    const roots = allowedRoots(settings);
+    const inside = await resolveInRoots(file, roots).catch(() => undefined);
+    const gone = { ok: false, error: "file-missing", reason: msg("subtitles_fileGone") } as const;
+    if (!inside || !names.includes(path.basename(file))) return gone;
+
+    const embedded = (await probe?.(file))?.subtitles ?? row.media?.subtitles ?? [];
+    if (!missingLanguages(path.basename(file), names, embedded, [language]).length) return this.existing(file, language);
+
+    const { subtitles } = settings;
+    if (!isComplete(subtitles)) return { ok: false, error: "not-set-up", reason: "OpenSubtitles is not set up (Settings → Subtitles)" };
+    const pause = subtitlePause(db, this.now());
+    if (pause?.state === "limit")
+      return {
+        ok: false,
+        error: "daily-limit",
+        reason: pause.reason ?? msg("providers_opensubtitles_quota"),
+        retryAt: pause.nextAt ?? undefined,
+      };
+    // Before a download is spent on it
+    const unwritable = await fs.access(path.dirname(file), fs.constants.W_OK).then(
+      () => false,
+      () => true,
+    );
+    if (unwritable) return { ok: false, error: "file-error", reason: "The folder of the video cannot be written to" };
+    if (Buffer.byteLength(path.parse(file).name + suffixOf(language, true)) > MAX_NAME_BYTES)
+      return { ok: false, error: "file-error", reason: msg("subtitles_nameTooLong") };
+
+    const source = client(subtitles);
+    const { known, search, whole } = await this.titleOfFile(title, row);
+    const hash = await movieHash(file);
+    const exact = hash ? await source.byHash(hash, [language], known) : [];
+    const got = await firstUsable(source, language, exact, search ? known : undefined);
+    if (!got) {
+      const reason = !whole ? msg("subtitles_onlyExact") : search || hash ? msg("subtitles_none") : msg("subtitles_noTitle");
+      return { ok: false, error: "none-found", reason };
+    }
+    const { found, bytes, remaining, resetAt } = got;
+    if (remaining !== undefined && remaining <= 0) this.pause("limit", msg("providers_opensubtitles_quota"), resetAt);
+    // A request is waiting: a check of the times that takes longer is left out
+    const fixed = subtitles.adjust ? await within(this.corrected(undefined, file, bytes, language), ADJUST_WAIT_MS) : undefined;
+    return this.saveFor(row, language, found, fixed?.bytes ?? bytes, fixed?.shift);
+  }
+
+  private failure(fileId: number, e: SourceError): Fetched {
+    const { message, name, scope, retryAt, passing } = e;
+    this.deps.log.error({ reason: localizeIn(message, "en"), fileId }, "Subtitles could not be fetched");
+    if (scope === "limit") {
+      const until = this.pause("limit", message, retryAt);
+      return { ok: false, error: "daily-limit", reason: message, retryAt: until?.getTime() };
+    }
+    if (scope === "access" && !passing) return { ok: false, error: "access-refused", reason: message };
+    if (scope || name === "ProviderError") return { ok: false, error: "unavailable", reason: message };
+    return { ok: false, error: "file-error", reason: message };
+  }
+
+  /** The subtitle that is there already: a file next to the video, or none to hand out. */
+  private async existing(video: string, language: string): Promise<Fetched> {
+    const name = path.basename(video);
+    const beside = (await subtitlesBeside(video)).find((s) => !missingLanguages(name, [path.basename(s.path)], [], [language]).length);
+    if (beside) return { ok: true, path: beside.path };
+    const names = await fs.readdir(path.dirname(video));
+    return { ok: true, path: null, ...(missingLanguages(name, names, [], [language]).length ? { embedded: true } : {}) };
+  }
+
+  /**
+   * As `save`, for a file without a job: the history gets its line before the file is written, so that nothing lies in
+   * the library that it does not know.
+   */
+  private async saveFor(row: LibraryFileRow, language: string, found: Subtitle, bytes: Uint8Array, shift?: Shift): Promise<Fetched> {
+    const { db, inFileQueue, added, bus, refresh, log } = this.deps;
+    const saved = await inFileQueue(async (): Promise<Fetched> => {
+      if (!(await exists(row.path))) return { ok: false, error: "file-missing", reason: msg("subtitles_fileGone") };
+      const { dir, name } = path.parse(row.path);
+      const to = await resolveInRoots(path.join(dir, name + suffixOf(language, found.hearingImpaired)), allowedRoots(getSettings(db)));
+      let noted: number | undefined;
+      const result = await saveDownload(`opensubtitles.com/${found.fileId}`, to, bytes, (step) => {
+        noted = insertOperation(db, {
+          jobId: null,
+          jobItemId: null,
+          action: "download",
+          fromPath: step.from,
+          toPath: step.to,
+          size: bytes.byteLength,
+          inode: 0,
+          digest: step.digest,
+          shift: shift ?? null,
+          createdDirs: [],
+          executedAt: new Date(),
+        }).id;
+      });
+      if (result.status === "done") {
+        setOperation(db, noted!, { inode: result.record.inode, mtime: Math.floor(result.record.mtime!) });
+        return { ok: true, path: to };
+      }
+      if (noted !== undefined) dropOperation(db, noted);
+      if (result.status === "failed") return { ok: false, error: "file-error", reason: result.error };
+      // Somebody else put one there meanwhile
+      return { ok: true, path: to };
+    });
+    if (saved.ok) {
+      if (row.jobItemId !== null) dropWishes(db, row.jobItemId, [language]);
+      added?.(row.titleId);
+      bus.emit({ type: "library.updated" });
+      void refresh().catch((err) => log.error({ err }, "Refresh failed"));
+    }
+    return saved;
+  }
+
+  /**
+   * As `titleOf`, from what the library says about a file. Numbers of episodes count only where they are TMDB's own,
+   * in the order they were aired.
+   */
+  private async titleOfFile(
+    title: LibraryTitleRow,
+    row: LibraryFileRow,
+  ): Promise<{ known: SubtitleTitle; search: boolean; whole: boolean }> {
+    const { db } = this.deps;
+    const whole = row.part === null && !row.edition && !isFilmExtra(title, row, listLibraryFiles(db, title.id));
+    if (title.provider === "anidb") return { known: {}, search: false, whole };
+    let tmdb = title.tmdbId ?? (title.provider === "tmdb" ? title.externalId : undefined);
+    let imdb = title.imdbId ?? undefined;
+    if (title.kind === "series") {
+      const [first, ...more] = episodesOfFile(row);
+      const item = row.jobItemId === null ? undefined : getItem(db, row.jobItemId);
+      const order = item ? getJob(db, item.jobId)?.config.order : undefined;
+      const theirs = title.provider === "tmdb" && title.order === "aired" && (order ?? "aired") === "aired" && !title.seasonsAsEntries;
+      if (!theirs || !first || more.length) return { known: { tmdb, imdb, series: true }, search: false, whole };
+      const [season, episode] = first.split("x").map(Number);
+      return { known: { tmdb, imdb, season, episode }, search: whole, whole };
+    }
+    if (!tmdb && !imdb) {
+      const settings = getSettings(db);
+      const provider = this.deps.provider(settings, { series: title.provider, movies: title.provider });
+      const details = await provider?.details("movie", title.externalId, { language: settings.language }).catch(() => undefined);
+      ({ tmdb, imdb } = details?.ids ?? {});
+    }
+    return { known: { tmdb, imdb }, search: whole && Boolean(tmdb || imdb), whole };
   }
 
   /** Waits for the current look (tests). */
@@ -353,7 +547,7 @@ export class SubtitleService {
   }
 
   /** Never a reason not to keep the download. */
-  private async corrected(itemId: number, file: string, bytes: Uint8Array, language: string) {
+  private async corrected(itemId: number | undefined, file: string, bytes: Uint8Array, language: string) {
     try {
       return await this.deps.adjust?.(file, bytes, language);
     } catch (e) {

@@ -49,7 +49,7 @@ afterEach(async () => {
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
 
 describe("Bibliotheks-API: wer darf", () => {
-  it("nur ein Token für die Bibliothek oder für alles, und das nur auf den drei Routen", () => {
+  it("nur ein Token für die Bibliothek oder für alles, und das nur auf den Routen der Mediathek", () => {
     const ctx = setup();
     const token = (scope: "all" | "jobs" | "lookup" | "library") => bearer(newApiToken(ctx.db, scope, scope).token);
     expect(mayUseLibrary(ctx, token("library"))).toBe(true);
@@ -65,9 +65,15 @@ describe("Bibliotheks-API: wer darf", () => {
     expect(isLibraryRequest("GET", "/api/library/titles")).toBe(true);
     expect(isLibraryRequest("GET", "/api/library/titles/12")).toBe(true);
     expect(isLibraryRequest("POST", "/api/library/files/3/play")).toBe(true);
+    expect(isLibraryRequest("GET", "/api/library/progress")).toBe(true);
+    expect(isLibraryRequest("PUT", "/api/library/files/3/progress")).toBe(true);
+    expect(isLibraryRequest("POST", "/api/library/files/3/subtitles")).toBe(true);
     for (const [method, pathname] of [
       ["POST", "/api/library/titles"],
       ["GET", "/api/library/files/3/play"],
+      ["POST", "/api/library/progress"],
+      ["GET", "/api/library/files/3/subtitles"],
+      ["DELETE", "/api/library/files/3/progress"],
       ["GET", "/api/library/files/3/stream"],
       ["GET", "/api/library/albums/1/cover"],
       ["GET", "/api/library/titles/12/more"],

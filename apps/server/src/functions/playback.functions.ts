@@ -4,7 +4,7 @@ import { allowedRoots, getLibraryFileById, getSettings } from "@namarr/db";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { hashSessionToken, sessionToken } from "~/server/auth.server";
+import { linkOwner } from "~/server/auth.server";
 import { desktop } from "~/server/desktop.server";
 import { openLocally } from "~/server/open-local.server";
 import { mediaOf, type PlaybackPlan, playbackPlan } from "~/server/transcode.server";
@@ -45,8 +45,9 @@ export const playerLinkFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context: { rt } }): Promise<PlayerLink> => {
     const row = getLibraryFileById(rt.db, data.fileId);
     const settings = getSettings(rt.db);
-    const session = sessionToken(getRequest().headers);
-    const path = row && (await rt.links.create(row, allowedRoots(settings), session && hashSessionToken(session)));
+    // Before anything is awaited: ends with the session or the token that asks
+    const owner = linkOwner(rt, getRequest().headers);
+    const path = row && (await rt.links.create(row, allowedRoots(settings), owner));
     if (!path) throw new Error(msg("player_error_noFile"));
     // The answer holds a secret: not to be compressed with what a client chose (BREACH), nor kept
     setResponseHeader("cache-control", "no-store");

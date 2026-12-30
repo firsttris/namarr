@@ -65,7 +65,7 @@ test("Bibliotheks-API: mit eigenem Token lesen und abspielen, entfernt ist alles
   };
   await page.goto("/settings?tab=api");
   const downloads = await create("qBittorrent", "nur Downloads übergeben");
-  const token = await create("Fernseher", "nur die Bibliothek lesen und abspielen");
+  const token = await create("Fernseher", "nur die Mediathek: lesen, abspielen, Fortschritt merken, Untertitel holen");
 
   // A program: no cookie, only its token
   const ask = (url: string, init: RequestInit & { token?: string } = {}) =>
@@ -88,10 +88,29 @@ test("Bibliotheks-API: mit eigenem Token lesen und abspielen, entfernt ist alles
   expect([part.status, await part.text()]).toEqual([206, "234"]);
   expect(await (await fetch(`${base}${link.subtitles[0]!.url}`)).text()).toBe("Hallo");
 
+  const json = (method: string, body: unknown) => ({
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const put = await ask(`/api/library/files/${file}/progress`, json("PUT", { position: 3, duration: 10 }));
+  expect(await put.json()).toMatchObject({ items: [{ titleId: film, fileId: file, position: 3, watched: false }] });
+  const progress = await ask("/api/library/progress");
+  expect(await progress.json()).toMatchObject({ items: [{ titleId: film, season: null, position: 3 }] });
+  const same = await ask("/api/library/progress", { headers: { "if-none-match": progress.headers.get("etag")! } });
+  expect(same.status).toBe(304);
+  expect((await ask(`/api/library/files/${file}/progress`, json("PUT", { position: 3 }))).status).toBe(400);
+  // The one next to the video is there already: no access to OpenSubtitles is needed for it
+  const subtitle = await ask(`/api/library/files/${file}/subtitles`, json("POST", { language: "de" }));
+  expect([subtitle.status, subtitle.headers.get("cache-control")]).toEqual([200, "no-store"]);
+  expect(await (await fetch(`${base}${((await subtitle.json()) as { url: string }).url}`)).text()).toBe("Hallo");
+  expect((await ask(`/api/library/files/${file}/subtitles`, json("POST", { language: "en" }))).status).toBe(409);
+
   // Nothing else opens with it, and the other token not this
   expect((await ask("/api/jobs/1")).status).toBe(401);
   expect((await ask(`/api/library/files/${file}/stream`)).status).toBe(401);
   expect((await ask("/api/library/titles", { token: downloads })).status).toBe(401);
+  expect((await ask("/api/library/progress", { token: downloads })).status).toBe(401);
   expect((await ask(`/api/library/files/${file}/play`, { method: "POST", token: downloads })).status).toBe(401);
 
   await page.getByRole("button", { name: "Fernseher entfernen" }).click();

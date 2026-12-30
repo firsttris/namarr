@@ -86,6 +86,7 @@ describe("Migrationen", () => {
       "subtitle_wishes",
       "users",
       "watch_folders",
+      "watch_progress",
     ]);
   });
 });

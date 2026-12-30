@@ -157,10 +157,14 @@ export const isLookupRequest = (method: string, pathname: string) => method === 
 /** The sign-in check of the Arr lookup routes (accepts `X-Api-Key` and `lookup`-scoped tokens). */
 export const mayUseLookup = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { lookup: true }) !== undefined;
 
-/** GET /api/library/titles and /api/library/titles/:id, POST /api/library/files/:id/play: the library API. */
+/**
+ * The library API: GET /api/library/titles, /titles/:id and /progress, POST /api/library/files/:id/play and
+ * /subtitles, PUT /api/library/files/:id/progress.
+ */
 export const isLibraryRequest = (method: string, pathname: string) =>
-  (method === "GET" && /^\/api\/library\/titles(\/\d+)?$/.test(pathname)) ||
-  (method === "POST" && /^\/api\/library\/files\/\d+\/play$/.test(pathname));
+  (method === "GET" && /^\/api\/library\/(titles(\/\d+)?|progress)$/.test(pathname)) ||
+  (method === "POST" && /^\/api\/library\/files\/\d+\/(play|subtitles)$/.test(pathname)) ||
+  (method === "PUT" && /^\/api\/library\/files\/\d+\/progress$/.test(pathname));
 
 /** The sign-in check of the library API. */
 export const mayUseLibrary = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { library: true }) !== undefined;
@@ -170,11 +174,13 @@ export const apiTokenOwner = (id: number) => `token:${id}`;
 
 /**
  * Whom a play link belongs to, so that it ends with that: the browser session, or the token from the settings. None
- * for a proxy login and `NAMARR_TOKEN`, which nothing ends while namarr runs.
+ * for a proxy login without a session and for `NAMARR_TOKEN`, which nothing ends while namarr runs.
  */
 export function linkOwner(ctx: AuthContext, headers: Headers): string | undefined {
   const method = authMethod(ctx, headers, Date.now(), { library: true });
-  if (method === "session") return hashSessionToken(sessionToken(headers)!);
+  // Behind a proxy login a browser may have a session too: signing out ends what it played
+  const session = sessionToken(headers);
+  if (session && (method === "session" || method === "proxy")) return hashSessionToken(session);
   if (method !== "token" && method !== "library-token") return undefined;
   const candidate = presentedToken(headers);
   const id = candidate === undefined ? undefined : findApiTokenId(ctx.db, hashApiToken(candidate));
