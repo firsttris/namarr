@@ -35,6 +35,8 @@ export type Env = {
   ytdlp: string;
   /** QuickJS, a JavaScript runtime yt-dlp needs for YouTube: `NAMARR_QJS`, else `qjs` from `PATH`. Deno works too. */
   qjs: string;
+  /** Chromaprint's fpcalc for recognising music by its sound: `NAMARR_FPCALC`, else from `PATH` (the image brings its own). */
+  fpcalc: string;
   /** 7-Zip for archives: `NAMARR_7ZIP`, else `7zz` or `7z` from `PATH`. */
   sevenZip?: string;
   /** Settings that were ignored, logged at startup. */
@@ -102,6 +104,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     ffmpeg: env.NAMARR_FFMPEG || "ffmpeg",
     ytdlp: env.NAMARR_YTDLP || "yt-dlp",
     qjs: env.NAMARR_QJS || "qjs",
+    fpcalc: env.NAMARR_FPCALC || "fpcalc",
     sevenZip: env.NAMARR_7ZIP || undefined,
     warnings,
   };

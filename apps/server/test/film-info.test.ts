@@ -1,6 +1,7 @@
 import type { MetadataProvider } from "@namarr/core";
 import {
   type Db,
+  EPISODES_VERSION,
   getLibraryTitle,
   getSettings,
   INFO_VERSION,
@@ -123,7 +124,7 @@ describe("Hintergrundbilder und Folgenlisten nachladen", () => {
     expect(getLibraryTitle(db, b.id)!.episodesVersion).toBeNull();
     down = false;
     await info.fillSeries();
-    expect(getLibraryTitle(db, b.id)!.episodesVersion).toBe(1);
+    expect(getLibraryTitle(db, b.id)!.episodesVersion).toBe(EPISODES_VERSION);
     expect(asked).toHaveLength(1);
   });
 

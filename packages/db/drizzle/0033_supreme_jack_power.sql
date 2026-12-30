@@ -1,0 +1,1 @@
+ALTER TABLE `library_titles` ADD `season_posters_json` text;

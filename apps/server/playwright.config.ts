@@ -36,6 +36,8 @@ export default defineConfig({
       NAMARR_CONFIG_DIR: path.join(dataDir, "config"),
       NAMARR_ROOTS: path.join(dataDir, "data"),
       NAMARR_LOG_LEVEL: "warn",
+      // Whether or not this machine has it
+      NAMARR_FPCALC: path.join(dataDir, "bin/no-fpcalc"),
       // Not every machine has 7-Zip: a stand-in (setup.ts) that knows one episode
       NAMARR_7ZIP: path.join(dataDir, "bin/fake-7z"),
       // An installation with the API token: the setup asks for it, the hook sends it

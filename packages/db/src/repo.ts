@@ -132,6 +132,9 @@ export type Settings = {
   };
   /** The user's own key for OMDb; only for critics' ratings. */
   omdbApiKey?: string;
+  /** AcoustID, for music that neither tags nor names tell: the keys of an application and of the user, only together. */
+  acoustidApiKey?: string;
+  acoustidUserKey?: string;
   /** Fetch missing theme songs (ThemerrDB, YouTube) by itself; off unless turned on. */
   themeDownload?: boolean;
   /** IMDb's daily dataset, downloaded only when turned on. */

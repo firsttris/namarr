@@ -232,6 +232,13 @@
       "when": 1798635190655,
       "tag": "0032_unknown_brood",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798657553239,
+      "tag": "0033_supreme_jack_power",
+      "breakpoints": true
     }
   ]
 }
