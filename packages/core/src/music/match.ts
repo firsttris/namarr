@@ -358,6 +358,10 @@ export type AlbumMatch = {
   byId?: boolean;
   /** No album search led to the release: the title of one file did. */
   byTrackTitle?: boolean;
+  /** By file: the recordings it sounds like. */
+  heard?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** What AcoustID has to say about a match it did not change; no reason to wait. */
+  note?: string;
 };
 
 export type AlbumMatchOptions = {
@@ -497,7 +501,10 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
   if (!listen || !music.releasesOf || !isOpen) return match;
 
   const { heard, problem } = await hear(files.slice(0, LISTEN_FILES), listen);
-  if (!heard.size) return problem ? { ...match, reasons: match.best ? [...match.reasons, problem] : [problem, ...match.reasons] } : match;
+  if (!heard.size) {
+    if (!problem) return match;
+    return match.best ? { ...match, note: problem } : { ...match, reasons: [problem, ...match.reasons] };
+  }
   try {
     failed = undefined;
     const releases = await releasesHolding(heard, music);
@@ -514,14 +521,16 @@ export async function matchAlbum(files: AlbumFile[], music: MusicProvider, optio
     );
     if (failed && !more.length) throw failed;
     const listened = files.map((f) => ({ ...f, heard: heard.get(f.key) }));
-    const next = chooseAlbum(told, listened, [...loaded, ...more], rest, false);
-    if (!next.best || !next.assignments.some((a) => isHeard(a.file, a.track)) || fitsFewOfThem(next)) return match;
+    const unread = rest.filter((r) => !more.some((c) => c.id === r.candidate.id));
+    const next = chooseAlbum(told, listened, [...loaded, ...more], unread, false);
+    if (!next.best || !next.assignments.some((a) => isHeard(a.file, a.track)) || fitsFewOfThem(next)) return { ...match, heard };
     const [before] = match.assignments;
     const [now] = next.assignments;
     if (match.best?.id === next.best.id && before?.track.disc === now?.track.disc && before?.track.position === now?.track.position)
-      return { ...match, reasons: [...match.reasons, msg("matcher_reason_heardToo")] };
+      return { ...match, heard, note: msg("matcher_reason_heardToo") };
     return {
       ...next,
+      heard,
       // Nobody but the sound led there: it waits, whatever may run by itself
       confidence: Math.min(Math.max(next.confidence, 0.6), 0.85, listen.auto - 0.01),
       reasons: [msg("matcher_reason_heard"), ...next.reasons],
@@ -596,16 +605,18 @@ function chooseAlbum(
   repaired: boolean,
 ): AlbumMatch {
   // For a file on its own a release that holds its title goes before one where only a length fits.
+  const holdsHeard = (s: AlbumScore) => files.length === 1 && s.assignments.some((a) => isHeard(a.file, a.track));
   const holdsTitle = (s: AlbumScore) =>
-    files.length === 1 &&
-    s.score >= 0.5 &&
-    s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track) || isHeard(a.file, a.track));
+    holdsHeard(s) || (files.length === 1 && s.score >= 0.5 && s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track)));
+  // Where title and length cannot tell two releases apart, the sound does
+  const rank = (s: AlbumScore) => s.score + (holdsHeard(s) ? GAP_PENALTY_BELOW : 0);
   const scored = loaded
     .map((c) => scoreAlbum(facts, files, c))
-    .sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || b.score - a.score || (b.fit ?? 0) - (a.fit ?? 0));
+    .sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || rank(b) - rank(a) || (b.fit ?? 0) - (a.fit ?? 0));
   const [first] = scored;
   const second = scored.slice(1).find((s) => first && holdsTitle(s) === holdsTitle(first));
-  if (!first || first.score < 0.5) {
+  // Silence at the end or a useless title must not hide a recording that is known by its sound: it waits anyway
+  if (!first || (first.score < 0.5 && !holdsHeard(first))) {
     return {
       alternatives: [...scored.map((s) => ({ candidate: s.candidate, score: s.score })), ...rest].slice(0, 6),
       assignments: [],
@@ -616,7 +627,7 @@ function chooseAlbum(
   let confidence = first.score;
   const reasons = [...first.reasons];
   if (second && !sameTracklist(first.candidate, second.candidate)) {
-    const gap = first.score - second.score;
+    const gap = Math.max(0, first.score - second.score);
     if (gap < GAP_PENALTY_BELOW) {
       confidence *= 0.75 + 8 * gap;
       reasons.push(msg("matcher_reason_otherEdition", { edition: second.candidate.edition ?? second.candidate.year ?? "" }));

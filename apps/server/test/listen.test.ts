@@ -136,7 +136,13 @@ describe("Keys prüfen", () => {
     const used: object[] = [];
     return {
       used,
-      rt: { db, acoustId: (access: object) => (used.push(access), { check }) } as unknown as Parameters<typeof testAcoustId>[0],
+      rt: {
+        db,
+        acoustId: (access: object) => {
+          used.push(access);
+          return { check };
+        },
+      } as unknown as Parameters<typeof testAcoustId>[0],
     };
   };
 

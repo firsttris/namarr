@@ -85,6 +85,11 @@ describe("fpcalc", () => {
     }
   });
 
+  it("nimmt den Fingerabdruck einer leicht beschädigten Datei: fpcalc gibt ihn aus und endet mit 3", async () => {
+    // As fpcalc 1.6.0 does with an MP3 that has a hole of 3 kB in it, or a FLAC that ends too early
+    expect(await fingerprint("x.mp3", { fpcalc: await fpcalcThat(`${GOOD}\nexit 3`) })).toEqual({ duration: 215, fingerprint: "AQAAfake" });
+  });
+
   it("sagt, ob es da ist und startet", async () => {
     expect(await hasFpcalc(await fpcalcThat("exit 0"))).toBe(true);
     expect(await hasFpcalc(path.join(dir, "missing"))).toBe(false);

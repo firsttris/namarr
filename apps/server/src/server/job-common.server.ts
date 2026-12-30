@@ -101,6 +101,9 @@ export const isOtherPartReason = (reason: string) => reason.includes('"jobs_reas
 /** Its season or running time is in doubt (`job-doubts.server.ts`): only the user lets it go. */
 export const isDoubtReason = (reason: string) => reason.includes('"jobs_doubt_');
 
+/** What AcoustID says beside the match: on its own no reason to wait. */
+export const isNoteReason = (reason: string) => reason.includes('"matcher_reason_heardToo"') || reason.includes('"providers_acoustid_');
+
 /** Whether the policy puts a file in the place of an existing one. */
 export const replacesFiles = (policy: ConflictPolicy) => policy === "overwrite" || policy === "keep-better";
 

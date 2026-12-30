@@ -68,7 +68,8 @@ export function fingerprint(file: string, { fpcalc = "fpcalc", timeoutMs = 60_00
       ["-json", "-length", String(LENGTH), "--", path.resolve(file)],
       { timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 1 << 20, signal, env: cleanEnv() },
       (error, stdout) => {
-        if (error) {
+        // 3: the file is damaged further on, but the fingerprint was made and printed
+        if (error && error.code !== 3) {
           if ((error as NodeJS.ErrnoException).code === "ENOENT") return resolve(undefined);
           return failed(error.killed ? "stopped after the time limit" : `ended with ${error.code}`);
         }

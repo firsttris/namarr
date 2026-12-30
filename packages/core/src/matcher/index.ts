@@ -62,6 +62,8 @@ export type MatchResult = {
   extraTrack?: boolean;
   /** Music: its folder is no album, the file was looked up on its own; a choice for it holds for it alone. */
   alone?: boolean;
+  /** Music: the recordings the file sounds like (AcoustID) and how sure that is, for choosing another release later. */
+  heard?: Record<string, number>;
   /** Series: how many episodes the source lists for the season of this file. */
   seasonSize?: number;
   /** Series: the name carries the title of another episode of the season. */
@@ -786,13 +788,15 @@ async function matchByName(
     const byKey = new Map(match.assignments.map((a) => [a.file.key, a]));
     for (const item of items) {
       const assignment = byKey.get(item.key);
+      const heard = match.heard?.get(item.key);
       const result: MatchResult = {
         best: match.best,
         episodes: [],
         alternatives: match.alternatives.map((a) => ({ candidate: a.candidate, score: a.score })),
         confidence: match.confidence,
-        reasons: [...match.reasons],
+        reasons: [...match.reasons, ...(match.note ? [match.note] : [])],
         overridden,
+        ...(heard ? { heard: Object.fromEntries(heard) } : {}),
         track: assignment?.track,
         extraTrack: assignment?.extra || undefined,
       };

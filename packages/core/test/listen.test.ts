@@ -131,7 +131,7 @@ describe("Aufnahme am Klang erkannt (AcoustID)", () => {
     const file = { name: "Titres isolés/a.mp3", tags: { artist: "Lil Wayne", title: "Lil Wayne - A Milli" } };
     const { before, results } = await match([file], { "Titres isolés/a.mp3": is("rec-w") });
     expect(before[0]!.confidence).toBeLessThan(0.9);
-    expect(results[0]).toEqual({ ...before[0], reasons: [...before[0]!.reasons, HEARD_TOO] });
+    expect(results[0]).toEqual({ ...before[0], heard: { "rec-w": 0.95 }, reasons: [...before[0]!.reasons, HEARD_TOO] });
   });
 
   it("widerspricht der Klang allem anderen, bleibt der Treffer von heute", async () => {
