@@ -40,3 +40,20 @@ export async function testSource(
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** Whether AcoustID takes the keys as entered; an empty field means the stored one. */
+export async function testAcoustId(
+  rt: Pick<Runtime, "db" | "acoustId">,
+  entered: { apiKey: string; userKey: string },
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const stored = getSettings(rt.db);
+  const apiKey = entered.apiKey.trim() || stored.acoustidApiKey || "";
+  const userKey = entered.userKey.trim() || stored.acoustidUserKey || "";
+  if (!apiKey || !userKey) return { ok: false, reason: msg("settings_acoustidBoth") };
+  try {
+    await rt.acoustId({ apiKey, userKey }).check();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+}

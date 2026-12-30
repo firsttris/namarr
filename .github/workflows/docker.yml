@@ -40,6 +40,8 @@ jobs:
         run: |
           docker exec -u 1000:1000 namarr ffprobe -version | head -1
           docker exec -u 1000:1000 namarr ffmpeg -version | head -1
+          docker exec namarr ffmpeg -v error -f lavfi -i sine=f=440:d=8 /tmp/tone.flac
+          docker exec -u 1000:1000 namarr fpcalc -json /tmp/tone.flac | grep '"fingerprint"'
           docker cp packages/core/test/fixtures/archives namarr:/tmp/archives
           for file in rar4.rar rar5.part1.rar split.7z.001 plain.zip; do
             docker exec -u 1000:1000 namarr sh -c '$(command -v 7zz || command -v 7z) t "/tmp/archives/$1"' sh "$file"

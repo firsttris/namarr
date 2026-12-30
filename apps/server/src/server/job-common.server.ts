@@ -33,7 +33,7 @@ import {
   type SubtitleSettings,
   setStep,
 } from "@namarr/db";
-import type { CoverArtProvider, OpenSubtitles } from "@namarr/providers";
+import type { AcoustId, AcoustIdOptions, CoverArtProvider, OpenSubtitles } from "@namarr/providers";
 import type { EventBus } from "./events.server.ts";
 import type { InboxEntry, InboxSummary, JobSummary } from "./notify.server.ts";
 import type { ProviderChoice } from "./providers.server.ts";
@@ -78,11 +78,15 @@ export type JobServiceDeps = {
   probe?: (file: string) => Promise<ProbeInfo | undefined>;
   /** OpenSubtitles, for videos whose name does not do. */
   identify?: (access: SubtitleSettings) => Pick<OpenSubtitles, "identify">;
+  /** AcoustID, for music that neither tags nor names tell. */
+  acoustId?: AcoustIdSource;
   /** 7-Zip, for jobs that look into archives. */
   unpacker?: Pick<Unpacker, "list" | "source" | "compare">;
   /** After this time a watch job whose files could not be read is tried again, then after twice as long and so on. */
   retryAfterMs?: number;
 };
+
+export type AcoustIdSource = (access: Pick<AcoustIdOptions, "apiKey" | "userKey" | "signal">) => Pick<AcoustId, "identify">;
 
 export const JOB_BUSY = msg("jobs_error_running");
 export const JOB_WAITS = msg("jobs_error_waitingForDrive");
@@ -96,6 +100,10 @@ export const isOtherPartReason = (reason: string) => reason.includes('"jobs_reas
 
 /** Its season or running time is in doubt (`job-doubts.server.ts`): only the user lets it go. */
 export const isDoubtReason = (reason: string) => reason.includes('"jobs_doubt_');
+
+export const NO_MATCH = msg("matcher_reason_noMatch");
+/** What AcoustID says beside the match: on its own no reason to wait. */
+export const isNoteReason = (reason: string) => reason.includes('"matcher_reason_heardToo"') || reason.includes('"providers_acoustid_');
 
 /** Whether the policy puts a file in the place of an existing one. */
 export const replacesFiles = (policy: ConflictPolicy) => policy === "overwrite" || policy === "keep-better";

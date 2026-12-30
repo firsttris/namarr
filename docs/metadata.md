@@ -243,6 +243,8 @@ For a single file an exactly matching title counts more than the length, an arti
 the title tag (`Lil Wayne - A Milli`) is left out, and a match found only that way or by the file name
 waits for you.
 
+The sound itself is a further signal, if you set up [AcoustID](#acoustid).
+
 namarr weighs these signals against the releases MusicBrainz offers:
 
 - the **tags** (album, artist, album artist, track and disc numbers),
@@ -272,7 +274,40 @@ Special cases:
   into the last one in the other edition) stays with the album, with lower confidence and a note.
 - **No tags**: names and lengths are enough. Without ffprobe there are no lengths: names alone never
   reach the automatic threshold (confidence at most 85 %), so the album waits for approval.
-- **No tags and no usable names** (`Track 01.mp3`): the file lands in the inbox.
+- **No tags and no usable names** (`Track 01.mp3`): the file lands in the inbox, unless [AcoustID](#acoustid) knows it.
 
 An ID in the folder name skips the search and counts at full confidence, as for video:
 `The Wall (1979) [mbid-9d14c055-…]`. It is the release ID (the UUID from the MusicBrainz URL).
+
+### AcoustID
+
+Tags, name and length are sometimes not enough: `Track 05.mp3` without tags, or a title that only the web site it came
+from would understand. [AcoustID](https://acoustid.org) knows recordings by their sound. It is off until you enter two
+keys under *Settings → Metadata*, and *Test access* tells whether AcoustID takes them:
+
+- the **application key**, which you get by [registering an application](https://acoustid.org/new-application) (any name
+  will do),
+- your **user key**, shown on [your API key page](https://acoustid.org/api-key). AcoustID
+  [requires it](https://acoustid.org/webservice#api_keys) for every lookup from 1 January 2027 on.
+
+The service is **free for non-commercial use only**; for anything else see [acoustid.biz](https://acoustid.biz).
+
+**What is sent:** to `api.acoustid.org` go a fingerprint of the first two minutes of sound, the length in seconds, your
+two keys and namarr's User-Agent; never the file, its name or its tags. The recordings it names are then looked up at
+MusicBrainz. The fingerprint is made on your server by `fpcalc` from
+[Chromaprint](https://acoustid.org/chromaprint). It is in the Docker image; for the AppImage or your own build install it
+(on Debian and Ubuntu `libchromaprint-tools`). Without it nothing is asked, and the settings say so.
+
+**What is asked about:** only files of a run on the rename page, of a watch folder or of the download client hook that
+would wait otherwise, never those that are sure already.
+
+- A **single file** is asked about when its match would not run by itself.
+- A **whole album** only when nothing was found for it, by its first three files; the release has to hold most of them.
+- At most 100 files per run. Files in an archive are not asked about.
+
+**What it changes:** the sound is weighed together with title, length and number. It never lowers a match, and a match
+that only the sound led to **waits for you** (*Recognised only by its sound*), also with a lower threshold for running on
+its own. When AcoustID confirms what was found, the match says so and otherwise stays as it was.
+
+When AcoustID refuses a key, asks for a pause twice in a row or cannot be reached, the run goes on without it and the
+files it would have been asked about say why.

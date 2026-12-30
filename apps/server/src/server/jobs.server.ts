@@ -143,6 +143,7 @@ import {
   inboxEntry,
   isDoubtReason,
   isNote,
+  isNoteReason,
   isOtherPartReason,
   isSubtitleOf,
   isVideo,
@@ -153,6 +154,7 @@ import {
   type JobServiceDeps,
   Leaving,
   movesOf,
+  NO_MATCH,
   NO_PROVIDER,
   recordOperation,
   replacesFiles,
@@ -163,6 +165,7 @@ import {
 } from "./job-common.server.ts";
 import { judged, markDoubts, measureRunningTimes, NUMBERED, seasonAround, type Unread } from "./job-doubts.server.ts";
 import { askFiles } from "./job-evidence.server.ts";
+import { listener } from "./job-listen.server.ts";
 import { probeMissing, probeMusic, probeOnce, qualityOfFile } from "./job-media.server.ts";
 import {
   isOfOtherPart,
@@ -796,6 +799,7 @@ export class JobService {
       language: job.config.language ?? settings.language,
       order: job.config.order,
       overrides: listOverrides(this.deps.db),
+      listen: job.config.media === "music" ? listener(this.deps, job, new Map(open.map((i) => [i.key, i.file])), asking.signal) : undefined,
       onProgress,
       onError: (e, title) => {
         error ??= e;
@@ -888,8 +892,10 @@ export class JobService {
 
   /** Why a file waits, as the inbox says it. */
   private inboxReason(reasons: string[], job: Job): string {
-    const reason = reasons[0] ?? msg("jobs_reason_belowThreshold");
-    return job.config.alwaysReview ? (reasons[0] ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
+    // Without any match, that AcoustID could not help comes first on purpose
+    const first = reasons.includes(NO_MATCH) ? reasons[0] : reasons.find((r) => !isNoteReason(r));
+    const reason = first ?? msg("jobs_reason_belowThreshold");
+    return job.config.alwaysReview ? (first ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
   }
 
   /** A doubt comes and goes with the other files of the season: the inbox must not keep saying an old one. */
@@ -1524,7 +1530,12 @@ export class JobService {
           (i.parsedJson as Parsed | null)?.music?.folder === folder &&
           !(i.parsedJson as Parsed).music?.loose),
     );
-    const files: AlbumFile[] = siblings.map((i) => ({ key: String(i.id), music: (i.parsedJson as Parsed).music! }));
+    const heardIn = (i: JobItem) => (i.matchJson as StoredMatch | null)?.heard;
+    const files: AlbumFile[] = siblings.map((i) => ({
+      key: String(i.id),
+      music: (i.parsedJson as Parsed).music!,
+      heard: new Map(Object.entries(heardIn(i) ?? {})),
+    }));
     const { assignments } = assignTracks(files, best.tracks ?? []);
     const byKey = new Map(assignments.map((a) => [a.file.key, a]));
     const previous = item.matchJson as StoredMatch | null;
@@ -1543,6 +1554,7 @@ export class JobService {
           track: a?.track,
           extraTrack: a?.extra || undefined,
           alone: alone(sibling),
+          heard: heardIn(sibling),
         };
         // Choosing the release decides for the whole album: its other tracks are approved with it.
         updateItem(db, sibling.id, { matchJson: match, ...(sibling.id === item.id ? own : change.approve ? { approved: true } : {}) });

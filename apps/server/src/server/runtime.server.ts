@@ -18,7 +18,7 @@ import {
   setSettings,
 } from "@namarr/db";
 import type { ProviderCache } from "@namarr/providers";
-import { CoverArtProvider, demoCoverArt } from "@namarr/providers";
+import { AcoustId, type AcoustIdOptions, CoverArtProvider, demoAcoustId, demoCoverArt } from "@namarr/providers";
 import { createSetupCode } from "@speicherstadt/auth-security/setup-code";
 import pino from "pino";
 import { APP_VERSION } from "~/lib/version";
@@ -89,6 +89,7 @@ export type Runtime = {
   /** Fetches missing theme songs, when turned on. */
   themes: ThemeDownloads;
   subtitleSource: SubtitleSource;
+  acoustId: (access: Pick<AcoustIdOptions, "apiKey" | "userKey" | "signal">) => AcoustId;
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
   transcoder: Transcoder;
@@ -229,6 +230,8 @@ export function runtime(): Runtime {
   const unpacker = new Unpacker(env.sevenZip ? [env.sevenZip] : undefined);
   const probe = prober(env.ffprobe);
   const source = subtitleSource(env.demo);
+  const acoustId: Runtime["acoustId"] = (access) =>
+    new AcoustId({ ...access, fpcalc: env.fpcalc, version: APP_VERSION, ...(env.demo ? { fetch: demoAcoustId } : {}) });
   let library!: LibraryService;
   let quasarr!: QuasarrService;
   let tracks!: TracksService;
@@ -240,6 +243,7 @@ export function runtime(): Runtime {
     log,
     probe,
     identify: source,
+    acoustId,
     // The demo asks nobody
     coverArt: env.demo ? demoCoverArt : new CoverArtProvider({ version: APP_VERSION }),
     unpacker,
@@ -476,6 +480,7 @@ export function runtime(): Runtime {
     omdb,
     themes,
     subtitleSource: source,
+    acoustId,
     unpacker,
     transcoder,
     checksums,

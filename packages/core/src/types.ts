@@ -235,6 +235,8 @@ export interface MusicProvider {
   album(id: string): Promise<MediaCandidate>;
   /** Looks a release up by the ID from the folder name (`[mbid-…]`); undefined when it is unknown. */
   findById?(ids: ExternalIds): Promise<MediaCandidate | undefined>;
+  /** Releases that hold this recording, the most likely original first; without tracklists. */
+  releasesOf?(recordingId: string): Promise<MediaCandidate[]>;
 }
 
 export type SearchOptions = {

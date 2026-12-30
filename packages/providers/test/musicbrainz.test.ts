@@ -127,3 +127,49 @@ describe("MusicBrainz-Provider", () => {
     expect(calls).toHaveLength(2);
   });
 });
+
+describe("Releases einer Aufnahme", () => {
+  const RECORDING = "22222222-2222-4222-8222-222222222201";
+  // By hand, in the form of https://musicbrainz.org/doc/MusicBrainz_API/Examples
+  const release = (id: string, date: string, status: string | null, secondary: string[] = []) => ({
+    id,
+    title: id,
+    date,
+    status,
+    "release-group": { id: "g", "primary-type": "Album", "secondary-types": secondary },
+    media: [{ position: 1, "track-count": 12 }],
+  });
+
+  it("die offiziellen zuerst, Sampler hinter Alben, sonst die ältesten; ohne Titelliste", async () => {
+    const urls: string[] = [];
+    const provider = new MusicBrainzProvider({
+      minTimeMs: 0,
+      fetch: (async (url: string) => {
+        urls.push(String(url));
+        return Response.json({
+          releases: [
+            release("bootleg", "1999", "Bootleg"),
+            release("sampler", "2007", "Official", ["Compilation"]),
+            release("undated", "", "Official"),
+            release("later", "2010-01-01", null),
+            release("first", "2008-06-10", "Official"),
+          ],
+        });
+      }) as unknown as typeof fetch,
+    });
+    const found = await provider.releasesOf(RECORDING);
+    expect(found.map((r) => r.id)).toEqual(["first", "later", "undated", "sampler", "bootleg"]);
+    expect(found[0]!.trackCount).toBe(12);
+    expect(found[0]!.tracks).toBeUndefined();
+    expect(urls).toEqual([
+      `https://musicbrainz.org/ws/2/release?recording=${RECORDING}&inc=artist-credits+release-groups+media&fmt=json&limit=100`,
+    ]);
+  });
+
+  it("fragt nicht nach etwas, das keine ID ist, und nimmt eine unbekannte hin", async () => {
+    const { provider, calls } = musicbrainz();
+    expect(await provider.releasesOf("../release")).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(await provider.releasesOf(RECORDING)).toEqual([]);
+  });
+});
