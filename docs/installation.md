@@ -186,7 +186,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
   Season 0 holds the specials. A season's `poster` is the address of its own picture at TMDB, or `null`. It comes with
   the episode list, only in aired order. For a series from another source, such as TheTVDB, it needs the TMDB ID and
   TMDB's API key, and TMDB must have a season of the same number with about as many episodes (two more or fewer, or a
-  tenth); for the specials it is enough that both have them.
+  tenth); for the specials it is enough that both have them. A season that got its poster keeps one until the series'
+  TMDB ID or episode order changes.
 - **A file:** `id`, `name`, `size` in bytes, `quality`, `edition`, `part`, `duration` in seconds,
   `video: { codec, width, height, hdr }`, `audio: [{ language, codec, channels, title }]` and
   `subtitles: [{ language, codec, external }]` (`und`: the language is not known). These come from what namarr has

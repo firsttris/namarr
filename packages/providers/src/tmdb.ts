@@ -427,8 +427,9 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   /** From the show's own answer, the one `episodes` read: no request of its own while that is cached. */
-  async seasonPosters(seriesId: string, opts?: { language?: string }) {
-    const show = await this.get<TmdbTv>(`/tv/${seriesId}`, { language: this.language(opts) }, this.ttl.details);
+  async seasonPosters(seriesId: string, opts?: { language?: string; fresh?: boolean }) {
+    const params = { language: this.language(opts) };
+    const show = await this.get<TmdbTv>(`/tv/${seriesId}`, params, this.ttl.details, undefined, opts?.fresh);
     return Object.fromEntries(
       (show.seasons ?? []).flatMap((s) =>
         s.poster_path ? [[s.season_number, { poster: IMAGE_BASE + s.poster_path, episodes: s.episode_count }] as const] : [],

@@ -38,7 +38,7 @@ export class RoutedProvider implements MetadataProvider {
     return this.series.episodes(seriesId, opts);
   }
 
-  async seasonPosters(seriesId: string, opts?: { language?: string }) {
+  async seasonPosters(seriesId: string, opts?: { language?: string; fresh?: boolean }) {
     return (await this.series.seasonPosters?.(seriesId, opts)) ?? {};
   }
 

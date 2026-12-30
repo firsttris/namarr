@@ -1,17 +1,22 @@
 import type { EpisodeInfo, MetadataProvider, SeasonPoster } from "@namarr/core";
 import {
+  type Db,
   EPISODES_VERSION,
   getLibraryTitle,
+  getSettings,
   listLibraryEpisodes,
   openDatabase,
   reassignLibraryTitle,
+  setFilmInfo,
   setSettings,
   syncLibraryEpisodes,
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
-import { describe, expect, it } from "vitest";
+import { MemoryCache, TmdbProvider } from "@namarr/providers";
+import { describe, expect, it, vi } from "vitest";
 import { EventBus } from "../src/server/events.server.ts";
+import { FilmInfo } from "../src/server/film-info.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
 
 const silentLog = { info: () => {}, warn: () => {}, error: () => {} };
@@ -268,13 +273,17 @@ describe("Staffelposter für Serien von TheTVDB", () => {
   const season = (number: number, count: number): EpisodeInfo[] =>
     Array.from({ length: count }, (_, i) => ({ season: number, episode: i + 1 }));
 
-  function setup({ tmdbId = "70523" as string | undefined, key = "k" as string | undefined } = {}) {
+  function setup({
+    tmdbId = "70523" as string | undefined,
+    key = "k" as string | undefined,
+    tmdb: real = undefined as MetadataProvider | undefined,
+  } = {}) {
     const db = openDatabase(":memory:");
     setSettings(db, { tmdbApiKey: key });
     const asked: string[] = [];
     const state = {
       episodes: [...season(0, 2), ...season(1, 10), ...season(2, 8)],
-      tmdb: (): Record<number, SeasonPoster> => ({
+      tmdb: (): Record<number, SeasonPoster> | Promise<Record<number, SeasonPoster>> => ({
         0: { poster: url(0), episodes: 30 },
         1: { poster: url(1), episodes: 11 },
         2: { poster: url(2), episodes: 8 },
@@ -301,7 +310,7 @@ describe("Staffelposter für Serien von TheTVDB", () => {
           throw new Error("unused");
         },
       },
-      provider: (choice) => (choice?.series === "tmdb" ? tmdb : tvdb),
+      provider: (choice) => (choice?.series === "tmdb" ? (real ?? tmdb) : tvdb),
       log: silentLog,
     });
     const show = upsertLibraryTitle(db, {
@@ -316,7 +325,7 @@ describe("Staffelposter für Serien von TheTVDB", () => {
       await service.refreshSeries(show.id);
       return getLibraryTitle(db, show.id)!;
     };
-    return { db, state, asked, read };
+    return { db, state, asked, read, service, id: show.id };
   }
 
   it("kommen über die TMDB-ID, auch für die Specials", async () => {
@@ -358,5 +367,102 @@ describe("Staffelposter für Serien von TheTVDB", () => {
     // What was read once stays
     state.tmdb = down;
     expect(Object.keys((await read()).seasonPosters!)).toEqual(["0", "1", "2"]);
+  });
+
+  it("22 und 25 Folgen liegen mehr als zwei und mehr als ein Zehntel auseinander, 27 und 30 nicht", async () => {
+    const { read, state } = setup();
+    state.episodes = [...season(1, 22), ...season(2, 27)];
+    state.tmdb = () => ({ 1: { poster: url(1), episodes: 25 }, 2: { poster: url(2), episodes: 30 } });
+    expect((await read()).seasonPosters).toEqual({ 2: url(2) });
+  });
+
+  it("die Folgenliste steht, während TMDB noch nicht geantwortet hat", async () => {
+    const { db, state, service, id } = setup();
+    let answer!: (seasons: Record<number, SeasonPoster>) => void;
+    state.tmdb = () => new Promise<Record<number, SeasonPoster>>((resolve) => (answer = resolve));
+    const running = service.refreshSeries(id);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    expect(listLibraryEpisodes(db, id)).toHaveLength(20);
+    answer({});
+    await running;
+  });
+
+  it("nach drei Ausfällen in Folge wird TMDB in diesem Lauf nicht mehr gefragt, die Folgenlisten kommen weiter", async () => {
+    const { db, state, asked, service, id } = setup();
+    state.tmdb = () => {
+      throw new Error("down");
+    };
+    const ids = [id];
+    for (let i = 1; i < 5; i++)
+      ids.push(
+        upsertLibraryTitle(db, {
+          provider: "tvdb",
+          externalId: `${i}`,
+          kind: "series",
+          title: `${i}`,
+          tmdbId: `${i}`,
+          rootFolder: "/media/series",
+        }).id,
+      );
+    // Details are noted: only the episode lists are due, as after an update
+    for (const show of ids) setFilmInfo(db, getLibraryTitle(db, show)!, { language: getSettings(db).language });
+    const info = new FilmInfo({
+      db,
+      // There for the details, so that the titles are looked at
+      provider: () => ({}) as unknown as MetadataProvider,
+      log: silentLog,
+      pause: async () => {},
+      episodes: (titleId, failed) => service.refreshSeries(titleId, undefined, false, failed),
+    });
+    await info.fillSeries();
+    expect(asked).toHaveLength(3);
+    for (const show of ids) expect(listLibraryEpisodes(db, show)).toHaveLength(20);
+  });
+
+  it("'Folgenliste neu laden' fragt auch für die Poster TMDB und nicht den Zwischenspeicher", async () => {
+    let there = 2;
+    const fetch = (async () =>
+      Response.json({
+        id: 70523,
+        seasons: [{ season_number: 1, episode_count: there, poster_path: "/s1.jpg" }],
+      })) as unknown as typeof globalThis.fetch;
+    const tmdb = new TmdbProvider({ apiKey: "k", fetch, cache: new MemoryCache() });
+    const { db, state, service, id } = setup({ tmdb });
+    state.episodes = season(1, 10);
+    await service.refreshSeries(id);
+    expect(getLibraryTitle(db, id)!.seasonPosters).toEqual({});
+    there = 10;
+    await service.reloadEpisodes(id);
+    expect(getLibraryTitle(db, id)!.seasonPosters).toEqual({ 1: url(1) });
+  });
+
+  it("ein gespeichertes Poster bleibt, wenn die Zählungen später nicht zusammenpassen, nicht aber bei anderer TMDB-ID oder Reihenfolge", async () => {
+    const stored = async () => {
+      const test = setup();
+      await test.read();
+      // One source is ahead, or the other's answer is older
+      test.state.episodes = [...season(0, 2), ...season(1, 20), ...season(2, 8)];
+      expect((await test.read()).seasonPosters).toEqual({ 0: url(0), 1: url(1), 2: url(2) });
+      return test;
+    };
+    const change = (db: Db, patch: { tmdbId?: string; order?: "dvd" }) =>
+      upsertLibraryTitle(db, {
+        provider: "tvdb",
+        externalId: "334824",
+        kind: "series",
+        title: "Dark",
+        rootFolder: "/media/series",
+        ...patch,
+      });
+
+    const other = await stored();
+    change(other.db, { tmdbId: "1" });
+    expect(getLibraryTitle(other.db, other.id)!.seasonPosters).toBeNull();
+    expect((await other.read()).seasonPosters).toEqual({ 0: url(0), 2: url(2) });
+
+    const dvd = await stored();
+    change(dvd.db, { order: "dvd" });
+    expect(getLibraryTitle(dvd.db, dvd.id)!.seasonPosters).toBeNull();
+    expect((await dvd.read()).seasonPosters).toBeNull();
   });
 });

@@ -20,7 +20,7 @@ const AGAIN_MS = 180 * 24 * 3600_000;
 /** TMDB's rating as TMDB answered; without a vote there is none. */
 export const tmdbRating = ({ rating, votes }: MediaCandidate) => (rating && votes ? { rating, votes } : null);
 /** After this many failures in a row the source is left alone until the next time. */
-const GIVE_UP = 3;
+export const GIVE_UP = 3;
 
 type Deps = {
   db: Db;
@@ -28,7 +28,7 @@ type Deps = {
   log: { warn: (o: object, m?: string) => void };
   now?: () => number;
   /** Reads a series' episode list and stores it. */
-  episodes?: (titleId: number) => Promise<unknown>;
+  episodes?: (titleId: number, failed: Map<SeriesProvider, number>) => Promise<unknown>;
   /** Between two series: they are many, and nobody waits for them. */
   pause?: () => Promise<void>;
   /** Something new is known. */
@@ -128,7 +128,7 @@ export class FilmInfo {
       if (episodes) setEpisodesVersion(db, title.id, null);
       try {
         if (infoDue(title)) learned = (await this.info(provider, title, language, failed)) || learned;
-        if (episodes) await this.episodes(title.id);
+        if (episodes) await this.episodes(title.id, failed);
         failed.set(title.provider, 0);
       } catch (err) {
         const times = (failed.get(title.provider) ?? 0) + 1;
@@ -194,9 +194,9 @@ export class FilmInfo {
   }
 
   /** A series the source does not have (any more) is done too; the list that is stored stays. */
-  private async episodes(titleId: number): Promise<void> {
+  private async episodes(titleId: number, failed: Map<SeriesProvider, number>): Promise<void> {
     try {
-      await this.deps.episodes!(titleId);
+      await this.deps.episodes!(titleId, failed);
     } catch (err) {
       if ((err as { status?: number }).status !== 404) throw err;
       setEpisodesVersion(this.deps.db, titleId, EPISODES_VERSION);

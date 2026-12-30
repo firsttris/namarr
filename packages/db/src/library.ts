@@ -109,6 +109,10 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
         ...(askTmdb ? { infoAt: null } : {}),
+        // The season posters are those of this TMDB ID and in this order
+        ...((input.tmdbId && input.tmdbId !== existing.tmdbId) || (input.order && input.order !== existing.order)
+          ? { seasonPosters: null }
+          : {}),
         // Another TMDB ID may have a theme song where this one had none
         ...(input.tmdbId && input.tmdbId !== existing.tmdbId && existing.themeState === "none" ? { themeState: null } : {}),
         updatedAt: now,
@@ -534,7 +538,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
     // Genres and plot belong to the old match
     if (next.provider !== current.provider || next.externalId !== current.externalId)
       tx.update(libraryTitles)
-        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null, seasonPosters: null })
+        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null })
         .where(eq(libraryTitles.id, id))
         .run();
     // What is kept or chosen goes with the title
@@ -609,6 +613,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
           imdbId: next.imdbId ?? collision.imdbId,
           tmdbId: next.tmdbId ?? collision.tmdbId,
           tvdbId: next.tvdbId ?? collision.tvdbId,
+          seasonPosters: null,
           // The earlier of the two: it was here since then. Not known means before anybody noted it
           addedAt: collision.addedAt && current.addedAt ? new Date(Math.min(collision.addedAt.getTime(), current.addedAt.getTime())) : null,
           updatedAt: new Date(),
@@ -631,6 +636,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
         imdbId: next.imdbId ?? null,
         tmdbId: next.tmdbId ?? null,
         tvdbId: next.tvdbId ?? null,
+        seasonPosters: null,
         episodesRefreshedAt: null,
         runtime: null,
         collectionId: null,

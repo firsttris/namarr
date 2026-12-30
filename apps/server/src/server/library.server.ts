@@ -58,7 +58,7 @@ import {
 import { AUTO_APPROVE } from "~/lib/constants";
 import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra, isSpare } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
-import { tmdbRating } from "./film-info.server.ts";
+import { GIVE_UP, tmdbRating } from "./film-info.server.ts";
 import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { checkTallies, startCheck } from "./library-check.server.ts";
@@ -433,7 +433,7 @@ function owningRoot(db: Db, filePath: string): string | undefined {
  * a tenth. The specials are collected differently everywhere, so they only need to be there at both.
  */
 const sameSeason = (season: number, here: number, there: number) =>
-  season === 0 || Math.abs(here - there) <= Math.max(2, Math.round(Math.max(here, there) / 10));
+  season === 0 || Math.abs(here - there) <= Math.max(2, Math.max(here, there) / 10);
 
 export class LibraryService {
   /** By check job: what it left open. Reading all its files each time the page asks would block the server. */
@@ -499,8 +499,9 @@ export class LibraryService {
     this.deps.changed?.();
 
     // Fetch episode lists and missing external IDs (e.g. IMDb ID) for series in this check
+    const failed = new Map<SeriesProvider, number>();
     await mapLimit([...seriesToSync.values()], 4, async (series) => {
-      await this.refreshSeries(series.id, job.config.language).catch((err) => {
+      await this.refreshSeries(series.id, job.config.language, false, failed).catch((err) => {
         this.deps.log.warn({ err, title: series.title }, "Library episode refresh failed");
       });
     });
@@ -598,8 +599,9 @@ export class LibraryService {
 
     if (touched.size) this.deps.changed?.([...touched]);
 
+    const failed = new Map<SeriesProvider, number>();
     for (const titleId of touchedSeries) {
-      await this.refreshSeries(titleId).catch((err) => {
+      await this.refreshSeries(titleId, undefined, false, failed).catch((err) => {
         this.deps.log.warn({ err, titleId }, "Library episode refresh after rename failed");
       });
     }
@@ -685,8 +687,14 @@ export class LibraryService {
   /**
    * Refreshes episodes (and external IDs like IMDb ID if missing) for a single series.
    * Tells what became different; undefined: there is no source to ask.
+   * `failed`: of a run over many series, how often in a row a source did not answer.
    */
-  async refreshSeries(titleId: number, languageOverride?: string, fresh = false): Promise<EpisodeChanges | undefined> {
+  async refreshSeries(
+    titleId: number,
+    languageOverride?: string,
+    fresh = false,
+    failed?: Map<SeriesProvider, number>,
+  ): Promise<EpisodeChanges | undefined> {
     const { db } = this.deps;
     const title = getLibraryTitle(db, titleId);
     if (title?.kind !== "series") return;
@@ -760,9 +768,6 @@ export class LibraryService {
     }
 
     const episodes = await provider.episodes(title.externalId, { language, order: title.order, fresh });
-    // Before the list is noted as read, so that it is there with the list
-    const posters = await this.seasonPosters(title, tmdbId, language, episodes);
-    if (posters !== undefined) setSeasonPosters(db, title.id, posters);
     const before = listLibraryEpisodes(db, title.id);
     syncLibraryEpisodes(
       db,
@@ -778,19 +783,25 @@ export class LibraryService {
         still: e.still ?? null,
       })),
     );
-    return episodeChanges(before, listLibraryEpisodes(db, title.id));
+    const changes = episodeChanges(before, listLibraryEpisodes(db, title.id));
+    // After the list is stored: a TMDB that is slow or silent does not hold it up
+    const posters = await this.seasonPosters(title, tmdbId, episodes, { language, fresh }, failed);
+    if (posters !== undefined) setSeasonPosters(db, title.id, posters);
+    return changes;
   }
 
   /**
    * The posters of the seasons, which TMDB has: of its own series, and by the TMDB ID of another source's. Those may
-   * number their seasons differently, so a season only gets one where both count about the same episodes. Undefined:
-   * TMDB cannot be asked now, what is stored stays.
+   * number their seasons differently, so a season only gets one where both count about the same episodes. It keeps it
+   * after that, as answers of different age can disagree; another TMDB ID or order starts over (`upsertLibraryTitle`).
+   * Undefined: TMDB cannot be asked now, what is stored stays.
    */
   private async seasonPosters(
     title: LibraryTitleRow,
     tmdbId: string | null,
-    language: string,
     episodes: { season: number }[],
+    opts: { language: string; fresh: boolean },
+    failed?: Map<SeriesProvider, number>,
   ): Promise<Record<number, string> | null | undefined> {
     // A DVD or absolute order, and a season that is an entry of its own, number other seasons than TMDB does
     if (title.order !== "aired" || title.seasonsAsEntries) return null;
@@ -798,19 +809,24 @@ export class LibraryService {
     const id = own ? title.externalId : tmdbId;
     if (!id) return null;
     if (!own && !getSettings(this.deps.db).tmdbApiKey) return undefined;
+    if ((failed?.get("tmdb") ?? 0) >= GIVE_UP) return undefined;
     try {
-      const found = await this.deps.provider({ series: "tmdb" })?.seasonPosters?.(id, { language });
+      const found = await this.deps.provider({ series: "tmdb" })?.seasonPosters?.(id, opts);
       if (!found) return undefined;
+      failed?.set("tmdb", 0);
+      // Read again: gone if the ID or the order changed
+      const held = getLibraryTitle(this.deps.db, title.id)?.seasonPosters;
       const stored = new Map<number, number>();
       for (const { season } of episodes) stored.set(season, (stored.get(season) ?? 0) + 1);
       return Object.fromEntries(
         Object.entries(found).flatMap(([season, { poster, episodes: there }]) => {
           const here = stored.get(Number(season));
-          return here && (own || sameSeason(Number(season), here, there)) ? [[season, poster]] : [];
+          return here && (own || held?.[Number(season)] || sameSeason(Number(season), here, there)) ? [[season, poster]] : [];
         }),
       );
     } catch (err) {
       if ((err as { status?: number }).status === 404) return null;
+      failed?.set("tmdb", (failed.get("tmdb") ?? 0) + 1);
       this.deps.log.warn({ err, title: title.title }, "Season posters could not be read from TMDB");
       return undefined;
     }
@@ -827,9 +843,10 @@ export class LibraryService {
     const due = listSeriesDueForRefresh(this.deps.db, cutoff, limit);
     if (!due.length) return 0;
     let refreshed = 0;
+    const failed = new Map<SeriesProvider, number>();
     await mapLimit(due, 2, async (series) => {
       try {
-        await this.refreshSeries(series.id);
+        await this.refreshSeries(series.id, undefined, false, failed);
         refreshed++;
       } catch (err) {
         this.deps.log.warn({ err, title: series.title }, "Scheduled episode refresh failed");

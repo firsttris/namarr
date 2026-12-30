@@ -277,7 +277,7 @@ export interface MetadataProvider {
   /** `fresh`: ask the source even if the answer is still in the cache (not every source allows it). */
   episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }): Promise<EpisodeInfo[]>;
   /** The seasons of a series that have a poster, by number in aired order; absent where the source has none. */
-  seasonPosters?(seriesId: string, opts?: { language?: string }): Promise<Record<number, SeasonPoster>>;
+  seasonPosters?(seriesId: string, opts?: { language?: string; fresh?: boolean }): Promise<Record<number, SeasonPoster>>;
   details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;
