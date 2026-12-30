@@ -695,8 +695,8 @@ export class LibraryService {
     if (!imdbId || !resolvedPoster) {
       const details = await provider.details("series", title.externalId, { language, full: true }).catch(() => undefined);
       if (details) {
-        const { genres, overview } = details.details ?? {};
-        if (genres?.length) setFilmInfo(db, title, { genres, overview, language });
+        const { genres, overview, backdrop } = details.details ?? {};
+        if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language });
         resolvedTitle = details.title || resolvedTitle;
         resolvedYear = details.year ?? resolvedYear;
         resolvedPoster = details.poster ?? resolvedPoster;
@@ -755,6 +755,8 @@ export class LibraryService {
         absolute: e.absolute ?? null,
         title: e.title ?? null,
         airDate: e.airDate ?? null,
+        overview: e.overview ?? null,
+        still: e.still ?? null,
       })),
     );
     return episodeChanges(before, listLibraryEpisodes(db, title.id));

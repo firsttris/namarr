@@ -67,7 +67,13 @@ export type UpsertLibraryEpisodeInput = {
   title?: string | null;
   airDate?: string | null;
   runtime?: number | null;
+  overview?: string | null;
+  still?: string | null;
 };
+
+/** Raise when more is taken from a title's details, or from an episode list: rows of an earlier one are read once more. */
+export const INFO_VERSION = 1;
+export const EPISODES_VERSION = 1;
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
 export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, now = new Date()): LibraryTitleRow {
@@ -139,6 +145,8 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
           title: ep.title ?? null,
           airDate: ep.airDate ?? null,
           runtime: ep.runtime ?? null,
+          overview: ep.overview ?? null,
+          still: ep.still ?? null,
           ignored,
         })
         .onConflictDoUpdate({
@@ -148,6 +156,8 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
             title: ep.title ?? null,
             airDate: ep.airDate ?? null,
             runtime: ep.runtime ?? null,
+            overview: ep.overview ?? null,
+            still: ep.still ?? null,
           },
         })
         .run();
@@ -158,7 +168,10 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
       tx.delete(libraryEpisodes).where(inArray(libraryEpisodes.id, staleIds)).run();
     }
 
-    tx.update(libraryTitles).set({ episodesRefreshedAt: now, updatedAt: now }).where(eq(libraryTitles.id, titleId)).run();
+    tx.update(libraryTitles)
+      .set({ episodesRefreshedAt: now, episodesVersion: EPISODES_VERSION, updatedAt: now })
+      .where(eq(libraryTitles.id, titleId))
+      .run();
   });
 }
 
@@ -343,6 +356,22 @@ export function listLibraryFiles(db: AnyDb, titleId?: number): LibraryFileRow[] 
     return db.select().from(libraryFiles).where(eq(libraryFiles.titleId, titleId)).orderBy(asc(libraryFiles.path)).all();
   }
   return db.select().from(libraryFiles).orderBy(asc(libraryFiles.titleId), asc(libraryFiles.path)).all();
+}
+
+/** Of every file only what the list of the API needs: the media details of thousands of files stay where they are. */
+export function listLibraryFileRefs(db: AnyDb) {
+  return db
+    .select({
+      titleId: libraryFiles.titleId,
+      season: libraryFiles.season,
+      episode: libraryFiles.episode,
+      episodeEnd: libraryFiles.episodeEnd,
+      episodes: libraryFiles.episodes,
+      mtime: sql<number | null>`json_extract(${libraryFiles.media}, '$.mtime')`,
+      updatedAt: libraryFiles.updatedAt,
+    })
+    .from(libraryFiles)
+    .all();
 }
 
 export function getLibraryFileById(db: AnyDb, id: number): LibraryFileRow | undefined {
@@ -620,7 +649,7 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
 export function setFilmInfo(
   db: AnyDb,
   title: Pick<LibraryTitleRow, "id" | "externalId">,
-  info: { genres?: string[]; overview?: string; imdbId?: string; language?: string },
+  info: { genres?: string[]; overview?: string; backdrop?: string; imdbId?: string; language?: string },
   now = new Date(),
 ): void {
   db.update(libraryTitles)
@@ -628,6 +657,9 @@ export function setFilmInfo(
       genres: info.genres ?? [],
       overview: info.overview ?? null,
       ...(info.imdbId ? { imdbId: info.imdbId } : {}),
+      // Never over a picture that is there: the user may have chosen it
+      ...(info.backdrop ? { backdrop: sql`coalesce(${libraryTitles.backdrop}, ${info.backdrop})` } : {}),
+      infoVersion: INFO_VERSION,
       infoLanguage: info.language ?? null,
       infoAt: now,
     })

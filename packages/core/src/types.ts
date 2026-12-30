@@ -215,6 +215,8 @@ export type EpisodeInfo = {
   id?: string;
   /** Minutes this episode runs; TVmaze counts the time slot, with its ads. */
   runtime?: number;
+  /** A picture of the episode (URL). */
+  still?: string;
 };
 
 export type EpisodeOrder = "aired" | "dvd" | "absolute";

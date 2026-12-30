@@ -9,7 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { isInside, realpathLoose } from "@namarr/core";
+import { isInside, realpathLoose, SUBTITLE_EXTENSIONS, subtitleLanguage } from "@namarr/core";
 import { rangeResponse } from "./stream.server.ts";
 
 /** Holds a film with a long pause, or one paused over night. */
@@ -18,6 +18,8 @@ export const LINK_IDLE_MS = 12 * 3600_000;
 export const LINK_MAX_MS = 24 * 3600_000;
 /** Links kept; the oldest goes first. */
 export const LINK_LIMIT = 500;
+/** Subtitle files handed out with one video at most. */
+const SUBTITLE_LIMIT = 30;
 /** Read from the file at once. */
 const CHUNK = 512 * 1024;
 
@@ -27,7 +29,18 @@ export type LinkedFile = { id: number; path: string };
 type Identity = { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint };
 
 type Link = LinkedFile &
-  Identity & { session?: string; created: number; used: number /** Ends each transfer that runs. */; running: Set<() => void> };
+  Identity & {
+    /** For a subtitle file: the video it lies next to, as the library has it. */
+    video?: string;
+    session?: string;
+    created: number;
+    used: number;
+    /** Ends each transfer that runs. */
+    running: Set<() => void>;
+  };
+
+/** Who asked, and whether anything was revoked since. */
+type Asked = { session?: string; epoch: number; mark: number };
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -78,17 +91,48 @@ export class PlayLinks {
 
   /**
    * The path of a new link, `/play/<token>/<file name>`; `undefined` when the file cannot be read or lies
-   * outside `roots`, or the asker was signed out meanwhile. `session`: the hash of the browser session that asked,
-   * so that signing out ends it.
+   * outside `roots`, or the asker was signed out meanwhile. `session`: the hash of the browser session or the
+   * API token that asked, so that signing out or removing the token ends it.
    */
-  async create(file: LinkedFile, roots: string[], session?: string): Promise<string | undefined> {
+  create(file: LinkedFile, roots: string[], session?: string): Promise<string | undefined> {
     // Read before anything is awaited: the disk may take seconds to spin up
-    const epoch = this.epoch;
-    const mark = this.mark(session);
-    const found = await openInRoots(file.path, roots);
+    return this.add(file, file.path, roots, this.asked(session));
+  }
+
+  /**
+   * As `create`, with a link to each subtitle file next to the video. Those hold as long as the video is in the
+   * library, under the same rules.
+   */
+  async createWithSubtitles(
+    file: LinkedFile,
+    roots: string[],
+    session?: string,
+  ): Promise<{ url: string; subtitles: { language: string; url: string }[] } | undefined> {
+    // Once for all of them: a sign-out in between must not be missed by the later ones
+    const asked = this.asked(session);
+    const url = await this.add(file, file.path, roots, asked);
+    if (!url) return undefined;
+    const subtitles: { language: string; url: string }[] = [];
+    for (const { path: beside, language } of await subtitlesBeside(file.path)) {
+      const link = await this.add(file, beside, roots, asked);
+      if (link) subtitles.push({ language, url: link });
+    }
+    return this.revoked(asked) ? undefined : { url, subtitles };
+  }
+
+  private asked(session: string | undefined): Asked {
+    return { session, epoch: this.epoch, mark: this.mark(session) };
+  }
+
+  private revoked({ session, epoch, mark }: Asked): boolean {
+    return epoch !== this.epoch || mark !== this.mark(session);
+  }
+
+  private async add(file: LinkedFile, target: string, roots: string[], asked: Asked): Promise<string | undefined> {
+    const found = await openInRoots(target, roots);
     if (!found) return undefined;
     await found.handle.close();
-    if (epoch !== this.epoch || mark !== this.mark(session)) return undefined;
+    if (this.revoked(asked)) return undefined;
     const token = randomBytes(32).toString("base64url");
     const now = this.now();
     this.prune(now);
@@ -99,18 +143,19 @@ export class PlayLinks {
     const { dev, ino, size, mtimeNs } = found.stat;
     const link = {
       id: file.id,
-      path: file.path,
+      path: target,
+      video: target === file.path ? undefined : file.path,
       dev,
       ino,
       size,
       mtimeNs,
-      session,
+      session: asked.session,
       created: now,
       used: now,
       running: new Set<() => void>(),
     };
     this.links.set(hash(token), link);
-    return `/play/${token}/${encodeURIComponent(path.basename(file.path))}`;
+    return `/play/${token}/${encodeURIComponent(path.basename(target))}`;
   }
 
   /** Answers a request to `/play/…`. `lookup` and `roots` are what holds now, not when the link was made. */
@@ -124,7 +169,7 @@ export class PlayLinks {
     const link = this.links.get(key);
     if (!link || rest.length || this.expired(link, now) || decoded(name) !== path.basename(link.path)) return gone();
     // Still in the library under this path, and still the same file there
-    const found = lookup(link.id)?.path === link.path ? await openInRoots(link.path, roots) : undefined;
+    const found = lookup(link.id)?.path === (link.video ?? link.path) ? await openInRoots(link.path, roots) : undefined;
     if (!found) return gone();
     const { handle, stat } = found;
     // Revoked while the file was opened
@@ -224,6 +269,32 @@ export class PlayLinks {
   private prune(now: number): void {
     for (const [key, link] of this.links) if (this.expired(link, now)) this.drop(key);
   }
+}
+
+/**
+ * The subtitle files of a video: its name, then language and flags. Not VobSub (`.idx` with `.sub`): a player asks
+ * for the second file by the name of the first, which a link cannot answer.
+ */
+async function subtitlesBeside(video: string): Promise<{ path: string; language: string }[]> {
+  const folder = path.dirname(video);
+  const fold = (s: string) => s.normalize("NFC").toLowerCase();
+  const stem = `${fold(path.parse(video).name)}.`;
+  const names = (await fs.readdir(folder).catch(() => [])).filter((n) => fold(n).startsWith(stem)).sort();
+  const all = new Set(names.map(fold));
+  return names
+    .filter((name) => {
+      const ext = fold(path.extname(name)).slice(1);
+      if (!SUBTITLE_EXTENSIONS.includes(ext) || ext === "idx") return false;
+      return !(ext === "sub" && all.has(`${fold(name).slice(0, -3)}idx`));
+    })
+    .slice(0, SUBTITLE_LIMIT)
+    .map((name) => {
+      // A forced subtitle has a language too
+      const suffix = fold(name)
+        .slice(stem.length - 1)
+        .replace(/\.forced(?=\.)/g, "");
+      return { path: path.join(folder, name), language: subtitleLanguage(suffix) ?? "und" };
+    });
 }
 
 /** One decoding, never two. */

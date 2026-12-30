@@ -1,3 +1,4 @@
+import type { TokenScope } from "@namarr/db";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
@@ -12,7 +13,7 @@ const KEY = ["api-tokens"];
 export function ApiTokens() {
   const qc = useQueryClient();
   const [name, setName] = useState("");
-  const [scope, setScope] = useState<"all" | "jobs" | "lookup">("jobs");
+  const [scope, setScope] = useState<TokenScope>("jobs");
   const [copied, setCopied] = useState<number>();
   const [confirm, confirmDialog] = useConfirm();
   const tokens = useQuery({ queryKey: KEY, queryFn: () => getApiTokens() });
@@ -33,8 +34,12 @@ export function ApiTokens() {
     },
   });
 
-  const scopeLabel = (s: string) =>
-    s === "jobs" ? m.settings_apiScopeJobs() : s === "lookup" ? m.settings_apiScopeLookup() : m.settings_apiScopeAll();
+  const scopeLabels = {
+    jobs: m.settings_apiScopeJobs,
+    lookup: m.settings_apiScopeLookup,
+    library: m.settings_apiScopeLibrary,
+    all: m.settings_apiScopeAll,
+  };
 
   return (
     <>
@@ -46,7 +51,7 @@ export function ApiTokens() {
           {tokens.data!.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b border-solid border-row py-2">
               <span className="min-w-0 flex-grow basis-40 text-sm [overflow-wrap:anywhere]">{t.name}</span>
-              <span className="text-xs text-muted">{scopeLabel(t.scope)}</span>
+              <span className="text-xs text-muted">{scopeLabels[t.scope]()}</span>
               <span className="font-mono text-xs text-muted">{t.display}…</span>
               <span className="text-xs text-muted">
                 {t.lastUsedAt ? m.settings_apiLastUsed({ ago: ago(t.lastUsedAt) }) : m.settings_apiNeverUsed()}
@@ -112,9 +117,10 @@ export function ApiTokens() {
           />
         </Field>
         <Field label={m.settings_apiScope()} htmlFor="s-api-scope" hint={m.settings_apiScopeHint()}>
-          <Select id="s-api-scope" value={scope} onChange={(e) => setScope(e.target.value as "all" | "jobs" | "lookup")}>
+          <Select id="s-api-scope" value={scope} onChange={(e) => setScope(e.target.value as TokenScope)}>
             <option value="jobs">{m.settings_apiScopeJobs()}</option>
             <option value="lookup">{m.settings_apiScopeLookup()}</option>
+            <option value="library">{m.settings_apiScopeLibrary()}</option>
             <option value="all">{m.settings_apiScopeAll()}</option>
           </Select>
         </Field>

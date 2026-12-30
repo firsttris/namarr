@@ -1,6 +1,6 @@
 import { getSettings } from "@namarr/db";
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
-import { authMethod, crossSiteRefusal, isHookRequest, isLookupRequest, isPublicPath } from "./server/auth.server";
+import { authMethod, crossSiteRefusal, isHookRequest, isLibraryRequest, isLookupRequest, isPublicPath } from "./server/auth.server";
 import { withRequestLang } from "./server/lang.server";
 import { runtime } from "./server/runtime.server";
 
@@ -15,6 +15,7 @@ const authGate = createMiddleware().server(async ({ next, request }) => {
   const method = authMethod(rt, request.headers, Date.now(), {
     jobs: isHookRequest(request.method, url.pathname),
     lookup: isLookupRequest(request.method, url.pathname),
+    library: isLibraryRequest(request.method, url.pathname),
   });
   if (method && url.pathname.startsWith("/api/")) {
     const refused = crossSiteRefusal(request, method, () => getSettings(rt.db).publicUrl);

@@ -214,7 +214,7 @@ describe("TheTVDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
       "GET /v4/movies/603": { data: { id: 603, name: "The Matrix", year: "1999" } },
       "GET /v4/movies/603/extended": { data: extended },
       "GET /v4/series/72073": { data: ds9 },
-      "GET /v4/series/72073/extended?short=true": {
+      "GET /v4/series/72073/extended": {
         data: { genres: [{ name: "Drama" }], originalNetwork: { name: "Syndication" }, lists: null },
       },
       ...extra,
@@ -245,5 +245,26 @@ describe("TheTVDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
     const before = calls.length;
     expect((await tvdb.details("movie", "603")).details).toBeUndefined();
     expect(calls.slice(before).some((c) => c.url.includes("extended"))).toBe(false);
+  });
+});
+
+describe("TheTVDB: Hintergrundbild", () => {
+  const art = [
+    { type: 2, image: "https://artworks.thetvdb.com/poster.jpg", score: 900 },
+    { type: 3, image: "https://artworks.thetvdb.com/titled.jpg", score: 500, language: "eng" },
+    { type: 3, image: "https://artworks.thetvdb.com/plain.jpg", score: 100, language: null },
+    { type: 15, image: "https://artworks.thetvdb.com/film.jpg", score: 1 },
+  ];
+  it("das am besten bewertete ohne Schrift, je nach Film oder Serie", async () => {
+    const { fetchImpl } = fakeFetch({
+      "POST /v4/login": { data: { token: "T" } },
+      "GET /v4/movies/603": { data: { id: 603, name: "The Matrix" } },
+      "GET /v4/movies/603/extended": { data: { artworks: art } },
+      "GET /v4/series/72073": { data: ds9 },
+      "GET /v4/series/72073/extended": { data: { artworks: art } },
+    });
+    const tvdb = new TvdbProvider({ apiKey: "k", fetch: fetchImpl, rateLimit: 1000 });
+    expect((await tvdb.details("series", "72073", { full: true })).details!.backdrop).toBe("https://artworks.thetvdb.com/plain.jpg");
+    expect((await tvdb.details("movie", "603", { full: true })).details!.backdrop).toBe("https://artworks.thetvdb.com/film.jpg");
   });
 });

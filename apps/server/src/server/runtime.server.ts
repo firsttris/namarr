@@ -376,6 +376,7 @@ export function runtime(): Runtime {
     db,
     provider: (source, kind) => provider(getSettings(db), kind === "movie" ? { movies: source } : { series: source }),
     log,
+    episodes: (titleId) => library.refreshSeries(titleId),
     learned: () => bus.emit({ type: "library.updated" }),
   });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });

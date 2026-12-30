@@ -43,6 +43,8 @@ type TvdbSearchResult = {
 };
 type TvdbRecord = { id: number; name: string; year?: string; firstAired?: string; image?: string; originalLanguage?: string };
 type TvdbExtended = {
+  /** `type`: 3 is a series' background, 15 a film's. */
+  artworks?: { type?: number; image?: string; score?: number; language?: string | null }[] | null;
   genres?: { name: string }[] | null;
   /** Lists of titles; the official ones are the collections, the others are made by users. */
   lists?: { id: number; name: string; isOfficial?: boolean }[] | null;
@@ -61,8 +63,11 @@ type TvdbEpisode = {
   name?: string | null;
   aired?: string | null;
   runtime?: number | null;
+  image?: string | null;
 };
 type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] }; links?: { next?: string | null } };
+
+const BACKGROUND = { series: 3, movie: 15 };
 
 const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };
 
@@ -227,28 +232,40 @@ export class TvdbProvider implements MetadataProvider {
   /** Genres and collections are in English unless somebody translated them. */
   private async extended(kind: "movie" | "series", id: string, language?: string): Promise<TitleDetails> {
     const movie = kind === "movie";
-    const res = await this.get<{ data: TvdbExtended }>(
-      `/${movie ? "movies" : "series"}/${id}/extended`,
-      // Without the people, of whom only a film's director counts
-      { short: movie ? undefined : "true" },
-      this.ttl.details,
-      // Pictures, cast and trailers would fill the cache
-      ({ data: d }) => ({
-        data: {
-          genres: d.genres?.map(({ name }) => ({ name })),
-          lists: d.lists?.filter((l) => l.isOfficial).map(({ id, name }) => ({ id, name })),
-          characters: d.characters?.filter((c) => c.peopleType === "Director").map(({ personName }) => ({ personName })),
-          contentRatings: d.contentRatings?.map(({ name, country }) => ({ name, country })),
-          originalNetwork: d.originalNetwork && { name: d.originalNetwork.name },
-          latestNetwork: d.latestNetwork && { name: d.latestNetwork.name },
-        },
-      }),
-    );
+    const ask = (fresh = false) =>
+      this.get<{ data: TvdbExtended }>(
+        `/${movie ? "movies" : "series"}/${id}/extended`,
+        // A series with `short` comes without its pictures
+        {},
+        this.ttl.details,
+        // Other pictures, cast and trailers would fill the cache
+        ({ data: d }) => ({
+          data: {
+            genres: d.genres?.map(({ name }) => ({ name })),
+            lists: d.lists?.filter((l) => l.isOfficial).map(({ id, name }) => ({ id, name })),
+            characters: d.characters?.filter((c) => c.peopleType === "Director").map(({ personName }) => ({ personName })),
+            contentRatings: d.contentRatings?.map(({ name, country }) => ({ name, country })),
+            originalNetwork: d.originalNetwork && { name: d.originalNetwork.name },
+            latestNetwork: d.latestNetwork && { name: d.latestNetwork.name },
+            // The best rated background, without a title written on it where there is one
+            artworks: (d.artworks ?? [])
+              .filter((a) => a.type === BACKGROUND[kind] && a.image)
+              .sort((a, b) => Number(Boolean(a.language)) - Number(Boolean(b.language)) || (b.score ?? 0) - (a.score ?? 0))
+              .slice(0, 1)
+              .map(({ type, image }) => ({ type, image })),
+          },
+        }),
+        fresh,
+      );
+    let res = await ask();
+    // Cached by an earlier version, which kept no pictures
+    if (res?.data && !res.data.artworks) res = await ask(true);
     const d = res?.data;
     const country = RATED_IN[regionOf(language)];
     const details: TitleDetails = {
       genres: d?.genres?.map((g) => g.name).filter(Boolean),
       certification: d?.contentRatings?.find((r) => country && r.country?.toLowerCase() === country)?.name || undefined,
+      backdrop: d?.artworks?.[0]?.image,
     };
     if (!movie) return { ...details, network: d?.originalNetwork?.name || d?.latestNetwork?.name || undefined };
     // A film can be on several: "The Avengers Collection" is meant, not "Marvel Cinematic Universe"
@@ -363,6 +380,7 @@ export class TvdbProvider implements MetadataProvider {
       overview: e.overview?.trim() || undefined,
       id: e.id ? String(e.id) : undefined,
       runtime: e.runtime || undefined,
+      still: e.image || undefined,
     };
   }
 }
