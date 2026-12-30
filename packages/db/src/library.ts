@@ -393,6 +393,9 @@ export function listLibraryFileRefs(db: AnyDb) {
   return db
     .select({
       titleId: libraryFiles.titleId,
+      path: libraryFiles.path,
+      quality: libraryFiles.quality,
+      resolution: sql<string | null>`json_extract(${libraryFiles.media}, '$.resolution')`,
       season: libraryFiles.season,
       episode: libraryFiles.episode,
       episodeEnd: libraryFiles.episodeEnd,
