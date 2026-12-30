@@ -7,7 +7,7 @@ import type { MediaCandidate } from "@namarr/core";
 import { type Db, getSettings, listLibraryTitles } from "@namarr/db";
 import type { ProviderError } from "@namarr/providers";
 import { tmdbRating } from "./film-info.server.ts";
-import { type ApiRatings, etagged, ratingsOf, titleDetail, within } from "./library-api.server.ts";
+import { type ApiRatings, etagged, hasTheme, ratingsOf, titleDetail, within } from "./library-api.server.ts";
 import type { OmdbLookup } from "./omdb.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -26,7 +26,7 @@ export type ApiLookup = {
   backdrop: string | null;
   trailer: string | null;
   ratings: ApiRatings;
-  /** Only a title of the library can have a theme song; namarr does not hand out any yet. */
+  /** Only a title of the library can have a theme song: `GET /api/library/titles/:titleId/theme`. */
   theme: boolean;
 };
 
@@ -94,7 +94,7 @@ function load(rt: Pick<Runtime, "db" | "provider" | "omdb">, kind: Kind, imdbId:
 }
 
 /** The title of the library with this IMDb ID, else with this TMDB or TheTVDB ID. */
-function inLibrary(db: Db, kind: Kind, imdbId: string, tmdbId?: string, tvdbId?: string): ApiLookup | undefined {
+function inLibrary(db: Db, kind: Kind, imdbId: string, tmdbId?: string, tvdbId?: string): (ApiLookup & { titleId: number }) | undefined {
   for (const t of listLibraryTitles(db)) {
     const same =
       t.imdbId === imdbId ||
@@ -143,7 +143,8 @@ export async function lookupResponse(
   const fail = (status: number, error: string) => Response.json({ error }, { status });
   if ((kind !== "movie" && kind !== "series") || !IMDB_ID.test(imdbId)) return fail(400, "bad-request");
   const stored = inLibrary(rt.db, kind, imdbId);
-  if (stored) return etagged(stored, headers);
+  const own = async (known: ApiLookup & { titleId: number }) => etagged({ ...known, theme: await hasTheme(rt.db, known.titleId) }, headers);
+  if (stored) return own(stored);
   if (!getSettings(rt.db).tmdbApiKey) return fail(503, "not-set-up");
   let found: Found | undefined;
   try {
@@ -157,5 +158,6 @@ export async function lookupResponse(
   if (!found) return fail(404, "not-found");
   // Also a title whose IMDb ID is not known yet
   const { id, ids } = found.candidate;
-  return etagged(inLibrary(rt.db, kind, imdbId, id, ids?.tvdb) ?? answerOf(rt.db, kind, imdbId, found), headers);
+  const late = inLibrary(rt.db, kind, imdbId, id, ids?.tvdb);
+  return late ? own(late) : etagged(answerOf(rt.db, kind, imdbId, found), headers);
 }

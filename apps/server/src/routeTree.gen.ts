@@ -43,6 +43,7 @@ import { Route as ApiLibraryFilesFileIdProgressRouteImport } from './routes/api/
 import { Route as ApiLibraryFilesFileIdStreamRouteImport } from './routes/api/library.files.$fileId.stream'
 import { Route as ApiLibraryFilesFileIdSubtitlesRouteImport } from './routes/api/library.files.$fileId.subtitles'
 import { Route as ApiLibraryLookupKindImdbIdRouteImport } from './routes/api/library.lookup.$kind.$imdbId'
+import { Route as ApiLibraryTitlesTitleIdThemeRouteImport } from './routes/api/library.titles.$titleId_.theme'
 import { Route as ApiV3MovieLookupImdbRouteImport } from './routes/api/v3.movie.lookup.imdb'
 
 const IndexRoute = IndexRouteImport.update({
@@ -221,6 +222,12 @@ const ApiLibraryLookupKindImdbIdRoute =
     path: '/api/library/lookup/$kind/$imdbId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiLibraryTitlesTitleIdThemeRoute =
+  ApiLibraryTitlesTitleIdThemeRouteImport.update({
+    id: '/$titleId_/theme',
+    path: '/$titleId/theme',
+    getParentRoute: () => ApiLibraryTitlesRoute,
+  } as any)
 const ApiV3MovieLookupImdbRoute = ApiV3MovieLookupImdbRouteImport.update({
   id: '/imdb',
   path: '/imdb',
@@ -262,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/library/files/$fileId/subtitles': typeof ApiLibraryFilesFileIdSubtitlesRoute
   '/api/library/lookup/$kind/$imdbId': typeof ApiLibraryLookupKindImdbIdRoute
+  '/api/library/titles/$titleId/theme': typeof ApiLibraryTitlesTitleIdThemeRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRoutesByTo {
@@ -299,6 +307,7 @@ export interface FileRoutesByTo {
   '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/library/files/$fileId/subtitles': typeof ApiLibraryFilesFileIdSubtitlesRoute
   '/api/library/lookup/$kind/$imdbId': typeof ApiLibraryLookupKindImdbIdRoute
+  '/api/library/titles/$titleId/theme': typeof ApiLibraryTitlesTitleIdThemeRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRoutesById {
@@ -337,6 +346,7 @@ export interface FileRoutesById {
   '/api/library/files/$fileId/stream': typeof ApiLibraryFilesFileIdStreamRoute
   '/api/library/files/$fileId/subtitles': typeof ApiLibraryFilesFileIdSubtitlesRoute
   '/api/library/lookup/$kind/$imdbId': typeof ApiLibraryLookupKindImdbIdRoute
+  '/api/library/titles/$titleId_/theme': typeof ApiLibraryTitlesTitleIdThemeRoute
   '/api/v3/movie/lookup/imdb': typeof ApiV3MovieLookupImdbRoute
 }
 export interface FileRouteTypes {
@@ -376,6 +386,7 @@ export interface FileRouteTypes {
     | '/api/library/files/$fileId/stream'
     | '/api/library/files/$fileId/subtitles'
     | '/api/library/lookup/$kind/$imdbId'
+    | '/api/library/titles/$titleId/theme'
     | '/api/v3/movie/lookup/imdb'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -413,6 +424,7 @@ export interface FileRouteTypes {
     | '/api/library/files/$fileId/stream'
     | '/api/library/files/$fileId/subtitles'
     | '/api/library/lookup/$kind/$imdbId'
+    | '/api/library/titles/$titleId/theme'
     | '/api/v3/movie/lookup/imdb'
   id:
     | '__root__'
@@ -450,6 +462,7 @@ export interface FileRouteTypes {
     | '/api/library/files/$fileId/stream'
     | '/api/library/files/$fileId/subtitles'
     | '/api/library/lookup/$kind/$imdbId'
+    | '/api/library/titles/$titleId_/theme'
     | '/api/v3/movie/lookup/imdb'
   fileRoutesById: FileRoutesById
 }
@@ -728,6 +741,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLibraryLookupKindImdbIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/library/titles/$titleId_/theme': {
+      id: '/api/library/titles/$titleId_/theme'
+      path: '/$titleId/theme'
+      fullPath: '/api/library/titles/$titleId/theme'
+      preLoaderRoute: typeof ApiLibraryTitlesTitleIdThemeRouteImport
+      parentRoute: typeof ApiLibraryTitlesRoute
+    }
     '/api/v3/movie/lookup/imdb': {
       id: '/api/v3/movie/lookup/imdb'
       path: '/imdb'
@@ -751,10 +771,12 @@ const ApiJobsRouteWithChildren =
 
 interface ApiLibraryTitlesRouteChildren {
   ApiLibraryTitlesTitleIdRoute: typeof ApiLibraryTitlesTitleIdRoute
+  ApiLibraryTitlesTitleIdThemeRoute: typeof ApiLibraryTitlesTitleIdThemeRoute
 }
 
 const ApiLibraryTitlesRouteChildren: ApiLibraryTitlesRouteChildren = {
   ApiLibraryTitlesTitleIdRoute: ApiLibraryTitlesTitleIdRoute,
+  ApiLibraryTitlesTitleIdThemeRoute: ApiLibraryTitlesTitleIdThemeRoute,
 }
 
 const ApiLibraryTitlesRouteWithChildren =

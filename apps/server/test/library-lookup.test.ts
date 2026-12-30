@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type Db, getSettings, openDatabase, replaceImdbRatings, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { ProviderError, TmdbProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -240,6 +243,21 @@ describe("Bibliotheks-API: Nachschlagen eines Titels, der doch in der Bibliothek
     setSettings(rt.db, { tmdbApiKey: undefined });
     expect(await body()).toMatchObject({ titleId: id, title: "Gespeichert", theme: false });
     expect(asked).toEqual([]);
+  });
+
+  it("sagt, ob der Titel in der Bibliothek ein Titellied hat", async () => {
+    const root = await mkdtemp(join(tmpdir(), "namarr-lookup-"));
+    try {
+      await mkdir(join(root, "Film (1999)"));
+      await writeFile(join(root, "Film (1999)/Film.mkv"), "x");
+      await writeFile(join(root, "Film (1999)/theme.mp3"), "x");
+      setSettings(rt.db, { folders: [{ path: root, name: "Filme", kind: "movies" }] });
+      const title = upsertLibraryTitle(rt.db, { provider: "tmdb", externalId: "603", kind: "movie", title: "Matrix", rootFolder: root });
+      upsertLibraryFile(rt.db, { titleId: title.id, path: join(root, "Film (1999)/Film.mkv"), size: 1 });
+      expect(await body()).toMatchObject({ titleId: title.id, theme: true });
+    } finally {
+      await rm(root, { recursive: true });
+    }
   });
 
   it("findet eine Serie von TheTVDB ohne IMDb- und TMDB-Nummer über die TVDB-Nummer", async () => {
