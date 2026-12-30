@@ -167,8 +167,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
 - **The trailer** (`trailer`, only for one title) is `https://www.youtube.com/watch?v=…` or `null`: in the language of
   the settings, else English, else any other ([where it comes from](metadata.md#descriptions-and-trailers)).
 - **Ratings** (`ratings`, only for one title): `imdb: { value, votes }` (0-10), `rottenTomatoes` (percent),
-  `metacritic` (0-100) and `tmdb: { value, votes }` (0-10), each `null` where there is none. They are what is stored: the
-  request asks no source. `imdb`, `rottenTomatoes` and `metacritic` are only there with
+  `metacritic` (0-100) and `tmdb: { value, votes }` (0-10), each `null` where there is none. They are what is stored;
+  only OMDb is asked for a title it has not answered about yet, for 2.5 seconds at most. `imdb`, `rottenTomatoes` and `metacritic` are only there with
   [IMDb ratings](library.md#imdb-ratings) and critics' ratings turned on. TheTVDB titles have a `tmdb` rating where
   their TMDB ID is known and TMDB's API key is set.
 - **The theme song:** `theme` (only for one title) says whether there is one. `…/theme` answers with the file itself

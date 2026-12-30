@@ -14,7 +14,7 @@ import {
   upsertLibraryFile,
   upsertLibraryTitle,
 } from "@namarr/db";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiTokenOwner,
   authMethod,
@@ -27,7 +27,8 @@ import {
   signOut,
 } from "~/server/auth.server";
 import { readEnv } from "~/server/env.server";
-import { listTitles, playLink, titleDetail, titlesResponse } from "~/server/library-api.server";
+import { listTitles, playLink, titleAnswer, titleDetail, titlesResponse } from "~/server/library-api.server";
+import { OmdbRatings } from "~/server/omdb.server";
 import { PlayLinks } from "~/server/play-links.server";
 
 let dir = "";
@@ -237,6 +238,37 @@ describe("Bibliotheks-API: lesen", () => {
     expect(titleDetail(db, series.id)!.ratings).toEqual(none);
     setSettings(db, { critics: { enabled: false } });
     expect(titleDetail(db, film.id)!.ratings).toMatchObject({ rottenTomatoes: null, metacritic: null });
+  });
+
+  it("fragt OMDb beim ersten Öffnen eines Titels, danach nicht mehr, und wartet nicht auf eine Antwort, die ausbleibt", async () => {
+    const { db, film } = await library();
+    setSettings(db, { critics: { enabled: true }, omdbApiKey: "key" });
+    let calls = 0;
+    const service = (answer: () => Promise<Response>) =>
+      new OmdbRatings({
+        db,
+        log: console,
+        fetch: () => {
+          calls++;
+          return answer();
+        },
+      });
+    const silent = service(() => new Promise(() => {}));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const waiting = titleAnswer({ db, omdb: silent }, film.id);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect((await waiting)!.ratings).toMatchObject({ rottenTomatoes: null, metacritic: null });
+    } finally {
+      vi.useRealTimers();
+    }
+    const omdb = service(async () =>
+      Response.json({ Response: "True", imdbID: "tt0133093", Metascore: "73", Ratings: [{ Source: "Rotten Tomatoes", Value: "83%" }] }),
+    );
+    for (let i = 0; i < 2; i++)
+      expect((await titleAnswer({ db, omdb }, film.id))!.ratings).toMatchObject({ rottenTomatoes: 83, metacritic: 73 });
+    expect(calls).toBe(2);
+    expect(await titleAnswer({ db, omdb }, 999)).toBeUndefined();
   });
 
   it("eine Serie nach Staffeln, nur Folgen mit Datei, eine Doppelfolge an beiden", async () => {
