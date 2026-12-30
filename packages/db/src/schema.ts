@@ -459,7 +459,7 @@ export const sessions = sqliteTable(
   (t) => [index("sessions_expires_idx").on(t.expiresAt)],
 );
 
-export const TOKEN_SCOPES = ["all", "jobs", "lookup"] as const;
+export const TOKEN_SCOPES = ["all", "jobs", "lookup", "library"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 /**
@@ -471,7 +471,7 @@ export const apiTokens = sqliteTable("api_tokens", {
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
   display: text("display").notNull(),
-  /** `jobs`: hook only; `lookup`: Arr-compatible metadata lookup only (Quasarr). */
+  /** `jobs`: hook only; `lookup`: Arr-compatible metadata lookup only (Quasarr); `library`: reading and playing the library. */
   scope: text("scope", { enum: TOKEN_SCOPES }).notNull().default("all"),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
@@ -501,18 +501,22 @@ export const libraryTitles = sqliteTable(
     ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
     ignoredSeasons: text("ignored_seasons_json", { mode: "json" }).$type<number[]>().notNull().default([]),
     episodesRefreshedAt: integer("episodes_refreshed_at", { mode: "timestamp_ms" }),
+    /** What the stored episode list holds (`EPISODES_VERSION`); older: it is read once more. */
+    episodesVersion: integer("episodes_version"),
     /** Movies: how long the source says it runs, in minutes. */
     runtime: integer("runtime"),
     /** Movies: the series of films it belongs to (`library_collections`). */
     collectionId: text("collection_id"),
     /** When `runtime` and `collectionId` were looked up; null: not yet. */
     detailsRefreshedAt: integer("details_refreshed_at", { mode: "timestamp_ms" }),
-    /** Movies, for sorting out: genres and plot as the source writes them, and when they were asked for. */
+    /** Genres and plot as the source writes them, and when they were asked for. */
     genres: text("genres_json", { mode: "json" }).$type<string[]>(),
     overview: text("overview"),
     infoAt: integer("info_at", { mode: "timestamp_ms" }),
     /** The language genres and plot were asked in. */
     infoLanguage: text("info_language"),
+    /** What was taken from that answer (`INFO_VERSION`); older: it is asked once more. */
+    infoVersion: integer("info_version"),
     /** When namarr took the title in; null: not known, then the date of its oldest file stands for it. */
     addedAt: integer("added_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
@@ -539,6 +543,9 @@ export const libraryEpisodes = sqliteTable(
     airDate: text("air_date"),
     /** Minutes, as the source says; null: it does not, or the list was read before this column. */
     runtime: integer("runtime"),
+    /** What happens, and a picture of it (URL); null: the source has none, or it was not read yet. */
+    overview: text("overview"),
+    still: text("still"),
     ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [

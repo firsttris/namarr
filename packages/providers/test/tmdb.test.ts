@@ -410,3 +410,23 @@ describe("Filmreihen", () => {
     expect(new RoutedProvider(new TvmazeProvider(), tmdb).collection).toBeUndefined();
   });
 });
+
+describe("TMDB: Folgenbild und Inhalt", () => {
+  it("kommen aus der Staffelliste, ohne Anfrage je Folge", async () => {
+    const { fetchImpl, calls } = fakeFetch({
+      "GET /3/tv/1?*": { id: 1, name: "Dark", seasons: [{ season_number: 1, episode_count: 2 }] },
+      "GET /3/tv/1/season/1*": {
+        episodes: [
+          { season_number: 1, episode_number: 1, name: "Geheimnisse", overview: "Ein Junge fehlt.", still_path: "/s.jpg" },
+          { season_number: 1, episode_number: 2, name: "Lügen", overview: "", still_path: null },
+        ],
+      },
+    });
+    const provider = new TmdbProvider({ apiKey: "k", language: "de-DE", fetch: fetchImpl, rateLimit: 1000 });
+    expect((await provider.episodes("1")).map((e) => [e.overview, e.still])).toEqual([
+      ["Ein Junge fehlt.", "https://image.tmdb.org/t/p/w300/s.jpg"],
+      [undefined, undefined],
+    ]);
+    expect(calls).toHaveLength(2);
+  });
+});

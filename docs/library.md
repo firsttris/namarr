@@ -486,11 +486,12 @@ gets the unchanged file over HTTP from namarr: no share to set up, nothing is co
 | Computer | **Download playlist** gives a small `.m3u` file; open it with VLC or mpv. |
 | Desktop app (AppImage) | **Open on this computer** starts the program your system has for videos (`xdg-open`). |
 
-**Copy link** works everywhere, for example for *Open network stream* in a player.
+**Copy link** works everywhere, for example for *Open network stream* in a player. A program of your own can list
+the library and ask for such links through the [library API](installation.md#library-api).
 
 **The link** needs no sign-in, because a player cannot sign in: whoever has it can watch this one file, and nothing
 else. It works for 12 hours from its last use, 24 hours at most. It ends earlier when you sign out of the browser that
-made it, change the password, restart namarr, or when the file is renamed, replaced or removed; signing out and a new
+made it (or remove the token that asked through the API), change the password, restart namarr, or when the file is renamed, replaced or removed; signing out and a new
 password also break off what a player is just receiving. On a network drive that numbers its files anew after a
 reconnect, a link can end early; get a new one then. While a player reads, the nightly
 [file check](#silent-damage) waits. The file has to lie in
@@ -512,7 +513,8 @@ access_control:
 namarr itself checks the secret in the path. Such a proxy, like any web server in between, may write the path to its
 log.
 
-**Subtitle files** next to the video are not handed over: VLC on the computer refuses them from a playlist, mpv does not
+**Subtitle files** next to the video are not handed over here (the [library API](installation.md#library-api) has
+them): VLC on the computer refuses them from a playlist, mpv does not
 read VLC's options there, and VLC for Android takes only a file on the device. Subtitles inside the video are there as
 usual.
 

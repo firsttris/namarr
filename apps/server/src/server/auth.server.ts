@@ -6,6 +6,7 @@ import {
   type Db,
   deleteSession,
   deleteSessions,
+  findApiTokenId,
   getUser,
   insertApiToken,
   sessionValid,
@@ -40,8 +41,8 @@ export type AuthContext = {
 };
 
 /** How a request is signed in: proxy header, browser session, or the API token. */
-/** `jobs-token`: hook only; `lookup-token`: Arr-compatible metadata lookup only; see {@link authMethod}. */
-export type AuthMethod = "proxy" | "session" | "token" | "jobs-token" | "lookup-token";
+/** `jobs-token`: hook only; `lookup-token`: Arr-compatible metadata lookup only; `library-token`: the library API; see {@link authMethod}. */
+export type AuthMethod = "proxy" | "session" | "token" | "jobs-token" | "lookup-token" | "library-token";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -66,6 +67,7 @@ function tokenMethod({ env, db }: AuthContext, candidate: string, now: number): 
   if (scope === "all") return "token";
   if (scope === "jobs") return "jobs-token";
   if (scope === "lookup") return "lookup-token";
+  if (scope === "library") return "library-token";
   return undefined;
 }
 
@@ -119,17 +121,18 @@ export const sessionToken = (headers: Headers) => cookie(headers.get("cookie"), 
  * or a token from the settings. Arr-compatible lookup routes (`lookup`) also accept `X-Api-Key`.
  * Without a session or token nothing is open: on a server the account is set up first, the
  * desktop window signs in with the token of its run.
- * Scoped tokens (`jobs`, `lookup`) only count where the caller says so, so a new route is closed to them.
+ * Scoped tokens (`jobs`, `lookup`, `library`) only count where the caller says so, so a new route is closed to them.
  */
 export function authMethod(
   ctx: AuthContext,
   headers: Headers,
   now = Date.now(),
-  options: { jobs?: boolean; lookup?: boolean } = {},
+  options: { jobs?: boolean; lookup?: boolean; library?: boolean } = {},
 ): AuthMethod | undefined {
   const method = anyAuthMethod(ctx, headers, now, options);
   if (method === "jobs-token" && !options.jobs) return undefined;
   if (method === "lookup-token" && !options.lookup) return undefined;
+  if (method === "library-token" && !options.library) return undefined;
   return method;
 }
 
@@ -154,17 +157,46 @@ export const isLookupRequest = (method: string, pathname: string) => method === 
 /** The sign-in check of the Arr lookup routes (accepts `X-Api-Key` and `lookup`-scoped tokens). */
 export const mayUseLookup = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { lookup: true }) !== undefined;
 
+/** GET /api/library/titles and /api/library/titles/:id, POST /api/library/files/:id/play: the library API. */
+export const isLibraryRequest = (method: string, pathname: string) =>
+  (method === "GET" && /^\/api\/library\/titles(\/\d+)?$/.test(pathname)) ||
+  (method === "POST" && /^\/api\/library\/files\/\d+\/play$/.test(pathname));
+
+/** The sign-in check of the library API. */
+export const mayUseLibrary = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { library: true }) !== undefined;
+
+/** Whose the play links of a removed token are. */
+export const apiTokenOwner = (id: number) => `token:${id}`;
+
+/**
+ * Whom a play link belongs to, so that it ends with that: the browser session, or the token from the settings. None
+ * for a proxy login and `NAMARR_TOKEN`, which nothing ends while namarr runs.
+ */
+export function linkOwner(ctx: AuthContext, headers: Headers): string | undefined {
+  const method = authMethod(ctx, headers, Date.now(), { library: true });
+  if (method === "session") return hashSessionToken(sessionToken(headers)!);
+  if (method !== "token" && method !== "library-token") return undefined;
+  const candidate = presentedToken(headers);
+  const id = candidate === undefined ? undefined : findApiTokenId(ctx.db, hashApiToken(candidate));
+  return id === undefined ? undefined : apiTokenOwner(id);
+}
+
+/** The token of `Authorization: Bearer`, or the password of Basic auth. */
+function presentedToken(headers: Headers): string | undefined {
+  const auth = headers.get("authorization") ?? "";
+  if (auth.startsWith("Bearer ")) return auth.slice(7).trim();
+  if (!auth.startsWith("Basic ")) return undefined;
+  const decoded = Buffer.from(auth.slice(6), "base64").toString("utf8");
+  return decoded.slice(decoded.indexOf(":") + 1);
+}
+
 function anyAuthMethod(ctx: AuthContext, headers: Headers, now: number, options: { lookup?: boolean } = {}): AuthMethod | undefined {
   const { env, db } = ctx;
   if (env.authHeader && headers.get(env.authHeader)) return "proxy";
   const session = sessionToken(headers);
   if (session && sessionValid(db, hashSessionToken(session), new Date(now))) return "session";
-  const auth = headers.get("authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return tokenMethod(ctx, auth.slice(7).trim(), now);
-  if (auth.startsWith("Basic ")) {
-    const decoded = Buffer.from(auth.slice(6), "base64").toString("utf8");
-    return tokenMethod(ctx, decoded.slice(decoded.indexOf(":") + 1), now);
-  }
+  const presented = presentedToken(headers);
+  if (presented !== undefined) return tokenMethod(ctx, presented, now);
   if (options.lookup) {
     const apiKey = headers.get("x-api-key")?.trim();
     if (apiKey) return tokenMethod(ctx, apiKey, now);
@@ -359,8 +391,8 @@ export function crossSiteRefusal(
   method: AuthMethod | undefined,
   publicUrl: () => string | undefined = () => undefined,
 ): string | undefined {
-  if (!method || method === "token" || method === "jobs-token" || method === "lookup-token" || SAFE_METHODS.has(req.method))
-    return undefined;
+  // Only what a browser sends on its own can be abused from another page
+  if ((method !== "session" && method !== "proxy") || SAFE_METHODS.has(req.method)) return undefined;
   const allowed = [new URL(req.url).origin];
   const own = publicUrl();
   if (own) {

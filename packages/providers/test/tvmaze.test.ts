@@ -79,3 +79,25 @@ describe("TVmaze-Provider", () => {
     expect(calls.some((c) => c.url.startsWith("/search"))).toBe(false);
   });
 });
+
+describe("TVmaze: Details und Bilder", () => {
+  it("Genres, Inhalt ohne HTML, Hintergrundbild und Folgenbild aus den Antworten, die ohnehin kommen", async () => {
+    const images = [
+      { type: "poster", main: true, resolutions: { original: { url: "https://static.tvmaze.com/poster.jpg" } } },
+      { type: "background", main: false, resolutions: { original: { url: "https://static.tvmaze.com/second.jpg" } } },
+      { type: "background", main: true, resolutions: { original: { url: "https://static.tvmaze.com/back.jpg" } } },
+    ];
+    const f = fakeFetch({
+      "GET /shows/530?embed=images": { ...ds9, genres: ["Drama"], summary: "<p>A station.</p>", _embedded: { images } },
+      "GET /shows/530/episodes?specials=1": [{ season: 1, number: 1, image: { medium: "https://static.tvmaze.com/e1.jpg" } }],
+    });
+    const provider = new TvmazeProvider({ fetch: f.fetchImpl, baseUrl: "https://api.test" });
+    expect((await provider.details("series", "530", { full: true })).details).toEqual({
+      genres: ["Drama"],
+      overview: "A station.",
+      backdrop: "https://static.tvmaze.com/back.jpg",
+    });
+    expect((await provider.episodes("530"))[0]!.still).toBe("https://static.tvmaze.com/e1.jpg");
+    expect(f.calls).toHaveLength(2);
+  });
+});

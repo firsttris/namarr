@@ -1,4 +1,4 @@
-import type { AnswerListener, EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
+import type { AnswerListener, DetailsOptions, EpisodeInfo, ExternalIds, MediaCandidate, MetadataProvider } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { ProviderError, ProviderHttp, yearOf } from "./http.ts";
@@ -19,6 +19,9 @@ type TvmazeShow = {
   rating?: { average?: number | null } | null;
   network?: { country?: { code?: string } | null } | null;
   webChannel?: { country?: { code?: string } | null } | null;
+  genres?: string[];
+  summary?: string | null;
+  _embedded?: { images?: { type?: string; main?: boolean; resolutions?: { original?: { url?: string } } }[] };
 };
 type TvmazeEpisode = {
   id?: number;
@@ -29,6 +32,7 @@ type TvmazeEpisode = {
   airdate?: string | null;
   type?: string;
   runtime?: number | null;
+  image?: { medium?: string | null } | null;
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -109,11 +113,20 @@ export class TvmazeProvider implements MetadataProvider {
     return (res ?? []).slice(0, 10).map((r) => this.show(r.show));
   }
 
-  async details(kind: "movie" | "series", id: string) {
+  async details(kind: "movie" | "series", id: string, opts?: DetailsOptions) {
     if (kind === "movie") throw new ProviderError(msg("providers_tvmaze_noMovies"));
-    const show = await this.get<TvmazeShow>(`/shows/${id}`, this.ttl.details);
+    // https://www.tvmaze.com/api#embedding: the pictures come with the show
+    const show = await this.get<TvmazeShow>(`/shows/${id}${opts?.full ? "?embed=images" : ""}`, this.ttl.details);
     if (!show) throw new ProviderError(msg("providers_tvmaze_idNotFound", { id }), 404);
-    return this.show(show);
+    const found = this.show(show);
+    if (!opts?.full) return found;
+    const backgrounds = show._embedded?.images?.filter((i) => i.type === "background") ?? [];
+    found.details = {
+      genres: show.genres,
+      overview: plainText(show.summary),
+      backdrop: (backgrounds.find((i) => i.main) ?? backgrounds[0])?.resolutions?.original?.url,
+    };
+    return found;
   }
 
   async findById(kind: "movie" | "series", ids: ExternalIds) {
@@ -142,6 +155,7 @@ export class TvmazeProvider implements MetadataProvider {
         overview: plainText(e.summary),
         id: e.id ? String(e.id) : undefined,
         runtime: e.runtime || undefined,
+        still: e.image?.medium || undefined,
       };
       out.push(info);
     }

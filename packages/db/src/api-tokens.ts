@@ -37,6 +37,9 @@ export function touchApiToken(db: AnyDb, tokenHash: string, now = new Date()): T
   return row.scope;
 }
 
+export const findApiTokenId = (db: AnyDb, tokenHash: string): number | undefined =>
+  db.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.tokenHash, tokenHash)).get()?.id;
+
 export function deleteApiToken(db: AnyDb, id: number): void {
   db.delete(apiTokens).where(eq(apiTokens.id, id)).run();
 }

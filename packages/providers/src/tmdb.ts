@@ -29,6 +29,7 @@ export type TmdbOptions = {
 
 const IMAGE_BASE = "https://image.tmdb.org/t/p/w185";
 const BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
+const STILL_BASE = "https://image.tmdb.org/t/p/w300";
 const yearOf = (date?: string | null) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);
 
 type TmdbExternalIds = { imdb_id?: string | null; tvdb_id?: number | null };
@@ -101,6 +102,7 @@ export function dropPlaceholderTitles(episodes: EpisodeInfo[]): EpisodeInfo[] {
 type TmdbEpisode = {
   id?: number;
   overview?: string | null;
+  still_path?: string | null;
   season_number: number;
   episode_number: number;
   name?: string;
@@ -478,6 +480,7 @@ export class TmdbProvider implements MetadataProvider {
       overview: e.overview?.trim() || undefined,
       id: e.id ? String(e.id) : undefined,
       runtime: e.runtime || undefined,
+      still: e.still_path ? STILL_BASE + e.still_path : undefined,
     };
   }
 
@@ -512,6 +515,7 @@ export class TmdbProvider implements MetadataProvider {
           title: e.name || undefined,
           airDate: e.air_date || undefined,
           overview: e.overview?.trim() || undefined,
+          still: e.still_path ? STILL_BASE + e.still_path : undefined,
           id: e.id ? String(e.id) : undefined,
         });
       }

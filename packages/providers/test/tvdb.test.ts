@@ -1,7 +1,7 @@
 import { matchAll, parse } from "@namarr/core";
 import { describe, expect, it } from "vitest";
 import { text } from "../../core/test/text.ts";
-import { ProviderError, TvdbProvider } from "../src/index.ts";
+import { MemoryCache, ProviderError, TvdbProvider } from "../src/index.ts";
 import { fakeFetch, status } from "./fake-fetch.ts";
 
 const ds9 = {
@@ -214,7 +214,7 @@ describe("TheTVDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
       "GET /v4/movies/603": { data: { id: 603, name: "The Matrix", year: "1999" } },
       "GET /v4/movies/603/extended": { data: extended },
       "GET /v4/series/72073": { data: ds9 },
-      "GET /v4/series/72073/extended?short=true": {
+      "GET /v4/series/72073/extended": {
         data: { genres: [{ name: "Drama" }], originalNetwork: { name: "Syndication" }, lists: null },
       },
       ...extra,
@@ -245,5 +245,64 @@ describe("TheTVDB: Filmreihe, Genres, Regie, Freigabe, Sender", () => {
     const before = calls.length;
     expect((await tvdb.details("movie", "603")).details).toBeUndefined();
     expect(calls.slice(before).some((c) => c.url.includes("extended"))).toBe(false);
+  });
+});
+
+describe("TheTVDB: Hintergrundbild", () => {
+  const art = [
+    { type: 2, image: "https://artworks.thetvdb.com/poster.jpg", score: 900 },
+    { type: 3, image: "https://artworks.thetvdb.com/titled.jpg", score: 500, language: "eng" },
+    { type: 3, image: "https://artworks.thetvdb.com/plain.jpg", score: 100, language: null },
+    { type: 15, image: "https://artworks.thetvdb.com/film.jpg", score: 1 },
+  ];
+  it("das am besten bewertete ohne Schrift, je nach Film oder Serie", async () => {
+    const { fetchImpl } = fakeFetch({
+      "POST /v4/login": { data: { token: "T" } },
+      "GET /v4/movies/603": { data: { id: 603, name: "The Matrix" } },
+      "GET /v4/movies/603/extended": { data: { artworks: art } },
+      "GET /v4/series/72073": { data: ds9 },
+      "GET /v4/series/72073/extended": { data: { artworks: art } },
+    });
+    const tvdb = new TvdbProvider({ apiKey: "k", fetch: fetchImpl, rateLimit: 1000 });
+    expect((await tvdb.details("series", "72073", { full: true })).details!.backdrop).toBe("https://artworks.thetvdb.com/plain.jpg");
+    expect((await tvdb.details("movie", "603", { full: true })).details!.backdrop).toBe("https://artworks.thetvdb.com/film.jpg");
+  });
+
+  it("fragt einmal neu, wenn die gemerkte Antwort von einer Version ohne Bilder stammt", async () => {
+    const cache = new MemoryCache();
+    // As an earlier version slimmed it: no `artworks`
+    await cache.set("tvdb", "/movies/603/extended", { data: { genres: [{ name: "Action" }] } }, 3600);
+    const { fetchImpl, calls } = fakeFetch({
+      "POST /v4/login": { data: { token: "T" } },
+      "GET /v4/movies/603": { data: { id: 603, name: "The Matrix" } },
+      "GET /v4/movies/603/extended": { data: { genres: [{ name: "Action" }], artworks: null } },
+    });
+    const tvdb = new TvdbProvider({ apiKey: "k", cache, fetch: fetchImpl, rateLimit: 1000 });
+    for (let i = 0; i < 2; i++) {
+      expect((await tvdb.details("movie", "603", { full: true })).details).toMatchObject({ genres: ["Action"], backdrop: undefined });
+    }
+    expect(calls.filter((c) => c.url.includes("extended"))).toHaveLength(1);
+  });
+
+  it("das Bild einer Folge kommt ohne Rechner in der Adresse und wird zu einer ganzen", async () => {
+    const { fetchImpl } = fakeFetch({
+      "POST /v4/login": { data: { token: "T" } },
+      "GET /v4/series/81189/episodes/default/eng?page=0": {
+        data: {
+          episodes: [
+            { ...ep(1, 1, 1, "Pilot"), image: "/banners/episodes/81189/349232.jpg" },
+            { ...ep(1, 2, 2, "Second"), image: "https://artworks.thetvdb.com/banners/episodes/81189/2.jpg" },
+            { ...ep(1, 3, 3, "Third"), image: null },
+          ],
+        },
+        links: { next: null },
+      },
+    });
+    const tvdb = new TvdbProvider({ apiKey: "k", language: "en-US", fetch: fetchImpl, rateLimit: 1000 });
+    expect((await tvdb.episodes("81189")).map((e) => e.still)).toEqual([
+      "https://artworks.thetvdb.com/banners/episodes/81189/349232.jpg",
+      "https://artworks.thetvdb.com/banners/episodes/81189/2.jpg",
+      undefined,
+    ]);
   });
 });

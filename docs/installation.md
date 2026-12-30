@@ -127,12 +127,50 @@ A server installation has one account, as in haul:
   password). Make a token for each program under **Settings → API access**: it is shown once, only its hash is
   stored, and you can remove it without touching the others. A token that may *only hand over downloads* can start
   a job (`POST /api/jobs`) and ask how it is going (`GET /api/jobs/<id>`), nothing else: right for a download
-  client. One that may *do everything* can do what you can do in the UI, except manage tokens; MCP needs it. Both
+  client. One that may *only read and play the library* opens the [library API](#library-api), nothing else.
+  One that may *do everything* can do what you can do in the UI, except manage tokens; MCP needs it. All
   outlive a change of the password. `NAMARR_TOKEN` works next to them, as one token from
   the environment.
 - **Reverse proxy login** (`NAMARR_AUTH_HEADER`): unchanged, the proxy's header signs in without an
   account. Without `NAMARR_TOKEN`, the setup only opens through the proxy. For
   [external players](library.md#in-an-external-player), let `/play/` through without the proxy's sign-in.
+
+### Library API
+
+For a program that shows the library and plays from it, for example on a TV or a handheld. It is read-only and
+takes a token that may *only read and play the library* or *do everything* (also `NAMARR_TOKEN`).
+
+| Request | Answer |
+|---|---|
+| `GET /api/library/titles` | `{ "titles": [ … ] }`: every film and series that has a file, without the ignored ones |
+| `GET /api/library/titles/<id>` | one title with `overview`, `imdbId`, `tmdbId` and its files; a series by seasons and episodes |
+| `POST /api/library/files/<id>/play` | `{ "url": "/play/…", "subtitles": [ { "language": "de", "url": "/play/…" } ] }` |
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/titles
+curl -X POST -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/files/12/play
+```
+
+- **A title** in the list: `id`, `kind` (`movie` or `series`), `title`, `year`, `poster` and `backdrop` (addresses
+  of pictures at the metadata source, or `null`), `genres`, `runtime` in minutes (a series: what an episode usually
+  runs, or `null`), `addedAt` (ISO 8601), `fileCount` and, for a series, `episodes` (how many have a file).
+- **Unchanged list:** send the answer's `ETag` back as `If-None-Match` and get `304` without a body.
+- **A series** has `seasons: [{ season, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
+  with only the episodes that have a file; a file with several episodes appears at each of them, with the same `id`.
+  Season 0 holds the specials.
+- **A file:** `id`, `name`, `size` in bytes, `quality`, `edition`, `part`, `duration` in seconds,
+  `video: { codec, width, height, hdr }`, `audio: [{ language, codec, channels, title }]` and
+  `subtitles: [{ language, codec, external }]` (`und`: the language is not known). These come from what namarr has
+  read already: `duration` and `video` are `null` for a file it has not looked into yet (that needs `ffprobe`).
+  External subtitles list their languages, forced ones left out, and have no `codec`.
+- **Playing:** the `url` is relative to namarr's address and works like the link of an
+  [external player](library.md#in-an-external-player): without sign-in, with HTTP range requests, 12 hours from
+  its last use and 24 at most, until namarr restarts. Ask for one right before playing. Links made with a token end
+  when you remove it. `subtitles` are the subtitle files next to the video (`.srt`, `.ass`, `.ssa`, `.sub`, `.sup`,
+  `.vtt`, not VobSub pairs), for example for `mpv --sub-file=<url>`.
+
+Background pictures, genres and descriptions are filled from the metadata source in the background, in the
+language of the settings, also for a library from an earlier version; there are none from AniDB.
 
 ### Coming from 0.2.x (token login)
 

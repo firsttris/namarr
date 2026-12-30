@@ -1,6 +1,19 @@
-/** Genres, plot and a missing IMDb ID of the films and series, asked from the source of each, one after the other. */
+/**
+ * Genres, plot, background picture and a missing IMDb ID of the films and series, asked from the source of each, one
+ * after the other. Series also get their episode list again where it lacks what is taken from it now.
+ */
 import type { MetadataProvider } from "@namarr/core";
-import { type Db, getSettings, listLibraryTitles, type SeriesProvider, setFilmInfo } from "@namarr/db";
+import {
+  type Db,
+  EPISODES_VERSION,
+  getSettings,
+  INFO_VERSION,
+  type LibraryTitleRow,
+  listLibraryTitles,
+  type SeriesProvider,
+  setEpisodesVersion,
+  setFilmInfo,
+} from "@namarr/db";
 
 const AGAIN_MS = 180 * 24 * 3600_000;
 /** After this many failures in a row the source is left alone until the next time. */
@@ -11,6 +24,8 @@ type Deps = {
   provider: (source: SeriesProvider, kind: "movie" | "series") => MetadataProvider | undefined;
   log: { warn: (o: object, m?: string) => void };
   now?: () => number;
+  /** Reads a series' episode list and stores it. */
+  episodes?: (titleId: number) => Promise<unknown>;
   /** Between two series: they are many, and nobody waits for them. */
   pause?: () => Promise<void>;
   /** Something new is known. */
@@ -88,13 +103,15 @@ export class FilmInfo {
     const now = this.deps.now ?? Date.now;
     const { language } = getSettings(db);
     // Also after another language was chosen: genres of two languages do not filter together
+    const infoDue = (t: LibraryTitleRow) =>
+      !t.infoAt || t.infoVersion !== INFO_VERSION || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language;
+    const episodesDue = (t: LibraryTitleRow) =>
+      kind === "series" &&
+      Boolean(this.deps.episodes) &&
+      (t.episodesVersion !== EPISODES_VERSION || (t.infoLanguage !== null && t.infoLanguage !== language));
     const due = listLibraryTitles(db).filter(
       // AniDB names no genres and bans whoever asks a lot
-      (t) =>
-        t.kind === kind &&
-        t.provider !== "anidb" &&
-        !asked.has(t.id) &&
-        (!t.infoAt || now() - t.infoAt.getTime() > AGAIN_MS || t.infoLanguage !== language),
+      (t) => t.kind === kind && t.provider !== "anidb" && !asked.has(t.id) && (infoDue(t) || episodesDue(t)),
     );
     state.total += due.length;
     let learned = false;
@@ -103,24 +120,47 @@ export class FilmInfo {
       const provider = this.deps.provider(title.provider, kind);
       if (!provider || (failed.get(title.provider) ?? 0) >= GIVE_UP) continue;
       if (kind === "series") await (this.deps.pause ?? (() => new Promise<void>((r) => setTimeout(r, SERIES_PAUSE_MS).unref())))();
+      const episodes = episodesDue(title);
+      // Until the list was read: the details note the new language already
+      if (episodes) setEpisodesVersion(db, title.id, null);
       try {
-        const found = await provider.details(kind, title.externalId, { language, full: true });
-        const { genres, overview } = found.details ?? {};
-        setFilmInfo(db, title, { genres, overview, imdbId: found.ids?.imdb, language });
-        learned ||= Boolean(genres?.length);
+        if (infoDue(title)) learned = (await this.info(provider, title, language)) || learned;
+        if (episodes) await this.episodes(title.id);
         failed.set(title.provider, 0);
       } catch (err) {
-        // The source is there, it only does not have this one
-        if ((err as { status?: number }).status === 404) setFilmInfo(db, title, { language });
-        else {
-          const times = (failed.get(title.provider) ?? 0) + 1;
-          failed.set(title.provider, times);
-          if (times === GIVE_UP) log.warn({ err }, "A metadata source does not answer, details of its titles wait");
-          continue;
-        }
+        const times = (failed.get(title.provider) ?? 0) + 1;
+        failed.set(title.provider, times);
+        if (times === GIVE_UP) log.warn({ err }, "A metadata source does not answer, details of its titles wait");
+        continue;
       }
       state.done++;
     }
     return learned;
+  }
+
+  /** Asks for the details of one title and notes them; tells whether there is something new to show. */
+  private async info(provider: MetadataProvider, title: LibraryTitleRow, language: string): Promise<boolean> {
+    const { db } = this.deps;
+    try {
+      const found = await provider.details(title.kind, title.externalId, { language, full: true });
+      const { genres, overview, backdrop } = found.details ?? {};
+      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language });
+      return Boolean(genres?.length || backdrop);
+    } catch (err) {
+      // The source is there, it only does not have this one
+      if ((err as { status?: number }).status !== 404) throw err;
+      setFilmInfo(db, title, { language });
+      return false;
+    }
+  }
+
+  /** A series the source does not have (any more) is done too; the list that is stored stays. */
+  private async episodes(titleId: number): Promise<void> {
+    try {
+      await this.deps.episodes!(titleId);
+    } catch (err) {
+      if ((err as { status?: number }).status !== 404) throw err;
+      setEpisodesVersion(this.deps.db, titleId, EPISODES_VERSION);
+    }
   }
 }
