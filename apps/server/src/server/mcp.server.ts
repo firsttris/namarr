@@ -39,6 +39,7 @@ import { authMethod, isHttps } from "./auth.server.ts";
 import * as commands from "./commands.server.ts";
 import { JOB_NOT_FOUND, JobError } from "./jobs.server.ts";
 import { LIBRARY_TOOLS } from "./mcp-library.server.ts";
+import { TIDY_TOOLS } from "./mcp-tidy.server.ts";
 import { en, pad, type Tool, tool } from "./mcp-tool.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -64,7 +65,11 @@ New downloads: list_downloads (what Quasarr brought and what became of it) and l
 Something missing: search_library → get_title or list_missing → search_releases → grab_release. namarr loads, imports and renames by itself; list_downloads with id and waitSeconds says how far it is, with the final path or why it waits.
 A title the library does not have: search_metadata → search_releases with metadata → grab_release.
 You may grab without asking when the user named exactly this episode or film and one release clearly fits. Ask when several differ much in size, language or quality, when it would replace something, and before loading more than one season or more than five titles at once.
-Lists are paged: they say how much is left out.`;
+Lists are paged: they say how much is left out.
+
+Better versions: list_better → search_releases with titleId → grab_release with existing "replace" → list_better shows what arrived → replace_files after the user's yes.
+Cleaning up: list_cleanup → name the suggestions with their reasons and sizes → the user picks → clean_up, which only moves to the trash → list_trash and restore_trash bring things back. Nothing is ever deleted for good from here.
+Ask before replace_files, clean_up and restore_trash.`;
 
 const BUSY = new Set<Job["status"]>(["pending", "scanning", "matching", "previewing", "executing"]);
 
@@ -344,6 +349,7 @@ export const TOOLS: Tool[] = [
     run: (rt, args) => commands.undo(rt, args),
   }),
   ...LIBRARY_TOOLS,
+  ...TIDY_TOOLS,
 ];
 
 export function toolsFor(rt: Pick<Runtime, "env">): Tool[] {

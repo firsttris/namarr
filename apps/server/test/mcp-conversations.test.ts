@@ -1,4 +1,5 @@
 /** The conversations the MCP tools have to carry, each with the tools in the order an agent calls them. */
+import * as fs from "node:fs/promises";
 import { getJob, saveCollection } from "@namarr/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Harness, harness } from "./mcp-harness.ts";
@@ -186,5 +187,100 @@ describe("Gespräch 4: Such den Film, den ich nicht habe", () => {
     expect(refused.isError).toBe(true);
     expect(refused.data).toMatch(/existing/);
     expect(h.fake.requests.filter((r) => r.method === "POST")).toHaveLength(0);
+  });
+});
+
+const matrix = { id: "603", kind: "movie" as const, title: "The Matrix", year: 1999, imdbId: "tt0133093" };
+const oldFilm = "mv/The Matrix (1999)/The Matrix (1999).mkv";
+
+describe("Gespräch 5: Was könnte besser sein? Lade eine bessere Fassung", () => {
+  it("zeigt die Schwachstellen, lädt als Ersatz, vergleicht und ersetzt nach dem Ja; das Alte liegt im Papierkorb", async () => {
+    await h.inLibrary(matrix, [{ file: oldFilm, text: "720p de" }]);
+    const better = await h.call("list_better");
+    expect(better.data.rows).toEqual([expect.objectContaining({ titleId: 1, reasons: ["resolution"] })]);
+
+    h.fake.releases = [release("The.Matrix.1999.German.1080p.BluRay.x264-GRP", 9e9)];
+    const searched = await h.call("search_releases", { titleId: 1 });
+    expect(searched.data.releases[0].verdict).toMatchObject({ kind: "better", why: "resolution" });
+    const grabbed = await h.call("grab_release", { releaseId: searched.data.releases[0].releaseId, existing: "replace" });
+    await h.arrive(grabbed.data.id, { "The.Matrix.1999.German.1080p.BluRay.x264-GRP.mkv": "1080p de" });
+    await h.call("list_downloads");
+
+    // biome-ignore lint/suspicious/noExplicitAny: the answer is whatever the tool says
+    let found: any;
+    await expect
+      .poll(
+        async () => {
+          found = (await h.call("list_better")).data.downloads[0];
+          return found?.state;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe("arrived");
+    const [file] = found.files;
+    expect(file).toMatchObject({ old: { resolution: "720p" }, new: { resolution: "1080p" }, verdict: "better" });
+    // Nothing moved by itself
+    expect(await fs.readFile(h.at(oldFilm), "utf8")).toBe("720p de");
+
+    const wrong = await h.call("replace_files", {
+      downloadId: found.downloadId,
+      files: [{ itemId: file.itemId, mark: "0000000000000000" }],
+    });
+    expect(wrong.isError).toBe(true);
+    const done = await h.call("replace_files", {
+      downloadId: found.downloadId,
+      files: [{ itemId: file.itemId, mark: file.mark }],
+      confirmed: true,
+    });
+    expect(done.data).toMatchObject({ replaced: 1, oldFilesInTrash: 1 });
+    expect(await fs.readFile(h.at(oldFilm), "utf8")).toBe("1080p de");
+    const trash = await h.call("list_trash");
+    expect(trash.data.entries).toEqual([expect.objectContaining({ why: "replaced" })]);
+  });
+});
+
+describe("Gespräch 6: Räum auf", () => {
+  const copy = "mv/The Matrix (1999)/The Matrix (1999) - 720p.mkv";
+  const two = () =>
+    h.inLibrary(matrix, [
+      { file: oldFilm, text: "1080p de" },
+      { file: copy, text: "720p de" },
+    ]);
+
+  it("schlägt vor, verschiebt das Gewählte in den Papierkorb und holt es zurück", async () => {
+    await two();
+    const list = await h.call("list_cleanup", { kind: "films" });
+    const [film] = list.data.films;
+    expect(film).toMatchObject({ title: "The Matrix", reasons: ["duplicate", "old"] });
+    expect(film.versions.map((v: { quality: string }) => v.quality)).toEqual(["1080p", "720p"]);
+    expect(list.data.trash).toMatch(/until the user empties it/);
+
+    const gone = await h.call("clean_up", { films: [{ id: film.id, mark: film.mark, versions: [film.versions[1].version] }] });
+    expect(gone.data.results).toEqual([expect.objectContaining({ status: "moved to trash" })]);
+    expect(await h.exists(h.at(copy))).toBe(false);
+    expect((await fs.readdir(h.at("mv/The Matrix (1999)"))).filter((n) => n.includes(".namarr-bak-"))).toHaveLength(1);
+
+    const trash = await h.call("list_trash");
+    expect(trash.data.entries).toEqual([expect.objectContaining({ title: "The Matrix", why: "deleted" })]);
+    const back = await h.call("restore_trash", { trashIds: [trash.data.entries[0].trashId] });
+    expect(back.data.results).toEqual([expect.objectContaining({ restored: 1, files: 1 })]);
+    expect(await fs.readFile(h.at(copy), "utf8")).toBe("720p de");
+  });
+});
+
+describe("Gespräch 6: eine Staffel aufräumen", () => {
+  it("nimmt genau die gewählte Staffel in den Papierkorb und holt sie zurück", async () => {
+    await h.inLibrary(severance, season2([1, 2]));
+    const list = await h.call("list_cleanup", { kind: "seasons" });
+    expect(list.data.seasons).toEqual([expect.objectContaining({ season: 2, episodes: 2, reasons: ["old"] })]);
+    const [{ id, season, mark }] = list.data.seasons;
+    const gone = await h.call("clean_up", { seasons: [{ id, season, mark }] });
+    expect(gone.data.results).toEqual([expect.objectContaining({ season: 2, status: "moved to trash" })]);
+    const dir = h.at("tv/Severance (2022)/Season 02");
+    expect((await fs.readdir(dir)).every((n) => n.includes(".namarr-bak-"))).toBe(true);
+    const trash = await h.call("list_trash");
+    expect(trash.data.entries).toEqual([expect.objectContaining({ season: 2, episodes: "1-2" })]);
+    await h.call("restore_trash", { trashIds: [trash.data.entries[0].trashId] });
+    expect((await fs.readdir(dir)).every((n) => n.endsWith(".mkv"))).toBe(true);
   });
 });
