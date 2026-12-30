@@ -176,6 +176,72 @@ describe("Titelmusik laden", () => {
     expect(fetched).toHaveLength(3);
   });
 
+  it("lädt nichts für einen Ordner, der aus der Bibliothek hinausführt, und macht mit dem nächsten weiter", async () => {
+    await fs.mkdir(p("elsewhere"));
+    await fs.symlink(p("elsewhere"), p("movies", "Film 1"));
+    await film();
+    const second = await film();
+    const { service, fetched } = downloads();
+    await service.run();
+    await service.run();
+    expect(fetched).toEqual([ID]);
+    expect(await read(second.song)).toBe("song");
+  });
+
+  it("merkt einen unerwarteten Fehler beim Titel und macht mit dem nächsten weiter", async () => {
+    const [a, b] = [await film(), await film()];
+    let calls = 0;
+    const { service } = downloads(() => {
+      if (++calls === 1) throw new Error("EACCES");
+      return { ok: true, data: Buffer.from("song") };
+    });
+    await service.run();
+    expect(getLibraryTitle(db, a.id)!.themeState).toBe("failed");
+    expect(await read(b.song)).toBe("song");
+  });
+
+  it("wartet nicht wegen eines unlesbaren Eintrags von ThemerrDB mit allen anderen", async () => {
+    const [a, b] = [await film(), await film()];
+    let calls = 0;
+    const { service } = downloads(undefined, () => {
+      if (++calls === 1) return JSON.parse("<html>");
+      return `https://www.youtube.com/watch?v=${ID}`;
+    });
+    await service.run();
+    expect(getLibraryTitle(db, a.id)!.themeState).toBe("failed");
+    expect(await read(b.song)).toBe("song");
+  });
+
+  it("ist über tausende schon gefragte Titel gleich hinweg", async () => {
+    for (let n = 1; n <= 1500; n++) {
+      const title = upsertLibraryTitle(db, {
+        provider: "tmdb",
+        externalId: String(n),
+        tmdbId: String(n),
+        kind: "movie",
+        title: `Film ${n}`,
+        rootFolder: p("movies"),
+      });
+      upsertLibraryFile(db, { titleId: title.id, path: p("movies", `Film ${n}`, "f.mkv"), size: 1 });
+      setThemeState(db, title.id, "none", new Date(NOW));
+    }
+    const { service, looked } = downloads();
+    const start = performance.now();
+    await service.run();
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(looked).toEqual([]);
+  }, 60_000);
+
+  it("zählt für die Einstellungen nicht bei jedem Aufruf neu durch die Ordner", async () => {
+    const a = await film();
+    const { service } = downloads();
+    expect(await service.status()).toMatchObject({ have: 0, missing: 1 });
+    await write(a.song);
+    expect(await service.status()).toMatchObject({ have: 0, missing: 1 });
+    now += 6 * 60_000;
+    expect(await service.status()).toMatchObject({ have: 1, missing: 0 });
+  });
+
   it("lädt am Tag nur eine begrenzte Zahl", async () => {
     for (let n = 0; n < 3; n++) await film();
     const { service, fetched } = downloads();

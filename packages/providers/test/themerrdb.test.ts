@@ -17,6 +17,7 @@ describe("ThemerrDB", () => {
 
   it("kein Eintrag und kein brauchbarer Link sind kein Fehler", async () => {
     expect(await themerrTheme("movie", "1", answering(404))).toBeUndefined();
+    expect(await themerrTheme("movie", "1", answering(200, null))).toBeUndefined();
     for (const bad of ["https://evil.example/watch?v=abcdefghijk", "https://www.youtube.com/watch?v=--exec", "file:///etc/passwd", 7])
       expect(await themerrTheme("movie", "603", answering(200, entry(bad))), String(bad)).toBeUndefined();
   });

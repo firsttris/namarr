@@ -8,6 +8,7 @@ import * as path from "node:path";
 import { mapLimit, resolveInRoots, saveDownload } from "@namarr/core";
 import {
   allowedRoots,
+  countThemeFetches,
   type Db,
   dropOperation,
   getLibraryTitle,
@@ -36,6 +37,8 @@ const REFUSED_MS = 12 * HOUR_MS;
 const MAX_FAILURES = 3;
 const FAILING_MS = 6 * HOUR_MS;
 const SOURCE_DOWN_MS = HOUR_MS;
+/** How long the counts of the settings page hold: counting reads the folders of every title. */
+const COUNT_FRESH_MS = 5 * 60_000;
 /** When a title is asked about again. A fetched one never is: whoever removed the song did not want it. */
 const AGAIN_MS = { none: 60 * DAY_MS, gone: 90 * DAY_MS, failed: 7 * DAY_MS, done: Number.POSITIVE_INFINITY };
 
@@ -52,6 +55,8 @@ export type ThemeStatus = {
   /** The day's share is used up. */
   waiting: boolean;
 };
+
+type Counts = Pick<ThemeStatus, "have" | "missing" | "failed">;
 
 type Deps = {
   db: Db;
@@ -74,6 +79,7 @@ export class ThemeDownloads {
   private running?: Promise<void>;
   private pausedUntil = 0;
   private checked?: { at: number; missing: Promise<MissingTool | undefined> };
+  private counted?: { at: number; counts: Promise<Counts> };
 
   constructor(private readonly deps: Deps) {}
 
@@ -97,25 +103,45 @@ export class ThemeDownloads {
   }
 
   private usedUp() {
-    const since = this.now() - DAY_MS;
-    const asked = listLibraryTitles(this.deps.db).filter(
-      (t) => t.themeState && t.themeState !== "none" && t.themeAt && t.themeAt.getTime() > since,
-    );
-    return asked.length >= THEMES_PER_DAY;
+    return countThemeFetches(this.deps.db, new Date(this.now() - DAY_MS)) >= THEMES_PER_DAY;
   }
 
-  async status(): Promise<ThemeStatus> {
+  private async count(): Promise<Counts> {
     const titles = this.titles();
     const found = await mapLimit(titles, 8, async (t) => Boolean(await findTheme(this.deps.db, t.id)));
     const have = found.filter(Boolean).length;
     const failed = titles.filter((t, i) => !found[i] && (t.themeState === "failed" || t.themeState === "gone")).length;
+    return { have, missing: titles.length - have - failed, failed };
+  }
+
+  /** Counted again once in a while, and after a fetch: the settings page asks on every load. */
+  private counts(): Promise<Counts> {
+    if (!this.counted || this.now() - this.counted.at > COUNT_FRESH_MS) {
+      const counts = this.count();
+      this.counted = { at: this.now(), counts };
+      counts.catch(() => {
+        this.counted = undefined;
+      });
+    }
+    return this.counted.counts;
+  }
+
+  private note(titleId: number, state: NonNullable<LibraryTitleRow["themeState"]>) {
+    setThemeState(this.deps.db, titleId, state, new Date(this.now()));
+    this.counted = undefined;
+  }
+
+  private isDue(title: LibraryTitleRow) {
+    return Boolean(title.tmdbId) && (!title.themeState || this.now() - (title.themeAt?.getTime() ?? 0) >= AGAIN_MS[title.themeState]);
+  }
+
+  async status(): Promise<ThemeStatus> {
+    const counts = await this.counts();
     const enabled = Boolean(getSettings(this.deps.db).themeDownload);
     return {
       enabled,
       missingTool: await this.missing(),
-      have,
-      missing: titles.length - have - failed,
-      failed,
+      ...counts,
       busy: Boolean(this.running),
       pausedUntil: this.pausedUntil > this.now() ? this.pausedUntil : undefined,
       waiting: enabled && this.usedUp(),
@@ -142,39 +168,52 @@ export class ThemeDownloads {
     const pause = this.deps.pause ?? sleep;
     let fetched = false;
     let failures = 0;
-    for (const { id } of this.titles()) {
+    // Those not due are left out at once: thousands of them would hold up the server
+    for (const { id } of this.titles().filter((t) => this.isDue(t))) {
       if (this.stopped()) return;
       // Read again: a run takes hours
       const title = getLibraryTitle(db, id);
-      if (!title?.tmdbId || title.ignored) continue;
-      if (title.themeState && this.now() - (title.themeAt?.getTime() ?? 0) < AGAIN_MS[title.themeState]) continue;
+      if (!title?.tmdbId || title.ignored || !this.isDue(title)) continue;
       if (!(await this.wanted(title))) continue;
       let link: string | undefined;
       try {
         link = await (this.deps.theme ?? themerrTheme)(title.kind, title.tmdbId);
       } catch (err) {
+        // It answers, but this entry cannot be read: the others are not to wait for it
+        if (err instanceof SyntaxError) {
+          this.note(id, "failed");
+          log.warn({ title: title.title, err }, "Theme song not fetched");
+          if (++failures >= MAX_FAILURES) {
+            this.pausedUntil = this.now() + FAILING_MS;
+            return;
+          }
+          await pause(BETWEEN_LOOKUPS_MS);
+          continue;
+        }
         this.pausedUntil = this.now() + SOURCE_DOWN_MS;
         log.warn({ err }, "ThemerrDB does not answer, theme songs wait");
         return;
       }
       const videoId = link && new URL(link).searchParams.get("v");
       if (!videoId) {
-        setThemeState(db, id, "none", new Date(this.now()));
+        this.note(id, "none");
         await pause(BETWEEN_LOOKUPS_MS);
         continue;
       }
       if (fetched) await pause(BETWEEN_FETCHES_MS);
       if (this.stopped()) return;
       fetched = true;
-      const sound = await (this.deps.fetch ?? ((v) => fetchSound(this.deps.tools, v, this.deps.work)))(videoId);
+      // Also what nobody expected (the folder, the disk) is this title's failure: it must not come first again and again
+      const failedWith = (e: Error): Fetched => ({ ok: false, why: "failed", message: e.message });
+      const sound = await (this.deps.fetch ?? ((v) => fetchSound(this.deps.tools, v, this.deps.work)))(videoId).catch(failedWith);
       if (!sound.ok && sound.why === "refused") {
         this.pausedUntil = this.now() + REFUSED_MS;
         log.warn({ reason: sound.message }, "YouTube refuses, theme songs wait");
         return;
       }
-      const problem = sound.ok ? await this.save(id, videoId, sound.data) : sound.message;
+      const problem = sound.ok ? await this.save(id, videoId, sound.data).catch((e: Error) => e.message) : sound.message;
       const gone = !sound.ok && sound.why === "gone";
-      setThemeState(db, id, problem === undefined ? "done" : gone ? "gone" : "failed", new Date(this.now()));
+      this.note(id, problem === undefined ? "done" : gone ? "gone" : "failed");
       if (problem === undefined) log.info({ title: title.title }, "Theme song fetched");
       else log.warn({ title: title.title, reason: problem }, "Theme song not fetched");
       failures = problem === undefined || gone ? 0 : failures + 1;
@@ -194,7 +233,8 @@ export class ThemeDownloads {
       if ((await themeFiles(folder, { links: true })).length) return undefined;
       target ??= folder;
     }
-    if (!target) return undefined;
+    // A folder that leads out of the library takes no file: nothing is fetched for it
+    if (!target || !(await resolveInRoots(path.join(target, "theme.mp3"), roots).catch(() => undefined))) return undefined;
     // A drive that is not there leaves an empty folder, or none
     for (const file of listLibraryFiles(this.deps.db, title.id)) {
       if (!file.path.startsWith(target + path.sep)) continue;

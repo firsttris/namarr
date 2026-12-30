@@ -25,6 +25,6 @@ export async function themerrTheme(
   if (!res.ok) throw new Error(`ThemerrDB answered ${res.status}`);
   const text = await res.text();
   if (text.length > MAX_BYTES) throw new Error("ThemerrDB answered too much");
-  const link = (JSON.parse(text) as { youtube_theme_url?: unknown }).youtube_theme_url;
+  const link = (JSON.parse(text) as { youtube_theme_url?: unknown } | null)?.youtube_theme_url;
   return typeof link === "string" ? youtubeWatchUrl(link) : undefined;
 }
