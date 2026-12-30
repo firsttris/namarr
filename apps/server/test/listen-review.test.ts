@@ -1,9 +1,9 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type MediaCandidate, type MusicProvider, msg } from "@namarr/core";
+import type { MediaCandidate, MusicProvider, } from "@namarr/core";
 import { allItems, createWatchFolder, type Db, getJob, listInbox, openDatabase, setSettings } from "@namarr/db";
-import { AcoustIdError, MusicOnlyProvider } from "@namarr/providers";
+import { MusicOnlyProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localizeIn } from "~/lib/i18n";
 import { EventBus } from "~/server/events.server";
