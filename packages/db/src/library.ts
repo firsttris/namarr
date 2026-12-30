@@ -73,7 +73,7 @@ export type UpsertLibraryEpisodeInput = {
 };
 
 /** Raise when more is taken from a title's details, or from an episode list: rows of an earlier one are read once more. */
-export const INFO_VERSION = 1;
+export const INFO_VERSION = 2;
 export const EPISODES_VERSION = 1;
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
@@ -496,7 +496,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
     if (!current) return undefined;
     // Genres and plot belong to the old match
     if (next.provider !== current.provider || next.externalId !== current.externalId)
-      tx.update(libraryTitles).set({ genres: null, overview: null, infoAt: null }).where(eq(libraryTitles.id, id)).run();
+      tx.update(libraryTitles).set({ genres: null, overview: null, trailerUrl: null, infoAt: null }).where(eq(libraryTitles.id, id)).run();
     // What is kept or chosen goes with the title
     // "Can go" and "later" were said of the old match; only what is kept moves along
     if (next.provider !== current.provider || next.externalId !== current.externalId) {
@@ -655,7 +655,17 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
 export function setFilmInfo(
   db: AnyDb,
   title: Pick<LibraryTitleRow, "id" | "externalId">,
-  info: { genres?: string[]; overview?: string; backdrop?: string; imdbId?: string; language?: string },
+  info: {
+    genres?: string[];
+    overview?: string;
+    backdrop?: string;
+    imdbId?: string;
+    language?: string;
+    /** Null: the source has none. Left out: not known, what is stored stays. */
+    trailerUrl?: string | null;
+    /** Something could not be asked: the title is not noted as done, and asked once more. */
+    incomplete?: boolean;
+  },
   now = new Date(),
 ): void {
   db.update(libraryTitles)
@@ -665,9 +675,8 @@ export function setFilmInfo(
       ...(info.imdbId ? { imdbId: info.imdbId } : {}),
       // Never over a picture that is there: the user may have chosen it
       ...(info.backdrop ? { backdrop: sql`coalesce(${libraryTitles.backdrop}, ${info.backdrop})` } : {}),
-      infoVersion: INFO_VERSION,
-      infoLanguage: info.language ?? null,
-      infoAt: now,
+      ...(info.trailerUrl !== undefined ? { trailerUrl: info.trailerUrl } : {}),
+      ...(info.incomplete ? {} : { infoVersion: INFO_VERSION, infoLanguage: info.language ?? null, infoAt: now }),
     })
     .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();

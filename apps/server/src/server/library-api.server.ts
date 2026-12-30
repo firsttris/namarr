@@ -72,10 +72,13 @@ export type ApiEpisode = {
   files: ApiFile[];
 };
 
-export type ApiTitleDetail = ApiTitle & { overview: string | null; imdbId: string | null; tmdbId: string | null } & (
-    | { kind: "movie"; files: ApiFile[] }
-    | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] }
-  );
+export type ApiTitleDetail = ApiTitle & {
+  overview: string | null;
+  /** `https://www.youtube.com/watch?v=…` */
+  trailer: string | null;
+  imdbId: string | null;
+  tmdbId: string | null;
+} & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] });
 
 /** What the list needs of a file. */
 type FileRef = Pick<LibraryFileRow, "season" | "episode" | "episodeEnd" | "episodes"> & { mtime: number | null; updatedAt: Date };
@@ -189,6 +192,7 @@ export function titleDetail(db: Db, id: number): ApiTitleDetail | undefined {
       runtimesOf(known),
     ),
     overview: title.overview,
+    trailer: title.trailerUrl,
     imdbId: title.imdbId,
     tmdbId: title.tmdbId,
   };

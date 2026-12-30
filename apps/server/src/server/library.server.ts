@@ -695,8 +695,10 @@ export class LibraryService {
     if (!imdbId || !resolvedPoster) {
       const details = await provider.details("series", title.externalId, { language, full: true }).catch(() => undefined);
       if (details) {
-        const { genres, overview, backdrop } = details.details ?? {};
-        if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language });
+        const { genres, overview, backdrop, trailerUrl } = details.details ?? {};
+        // Without a trailer from TheTVDB, TMDB is still to be asked (film-info.server.ts)
+        const incomplete = title.provider === "tvdb" && !trailerUrl;
+        if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language, trailerUrl, incomplete });
         resolvedTitle = details.title || resolvedTitle;
         resolvedYear = details.year ?? resolvedYear;
         resolvedPoster = details.poster ?? resolvedPoster;

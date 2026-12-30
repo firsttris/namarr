@@ -1,0 +1,1 @@
+ALTER TABLE `library_titles` ADD `trailer_url` text;

@@ -13,6 +13,7 @@ import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
 import { lang3, ProviderError, ProviderHttp, regionOf, yearOf } from "./http.ts";
 import { dropPlaceholderTitles, isPlaceholderTitle } from "./tmdb.ts";
+import { bestTrailer, youtubeWatchUrl } from "./trailer.ts";
 
 export type TvdbOptions = {
   /** Project API key from thetvdb.com. */
@@ -53,7 +54,12 @@ type TvdbExtended = {
   contentRatings?: { name: string; country?: string }[] | null;
   originalNetwork?: { name?: string } | null;
   latestNetwork?: { name?: string } | null;
+  trailers?: { url?: string; language?: string; name?: string }[] | null;
+  originalLanguage?: string | null;
+  /** Series only, in the original language. */
+  overview?: string | null;
 };
+type TvdbTranslation = { name?: string; overview?: string | null };
 type TvdbEpisode = {
   id?: number;
   overview?: string | null;
@@ -71,6 +77,13 @@ type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] };
 const pictureUrl = (image?: string | null) => (image?.startsWith("/") ? `https://artworks.thetvdb.com${image}` : image || undefined);
 
 const BACKGROUND = { series: 3, movie: 15 };
+
+/** TheTVDB says neither "official" nor "teaser", only what somebody called the trailer. */
+const trailersOf = (list: TvdbExtended["trailers"]) =>
+  (list ?? []).flatMap(({ url: link, language, name }) => {
+    const url = youtubeWatchUrl(link);
+    return url ? [{ url, language, name, official: /offi[cz]i/i.test(name ?? ""), teaser: /teaser/i.test(name ?? "") }] : [];
+  });
 
 const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };
 
@@ -241,7 +254,7 @@ export class TvdbProvider implements MetadataProvider {
         // A series with `short` comes without its pictures
         {},
         this.ttl.details,
-        // Other pictures, cast and trailers would fill the cache
+        // Other pictures, the cast and more would fill the cache
         ({ data: d }) => ({
           data: {
             genres: d.genres?.map(({ name }) => ({ name })),
@@ -250,6 +263,13 @@ export class TvdbProvider implements MetadataProvider {
             contentRatings: d.contentRatings?.map(({ name, country }) => ({ name, country })),
             originalNetwork: d.originalNetwork && { name: d.originalNetwork.name },
             latestNetwork: d.latestNetwork && { name: d.latestNetwork.name },
+            originalLanguage: d.originalLanguage,
+            overview: d.overview,
+            // The best of each language: which one is wanted is not part of this answer
+            trailers: [...new Set((d.trailers ?? []).map((t) => t.language))].flatMap((language) => {
+              const best = bestTrailer(trailersOf(d.trailers?.filter((t) => t.language === language)), "", "");
+              return best ? [{ url: best.url, language, name: best.name }] : [];
+            }),
             // The best rated background, without a title written on it where there is one
             artworks: (d.artworks ?? [])
               .filter((a) => a.type === BACKGROUND[kind] && a.image)
@@ -261,20 +281,35 @@ export class TvdbProvider implements MetadataProvider {
         fresh,
       );
     let res = await ask();
-    // Cached by an earlier version, which kept no pictures
-    if (res?.data && !res.data.artworks) res = await ask(true);
+    // Cached by an earlier version, which kept no trailers (and before that no pictures)
+    if (res?.data && !res.data.trailers) res = await ask(true);
     const d = res?.data;
     const country = RATED_IN[regionOf(language)];
     const details: TitleDetails = {
       genres: d?.genres?.map((g) => g.name).filter(Boolean),
       certification: d?.contentRatings?.find((r) => country && r.country?.toLowerCase() === country)?.name || undefined,
       backdrop: d?.artworks?.[0]?.image,
+      overview: d && (await this.overview(`/${movie ? "movies" : "series"}/${id}`, lang3(language), d)),
+      trailerUrl: bestTrailer(trailersOf(d?.trailers), lang3(language), "eng")?.url,
     };
     if (!movie) return { ...details, network: d?.originalNetwork?.name || d?.latestNetwork?.name || undefined };
     // A film can be on several: "The Avengers Collection" is meant, not "Marvel Cinematic Universe"
     const list = d?.lists?.find((l) => /collection$/i.test(l.name)) ?? d?.lists?.[0];
     const directors = d?.characters?.map((c) => c.personName).filter((n): n is string => Boolean(n));
     return { ...details, directors, collection: list && (await this.listName(list, lang3(language))) };
+  }
+
+  private translation(path: string, lang: string) {
+    return this.get<{ data?: TvdbTranslation }>(`${path}/translations/${lang}`, {}, this.ttl.details);
+  }
+
+  /** In the title language, else in English or the original one. */
+  private async overview(path: string, lang: string, d: TvdbExtended): Promise<string | undefined> {
+    for (const language of new Set([lang, "eng", d.originalLanguage])) {
+      const found = language ? (await this.translation(path, language))?.data?.overview?.trim() : undefined;
+      if (found) return found;
+    }
+    return d.overview?.trim() || undefined;
   }
 
   private async listName(list: { id: number; name: string }, lang: string): Promise<string> {
@@ -288,7 +323,7 @@ export class TvdbProvider implements MetadataProvider {
     const path = kind === "movie" ? `/movies/${id}` : `/series/${id}`;
     const base = await this.get<{ data: TvdbRecord }>(path, {}, this.ttl.details);
     if (!base?.data) return undefined;
-    const translation = await this.get<{ data: { name?: string } }>(`${path}/translations/${lang}`, {}, this.ttl.details);
+    const translation = await this.translation(path, lang);
     const r = base.data;
     const title = translation?.data?.name || r.name;
     return {

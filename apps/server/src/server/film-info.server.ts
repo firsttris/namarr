@@ -1,6 +1,6 @@
 /**
- * Genres, plot, background picture and a missing IMDb ID of the films and series, asked from the source of each, one
- * after the other. Series also get their episode list again where it lacks what is taken from it now.
+ * Genres, plot, trailer, background picture and a missing IMDb ID of the films and series, asked from the source of
+ * each, one after the other. Series also get their episode list again where it lacks what is taken from it now.
  */
 import type { MetadataProvider } from "@namarr/core";
 import {
@@ -124,7 +124,7 @@ export class FilmInfo {
       // Until the list was read: the details note the new language already
       if (episodes) setEpisodesVersion(db, title.id, null);
       try {
-        if (infoDue(title)) learned = (await this.info(provider, title, language)) || learned;
+        if (infoDue(title)) learned = (await this.info(provider, title, language, failed)) || learned;
         if (episodes) await this.episodes(title.id);
         failed.set(title.provider, 0);
       } catch (err) {
@@ -139,18 +139,47 @@ export class FilmInfo {
   }
 
   /** Asks for the details of one title and notes them; tells whether there is something new to show. */
-  private async info(provider: MetadataProvider, title: LibraryTitleRow, language: string): Promise<boolean> {
+  private async info(
+    provider: MetadataProvider,
+    title: LibraryTitleRow,
+    language: string,
+    failed: Map<SeriesProvider, number>,
+  ): Promise<boolean> {
     const { db } = this.deps;
     try {
       const found = await provider.details(title.kind, title.externalId, { language, full: true });
-      const { genres, overview, backdrop } = found.details ?? {};
-      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language });
-      return Boolean(genres?.length || backdrop);
+      const { genres, overview, backdrop, trailerUrl } = found.details ?? {};
+      const trailer = trailerUrl ? { trailerUrl } : await this.otherTrailer(title, language, failed);
+      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language, ...trailer });
+      return Boolean(genres?.length || backdrop || trailer.trailerUrl);
     } catch (err) {
       // The source is there, it only does not have this one
       if ((err as { status?: number }).status !== 404) throw err;
       setFilmInfo(db, title, { language });
       return false;
+    }
+  }
+
+  /** TheTVDB often has no trailer where TMDB has one. An answer that cannot be had leaves the stored one. */
+  private async otherTrailer(
+    title: LibraryTitleRow,
+    language: string,
+    failed: Map<SeriesProvider, number>,
+  ): Promise<{ trailerUrl?: string | null; incomplete?: boolean }> {
+    if (title.provider !== "tvdb" || !title.tmdbId) return { trailerUrl: null };
+    const tmdb = getSettings(this.deps.db).tmdbApiKey ? this.deps.provider("tmdb", title.kind) : undefined;
+    if (!tmdb) return {};
+    const times = failed.get("tmdb") ?? 0;
+    if (times >= GIVE_UP) return { incomplete: true };
+    try {
+      const found = await tmdb.details(title.kind, title.tmdbId, { language, full: true });
+      failed.set("tmdb", 0);
+      return { trailerUrl: found.details?.trailerUrl ?? null };
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return { trailerUrl: null };
+      failed.set("tmdb", times + 1);
+      if (times + 1 === GIVE_UP) this.deps.log.warn({ err }, "TMDB does not answer, trailers of TheTVDB titles wait");
+      return { incomplete: true };
     }
   }
 

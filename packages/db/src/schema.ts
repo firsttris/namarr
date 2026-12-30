@@ -512,6 +512,8 @@ export const libraryTitles = sqliteTable(
     /** Genres and plot as the source writes them, and when they were asked for. */
     genres: text("genres_json", { mode: "json" }).$type<string[]>(),
     overview: text("overview"),
+    /** A YouTube watch link; null: the source has none, or it was not asked yet. */
+    trailerUrl: text("trailer_url"),
     infoAt: integer("info_at", { mode: "timestamp_ms" }),
     /** The language genres and plot were asked in. */
     infoLanguage: text("info_language"),

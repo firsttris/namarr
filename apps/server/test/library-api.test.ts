@@ -108,7 +108,12 @@ async function library() {
     imdbId: "tt0133093",
     rootFolder: movies,
   });
-  setFilmInfo(db, film, { genres: ["Action"], overview: "Neo.", backdrop: "https://image.tmdb.org/t/p/w1280/b.jpg" });
+  setFilmInfo(db, film, {
+    genres: ["Action"],
+    overview: "Neo.",
+    backdrop: "https://image.tmdb.org/t/p/w1280/b.jpg",
+    trailerUrl: "https://www.youtube.com/watch?v=vKQi3bBA1y8",
+  });
   const video = path.join(movies, "The Matrix (1999).mkv");
   await fs.writeFile(video, "0123456789");
   const filmFile = upsertLibraryFile(db, { titleId: film.id, path: video, size: 10, quality: "1080p" });
@@ -187,6 +192,7 @@ describe("Bibliotheks-API: lesen", () => {
     const { db, film, filmFile, ignored } = await library();
     expect(titleDetail(db, film.id)).toMatchObject({
       overview: "Neo.",
+      trailer: "https://www.youtube.com/watch?v=vKQi3bBA1y8",
       imdbId: "tt0133093",
       tmdbId: "603",
       files: [

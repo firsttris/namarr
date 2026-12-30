@@ -11,7 +11,9 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { describe, expect, it } from "vitest";
+import { EventBus } from "~/server/events.server";
 import { FilmInfo } from "~/server/film-info.server";
+import { LibraryService } from "~/server/library.server";
 
 const film = (db: Db, externalId: string) =>
   upsertLibraryTitle(db, { provider: "tmdb", externalId, kind: "movie", title: externalId, rootFolder: "/films" });
@@ -178,5 +180,82 @@ describe("Hintergrundbilder und Folgenlisten nachladen", () => {
     down = false;
     await info.fillSeries();
     expect(listed).toEqual(["de-DE", "en-US"]);
+  });
+});
+
+describe("Trailer nachladen", () => {
+  const trailer = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+  const show = (db: Db) =>
+    upsertLibraryTitle(db, { provider: "tvdb", externalId: "1", tmdbId: "2", kind: "series", title: "Dark", rootFolder: "/tv" });
+
+  /** TheTVDB without a trailer, and a TMDB that answers what `tmdb` says. */
+  function setup(tmdb: () => string | undefined, own?: string) {
+    const db = openDatabase(":memory:");
+    setSettings(db, { tmdbApiKey: "k" });
+    const asked: string[] = [];
+    const info = new FilmInfo({
+      db,
+      provider: (from) =>
+        ({
+          details: async (_kind: string, id: string) => {
+            asked.push(`${from} ${id}`);
+            return { details: { genres: ["Drama"], overview: "Plot", trailerUrl: from === "tmdb" ? tmdb() : own } };
+          },
+        }) as unknown as MetadataProvider,
+      log: { warn: () => {} },
+      pause: async () => {},
+    });
+    return { db, info, asked, title: show(db) };
+  }
+
+  it("bei TheTVDB zuerst dessen Trailer, sonst den von TMDB über die TMDB-ID", async () => {
+    const own = setup(() => trailer("vonTmdb0001"), trailer("vonTvdb0001"));
+    await own.info.fillSeries();
+    expect(getLibraryTitle(own.db, own.title.id)!.trailerUrl).toBe(trailer("vonTvdb0001"));
+    expect(own.asked).toEqual(["tvdb 1"]);
+
+    const other = setup(() => trailer("vonTmdb0001"));
+    await other.info.fillSeries();
+    expect(getLibraryTitle(other.db, other.title.id)!.trailerUrl).toBe(trailer("vonTmdb0001"));
+    expect(other.asked).toEqual(["tvdb 1", "tmdb 2"]);
+  });
+
+  it("antwortet TMDB nicht, bleibt der gespeicherte, und der Titel ist beim nächsten Mal wieder dran", async () => {
+    let down = true;
+    const { db, info, title } = setup(() => {
+      if (down) throw new Error("down");
+      return trailer("neu00000001");
+    });
+    // As an earlier run left it, before a version that takes more
+    setFilmInfo(db, title, { trailerUrl: trailer("alt00000001"), language: "de-DE" });
+    db.$client.exec("UPDATE library_titles SET info_version = 1");
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)).toMatchObject({ overview: "Plot", trailerUrl: trailer("alt00000001"), infoVersion: 1 });
+    down = false;
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("neu00000001"));
+  });
+
+  it("eine neu aufgenommene Serie gilt nach dem Lesen ihrer Folgen noch nicht als fertig", async () => {
+    const { db, info, title } = setup(() => trailer("vonTmdb0001"));
+    const provider = {
+      details: async () => ({ details: { genres: ["Drama"] } }),
+      episodes: async () => [],
+    } as unknown as MetadataProvider;
+    const log = { info: () => {}, warn: () => {}, error: () => {} };
+    await new LibraryService({ db, jobs: {} as never, provider: () => provider, bus: new EventBus(), log }).refreshSeries(title.id);
+    expect(getLibraryTitle(db, title.id)).toMatchObject({ genres: ["Drama"], infoVersion: null });
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("vonTmdb0001"));
+  });
+
+  it("ohne TMDB-Schlüssel wird nicht gefragt und nichts geleert", async () => {
+    const { db, info, asked, title } = setup(() => trailer("vonTmdb0001"));
+    setSettings(db, { tmdbApiKey: undefined });
+    setFilmInfo(db, title, { trailerUrl: trailer("alt00000001") });
+    db.$client.exec("UPDATE library_titles SET info_version = 1");
+    await info.fillSeries();
+    expect(asked).toEqual(["tvdb 1"]);
+    expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("alt00000001"));
   });
 });

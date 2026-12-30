@@ -13,7 +13,8 @@ import {
 } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import type { ProviderCache } from "./cache.ts";
-import { ProviderError, ProviderHttp, regionOf } from "./http.ts";
+import { lang2, ProviderError, ProviderHttp, regionOf, VIDEO_LANGUAGES } from "./http.ts";
+import { bestTrailer, youtubeUrl } from "./trailer.ts";
 
 export type TmdbOptions = {
   /** v3 API key or v4 read access token. Every user brings their own. */
@@ -33,7 +34,7 @@ const STILL_BASE = "https://image.tmdb.org/t/p/w300";
 const yearOf = (date?: string | null) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);
 
 type TmdbExternalIds = { imdb_id?: string | null; tvdb_id?: number | null };
-type TmdbVideo = { site?: string; type?: string; key?: string; official?: boolean };
+type TmdbVideo = { site?: string; type?: string; key?: string; official?: boolean; iso_639_1?: string | null };
 type TmdbMovie = {
   id: number;
   title: string;
@@ -115,6 +116,18 @@ type TmdbEpisodeGroup = { id: string; type: number; name: string; episode_count:
 /** The credits of a film name hundreds of people. */
 const directorsOnly = (m: TmdbMovie): TmdbMovie =>
   m.credits ? { ...m, credits: { crew: m.credits.crew?.filter((c) => c.job === "Director").map(({ job, name }) => ({ job, name })) } } : m;
+
+/** Of all the videos of a title, only the trailer to show goes into the cache. */
+function trailerOnly<T extends { videos?: { results?: TmdbVideo[] } }>(answer: T, language: string): T {
+  if (!answer.videos) return answer;
+  const found = (answer.videos.results ?? []).flatMap((v) => {
+    const url = v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser") ? youtubeUrl(v.key) : undefined;
+    return url ? [{ url, language: v.iso_639_1 ?? undefined, official: v.official, teaser: v.type === "Teaser", video: v }] : [];
+  });
+  const best = bestTrailer(found, language, "en")?.video;
+  const results = best ? [{ site: best.site, type: best.type, key: best.key }] : [];
+  return { ...answer, videos: { results } };
+}
 
 const titlesOf = (c: MediaCandidate) => [c.title, c.originalTitle, ...(c.aliases ?? [])].filter((t): t is string => Boolean(t));
 
@@ -279,18 +292,16 @@ export class TmdbProvider implements MetadataProvider {
   /** With the IDs in other databases (`external_ids`), for `{imdb}` and `{tvdb}`; `full` also with collection, genres … */
   async details(kind: "movie" | "series", id: string, opts?: DetailsOptions) {
     const extra = opts?.full ? (kind === "movie" ? ",credits,release_dates,videos" : ",content_ratings,videos") : "";
-    const params = { language: this.language(opts), append_to_response: `external_ids${extra}` };
+    const language = lang2(this.language(opts));
+    const params = {
+      language: this.language(opts),
+      append_to_response: `external_ids${extra}`,
+      // Without it TMDB lists only the videos in `language`; `null` are those without one
+      include_video_language: opts?.full ? [...new Set([language, "en", "null", ...VIDEO_LANGUAGES])].join(",") : undefined,
+    };
     const region = regionOf(this.language(opts));
     const names = (list?: { name: string }[]) => list?.map((x) => x.name).filter(Boolean);
-    const pickTrailer = (videos?: TmdbVideo[]) => {
-      const yt = (videos ?? []).filter((v) => v.site === "YouTube" && v.key && /^[\w-]+$/.test(v.key));
-      const hit =
-        yt.find((v) => v.type === "Trailer" && v.official) ??
-        yt.find((v) => v.type === "Trailer") ??
-        yt.find((v) => v.type === "Teaser" && v.official) ??
-        yt.find((v) => v.type === "Teaser");
-      return hit?.key ? `https://www.youtube.com/watch?v=${hit.key}` : undefined;
-    };
+    const trailer = (videos?: { results?: TmdbVideo[] }) => youtubeUrl(videos?.results?.[0]?.key);
     const withIds = (c: MediaCandidate, external?: TmdbExternalIds, imdb?: string | null): MediaCandidate => ({
       ...c,
       ids: {
@@ -300,7 +311,9 @@ export class TmdbProvider implements MetadataProvider {
       },
     });
     if (kind === "movie") {
-      const m = await this.get<TmdbMovie>(`/movie/${id}`, params, this.ttl.details, directorsOnly);
+      const m = await this.get<TmdbMovie>(`/movie/${id}`, params, this.ttl.details, (answer) =>
+        trailerOnly(directorsOnly(answer), language),
+      );
       const movie = withIds(this.movie(m), m.external_ids, m.imdb_id);
       if (!opts?.full) return movie;
       const releases = m.release_dates?.results?.find((r) => r.iso_3166_1 === region)?.release_dates;
@@ -315,11 +328,11 @@ export class TmdbProvider implements MetadataProvider {
         runtime: m.runtime && m.runtime > 0 ? m.runtime : undefined,
         rating: m.vote_average && m.vote_average > 0 ? m.vote_average : undefined,
         backdrop: m.backdrop_path ? BACKDROP_BASE + m.backdrop_path : undefined,
-        trailerUrl: pickTrailer(m.videos?.results),
+        trailerUrl: trailer(m.videos),
       };
       return movie;
     }
-    const t = await this.get<TmdbTv>(`/tv/${id}`, params, this.ttl.details);
+    const t = await this.get<TmdbTv>(`/tv/${id}`, params, this.ttl.details, (answer) => trailerOnly(answer, language));
     const series = withIds(this.tv(t), t.external_ids);
     if (!opts?.full) return series;
     series.details = {
@@ -331,7 +344,7 @@ export class TmdbProvider implements MetadataProvider {
       runtime: t.episode_run_time?.[0] && t.episode_run_time[0] > 0 ? t.episode_run_time[0] : undefined,
       rating: t.vote_average && t.vote_average > 0 ? t.vote_average : undefined,
       backdrop: t.backdrop_path ? BACKDROP_BASE + t.backdrop_path : undefined,
-      trailerUrl: pickTrailer(t.videos?.results),
+      trailerUrl: trailer(t.videos),
     };
     return series;
   }
