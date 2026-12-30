@@ -221,6 +221,28 @@ describe("Bibliotheks-API: lesen", () => {
     expect(quality(series.id)).toBe("720p");
   });
 
+  it("die Liste nennt auch eine Auflösung mit Halbbildern, die nur der Name kennt", async () => {
+    const { db } = await library();
+    for (const [i, quality] of ["576i", "480i"].entries()) {
+      const film = upsertLibraryTitle(db, { provider: "tmdb", externalId: `9${i}`, kind: "movie", title: quality, rootFolder: movies });
+      upsertLibraryFile(db, { titleId: film.id, path: path.join(movies, `${quality}.mkv`), size: 1, quality });
+      expect(listTitles(db).find((t) => t.id === film.id)!.quality).toBe(quality);
+    }
+  });
+
+  it("von 576i und 576p ist 576p die höhere, 576i höher als 480p", async () => {
+    const { db, series } = await library();
+    const quality = () => listTitles(db).find((t) => t.id === series.id)!.quality;
+    for (const [i, [added, best]] of [
+      ["480p", "480p"],
+      ["576i", "576i"],
+      ["576p", "576p"],
+    ].entries()) {
+      upsertLibraryFile(db, { titleId: series.id, path: path.join(movies, `Dark S02E0${i}.mkv`), size: 1, quality: added });
+      expect(quality()).toBe(best);
+    }
+  });
+
   it("die Liste zählt die Staffeln mit Dateien, ohne die Specials", async () => {
     const { db, series } = await library();
     const count = () => listTitles(db).find((t) => t.id === series.id)!.seasonCount;

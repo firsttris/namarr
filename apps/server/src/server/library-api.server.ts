@@ -154,6 +154,14 @@ function summary(title: LibraryTitleRow, files: FileRef[], runtimes: number[]): 
 const runtimesOf = (episodes: { season: number; runtime: number | null }[]) =>
   episodes.flatMap((e) => (e.season > 0 && e.runtime ? [e.runtime] : []));
 
+/** The scale of `keep-better` knows only 1080i of the interlaced ones: the others stand just below their progressive one. */
+function resolutionRank(quality: string): number | undefined {
+  const known = rankOf("resolution", quality);
+  if (known !== undefined || !/^\d+i$/i.test(quality)) return known;
+  const progressive = rankOf("resolution", `${quality.slice(0, -1)}p`);
+  return progressive === undefined ? undefined : progressive - 0.5;
+}
+
 /** A film's trailer or other extra does not count. What was read from the video wins over its name. */
 function bestQuality(kind: ApiTitle["kind"], files: ReturnType<typeof listLibraryFileRefs>): string | null {
   const film = kind === "movie" ? files.filter((f) => !isExtra(f.path)) : [];
@@ -161,7 +169,7 @@ function bestQuality(kind: ApiTitle["kind"], files: ReturnType<typeof listLibrar
   let top = -1;
   for (const file of film.length ? film : files) {
     const quality = file.resolution ?? file.quality;
-    const rank = rankOf("resolution", quality ?? undefined);
+    const rank = quality ? resolutionRank(quality) : undefined;
     if (rank !== undefined && rank > top) [best, top] = [quality, rank];
   }
   return best;
