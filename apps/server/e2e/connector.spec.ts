@@ -159,6 +159,9 @@ for (const width of [1360, 390]) {
     await expect(row).toContainText("verbunden seit");
     await expect(row).toContainText("zuletzt benutzt");
     await fits(page);
+    // At the right edge of its row, also where the row breaks into lines
+    const [line, button] = [(await row.boundingBox())!, (await row.getByRole("button").boundingBox())!];
+    expect(button.x + button.width).toBeCloseTo(line.x + line.width, 0);
 
     // Turning off with a connection there asks first
     await chatSwitch(page).click();

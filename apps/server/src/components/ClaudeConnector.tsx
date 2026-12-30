@@ -100,6 +100,7 @@ export function ClaudeConnector({ onShowAddress }: { onShowAddress: () => void }
               </span>
               <Button
                 size="sm"
+                className="ml-auto"
                 aria-label={m.connector_disconnectName({ name: c.name })}
                 disabled={remove.isPending}
                 onClick={async () => {
