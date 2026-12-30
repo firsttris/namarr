@@ -17,6 +17,7 @@ import {
 import { expect, type Page, test } from "@playwright/test";
 import { MEDIA_VERSION } from "../../../packages/core/src/types.ts";
 import { FakeJellyfin, type Watch } from "../test/fake-media";
+import { menuLink } from "./filters";
 
 const root = path.resolve("e2e/.tmp/watched");
 const movies = path.join(root, "movies");
@@ -230,7 +231,7 @@ test("ohne IMDb-Wertungen sagt die Seite das in einer Zeile, eingeschaltet wird 
 test("zwei Spalten sortieren gemeinsam, Klick um Klick, und der alte Link führt hierher", async ({ page }) => {
   seed();
   await open(page, "?tab=gone&gone=rating");
-  await expect(page.getByRole("tab", { name: "Aufräumen" })).toHaveAttribute("aria-selected", "true");
+  await expect(menuLink(page, "Aufräumen")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: /3 Filme/ })).toBeVisible();
   await expect(page.getByText("Oben: schlecht bei IMDb + groß")).toBeVisible();
   await expect(header(page, /IMDb/)).toHaveAttribute("aria-sort", "ascending");
@@ -429,8 +430,8 @@ test("vom Titel zurück steht alles wie vorher: Filter, Sortierung, Kreuze; spä
   await page.goBack();
   await expect(tick(page, /Der lange Weg/)).toBeChecked();
   // By way of another page the ticks are gone
-  await page.getByRole("tab", { name: "Papierkorb" }).click();
-  await page.getByRole("tab", { name: "Aufräumen" }).click();
+  await menuLink(page, "Papierkorb").click();
+  await menuLink(page, "Aufräumen").click();
   await expect(tick(page, /Der lange Weg/)).not.toBeChecked();
 });
 

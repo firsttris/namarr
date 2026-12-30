@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { writeTags } from "../../../packages/core/src/tags/index.ts";
+import { openFilters } from "./filters";
 
 /** Its own process: a music folder in the shared one would change what the other specs see. */
 const root = path.resolve("e2e/.tmp/library-music");
@@ -109,7 +110,10 @@ test("Musik in der Mediathek: einlesen, Liste, Albumseite, zum Umbenennen", asyn
   await kind.click();
   await expect(page).toHaveURL(/show=music/);
   await expect(page.getByRole("searchbox", { name: "Album, Künstler oder Lied suchen" })).toBeVisible();
+  let filters = await openFilters(page);
+  await expect(filters.panel.getByRole("combobox", { name: "Zustand der Dateien" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Genre" })).toHaveCount(0);
+  await filters.done();
   const tile = page.getByRole("link", { name: /First Light/ });
   await expect(tile).toContainText("3/4 Lieder");
   await expect(tile).toContainText("1 fehlt");
@@ -119,7 +123,9 @@ test("Musik in der Mediathek: einlesen, Liste, Albumseite, zum Umbenennen", asyn
   await expect(tile).toHaveCount(0);
   await page.getByRole("searchbox").fill("");
 
+  filters = await openFilters(page);
   await page.getByRole("combobox", { name: "Zustand der Dateien" }).selectOption("tags");
+  await filters.done();
   await expect(page.getByText("In diesen Alben fehlen Tags wie Album, Künstler oder Nummer.")).toBeVisible();
   await page.getByRole("button", { name: "Tags ansehen und ergänzen" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);

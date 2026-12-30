@@ -2,6 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
+import { menuLink, openFilters } from "./filters";
 
 /** Its own process: another library folder in the shared one would change what the other specs see. */
 const root = path.resolve("e2e/.tmp/library");
@@ -61,17 +62,20 @@ test("Mediathek: zum ersten Mal einlesen, Filter ansehen, zum Umbenennen wechsel
   await expect(page.getByText("Gespeichert")).toBeVisible();
 
   await page.goto("/library");
-  await expect(page.getByRole("button", { name: /^Stand: noch nie/ })).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Aktualisieren", exact: true });
+  await expect(refresh).toHaveAttribute("title", /Stand: noch nie/);
   await page.getByRole("button", { name: "Zum ersten Mal einlesen" }).click();
   const line = page.getByRole("status").filter({ hasText: "Alles aktuell" });
   await expect(line).toContainText("3 neue Dateien");
-  await expect(page.getByRole("button", { name: /^Stand: heute/ })).toBeVisible();
+  await expect(refresh).toHaveAttribute("title", /Stand: heute/);
   await line.locator("..").getByRole("button", { name: "Ausblenden" }).click();
   await expect(line).toHaveCount(0);
   // What the result page showed: missing episodes, duplicates and different names are filters of the overview
-  await expect(page.getByRole("button", { name: /^Unvollständig\s*1/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Doppelt\s*1/ })).toBeVisible();
-  await page.getByRole("button", { name: /^Falscher Name/ }).click();
+  const filters = await openFilters(page);
+  await expect(filters.panel.getByRole("button", { name: /^Unvollständig\s*1/ })).toBeVisible();
+  await expect(filters.panel.getByRole("button", { name: /^Doppelt\s*1/ })).toBeVisible();
+  await filters.panel.getByRole("button", { name: /^Falscher Name/ }).click();
+  await filters.done();
   await page.getByRole("link", { name: "Alle unter „Umbenennen“ korrigieren" }).click();
   await expect(page).toHaveURL(/\/rename\?job=\d+/);
   await expect(page.getByRole("grid")).toBeVisible();
@@ -117,9 +121,11 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(page.getByText("Dune: Part Three")).toHaveCount(0);
   await page.getByRole("button", { name: "Reihe ignorieren: Dune Filmreihe" }).click();
   await expect(page.getByText("Ignoriert: Dune Filmreihe")).toBeVisible();
-  await expect(page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Ignoriert 1" })).toBeVisible();
+  const filters = await openFilters(page);
+  await expect(filters.panel.getByRole("group", { name: "Zeigen" }).getByRole("button", { name: "Ignoriert 1" })).toBeVisible();
+  await filters.done();
 
-  await page.getByRole("tab", { name: "Speicher" }).click();
+  await menuLink(page, "Speicher").click();
   await expect(page.getByRole("heading", { name: "Ganze Mediathek" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Das kannst du sparen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Lohnt sich am meisten" })).toBeVisible();
@@ -130,11 +136,11 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("button", { name: "AV1", exact: true })).toHaveAttribute("aria-pressed", "true");
   // Dark is there twice in one episode
-  await expect(page.getByRole("tabpanel").getByRole("link", { name: /Duplikate/ })).toHaveAttribute("href", /filter=duplicates/);
+  await expect(page.getByRole("main").getByRole("link", { name: /Duplikate/ })).toHaveAttribute("href", /filter=duplicates/);
   // Into the series of the chart's list and back by the browser
   const levels = page.getByRole("navigation", { name: "Ebenen" });
   // The entries of the chart's list; the switch further down has a "Filme" of its own
-  const entries = page.getByRole("tabpanel").getByRole("list");
+  const entries = page.getByRole("main").getByRole("list");
   await entries.getByRole("button", { name: "Serien", exact: true }).click();
   await expect(page).toHaveURL(/space=series/);
   await expect(levels.getByRole("heading", { name: "Serien" })).toBeFocused();
@@ -149,13 +155,13 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
   await expect(levels.getByRole("heading", { name: "Serien" })).toBeVisible();
   // A title opened from here leads back here
   await entries.getByRole("button", { name: "Dark", exact: true }).click();
-  await page.getByRole("tabpanel").getByRole("link", { name: "Staffel 1" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Staffel 1" }).click();
   await expect(page).toHaveURL(/\/library\/\d+\?.*season=1/);
   await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
   await expect(page).toHaveURL(/tab=storage.*space=\d+|space=\d+.*tab=storage/);
   await levels.getByRole("button", { name: "Mediathek", exact: true }).click();
   await entries.getByRole("button", { name: "Filme", exact: true }).click();
-  await page.getByRole("tabpanel").getByRole("link", { name: "Dune" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Dune" }).click();
   await expect(page.getByRole("heading", { name: "Dune", exact: true })).toBeVisible();
 });
 
@@ -167,10 +173,14 @@ test("Mediathek: der Zustandsfilter bleibt nach einem Blick auf einen Titel steh
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/library?tab=overview");
   const condition = page.getByLabel("Zustand der Dateien");
+  let filters = await openFilters(page);
   await condition.selectOption("lowres");
   await expect(page).toHaveURL(/health=lowres/);
+  await filters.done();
   await page.getByRole("link", { name: /Dune/ }).first().click();
   await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
+  await expect(page.getByRole("button", { name: "Filter entfernen: Unter 1080p" })).toBeVisible();
+  filters = await openFilters(page);
   await expect(condition).toHaveValue("lowres");
 });
 
@@ -194,8 +204,10 @@ test("Mediathek: ohne Filter gilt auf der Seite des Titels wieder die Sprache de
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/library?tab=overview&health=audio&language=fr");
+  const filters = await openFilters(page);
   await page.getByLabel("Zustand der Dateien").selectOption("");
   await expect(page).not.toHaveURL(/health=/);
+  await filters.done();
   await page.getByRole("link", { name: /Dark/ }).first().click();
   await expect(page).toHaveURL(/\/library\/\d+/);
   await expect(page).not.toHaveURL(/language=fr/);
@@ -210,22 +222,22 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
   for (const width of [1920, 1360, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/library?tab=overview");
-    const panel = page.getByRole("tabpanel");
-    const kinds = panel.getByRole("group", { name: "Art" });
-    const sorts = panel.getByLabel("Sortieren");
-    const letters = panel.getByRole("navigation", { name: "A–Z" }).filter({ visible: true });
+    const main = page.getByRole("main");
+    const kinds = main.getByRole("group", { name: "Art" });
+    const letters = main.getByRole("navigation", { name: "A–Z" }).filter({ visible: true });
     await expect(letters).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
+    // The kinds show the number of the chosen one only, so they move among themselves; the rest of the row stays
     const places = () =>
-      panel.evaluate((el) =>
-        [...el.querySelectorAll("[role=group] button, select, input, nav")]
+      main.evaluate((el) =>
+        [...el.querySelectorAll("h1, h1 + div button, input, [aria-haspopup=dialog], [role=group] button[aria-label], select, nav")]
           .map((e) => ({ name: e.getAttribute("aria-label") ?? e.firstChild?.textContent, box: e.getBoundingClientRect() }))
           .filter(({ box }) => box.width > 0)
           // The bar of letters is as high as the page allows; its place counts
           .map(({ name, box }) => [name, box.left, box.top, box.width].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(" ")),
       );
     const before = await places();
-    expect(before.length).toBeGreaterThan(12);
+    expect(before.length).toBeGreaterThan(6);
     for (const button of [
       kinds.getByRole("button", { name: "Serien" }),
       kinds.getByRole("button", { name: "Filme" }),
@@ -235,9 +247,18 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
       await expect(button).toHaveAttribute("aria-pressed", "true");
       expect(await places()).toEqual(before);
     }
+    // On a phone the sorting is with the filters
+    const sorts = page.getByLabel("Sortieren").filter({ visible: true });
+    const sorting = async (act: () => Promise<void>) => {
+      const filters = width < 660 ? await openFilters(page) : undefined;
+      await act();
+      await filters?.done();
+    };
     for (const order of ["year", "added", "issues"]) {
-      await sorts.selectOption(order);
-      await expect(page).toHaveURL(new RegExp(`rank=${order}`));
+      await sorting(async () => {
+        await sorts.selectOption(order);
+        await expect(page).toHaveURL(new RegExp(`rank=${order}`));
+      });
       expect(await places()).toEqual(before);
     }
     // With the colours of the system (high contrast) the chosen one still differs
@@ -247,7 +268,7 @@ test("Mediathek: die Leiste steht still, was man auch wählt", async ({ page }) 
     await page.emulateMedia({ forcedColors: "none" });
     // A letter leads back to the order it belongs to
     await letters.getByRole("button", { name: "D", exact: true }).click();
-    await expect(sorts).toHaveValue("az");
+    await sorting(() => expect(sorts).toHaveValue("az"));
   }
 });
 
@@ -263,6 +284,7 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   await page.getByRole("group", { name: "Art" }).getByRole("button", { name: "Filme" }).click();
   await page.getByLabel("Sortieren").selectOption("year");
 
+  let filters = await openFilters(page);
   const years = page.getByRole("button", { name: /Alle Jahre/ });
   await years.click();
   const picker = page.getByRole("group", { name: "Erscheinungsjahr" });
@@ -271,11 +293,14 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   await expect(page).toHaveURL(/since=2021/);
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
+  // The first Escape closes the years only
+  await expect(filters.panel).toBeVisible();
   // Left with the keyboard, it closes too
   await page.getByRole("button", { name: /^2021/ }).click();
   await picker.getByRole("button", { name: "Alle Jahre" }).focus();
   await page.keyboard.press("Tab");
   await expect(picker).toHaveCount(0);
+  await filters.done();
 
   await expect(page.getByRole("status").filter({ hasText: "1 Titel" })).toBeVisible();
   for (const name of ["„du“", "2021"]) await expect(page.getByRole("button", { name: `Filter entfernen: ${name}` })).toBeVisible();
@@ -288,7 +313,9 @@ test("Mediathek: Suche, Art, Jahre und Sortierung stehen in der Adresse und blei
   await expect(page).toHaveURL(/since=2021/);
 
   // Kind and sorting stay
-  await page.getByRole("button", { name: "Alle Filter entfernen" }).click();
+  filters = await openFilters(page);
+  await filters.panel.getByRole("button", { name: "Zurücksetzen" }).click();
+  await filters.done();
   await expect(search).toHaveValue("");
   await expect(page).not.toHaveURL(/since=|find=/);
   // Nor after a new load
@@ -306,13 +333,15 @@ test("Mediathek: Filmreihen in drei Ansichten, gefunden auch über einen fehlend
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   // The old address of the tab; the first test has ignored the one series
   await page.goto("/library?tab=series");
-  const panel = page.getByRole("tabpanel");
+  const panel = page.getByRole("main");
   await expect(panel.getByRole("group", { name: "Art" }).getByRole("button", { name: "Filmreihen" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await panel.getByRole("group", { name: "Status" }).getByRole("button", { name: "Ignoriert" }).click();
-  await expect(panel.getByLabel("Zustand der Dateien")).toHaveCount(0);
+  const filters = await openFilters(page);
+  await filters.panel.getByRole("group", { name: "Zeigen" }).getByRole("button", { name: "Ignoriert" }).click();
+  await expect(filters.panel.getByLabel("Zustand der Dateien")).toHaveCount(0);
+  await filters.done();
   await panel.getByRole("searchbox", { name: "Filmreihe oder Film suchen" }).fill("part two");
   for (const view of ["Poster", "Karten", "Liste"]) {
     await panel.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: view }).click();
@@ -334,8 +363,9 @@ test("Mediathek: die Zahl an jeder Auswahl ist die Länge der Liste danach", asy
   await expect(chip).toHaveText("1 Titel");
   // The series is filtered away by the search: neither its kind nor its files count
   const kinds = page.getByRole("group", { name: "Art" });
-  await expect(kinds.getByRole("button", { name: "Alle" })).toHaveText("Alle1");
-  await expect(kinds.getByRole("button", { name: "Serien" })).toHaveText("Serien0");
+  await expect(kinds.getByRole("button", { name: "Alle" })).toHaveText("Alle 1");
+  await expect(kinds.getByRole("button", { name: "Serien" })).toHaveText("Serien 0");
+  await openFilters(page);
   await expect(page.getByLabel("Zustand der Dateien").locator("option[value=lowres]")).toHaveText("Unter 1080p (1)");
 });
 
@@ -347,11 +377,17 @@ test("Mediathek: was gleich nach dem Tippen gewählt wird, geht nicht verloren",
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/library?tab=overview");
   const search = page.getByRole("searchbox", { name: "Film oder Serie suchen" });
+  // A kind chosen without the field losing the focus, before the address has followed the typing
   await search.focus();
   await page.keyboard.type("du");
-  // Chosen without the field losing the focus, before the address has followed the typing
-  await page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Doppelt" }).dispatchEvent("click");
+  await page.getByRole("group", { name: "Art" }).getByRole("button", { name: "Filme" }).dispatchEvent("click");
   await expect(page).toHaveURL(/find=du/);
+  await expect(page).toHaveURL(/show=movie/);
+  // And with the filters opened right after typing, one of them too
+  await search.fill("dun");
+  const filters = await openFilters(page);
+  await filters.panel.getByRole("group", { name: "Zeigen" }).getByRole("button", { name: "Doppelt" }).click();
+  await expect(page).toHaveURL(/find=dun/);
   await expect(page).toHaveURL(/filter=duplicates/);
 });
 
@@ -498,7 +534,7 @@ test("Mediathek: die Ordner unter „Stand“, mit der Tastatur auf und zu", asy
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto("/library");
-  const stand = page.getByRole("button", { name: /^Stand:/ });
+  const stand = page.getByRole("button", { name: "Aktualisieren", exact: true }).first();
   const panel = page.getByRole("group", { name: "Mediathek aktualisieren" });
   await stand.focus();
   await page.keyboard.press("Enter");
@@ -587,6 +623,8 @@ test("Der Link auf nicht sicher erkannte Dateien sagt, dass der Lauf auch die an
     await expect(page.getByText("Heute umbenannt")).toBeVisible();
     await page.goto("/library");
     await page.getByRole("button", { name: "Aktualisieren", exact: true }).click();
+    await page.getByRole("button", { name: "Alle aktualisieren" }).click();
+    await page.keyboard.press("Escape");
     await page.getByRole("link", { name: /nicht sicher erkannt: ansehen/ }).click();
     await expect(page.getByText(/Nur nicht sicher erkannte Dateien: 1 von/)).toBeVisible();
     await expect(page.getByText(/läuft jede bereite Datei|laufen alle bereiten Dateien/)).toBeVisible();

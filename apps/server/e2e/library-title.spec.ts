@@ -165,7 +165,7 @@ test("Folgenliste neu laden und Aktualisieren sagen, was herauskam", async ({ pa
   await outcome(/nicht erreichbar/);
 
   await page.goto("/library?tab=overview");
-  await page.getByRole("button", { name: /^Stand:/ }).click();
+  await page.getByRole("button", { name: "Aktualisieren", exact: true }).click();
   await page.getByRole("link", { name: "Ordner hinzufügen oder ändern" }).click();
   await expect(page.getByLabel("Von selbst aktualisieren")).toBeVisible();
 });
