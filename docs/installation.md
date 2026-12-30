@@ -35,7 +35,7 @@ Open `http://<host>:8420` and create your account with user name, password and t
 3. **Watch your downloads:** the folder namarr watches. Every file waits in the inbox for your approval until you let
    sure matches be renamed on their own under **Watch folders**.
 
-**Hide** closes the steps. Change everything later under **Settings** ([folders](#folders-and-libraries)) and
+**Hide** closes the steps; they also stay away once the first job has run. Change everything later under **Settings** ([folders](#folders-and-libraries)) and
 **Watch folders**.
 
 ## Podman Quadlet
@@ -140,12 +140,12 @@ Scripts, [download clients](automation.md#download-client-hook) and [MCP clients
 `Authorization: Bearer <token>` (or Basic auth with the token as password). Make one per program under
 **Settings → API access**: it is shown once, only its hash is stored, and you can remove it alone.
 
-| The token may | It can |
+| The token may | It can only |
 |---|---|
 | *only hand over downloads* | start a job (`POST /api/jobs`) and ask about it (`GET /api/jobs/<id>`): for a download client |
 | *Title lookups only (Quasarr / Arr)* | answer the Radarr and Sonarr style lookups (`/api/v3/…`), also with `X-Api-Key` |
 | *only the library: read, play, remember progress, fetch subtitles* | use the [library API](#library-api) |
-| *do everything* | all you can do in the UI, except manage tokens; MCP needs it |
+| *do everything* | do all you can in the UI, except manage tokens; MCP needs it |
 
 Tokens outlive a change of the password. `NAMARR_TOKEN` works next to them, as one token from the environment.
 
@@ -220,7 +220,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
   </details>
 
 Pictures, genres, descriptions, trailers and TMDB ratings are filled in the background, in the language of the settings,
-so they can be missing at first. AniDB has none.
+so they can be missing at first; after an update from an earlier version that takes a few minutes for some thousand
+titles. AniDB has none.
 
 **Playing**
 
@@ -237,7 +238,7 @@ One state for the whole installation, in namarr's own database. Nothing is taken
 *Clean up* goes on asking the media servers, not this.
 
 - **Send:** `{ "position": 1234.5, "duration": 5400, "at": "2026-05-01T20:15:00Z" }` in seconds, or
-  `{ "watched": true }` (or `false`). `at` (when it was watched) is optional: now, as is a time in the future. A state
+  `{ "watched": true }` (or `false`). `at` (when it was watched) is optional: without it, or with a time in the future, it counts as now. A state
   watched **later** than the one sent stays, so an offline device can deliver late.
 - **Watched:** from 93 % of the duration on; `position` is then `null`. A lower position, sent later, makes it unwatched
   again. The end of part 1 of a film in several files does not mark the film.
@@ -332,7 +333,8 @@ and 3 update copies). Copy those at any time.
 ## Folders and libraries
 
 namarr reads and writes only in the folders you list under **Settings → Folders**. You pick from them on the rename
-page and for watch folders. **Browse…** shows the whole container, so you find your mounts.
+page and for watch folders. **Browse…** in the settings and the first steps shows the whole container, so you find your
+mounts; on the rename page and for watch folders it stays inside the listed folders.
 
 | Type | Meaning |
 |---|---|

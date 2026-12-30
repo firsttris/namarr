@@ -38,7 +38,7 @@ Vorschau, und jede Änderung lässt sich rückgängig machen.</p>
 ## Vom Release-Namen zum Namen in der Mediathek { #from-release-name-to-library-name }
 
 `Severance.S02E01.German.DL.1080p.WEB.h264-GRP.mkv` wird in TMDB, TheTVDB, TVmaze oder AniDB nachgeschlagen,
-mit Treffer und Sicherheit. IDs in Ordnernamen (`{tmdb-1399}`, `[tvdbid-72073]`) werden direkt gelesen,
+mit Treffer und Trefferquote. IDs in Ordnernamen (`{tmdb-1399}`, `[tvdbid-72073]`) werden direkt gelesen,
 ffprobe ergänzt Auflösung und Codec, wo der Name sie nicht nennt. Die Seite „Umbenennen“ zeigt zuerst
 alt → neu wie oben, und nichts wird bewegt, bis du den Knopf drückst; ist ein Treffer falsch, wählst du einen anderen.
 
@@ -76,7 +76,7 @@ Filme, Serien, Filmreihen und Alben mit dem, was fehlt, doppelt oder falsch bena
 besser sein könnten, was den Platz belegt, eine Tabelle zum Aufräumen und das Umwandeln in H.265 oder AV1,
 wobei das Original bleibt, bis du es löschst.
 
-[Mediathek](../library.md) · [Besser möglich](../library.md#could-be-better) · [Aufräumen](../library.md#clean-up)
+[Mediathek](../library.md) · [Geht besser](../library.md#could-be-better) · [Aufräumen](../library.md#clean-up)
 </div>
 <div class="showcase-shot" markdown>
 ![Die Mediathek von namarr: sieben Filme und Serien, markiert mit fehlenden Folgen, einem Duplikat und falschen Namen](../screenshot-library.png){ width="1600" height="960" loading="lazy" }
@@ -143,7 +143,7 @@ Jellyfin, Emby und Plex lesen die Mediathek neu ein; Nachricht per ntfy, Gotify,
 <div markdown>
 **Vorschau statt „Vertrau mir“**
 
-Jeder Name zeigt alt → neu mit Treffer, Sicherheit und Begründung.
+Jeder Name zeigt alt → neu mit Treffer, Trefferquote und Begründung.
 </div>
 <div markdown>
 **Direkt bei deinen Downloads**

@@ -98,6 +98,8 @@ refresh time.
 
 - A new file that reads like the files next to it joins their title, even if you assigned those by hand. In a folder
   shared by several titles, only files that clearly belong to this one are taken.
+- A file still where it was keeps its entry, and so does a renamed one as a rule, also with a title you assigned by
+  hand. A file that now belongs to another title goes there.
 - A file leaves the library only if it is gone and its folder is still readable. If the drive is away, the folder is
   unreadable or empty, or the source does not answer about a new file, the files stay.
 - After moving files to another library folder, use **Refresh** on the library page: it reads the whole folder.
@@ -187,6 +189,8 @@ Each row says why, worst first:
 - **Below** your resolution.
 - **Heavily compressed:** video bit rate under a quarter of what is usual (below about 2.4 Mbit/s for 1080p H.264, 1.5
   for H.265, 1.3 for AV1). Unknown codec, bit rate or resolution: not judged.
+  For other resolutions and codecs: a quarter of the [storage figure](#storage), ×1.6 for H.264, ×1.1 for VP9, ×0.85
+  for AV1.
 
 A film or episode is listed only if all your files of it have the problem; ignored titles and seasons aren't listed.
 Worst quality comes first (resolution, source, bit rate, size); click a column to sort, filter by reason or title.
@@ -210,7 +214,7 @@ it has arrived, namarr reads both files and shows **Now** and **New**:
 | Verdict | Meaning |
 | --- | --- |
 | Really better | More resolution, HDR or channels, the missing language, or a whole file for a damaged one, with nothing lost or open. Only these are ticked for you. |
-| Not clear / cannot be judged | Better in one way and worse in another, or something is unknown or can't be compared. Everything lost or open is named. |
+| Not clear / cannot be judged | Better in one way and worse in another, a much longer running time, the searched language missing in both, or something unknown. Everything lost or open is named. |
 | Not better | Nothing gained, or the new file is damaged or far too short. The old file stays, the new one is not deleted. |
 
 **Replace** acts without asking only if exactly one file is replaced and every fact is proven equal or better; anything
@@ -223,7 +227,7 @@ episode.
 Picture (resolution, bit rate, HDR, colour depth, frame rate, shape, interlacing), running time (within a minute, or the
 PAL speed-up), every sound and subtitle track, chapters, fonts, the cut, 3D, parts, title, episode and source. So *not
 clear* can also mean weaker sound, a track without a language, an unreadable old file, or a better source or codec that
-only the name claims. A commentary never counts as a language; 3D, MD/LD sound or a screener is a loss.
+only the name claims. A commentary or audio description never counts as a language (it is no dub); 3D, MD/LD sound or a screener is a loss.
 
 </details>
 
@@ -237,6 +241,7 @@ only the name claims. A commentary never counts as a language; 3D, MD/LD sound o
   [inbox → Downloads](automation.md#inbox).
 - Afterwards a note offers **Undo** and **Delete for good** (asks first, final, deletes only the replaced old files; one
   whose new file is gone stays). It lasts for this browser tab; **History** and the trash remain.
+- Once everything of a wish is replaced, it holds nothing back.
 - Watch folders and the hook leave alone what is loading or waiting; a failed download reported later joins the
   comparison. Anything else at the same place or name waits for your approval in the workbench, with a log line.
 - A film or season deleted under [Clean up](#clean-up) is not listed or loaded; a download already running says so.
@@ -258,17 +263,19 @@ else speaks for each file:
 | Title inside the file | Often the original release name. Alone only a hint. |
 | Running time | Proves nothing; only blocks "fits" and suggestions of another length. |
 
-A file **fits**, is **probably something else**, or it **cannot be told**. The check changes nothing:
+A file **fits**, is **probably something else**, or it **cannot be told**. It never "fits" when nothing spoke of it; a
+title inside the file that only repeats the present name doesn't count, and two traces derived from each other count as
+one. The check changes nothing:
 
 - Files that only work together form one group with one tick box ("E02 and E03 are swapped"); **Why?** shows the traces.
   Groups are pre-ticked only with two independent kinds of trace per file or a clear history. A blocked group names the
   file in the way.
 - If at least two files with evidence are off by the same number of episodes, files between and after get a suggestion
   marked **derived**. Other orders (DVD, absolute) are not tried.
-- Ticked groups go to the rename page preview. Swaps run in one go: a circle is done completely or not at all, with a file
-  briefly named `namarr-swap-…`. If interrupted, namarr restores it (under a free name if the old one is taken, and says
-  where). Undo takes back the whole circle. After a crash or lost drive, history, job and library are repaired; nothing
-  is guessed, and a file that changed since the check is not renamed. A film found among a series' files goes to the film
+- Ticked groups go to the rename page preview. Swaps run in one go: a circle is done completely or not at all (cancel waits for its end), with
+  a file briefly named `namarr-swap-…`. Until the circle is in order, running the job again leaves its files alone. If interrupted, namarr restores it (under a free name if the old one is taken, and says
+  where). Undo takes back the whole circle. After a crash or lost drive, history, job and library are repaired; a file at neither
+  place is reported and looked for later, nothing is guessed, and a file that changed since the check is not renamed. A film found among a series' files goes to the film
   folder.
 - It runs only on request, one at a time; the result lasts until the next check or restart.
 
@@ -283,8 +290,8 @@ default) keeps a SHA-256 checksum of every library video and re-reads part of th
 - **Window and round:** 01:00–06:00 and 90 days by default, in the server's time zone (shown there; UTC in Docker unless
   `TZ` is set). The work is spread evenly; settings say if the window is too short (known after the first night, or with
   a speed limit). Missed nights aren't made up.
-- **Gentle:** one file at a time, at most at your speed limit; it pauses while namarr renames, copies, unpacks, removes
-  tracks, converts or plays (it doesn't notice other programs). Large files continue the next night. After three read
+- **Gentle:** one file at a time, at most at your speed limit; it pauses while namarr renames, copies, unpacks or removes
+  tracks, the preview converts a video or a sample runs, and while a video plays in namarr (it doesn't notice other programs). Large files continue the next night. After three read
   errors in a row a folder is skipped for the night.
 - **The first checksum proves nothing** about before; it is the baseline.
 
@@ -310,8 +317,8 @@ night if it fails). Then:
 <details>
 <summary>Details of the checksum</summary>
 
-The checksum follows a file through renaming, moving, undo and namarr's trash; removing tracks makes a new one. Copies,
-files on another drive and files renamed outside namarr start over. Music and subtitles aren't checked. It is computed
+The checksum follows a file through renaming, moving, undo and namarr's trash; removing tracks makes a new one. A copy,
+a file moved to another drive and a file renamed outside namarr start over. Music and subtitles aren't checked. It is computed
 in 256 MiB segments, so it differs from `sha256sum`. A network share may answer from the other machine's cache instead
 of its disk.
 
@@ -349,7 +356,7 @@ Quality is constant (CRF; `libx265` preset medium, `libsvtav1` preset 6), so cal
 The current size, the **approximate** new size, savings and duration.
 
 - **Size** is a guess from running time and usual bit rate plus sound, never more than now. Grainy films can come out
-  several times as large.
+  several times as large as guessed.
 - **Time** uses speeds measured on your machine; before any exist, namarr first encodes a short test picture. 10-bit and
   grainy films take longer.
 
@@ -369,7 +376,7 @@ The last 200 MB of disk are never used.
 
 ### While it runs, and after
 
-One file at a time at low priority, the rest queue. The title page shows progress with **Pause** and **Cancel**; you can
+One file at a time at low priority, the rest queue. The title page shows progress with **Pause** (it holds the whole queue) and **Cancel**; you can
 leave. After a restart the queue continues, the interrupted file from the start. When done, you see both sizes with
 **Play the new file**, **Undo**, **Delete the original** and **Hide**.
 
@@ -486,6 +493,7 @@ cinema release).
 
 - **Where the space is:** ring charts and a list, largest first, down to seasons. Click to drill in (the path or the back
   button leads up). Each entry says *saves about …*, *fine as it is*, or *better left as it is* (with the reason).
+- All of this follows the level chosen: the whole library or one series.
 - **What you can save:** converting to H.265 or AV1 (switch at the top), unneeded audio tracks, and smaller duplicate
   copies; no byte counted twice. Convert with [Make smaller](#make-a-video-smaller).
 - **By format** and **by resolution**: a format leads to its titles, ignored ones included.
@@ -558,7 +566,8 @@ Metacritic rating (else the critics' rating of your media server), quality, form
 
 Framed below, reasons not to tick blindly: **Favourite**, **Watched recently** (started or watched in the last 6 months),
 **Added lately** (6 months), **Watch state unknown**, **Watched, date unknown**, and **A better version is on its way**
-([Could be better](#could-be-better)). **Select all** leaves out all but the last and says why; you can still tick them.
+([Could be better](#could-be-better)). **Select all** leaves out all but the last and says why; you can still tick them, and the delete preview names them
+again.
 
 Ratings are red below 5.0 (Metacritic 40), green from 7.0 (61). An IMDb rating with under 1,000 votes is grey, sorts last
 and never counts as weak. Understood languages are those in **Settings → Audio tracks → Languages to keep**, plus any
@@ -570,7 +579,7 @@ Click column headers to sort (again reverses, third time off). **Several columns
 value go last. **Film** sorts by name alone. Default: low on IMDb and large.
 
 Filter by genre, release year (a second year makes a period) and note: weak for the genre, duplicates, foreign language,
-old format (not H.265 or AV1), and, with a media server, never watched and not watched for long (a year). *Never watched*
+old format (not H.265 or AV1; an unknown one is not old), and, with a media server, never watched and not watched for long (a year). *Never watched*
 counts only if the server could have told for two years; unknown or contradictory data never counts.
 
 ### Ticking
@@ -579,9 +588,10 @@ The bottom bar shows the count and size ticked. Ticks survive changing filters (
 the bar says how many aren't listed; it acts on all of them. **Select all** affects only listed ones. Filters and sorting
 are in the address; **Back to the library** or the back button from a film restores list and ticks, other ways lose ticks.
 
-- **Keep** removes them from the list; filter **Kept** shows them, *Stop keeping* reverts.
+- **Keep** removes them from the list; filter **Kept** shows them, *Stop keeping* reverts. What you kept under the
+  former *Sort out* page is still kept.
 - **Shrink** opens [Make a video smaller](#make-a-video-smaller) for all ticked files; a line above the table counts
-  conversions done and failed (with reasons) until you hide it. Already queued files aren't sent again.
+  conversions done and failed (with reasons) in the whole queue until you hide it. Already queued files aren't sent again.
 - **Remove** opens the preview below, at most 100 films at a time; the rest stays ticked.
 
 A line above the table says when the media server doesn't answer (**Ask again**), when whose state counts isn't
@@ -614,8 +624,9 @@ Sort by one column (default: largest first).
   season sharing a file with another.
 - Ticking a series ticks the seasons that don't stay. **Select all** also skips recently watched or added and unknown or
   undated ones.
-- **Keep**, **Shrink** and **Remove** work on seasons; **Remove** takes at most 100, lists episodes and files, and is
-  confirmed again.
+- **Keep**, **Shrink** and **Remove** work on seasons; what you kept under the former *Sort out* page is still kept.
+  **Remove** takes at most 100, lists episodes and files, and is confirmed again. Deleted seasons aren't reported as
+  missing.
 - Without a media server, list, sizes and quality work, but nothing about watching. Files without a season number aren't
   listed.
 
@@ -655,7 +666,8 @@ again. [OMDb's terms](https://www.omdbapi.com) apply.
 
 - At most 900 requests a day (the free key allows 1,000, it is said), films before series, weakest first; opening a title
   asks for it too. The settings show progress.
-- Kept 90 days (a year for titles older than ten years); unusable answers retried after a day.
+- Kept 90 days (a year for titles older than ten years); unusable answers retried after a day. What is left over is
+  loaded on the following days, also without the page open.
 - Where OMDb has nothing for a film, the media server's critics' rating shows, with its name.
 - namarr stops and says so if the key is refused or the limit reached.
 
@@ -670,8 +682,8 @@ There is one entry per action (per season for episodes), with what happened, whe
 - **Delete for good** and **Empty the trash** ask first and are final.
 - **Empty on its own** deletes after 30, 90, 180 days or 1 year; off by default. Set-aside duplicates and removed subtitles
   are never auto-deleted.
-- namarr never deletes an old file that may be the last copy (new one missing, damaged or reassigned; no sound
-  replacement for a duplicate) and shows where it is. Exception: you deleted the replacement under *Clean up*, then the
+- namarr never deletes an old file that may be the last copy (new one missing, damaged or reassigned; no intact
+  replacement for a duplicate: a damaged or far too long one does not count) and shows where it is. Exception: you deleted the replacement under *Clean up*, then the
   old one goes too, after the same time.
 
 <details>
@@ -694,7 +706,7 @@ There is one entry per action (per season for episodes), with what happened, whe
 - The dialog groups files with the same tracks and names those it can't change. **Ticked tracks are removed**, only when
   you press **Remove**.
 - Nothing is re-encoded: the file is copied without those tracks, then verified block by block and with `ffprobe` (slow for
-  big files on network drives). Titles, chapters, attachments and other metadata stay.
+  big files on network drives). Damage inside a picture or sound frame is copied as it is. Titles, chapters, attachments and other metadata stay.
 - Refused: damaged or cut-off files, encrypted tracks, tracks or chapters needing a removed one (3D, joined tracks), and
   unknown elements that could refer to a track.
 - The old file goes to the [trash](#trash) (undo in History); until deleted, both need room, and a second name (seeding)

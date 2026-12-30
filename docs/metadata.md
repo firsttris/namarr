@@ -45,7 +45,7 @@ the file name counts for more than votes. If that year is wrong, pick the other 
 - The known show does not have the episode.
 - The source has no votes (all but TMDB) and titles are the same.
 
-Exactly this title from exactly this year runs, however unknown. TMDB returns only that year's titles, so for
+Otherwise exactly this title from exactly this year runs, however unknown (from 5 votes on). TMDB returns only that year's titles, so for
 `Silo.2024.S01E01` namarr takes the unknown show of 2024, not the known one of 2023.
 
 </details>
@@ -127,6 +127,7 @@ The **title language** is set under *Settings*, independent of the UI language.
 
 - If TMDB or TheTVDB only have a placeholder like "Episode 5", the episode title comes from the original language, then
   English, else it is left out.
+- For German, a search without hits is repeated with "ae", "oe", "ue" read as "ä", "ö", "ü".
 - A file may use another language's title: `Money.Heist.S01E01` finds "Haus des Geldes". If such an extra lookup fails, a
   title that only nearly matches waits.
 
@@ -142,8 +143,8 @@ need `{?part} - part{part}{/}`, or the halves get the same name and wait as dupl
 - Files that each hold a whole episode are not parts and wait ([doubtful seasons](workbench.md#doubtful-seasons)).
 
 > [!WARNING]
-> If the halves arrive in separate jobs, the second waits with *Another part of this episode is at the target*, also with
-> *Overwrite* or *Keep better*. Give it another name there to keep both; approving it unchanged replaces the first, which
+> If the halves arrive in separate jobs, with *Overwrite* or *Keep better* the second waits with *Another part of this
+> episode is at the target*. Give it another name there to keep both; approving it unchanged replaces the first, which
 > goes to the trash. An approval from before the first part arrived does not count. Without your approval, the other part's subtitle
 > is not replaced either.
 
@@ -168,7 +169,7 @@ The age rating is that of the title language's country (`de-DE`: Germany), else 
 The title page and the [library API](installation.md) show them for films and series. TheTVDB's description is in the
 title language, else English or the original.
 
-Trailers come from TMDB and TheTVDB, only as YouTube links: the title language first, then English, then others. Where
+Trailers come from TMDB and TheTVDB, only as YouTube links: the title language first, then English, then others; official ones before others, trailers before teasers. Where
 TheTVDB has none and the TMDB ID is known, TMDB is asked (needs its API key).
 
 ## Theme songs
@@ -186,6 +187,7 @@ and AniDB have only one.
 
 **You only need this if your media server shows other titles than namarr.** Jellyfin takes episode titles from TMDB; if
 you use another source that numbers differently, an info file (`.nfo`) next to each episode sets them right.
+namarr writes none on its own.
 
 Click **More → *Write info files for Jellyfin*** on a series page (not offered when only Plex is set up). A preview shows
 which video gets one, its content, and which are skipped and why. Nothing is written before you confirm.

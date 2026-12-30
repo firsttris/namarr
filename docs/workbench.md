@@ -133,8 +133,8 @@ A **single file** waits when it carries the title of another episode, or runs 1.
 - Without ffprobe, `CD1`, `CD2`, `CD3` of one episode that arrive one by one.
 - In a large season, one double file no larger than the others.
 
-**Not checked:** files without a running time, specials, files marked as extended or another cut, files still packed in
-an archive. AniDB names no running times, so only numbers and titles count there; a series in the library shows the hint
+**Not checked:** specials. For files without a running time, files marked as extended or another cut and files still
+packed in an archive only the length is not judged; their titles and numbers can still make them wait. AniDB names no running times, so only numbers and titles count there; a series in the library shows the hint
 once it has running times.
 
 A file that could not be read is tried again after a few minutes or with *Match again*. If the drive does not answer,
@@ -157,7 +157,9 @@ gone; what earlier versions did with them can still be undone.
 Moving within one file system is instant; between two disks it is a copy and takes as long as the disks need (the
 dashboard shows the progress too).
 
-- **Cancel** stops right away, even inside a large file: that file stays where it was, finished files stay finished.
+- **Cancel** stops right away, even inside a large file: that file stays where it was and its partial copy is
+  removed; finished files stay finished.
+- A new preview does not wait for a running copy. While names are being computed, the run button waits.
 - A copy gets its real name only when it is complete (until then it is a hidden `.namarr-….part`), so a media server
   never sees half a file. Leftovers of a crash are removed at the next start.
 
@@ -177,7 +179,7 @@ The period is *Today*, the last 7 or 30 days, or calendar days: the first day pi
 (optionally from an hour), a second one until then, the same day twice only that day.
 
 **Undo all** (with a filter set) takes back every matching action not undone yet, also further down the list. namarr
-asks first, checks each like a single undo and says what it refused and why. A downloaded subtitle or changed subtitle
+asks first (the list is fixed then, and the question says how many subtitle actions go along), checks each like a single undo and says what it refused and why. A downloaded subtitle or changed subtitle
 times go back with their video. Anything else that would be taken along, such as the other half of two swapped names,
 is refused: widen the filter.
 
@@ -317,7 +319,8 @@ only this job; *Save as format* keeps it.
 
 Pick one file of a library you already have, say `/tvshows/Dark/Staffel 01/Dark - S01E01 - Geheimnisse.mkv`. namarr
 works out the format (`{n}/Staffel {s00}/{n} - {s00e00}{?t} - {t}{/}`), checks it against up to a dozen more files and
-names the built-in formats that fit, or offers a new one. Files it does not fit are listed. Without a metadata source,
+names the built-in formats that fit, or offers a new one. Files it does not fit are listed; a different rating alone still fits, and episode
+titles are compared in your language and in English. Without a metadata source,
 episode titles are not recognized.
 
 <details>
