@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type ProbeInfo, partialOf, replaceFile } from "@namarr/core";
 import {
-  allItems, type Db, getJob, getSettings, insertOperation, type JobConfig, jobWishes, listOperations, openDatabase, type SubtitleSettings, setSettings, updateItem, updateWishes,
+  allItems, type Db, getJob, getSettings, insertOperation, type JobConfig, jobWishes, listOperations, openDatabase, type SubtitleSettings, setSettings, updateItem, updateWishes, upsertLibraryFile, upsertLibraryTitle,
 } from "@namarr/db"; // biome-ignore format: short
 import { DemoProvider, type Subtitle, SubtitleError, type SubtitleTitle } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -259,6 +259,23 @@ describe("nach dem Umbenennen", () => {
     const id = await film();
     expect(asked).toEqual([]);
     expect(wishes(id)).toEqual([]);
+  });
+});
+
+describe("für eine Datei der Mediathek auf Wunsch geholt", () => {
+  it("wird nicht mehr gesucht und geht mit, wenn das Umbenennen zurückgenommen wird", async () => {
+    byId = () => [];
+    await put("dl/Das.Boot.1981.mkv", Buffer.alloc(200_000, 1));
+    const id = await run();
+    expect(jobWishes(db, id)).toHaveLength(1);
+    const [item] = allItems(db, id);
+    const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: "387", kind: "movie", title: "x", rootFolder: at("movies") });
+    const file = upsertLibraryFile(db, { titleId: title.id, path: item!.targetPath!, size: item!.size, jobItemId: item!.id });
+    byId = () => [sub(1)];
+    expect(await subtitles.fetchNow(file.id, "de")).toEqual({ ok: true, path: at("movies", `${FILM}.de.srt`) });
+    expect(jobWishes(db, id)).toEqual([]);
+    expect((await jobs.undo({ jobId: id })).failed).toEqual([]);
+    expect(await fs.readdir(at("movies"))).toEqual([]);
   });
 });
 

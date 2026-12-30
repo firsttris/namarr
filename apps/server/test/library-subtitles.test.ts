@@ -6,6 +6,7 @@ import {
   listOperations,
   openDatabase,
   type SubtitleSettings,
+  setOperation,
   setSettings,
   upsertLibraryFile,
   upsertLibraryTitle,
@@ -135,6 +136,23 @@ describe("Mediathek: Untertitel auf Wunsch", () => {
     expect(await answer(await ask("de"))).toMatchObject([409, { error: "not-set-up" }]);
   });
 
+  it("neben sehr vielen anderen wird er auch verlinkt", async () => {
+    for (let i = 0; i < 40; i++) await fs.writeFile(path.join(dir, `Film.a${String.fromCharCode(97 + (i % 26))}.${i}.srt`), "x");
+    await fs.writeFile(path.join(dir, "Film.en.srt"), "meins");
+    const [status, body] = await answer(await ask());
+    expect(status).toBe(200);
+    expect(await (await served(body.url!)).text()).toBe("meins");
+  });
+
+  it("nach einem Absturz gleich nach dem Schreiben lässt er sich zurücknehmen", async () => {
+    await ask();
+    const [op] = listOperations(db);
+    // As noted before the file was written
+    setOperation(db, op!.id, { inode: 0, mtime: null });
+    expect(await jobs.undo({ operationIds: [op!.id], only: true })).toMatchObject({ undone: 1, failed: [] });
+    expect(await fs.readdir(dir)).toEqual(["Film.mkv"]);
+  });
+
   it("nur im Video oder als VobSub: kein Link", async () => {
     await fs.writeFile(path.join(dir, "Film.en.idx"), "i");
     await fs.writeFile(path.join(dir, "Film.en.sub"), "s");
@@ -191,6 +209,53 @@ describe("Mediathek: Untertitel auf Wunsch", () => {
     const pending = ask("en", fileId, new Headers({ authorization: `Bearer ${token.token}` }));
     links.revokeSession(apiTokenOwner(token.id));
     expect(await answer(await pending)).toMatchObject([200, { url: null }]);
+  });
+
+  it("mit der ID nur, wo sie genau diese Datei meint", async () => {
+    const searches = async (kind: "movie" | "series", extra: object, order: "aired" | "dvd" = "aired") => {
+      const title = upsertLibraryTitle(db, { provider: "tmdb", externalId: "7", kind, title: "x", rootFolder: dir, order });
+      const file = path.join(dir, "Andere.mkv");
+      await fs.writeFile(file, Buffer.alloc(200_000, 2));
+      const { id } = upsertLibraryFile(db, { titleId: title.id, path: file, size: 200_000, ...extra });
+      asked = [];
+      found = [];
+      expect((await ask("en", id)).status).toBe(404);
+      return asked.filter((a) => a.startsWith("id"));
+    };
+    expect(await searches("movie", {})).toEqual(['id {"tmdb":"7"} en']);
+    expect(await searches("movie", { part: 1 })).toEqual([]);
+    expect(await searches("movie", { edition: "director's cut" })).toEqual([]);
+    expect(await searches("series", { season: 1, episode: 2 })).toEqual(['id {"tmdb":"7","season":1,"episode":2} en']);
+    expect(await searches("series", { season: 1, episode: 2, episodeEnd: 3 })).toEqual([]);
+    expect(await searches("series", { season: 1, episode: 2 }, "dvd")).toEqual([]);
+  });
+
+  it("über einen Symlink aus den Ordnern hinaus wird nichts geladen und nichts geschrieben", async () => {
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), "namarr-outside-"));
+    try {
+      await fs.writeFile(path.join(outside, "Film.mkv"), Buffer.alloc(200_000, 1));
+      await fs.symlink(outside, path.join(dir, "link"));
+      const { id } = upsertLibraryFile(db, { titleId, path: path.join(dir, "link", "Film.mkv"), size: 200_000 });
+      expect(await answer(await ask("en", id))).toMatchObject([404, { error: "file-missing" }]);
+      expect(asked).toEqual([]);
+      expect(await fs.readdir(outside)).toEqual(["Film.mkv"]);
+    } finally {
+      await fs.rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.getuid?.() === 0)("lässt er sich nicht schreiben, steht auch nichts im Verlauf", async () => {
+    download = async () => {
+      await fs.chmod(dir, 0o555);
+      return { bytes: new TextEncoder().encode(SRT) };
+    };
+    try {
+      expect(await answer(await ask())).toMatchObject([500, { error: "file-error" }]);
+    } finally {
+      await fs.chmod(dir, 0o755);
+    }
+    expect(listOperations(db)).toEqual([]);
+    expect(await fs.readdir(dir)).toEqual(["Film.mkv"]);
   });
 
   it("nur Sprachen, die OpenSubtitles so schreibt", () => {

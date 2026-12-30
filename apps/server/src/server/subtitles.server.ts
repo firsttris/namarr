@@ -303,7 +303,9 @@ export class SubtitleService {
   /** The subtitle that is there already: a file next to the video, or none to hand out. */
   private async existing(video: string, language: string): Promise<Fetched> {
     const name = path.basename(video);
-    const beside = (await subtitlesBeside(video)).find((s) => !missingLanguages(name, [path.basename(s.path)], [], [language]).length);
+    const beside = (await subtitlesBeside(video, Number.POSITIVE_INFINITY)).find(
+      (s) => !missingLanguages(name, [path.basename(s.path)], [], [language]).length,
+    );
     if (beside) return { ok: true, path: beside.path };
     const names = await fs.readdir(path.dirname(video));
     return { ok: true, path: null, ...(missingLanguages(name, names, [], [language]).length ? { embedded: true } : {}) };

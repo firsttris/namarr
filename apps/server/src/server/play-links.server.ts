@@ -284,7 +284,7 @@ export class PlayLinks {
  * The subtitle files of a video: its name, then language and flags. Not VobSub (`.idx` with `.sub`): a player asks
  * for the second file by the name of the first, which a link cannot answer.
  */
-export async function subtitlesBeside(video: string): Promise<{ path: string; language: string }[]> {
+export async function subtitlesBeside(video: string, limit = SUBTITLE_LIMIT): Promise<{ path: string; language: string }[]> {
   const folder = path.dirname(video);
   const fold = (s: string) => s.normalize("NFC").toLowerCase();
   const stem = `${fold(path.parse(video).name)}.`;
@@ -296,7 +296,7 @@ export async function subtitlesBeside(video: string): Promise<{ path: string; la
       if (!SUBTITLE_EXTENSIONS.includes(ext) || ext === "idx") return false;
       return !(ext === "sub" && all.has(`${fold(name).slice(0, -3)}idx`));
     })
-    .slice(0, SUBTITLE_LIMIT)
+    .slice(0, limit)
     .map((name) => {
       // A forced subtitle has a language too
       const suffix = fold(name)
