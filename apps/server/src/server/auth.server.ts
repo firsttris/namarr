@@ -158,13 +158,14 @@ export const isLookupRequest = (method: string, pathname: string) => method === 
 export const mayUseLookup = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { lookup: true }) !== undefined;
 
 /**
- * The library API: GET /api/library/titles, /titles/:id and /progress, POST /api/library/files/:id/play and
+ * The library API: GET /api/library/titles, /titles/:id, /titles/:id/theme (also HEAD) and /progress, POST /api/library/files/:id/play and
  * /subtitles, PUT /api/library/files/:id/progress.
  */
 export const isLibraryRequest = (method: string, pathname: string) =>
   (method === "GET" && /^\/api\/library\/(titles(\/\d+)?|progress)$/.test(pathname)) ||
   (method === "POST" && /^\/api\/library\/files\/\d+\/(play|subtitles)$/.test(pathname)) ||
-  (method === "PUT" && /^\/api\/library\/files\/\d+\/progress$/.test(pathname));
+  (method === "PUT" && /^\/api\/library\/files\/\d+\/progress$/.test(pathname)) ||
+  ((method === "GET" || method === "HEAD") && /^\/api\/library\/titles\/\d+\/theme$/.test(pathname));
 
 /** The sign-in check of the library API. */
 export const mayUseLibrary = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { library: true }) !== undefined;
