@@ -8,6 +8,7 @@ export * from "./music-only.ts";
 export * from "./musicbrainz.ts";
 export * from "./opensubtitles.ts";
 export * from "./router.ts";
+export { themerrTheme } from "./themerrdb.ts";
 export * from "./tmdb.ts";
 export * from "./tvdb.ts";
 export * from "./tvmaze.ts";

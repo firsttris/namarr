@@ -28,23 +28,38 @@ export function holdsOtherTitle(db: Db, folder: string, title: Pick<LibraryTitle
 export type Theme = { path: string; type: string; size: number; mtime: number; inode: number };
 
 /**
+ * The folders a theme song of this title may lie in: its own ones. `withSong`: the check of a film's folder reads it
+ * through, so it is only made where there is something to find.
+ */
+export async function* themeFolders(
+  db: Db,
+  title: Pick<LibraryTitleRow, "id" | "provider" | "kind" | "externalId">,
+  roots: string[],
+  { withSong = true } = {},
+): AsyncGenerator<string> {
+  const videos = listLibraryFiles(db, title.id)
+    .map((f) => f.path)
+    .filter((p) => !isExtra(p));
+  const own = new Set(videos);
+  for (const folder of new Set(videos.map((v) => titleFolderOf(v, title.kind)))) {
+    if ((await isRootFolder(folder, roots)) || holdsOtherTitle(db, folder, title)) continue;
+    if (withSong && !(await themeFiles(folder, { links: true })).length) continue;
+    // A film's folder holds no other video, known to the library or not; a series may hold episodes nobody knows
+    if (title.kind === "movie" && (await otherVideo(folder, own).catch(() => true))) continue;
+    yield folder;
+  }
+}
+
+/**
  * The theme song of a title, or undefined. Only a file that really lies in a library folder: a link that leads out of
  * them is none.
  */
 export async function findTheme(db: Db, titleId: number): Promise<Theme | undefined> {
   const title = getLibraryTitle(db, titleId);
   if (!title) return undefined;
-  const videos = listLibraryFiles(db, titleId)
-    .map((f) => f.path)
-    .filter((p) => !isExtra(p));
   const roots = allowedRoots(getSettings(db));
-  const own = new Set(videos);
-  for (const folder of new Set(videos.map((v) => titleFolderOf(v, title.kind)))) {
-    if (await isRootFolder(folder, roots)) continue;
+  for await (const folder of themeFolders(db, title, roots)) {
     const files = await themeFiles(folder, { links: true });
-    if (!files.length || holdsOtherTitle(db, folder, title)) continue;
-    // A film's folder holds no other video, known to the library or not; a series may hold episodes nobody knows
-    if (title.kind === "movie" && (await otherVideo(folder, own).catch(() => true))) continue;
     for (const file of files) {
       try {
         const real = await resolveInRoots(file, roots);
