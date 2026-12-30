@@ -339,4 +339,46 @@ describe("Titelmusik beim Umbenennen", () => {
     await write(p("movies/mixed/theme.mp3"), "song");
     expect((await analyse(p("movies/mixed"))).carried).toEqual([]);
   });
+
+  it("nicht aus einem Bibliotheksordner", async () => {
+    await write(p("movies/The.Matrix.1999.1080p.mkv"));
+    await write(p("movies/theme.mp3"), "song");
+    expect((await analyse(movies)).carried).toEqual([]);
+  });
+
+  it("nicht in einen Ordner, in dem schon ein anderes Video liegt oder die Bibliothek einen anderen Titel kennt", async () => {
+    await write(p("movies/matrix/The.Matrix.1999.1080p.mkv"));
+    await write(p("movies/matrix/theme.mp3"), "song");
+    await write(p("movies/The Matrix (1999)/Home.Video.mkv"));
+    const template = { movie: "{n} ({y})/{n} ({y})" };
+    expect((await analyse(p("movies/matrix"), { template })).carried).toEqual([]);
+    // Known to the library only: the drive with it is not there
+    await fs.rm(p("movies/The Matrix (1999)"), { recursive: true });
+    const other = await title("movie");
+    upsertLibraryFile(db, { titleId: other, path: p("movies/The Matrix (1999)/Other.mkv"), size: 1 });
+    expect((await analyse(p("movies/matrix"), { template })).carried).toEqual([]);
+  });
+
+  it("nicht, wenn die Videos eines Ordners zu zwei Titeln gehören", async () => {
+    await write(p("movies/two/The.Matrix.1999.mkv"));
+    await write(p("movies/two/Dune.2021.mkv"));
+    await write(p("movies/two/theme.mp3"), "song");
+    const { items, carried } = await analyse(p("movies/two"), { template: { movie: "Both/{n} ({y})" } });
+    expect(new Set(items.map((i) => path.dirname(i.targetPath!))).size).toBe(1);
+    expect(carried).toEqual([]);
+  });
+
+  it("zwei Lieder für denselben Namen: nur eines geht, das andere bleibt", async () => {
+    await write(p("series/a/Severance.S02E01.1080p.mkv"));
+    await write(p("series/a/theme.mp3"), "one");
+    await write(p("series/b/Severance.S02E02.1080p.mkv"));
+    await write(p("series/b/theme.mp3"), "two");
+    const job = await jobs.create({ paths: [p("series/a"), p("series/b")], config: config({ targetRoot: series }) });
+    await jobs.idle();
+    const carried = allItems(db, job.id).flatMap((i) => i.companions.filter((c) => c.album));
+    expect(carried).toHaveLength(1);
+    await jobs.executeNow(job.id);
+    expect(await fs.readFile(carried[0]!.to, "utf8")).toMatch(/one|two/);
+    expect([await exists(p("series/a/theme.mp3")), await exists(p("series/b/theme.mp3"))].filter(Boolean)).toHaveLength(1);
+  });
 });
