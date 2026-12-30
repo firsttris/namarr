@@ -26,7 +26,14 @@ export type LibraryTitleRow = typeof libraryTitles.$inferSelect;
 export type LibraryEpisodeRow = typeof libraryEpisodes.$inferSelect;
 export type LibraryFileRow = typeof libraryFiles.$inferSelect;
 export type LibraryCollectionRow = typeof libraryCollections.$inferSelect;
-export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect;
+export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect & {
+  /** The title looked for, where the library had none: a hint for the import, not a wish. */
+  expected?: WishOf | null;
+};
+
+/** The one column holds a wish or what was looked for; only a wish may act like one. */
+const asRow = (row: typeof quasarrDownloads.$inferSelect): QuasarrDownloadRow =>
+  row.wish?.expected ? { ...row, wish: null, expected: row.wish } : row;
 export type TitleOperationRow = typeof operations.$inferSelect;
 
 export type UpsertLibraryTitleInput = {
@@ -844,6 +851,8 @@ export function upsertQuasarrDownload(
     error?: string | null;
     /** True: asked for in "could be better", for the title of `titleId`. A row's own value changes nothing. */
     wish?: boolean | WishOf | null;
+    /** The title looked for, where the library has none (`expected` of the row). */
+    expected?: WishOf | null;
   },
   now = new Date(),
 ): QuasarrDownloadRow {
@@ -860,7 +869,8 @@ export function upsertQuasarrDownload(
     : null;
   // Loaded again by a click after it was taken off the list: a new download, and it is shown again
   const again = row.wish === false && getQuasarrDownload(db, row.id)?.wish?.unlisted;
-  return db
+  const stored = wish ?? (row.expected ? { ...row.expected, expected: true } : null);
+  const saved = db
     .insert(quasarrDownloads)
     .values({
       id: row.id,
@@ -878,7 +888,7 @@ export function upsertQuasarrDownload(
       importReady: row.importReady ?? false,
       importedJobId: row.importedJobId ?? null,
       error: row.error ?? null,
-      wish,
+      wish: stored,
       updatedAt: now,
     })
     .onConflictDoUpdate({
@@ -892,19 +902,20 @@ export function upsertQuasarrDownload(
         importReady: row.importReady ?? false,
         ...(row.importedJobId !== undefined ? { importedJobId: row.importedJobId } : {}),
         // A click in the list turns a download into a wish; the polls leave it as it is
-        ...(wish ? { wish } : {}),
-        ...(again ? { wish: null, importedJobId: null } : {}),
+        ...(stored ? { wish: stored } : {}),
+        ...(again ? { wish: stored, importedJobId: null } : {}),
         error: row.error ?? null,
         updatedAt: now,
       },
     })
     .returning()
     .get();
+  return asRow(saved);
 }
 
 /** What the page lists; `all`: also what was taken off the list and is only remembered. */
 export function listQuasarrDownloads(db: AnyDb, { all = false } = {}): QuasarrDownloadRow[] {
-  const rows = db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all();
+  const rows = db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all().map(asRow);
   return all ? rows : rows.filter((r) => !r.wish?.unlisted);
 }
 
@@ -914,11 +925,13 @@ export function listActiveQuasarrDownloads(db: AnyDb): QuasarrDownloadRow[] {
     .from(quasarrDownloads)
     .where(and(isNull(quasarrDownloads.importedJobId), notInArray(quasarrDownloads.state, ["removed"])))
     .orderBy(desc(quasarrDownloads.createdAt))
-    .all();
+    .all()
+    .map(asRow);
 }
 
 export function getQuasarrDownload(db: AnyDb, id: string): QuasarrDownloadRow | undefined {
-  return db.select().from(quasarrDownloads).where(eq(quasarrDownloads.id, id)).get();
+  const row = db.select().from(quasarrDownloads).where(eq(quasarrDownloads.id, id)).get();
+  return row && asRow(row);
 }
 
 export function markQuasarrDownloadImported(db: AnyDb, id: string, jobId: number): void {

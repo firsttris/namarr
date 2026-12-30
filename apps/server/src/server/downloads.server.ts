@@ -54,7 +54,7 @@ function resultOf(d: QuasarrDownloadRow, job: JobListRow | undefined): DownloadR
 
 /** A readable name: the title it was searched for, else what the release name says. */
 function nameOf(db: Db, d: QuasarrDownloadRow): string {
-  const known = (d.titleId ? getLibraryTitle(db, d.titleId) : undefined) ?? d.wish;
+  const known = (d.titleId ? getLibraryTitle(db, d.titleId) : undefined) ?? d.wish ?? d.expected;
   const parsed = known ? undefined : parse(`${d.title}.mkv`);
   const title = known?.title ?? parsed?.title;
   if (!title) return d.title;
