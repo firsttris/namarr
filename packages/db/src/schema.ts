@@ -556,6 +556,8 @@ export const libraryTitles = sqliteTable(
       .notNull()
       .default("aired"),
     seasonsAsEntries: integer("seasons_as_entries", { mode: "boolean" }).notNull().default(false),
+    /** Series: the address of each season's poster, by its number; null: not read, or the source has none. */
+    seasonPosters: text("season_posters_json", { mode: "json" }).$type<Record<number, string>>(),
     rootFolder: text("root_folder").notNull(),
     ignored: integer("ignored", { mode: "boolean" }).notNull().default(false),
     ignoredSeasons: text("ignored_seasons_json", { mode: "json" }).$type<number[]>().notNull().default([]),

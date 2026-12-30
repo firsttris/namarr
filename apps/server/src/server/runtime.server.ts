@@ -381,7 +381,7 @@ export function runtime(): Runtime {
     db,
     provider: (source, kind) => provider(getSettings(db), kind === "movie" ? { movies: source } : { series: source }),
     log,
-    episodes: (titleId) => library.refreshSeries(titleId),
+    episodes: (titleId, failed) => library.refreshSeries(titleId, undefined, false, failed),
     learned: () => bus.emit({ type: "library.updated" }),
   });
   const themes: ThemeDownloads = new ThemeDownloads({
