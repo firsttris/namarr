@@ -140,4 +140,26 @@ describe("AcoustID: Länge, Fassungen, Gründe", () => {
     expect(before[0]!.confidence).toBeLessThan(0.9);
     expect(results[0]).toMatchObject({ best: { artist: "Adele" }, track: { title: "Rumour Has It" } });
   });
+
+  it("widerspricht der Klang Titel und Länge, bleibt auch auf demselben Release der Titel von heute", async () => {
+    // "Rumor" for "Rumour"; the number is that of a longer edition, so the match waits and AcoustID is asked
+    const releases = [album("a", "21", "Adele", [track(1, "Rumour Has It", 200, "rec-a"), track(2, "Turning Tables", 250, "rec-t")])];
+    const tags = { artist: "Adele", title: "Rumor Has It", album: "21", track: "5/11" };
+    const { before, results } = await match(releases, [{ name: FILE, tags }], { [FILE]: [{ recordingId: "rec-t", score: 0.55 }] });
+    expect(before[0]).toMatchObject({ best: { id: "a" }, track: { title: "Rumour Has It" } });
+    expect(before[0]!.confidence).toBeLessThan(0.9);
+    expect(results[0]).toMatchObject({ best: { id: "a" }, track: { title: "Rumour Has It" } });
+  });
+
+  it("ein anderer Titel mit passender Nummer schlägt nicht den genau gleichen Titel", async () => {
+    const releases = [
+      album("hits", "Hits 2008", "Lil Wayne", [track(1, "Got Money", 240, "rec-g"), track(2, "A Milli", 200, "rec-a")]),
+      album("w", "Tha Carter III", "Lil Wayne", [track(1, "Lollipop", 200, "rec-l"), track(2, "Dr. Carter", 264, "rec-d")]),
+    ];
+    const tags = { title: "A Milli", track: "1" };
+    const { before, results } = await match(releases, [{ name: FILE, tags }], { [FILE]: [{ recordingId: "rec-l", score: 0.69 }] });
+    expect(before[0]).toMatchObject({ best: { id: "hits" }, track: { title: "A Milli" } });
+    expect(before[0]!.confidence).toBeLessThan(0.9);
+    expect(results[0]).toMatchObject({ best: { id: "hits" }, track: { title: "A Milli" } });
+  });
 });

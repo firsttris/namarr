@@ -177,6 +177,12 @@ const hasTitle = (music: MusicHints, track: AlbumTrack) => {
   return Boolean(title && sameTitle(title, track.title));
 };
 
+/** The same title but for its spelling; undefined when the file has none. */
+function isSimilarTitle(music: MusicHints, track: AlbumTrack): boolean | undefined {
+  const title = music.tags.title ?? music.names.title;
+  return title ? titleSimilarity(title, track.title) >= SIMILAR_TITLE : undefined;
+}
+
 const isHeard = (file: AlbumFile, track: AlbumTrack) => Boolean(track.recordingId && file.heard?.has(track.recordingId));
 
 /**
@@ -240,7 +246,9 @@ export function assignTracks(files: AlbumFile[], tracks: AlbumTrack[]): { assign
   // away from the track it names.
   const single = files.length === 1;
   const hints = files.map((f) => (single ? ownHints(f.music) : f.music));
-  const isNamed = (t: AlbumTrack) => hasTitle(hints[0]!, t) || isHeard(files[0]!, t);
+  // With a sound to weigh against it, a title that is nearly the same counts as well: the score decides
+  const isNamed = (t: AlbumTrack) =>
+    hasTitle(hints[0]!, t) || isHeard(files[0]!, t) || Boolean(files[0]!.heard?.size && isSimilarTitle(hints[0]!, t));
   const named = single && tracks.some(isNamed);
   const scores = hints.map((h, f) => tracks.map((t) => pairScore(h, t, files[f]!.heard)));
   const comparable = scores.some((row) => row.some((s) => s !== undefined));
@@ -392,9 +400,7 @@ export const hasNoTitle = ({ music: { tags, names } }: AlbumFile) => !tags.title
 /** A file without a title has only its fit; with one, the track must be called much the same: a length alone says nothing. */
 function fitsTrack({ file, track, fit, extra }: TrackAssignment): boolean {
   if (!extra && isHeard(file, track)) return true;
-  const { tags, names } = ownHints(file.music);
-  const title = tags.title ?? names.title;
-  return !extra && fit >= WEAK_FIT && (!title || titleSimilarity(title, track.title) >= SIMILAR_TITLE);
+  return !extra && fit >= WEAK_FIT && isSimilarTitle(ownHints(file.music), track) !== false;
 }
 
 const SIMILAR_TITLE = 0.85;
@@ -616,8 +622,10 @@ function chooseAlbum(
     single &&
     (s.score >= 0.5 || (isLast && holdsHeard(s))) &&
     s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track) || isHeard(a.file, a.track) || (isListened && fitsTrack(a)));
-  // Where title and length cannot tell two releases apart, the sound does
-  const rank = (s: AlbumScore) => s.score + (holdsHeard(s) ? GAP_PENALTY_BELOW : 0);
+  // Where title and length cannot tell two releases apart, the sound does; not for a track of another title
+  const isPreferred = (s: AlbumScore) =>
+    single && s.assignments.some((a) => isHeard(a.file, a.track) && isSimilarTitle(ownHints(a.file.music), a.track) !== false);
+  const rank = (s: AlbumScore) => s.score + (isPreferred(s) ? GAP_PENALTY_BELOW : 0);
   const scored = byScore.sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || rank(b) - rank(a) || (b.fit ?? 0) - (a.fit ?? 0));
   const [first] = scored;
   const second = scored.slice(1).find((s) => first && holdsTitle(s) === holdsTitle(first));
