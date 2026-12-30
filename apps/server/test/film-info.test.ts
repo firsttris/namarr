@@ -200,7 +200,9 @@ describe("Trailer nachladen", () => {
         ({
           details: async (_kind: string, id: string) => {
             asked.push(`${from} ${id}`);
-            return { details: { genres: ["Drama"], overview: "Plot", trailerUrl: from === "tmdb" ? tmdb() : own } };
+            // TheTVDB's own score is no rating of TMDB's users
+            const votes = from === "tmdb" ? { rating: 7.5, votes: 120 } : { rating: 3, votes: 9 };
+            return { ...votes, details: { genres: ["Drama"], overview: "Plot", trailerUrl: from === "tmdb" ? tmdb() : own } };
           },
         }) as unknown as MetadataProvider,
       log: { warn: () => {} },
@@ -214,11 +216,13 @@ describe("Trailer nachladen", () => {
     await own.info.fillSeries();
     expect(getLibraryTitle(own.db, own.title.id)!.trailerUrl).toBe(trailer("vonTvdb0001"));
     expect(own.asked).toEqual(["tvdb 1"]);
+    expect(getLibraryTitle(own.db, own.title.id)).toMatchObject({ tmdbRating: null, tmdbVotes: null });
 
     const other = setup(() => trailer("vonTmdb0001"));
     await other.info.fillSeries();
     expect(getLibraryTitle(other.db, other.title.id)!.trailerUrl).toBe(trailer("vonTmdb0001"));
     expect(other.asked).toEqual(["tvdb 1", "tmdb 2"]);
+    expect(getLibraryTitle(other.db, other.title.id)).toMatchObject({ tmdbRating: 7.5, tmdbVotes: 120 });
   });
 
   it("antwortet TMDB nicht, bleibt der gespeicherte, und der Titel ist beim nächsten Mal wieder dran", async () => {
@@ -309,5 +313,22 @@ describe("Trailer nachladen", () => {
     await info.fillSeries();
     expect(asked).toEqual(["tvdb 1"]);
     expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("alt00000001"));
+  });
+});
+
+describe("TMDB-Wertung nachladen", () => {
+  it("von TMDB-Titeln, ohne Stimmen keine", async () => {
+    const db = openDatabase(":memory:");
+    const [a, b] = [film(db, "rated"), film(db, "unrated")];
+    await new FilmInfo({
+      db,
+      provider: () =>
+        ({
+          details: async (_: string, id: string) => ({ rating: 6.4, votes: id === "rated" ? 50 : 0, details: {} }),
+        }) as unknown as MetadataProvider,
+      log: { warn: () => {} },
+    }).fill();
+    expect(getLibraryTitle(db, a.id)).toMatchObject({ tmdbRating: 6.4, tmdbVotes: 50 });
+    expect(getLibraryTitle(db, b.id)).toMatchObject({ tmdbRating: null, tmdbVotes: null });
   });
 });

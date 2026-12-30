@@ -10,8 +10,10 @@ import {
   allowedRoots,
   type Db,
   episodesOfFile,
+  getImdbRating,
   getLibraryFileById,
   getLibraryTitle,
+  getOmdbRating,
   getSettings,
   type LibraryFileRow,
   type LibraryTitleRow,
@@ -72,10 +74,23 @@ export type ApiEpisode = {
   files: ApiFile[];
 };
 
+/** Null: the source has none, it was not asked yet, or it is turned off in the settings. */
+export type ApiRatings = {
+  /** 0-10. */
+  imdb: { value: number; votes: number } | null;
+  /** Percent of positive reviews. */
+  rottenTomatoes: number | null;
+  /** 0-100. */
+  metacritic: number | null;
+  /** 0-10. */
+  tmdb: { value: number; votes: number } | null;
+};
+
 export type ApiTitleDetail = ApiTitle & {
   overview: string | null;
   /** `https://www.youtube.com/watch?v=…` */
   trailer: string | null;
+  ratings: ApiRatings;
   imdbId: string | null;
   tmdbId: string | null;
 } & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] });
@@ -126,6 +141,20 @@ export function listTitles(db: Db): ApiTitle[] {
     const own = files.get(t.id);
     return !t.ignored && own ? [summary(t, own, runtimesOf(episodes.get(t.id) ?? []))] : [];
   });
+}
+
+/** Only what is stored, and as "Clean up" nothing of a source that is turned off. */
+function ratingsOf(db: Db, title: LibraryTitleRow): ApiRatings {
+  const { imdb, critics } = getSettings(db);
+  const voted = imdb?.enabled && title.imdbId ? getImdbRating(db, title.imdbId) : undefined;
+  const reviewed = critics?.enabled && title.imdbId ? getOmdbRating(db, title.imdbId) : undefined;
+  const rated = (value: number | null | undefined, votes: number | null | undefined) => (value != null && votes ? { value, votes } : null);
+  return {
+    imdb: rated(voted?.rating, voted?.votes),
+    rottenTomatoes: reviewed?.tomatoes ?? null,
+    metacritic: reviewed?.metascore ?? null,
+    tmdb: rated(title.tmdbRating, title.tmdbVotes),
+  };
 }
 
 /** JSON with an ETag: unchanged, a client that sends it back gets 304 and no body. */
@@ -193,6 +222,7 @@ export function titleDetail(db: Db, id: number): ApiTitleDetail | undefined {
     ),
     overview: title.overview,
     trailer: title.trailerUrl,
+    ratings: ratingsOf(db, title),
     imdbId: title.imdbId,
     tmdbId: title.tmdbId,
   };

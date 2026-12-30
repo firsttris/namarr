@@ -4,6 +4,8 @@ import * as path from "node:path";
 import {
   deleteApiToken,
   openDatabase,
+  replaceImdbRatings,
+  saveOmdbRating,
   setFileMedia,
   setFilmInfo,
   setSettings,
@@ -113,6 +115,7 @@ async function library() {
     overview: "Neo.",
     backdrop: "https://image.tmdb.org/t/p/w1280/b.jpg",
     trailerUrl: "https://www.youtube.com/watch?v=vKQi3bBA1y8",
+    tmdb: { rating: 8.2, votes: 27000 },
   });
   const video = path.join(movies, "The Matrix (1999).mkv");
   await fs.writeFile(video, "0123456789");
@@ -215,6 +218,25 @@ describe("Bibliotheks-API: lesen", () => {
     });
     expect(titleDetail(db, ignored.id)).toBeUndefined();
     expect(titleDetail(db, 999)).toBeUndefined();
+  });
+
+  it("die Wertungen aus dem Gespeicherten, nur von eingeschalteten Quellen", async () => {
+    const { db, film, series } = await library();
+    replaceImdbRatings(db, [{ imdbId: "tt0133093", rating: 8.7, votes: 2_000_000 }]);
+    saveOmdbRating(db, { imdbId: "tt0133093", tomatoes: 83, metascore: 73, fetchedAt: 1 });
+    const tmdb = { value: 8.2, votes: 27000 };
+    const none = { imdb: null, rottenTomatoes: null, metacritic: null, tmdb: null };
+    expect(titleDetail(db, film.id)!.ratings).toEqual({ ...none, tmdb });
+    setSettings(db, { imdb: { enabled: true }, critics: { enabled: true } });
+    expect(titleDetail(db, film.id)!.ratings).toEqual({
+      imdb: { value: 8.7, votes: 2_000_000 },
+      rottenTomatoes: 83,
+      metacritic: 73,
+      tmdb,
+    });
+    expect(titleDetail(db, series.id)!.ratings).toEqual(none);
+    setSettings(db, { critics: { enabled: false } });
+    expect(titleDetail(db, film.id)!.ratings).toMatchObject({ rottenTomatoes: null, metacritic: null });
   });
 
   it("eine Serie nach Staffeln, nur Folgen mit Datei, eine Doppelfolge an beiden", async () => {

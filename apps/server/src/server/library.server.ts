@@ -57,6 +57,7 @@ import {
 import { AUTO_APPROVE } from "~/lib/constants";
 import { deletedEpisode, episodeKey, episodesOf, isBroken, isExtra, isSpare } from "~/lib/library-copies";
 import type { EventBus } from "./events.server.ts";
+import { tmdbRating } from "./film-info.server.ts";
 import { isDoubtReason } from "./job-common.server.ts";
 import type { JobService } from "./jobs.server.ts";
 import { checkTallies, startCheck } from "./library-check.server.ts";
@@ -700,7 +701,8 @@ export class LibraryService {
         // Without a trailer from TheTVDB, TMDB is still to be asked (film-info.server.ts)
         const asked = title.infoVersion === INFO_VERSION && title.infoLanguage === language;
         const incomplete = title.provider === "tvdb" && !trailerUrl && !asked;
-        if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language, trailerUrl, incomplete });
+        const tmdb = title.provider === "tmdb" ? tmdbRating(details) : undefined;
+        if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language, trailerUrl, tmdb, incomplete });
         resolvedTitle = details.title || resolvedTitle;
         resolvedYear = details.year ?? resolvedYear;
         resolvedPoster = details.poster ?? resolvedPoster;

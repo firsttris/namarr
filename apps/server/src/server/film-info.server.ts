@@ -2,7 +2,7 @@
  * Genres, plot, trailer, background picture and a missing IMDb ID of the films and series, asked from the source of
  * each, one after the other. Series also get their episode list again where it lacks what is taken from it now.
  */
-import type { MetadataProvider } from "@namarr/core";
+import type { MediaCandidate, MetadataProvider } from "@namarr/core";
 import {
   type Db,
   EPISODES_VERSION,
@@ -16,6 +16,8 @@ import {
 } from "@namarr/db";
 
 const AGAIN_MS = 180 * 24 * 3600_000;
+/** TMDB's rating as TMDB answered; without a vote there is none. */
+export const tmdbRating = ({ rating, votes }: MediaCandidate) => (rating && votes ? { rating, votes } : null);
 /** After this many failures in a row the source is left alone until the next time. */
 const GIVE_UP = 3;
 
@@ -149,9 +151,13 @@ export class FilmInfo {
     try {
       const found = await provider.details(title.kind, title.externalId, { language, full: true });
       const { genres, overview, backdrop, trailerUrl } = found.details ?? {};
-      const trailer = trailerUrl ? { trailerUrl } : await this.otherTrailer(title, language, failed);
-      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language, ...trailer });
-      return Boolean(genres?.length || backdrop || trailer.trailerUrl);
+      const own = {
+        ...(trailerUrl ? { trailerUrl } : {}),
+        ...(title.provider === "tmdb" ? { tmdb: tmdbRating(found) } : {}),
+      };
+      const other = trailerUrl ? {} : await this.fromTmdb(title, language, failed);
+      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language, ...own, ...other });
+      return Boolean(genres?.length || backdrop || trailerUrl || other.trailerUrl);
     } catch (err) {
       // The source is there, it only does not have this one
       if ((err as { status?: number }).status !== 404) throw err;
@@ -160,13 +166,18 @@ export class FilmInfo {
     }
   }
 
-  /** TheTVDB often has no trailer where TMDB has one. An answer that cannot be had leaves the stored one. */
-  private async otherTrailer(
+  /**
+   * TheTVDB often has no trailer where TMDB has one; the rating comes with the same answer. An answer that cannot be
+   * had leaves what is stored.
+   */
+  private async fromTmdb(
     title: LibraryTitleRow,
     language: string,
     failed: Map<SeriesProvider, number>,
-  ): Promise<{ trailerUrl?: string | null; incomplete?: boolean }> {
-    if (title.provider !== "tvdb" || !title.tmdbId) return { trailerUrl: null };
+  ): Promise<Pick<Parameters<typeof setFilmInfo>[2], "trailerUrl" | "tmdb" | "incomplete">> {
+    // A TMDB title without a trailer has none; TMDB was asked already
+    if (title.provider === "tmdb") return { trailerUrl: null };
+    if (title.provider !== "tvdb" || !title.tmdbId) return { trailerUrl: null, tmdb: null };
     const tmdb = getSettings(this.deps.db).tmdbApiKey ? this.deps.provider("tmdb", title.kind) : undefined;
     if (!tmdb) return {};
     const times = failed.get("tmdb") ?? 0;
@@ -174,11 +185,11 @@ export class FilmInfo {
     try {
       const found = await tmdb.details(title.kind, title.tmdbId, { language, full: true });
       failed.set("tmdb", 0);
-      return { trailerUrl: found.details?.trailerUrl ?? null };
+      return { trailerUrl: found.details?.trailerUrl ?? null, tmdb: tmdbRating(found) };
     } catch (err) {
-      if ((err as { status?: number }).status === 404) return { trailerUrl: null };
+      if ((err as { status?: number }).status === 404) return { trailerUrl: null, tmdb: null };
       failed.set("tmdb", times + 1);
-      if (times + 1 === GIVE_UP) this.deps.log.warn({ err }, "TMDB does not answer, trailers of TheTVDB titles wait");
+      if (times + 1 === GIVE_UP) this.deps.log.warn({ err }, "TMDB does not answer, trailers and ratings for TheTVDB titles wait");
       return { incomplete: true };
     }
   }

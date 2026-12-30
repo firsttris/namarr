@@ -496,7 +496,10 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
     if (!current) return undefined;
     // Genres and plot belong to the old match
     if (next.provider !== current.provider || next.externalId !== current.externalId)
-      tx.update(libraryTitles).set({ genres: null, overview: null, trailerUrl: null, infoAt: null }).where(eq(libraryTitles.id, id)).run();
+      tx.update(libraryTitles)
+        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null })
+        .where(eq(libraryTitles.id, id))
+        .run();
     // What is kept or chosen goes with the title
     // "Can go" and "later" were said of the old match; only what is kept moves along
     if (next.provider !== current.provider || next.externalId !== current.externalId) {
@@ -663,6 +666,8 @@ export function setFilmInfo(
     language?: string;
     /** Null: the source has none. Left out: not known, what is stored stays. */
     trailerUrl?: string | null;
+    /** TMDB's rating, never another source's. Null and left out as with the trailer. */
+    tmdb?: { rating: number; votes: number } | null;
     /** Something could not be asked: the title is not noted as done, and asked once more. */
     incomplete?: boolean;
   },
@@ -676,6 +681,7 @@ export function setFilmInfo(
       // Never over a picture that is there: the user may have chosen it
       ...(info.backdrop ? { backdrop: sql`coalesce(${libraryTitles.backdrop}, ${info.backdrop})` } : {}),
       ...(info.trailerUrl !== undefined ? { trailerUrl: info.trailerUrl } : {}),
+      ...(info.tmdb !== undefined ? { tmdbRating: info.tmdb?.rating ?? null, tmdbVotes: info.tmdb?.votes ?? null } : {}),
       // Incomplete: not this version, so it stays due. Language and time are noted, or the episodes would be due too
       infoVersion: info.incomplete ? sql`nullif(${libraryTitles.infoVersion}, ${INFO_VERSION})` : INFO_VERSION,
       infoLanguage: info.language ?? null,
@@ -686,6 +692,9 @@ export function setFilmInfo(
 }
 
 export type ImdbRating = typeof imdbRatings.$inferSelect;
+
+export const getImdbRating = (db: AnyDb, imdbId: string): ImdbRating | undefined =>
+  db.select().from(imdbRatings).where(eq(imdbRatings.imdbId, imdbId)).get();
 
 export const listImdbRatings = (db: AnyDb): ImdbRating[] => db.select().from(imdbRatings).all();
 
@@ -702,6 +711,9 @@ export function replaceImdbRatings(db: AnyDb, rows: ImdbRating[]): void {
 }
 
 export type OmdbRating = typeof omdbRatings.$inferSelect;
+
+export const getOmdbRating = (db: AnyDb, imdbId: string): OmdbRating | undefined =>
+  db.select().from(omdbRatings).where(eq(omdbRatings.imdbId, imdbId)).get();
 
 export const listOmdbRatings = (db: AnyDb): OmdbRating[] => db.select().from(omdbRatings).all();
 

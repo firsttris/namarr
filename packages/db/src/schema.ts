@@ -514,6 +514,9 @@ export const libraryTitles = sqliteTable(
     overview: text("overview"),
     /** A YouTube watch link; null: the source has none, or it was not asked yet. */
     trailerUrl: text("trailer_url"),
+    /** What TMDB's users gave it, 0-10, and how many of them; null: none, or TMDB was not asked. */
+    tmdbRating: real("tmdb_rating"),
+    tmdbVotes: integer("tmdb_votes"),
     infoAt: integer("info_at", { mode: "timestamp_ms" }),
     /** The language genres and plot were asked in. */
     infoLanguage: text("info_language"),

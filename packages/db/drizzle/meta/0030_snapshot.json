@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cb72d0eb-920b-4c4e-978c-3e7599c10ca2",
+  "id": "e172d6d4-0baf-4290-bd1b-f97d094f77ce",
   "prevId": "bac1fe19-564a-442c-8006-5b06c91baac9",
   "tables": {
     "api_tokens": {
@@ -1817,6 +1817,20 @@
         "trailer_url": {
           "name": "trailer_url",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tmdb_rating": {
+          "name": "tmdb_rating",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tmdb_votes": {
+          "name": "tmdb_votes",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
