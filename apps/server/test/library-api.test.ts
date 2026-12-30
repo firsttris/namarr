@@ -178,8 +178,81 @@ describe("Bibliotheks-API: lesen", () => {
       addedAt: film.addedAt!.toISOString(),
       fileCount: 1,
       imdbId: "tt0133093",
+      rating: 8.2,
+      quality: "1080p",
     });
-    expect(list.find((t) => t.id === series.id)).toMatchObject({ kind: "series", runtime: 52, fileCount: 1, episodes: 2, genres: [] });
+    expect(list.find((t) => t.id === series.id)).toMatchObject({
+      kind: "series",
+      runtime: 52,
+      fileCount: 1,
+      episodes: 2,
+      seasonCount: 1,
+      genres: [],
+      rating: null,
+      quality: null,
+    });
+  });
+
+  it("die Liste nennt die Wertung von IMDb, ohne sie die von TMDB", async () => {
+    const { db, film } = await library();
+    const rating = () => listTitles(db).find((t) => t.id === film.id)!.rating;
+    replaceImdbRatings(db, [{ imdbId: "tt0133093", rating: 8.7, votes: 2_000_000 }]);
+    // Turned off: what is stored of IMDb does not count
+    expect(rating()).toBe(8.2);
+    setSettings(db, { imdb: { enabled: true } });
+    expect(rating()).toBe(8.7);
+    replaceImdbRatings(db, []);
+    expect(rating()).toBe(8.2);
+  });
+
+  it("die Liste nennt die höchste Auflösung der Dateien, ohne die der Extras", async () => {
+    const { db, film, series } = await library();
+    const quality = (id: number) => listTitles(db).find((t) => t.id === id)!.quality;
+    const add = (titleId: number, name: string, quality: string) =>
+      upsertLibraryFile(db, { titleId, path: path.join(movies, name), size: 1, quality });
+    add(film.id, "The Matrix (1999)-trailer.mkv", "2160p");
+    add(film.id, "The Matrix (1999) - 720p.mkv", "720p");
+    expect(quality(film.id)).toBe("1080p");
+    // What the video says wins over its name
+    const small = add(film.id, "The Matrix (1999) - gross.mkv", "480p");
+    setFileMedia(db, small, { size: 1, mtime: 1, resolution: "2160p", audio: [], subtitles: [] }, []);
+    expect(quality(film.id)).toBe("2160p");
+    add(series.id, "Dark S02E01.mkv", "480p");
+    add(series.id, "Dark S02E02.mkv", "720p");
+    expect(quality(series.id)).toBe("720p");
+  });
+
+  it("die Liste nennt auch eine Auflösung mit Halbbildern, die nur der Name kennt", async () => {
+    const { db } = await library();
+    for (const [i, quality] of ["576i", "480i"].entries()) {
+      const film = upsertLibraryTitle(db, { provider: "tmdb", externalId: `9${i}`, kind: "movie", title: quality, rootFolder: movies });
+      upsertLibraryFile(db, { titleId: film.id, path: path.join(movies, `${quality}.mkv`), size: 1, quality });
+      expect(listTitles(db).find((t) => t.id === film.id)!.quality).toBe(quality);
+    }
+  });
+
+  it("von 576i und 576p ist 576p die höhere, 576i höher als 480p", async () => {
+    const { db, series } = await library();
+    const quality = () => listTitles(db).find((t) => t.id === series.id)!.quality;
+    for (const [i, [added, best]] of [
+      ["480p", "480p"],
+      ["576i", "576i"],
+      ["576p", "576p"],
+    ].entries()) {
+      upsertLibraryFile(db, { titleId: series.id, path: path.join(movies, `Dark S02E0${i}.mkv`), size: 1, quality: added });
+      expect(quality()).toBe(best);
+    }
+  });
+
+  it("die Liste zählt die Staffeln mit Dateien, ohne die Specials", async () => {
+    const { db, series } = await library();
+    const count = () => listTitles(db).find((t) => t.id === series.id)!.seasonCount;
+    const add = (season: number) =>
+      upsertLibraryFile(db, { titleId: series.id, path: path.join(movies, `Dark S${season}.mkv`), size: 1, season, episode: 1 });
+    add(0);
+    expect(count()).toBe(1);
+    add(3);
+    expect(count()).toBe(2);
   });
 
   it("unverändert antwortet sie mit 304", async () => {
@@ -192,6 +265,25 @@ describe("Bibliotheks-API: lesen", () => {
     expect([again.status, await again.text()]).toEqual([304, ""]);
     setTitleIgnored(db, series.id, true);
     expect(titlesResponse(db, new Headers({ "if-none-match": etag })).status).toBe(200);
+  });
+
+  it("eine neue Wertung, Auflösung oder Staffel ändert den ETag", async () => {
+    const { db, film, series, filmFile, double } = await library();
+    let etag = "";
+    const changed = () => {
+      const next = titlesResponse(db, new Headers({ "if-none-match": etag }));
+      etag = next.headers.get("etag")!;
+      return next.status === 200;
+    };
+    expect([changed(), changed()]).toEqual([true, false]);
+    setSettings(db, { imdb: { enabled: true } });
+    replaceImdbRatings(db, [{ imdbId: "tt0133093", rating: 8.7, votes: 10 }]);
+    expect(changed()).toBe(true);
+    setFileMedia(db, filmFile, { size: 10, mtime: 1, resolution: "2160p", audio: [], subtitles: [] }, []);
+    expect(changed()).toBe(true);
+    // As many episodes as before, in one season more
+    upsertLibraryFile(db, { titleId: series.id, path: double.path, size: 1, season: 1, episode: 1, episodes: ["1x1", "2x1"] });
+    expect(changed()).toBe(true);
   });
 
   it("ein Film mit dem, was über seine Datei gespeichert ist", async () => {

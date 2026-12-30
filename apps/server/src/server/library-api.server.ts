@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import * as path from "node:path";
-import { trackLanguage } from "@namarr/core";
+import { rankOf, trackLanguage } from "@namarr/core";
 import {
   allowedRoots,
   type Db,
@@ -34,7 +34,7 @@ import { linkOwner } from "./auth.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 import { rangeResponse } from "./stream.server.ts";
 import { findTheme } from "./theme.server.ts";
-import { heldRatings } from "./title-ratings.server.ts";
+import { headlineRatings, heldRatings } from "./title-ratings.server.ts";
 
 export type ApiTitle = {
   id: number;
@@ -51,6 +51,16 @@ export type ApiTitle = {
   /** Series: how many episodes have a file. */
   episodes?: number;
   imdbId: string | null;
+};
+
+/** A title of the list: with what a program would else have to ask for title by title. */
+export type ApiListTitle = ApiTitle & {
+  /** 0-10: IMDb's, else TMDB's. */
+  rating: number | null;
+  /** The highest resolution among the files, such as "1080p". */
+  quality: string | null;
+  /** Series: how many seasons have a file, without the specials. */
+  seasonCount?: number;
 };
 
 export type ApiFile = {
@@ -151,12 +161,50 @@ function summary(title: LibraryTitleRow, files: FileRef[], runtimes: number[]): 
 const runtimesOf = (episodes: { season: number; runtime: number | null }[]) =>
   episodes.flatMap((e) => (e.season > 0 && e.runtime ? [e.runtime] : []));
 
-export function listTitles(db: Db): ApiTitle[] {
+/** The scale of `keep-better` knows only 1080i of the interlaced ones: the others stand just below their progressive one. */
+function resolutionRank(quality: string): number | undefined {
+  const known = rankOf("resolution", quality);
+  if (known !== undefined || !/^\d+i$/i.test(quality)) return known;
+  const progressive = rankOf("resolution", `${quality.slice(0, -1)}p`);
+  return progressive === undefined ? undefined : progressive - 0.5;
+}
+
+/** A film's trailer or other extra does not count. What was read from the video wins over its name. */
+function bestQuality(kind: ApiTitle["kind"], files: ReturnType<typeof listLibraryFileRefs>): string | null {
+  const film = kind === "movie" ? files.filter((f) => !isExtra(f.path)) : [];
+  let best: string | null = null;
+  let top = -1;
+  for (const file of film.length ? film : files) {
+    const quality = file.resolution ?? file.quality;
+    const rank = quality ? resolutionRank(quality) : undefined;
+    if (rank !== undefined && rank > top) [best, top] = [quality, rank];
+  }
+  return best;
+}
+
+const countSeasons = (files: FileRef[]) =>
+  new Set(
+    files
+      .flatMap(episodesOfFile)
+      .map((key) => Number(key.split("x")[0]))
+      .filter((season) => season > 0),
+  ).size;
+
+export function listTitles(db: Db): ApiListTitle[] {
   const files = groupBy(listLibraryFileRefs(db), (f) => f.titleId);
   const episodes = groupBy(listLibraryEpisodes(db), (e) => e.titleId);
+  const rating = headlineRatings(db);
   return listLibraryTitles(db).flatMap((t) => {
     const own = files.get(t.id);
-    return !t.ignored && own ? [summary(t, own, runtimesOf(episodes.get(t.id) ?? []))] : [];
+    if (t.ignored || !own) return [];
+    return [
+      {
+        ...summary(t, own, runtimesOf(episodes.get(t.id) ?? [])),
+        rating: rating(t),
+        quality: bestQuality(t.kind, own),
+        ...(t.kind === "series" ? { seasonCount: countSeasons(own) } : {}),
+      },
+    ];
   });
 }
 
