@@ -7,8 +7,10 @@ export type TitleRating = {
   source: RatingSource;
   value: number;
   votes?: number;
-  /** The title's page at the source, where its address is known. */
+  /** The title's page at the source, where its address is known; else its search there. */
   url?: string;
+  /** `url` is a search for the title. */
+  search?: boolean;
   /** Not from OMDb: what this media server has stored. */
   server?: "plex" | "jellyfin" | "emby";
 };

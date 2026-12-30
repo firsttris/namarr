@@ -1403,6 +1403,7 @@
   "ratings_audienceVotes": "Audience ({votes})",
   "ratings_critics": "Critics",
   "ratings_criticsFrom": "Critics, from {source}",
+  "ratings_search": "{shown}: search {source}",
   "ratings_server": "Critics’ rating",
   "ratings_from": "from {source}",
   "ratings_enableBoth": "Turn on IMDb and critics’ ratings",

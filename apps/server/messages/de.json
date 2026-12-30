@@ -1403,6 +1403,7 @@
   "ratings_audienceVotes": "Zuschauer ({votes})",
   "ratings_critics": "Kritiker",
   "ratings_criticsFrom": "Kritiker, aus {source}",
+  "ratings_search": "{shown}: bei {source} suchen",
   "ratings_server": "Kritikerwertung",
   "ratings_from": "aus {source}",
   "ratings_enableBoth": "IMDb und Kritiken einschalten",

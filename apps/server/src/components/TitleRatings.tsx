@@ -61,7 +61,14 @@ export function TitleRatings({ ratings }: { ratings: Ratings }) {
         return (
           <li key={rating.source} className={item}>
             {rating.url ? (
-              <a href={rating.url} target="_blank" rel="noopener noreferrer" className="group block text-ink no-underline">
+              <a
+                href={rating.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                // Says that it does not lead to the title's page but to a search
+                aria-label={rating.search ? m.ratings_search({ shown: `${value} ${unit} ${name}, ${who}`, source: name }) : undefined}
+                className="group block text-ink no-underline"
+              >
                 {body}
               </a>
             ) : (

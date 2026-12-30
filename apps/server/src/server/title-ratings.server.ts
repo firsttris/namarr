@@ -7,7 +7,7 @@ import type { WatchedService } from "./watched.server.ts";
 const PATIENCE_MS = 500;
 
 type Input = {
-  title: Pick<LibraryTitleRow, "provider" | "kind" | "externalId" | "imdbId">;
+  title: Pick<LibraryTitleRow, "provider" | "kind" | "externalId" | "imdbId" | "title">;
   /** Which of the optional sources are turned on; `key`: there is one for OMDb. */
   on: { imdb: boolean; critics: boolean; key: boolean };
   /** The rating of the title's own source. */
@@ -23,6 +23,16 @@ function ownUrl({ provider, kind, externalId }: Input["title"]): string | undefi
   if (provider === "tmdb") return `https://www.themoviedb.org/${kind === "movie" ? "movie" : "tv"}/${externalId}`;
   if (provider === "tvmaze") return `https://www.tvmaze.com/shows/${externalId}`;
   if (provider === "anidb") return `https://anidb.net/anime/${externalId}`;
+}
+
+/**
+ * Their pages' addresses are not held: their public search for the title, as one segment of the path, so no "/" in it.
+ * Not checked against the live sites when written.
+ */
+function search(site: "tomatoes" | "metacritic", title: string) {
+  const query = encodeURIComponent(title.replaceAll("/", " "));
+  const url = site === "tomatoes" ? `https://www.rottentomatoes.com/search?search=${query}` : `https://www.metacritic.com/search/${query}/`;
+  return { url, search: true };
 }
 
 const present = (value: number | null | undefined): value is number => typeof value === "number";
@@ -41,9 +51,10 @@ export function titleRatings({ title, on, own, imdb, omdb, critic }: Input): Tit
     const tomatoes = omdb?.tomatoes;
     const metascore = omdb?.metascore;
     // Plex keeps Rotten Tomatoes' share, the other servers a number out of 100
-    if (present(tomatoes)) list.push({ source: "tomatoes", value: tomatoes });
-    else if (critic?.server === "plex") list.push({ source: "tomatoes", value: critic.percent, server: "plex" });
-    if (present(metascore)) list.push({ source: "metacritic", value: metascore });
+    if (present(tomatoes)) list.push({ source: "tomatoes", value: tomatoes, ...search("tomatoes", title.title) });
+    else if (critic?.server === "plex")
+      list.push({ source: "tomatoes", value: critic.percent, server: "plex", ...search("tomatoes", title.title) });
+    if (present(metascore)) list.push({ source: "metacritic", value: metascore, ...search("metacritic", title.title) });
     else if (critic && critic.server !== "plex") list.push({ source: "server", value: critic.percent, server: critic.server });
   }
   if (own?.rating) {
