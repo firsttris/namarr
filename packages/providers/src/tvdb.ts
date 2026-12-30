@@ -67,6 +67,9 @@ type TvdbEpisode = {
 };
 type TvdbEpisodePage = { data: { series?: TvdbRecord; episodes: TvdbEpisode[] }; links?: { next?: string | null } };
 
+/** Artworks have a whole address, the pictures of episodes often only the path (`/banners/episodes/…`). */
+const pictureUrl = (image?: string | null) => (image?.startsWith("/") ? `https://artworks.thetvdb.com${image}` : image || undefined);
+
 const BACKGROUND = { series: 3, movie: 15 };
 
 const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };
@@ -380,7 +383,7 @@ export class TvdbProvider implements MetadataProvider {
       overview: e.overview?.trim() || undefined,
       id: e.id ? String(e.id) : undefined,
       runtime: e.runtime || undefined,
-      still: e.image || undefined,
+      still: pictureUrl(e.image),
     };
   }
 }
