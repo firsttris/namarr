@@ -39,6 +39,7 @@ import {
   type JobStep,
   jobItems,
   jobs,
+  libraryTitles,
   type MovieProvider,
   matchOverrides,
   operations,
@@ -252,6 +253,12 @@ export function getSettings(db: AnyDb): Settings {
 
 export function setSettings(db: AnyDb, patch: Partial<Settings>): Settings {
   db.transaction((tx) => {
+    // With a first TMDB key, TheTVDB titles without a trailer are asked again (film-info.server.ts)
+    if (patch.tmdbApiKey && !getSettings(tx).tmdbApiKey)
+      tx.update(libraryTitles)
+        .set({ infoAt: null })
+        .where(and(eq(libraryTitles.provider, "tvdb"), isNull(libraryTitles.trailerUrl)))
+        .run();
     // Folders replace the old keys; once they are saved, the old ones go.
     if (patch.folders)
       tx.delete(settings)

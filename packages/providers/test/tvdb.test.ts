@@ -337,6 +337,16 @@ describe("TheTVDB: Beschreibung und Trailer", () => {
     expect((await details(extended({ trailers: [trailers[3]] }))).details!.trailerUrl).toBeUndefined();
   });
 
+  it.each(["Unofficial Trailer", "Inoffizieller Trailer", "Non-Official Trailer"])("„%s“ zählt nicht als offiziell", async (name) => {
+    const trailers = [yt("inoffiziell", "deu", name), yt("schlicht001", "deu", "Trailer")];
+    const found = async (list: object[]) => (await details(extended({ trailers: list }))).details!.trailerUrl;
+    // Ranked like the plain one: the first of the source stays, and it must not beat it for its name
+    expect(await found([trailers[1]!, trailers[0]!])).toBe("https://www.youtube.com/watch?v=schlicht001");
+    expect(await found([...trailers, yt("teaser00001", "deu", "Main Official Teaser")])).toBe(
+      "https://www.youtube.com/watch?v=teaser00001",
+    );
+  });
+
   it("fragt neu, wenn die Antwort im Zwischenspeicher noch ohne Trailer ist, und merkt sich nur einen je Sprache", async () => {
     const cache = new MemoryCache();
     await cache.set("tvdb", "/series/1/extended", { data: { artworks: [] } }, 3600);

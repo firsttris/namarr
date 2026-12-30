@@ -3,6 +3,7 @@ import {
   type Db,
   getLibraryTitle,
   getSettings,
+  INFO_VERSION,
   openDatabase,
   setFilmInfo,
   setSettings,
@@ -245,6 +246,57 @@ describe("Trailer nachladen", () => {
     const log = { info: () => {}, warn: () => {}, error: () => {} };
     await new LibraryService({ db, jobs: {} as never, provider: () => provider, bus: new EventBus(), log }).refreshSeries(title.id);
     expect(getLibraryTitle(db, title.id)).toMatchObject({ genres: ["Drama"], infoVersion: null });
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("vonTmdb0001"));
+  });
+
+  it("nach einem Sprachwechsel liest ein TMDB, das nicht antwortet, die Folgen nicht jedes Mal neu", async () => {
+    let down = false;
+    const { db } = setup(() => undefined);
+    const listed: string[] = [];
+    const info = new FilmInfo({
+      db,
+      provider: (from) =>
+        ({
+          details: async () => {
+            if (from === "tmdb" && down) throw new Error("down");
+            return { details: { genres: ["Drama"] } };
+          },
+        }) as unknown as MetadataProvider,
+      log: { warn: () => {} },
+      pause: async () => {},
+      episodes: async (id) => {
+        listed.push(getSettings(db).language);
+        syncLibraryEpisodes(db, id, []);
+      },
+    });
+    setSettings(db, { language: "de-DE" });
+    await info.fillSeries();
+    setSettings(db, { language: "en-US" });
+    down = true;
+    await info.fillSeries();
+    await info.fillSeries();
+    expect(listed).toEqual(["de-DE", "en-US"]);
+  });
+
+  it("eine schon gefragte Serie ohne Trailer bleibt nach dem Lesen ihrer Folgen fertig", async () => {
+    const { db, info, title } = setup(() => undefined);
+    await info.fillSeries();
+    const provider = {
+      details: async () => ({ details: { genres: ["Drama"] } }),
+      episodes: async () => [],
+    } as unknown as MetadataProvider;
+    const log = { info: () => {}, warn: () => {}, error: () => {} };
+    await new LibraryService({ db, jobs: {} as never, provider: () => provider, bus: new EventBus(), log }).refreshSeries(title.id);
+    expect(getLibraryTitle(db, title.id)!.infoVersion).toBe(INFO_VERSION);
+  });
+
+  it("ein später eingetragener TMDB-Schlüssel holt die fehlenden Trailer beim nächsten Lauf", async () => {
+    const { db, info, title } = setup(() => trailer("vonTmdb0001"));
+    setSettings(db, { tmdbApiKey: undefined });
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)!.trailerUrl).toBeNull();
+    setSettings(db, { tmdbApiKey: "k" });
     await info.fillSeries();
     expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("vonTmdb0001"));
   });

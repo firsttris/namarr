@@ -82,7 +82,9 @@ const BACKGROUND = { series: 3, movie: 15 };
 const trailersOf = (list: TvdbExtended["trailers"]) =>
   (list ?? []).flatMap(({ url: link, language, name }) => {
     const url = youtubeWatchUrl(link);
-    return url ? [{ url, language, name, official: /offi[cz]i/i.test(name ?? ""), teaser: /teaser/i.test(name ?? "") }] : [];
+    // Not "Unofficial" or "Inoffizieller"
+    const official = /(?<!\b(?:un|in|non)[- ]?)offi[cz]i/i.test(name ?? "");
+    return url ? [{ url, language, name, official, teaser: /teaser/i.test(name ?? "") }] : [];
   });
 
 const COUNTRIES: Record<string, string> = { usa: "US", gbr: "GB", aus: "AU", nzl: "NZ", can: "CA" };

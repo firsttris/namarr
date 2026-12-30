@@ -676,7 +676,10 @@ export function setFilmInfo(
       // Never over a picture that is there: the user may have chosen it
       ...(info.backdrop ? { backdrop: sql`coalesce(${libraryTitles.backdrop}, ${info.backdrop})` } : {}),
       ...(info.trailerUrl !== undefined ? { trailerUrl: info.trailerUrl } : {}),
-      ...(info.incomplete ? {} : { infoVersion: INFO_VERSION, infoLanguage: info.language ?? null, infoAt: now }),
+      // Incomplete: not this version, so it stays due. Language and time are noted, or the episodes would be due too
+      infoVersion: info.incomplete ? sql`nullif(${libraryTitles.infoVersion}, ${INFO_VERSION})` : INFO_VERSION,
+      infoLanguage: info.language ?? null,
+      infoAt: now,
     })
     .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();

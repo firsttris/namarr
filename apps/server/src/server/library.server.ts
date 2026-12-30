@@ -22,6 +22,7 @@ import {
   getLibraryFileByPath,
   getLibraryTitle,
   getSettings,
+  INFO_VERSION,
   insertOperation,
   type Job,
   type JobItem,
@@ -697,7 +698,8 @@ export class LibraryService {
       if (details) {
         const { genres, overview, backdrop, trailerUrl } = details.details ?? {};
         // Without a trailer from TheTVDB, TMDB is still to be asked (film-info.server.ts)
-        const incomplete = title.provider === "tvdb" && !trailerUrl;
+        const asked = title.infoVersion === INFO_VERSION && title.infoLanguage === language;
+        const incomplete = title.provider === "tvdb" && !trailerUrl && !asked;
         if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language, trailerUrl, incomplete });
         resolvedTitle = details.title || resolvedTitle;
         resolvedYear = details.year ?? resolvedYear;
