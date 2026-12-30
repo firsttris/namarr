@@ -45,7 +45,7 @@ the file name counts for more than votes. If that year is wrong, pick the other 
 - The known show does not have the episode.
 - The source has no votes (all but TMDB) and titles are the same.
 
-Otherwise exactly this title from exactly this year runs, however unknown (from 5 votes on). TMDB returns only that year's titles, so for
+Otherwise exactly this title from exactly this year runs, however unknown (a film needs at least 5 votes). TMDB returns only that year's titles, so for
 `Silo.2024.S01E01` namarr takes the unknown show of 2024, not the known one of 2023.
 
 </details>

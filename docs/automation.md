@@ -257,7 +257,7 @@ Set `NAMARR_MCP=readonly` to let the agent only look and prepare previews: it ca
 - `Internal error`: the details are in namarr's log.
 - Protocol versions: `2026-07-28` (without `initialize`, start with `server/discover`), `2025-11-25`, `2025-06-18`,
   `2025-03-26`, `2024-11-05` and `2024-10-07`.
-- Send `POST` with `Accept: application/json, text/event-stream`; answers are plain JSON and there are no sessions.
+- Send `POST` with `Content-Type: application/json` and `Accept: application/json, text/event-stream`; answers are plain JSON and there are no sessions.
 
 </details>
 
