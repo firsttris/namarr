@@ -13,6 +13,7 @@ import { type Fingerprint, Fingerprinter, RATE } from "./fingerprint.ts";
 
 export * from "./compare.ts";
 export { type Fingerprint, Fingerprinter } from "./fingerprint.ts";
+export * from "./skip-times.ts";
 
 export const INTRO_LIMITS: Limits = { shortest: 15, longest: 150 };
 export const CREDITS_LIMITS: Limits = { shortest: 15, longest: 450 };

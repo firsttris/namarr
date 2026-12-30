@@ -194,6 +194,11 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
   `subtitles: [{ language, codec, external }]` (`und`: the language is not known). These come from what namarr has
   read already: `duration` and `video` are `null` for a file it has not looked into yet (that needs `ffprobe`).
   External subtitles list their languages, forced ones left out, and have no `codec`.
+- **Intro and credits:** each file also has `segments: { intro, recap, credits, afterCredits }` (only for one title).
+  The first three are `null` or `{ start, end, source, sure }`: seconds from the start of the file, `source` one of
+  `chapters`, `sound` or `introdb`, and `sure: false` where the times may not fit this file. `afterCredits` is `true`
+  where something follows the end credits. See [Times for players](library.md#times-for-players), also for the
+  attribution that IntroDB's data (`source: "introdb"`) comes with.
 - **Playing:** the `url` is relative to namarr's address and works like the link of an
   [external player](library.md#in-an-external-player): without sign-in, with HTTP range requests, 12 hours from
   its last use and 24 at most, until namarr restarts. Ask for one right before playing. Links made with a token end

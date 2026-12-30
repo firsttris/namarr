@@ -71,6 +71,7 @@ export const MEDIA: Record<keyof Required<MediaInfo>, Fact | string> = {
   interlaced: "interlaced",
   captions: "subtitles",
   chapters: "chapters",
+  segmentChapters: leftOut("which of the chapters name an intro or credits; the chapters are compared"),
   fonts: "fonts",
   otherBytes: "bitrate",
   otherUnsized: "bitrate",

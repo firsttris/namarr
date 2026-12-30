@@ -147,6 +147,16 @@ export type Settings = {
     etag?: string;
     error?: string;
   };
+  /** IntroDB's open data about intros and credits, downloaded only when turned on. */
+  introdb?: {
+    enabled: boolean;
+    checkedAt?: number;
+    /** When the times held were last confirmed. */
+    at?: number;
+    /** Of the file they were read from. */
+    sha256?: string;
+    error?: string;
+  };
   /** Audio and subtitle languages (`de`) that are never suggested for removal; unset or empty: nothing is suggested. */
   keepLanguages?: string[];
   /** Reading a part of the library every night to notice files that changed on their own; unset: off. */

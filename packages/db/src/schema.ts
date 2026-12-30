@@ -1,4 +1,4 @@
-import type { FileState, FilmCollection, MediaCandidate, MediaInfo, PartialChecksum } from "@namarr/core";
+import type { FileState, FilmCollection, HeardSegment, MediaCandidate, MediaInfo, PartialChecksum } from "@namarr/core";
 import { CHECKSUM_STATES } from "@namarr/core/checksum";
 import {
   ACTIONS,
@@ -815,6 +815,38 @@ export const imdbRatings = sqliteTable("imdb_ratings", {
   rating: real("rating"),
   votes: integer("votes"),
 });
+
+/**
+ * IntroDB's open data, only the titles of the library; season and episode -1: a film. A title it has nothing about has
+ * one row with an empty segment, so that it is not asked for again soon.
+ */
+export const introdbSegments = sqliteTable(
+  "introdb_segments",
+  {
+    imdbId: text("imdb_id").notNull(),
+    season: integer("season").notNull(),
+    episode: integer("episode").notNull(),
+    segment: text("segment").notNull(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms"),
+  },
+  (t) => [index("introdb_segments_imdb_idx").on(t.imdbId)],
+);
+
+/**
+ * What the sound comparison of a season heard in a file, in seconds. By size and time of the file, not by its path: it
+ * holds through renames and moves, and not once the content changes.
+ */
+export const heardSegments = sqliteTable(
+  "heard_segments",
+  {
+    size: integer("size").notNull(),
+    mtime: integer("mtime").notNull(),
+    intro: text("intro_json", { mode: "json" }).$type<HeardSegment>(),
+    credits: text("credits_json", { mode: "json" }).$type<HeardSegment>(),
+  },
+  (t) => [primaryKey({ columns: [t.size, t.mtime] })],
+);
 
 /** What OMDb said about a film's critics; both null: it has nothing. Kept, so it is not asked again soon. */
 export const omdbRatings = sqliteTable("omdb_ratings", {

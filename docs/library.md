@@ -916,8 +916,8 @@ namarr says so). Nothing runs on its own: only when you press the button.
   share after credits that differ is taken for the credits.
 - **What it does not match:** copies that run at another speed (a PAL release next to film speed) or episodes from
   other versions with another theme or another mix of it.
-- **Check it:** each result can be played at its start and end and corrected by hand. The result is kept until the next
-  search or a restart.
+- **Check it:** each result can be played at its start and end and corrected by hand. The list is kept until the next
+  search or a restart. The times heard are kept for [players](#times-for-players), also without writing them.
 - **Writing:** only MKV. The file is copied byte for byte with the chapters added, then read again and compared, as for
   [removing tracks](#remove-tracks-that-are-not-needed): trash, History with undo, check of the free space. **Every
   ticked file is written anew once** (a whole season is copied once), and the old files take that space in the trash until you
@@ -940,6 +940,37 @@ What players make of them:
 | Plex, Emby | They detect intros themselves. As far as known, chapter names give you no skip button there. |
 
 The statements about Plex and Emby rest on community reports, not on their documentation.
+
+## Times for players
+
+A program that uses the [library API](installation.md#library-api) gets, with every file of a film or episode, when its
+intro, recap and end credits run, and whether something follows the credits. It can offer *Skip intro* and *Next
+episode* with that. No file is written for it. Each of the three comes from the first of these that has it:
+
+1. **Chapters in the file**, by their name: `Intro`, `Opening`, `Vorspann`; `Recap`, `Previously`, `Rückblick`;
+   `Credits`, `Ending`, `Outro`, `Abspann`. Read when namarr looks into a new or changed file (needs `ffprobe`).
+2. **What [Find intro](#find-intro) heard** (intro and credits), until the file's content changes. A rename keeps it.
+3. **IntroDB**, when turned on.
+
+An intro or recap shorter than 5 seconds, longer than 5 minutes or starting in the second half is left out, as are
+credits that start in the first half or after the end. A file with several episodes has no times.
+
+### IntroDB
+
+Off until you turn it on under **Settings → Metadata**. namarr then downloads
+[IntroDB's](https://introdb.app) open data (`data.introdb.app`, no key) on your server and keeps only the titles of your
+library; nothing about your library is sent. It looks at most once a day, and when a title is new, and loads the file
+again only if it changed or a title is new. Turning it off deletes the times held.
+
+Contains data from IntroDB (introdb.app), available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
+
+- **Sure or not sure:** a film or episode comes in different cuts. Where IntroDB's credits end no more than 8 seconds
+  before and 20 seconds after your file does, it is the same cut, and all its times of that film or episode are *sure*.
+  Without that proof they are given, but not as sure.
+- **Left out:** series that are not in aired order (IntroDB counts as aired), films in several parts and the extras next
+  to a film.
+
+The download was written against the published format and tested with made-up files, not yet with the real one.
 
 ## Look up a title you do not have
 

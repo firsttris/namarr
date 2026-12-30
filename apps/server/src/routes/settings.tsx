@@ -13,6 +13,7 @@ import { KeepLanguages } from "~/components/KeepLanguages";
 import { ScanOptions } from "~/components/LibraryRefresh";
 import { RatingSources } from "~/components/RatingSources";
 import { RememberedMatches } from "~/components/RememberedMatches";
+import { SegmentSources } from "~/components/SegmentSources";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { SubtitleSettings } from "~/components/SubtitleSettings";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
@@ -662,6 +663,7 @@ function SettingsPage() {
       </form>
       {initial.account && <AccountPanel user={initial.account} hidden={tab !== "account"} />}
       {tab === "metadata" && <RatingSources />}
+      {tab === "metadata" && <SegmentSources />}
       {tab === "metadata" && <RememberedMatches />}
       {tab === "refresh" && <WatchPeople />}
       <div className="flex flex-col gap-5" {...tabPanel("api", tab)}>

@@ -34,6 +34,18 @@ type Deps = {
   before?: () => Promise<unknown>;
 };
 
+/** Redirects are followed to https only. */
+export async function getHttps(get: FetchLike, url: string, init: RequestInit): Promise<Response> {
+  for (let hops = 0; ; hops++) {
+    const res = await get(url, { ...init, redirect: "manual" });
+    const to = res.headers.get("location");
+    if (res.status < 300 || res.status >= 400 || res.status === 304 || !to || hops >= 3) return res;
+    const next = new URL(to, url);
+    if (next.protocol !== "https:") return res;
+    url = next.href;
+  }
+}
+
 class Unusable extends Error {}
 
 /** The dataset is some 30 MB unpacked, with lines of 30 bytes: far above that it is not the dataset. */
@@ -97,18 +109,6 @@ export class ImdbRatings {
     return this.running;
   }
 
-  /** Redirects are followed to https only. */
-  private async get(url: string, init: RequestInit): Promise<Response> {
-    for (let hops = 0; ; hops++) {
-      const res = await (this.deps.fetch ?? fetch)(url, { ...init, redirect: "manual" });
-      const to = res.headers.get("location");
-      if (res.status < 300 || res.status >= 400 || res.status === 304 || !to || hops >= 3) return res;
-      const next = new URL(to, url);
-      if (next.protocol !== "https:") return res;
-      url = next.href;
-    }
-  }
-
   private note(values: Partial<NonNullable<Settings["imdb"]>>) {
     const imdb = getSettings(this.deps.db).imdb;
     if (imdb) setSettings(this.deps.db, { imdb: { ...imdb, ...values } });
@@ -133,7 +133,7 @@ export class ImdbRatings {
       this.note({ checkedAt: time() });
       let res: Response;
       try {
-        res = await this.get(RATINGS_URL, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+        res = await getHttps(this.deps.fetch ?? fetch, RATINGS_URL, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
       } catch (e) {
         this.note({ error: msg("sort_imdb_unreachable", { detail: errorCode(e) }) });
         return;

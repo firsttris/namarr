@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { FileOpError } from "../fileops/index.ts";
 import { msg } from "../i18n.ts";
+import { IS_CREDITS, IS_INTRO } from "./chapter-names.ts";
 import { child, children, ID, type Matroska, type Node, number } from "./matroska.ts";
 
 /**
@@ -28,11 +29,6 @@ const SKIP_TYPE = 0x4588;
  * nor the plugin's commercials (`ad`, `break`).
  */
 export const NAMES = { intro: "Opening", credits: "Ending", cold: "Cold Open", episode: "Episode", after: "Epilogue" } as const;
-
-/** What a file may call them already; rather one too many left alone than a second opening written. */
-// Whole words: "Introduction", "Pending" and "Defending" are neither
-const IS_INTRO = /(?<!\p{L})(intro|opening|vorspann)(?!\p{L})|^op\s*\d*$/iu;
-const IS_CREDITS = /(?<!\p{L})(outro|closing|(end ?)?credits|ending|abspann)(?!\p{L})|^ed\s*\d*$/iu;
 
 export type Chapter = { start: number; names: string[]; skipType?: number; top: boolean };
 export type Chapters = { atoms: Chapter[] };
