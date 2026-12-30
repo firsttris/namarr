@@ -43,6 +43,7 @@ type MbRelease = {
   title: string;
   date?: string;
   country?: string;
+  status?: string | null;
   disambiguation?: string;
   "artist-credit"?: Credit;
   "release-group"?: { id?: string; "primary-type"?: string; "secondary-types"?: string[] };
@@ -181,6 +182,26 @@ export class MusicBrainzProvider implements MusicProvider {
       }
     }
     return out;
+  }
+
+  /**
+   * Browses the releases of a recording (https://musicbrainz.org/doc/MusicBrainz_API#Browse). A hit is on dozens of
+   * samplers: official ones first, then those of the artist, then the oldest.
+   */
+  async releasesOf(recordingId: string): Promise<MediaCandidate[]> {
+    if (!MBID.test(recordingId)) return [];
+    const res = await this.get<{ releases?: MbRelease[] }>(
+      `/release?recording=${recordingId}&inc=artist-credits+release-groups+media&fmt=json&limit=100`,
+      this.ttl.search,
+    );
+    const rank = (r: MbRelease, c: MediaCandidate) => (r.status && r.status !== "Official" ? 2 : 0) + (c.compilation ? 1 : 0);
+    return (res?.releases ?? [])
+      .map((r) => {
+        const candidate = this.toCandidate(r);
+        return { candidate, rank: rank(r, candidate) };
+      })
+      .sort((a, b) => a.rank - b.rank || (a.candidate.date ?? "9").localeCompare(b.candidate.date ?? "9"))
+      .map((r) => r.candidate);
   }
 
   async album(id: string): Promise<MediaCandidate> {

@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Unpacker } from "@namarr/core";
 import { type Db, openDatabase, setSettings } from "@namarr/db";
-import { DemoProvider, MemoryCache } from "@namarr/providers";
+import { AcoustId, DemoProvider, MemoryCache } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readEnv } from "~/server/env.server";
 import { EventBus } from "~/server/events.server";
@@ -61,6 +61,7 @@ function runtimeWith(env: Record<string, string> = {}): Runtime {
     watch: undefined as never,
     subtitles: undefined as never,
     subtitleSource: undefined as never,
+    acoustId: (access) => new AcoustId(access),
     provider,
     log: log as never,
     startedAt: new Date(),

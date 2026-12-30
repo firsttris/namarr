@@ -34,6 +34,7 @@ import {
   type Targets,
   updateWatchFolder,
 } from "@namarr/db";
+import { hasFpcalc } from "@namarr/providers";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -61,7 +62,7 @@ import { checkLibrary, checkNotification } from "~/server/notify.server";
 import { forbiddenFolder, pathsOutsideRoots } from "~/server/paths.server";
 import { ruleProblem } from "~/server/rule-problem.server";
 import { hideAccess, hideTokens, restoreAccess, restoreToken } from "~/server/secrets.server";
-import { testSource } from "~/server/source-test.server";
+import { testAcoustId, testSource } from "~/server/source-test.server";
 import { isOn, testSubtitles } from "~/server/subtitles.server";
 import { existingFiles } from "~/server/watch.server";
 import { authed } from "./middleware";
@@ -405,6 +406,17 @@ export const testSubtitlesFn = createServerFn({ method: "POST" })
     return testSubtitles(rt.subtitleSource(access), access);
   });
 
+/** Asks AcoustID with the keys as entered; an empty field means the stored one. */
+export const testAcoustIdFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ apiKey: z.string().max(100), userKey: z.string().max(100) }))
+  .handler(async ({ data, context: { rt } }) => testAcoustId(rt, data));
+
+/** Whether fpcalc, which AcoustID needs, is there. */
+export const getAcoustIdFn = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => ({ fpcalc: await hasFpcalc(rt.env.fpcalc) }));
+
 const quasarrInput = z.object({
   url: z.union([httpUrl, z.literal("")]),
   apiKey: z.string().trim().max(500),
@@ -450,6 +462,10 @@ export const getSettingsFn = createServerFn({ method: "GET" })
       // No part of it: it is as short as what would be shown
       omdbApiKey: undefined,
       hasOmdbKey: Boolean(s.omdbApiKey),
+      acoustidApiKey: undefined,
+      hasAcoustidKey: Boolean(s.acoustidApiKey),
+      acoustidUserKey: undefined,
+      hasAcoustidUserKey: Boolean(s.acoustidUserKey),
       libraryRefresh: hideTokens(s.libraryRefresh),
       notifications: hideTokens(s.notifications),
       subtitles: hideAccess(s.subtitles),
@@ -467,6 +483,8 @@ export const saveSettings = createServerFn({ method: "POST" })
       tvdbApiKey: z.string().max(500).optional(),
       tvdbPin: z.string().max(100).optional(),
       omdbApiKey: z.string().max(100).optional(),
+      acoustidApiKey: z.string().max(100).optional(),
+      acoustidUserKey: z.string().max(100).optional(),
       themeDownload: z.boolean().optional(),
       anidbClient: z
         .string()
@@ -524,7 +542,7 @@ export const saveSettings = createServerFn({ method: "POST" })
     }
     // An empty secret field keeps what is stored; "-" removes it.
     const stored = getSettings(rt.db);
-    const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin" | "omdbApiKey") =>
+    const secret = (key: "tmdbApiKey" | "tvdbApiKey" | "tvdbPin" | "omdbApiKey" | "acoustidApiKey" | "acoustidUserKey") =>
       data[key] === "-" ? undefined : data[key] || stored[key];
     const subtitles = restoreAccess(data.subtitles ?? stored.subtitles, stored.subtitles);
     if (subtitles.enabled && !isOn(subtitles)) throw new Error(msg("subtitles_error_access"));
@@ -554,6 +572,8 @@ export const saveSettings = createServerFn({ method: "POST" })
       tvdbApiKey: secret("tvdbApiKey"),
       tvdbPin: secret("tvdbPin"),
       omdbApiKey: secret("omdbApiKey")?.trim() || undefined,
+      acoustidApiKey: secret("acoustidApiKey")?.trim() || undefined,
+      acoustidUserKey: secret("acoustidUserKey")?.trim() || undefined,
       anidbClient: data.anidbClient === undefined ? stored.anidbClient : data.anidbClient || undefined,
       anidbClientVersion: data.anidbClientVersion === undefined ? stored.anidbClientVersion : data.anidbClientVersion || undefined,
       publicUrl: data.publicUrl === undefined ? stored.publicUrl : data.publicUrl || undefined,

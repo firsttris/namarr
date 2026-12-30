@@ -48,7 +48,7 @@ Auto resolution and the contrast of both palettes as namarr pairs them (text 4.5
 ```
 packages/
   core/       domain logic without a framework: parser, matcher, formatter, rules, scanner, fileops, jobs
-  providers/  TMDB, TheTVDB, TVmaze, AniDB, MusicBrainz (cache, rate limit, episode orders), demo catalog
+  providers/  TMDB, TheTVDB, TVmaze, AniDB, MusicBrainz, AcoustID (cache, rate limit, episode orders), demo catalog
   db/         Drizzle schema, migrations, repositories (bun:sqlite)
 apps/
   server/     TanStack Start: routes, server functions (thin adapters with Zod), server routes, worker
@@ -86,6 +86,7 @@ initial bundle.
 | Unpacking | small real archives (`packages/core/test/fixtures/archives`: RAR4, RAR5, volumes, encrypted, links, `../`, a bomb), skipped without 7-Zip and its RAR part; a stand-in script (`packages/core/test/unpack-helpers.ts`) for hanging, crashing and lying programs, always |
 | Providers | TMDB, TheTVDB, TVmaze and AniDB against responses in their documented format (no live API), cache TTL, 429 retry, login, error messages, IDs from folder names |
 | Music | MusicBrainz against recorded responses (`packages/providers/test/fixtures/musicbrainz`, recorded with `scripts/musicbrainz-fixture.ts`, never live in tests): 1 request per second, User-Agent, 503 retry; album matching: multi-disc, compilations, editions told apart by track count and lengths, hidden tracks, files without tags; naming formats per media server; album jobs end to end; the music library (scan, header-only tag reading, lookups, list and album page) |
+| AcoustID | a stand-in script for fpcalc and hand-made answers in the documented form, the real fpcalc on a generated tone where it is installed; the service itself is never asked: refusals, pauses, the limit per job, what waits for the user |
 | DB / server | migrations, paging, inbox, dashboard numbers; job pipeline end to end, watch folders with real files, download client hook, auth, SSE, notifications |
 | E2E | Playwright: preview, match picker, approval, formats, undo, album preview, rename and undo, rule mode, history, hook, English and German UI |
 
@@ -211,7 +212,7 @@ Run workflow).
   entries onto TVDB seasons (anime lists) is open.
 - **M6 libraries and formats**: folders with movie and series libraries, naming formats instead of
   profiles and detecting the format of an existing library are done.
-- **Music**: album matching against MusicBrainz, tags and covers are done.
+- **Music**: album matching against MusicBrainz, recognising tracks by their sound (AcoustID), tags and covers are done.
 - **Library**: the overview with films, series, film series and albums, *Could be better*, upcoming
   episodes, storage, clean up, trash and making videos smaller are done.
 - **AppImage and license** (AGPL-3.0): done.

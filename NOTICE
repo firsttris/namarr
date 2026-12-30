@@ -33,3 +33,7 @@ turned on. The image contains the release's own binary: yt-dlp is in the public 
 bundles Python and other code and is under the GNU GPL, version 3 or later, as a whole; licences and sources are
 listed at https://github.com/yt-dlp/yt-dlp#licensing. It runs JavaScript with QuickJS (MIT), from Debian's package
 quickjs; its text is in the image under /usr/share/doc/quickjs.
+
+namarr calls fpcalc from Chromaprint (https://github.com/acoustid/chromaprint) as a separate program to fingerprint
+music, when AcoustID is set up. The image contains the project's own binary: Chromaprint is under the MIT licence with
+parts under the GNU LGPL, version 2.1, and so is the FFmpeg code (https://ffmpeg.org/legal.html) the binary bundles.
