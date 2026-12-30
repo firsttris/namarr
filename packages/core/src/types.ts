@@ -273,6 +273,8 @@ export interface MetadataProvider {
   searchSeries(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
   /** `fresh`: ask the source even if the answer is still in the cache (not every source allows it). */
   episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }): Promise<EpisodeInfo[]>;
+  /** A series' posters by season number, in aired order; absent where the source has none. */
+  seasonPosters?(seriesId: string, opts?: { language?: string }): Promise<Record<number, string>>;
   details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;

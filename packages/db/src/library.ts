@@ -81,7 +81,7 @@ export type UpsertLibraryEpisodeInput = {
 
 /** Raise when more is taken from a title's details, or from an episode list: rows of an earlier one are read once more. */
 export const INFO_VERSION = 2;
-export const EPISODES_VERSION = 1;
+export const EPISODES_VERSION = 2;
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
 export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, now = new Date()): LibraryTitleRow {
@@ -187,6 +187,9 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
       .run();
   });
 }
+
+export const setSeasonPosters = (db: AnyDb, titleId: number, seasonPosters: Record<number, string> | null): void =>
+  void db.update(libraryTitles).set({ seasonPosters }).where(eq(libraryTitles.id, titleId)).run();
 
 /** Notes what the stored episode list holds; null: it is to be read again. */
 export const setEpisodesVersion = (db: AnyDb, titleId: number, episodesVersion: number | null): void =>
@@ -528,7 +531,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
     // Genres and plot belong to the old match
     if (next.provider !== current.provider || next.externalId !== current.externalId)
       tx.update(libraryTitles)
-        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null })
+        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null, seasonPosters: null })
         .where(eq(libraryTitles.id, id))
         .run();
     // What is kept or chosen goes with the title

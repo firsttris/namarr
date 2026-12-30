@@ -71,7 +71,7 @@ type TmdbTv = {
   number_of_episodes?: number;
   original_language?: string;
   origin_country?: string[];
-  seasons?: { season_number: number; episode_count: number }[];
+  seasons?: { season_number: number; episode_count: number; poster_path?: string | null }[];
   genres?: { name: string }[];
   networks?: { name: string }[];
   content_ratings?: { results?: { iso_3166_1: string; rating?: string }[] };
@@ -424,6 +424,14 @@ export class TmdbProvider implements MetadataProvider {
       if (hit) return kind === "movie" ? this.movie(hit as TmdbMovie) : this.tv(hit as TmdbTv);
     }
     return undefined;
+  }
+
+  /** From the show's own answer, the one `episodes` read: no request of its own while that is cached. */
+  async seasonPosters(seriesId: string, opts?: { language?: string }) {
+    const show = await this.get<TmdbTv>(`/tv/${seriesId}`, { language: this.language(opts) }, this.ttl.details);
+    return Object.fromEntries(
+      (show.seasons ?? []).flatMap((s) => (s.poster_path ? [[s.season_number, IMAGE_BASE + s.poster_path] as const] : [])),
+    );
   }
 
   async episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }) {

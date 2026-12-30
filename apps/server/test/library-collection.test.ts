@@ -1,5 +1,13 @@
 import type { EpisodeInfo, MetadataProvider } from "@namarr/core";
-import { openDatabase, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
+import {
+  getLibraryTitle,
+  openDatabase,
+  reassignLibraryTitle,
+  setSettings,
+  syncLibraryEpisodes,
+  upsertLibraryFile,
+  upsertLibraryTitle,
+} from "@namarr/db";
 import { describe, expect, it } from "vitest";
 import { EventBus } from "../src/server/events.server.ts";
 import { LibraryService } from "../src/server/library.server.ts";
@@ -217,5 +225,36 @@ describe("Stufen 1 & 2: Persistente Bibliothek, Ignorieren und Demnächst", () =
     const detail = service.getTitleDetail(row.id);
     expect(detail?.title.imdbId).toBe("tt22248376");
     expect(detail?.title.tmdbId).toBe("209867");
+  });
+
+  it("merkt sich beim Lesen der Folgenliste die Poster der Staffeln, nur in der Reihenfolge der Ausstrahlung", async () => {
+    const db = openDatabase(":memory:");
+    const posters = { 1: "https://image.tmdb.org/t/p/w185/s1.jpg" };
+    const provider = {
+      name: "tmdb",
+      details: async () => ({ provider: "tmdb", id: "1", kind: "series", title: "Dark" }),
+      episodes: async () => [{ season: 1, episode: 1 }],
+      seasonPosters: async () => posters,
+    } as unknown as MetadataProvider;
+    const service = new LibraryService({
+      db,
+      bus: new EventBus(),
+      jobs: {
+        create: async () => {
+          throw new Error("unused");
+        },
+      },
+      provider: () => provider,
+      log: silentLog,
+    });
+    const show = (externalId: string, order: "aired" | "dvd") =>
+      upsertLibraryTitle(db, { provider: "tmdb", externalId, kind: "series", title: "Dark", order, rootFolder: "/media/series" });
+    const [aired, dvd] = [show("1", "aired"), show("2", "dvd")];
+    for (const { id } of [aired, dvd]) await service.refreshSeries(id);
+    expect(getLibraryTitle(db, aired.id)!.seasonPosters).toEqual(posters);
+    expect(getLibraryTitle(db, dvd.id)!.seasonPosters).toBeNull();
+    // Another match: they were the old one's
+    reassignLibraryTitle(db, aired.id, { provider: "tmdb", externalId: "3", title: "Other" });
+    expect(getLibraryTitle(db, aired.id)!.seasonPosters).toBeNull();
   });
 });

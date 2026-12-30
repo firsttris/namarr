@@ -78,6 +78,13 @@ export type ApiEpisode = {
   files: ApiFile[];
 };
 
+export type ApiSeason = {
+  season: number;
+  /** The season's own, never the series'. */
+  poster: string | null;
+  episodes: ApiEpisode[];
+};
+
 /** Null: the source has none, it was not asked yet, or it is turned off in the settings. */
 export type ApiRatings = {
   /** 0-10. */
@@ -97,7 +104,7 @@ type StoredDetail = ApiTitle & {
   trailer: string | null;
   ratings: ApiRatings;
   tmdbId: string | null;
-} & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] });
+} & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: ApiSeason[] });
 
 export type ApiTitleDetail = StoredDetail & {
   /** Whether `GET /api/library/titles/:id/theme` has a song to play. */
@@ -290,7 +297,11 @@ export function titleDetail(db: Db, id: number): StoredDetail | undefined {
       };
     })
     .sort((a, b) => a.season - b.season || a.episode - b.episode);
-  const seasons = [...groupBy(episodes, (e) => e.season)].map(([season, list]) => ({ season, episodes: list }));
+  const seasons = [...groupBy(episodes, (e) => e.season)].map(([season, list]) => ({
+    season,
+    poster: title.seasonPosters?.[season] ?? null,
+    episodes: list,
+  }));
   return { ...head, kind: "series", seasons };
 }
 

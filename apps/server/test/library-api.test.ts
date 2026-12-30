@@ -8,6 +8,7 @@ import {
   saveOmdbRating,
   setFileMedia,
   setFilmInfo,
+  setSeasonPosters,
   setSettings,
   setTitleIgnored,
   syncLibraryEpisodes,
@@ -270,6 +271,27 @@ describe("Bibliotheks-API: lesen", () => {
       expect((await titleAnswer({ db, omdb }, film.id))!.ratings).toMatchObject({ rottenTomatoes: 83, metacritic: 73 });
     expect(calls).toBe(2);
     expect(await titleAnswer({ db, omdb }, 999)).toBeUndefined();
+  });
+
+  it("eine Staffel mit ihrem eigenen Poster, sonst ohne eines", async () => {
+    const { db, series } = await library();
+    upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: "1",
+      kind: "series",
+      title: "Dark",
+      poster: "https://image.tmdb.org/t/p/w185/show.jpg",
+      rootFolder: movies,
+    });
+    const posters = () => {
+      const detail = titleDetail(db, series.id);
+      if (detail?.kind !== "series") throw new Error("not a series");
+      return detail.seasons.map((s) => s.poster);
+    };
+    // Never the poster of the series
+    expect(posters()).toEqual([null]);
+    setSeasonPosters(db, series.id, { 1: "https://image.tmdb.org/t/p/w185/s1.jpg" });
+    expect(posters()).toEqual(["https://image.tmdb.org/t/p/w185/s1.jpg"]);
   });
 
   it("eine Serie nach Staffeln, nur Folgen mit Datei, eine Doppelfolge an beiden", async () => {

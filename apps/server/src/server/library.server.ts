@@ -47,6 +47,7 @@ import {
   setEpisodeIgnored,
   setFilmInfo,
   setSeasonIgnored,
+  setSeasonPosters,
   setTitleIgnored,
   syncLibraryEpisodes,
   type UpcomingEpisodeRow,
@@ -752,6 +753,9 @@ export class LibraryService {
     }
 
     const episodes = await provider.episodes(title.externalId, { language, order: title.order, fresh });
+    // Before the list is noted as read. A DVD or absolute order numbers other seasons than the show has posters for
+    const posters = title.order === "aired" ? await provider.seasonPosters?.(title.externalId, { language }) : undefined;
+    setSeasonPosters(db, title.id, posters ?? null);
     const before = listLibraryEpisodes(db, title.id);
     syncLibraryEpisodes(
       db,

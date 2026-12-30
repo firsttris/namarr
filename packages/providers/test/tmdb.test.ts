@@ -431,6 +431,29 @@ describe("TMDB: Folgenbild und Inhalt", () => {
   });
 });
 
+describe("TMDB: Staffelposter", () => {
+  it("kommen aus der Antwort zur Serie, ohne weitere Anfrage; eine Staffel ohne Poster fehlt", async () => {
+    const { fetchImpl, calls } = fakeFetch({
+      "GET /3/tv/1?*": {
+        id: 1,
+        name: "Dark",
+        seasons: [
+          { season_number: 0, episode_count: 1, poster_path: null },
+          { season_number: 1, episode_count: 1, poster_path: "/s1.jpg" },
+        ],
+      },
+      "GET /3/tv/1/season/*": { episodes: [] },
+    });
+    const provider = new TmdbProvider({ apiKey: "k", language: "de-DE", fetch: fetchImpl, rateLimit: 1000, cache: new MemoryCache() });
+    await provider.episodes("1");
+    const asked = calls.length;
+    const routed = new RoutedProvider(new TvmazeProvider(), provider);
+    expect(await routed.seasonPosters("1")).toEqual({ 1: "https://image.tmdb.org/t/p/w185/s1.jpg" });
+    expect(calls).toHaveLength(asked);
+    expect(await new RoutedProvider(provider, new TvmazeProvider()).seasonPosters("1")).toEqual({});
+  });
+});
+
 describe("TMDB: Trailer", () => {
   const video = (key: string, iso_639_1: string, extra: object = {}) => ({ site: "YouTube", type: "Trailer", key, iso_639_1, ...extra });
   const source = (results: object[]) => {

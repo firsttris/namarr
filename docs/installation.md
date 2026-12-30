@@ -177,9 +177,10 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
   requests (`206`, `416`) and an `ETag`; send it back as `If-None-Match` and get `304`. It needs the token in the
   request, so a player loads it itself and does not hand the address to an `<audio>` element.
 - **Unchanged list:** send the answer's `ETag` back as `If-None-Match` and get `304` without a body.
-- **A series** has `seasons: [{ season, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
+- **A series** has `seasons: [{ season, poster, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
   with only the episodes that have a file; a file with several episodes appears at each of them, with the same `id`.
-  Season 0 holds the specials.
+  Season 0 holds the specials. A season's `poster` is the address of its own picture at TMDB, or `null`: there is one
+  only for a series from TMDB in aired order. It comes with the episode list.
 - **A file:** `id`, `name`, `size` in bytes, `quality`, `edition`, `part`, `duration` in seconds,
   `video: { codec, width, height, hdr }`, `audio: [{ language, codec, channels, title }]` and
   `subtitles: [{ language, codec, external }]` (`und`: the language is not known). These come from what namarr has
