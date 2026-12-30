@@ -94,6 +94,9 @@ describe("Mediathek: wie weit gesehen", () => {
     const [one, two] = [1, 2].map((part) => file(film.id, `cd${part}.mkv`, { part }));
     expect(put(one!.id, { position: 990, duration: 1000 })).toMatchObject({ items: [{ position: null, watched: false }] });
     expect(put(two!.id, { position: 990, duration: 1000 })).toMatchObject({ items: [{ watched: true }] });
+    // Another edition has parts of its own
+    const cut = file(film.id, "cut-cd1.mkv", { part: 1, edition: "director's cut" });
+    expect(put(cut.id, { position: 990, duration: 1000 })).toMatchObject({ items: [{ watched: true }] });
   });
 
   it("nichts für einen Trailer, eine Folge ohne Nummer oder eine fehlende Datei", () => {
@@ -134,6 +137,13 @@ describe("Mediathek: wie weit gesehen", () => {
     removeLibraryFileByPath(db, fb.path);
     const again = title("2");
     file(again.id, "b.mkv");
+    expect(await list()).toEqual([]);
+  });
+
+  it("eine Datei, die ein neuer Abgleich einem anderen Titel zuordnet, lässt keinen Stand ohne Dateien in der Liste", async () => {
+    const [wrong, right] = [title("1"), title("2")];
+    put(file(wrong.id, "a.mkv").id, { position: 1, duration: 10 });
+    file(right.id, "a.mkv");
     expect(await list()).toEqual([]);
   });
 

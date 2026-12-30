@@ -1,7 +1,7 @@
-import { and, desc, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, exists, lte, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type * as schema from "./schema.ts";
-import { libraryTitles, watchProgress } from "./schema.ts";
+import { libraryFiles, libraryTitles, watchProgress } from "./schema.ts";
 
 type AnyDb = BunSQLiteDatabase<typeof schema>;
 
@@ -22,12 +22,14 @@ export function saveProgress(db: AnyDb, rows: WatchProgressRow[]): void {
 
 export const titleProgress = (db: AnyDb, id: number): WatchProgressRow[] => db.select().from(watchProgress).where(eq(titleId, id)).all();
 
-/** All states of titles the user does not ignore, the last watched first. */
+/** All states of titles that have a file and that the user does not ignore, the last watched first. */
 export const listProgress = (db: AnyDb): WatchProgressRow[] =>
   db
     .select({ row: watchProgress })
     .from(watchProgress)
     .innerJoin(libraryTitles, and(eq(libraryTitles.id, titleId), eq(libraryTitles.ignored, false)))
+    // A check that gives the last file to another title leaves this one empty
+    .where(exists(db.select({ id: libraryFiles.id }).from(libraryFiles).where(eq(libraryFiles.titleId, titleId))))
     .orderBy(desc(at), titleId, season, episode)
     .all()
     .map((r) => r.row);
