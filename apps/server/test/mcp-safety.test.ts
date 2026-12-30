@@ -1,6 +1,6 @@
 /** What the MCP tools must never do, and what they say when something is wrong. */
 import * as fs from "node:fs/promises";
-import { addConversion, listLibraryFiles, setSettings, syncLibraryEpisodes, upsertLibraryTitle } from "@namarr/db";
+import { addConversion, listLibraryFiles, listQuasarrDownloads, setSettings, syncLibraryEpisodes, upsertLibraryTitle } from "@namarr/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { newApiToken } from "~/server/auth.server";
 import { serveMcp } from "~/server/mcp.server";
@@ -157,6 +157,45 @@ describe("Releases und Quasarr", () => {
     expect((await h.call("grab_release", { releaseId: of(1).releaseId })).data).toMatch(/existing/);
     expect((await h.call("grab_release", { releaseId: of(2).releaseId })).isError).toBe(false);
   });
+
+  it("hält die Griffe zweier Suchen auseinander, die dasselbe Release liefern", async () => {
+    await h.inLibrary({ id: "95396", kind: "series", title: "Severance", year: 2022, imdbId: "tt11280740" });
+    h.fake.releases = [{ id: "s1", title: "Severance.S01.German.1080p.WEB.h264-GRP" }];
+    const season = (await h.call("search_releases", { titleId: 1, season: 1 })).data.releases[0];
+    const episode = (await h.call("search_releases", { titleId: 1, season: 1, episode: 2 })).data.releases[0];
+    expect(episode.releaseId).not.toBe(season.releaseId);
+    // The first answer still loads what it was searched for: the season, not the episode asked for later
+    await h.call("grab_release", { releaseId: season.releaseId });
+    expect(listQuasarrDownloads(h.db)).toEqual([expect.objectContaining({ season: 1, episode: null })]);
+  });
+
+  async function loading() {
+    await h.inLibrary(matrix);
+    h.fake.releases = [{ id: "r1", title: "The.Matrix.1999.German.1080p.WEB.h264-GRP" }];
+    const found = (await h.call("search_releases", { titleId: 1 })).data.releases[0];
+    const { id } = (await h.call("grab_release", { releaseId: found.releaseId })).data;
+    h.fake.requests.length = 0;
+    return id as string;
+  }
+
+  it("fragt Quasarr beim Warten nur alle paar Sekunden", async () => {
+    const id = await loading();
+    const started = Date.now();
+    await h.call("list_downloads", { id, waitSeconds: 4 });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3900);
+    // At once, after three seconds, and when the time is up
+    expect(h.fake.requests.length).toBeLessThanOrEqual(3);
+  }, 15_000);
+
+  it("wartet nicht, wenn Quasarr nicht gefragt werden kann", async () => {
+    const id = await loading();
+    h.fake.failWith = new TypeError("fetch failed");
+    const started = Date.now();
+    const answer = await h.call("list_downloads", { id, waitSeconds: 4 });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(answer.data.quasarr.problem).toMatch(/could not be asked/);
+    expect(h.fake.requests).toHaveLength(1);
+  }, 15_000);
 
   it("nennt Fehler von Quasarr als Daten, ohne Schlüssel und Adressen, auch beim Tageslimit", async () => {
     await h.inLibrary(matrix);

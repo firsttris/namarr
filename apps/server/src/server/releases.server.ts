@@ -105,10 +105,18 @@ export type Ticket = {
 const TICKETS = "mcp-release";
 export const TICKET_SECONDS = 3600;
 
-export const ticketId = (releaseId: string) => `rel_${createHash("sha256").update(releaseId).digest("hex").slice(0, 16)}`;
+/**
+ * The handle stands for the whole ticket: two searches that find one release, for another title, season or episode,
+ * get two handles, so that the later one does not change what the earlier answer loads.
+ */
+const ticketId = ({ releaseId, category, titleId, season, episode, expected }: Ticket) =>
+  `rel_${createHash("sha256")
+    .update(JSON.stringify([releaseId, category, titleId, season, episode, expected]))
+    .digest("hex")
+    .slice(0, 16)}`;
 
 export async function keepTicket(rt: Pick<Runtime, "cache">, ticket: Ticket): Promise<string> {
-  const id = ticketId(ticket.releaseId);
+  const id = ticketId(ticket);
   await rt.cache.set(TICKETS, id, ticket, TICKET_SECONDS);
   return id;
 }

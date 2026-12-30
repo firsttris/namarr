@@ -343,6 +343,8 @@ function downloadView(rt: Runtime, d: Described) {
 
 /** A proxy in front of namarr cuts off a request that takes longer than about a minute. */
 const MAX_WAIT = 50;
+/** How often Quasarr is asked while a call waits. */
+const ASK_EVERY = 3000;
 
 async function listDownloads(rt: Runtime, args: { id?: string; waitSeconds?: number; offset?: number; limit?: number }) {
   needsQuasarr(rt);
@@ -354,8 +356,10 @@ async function listDownloads(rt: Runtime, args: { id?: string; waitSeconds?: num
       rows = rows.filter((d) => d.id === args.id);
       if (!rows.length) throw toolError("No such download: list_downloads without id lists them.");
     }
-    if (Date.now() < until && rows.some((d) => !settled(d))) {
-      await new Promise((r) => setTimeout(r, 500));
+    // Waiting is of no use while Quasarr cannot be asked
+    const left = until - Date.now();
+    if (!status.error && left > 0 && rows.some((d) => !settled(d))) {
+      await new Promise((r) => setTimeout(r, Math.min(left, ASK_EVERY)));
       continue;
     }
     const { rows: shown, ...counts } = page(rows, args, 20);
