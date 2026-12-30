@@ -145,7 +145,7 @@ play files, note how far they were watched and fetch a missing subtitle; it chan
 | Request | Answer |
 |---|---|
 | `GET /api/library/titles` | `{ "titles": [ … ] }`: every film and series that has a file, without the ignored ones |
-| `GET /api/library/titles/<id>` | one title with `overview`, `imdbId`, `tmdbId` and its files; a series by seasons and episodes |
+| `GET /api/library/titles/<id>` | one title with `overview`, `trailer`, `ratings`, `imdbId`, `tmdbId` and its files; a series by seasons and episodes |
 | `POST /api/library/files/<id>/play` | `{ "url": "/play/…", "subtitles": [ { "language": "de", "url": "/play/…" } ] }` |
 | `GET /api/library/progress` | `{ "items": [ … ] }`: how far films and episodes were watched, the last watched first |
 | `PUT /api/library/files/<id>/progress` | takes where the player is, or a mark as watched; answers with `{ "items": [ … ] }` for this file |
@@ -161,6 +161,13 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
 - **A title** in the list: `id`, `kind` (`movie` or `series`), `title`, `year`, `poster` and `backdrop` (addresses
   of pictures at the metadata source, or `null`), `genres`, `runtime` in minutes (a series: what an episode usually
   runs, or `null`), `addedAt` (ISO 8601), `fileCount` and, for a series, `episodes` (how many have a file).
+- **The trailer** (`trailer`, only for one title) is `https://www.youtube.com/watch?v=…` or `null`: in the language of
+  the settings, else English, else any other ([where it comes from](metadata.md#descriptions-and-trailers)).
+- **Ratings** (`ratings`, only for one title): `imdb: { value, votes }` (0-10), `rottenTomatoes` (percent),
+  `metacritic` (0-100) and `tmdb: { value, votes }` (0-10), each `null` where there is none. They are what is stored: the
+  request asks no source. `imdb`, `rottenTomatoes` and `metacritic` are only there with
+  [IMDb ratings](library.md#imdb-ratings) and critics' ratings turned on. TheTVDB titles have a `tmdb` rating where
+  their TMDB ID is known and TMDB's API key is set.
 - **Unchanged list:** send the answer's `ETag` back as `If-None-Match` and get `304` without a body.
 - **A series** has `seasons: [{ season, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
   with only the episodes that have a file; a file with several episodes appears at each of them, with the same `id`.
@@ -218,8 +225,9 @@ The request waits at most 60 seconds. Errors are `{ "error": …, "message": …
 | 502 | `unavailable` | OpenSubtitles cannot be reached or gave no usable answer |
 | 504 | `timeout` | still being fetched: ask again, it is not downloaded twice |
 
-Background pictures, genres and descriptions are filled from the metadata source in the background, in the
-language of the settings, also for a library from an earlier version; there are none from AniDB.
+Background pictures, genres, descriptions, trailers and TMDB ratings are filled from the metadata source in the background, in the
+language of the settings, also for a library from an earlier version (one title after the other, a few minutes for some
+thousand titles); there are none from AniDB.
 
 ### Coming from 0.2.x (token login)
 

@@ -306,3 +306,58 @@ describe("TheTVDB: Hintergrundbild", () => {
     ]);
   });
 });
+
+describe("TheTVDB: Beschreibung und Trailer", () => {
+  const show = { id: 1, name: "Dark", originalLanguage: "deu" };
+  const yt = (id: string, language: string, name: string) => ({ url: `https://www.youtube.com/watch?v=${id}`, language, name });
+  const extended = (data: object) => ({ "GET /v4/series/1/extended": { data: { artworks: [], trailers: [], ...data } } });
+  const translation = (lang: string, overview?: string) => ({
+    [`GET /v4/series/1/translations/${lang}`]: { data: { name: "Dark", overview, language: lang } },
+  });
+  const details = (extra: Record<string, unknown>) =>
+    tvdb({ "GET /v4/series/1": { data: show }, ...extra }).provider.details("series", "1", { full: true });
+
+  it("die Beschreibung in der eingestellten Sprache, sonst auf Englisch, sonst im Original", async () => {
+    const all = { ...extended({ originalLanguage: "fra", overview: "Base" }) };
+    const overview = async (extra: Record<string, unknown>) => (await details({ ...all, ...extra })).details!.overview;
+    expect(await overview({ ...translation("deu", " Deutsch "), ...translation("eng", "English") })).toBe("Deutsch");
+    expect(await overview({ ...translation("deu"), ...translation("eng", "English") })).toBe("English");
+    expect(await overview({ ...translation("fra", "Français") })).toBe("Français");
+    expect(await overview({})).toBe("Base");
+  });
+
+  it("der Trailer in der eingestellten Sprache, offiziell vor inoffiziell, und nur von YouTube", async () => {
+    const trailers = [
+      yt("englisch001", "eng", "Official Trailer"),
+      yt("teaser00001", "deu", "Offizieller Teaser"),
+      yt("inoffiziell", "deu", "Trailer"),
+      { url: "https://example.com/watch?v=woanders001", language: "deu", name: "Offizieller Trailer" },
+    ];
+    expect((await details(extended({ trailers }))).details!.trailerUrl).toBe("https://www.youtube.com/watch?v=teaser00001");
+    expect((await details(extended({ trailers: [trailers[3]] }))).details!.trailerUrl).toBeUndefined();
+  });
+
+  it.each(["Unofficial Trailer", "Inoffizieller Trailer", "Non-Official Trailer"])("„%s“ zählt nicht als offiziell", async (name) => {
+    const trailers = [yt("inoffiziell", "deu", name), yt("schlicht001", "deu", "Trailer")];
+    const found = async (list: object[]) => (await details(extended({ trailers: list }))).details!.trailerUrl;
+    // Ranked like the plain one: the first of the source stays, and it must not beat it for its name
+    expect(await found([trailers[1]!, trailers[0]!])).toBe("https://www.youtube.com/watch?v=schlicht001");
+    expect(await found([...trailers, yt("teaser00001", "deu", "Main Official Teaser")])).toBe(
+      "https://www.youtube.com/watch?v=teaser00001",
+    );
+  });
+
+  it("fragt neu, wenn die Antwort im Zwischenspeicher noch ohne Trailer ist, und merkt sich nur einen je Sprache", async () => {
+    const cache = new MemoryCache();
+    await cache.set("tvdb", "/series/1/extended", { data: { artworks: [] } }, 3600);
+    const f = fakeFetch({
+      ...routes,
+      "GET /v4/series/1": { data: show },
+      ...extended({ trailers: [yt("englisch001", "eng", "Trailer"), yt("englisch002", "eng", "Official Trailer")] }),
+    });
+    const provider = new TvdbProvider({ apiKey: "KEY", language: "de-DE", fetch: f.fetchImpl, baseUrl: "https://api.test/v4", cache });
+    const found = await provider.details("series", "1", { full: true });
+    expect(found.details!.trailerUrl).toBe("https://www.youtube.com/watch?v=englisch002");
+    expect(JSON.stringify(await cache.get("tvdb", "/series/1/extended"))).not.toContain("englisch001");
+  });
+});

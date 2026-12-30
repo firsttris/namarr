@@ -227,5 +227,8 @@ export function regionOf(language?: string): string {
 }
 const COUNTRY_OF: Record<string, string> = { en: "us", ja: "jp", sv: "se", da: "dk", cs: "cz", ko: "kr", zh: "cn" };
 
+/** Languages TMDB is asked for videos in when there is none in the wanted one or in English: it has no "any". */
+export const VIDEO_LANGUAGES = [...Object.keys(ISO_639_2), "ar", "el", "he", "hi", "id", "th", "uk", "ro", "cn"];
+
 export const lang3 = (language?: string) => ISO_639_2[lang2(language)] ?? "eng";
 export const yearOf = (date?: string | null) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);

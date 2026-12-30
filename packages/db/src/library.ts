@@ -73,7 +73,7 @@ export type UpsertLibraryEpisodeInput = {
 };
 
 /** Raise when more is taken from a title's details, or from an episode list: rows of an earlier one are read once more. */
-export const INFO_VERSION = 1;
+export const INFO_VERSION = 2;
 export const EPISODES_VERSION = 1;
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
@@ -87,6 +87,8 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
     .get();
 
   if (existing) {
+    // Its trailer and rating are TMDB's to tell (film-info.server.ts)
+    const askTmdb = existing.provider === "tvdb" && input.tmdbId && input.tmdbId !== existing.tmdbId;
     return db
       .update(libraryTitles)
       .set({
@@ -99,6 +101,7 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         order: input.order ?? existing.order,
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
+        ...(askTmdb ? { infoAt: null } : {}),
         updatedAt: now,
       })
       .where(eq(libraryTitles.id, existing.id))
@@ -416,7 +419,13 @@ export function setMovieDetails(
   now = new Date(),
 ): void {
   db.update(libraryTitles)
-    .set({ ...details, ...(imdbId ? { imdbId } : {}), detailsRefreshedAt: now })
+    .set({
+      ...details,
+      ...(imdbId ? { imdbId } : {}),
+      detailsRefreshedAt: now,
+      // With another TMDB ID, TMDB is asked for a TheTVDB film's trailer and rating (film-info.server.ts)
+      infoAt: sql`iif(${libraryTitles.provider} = 'tvdb' and ${libraryTitles.tmdbId} is not ${details.tmdbId}, null, ${libraryTitles.infoAt})`,
+    })
     .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();
 }
@@ -496,7 +505,10 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
     if (!current) return undefined;
     // Genres and plot belong to the old match
     if (next.provider !== current.provider || next.externalId !== current.externalId)
-      tx.update(libraryTitles).set({ genres: null, overview: null, infoAt: null }).where(eq(libraryTitles.id, id)).run();
+      tx.update(libraryTitles)
+        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null })
+        .where(eq(libraryTitles.id, id))
+        .run();
     // What is kept or chosen goes with the title
     // "Can go" and "later" were said of the old match; only what is kept moves along
     if (next.provider !== current.provider || next.externalId !== current.externalId) {
@@ -655,7 +667,19 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
 export function setFilmInfo(
   db: AnyDb,
   title: Pick<LibraryTitleRow, "id" | "externalId">,
-  info: { genres?: string[]; overview?: string; backdrop?: string; imdbId?: string; language?: string },
+  info: {
+    genres?: string[];
+    overview?: string;
+    backdrop?: string;
+    imdbId?: string;
+    language?: string;
+    /** Null: the source has none. Left out: not known, what is stored stays. */
+    trailerUrl?: string | null;
+    /** TMDB's rating, never another source's. Null and left out as with the trailer. */
+    tmdb?: { rating: number; votes: number } | null;
+    /** Something could not be asked: the title is not noted as done, and asked once more. */
+    incomplete?: boolean;
+  },
   now = new Date(),
 ): void {
   db.update(libraryTitles)
@@ -665,7 +689,10 @@ export function setFilmInfo(
       ...(info.imdbId ? { imdbId: info.imdbId } : {}),
       // Never over a picture that is there: the user may have chosen it
       ...(info.backdrop ? { backdrop: sql`coalesce(${libraryTitles.backdrop}, ${info.backdrop})` } : {}),
-      infoVersion: INFO_VERSION,
+      ...(info.trailerUrl !== undefined ? { trailerUrl: info.trailerUrl } : {}),
+      ...(info.tmdb !== undefined ? { tmdbRating: info.tmdb?.rating ?? null, tmdbVotes: info.tmdb?.votes ?? null } : {}),
+      // Incomplete: not this version, so it stays due. Language and time are noted, or the episodes would be due too
+      infoVersion: info.incomplete ? sql`nullif(${libraryTitles.infoVersion}, ${INFO_VERSION})` : INFO_VERSION,
       infoLanguage: info.language ?? null,
       infoAt: now,
     })
@@ -674,6 +701,9 @@ export function setFilmInfo(
 }
 
 export type ImdbRating = typeof imdbRatings.$inferSelect;
+
+export const getImdbRating = (db: AnyDb, imdbId: string): ImdbRating | undefined =>
+  db.select().from(imdbRatings).where(eq(imdbRatings.imdbId, imdbId)).get();
 
 export const listImdbRatings = (db: AnyDb): ImdbRating[] => db.select().from(imdbRatings).all();
 
@@ -690,6 +720,9 @@ export function replaceImdbRatings(db: AnyDb, rows: ImdbRating[]): void {
 }
 
 export type OmdbRating = typeof omdbRatings.$inferSelect;
+
+export const getOmdbRating = (db: AnyDb, imdbId: string): OmdbRating | undefined =>
+  db.select().from(omdbRatings).where(eq(omdbRatings.imdbId, imdbId)).get();
 
 export const listOmdbRatings = (db: AnyDb): OmdbRating[] => db.select().from(omdbRatings).all();
 

@@ -1,11 +1,12 @@
 /**
- * Genres, plot, background picture and a missing IMDb ID of the films and series, asked from the source of each, one
- * after the other. Series also get their episode list again where it lacks what is taken from it now.
+ * Genres, plot, trailer, background picture and a missing IMDb ID of the films and series, asked from the source of
+ * each, one after the other. Series also get their episode list again where it lacks what is taken from it now.
  */
-import type { MetadataProvider } from "@namarr/core";
+import type { MediaCandidate, MetadataProvider } from "@namarr/core";
 import {
   type Db,
   EPISODES_VERSION,
+  getLibraryTitle,
   getSettings,
   INFO_VERSION,
   type LibraryTitleRow,
@@ -16,6 +17,8 @@ import {
 } from "@namarr/db";
 
 const AGAIN_MS = 180 * 24 * 3600_000;
+/** TMDB's rating as TMDB answered; without a vote there is none. */
+export const tmdbRating = ({ rating, votes }: MediaCandidate) => (rating && votes ? { rating, votes } : null);
 /** After this many failures in a row the source is left alone until the next time. */
 const GIVE_UP = 3;
 
@@ -124,7 +127,7 @@ export class FilmInfo {
       // Until the list was read: the details note the new language already
       if (episodes) setEpisodesVersion(db, title.id, null);
       try {
-        if (infoDue(title)) learned = (await this.info(provider, title, language)) || learned;
+        if (infoDue(title)) learned = (await this.info(provider, title, language, failed)) || learned;
         if (episodes) await this.episodes(title.id);
         failed.set(title.provider, 0);
       } catch (err) {
@@ -139,18 +142,54 @@ export class FilmInfo {
   }
 
   /** Asks for the details of one title and notes them; tells whether there is something new to show. */
-  private async info(provider: MetadataProvider, title: LibraryTitleRow, language: string): Promise<boolean> {
+  private async info(
+    provider: MetadataProvider,
+    title: LibraryTitleRow,
+    language: string,
+    failed: Map<SeriesProvider, number>,
+  ): Promise<boolean> {
     const { db } = this.deps;
     try {
       const found = await provider.details(title.kind, title.externalId, { language, full: true });
-      const { genres, overview, backdrop } = found.details ?? {};
-      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language });
-      return Boolean(genres?.length || backdrop);
+      const { genres, overview, backdrop, trailerUrl } = found.details ?? {};
+      const other =
+        title.provider === "tmdb" ? { trailerUrl: null, tmdb: tmdbRating(found) } : await this.fromTmdb(title, language, failed);
+      const own = trailerUrl ? { trailerUrl } : {};
+      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language, ...other, ...own });
+      return Boolean(genres?.length || backdrop || trailerUrl || other.trailerUrl);
     } catch (err) {
       // The source is there, it only does not have this one
       if ((err as { status?: number }).status !== 404) throw err;
       setFilmInfo(db, title, { language });
       return false;
+    }
+  }
+
+  /**
+   * TMDB's rating of a TheTVDB title, and its trailer, as TheTVDB often has none. An answer that cannot be had leaves
+   * what is stored.
+   */
+  private async fromTmdb(
+    title: LibraryTitleRow,
+    language: string,
+    failed: Map<SeriesProvider, number>,
+  ): Promise<Pick<Parameters<typeof setFilmInfo>[2], "trailerUrl" | "tmdb" | "incomplete">> {
+    // Read again: the ID may have been found since the run started
+    const tmdbId = getLibraryTitle(this.deps.db, title.id)?.tmdbId;
+    if (title.provider !== "tvdb" || !tmdbId) return { trailerUrl: null, tmdb: null };
+    const tmdb = getSettings(this.deps.db).tmdbApiKey ? this.deps.provider("tmdb", title.kind) : undefined;
+    if (!tmdb) return {};
+    const times = failed.get("tmdb") ?? 0;
+    if (times >= GIVE_UP) return { incomplete: true };
+    try {
+      const found = await tmdb.details(title.kind, tmdbId, { language, full: true });
+      failed.set("tmdb", 0);
+      return { trailerUrl: found.details?.trailerUrl ?? null, tmdb: tmdbRating(found) };
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return { trailerUrl: null, tmdb: null };
+      failed.set("tmdb", times + 1);
+      if (times + 1 === GIVE_UP) this.deps.log.warn({ err }, "TMDB does not answer, trailers and ratings for TheTVDB titles wait");
+      return { incomplete: true };
     }
   }
 
