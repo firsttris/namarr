@@ -1,5 +1,5 @@
 import { type Db, getSettings, openDatabase, replaceImdbRatings, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
-import { TmdbProvider } from "@namarr/providers";
+import { ProviderError, TmdbProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLibraryRequest, newApiToken } from "~/server/auth.server";
 import { readEnv } from "~/server/env.server";
@@ -9,6 +9,7 @@ let rt: { db: Db; env: ReturnType<typeof readEnv>; provider: () => TmdbProvider;
 vi.mock("~/server/runtime.server", () => ({ runtime: () => rt }));
 
 const { Route } = await import("~/routes/api/library.lookup.$kind.$imdbId");
+const { startInstance } = await import("~/start");
 type Handler = (input: { request: Request; params: { kind: string; imdbId: string } }) => Promise<Response>;
 const get = (Route as unknown as { options: { server: { handlers: { GET: Handler } } } }).options.server.handlers.GET;
 
@@ -41,8 +42,11 @@ const tmdbFetch = (async (input: string | URL | Request) => {
     const show = path.endsWith("tt0903747");
     return Response.json({ movie_results: known ? [movie] : [], tv_results: show ? [{ id: 1396, name: "Breaking Bad" }] : [] });
   }
-  if (path === "/tv/1396")
-    return Response.json({ id: 1396, name: "Breaking Bad", first_air_date: "2008-01-20", episode_run_time: [47], genres: [] });
+  if (path === "/tv/1396") {
+    const external_ids = { imdb_id: "tt0903747", tvdb_id: 81189 };
+    const show = { id: 1396, name: "Breaking Bad", first_air_date: "2008-01-20", episode_run_time: [47], genres: [] };
+    return Response.json({ ...show, external_ids });
+  }
   return Response.json({ ...movie, videos: { results: [{ site: "YouTube", type: "Trailer", key: trailerKey }] } });
 }) as typeof fetch;
 
@@ -169,6 +173,38 @@ describe("Bibliotheks-API: Angaben zu Titeln, die nicht in der Bibliothek sind",
     expect((await call("tt0133093", "music")).status).toBe(400);
   });
 
+  it("meldet den Ausfall auch, wenn der Fehler aus dem anderen Bundle kommt", async () => {
+    // server.ts makes the runtime, so its providers throw its own copy of ProviderError
+    vi.resetModules();
+    const other = await import("@namarr/providers");
+    expect(other.ProviderError).not.toBe(ProviderError);
+    const provider = new other.TmdbProvider({ apiKey: "key", fetch: tmdbFetch });
+    rt.provider = () => provider;
+    down.add("find");
+    const res = await call();
+    expect([res.status, await res.json()]).toEqual([502, { error: "unavailable" }]);
+  });
+
+  it("meldet eine Antwort von TMDB, die kein JSON ist, als Ausfall", async () => {
+    const provider = new TmdbProvider({ apiKey: "key", fetch: (async () => new Response("<html>")) as unknown as typeof fetch });
+    rt.provider = () => provider;
+    const res = await call();
+    expect([res.status, await res.json()]).toEqual([502, { error: "unavailable" }]);
+  });
+
+  it.each([
+    ["movie", "nm0133093"],
+    ["movie", "TT0133093"],
+    ["music", "tt0133093"],
+  ])("lässt das Token der Bibliothek bis zur Antwort 400 durch: %s/%s", async (kind, id) => {
+    type Gate = (input: { request: Request; next: () => Promise<Response> }) => Promise<Response>;
+    const options = await startInstance.getOptions();
+    const gate = (options.requestMiddleware!.at(-1) as unknown as { options: { server: Gate } }).options.server;
+    const request = new Request(`http://nas/api/library/lookup/${kind}/${id}`, { headers: { authorization: `Bearer ${token}` } });
+    const res = await gate({ request, next: () => call(id, kind) });
+    expect([res.status, await res.text()]).toEqual([400, '{"error":"bad-request"}']);
+  });
+
   it("sagt ohne TMDB-Schlüssel, dass nichts eingerichtet ist", async () => {
     setSettings(rt.db, { tmdbApiKey: undefined });
     expect(getSettings(rt.db).tmdbApiKey).toBeUndefined();
@@ -204,6 +240,19 @@ describe("Bibliotheks-API: Nachschlagen eines Titels, der doch in der Bibliothek
     setSettings(rt.db, { tmdbApiKey: undefined });
     expect(await body()).toMatchObject({ titleId: id, title: "Gespeichert", theme: false });
     expect(asked).toEqual([]);
+  });
+
+  it("findet eine Serie von TheTVDB ohne IMDb- und TMDB-Nummer über die TVDB-Nummer", async () => {
+    const { id } = upsertLibraryTitle(rt.db, {
+      provider: "tvdb",
+      externalId: "81189",
+      tvdbId: "81189",
+      kind: "series",
+      title: "Gespeichert",
+      rootFolder: "/s",
+    });
+    upsertLibraryFile(rt.db, { titleId: id, path: "/s/S01E01.mkv", size: 1, season: 1, episode: 1 });
+    expect(await body("tt0903747", "series")).toMatchObject({ titleId: id, title: "Gespeichert" });
   });
 
   it("findet ihn auch über die TMDB-Nummer, wenn die IMDb-ID fehlt", async () => {

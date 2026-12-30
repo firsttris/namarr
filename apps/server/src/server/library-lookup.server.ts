@@ -5,7 +5,7 @@
  */
 import type { MediaCandidate } from "@namarr/core";
 import { type Db, getSettings, listLibraryTitles } from "@namarr/db";
-import { ProviderError } from "@namarr/providers";
+import type { ProviderError } from "@namarr/providers";
 import { tmdbRating } from "./film-info.server.ts";
 import { type ApiRatings, etagged, ratingsOf, titleDetail, within } from "./library-api.server.ts";
 import type { OmdbLookup } from "./omdb.server.ts";
@@ -93,10 +93,13 @@ function load(rt: Pick<Runtime, "db" | "provider" | "omdb">, kind: Kind, imdbId:
   return running;
 }
 
-/** The title of the library with this IMDb ID, else with this TMDB ID. */
-function inLibrary(db: Db, kind: Kind, imdbId: string, tmdbId?: string): ApiLookup | undefined {
+/** The title of the library with this IMDb ID, else with this TMDB or TheTVDB ID. */
+function inLibrary(db: Db, kind: Kind, imdbId: string, tmdbId?: string, tvdbId?: string): ApiLookup | undefined {
   for (const t of listLibraryTitles(db)) {
-    const same = t.imdbId === imdbId || (tmdbId !== undefined && (t.provider === "tmdb" ? t.externalId : t.tmdbId) === tmdbId);
+    const same =
+      t.imdbId === imdbId ||
+      (tmdbId !== undefined && (t.provider === "tmdb" ? t.externalId : t.tmdbId) === tmdbId) ||
+      (tvdbId !== undefined && (t.provider === "tvdb" ? t.externalId : t.tvdbId) === tvdbId);
     const stored = t.kind === kind && same ? titleDetail(db, t.id) : undefined;
     if (!stored) continue;
     const { title, year, overview, genres, runtime, poster, backdrop, trailer, ratings } = stored;
@@ -146,10 +149,13 @@ export async function lookupResponse(
   try {
     found = await load(rt, kind, imdbId);
   } catch (err) {
-    if (!(err instanceof ProviderError)) throw err;
-    return fail(502, err.status === 401 ? "access-refused" : "unavailable");
+    // By name: the provider may come from server.ts's copy of the module. SyntaxError: an answer that is no JSON
+    const { name, status } = err as ProviderError;
+    if (name !== "ProviderError" && name !== "SyntaxError") throw err;
+    return fail(502, status === 401 ? "access-refused" : "unavailable");
   }
   if (!found) return fail(404, "not-found");
   // Also a title whose IMDb ID is not known yet
-  return etagged(inLibrary(rt.db, kind, imdbId, found.candidate.id) ?? answerOf(rt.db, kind, imdbId, found), headers);
+  const { id, ids } = found.candidate;
+  return etagged(inLibrary(rt.db, kind, imdbId, id, ids?.tvdb) ?? answerOf(rt.db, kind, imdbId, found), headers);
 }

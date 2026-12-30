@@ -159,10 +159,11 @@ export const mayUseLookup = (ctx: AuthContext, headers: Headers) => authMethod(c
 
 /**
  * The library API: GET /api/library/titles, /titles/:id, /lookup/:kind/:imdbId and /progress, POST
- * /api/library/files/:id/play and /subtitles, PUT /api/library/files/:id/progress.
+ * /api/library/files/:id/play and /subtitles, PUT /api/library/files/:id/progress. The lookup is let through with any
+ * two segments: the route checks them and answers 400.
  */
 export const isLibraryRequest = (method: string, pathname: string) =>
-  (method === "GET" && /^\/api\/library\/(titles(\/\d+)?|lookup\/(movie|series)\/tt\d{7,10}|progress)$/.test(pathname)) ||
+  (method === "GET" && /^\/api\/library\/(titles(\/\d+)?|lookup\/[^/]+\/[^/]+|progress)$/.test(pathname)) ||
   (method === "POST" && /^\/api\/library\/files\/\d+\/(play|subtitles)$/.test(pathname)) ||
   (method === "PUT" && /^\/api\/library\/files\/\d+\/progress$/.test(pathname));
 
