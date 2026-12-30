@@ -27,3 +27,9 @@ namarr calls 7-Zip (https://www.7-zip.org, Copyright (C) Igor Pavlov, GNU LGPL) 
 read archives. The image installs it from Debian (packages 7zip and 7zip-rar). The code for RAR archives
 is under the unRAR licence restriction: it may not be used to develop a RAR compatible archiver. The full
 texts are in the image under /usr/share/doc/7zip and /usr/share/doc/7zip-rar.
+
+namarr calls yt-dlp (https://github.com/yt-dlp/yt-dlp) as a separate program to fetch theme songs, when that is
+turned on. The image contains the release's own binary: yt-dlp is in the public domain (Unlicense), the binary
+bundles Python and other code and is under the GNU GPL, version 3 or later, as a whole; licences and sources are
+listed at https://github.com/yt-dlp/yt-dlp#licensing. It runs JavaScript with QuickJS (MIT), from Debian's package
+quickjs; its text is in the image under /usr/share/doc/quickjs.

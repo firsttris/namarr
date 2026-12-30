@@ -24,8 +24,26 @@
       extractVersionTemplate: "^bun-v(?<version>\\d+\\.\\d+)\\.\\d+$",
       versioningTemplate: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)$",
     },
+    {
+      // The yt-dlp binary the image downloads
+      customType: "regex",
+      managerFilePatterns: ["/^docker/Dockerfile$/"],
+      matchStrings: ["ARG YTDLP_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "yt-dlp/yt-dlp",
+      datasourceTemplate: "github-releases",
+      // Releases are dates (2026.12.12)
+      versioningTemplate: "loose",
+    },
   ],
   packageRules: [
+    {
+      // YouTube changes often and an old yt-dlp stops working: a pull request for each release, not once a month.
+      // Its version is a date, so a new year would otherwise wait in the dashboard as a major.
+      matchPackageNames: ["yt-dlp/yt-dlp"],
+      schedule: ["at any time"],
+      automerge: false,
+      dependencyDashboardApproval: false,
+    },
     {
       // namarr's own image moves with its releases (release.yml)
       matchPackageNames: ["docker.io/tristanteu/**", "tristanteu/**", "ghcr.io/firsttris/**"],

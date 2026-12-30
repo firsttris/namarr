@@ -74,6 +74,7 @@ picks the browser. There is nothing to set up:
 | Login | none: the window signs in by itself | user and password, set up on the first start ([Sign-in](#sign-in)) |
 | Folder browser | starts in your home folder | starts at `/` of the container |
 | ffmpeg and ffprobe | inside the AppImage | inside the image |
+| yt-dlp and QuickJS, only to [fetch theme songs](library.md#fetching-missing-ones) | from your system | inside the image |
 | [7-Zip](#7-zip), only to unpack archives | from your system | inside the image |
 
 - **Closing the window** leaves namarr running, so watch folders keep working. Starting the AppImage
@@ -348,6 +349,8 @@ target becomes the default library for movies and series.
 | `NAMARR_FFPROBE` | `ffprobe` | The ffprobe to run; the AppImage sets its own. |
 | `NAMARR_FFMPEG` | `ffmpeg` | The ffmpeg that converts audio for the [video preview](library.md#video-preview), finds [openings](library.md#find-intro) and [converts videos](library.md#make-a-video-smaller); the AppImage sets its own. |
 | `NAMARR_7ZIP` | `7zz`, then `7z` | The [7-Zip](#7-zip) to run for packed downloads. |
+| `NAMARR_YTDLP` | `yt-dlp` | The yt-dlp that [fetches theme songs](library.md#fetching-missing-ones). |
+| `NAMARR_QJS` | `qjs` | The QuickJS yt-dlp runs YouTube's JavaScript with; Deno on the `PATH` serves as well. |
 | `NAMARR_BROWSER` | – | AppImage only: the browser for the window, e.g. `/usr/bin/chromium`. |
 
 ## 7-Zip

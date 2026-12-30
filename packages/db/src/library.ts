@@ -102,6 +102,8 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
         ...(askTmdb ? { infoAt: null } : {}),
+        // Another TMDB ID may have a theme song where this one had none
+        ...(input.tmdbId && input.tmdbId !== existing.tmdbId && existing.themeState === "none" ? { themeState: null } : {}),
         updatedAt: now,
       })
       .where(eq(libraryTitles.id, existing.id))
@@ -674,6 +676,10 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
       .where(and(sameUnit(libraryChoices, k), eq(libraryChoices.choice, "keep")))
       .run();
   });
+
+export function setThemeState(db: AnyDb, id: number, themeState: NonNullable<LibraryTitleRow["themeState"]>, themeAt: Date): void {
+  db.update(libraryTitles).set({ themeState, themeAt }).where(eq(libraryTitles.id, id)).run();
+}
 
 export function setFilmInfo(
   db: AnyDb,

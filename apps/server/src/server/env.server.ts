@@ -31,6 +31,10 @@ export type Env = {
   ffprobe: string;
   /** ffmpeg for converting audio in the video preview: `NAMARR_FFMPEG`, else from `PATH`. */
   ffmpeg: string;
+  /** yt-dlp for fetching theme songs: `NAMARR_YTDLP`, else from `PATH` (the image brings its own). */
+  ytdlp: string;
+  /** QuickJS, a JavaScript runtime yt-dlp needs for YouTube: `NAMARR_QJS`, else `qjs` from `PATH`. Deno works too. */
+  qjs: string;
   /** 7-Zip for archives: `NAMARR_7ZIP`, else `7zz` or `7z` from `PATH`. */
   sevenZip?: string;
   /** Settings that were ignored, logged at startup. */
@@ -96,6 +100,8 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     logLevel: env.NAMARR_LOG_LEVEL ?? "info",
     ffprobe: env.NAMARR_FFPROBE || "ffprobe",
     ffmpeg: env.NAMARR_FFMPEG || "ffmpeg",
+    ytdlp: env.NAMARR_YTDLP || "yt-dlp",
+    qjs: env.NAMARR_QJS || "qjs",
     sevenZip: env.NAMARR_7ZIP || undefined,
     warnings,
   };

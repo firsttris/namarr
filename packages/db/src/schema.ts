@@ -522,6 +522,9 @@ export const libraryTitles = sqliteTable(
     infoLanguage: text("info_language"),
     /** What was taken from that answer (`INFO_VERSION`); older: it is asked once more. */
     infoVersion: integer("info_version"),
+    /** What became of fetching a theme song: no entry in ThemerrDB, video gone, failed, fetched; null: never asked. */
+    themeState: text("theme_state", { enum: ["none", "gone", "failed", "done"] }),
+    themeAt: integer("theme_at", { mode: "timestamp_ms" }),
     /** When namarr took the title in; null: not known, then the date of its oldest file stands for it. */
     addedAt: integer("added_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),

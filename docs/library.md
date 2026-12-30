@@ -634,6 +634,31 @@ film's alone: not the library folder, and with no other video in it (trailers an
 not when the folder holds another series too. A link that leads out of the library folders is ignored. The theme song
 [moves with its title](workbench.md#what-comes-along-what-is-skipped).
 
+### Fetching missing ones
+
+Off until you turn on *Fetch missing theme songs* (**Settings → Metadata**). Which video is a title's theme song is
+looked up by its TMDB ID in [ThemerrDB](metadata.md#theme-songs), never guessed by name. yt-dlp fetches the sound of
+that YouTube video and namarr writes it as `theme.mp3` (MP3, a few MB) next to the film, or into the series folder.
+**The videos belong to their owners, and YouTube's terms do not simply allow downloading: turn it on only if you may.**
+
+- Only titles with a TMDB ID and a folder of their own that has no theme song. None is ever replaced.
+- One after the other, a minute apart, at most 40 a day; new titles come in by themselves.
+- When YouTube refuses (too many requests, "confirm you're not a bot"), nothing is asked for 12 hours; after three
+  failures in a row for 6 hours.
+- A title ThemerrDB has nothing for is asked about again after 60 days, one whose video is gone after 90, one that
+  failed after 7.
+- Videos longer than 15 minutes or larger than 30 MB are left out.
+- Each one is in the [history](workbench.md#history-and-undo) and can be undone; it is not fetched again. Deleting the
+  file does not bring it back either.
+
+The settings show how many titles have a theme song, how many do not and how many failed, and say what is missing:
+
+- **Docker**: the image brings yt-dlp and QuickJS. A new yt-dlp comes with a new namarr image; to use a newer one
+  before that, mount it and point `NAMARR_YTDLP` at it.
+- **AppImage and your own build**: install [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) (2025.11.12 or
+  newer) and a JavaScript runtime it knows, QuickJS (`qjs`) or Deno. Keep yt-dlp current: YouTube changes often.
+  With yt-dlp from pip, install `yt-dlp[default]`, which brings the scripts for YouTube.
+
 ## Clean up
 
 **Clean up** (tab of the library) lists your films or your series in one table, so that you find what can go or be made
