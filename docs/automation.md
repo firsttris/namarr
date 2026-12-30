@@ -248,6 +248,9 @@ for the hearing impaired. A forced subtitle, or one without a language in its na
   of your account is reached, the rest waits until OpenSubtitles gives more. A wrong password stops everything until
   you correct it; a key that is refused is tried again for three hours, as that can pass.
 
+A program that plays from the library, such as a player on a TV, can ask for one language of one file at once, also
+for a file namarr never renamed: see the [library API](installation.md#fetching-a-subtitle).
+
 Only SRT files are written, as UTF-8 where the encoding is certain, else as they came.
 
 ## Notifications

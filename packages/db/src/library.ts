@@ -18,6 +18,7 @@ import {
   type SeriesProvider,
   type WishOf,
 } from "./schema.ts";
+import { moveProgress } from "./watch-progress.ts";
 
 type AnyDb = BunSQLiteDatabase<typeof schema>;
 
@@ -556,6 +557,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
 
     if (collision && collision.id !== current.id) {
       tx.update(libraryFiles).set({ titleId: collision.id, updatedAt: new Date() }).where(eq(libraryFiles.titleId, current.id)).run();
+      moveProgress(tx, current.id, collision.id);
       tx.delete(libraryTitles).where(eq(libraryTitles.id, current.id)).run();
       return tx
         .update(libraryTitles)

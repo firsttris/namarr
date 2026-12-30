@@ -1,6 +1,7 @@
 /**
- * The read-only REST API of the library (`/api/library/titles…`), for other programs such as a player on a TV.
- * Only titles with files, none the user ignores, and only what is stored: no request reads a video or asks a source.
+ * The REST API of the library (`/api/library/…`), for other programs such as a player on a TV. The lists have only
+ * titles with files, none the user ignores, and only what is stored: no such request reads a video or asks a source.
+ * A player also reports how far it got (kept here, never sent to a media server) and may ask for a subtitle.
  */
 import { createHash } from "node:crypto";
 import * as path from "node:path";
@@ -18,7 +19,15 @@ import {
   listLibraryFileRefs,
   listLibraryFiles,
   listLibraryTitles,
+  listProgress,
+  saveProgress,
+  titleProgress,
+  type WatchProgressRow,
 } from "@namarr/db";
+import { z } from "zod";
+import { localizeIn } from "~/lib/i18n";
+import { isExtra } from "~/lib/library-copies";
+import { SUBTITLE_LANGUAGES } from "~/lib/subtitle-languages";
 import { linkOwner } from "./auth.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 
@@ -116,9 +125,9 @@ export function listTitles(db: Db): ApiTitle[] {
   });
 }
 
-/** `{ titles }` with an ETag: unchanged, a client that sends it back gets 304 and no body. */
-export function titlesResponse(db: Db, headers: Headers): Response {
-  const body = JSON.stringify({ titles: listTitles(db) });
+/** JSON with an ETag: unchanged, a client that sends it back gets 304 and no body. */
+function etagged(value: unknown, headers: Headers): Response {
+  const body = JSON.stringify(value);
   // Weak: the server may send it compressed
   const etag = `W/"${createHash("sha256").update(body).digest("base64url")}"`;
   const answer = { etag, "cache-control": "private, no-cache" };
@@ -133,6 +142,8 @@ export function titlesResponse(db: Db, headers: Headers): Response {
   }
   return new Response(body, { headers: { ...answer, "content-type": "application/json" } });
 }
+
+export const titlesResponse = (db: Db, headers: Headers): Response => etagged({ titles: listTitles(db) }, headers);
 
 export function apiFile(file: LibraryFileRow): ApiFile {
   const media = file.media;
@@ -221,4 +232,176 @@ export function playLink(rt: Pick<Runtime, "db" | "env" | "links">, headers: Hea
   // Nothing may be awaited between the sign-in check and here: `links` notes a sign-out from now on
   const owner = linkOwner(rt, headers);
   return rt.links.createWithSubtitles(file, allowedRoots(getSettings(rt.db)), owner);
+}
+
+/** From this share of the duration on, it counts as watched: what follows are the credits. */
+const WATCHED_PERCENT = 93;
+/** Longer than any film or episode, in seconds. */
+const MAX_SECONDS = 999_999;
+/** A player's position at the very end may be a moment past the duration. */
+const PAST_END_SECONDS = 1;
+
+const watchedAt = z.iso.datetime({ offset: true }).optional();
+
+/** The body of `PUT …/progress`: where the player is, or a mark by hand. */
+export const progressInput = z.union([
+  z
+    .strictObject({
+      position: z.number().min(0).max(MAX_SECONDS),
+      duration: z.number().positive().max(MAX_SECONDS),
+      at: watchedAt,
+    })
+    .refine((p) => p.position <= p.duration + PAST_END_SECONDS),
+  z.strictObject({ watched: z.boolean(), at: watchedAt }),
+]);
+export type ProgressInput = z.infer<typeof progressInput>;
+
+export type ApiProgress = {
+  titleId: number;
+  /** Null for a film, as is `episode`. */
+  season: number | null;
+  episode: number | null;
+  /** The file `position` and `duration` belong to. */
+  fileId: number;
+  position: number | null;
+  duration: number | null;
+  watched: boolean;
+  at: string;
+};
+
+const apiProgress = (row: WatchProgressRow): ApiProgress => ({
+  titleId: row.titleId,
+  season: row.season < 0 ? null : row.season,
+  episode: row.episode < 0 ? null : row.episode,
+  fileId: row.fileId,
+  position: row.position,
+  duration: row.duration,
+  watched: row.watched,
+  at: row.at.toISOString(),
+});
+
+export const progressResponse = (db: Db, headers: Headers): Response => etagged({ items: listProgress(db).map(apiProgress) }, headers);
+
+/** A trailer or other extra next to a film, which is not the film. */
+export const isFilmExtra = (title: LibraryTitleRow, file: LibraryFileRow, files: LibraryFileRow[]) =>
+  title.kind === "movie" && isExtra(file.path) && files.some((f) => !isExtra(f.path));
+
+/** Whether another part of the same follows this file: its end is not the end of the film or episode. */
+function partFollows(file: LibraryFileRow, files: LibraryFileRow[]): boolean {
+  const covers = (f: LibraryFileRow) => `${f.edition ?? ""}|${episodesOfFile(f).join()}`;
+  return file.part !== null && files.some((f) => f.part !== null && f.part > file.part! && covers(f) === covers(file));
+}
+
+/**
+ * Stores how far the film, or each episode in this file, was watched. A state that was watched later stays (a device
+ * that was offline delivers late). Returns what holds now; "untracked": an extra, or a file of a series whose episode
+ * nobody knows.
+ */
+export function setProgress(
+  db: Db,
+  fileId: number,
+  input: ProgressInput,
+  now = new Date(),
+): { items: ApiProgress[] } | "missing" | "untracked" {
+  const file = getLibraryFileById(db, fileId);
+  const title = file && getLibraryTitle(db, file.titleId);
+  if (!file || !title) return "missing";
+  const files = listLibraryFiles(db, title.id);
+  const keys =
+    title.kind === "movie"
+      ? isFilmExtra(title, file, files)
+        ? []
+        : [[-1, -1]]
+      : episodesOfFile(file).map((key) => key.split("x").map(Number));
+  if (!keys.length) return "untracked";
+  // A clock that runs ahead must not shut out all that is watched after
+  const at = new Date(Math.min(input.at ? Date.parse(input.at) : now.getTime(), now.getTime()));
+  let state: Pick<WatchProgressRow, "position" | "duration" | "watched">;
+  if ("watched" in input) {
+    state = { position: null, duration: file.media?.duration ?? null, watched: input.watched };
+  } else {
+    const end = input.position * 100 >= input.duration * WATCHED_PERCENT;
+    state = { position: end ? null : input.position, duration: input.duration, watched: end && !partFollows(file, files) };
+  }
+  saveProgress(
+    db,
+    keys.map(([season, episode]) => ({ titleId: title.id, season: season!, episode: episode!, fileId, at, ...state })),
+  );
+  const own = new Set(keys.map((k) => k.join("x")));
+  return {
+    items: titleProgress(db, title.id)
+      .filter((row) => own.has(`${row.season}x${row.episode}`))
+      .sort((a, b) => a.season - b.season || a.episode - b.episode)
+      .map(apiProgress),
+  };
+}
+
+/** What `work` brings, or undefined when that takes longer than `ms`; the work goes on. */
+export async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  let done = () => {};
+  const late = new Promise<undefined>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    done = () => clearTimeout(timer);
+  });
+  return Promise.race([work, late]).finally(done);
+}
+
+/** How long a request waits for a subtitle. The work goes on after it, and the next request joins it. */
+export const SUBTITLE_WAIT_MS = 60_000;
+
+export const subtitleInput = z.strictObject({ language: z.enum(SUBTITLE_LANGUAGES as [string, ...string[]]) });
+
+export type SubtitleErrorCode =
+  | "not-set-up"
+  | "not-found"
+  | "file-missing"
+  | "file-error"
+  | "none-found"
+  | "daily-limit"
+  | "access-refused"
+  | "unavailable"
+  | "timeout";
+
+const SUBTITLE_STATUS: Record<SubtitleErrorCode, number> = {
+  "not-set-up": 409,
+  "not-found": 404,
+  "file-missing": 404,
+  "file-error": 500,
+  "none-found": 404,
+  "daily-limit": 429,
+  "access-refused": 502,
+  unavailable: 502,
+  timeout: 504,
+};
+
+/**
+ * Fetches a subtitle for this file now (`SubtitleService.fetchNow`) and answers with a play link to it, which ends
+ * like those of `playLink`. `url` null: there is one, but no file a player could be handed (inside the video, VobSub).
+ */
+export async function fetchSubtitle(
+  rt: Pick<Runtime, "db" | "env" | "links" | "subtitles">,
+  headers: Headers,
+  fileId: number,
+  language: string,
+  waitMs = SUBTITLE_WAIT_MS,
+): Promise<Response> {
+  // The answer holds a secret, as that of `play`
+  const answer = { "cache-control": "no-store" };
+  const fail = (error: SubtitleErrorCode, message: string, retryAt?: number) =>
+    Response.json(
+      { error, message, ...(retryAt ? { retryAt: new Date(retryAt).toISOString() } : {}) },
+      {
+        status: SUBTITLE_STATUS[error],
+        headers: { ...answer, ...(retryAt ? { "retry-after": String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))) } : {}) },
+      },
+    );
+  const file = getLibraryFileById(rt.db, fileId);
+  if (!file) return fail("not-found", "No such file");
+  // Who asks is noted now: a token removed while this runs gets no link
+  const link = rt.links.linker(file, allowedRoots(getSettings(rt.db)), linkOwner(rt, headers));
+  const result = await within(rt.subtitles.fetchNow(fileId, language), waitMs);
+  if (!result) return fail("timeout", "Still being fetched, ask again");
+  if (!result.ok) return fail(result.error, localizeIn(result.reason, "en"), result.retryAt);
+  const url = result.path ? ((await link(result.path)) ?? null) : null;
+  return Response.json({ language, url, ...(result.embedded ? { embedded: true } : {}) }, { headers: answer });
 }

@@ -487,7 +487,8 @@ gets the unchanged file over HTTP from namarr: no share to set up, nothing is co
 | Desktop app (AppImage) | **Open on this computer** starts the program your system has for videos (`xdg-open`). |
 
 **Copy link** works everywhere, for example for *Open network stream* in a player. A program of your own can list
-the library and ask for such links through the [library API](installation.md#library-api).
+the library and ask for such links through the [library API](installation.md#library-api), which also notes how far
+it got and fetches a missing subtitle.
 
 **The link** needs no sign-in, because a player cannot sign in: whoever has it can watch this one file, and nothing
 else. It works for 12 hours from its last use, 24 hours at most. It ends earlier when you sign out of the browser that

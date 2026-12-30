@@ -127,7 +127,8 @@ A server installation has one account, as in haul:
   password). Make a token for each program under **Settings → API access**: it is shown once, only its hash is
   stored, and you can remove it without touching the others. A token that may *only hand over downloads* can start
   a job (`POST /api/jobs`) and ask how it is going (`GET /api/jobs/<id>`), nothing else: right for a download
-  client. One that may *only read and play the library* opens the [library API](#library-api), nothing else.
+  client. One that may *only read, play, remember progress and fetch subtitles* in the library opens the
+  [library API](#library-api), nothing else.
   One that may *do everything* can do what you can do in the UI, except manage tokens; MCP needs it. All
   outlive a change of the password. `NAMARR_TOKEN` works next to them, as one token from
   the environment.
@@ -137,18 +138,24 @@ A server installation has one account, as in haul:
 
 ### Library API
 
-For a program that shows the library and plays from it, for example on a TV or a handheld. It is read-only and
-takes a token that may *only read and play the library* or *do everything* (also `NAMARR_TOKEN`).
+For a program that shows the library and plays from it, for example on a TV or a handheld. It can read the library,
+play files, note how far they were watched and fetch a missing subtitle; it changes no video. It takes a token that may
+*only read, play, remember progress and fetch subtitles* or *do everything* (also `NAMARR_TOKEN`).
 
 | Request | Answer |
 |---|---|
 | `GET /api/library/titles` | `{ "titles": [ … ] }`: every film and series that has a file, without the ignored ones |
 | `GET /api/library/titles/<id>` | one title with `overview`, `imdbId`, `tmdbId` and its files; a series by seasons and episodes |
 | `POST /api/library/files/<id>/play` | `{ "url": "/play/…", "subtitles": [ { "language": "de", "url": "/play/…" } ] }` |
+| `GET /api/library/progress` | `{ "items": [ … ] }`: how far films and episodes were watched, the last watched first |
+| `PUT /api/library/files/<id>/progress` | takes where the player is, or a mark as watched; answers with `{ "items": [ … ] }` for this file |
+| `POST /api/library/files/<id>/subtitles` | takes `{ "language": "en" }`, fetches that subtitle if it is missing: `{ "language": "en", "url": "/play/…" }` |
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/titles
 curl -X POST -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/files/12/play
+curl -X PUT -H "Authorization: Bearer $TOKEN" -d '{"position":1234,"duration":5400}' http://nas:8420/api/library/files/12/progress
+curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas:8420/api/library/files/12/subtitles
 ```
 
 - **A title** in the list: `id`, `kind` (`movie` or `series`), `title`, `year`, `poster` and `backdrop` (addresses
@@ -168,6 +175,48 @@ curl -X POST -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/files
   its last use and 24 at most, until namarr restarts. Ask for one right before playing. Links made with a token end
   when you remove it. `subtitles` are the subtitle files next to the video (`.srt`, `.ass`, `.ssa`, `.sub`, `.sup`,
   `.vtt`, not VobSub pairs), for example for `mpv --sub-file=<url>`.
+
+#### Watch progress
+
+namarr keeps it in its own database, one state for the whole installation. Nothing is taken over from a media server
+and nothing is written to one; *Clean up* goes on asking the media servers, not this.
+
+- **Sent:** `{ "position": 1234.5, "duration": 5400, "at": "2026-05-01T20:15:00Z" }` in seconds, or
+  `{ "watched": true }` (or `false`). `at`, when it was watched, is optional and means now; a time in the future
+  counts as now. A state watched **later** than the one sent stays, so a device that was offline can deliver late.
+- **Watched:** from 93 % of the duration on. The position is cleared (`null`); a position below that, sent later,
+  makes it unwatched again. The end of part 1 of a film in several files does not mark the film as watched.
+- **An item:** `titleId`, `season` and `episode` (`null` for a film), `fileId`, `position`, `duration` (`null` if
+  marked by hand and namarr does not know it), `watched`, `at`.
+- **It belongs to the film or episode, not the file:** a better file or a new scan keeps it. A file with several
+  episodes counts for all of them. `fileId` and `duration` say which file a `position` was measured in: compare them
+  with the file you are about to play. It is deleted with its title, that is, when the last file of the film or series
+  leaves the library.
+- The list has an `ETag` like the list of titles. Ignored titles are left out.
+- `422 {"error": "not-tracked"}`: a trailer or other extra, or a file of a series without an episode number.
+
+#### Fetching a subtitle
+
+With the account and key under *Settings → Subtitles* (fetching by itself need not be on), by the rules of
+[missing subtitles](automation.md#missing-subtitles): first one made for exactly this file, else one of the title's ID, never by name. It is written
+next to the video, never over a file that is there, listed in the history and can be undone there; the setting to
+adjust the times counts too, if that takes no longer than 30 seconds. If there is one in that language already, the
+answer links to it. `url` is `null` when there is no file to hand out (inside the video, marked with
+`"embedded": true`, or VobSub). Languages are written as OpenSubtitles does: `de`, `en`, `pt-br`, `zh-cn`, …
+
+The request waits at most 60 seconds. Errors are `{ "error": …, "message": … }`:
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 400 | `invalid-language` | not one of the languages the settings offer |
+| 404 | `not-found`, `file-missing` | no such file, or it is not there (any more) |
+| 404 | `none-found` | OpenSubtitles has none that fits |
+| 409 | `not-set-up` | API key, user name or password is missing |
+| 429 | `daily-limit` | the limit of the account; `retryAt` and `Retry-After` say until when |
+| 500 | `file-error` | the subtitle cannot be written next to the video |
+| 502 | `access-refused` | OpenSubtitles does not accept the key or the account |
+| 502 | `unavailable` | OpenSubtitles cannot be reached or gave no usable answer |
+| 504 | `timeout` | still being fetched: ask again, it is not downloaded twice |
 
 Background pictures, genres and descriptions are filled from the metadata source in the background, in the
 language of the settings, also for a library from an earlier version; there are none from AniDB.

@@ -82,6 +82,17 @@ describe("eine geladene Datei ablegen", () => {
 });
 
 describe("Absturz beim Ablegen", () => {
+  it("vorher notiert, geht die Datei mit Rückgängig, aber nur mit dem geladenen Inhalt", async () => {
+    const noted = { ...(await saved()), inode: 0, mtime: undefined };
+    const text = await fs.readFile(to, "utf8");
+    await fs.writeFile(to, text.replace("Hallo", "Meins"));
+    expect(await undoOperation(noted)).toMatchObject({ status: "failed" });
+    expect(await fs.readFile(to, "utf8")).toContain("Meins");
+    await fs.writeFile(to, text);
+    expect(await undoOperation(noted)).toEqual({ status: "undone" });
+    expect(await fs.readdir(tmp)).toEqual([]);
+  });
+
   it("ist die Datei schon da, gibt es den Eintrag für den Verlauf; sonst bleibt nichts und nichts Fremdes geht", async () => {
     let step: Parameters<typeof recoverDownload>[0] | undefined;
     const r = await saveDownload(FROM, to, bytes, (s) => {

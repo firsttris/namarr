@@ -585,6 +585,32 @@ export const libraryFiles = sqliteTable(
   (t) => [index("library_files_title_idx").on(t.titleId)],
 );
 
+/**
+ * How far something was watched, one state for the whole installation. By title and episode, not by file, so that it
+ * holds when a file is replaced by a better one or scanned again; it goes with its title.
+ */
+export const watchProgress = sqliteTable(
+  "watch_progress",
+  {
+    titleId: integer("title_id")
+      .notNull()
+      .references(() => libraryTitles.id, { onDelete: "cascade" }),
+    /** -1 for a movie, as is `episode`. */
+    season: integer("season").notNull(),
+    episode: integer("episode").notNull(),
+    /** The file the position and duration belong to; no reference: it may be gone by now. */
+    fileId: integer("file_id").notNull(),
+    /** Seconds; null: watched, or nothing to resume. */
+    position: real("position"),
+    /** Seconds; null: marked by hand and the file's was not known. */
+    duration: real("duration"),
+    watched: integer("watched", { mode: "boolean" }).notNull().default(false),
+    /** When it was watched, as the player says. */
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.titleId, t.season, t.episode] })],
+);
+
 /** Series of films that a movie of the library belongs to, with every film in them. The IDs are TMDB's. */
 export const libraryCollections = sqliteTable("library_collections", {
   id: text("id").primaryKey(),
