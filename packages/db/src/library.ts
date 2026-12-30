@@ -81,7 +81,7 @@ export type UpsertLibraryEpisodeInput = {
 
 /** Raise when more is taken from a title's details, or from an episode list: rows of an earlier one are read once more. */
 export const INFO_VERSION = 2;
-export const EPISODES_VERSION = 1;
+export const EPISODES_VERSION = 2;
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
 export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, now = new Date()): LibraryTitleRow {
@@ -109,6 +109,10 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
         ...(askTmdb ? { infoAt: null } : {}),
+        // The season posters are those of this TMDB ID and in this order
+        ...((input.tmdbId && input.tmdbId !== existing.tmdbId) || (input.order && input.order !== existing.order)
+          ? { seasonPosters: null }
+          : {}),
         // Another TMDB ID may have a theme song where this one had none
         ...(input.tmdbId && input.tmdbId !== existing.tmdbId && existing.themeState === "none" ? { themeState: null } : {}),
         updatedAt: now,
@@ -187,6 +191,9 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
       .run();
   });
 }
+
+export const setSeasonPosters = (db: AnyDb, titleId: number, seasonPosters: Record<number, string> | null): void =>
+  void db.update(libraryTitles).set({ seasonPosters }).where(eq(libraryTitles.id, titleId)).run();
 
 /** Notes what the stored episode list holds; null: it is to be read again. */
 export const setEpisodesVersion = (db: AnyDb, titleId: number, episodesVersion: number | null): void =>
@@ -606,6 +613,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
           imdbId: next.imdbId ?? collision.imdbId,
           tmdbId: next.tmdbId ?? collision.tmdbId,
           tvdbId: next.tvdbId ?? collision.tvdbId,
+          seasonPosters: null,
           // The earlier of the two: it was here since then. Not known means before anybody noted it
           addedAt: collision.addedAt && current.addedAt ? new Date(Math.min(collision.addedAt.getTime(), current.addedAt.getTime())) : null,
           updatedAt: new Date(),
@@ -628,6 +636,7 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
         imdbId: next.imdbId ?? null,
         tmdbId: next.tmdbId ?? null,
         tvdbId: next.tvdbId ?? null,
+        seasonPosters: null,
         episodesRefreshedAt: null,
         runtime: null,
         collectionId: null,

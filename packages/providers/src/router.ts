@@ -38,6 +38,10 @@ export class RoutedProvider implements MetadataProvider {
     return this.series.episodes(seriesId, opts);
   }
 
+  async seasonPosters(seriesId: string, opts?: { language?: string; fresh?: boolean }) {
+    return (await this.series.seasonPosters?.(seriesId, opts)) ?? {};
+  }
+
   details(kind: "movie" | "series", id: string, opts?: DetailsOptions) {
     return this.for(kind).details(kind, id, opts);
   }
