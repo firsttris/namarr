@@ -329,7 +329,7 @@ target becomes the default library for movies and series.
 | `PUID` / `PGID` | `1000` | The server starts as root, hands `/config` over and then runs as this user. |
 | `UMASK` | – | Octal permissions to leave out of new files and folders (Docker), e.g. `002` so that the group may change and delete them. Moving within one mount keeps the permissions a file has. |
 | `NAMARR_PATH_MAP` | – | Maps paths of other containers to namarr's view, e.g. `/downloads:/data/downloads` (several separated by commas). Used by the [download client hook](automation.md#download-client-hook). |
-| `NAMARR_MCP` | `on` | [MCP endpoint](automation.md#ai-agents-mcp) for AI agents: `on`, `readonly` (no tools that change files) or `off`. An unknown value turns it off. |
+| `NAMARR_MCP` | `on` | [MCP endpoint](automation.md#ai-agents-mcp) for AI agents: `on`, `readonly` (no tools that change files or start a download) or `off`. An unknown value turns it off. |
 | `NAMARR_DEMO` | – | `1`: offline demo catalog instead of TMDB, to try the UI and for the E2E tests. |
 | `NAMARR_LOG_LEVEL` | `info` | pino log level. |
 | `NAMARR_FFPROBE` | `ffprobe` | The ffprobe to run; the AppImage sets its own. |

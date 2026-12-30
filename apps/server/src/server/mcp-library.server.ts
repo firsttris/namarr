@@ -5,6 +5,7 @@ import {
   dashboardStats,
   getLibraryTitle,
   getSettings,
+  listCollections,
   listImdbRatings,
   listOmdbRatings,
   listQuasarrDownloads,
@@ -186,9 +187,19 @@ const RELEASE_ROWS = 15;
 
 type Found = ParsedQuasarrRelease & { verdict?: { kind: string; why: string; from?: string; to?: string } };
 
-async function releaseView(rt: Runtime, release: Found, ticket: Omit<Ticket, "releaseId" | "name">) {
+async function releaseView(rt: Runtime, release: Found, searched: Omit<Ticket, "releaseId" | "name">) {
+  // What the release itself names, where the search did not: whether it replaces something depends on it
+  const ticket =
+    searched.category === "tv"
+      ? {
+          ...searched,
+          season: searched.season ?? release.season,
+          episode: searched.episode ?? (release.episodes.length === 1 ? release.episodes[0] : undefined),
+        }
+      : searched;
   return {
     releaseId: await keepTicket(rt, { ...ticket, releaseId: release.id, name: release.title }),
+    inLibrary: (ticket.titleId !== undefined && rt.quasarr.has(ticket)) || undefined,
     name: scrub(rt, release.title),
     sizeGB: gb(release.sizeBytes),
     resolution: release.resolution,
@@ -224,6 +235,8 @@ async function searchReleases(rt: Runtime, args: z.infer<typeof searchReleasesIn
   if ([args.titleId, args.filmId, args.metadata].filter(Boolean).length !== 1)
     throw toolError("Pass exactly one of titleId, filmId or metadata.");
   needsQuasarr(rt);
+  if (args.filmId && !listCollections(rt.db).some((c) => c.parts.some((p) => p.id === args.filmId)))
+    throw toolError("No such film in a film series of the library: list_missing names them with their filmId.");
   const wanted = wantedOr(rt, args.language);
   const at = { season: args.season, episode: args.episode };
   let titleId = args.titleId;

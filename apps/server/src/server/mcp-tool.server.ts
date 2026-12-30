@@ -90,8 +90,8 @@ export async function atQuasarr<T>(rt: Runtime, run: () => Promise<T>): Promise<
     return await run();
   } catch (err) {
     const error = err as Error;
-    // A text of namarr's own, as for the pages
-    if (error.message.includes("\u0002") || error.message === "Download not found" || error.message === "Film not found") throw err;
+    // A text of namarr's own, or the metadata source's, as for the pages
+    if (error.message.includes("\u0002") || error.name === "ProviderError") throw err;
     const timedOut = error.name === "TimeoutError" || error.name === "AbortError";
     const unreachable = !timedOut && (error instanceof TypeError || /ECONN|ENOTFOUND|fetch failed|unable to connect/i.test(error.message));
     rt.log.warn({ err }, "MCP: Quasarr call failed");

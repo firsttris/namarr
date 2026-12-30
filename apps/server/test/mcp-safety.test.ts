@@ -138,6 +138,26 @@ describe("Releases und Quasarr", () => {
     expect(h.fake.requests).toEqual([]);
   });
 
+  it("sagt bei einem unbekannten filmId, was zu tun ist", async () => {
+    const answer = await h.call("search_releases", { filmId: "123456" });
+    expect(answer.data).toMatch(/list_missing/);
+  });
+
+  it("prüft bei einer Suche über die ganze Serie die Staffel des Releases gegen die Mediathek", async () => {
+    const titleId = await h.inLibrary({ id: "95396", kind: "series", title: "Severance", year: 2022, imdbId: "tt11280740" }, [
+      { file: "tv/Severance (2022)/Season 01/Severance (2022) - S01E01.mkv", season: 1, episode: 1 },
+    ]);
+    h.fake.releases = [
+      { id: "s1", title: "Severance.S01.German.1080p.WEB.h264-GRP" },
+      { id: "s2", title: "Severance.S02.German.1080p.WEB.h264-GRP" },
+    ];
+    const { releases } = (await h.call("search_releases", { titleId })).data;
+    const of = (season: number) => releases.find((r: { season: number }) => r.season === season);
+    expect([of(1).inLibrary, of(2).inLibrary]).toEqual([true, undefined]);
+    expect((await h.call("grab_release", { releaseId: of(1).releaseId })).data).toMatch(/existing/);
+    expect((await h.call("grab_release", { releaseId: of(2).releaseId })).isError).toBe(false);
+  });
+
   it("nennt Fehler von Quasarr als Daten, ohne Schlüssel und Adressen, auch beim Tageslimit", async () => {
     await h.inLibrary(matrix);
     h.fake.failWith = {
