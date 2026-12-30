@@ -227,7 +227,7 @@ describe("MCP: Protokoll", () => {
     });
     expect(named("create_job").annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
     expect(named("execute_job").annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: false });
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(27);
   });
 
   it("Anmeldung vor jedem Pfad: GET, DELETE, server/discover und Batches", async () => {

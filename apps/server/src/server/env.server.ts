@@ -24,7 +24,7 @@ export type Env = {
   /** Path prefixes of other containers mapped to namarr's view: `/downloads:/data/downloads`. */
   pathMap: [from: string, to: string][];
   demo: boolean;
-  /** MCP endpoint for AI agents (`/api/mcp`): all tools, only those that change no files, or none. */
+  /** MCP endpoint for AI agents (`/api/mcp`): all tools, only those that change no files and start no download, or none. */
   mcp: McpMode;
   logLevel: string;
   /** ffprobe for container metadata: `NAMARR_FFPROBE`, else from `PATH` (the AppImage brings its own). */

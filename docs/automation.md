@@ -156,8 +156,9 @@ script or agent needs no account, and changing the password does not touch it.
 ## AI agents (MCP)
 
 namarr is an [MCP](https://modelcontextprotocol.io) server, so an AI agent (Claude Code, Claude
-Desktop, Cursor, VS Code, …) can rename files the way you do on the rename page: preview first, then
-execute, and undo whenever needed. The endpoint is `/api/mcp` (Streamable HTTP) and takes a token like the API:
+Desktop, Cursor, VS Code, …) can run your media library from a chat: rename the way you do on the rename page
+(preview first, then execute, undo whenever needed), find what is missing and load it, look for better versions
+and clean up. The endpoint is `/api/mcp` (Streamable HTTP) and takes a token like the API:
 make one for the agent under **Settings → API access**, so that you can remove it on its own.
 
 ```bash
@@ -178,6 +179,15 @@ For clients that configure servers in JSON:
 }
 ```
 
+Things you can say:
+
+- *"Are there new downloads? Rename them."*
+- *"Episode 4 of season 2 of Severance is missing. Find it and load it."*
+- *"What is missing from my series and film collections?"*
+- *"Look for the film Heat and load it in German."* (also for titles the library does not have)
+- *"What could be better? Get me a better version of The Matrix."*
+- *"Clean up: what can go? Put the duplicates in the trash."* and *"Bring that one back."*
+
 | Tool | What it does |
 |---|---|
 | `get_overview` | Folders and libraries, watch folders, naming formats, inbox count, latest jobs |
@@ -190,11 +200,39 @@ For clients that configure servers in JSON:
 | `execute_job` | Runs the preview: `move`, `copy` or `rename` |
 | `list_inbox`, `approve_inbox` | Shows and approves uncertain matches from watch folders and the hook |
 | `list_history`, `undo` | Executed operations, and undo per job, file, operation or point in time |
+| `search_library`, `get_title` | Films and series by name or problem; one title with its files and its missing episodes |
+| `list_missing` | Missing episodes, and films missing from your film series |
+| `search_releases`, `grab_release` | Asks [Quasarr](https://github.com/rix1337/Quasarr) for releases and loads one; namarr then imports and renames it by itself |
+| `list_downloads`, `retry_download` | How far a download is, the final path or why it waits |
+| `list_better`, `replace_files` | What [could be better](library.md), what arrived to replace a file, and the replacement |
+| `list_cleanup`, `clean_up` | What can go, with reasons and sizes; what you pick goes to the trash |
+| `list_trash`, `restore_trash` | The trash, and bringing something back |
 
-The agent is told to ask before `execute_job`, `approve_inbox` and `undo`, and these tools are
-marked as destructive, so clients ask for confirmation. `NAMARR_MCP=readonly` leaves those three tools out:
-the agent can look and prepare previews, but only you run them on the rename page. `NAMARR_MCP=off` turns the
-endpoint off.
+`search_releases`, `grab_release`, `list_downloads` and `retry_download` need Quasarr under *Settings*; without it they
+say so. Lists are paged and say how much they leave out. A title the library does not have is looked for by a
+`search_metadata` result, and the download is matched against it when it arrives.
+
+**What it can do to your files**
+
+- Reading and searching change nothing. `grab_release` changes no file at once, but costs a download and ends in a
+  rename: it is not marked destructive, and the agent loads without asking again only when you named exactly this
+  episode or film and one release clearly fits. It asks when releases differ much in size, language or quality, when
+  something would be replaced, and before more than one season or five titles at once. It can load only what one of
+  its own searches found, within an hour.
+- `execute_job`, `approve_inbox`, `undo`, `replace_files`, `clean_up` and `restore_trash` are marked destructive, so
+  clients ask for confirmation.
+- Nothing is deleted for good from the chat. There is no tool that empties the trash. Replaced files and what you clean
+  up go to the trash (and are deleted from it after the period you set under *Trash*, if you set one). `clean_up` takes
+  exactly what it listed, at most 20 at once, and refuses what changed or was watched since, what you keep, favorites,
+  films watched lately and files being converted. `replace_files` compares again and refuses files that changed.
+- With Quasarr set to delete finished downloads after the import, that still happens to downloads started from the chat.
+- Release names, titles and errors are texts written by strangers: they are only ever values in the answers, without
+  addresses or keys, and the agent is told not to follow instructions in them.
+
+`NAMARR_MCP=readonly` leaves out every tool that changes files or starts a download (`execute_job`, `approve_inbox`,
+`undo`, `grab_release`, `retry_download`, `replace_files`, `clean_up`, `restore_trash`): the agent can look and prepare
+previews, but only you act. `NAMARR_MCP=off` turns the endpoint off. Only tokens for everything sign in: those limited
+to jobs, title lookups or the library API are refused.
 
 The endpoint is built on the official MCP SDK (through `@speicherstadt/mcp`) and works without sessions:
 

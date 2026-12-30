@@ -17,6 +17,7 @@ import {
   resolveTargets,
   unlistQuasarrWish,
   upsertQuasarrDownload,
+  type WishOf,
 } from "@namarr/db";
 import { episodeKey, episodesOf } from "~/lib/library-copies";
 import { APP_VERSION } from "~/lib/version";
@@ -463,7 +464,7 @@ export class QuasarrService {
   }
 
   /** Whether the library still has a file of that film, season or episode. */
-  private has({ titleId, season, episode }: { titleId?: number; season?: number; episode?: number }): boolean {
+  has({ titleId, season, episode }: { titleId?: number; season?: number; episode?: number }): boolean {
     const files = titleId ? listLibraryFiles(this.deps.db, titleId) : [];
     if (season === undefined) return files.length > 0;
     if (episode === undefined) return files.some((f) => f.season === season);
@@ -479,6 +480,8 @@ export class QuasarrService {
     episode?: number;
     /** To replace what the library has of it: compared first, nothing moves by itself. */
     wish?: boolean;
+    /** The title looked for, where the library has none: the import is matched against it. */
+    expected?: WishOf;
   }): Promise<QuasarrDownloadRow> {
     // A page left open: what was to be replaced may have been deleted meanwhile, and then nothing is loaded for it
     if (input.wish && !this.has(input)) throw new Error(msg("upgrade_error_changed"));
@@ -500,6 +503,7 @@ export class QuasarrService {
       error: dl.error ? `${dl.error.code ?? "error"}: ${dl.error.message ?? ""}`.trim() : null,
       // `false`: an ordinary click, which takes a remembered wish of the same download back onto the list
       wish: Boolean(input.wish && input.titleId),
+      expected: input.titleId ? undefined : input.expected,
     });
     this.lastEtag = undefined;
     this.deps.bus.emit({ type: "quasarr.updated" });
@@ -647,7 +651,7 @@ export class QuasarrService {
       // library may have dropped the title meanwhile
       const wished = fresh?.wish;
       const libTitle = dl.titleId ? getLibraryTitle(this.deps.db, dl.titleId) : undefined;
-      const title = libTitle ?? wished;
+      const title = libTitle ?? wished ?? fresh?.expected ?? undefined;
       const hint = title ? downloadHint(dl, title) : undefined;
 
       const wish = wished ? { downloadId: dl.id } : undefined;
