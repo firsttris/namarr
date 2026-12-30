@@ -11,6 +11,7 @@ import {
   type LibraryTitleRow,
   listLibraryTitles,
   type SeriesProvider,
+  setEpisodesVersion,
   setFilmInfo,
 } from "@namarr/db";
 
@@ -120,9 +121,11 @@ export class FilmInfo {
       if (!provider || (failed.get(title.provider) ?? 0) >= GIVE_UP) continue;
       if (kind === "series") await (this.deps.pause ?? (() => new Promise<void>((r) => setTimeout(r, SERIES_PAUSE_MS).unref())))();
       const episodes = episodesDue(title);
+      // Until the list was read: the details note the new language already
+      if (episodes) setEpisodesVersion(db, title.id, null);
       try {
         if (infoDue(title)) learned = (await this.info(provider, title, language)) || learned;
-        if (episodes) await this.deps.episodes!(title.id);
+        if (episodes) await this.episodes(title.id);
         failed.set(title.provider, 0);
       } catch (err) {
         const times = (failed.get(title.provider) ?? 0) + 1;
@@ -148,6 +151,16 @@ export class FilmInfo {
       if ((err as { status?: number }).status !== 404) throw err;
       setFilmInfo(db, title, { language });
       return false;
+    }
+  }
+
+  /** A series the source does not have (any more) is done too; the list that is stored stays. */
+  private async episodes(titleId: number): Promise<void> {
+    try {
+      await this.deps.episodes!(titleId);
+    } catch (err) {
+      if ((err as { status?: number }).status !== 404) throw err;
+      setEpisodesVersion(this.deps.db, titleId, EPISODES_VERSION);
     }
   }
 }

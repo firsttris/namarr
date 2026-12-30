@@ -2,6 +2,7 @@ import type { MetadataProvider } from "@namarr/core";
 import {
   type Db,
   getLibraryTitle,
+  getSettings,
   openDatabase,
   setFilmInfo,
   setSettings,
@@ -120,5 +121,62 @@ describe("Hintergrundbilder und Folgenlisten nachladen", () => {
     await info.fillSeries();
     expect(getLibraryTitle(db, b.id)!.episodesVersion).toBe(1);
     expect(asked).toHaveLength(1);
+  });
+
+  it("Serien, die es bei der Quelle nicht mehr gibt, halten die anderen nicht auf und sind nicht jedes Mal wieder dran", async () => {
+    const db = openDatabase(":memory:");
+    for (const id of ["1-gone", "2-gone", "3-gone"]) series(db, id);
+    const there = series(db, "4-there");
+    const gone = (id: string) => id.endsWith("gone");
+    const notFound = Object.assign(new Error("not found"), { status: 404 });
+    const listed: string[] = [];
+    const info = new FilmInfo({
+      db,
+      provider: () =>
+        ({
+          details: async (_kind: string, id: string) => {
+            if (gone(id)) throw notFound;
+            return { details: { genres: ["Drama"] } };
+          },
+        }) as unknown as MetadataProvider,
+      log: { warn: () => {} },
+      pause: async () => {},
+      episodes: async (id) => {
+        const { externalId } = getLibraryTitle(db, id)!;
+        listed.push(externalId);
+        if (gone(externalId)) throw notFound;
+        syncLibraryEpisodes(db, id, []);
+      },
+    });
+    await info.fillSeries();
+    expect(getLibraryTitle(db, there.id)!.genres).toEqual(["Drama"]);
+    await info.fillSeries();
+    expect(listed).toEqual(["1-gone", "2-gone", "3-gone", "4-there"]);
+  });
+
+  it("nach einem Sprachwechsel ist eine Folgenliste, die nicht kam, beim nächsten Mal wieder dran", async () => {
+    const db = openDatabase(":memory:");
+    series(db, "b");
+    setSettings(db, { language: "de-DE" });
+    const listed: string[] = [];
+    let down = false;
+    const info = new FilmInfo({
+      db,
+      provider: source([]),
+      log: { warn: () => {} },
+      pause: async () => {},
+      episodes: async (id) => {
+        if (down) throw new Error("down");
+        listed.push(getSettings(db).language);
+        syncLibraryEpisodes(db, id, []);
+      },
+    });
+    await info.fillSeries();
+    setSettings(db, { language: "en-US" });
+    down = true;
+    await info.fillSeries();
+    down = false;
+    await info.fillSeries();
+    expect(listed).toEqual(["de-DE", "en-US"]);
   });
 });

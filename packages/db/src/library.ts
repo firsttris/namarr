@@ -175,6 +175,10 @@ export function syncLibraryEpisodes(db: AnyDb, titleId: number, episodes: Upsert
   });
 }
 
+/** Notes what the stored episode list holds; null: it is to be read again. */
+export const setEpisodesVersion = (db: AnyDb, titleId: number, episodesVersion: number | null): void =>
+  void db.update(libraryTitles).set({ episodesVersion }).where(eq(libraryTitles.id, titleId)).run();
+
 type Numbered = { season?: number | null; episode?: number | null; episodeEnd?: number | null; episodes?: string[] | null };
 
 export const episodesOfFile = (f: Numbered): string[] => {
