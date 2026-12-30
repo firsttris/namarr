@@ -148,6 +148,7 @@ play files and theme songs, note how far they were watched and fetch a missing s
 | `GET /api/library/titles` | `{ "titles": [ … ] }`: every film and series that has a file, without the ignored ones |
 | `GET /api/library/titles/<id>` | one title with `overview`, `trailer`, `ratings`, `imdbId`, `tmdbId`, `theme` and its files; a series by seasons and episodes |
 | `GET /api/library/titles/<id>/theme` | the [theme song](library.md#theme-songs) of the title as an audio file; `404` without one |
+| `GET /api/library/lookup/<movie\|series>/<imdbId>` | [any film or series by its IMDb ID](library.md#look-up-a-title-you-do-not-have), also one the library does not have |
 | `POST /api/library/files/<id>/play` | `{ "url": "/play/…", "subtitles": [ { "language": "de", "url": "/play/…" } ] }` |
 | `GET /api/library/progress` | `{ "items": [ … ] }`: how far films and episodes were watched, the last watched first |
 | `PUT /api/library/files/<id>/progress` | takes where the player is, or a mark as watched; answers with `{ "items": [ … ] }` for this file |

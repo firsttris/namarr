@@ -25,9 +25,6 @@ const KEEP_OLD_DAYS = 365;
 
 export type CriticsFilm = { imdbId: string; year: number | null };
 
-/** What one request came to. `unusable`: nothing to be made of the answer. */
-type Outcome = "answered" | "stop" | { unusable: number };
-
 export type OmdbStatus = {
   hasKey: boolean;
   /** Of the films and series wanted, how many have an answer that still counts. */
@@ -46,12 +43,34 @@ type Deps = {
   now?: () => number;
 };
 
-type Answer = { Response?: string; Error?: string; imdbID?: string; Metascore?: string; Ratings?: { Source?: string; Value?: string }[] };
+type Answer = {
+  Response?: string;
+  Error?: string;
+  imdbID?: string;
+  imdbRating?: string;
+  imdbVotes?: string;
+  Metascore?: string;
+  Ratings?: { Source?: string; Value?: string }[];
+};
+
+type ImdbVotes = { value: number; votes: number } | null;
+/** "off": OMDb is not set up or turned off. "failed": no answer now. */
+export type OmdbLookup = { tomatoes: number | null; metascore: number | null; imdb: ImdbVotes } | "off" | "failed";
+
+/** OMDb writes "8.7" and "2,100,000", or "N/A". */
+function imdbOf({ imdbRating, imdbVotes }: Answer): ImdbVotes {
+  const value = Number(imdbRating);
+  const votes = Number(imdbVotes?.replaceAll(",", ""));
+  return value > 0 && value <= 10 && votes > 0 ? { value, votes } : null;
+}
 
 const numberOf = (text: string | undefined, pattern: RegExp) => {
   const value = Number(pattern.exec(text ?? "")?.[1] ?? Number.NaN);
   return value >= 0 && value <= 100 ? value : null;
 };
+
+/** What one request came to. `unusable`: nothing to be made of the answer. */
+type Outcome = { row: OmdbRating; imdb: ImdbVotes } | "stop" | { unusable: number };
 
 export class OmdbRatings {
   private running?: Promise<void>;
@@ -163,10 +182,28 @@ export class OmdbRatings {
         this.alone.add(film.imdbId);
         request = this.request(film.imdbId, key, this.abort.signal);
       }
-      await request;
+      this.keep(await request);
     } catch (err) {
       this.deps.log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded");
     }
+  }
+
+  /** The ratings of one title, asked at once, for a title that need not be in the library; nothing is stored. */
+  async lookup(imdbId: string): Promise<OmdbLookup> {
+    const { critics, omdbApiKey } = getSettings(this.deps.db);
+    if (!critics?.enabled || !omdbApiKey) return "off";
+    const key = this.allowed();
+    if (!key || this.usedToday() >= OMDB_PER_DAY || (this.skipped.get(imdbId) ?? 0) > this.now()) return "failed";
+    const outcome = await (this.asking.get(imdbId) ?? this.request(imdbId, key, this.abort.signal));
+    if (outcome === "stop" || !("row" in outcome)) return "failed";
+    return { tomatoes: outcome.row.tomatoes, metascore: outcome.row.metascore, imdb: outcome.imdb };
+  }
+
+  /** Whether there was an answer; it is stored then. */
+  private keep(outcome: Outcome): boolean {
+    if (outcome === "stop" || !("row" in outcome)) return false;
+    saveOmdbRating(this.deps.db, outcome.row);
+    return true;
   }
 
   /** Asks for the films without an answer, in their order. A run that is going is not joined by others; never throws. */
@@ -195,12 +232,13 @@ export class OmdbRatings {
       if (signal.aborted || !settings.critics?.enabled || settings.omdbApiKey !== key || this.usedToday() >= OMDB_PER_DAY) break;
       const outcome = await (this.asking.get(imdbId) ?? this.request(imdbId, key, signal));
       if (outcome === "stop") break;
-      if (outcome !== "answered") {
+      if ("unusable" in outcome) {
         if (++unusable < MAX_UNUSABLE) continue;
         this.note({ error: msg("sort_omdb_http", { status: outcome.unusable }), failedAt: this.now() });
         break;
       }
       unusable = 0;
+      this.keep(outcome);
       asked++;
     }
     // Without films (nobody chosen yet, the server gone) nothing is known about what is missing
@@ -267,8 +305,7 @@ export class OmdbRatings {
       metascore: none ? null : numberOf(body.Metascore, /^(\d+)$/),
       fetchedAt: this.now(),
     };
-    saveOmdbRating(db, row);
     this.note({ error: undefined, failedAt: undefined });
-    return "answered";
+    return { row, imdb: none ? null : imdbOf(body) };
   }
 }

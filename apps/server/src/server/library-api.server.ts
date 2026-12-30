@@ -1,7 +1,8 @@
 /**
  * The REST API of the library (`/api/library/…`), for other programs such as a player on a TV. The lists have only
  * titles with files, none the user ignores, and only what is stored: no such request reads a video or asks a source
- * (of one title, the folder is looked into for its theme song).
+ * (of one title, the folder is looked into for its theme song). Only the lookup of a title by its IMDb ID asks sources:
+ * library-lookup.server.ts.
  * A player also reports how far it got (kept here, never sent to a media server) and may ask for a subtitle.
  */
 import { createHash } from "node:crypto";
@@ -152,7 +153,7 @@ export function listTitles(db: Db): ApiTitle[] {
 }
 
 /** JSON with an ETag: unchanged, a client that sends it back gets 304 and no body. */
-function etagged(value: unknown, headers: Headers): Response {
+export function etagged(value: unknown, headers: Headers): Response {
   const body = JSON.stringify(value);
   // Weak: the server may send it compressed
   const etag = `W/"${createHash("sha256").update(body).digest("base64url")}"`;
@@ -205,11 +206,12 @@ export function apiFile(file: LibraryFileRow): ApiFile {
 /** `titleDetail` and what is read from the disk for it. */
 export async function titleAnswer(db: Db, id: number): Promise<ApiTitleDetail | undefined> {
   const detail = titleDetail(db, id);
-  // A drive that hangs does not hold up the title
-  return detail && { ...detail, theme: Boolean(await within(findTheme(db, id), THEME_WAIT_MS)) };
+  return detail && { ...detail, theme: await hasTheme(db, id) };
 }
 
 const THEME_WAIT_MS = 2000;
+/** A drive that hangs does not hold up the title. */
+export const hasTheme = async (db: Db, id: number): Promise<boolean> => Boolean(await within(findTheme(db, id), THEME_WAIT_MS));
 
 /** The theme song of a title as it is on the disk: with `Range`, and 304 for the one a client has. */
 export async function themeResponse(db: Db, id: number, request: Request): Promise<Response> {

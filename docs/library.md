@@ -940,3 +940,33 @@ What players make of them:
 | Plex, Emby | They detect intros themselves. As far as known, chapter names give you no skip button there. |
 
 The statements about Plex and Emby rest on community reports, not on their documentation.
+
+## Look up a title you do not have
+
+A program that uses the [library API](installation.md#library-api) can ask what namarr knows about any film or series
+by its IMDb ID, for example to show titles from elsewhere like those of the library. It takes the same token.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/lookup/movie/tt0133093
+```
+
+`GET /api/library/lookup/<movie|series>/<IMDb ID>` answers with `titleId`, `kind`, `title`, `year`, `overview`,
+`genres`, `runtime`, `poster`, `backdrop`, `trailer`, `ratings` and `theme`, each as for a title of the library (`null`
+or `[]` where there is none). The ID is `tt` and 7 to 10 digits.
+
+- **In the library after all:** `titleId` is its number and everything is what is stored, `theme` too. For any other
+  title `titleId` is `null`, and `theme` is always `false`.
+- **Where it comes from:** TMDB, in the language of the settings; its API key is needed. `ratings.tmdb` is TMDB's.
+  `rottenTomatoes` and `metacritic` come from OMDb, only with critics' ratings turned on and its key set; each lookup
+  counts against the day's limit. `imdb` is what [IMDb ratings](#imdb-ratings) stored, else what OMDb says. The IMDb
+  dataset only holds titles of the library, so for other titles it needs OMDb.
+- **Asking again:** an answer is kept in memory for 24 hours (the last 500 titles), for 5 minutes if a source did not
+  answer. TMDB's answers are also cached as usual. The `ETag` works as for the list of titles.
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 400 | `bad-request` | not `movie` or `series`, or not an IMDb ID |
+| 404 | `not-found` | TMDB knows no film or series (as asked) with this ID |
+| 502 | `access-refused` | TMDB does not accept the key |
+| 502 | `unavailable` | TMDB cannot be reached or answers with an error |
+| 503 | `not-set-up` | no TMDB API key |
