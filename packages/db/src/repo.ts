@@ -90,6 +90,8 @@ export type Settings = {
   notifications: NotificationTarget[];
   /** Address namarr is reached at from outside (e.g. https://namarr.example); notifications link to it. */
   publicUrl?: string;
+  /** Chat programs may sign in to the MCP endpoint (OAuth); off unless turned on. */
+  connectors?: boolean;
   libraryRefresh: { kind: "jellyfin" | "plex" | "emby"; url: string; token: string }[];
   /** Fetch missing subtitles from OpenSubtitles, with the user's own key and account. */
   subtitles: SubtitleSettings;

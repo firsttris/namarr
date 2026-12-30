@@ -159,7 +159,8 @@ namarr is an [MCP](https://modelcontextprotocol.io) server, so an AI agent (Clau
 Desktop, Cursor, VS Code, …) can run your media library from a chat: rename the way you do on the rename page
 (preview first, then execute, undo whenever needed), find what is missing and load it, look for better versions
 and clean up. The endpoint is `/api/mcp` (Streamable HTTP) and takes a token like the API:
-make one for the agent under **Settings → API access**, so that you can remove it on its own.
+make one for the agent under **Settings → API access**, so that you can remove it on its own. The
+[Claude app and claude.ai](#the-claude-app-and-claudeai) sign in without one.
 
 ```bash
 claude mcp add --transport http namarr http://namarr:8420/api/mcp --header "Authorization: Bearer <token>"
@@ -248,6 +249,45 @@ The endpoint is built on the official MCP SDK (through `@speicherstadt/mcp`) and
 - **Errors** are tool results with `isError` and a plain English text the model can act on (`Job not found`,
   `Path is outside the allowed root paths: …`, invalid arguments). Anything unexpected only says
   `Internal error`; the details go to namarr's log, not to the model.
+
+### The Claude app and claude.ai
+
+The Claude app (web, desktop, phone) takes no token: you add namarr there as a **custom connector**, and it signs in
+through your browser (OAuth). The connection runs from Anthropic's servers to namarr, not from your device, so namarr
+has to be **reachable from the internet** over `https` with a valid certificate; an address that works only at home or
+in a VPN does not do. To limit who gets through, see
+[Anthropic's IP addresses](https://platform.claude.com/docs/en/api/ip-addresses).
+
+1. In namarr's settings, enter the **Public address of namarr** (`https://…`) and turn on the sign-in of chat
+   programs. It is off until you do.
+2. In Claude, add a custom connector with the address `https://namarr.example/api/mcp` (yours, exactly as in step 1,
+   plus `/api/mcp`). Claude Code can do the same: `claude mcp add --transport http namarr
+   https://namarr.example/api/mcp`, then `/mcp` to sign in.
+3. namarr opens in your browser. Sign in, check the program's name and where it goes back to, and allow it.
+
+A connected program gets what an MCP token gets, and nothing else of namarr: its sign-in opens `/api/mcp` only, not the
+API or the settings. `NAMARR_MCP=readonly` applies to it, `NAMARR_MCP=off` and the desktop app have no such sign-in.
+Only Claude's own return addresses (`claude.ai`, `claude.com`, and this computer for Claude Code) can register.
+
+**Disconnect** in namarr's settings, where each connection shows its name, since when and when it was last used; it
+ends at once. Turning the sign-in off or changing your password ends all of them. A connection not used for 30 days
+ends on its own.
+
+**Behind a reverse proxy with its own login** (Authelia, Authentik, …), Claude cannot pass that login. Let these paths
+through without it, and only these:
+
+- `/api/mcp`
+- `/.well-known/oauth-protected-resource` and everything below it
+- `/.well-known/oauth-authorization-server` and everything below it
+- `/api/oauth/register`
+- `/api/oauth/token`
+
+namarr checks the sign-in on these itself. On them the proxy must **remove** the user header
+(`NAMARR_AUTH_HEADER`) that a client sends, or anyone could claim to be signed in. The page where you allow a program
+(`/connect`) stays behind the proxy's login. If namarr is published below a path (`https://home.example/namarr`), the
+two `/.well-known/` paths are asked at the root of the host (`https://home.example/.well-known/…/namarr…`) and must
+reach namarr too. Set `NAMARR_TRUSTED_PROXIES`, so that the limit on registrations counts each client and not the
+proxy.
 
 ## After a job
 

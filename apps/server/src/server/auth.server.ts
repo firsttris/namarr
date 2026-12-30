@@ -20,6 +20,7 @@ import { parseNetwork, rateLimitKey } from "@speicherstadt/auth-security/ip";
 import { createOriginCheck } from "@speicherstadt/auth-security/origin";
 import { checkSetupCode } from "@speicherstadt/auth-security/setup-code";
 import { type Env, isTrustedProxy } from "./env.server.ts";
+import { endConnections } from "./oauth-state.server.ts";
 import type { PlayLinks } from "./play-links.server.ts";
 
 export const SESSION_COOKIE = "namarr_session";
@@ -507,4 +508,6 @@ export async function changeAccountPassword(ctx: AuthContext, data: { current: s
   const token = sessionToken(from.headers);
   deleteSessions(ctx.db, token ? hashSessionToken(token) : undefined);
   ctx.links?.revokeAll();
+  // Connected chat programs sign in anew, like the other browsers
+  await endConnections(ctx.db);
 }

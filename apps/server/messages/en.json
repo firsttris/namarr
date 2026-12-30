@@ -4112,5 +4112,10 @@
       "selectors": ["countPlural"],
       "match": { "countPlural=one": "{n} missing", "countPlural=other": "{n} missing" }
     }
-  ]
+  ],
+  "connectors_error_onlyInUi": "Connections of chat programs are managed signed in to namarr, not with a token",
+  "connectors_error_crossSite": "Request from another site refused",
+  "connectors_error_unavailable": "Chat programs cannot sign in: this needs the switch and a public https address",
+  "connectors_error_request": "This request no longer holds. Start the connection again in the chat program",
+  "connectors_error_invalid": "The chat program's request is not valid ({error})"
 }

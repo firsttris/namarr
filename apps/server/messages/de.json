@@ -4112,5 +4112,10 @@
       "selectors": ["countPlural"],
       "match": { "countPlural=one": "{n} fehlt", "countPlural=other": "{n} fehlen" }
     }
-  ]
+  ],
+  "connectors_error_onlyInUi": "Verbindungen von Chat-Programmen verwaltest du nur angemeldet in namarr, nicht mit einem Token",
+  "connectors_error_crossSite": "Anfrage von einer anderen Seite abgelehnt",
+  "connectors_error_unavailable": "Chat-Programme können sich nicht anmelden: Dafür braucht es den Schalter und eine öffentliche https-Adresse",
+  "connectors_error_request": "Diese Anfrage gilt nicht mehr. Starte die Verbindung im Chat-Programm neu",
+  "connectors_error_invalid": "Die Anfrage des Chat-Programms ist ungültig ({error})"
 }
