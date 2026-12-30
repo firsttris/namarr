@@ -1,3 +1,8 @@
+---
+description: >-
+  Install namarr with Docker Compose, Podman Quadlet or as an AppImage: sign-in, folders, environment variables, updates and backup.
+---
+
 # Installation
 
 namarr is one Bun process in one container: web UI, API, job queue and watch folders. It needs

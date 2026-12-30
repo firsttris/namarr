@@ -1,3 +1,8 @@
+---
+description: >-
+  Let namarr rename on its own: watch folders, the inbox, the download client hook, AI agents over MCP, library refresh and notifications.
+---
+
 # Automation
 
 ![Dashboard](screenshot-dashboard.png)

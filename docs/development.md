@@ -1,3 +1,8 @@
+---
+description: >-
+  Build and test namarr: setup with Bun, the architecture, tests, the parser corpus, screenshots, AppImage and releases.
+---
+
 # Development
 
 Requires [Bun](https://bun.sh/) 1.5.

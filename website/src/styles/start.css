@@ -1,0 +1,42 @@
+/* What the start page (docs/index.md) has and @speicherstadt/docs does not. */
+
+/* The main button in the app's amber with its dark ink, in both themes */
+.sl-markdown-content .md-button--primary,
+.sl-markdown-content .md-button--primary:hover {
+  background: #f0a14a;
+  color: #1a1206;
+}
+
+/* The screenshots are whole pages, most of them taller than wide: the feature rows show their top
+   part at 16:10; the banner is wide and flat and stays whole */
+.showcase-feature:not(.showcase-feature--ganz) .showcase-shot img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.showcase-shot img.showcase-next {
+  margin-top: 1rem;
+}
+
+/* Six cards: three columns on the desktop instead of a half-empty second row */
+@media screen and (min-width: 60em) {
+  .showcase-cards--sechs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Phone: the demo command wraps instead of scrolling sideways */
+@media screen and (max-width: 29.99em) {
+  .showcase-hero pre > code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.showcase-hero .expressive-code {
+  max-width: 40rem;
+  margin: 0 auto 1.5rem;
+  text-align: left;
+}

@@ -1,3 +1,8 @@
+---
+description: >-
+  Where namarr gets names from: TMDB, TheTVDB, TVmaze, AniDB and MusicBrainz, how a match is found, and episode order.
+---
+
 # Metadata sources
 
 Names come from a database, never from guesses. namarr knows five of them, four for video and one for music:

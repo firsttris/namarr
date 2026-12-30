@@ -1,3 +1,8 @@
+---
+description: >-
+  The namarr library page: what is missing or wrong, videos that could be better, storage, clean up, trash and video conversion.
+---
+
 # Library
 
 The page **Library** shows what is already there and what is wrong with it. Looking at it moves nothing.

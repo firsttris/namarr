@@ -1,3 +1,8 @@
+---
+description: >-
+  What a pull request for namarr needs: one topic, tests, sources, docs, and which checks run before the merge.
+---
+
 # Contributing
 
 Bug reports, release names the parser gets wrong and improvements are welcome, by hand or with an AI agent. How to
@@ -25,11 +30,12 @@ For anything larger than a fix, open an issue first, so that you do not build so
 | code | Independent review: only bugs proven by a failing test | `tdd-review` |
 | login, tokens, API, MCP, files and paths, calls of other programs, desktop mode, secrets, dependencies, Docker, workflows | Security: only holes proven by an attack test | `security-check` |
 | the look of the UI | Design and accessibility | `design-review` |
+| Markdown: docs, README, skills, `AGENTS.md` | Is it true, short, inviting and in one place? | `docs-review` |
 
 The skills are in [`.agents/skills`](https://github.com/firsttris/namarr/tree/main/.agents/skills) and can be read by
 people and other agents too. `contribution-check` comes first, the others can run side by side. Reviews are done by
 someone who did not write the code, or by a fresh agent that has not seen how it came about. The results are posted
-as a comment on the pull request. A change to the docs alone needs only `contribution-check`.
+as a comment on the pull request. A change to the docs alone needs only `contribution-check` and `docs-review`.
 
 You need not run them yourself: what is missing is done by the maintainer before the merge.
 

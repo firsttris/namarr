@@ -1,3 +1,8 @@
+---
+description: >-
+  Rename by hand in namarr: preview, actions, conflicts, undo, the template language, naming formats, rules and music.
+---
+
 # Rename
 
 **Rename** (`/rename`) is where you rename by hand: tick files and folders on the server, look at the new

@@ -10,8 +10,9 @@ dist
 *.sqlite-*
 coverage
 test-results
-# MkDocs output (mkdocs build)
-site
+# The documentation website (website/)
+website/dist
+website/.astro/
 playwright-report
 **/e2e/.tmp
 
