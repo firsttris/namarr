@@ -9,9 +9,10 @@ export const Route = createFileRoute("/api/library/files/$fileId/subtitles")({
     handlers: {
       POST: async ({ request, params }) => {
         const rt = runtime();
+        const body: unknown = await request.json().catch(() => undefined);
+        // Not before the body is there: a token removed while it was on its way is worth nothing, and gets no link
         if (!mayUseLibrary(rt, request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const id = Number(params.fileId);
-        const body: unknown = await request.json().catch(() => undefined);
         if (!Number.isInteger(id) || id <= 0 || typeof body !== "object" || body === null)
           return Response.json({ error: "Bad request" }, { status: 400 });
         const input = subtitleInput.safeParse(body);
