@@ -648,7 +648,7 @@ that YouTube video and namarr writes it as `theme.mp3` (MP3, a few MB) next to t
 - A title ThemerrDB has nothing for is asked about again after 60 days, one whose video is gone after 90, one that
   failed after 7.
 - Videos longer than 15 minutes or larger than 30 MB are left out.
-- Each one is in the [history](workbench.md#history-and-undo) and can be undone; it is not fetched again. Deleting the
+- Each one is in the [history](workbench.md#history) and can be undone; it is not fetched again. Deleting the
   file does not bring it back either.
 
 The settings show how many titles have a theme song, how many do not and how many failed, and say what is missing:
