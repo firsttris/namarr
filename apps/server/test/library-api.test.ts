@@ -244,7 +244,15 @@ describe("Bibliotheks-API: lesen", () => {
     const { db, film } = await library();
     setSettings(db, { critics: { enabled: true }, omdbApiKey: "key" });
     let calls = 0;
-    const service = (answer: () => Promise<Response>) => new OmdbRatings({ db, log: console, fetch: () => (calls++, answer()) });
+    const service = (answer: () => Promise<Response>) =>
+      new OmdbRatings({
+        db,
+        log: console,
+        fetch: () => {
+          calls++;
+          return answer();
+        },
+      });
     const silent = service(() => new Promise(() => {}));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
