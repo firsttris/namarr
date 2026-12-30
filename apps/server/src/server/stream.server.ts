@@ -34,14 +34,21 @@ export async function streamMediaFile(filePath: string, request: Request): Promi
 
 /**
  * The answer for a file of `size` bytes, whole or the asked range. `body` gives the bytes from `start` to `end`
- * (both included) and is only called when some are sent. `name` decides the content type.
+ * (both included) and is only called when some are sent. `name` decides the content type; `extra` headers win.
  */
-export function rangeResponse(request: Request, name: string, size: number, body: (start: number, end: number) => BodyInit): Response {
+export function rangeResponse(
+  request: Request,
+  name: string,
+  size: number,
+  body: (start: number, end: number) => BodyInit,
+  extra: Record<string, string> = {},
+): Response {
   const contentType = VIDEO_MIME[path.extname(name).toLowerCase()] ?? "application/octet-stream";
   const baseHeaders: Record<string, string> = {
     "content-type": contentType,
     "accept-ranges": "bytes",
     "cache-control": "private, no-store",
+    ...extra,
   };
 
   const rangeHeader = request.headers.get("range");

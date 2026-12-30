@@ -139,13 +139,14 @@ A server installation has one account, as in haul:
 ### Library API
 
 For a program that shows the library and plays from it, for example on a TV or a handheld. It can read the library,
-play files, note how far they were watched and fetch a missing subtitle; it changes no video. It takes a token that may
+play files and theme songs, note how far they were watched and fetch a missing subtitle; it changes no video. It takes a token that may
 *only read, play, remember progress and fetch subtitles* or *do everything* (also `NAMARR_TOKEN`).
 
 | Request | Answer |
 |---|---|
 | `GET /api/library/titles` | `{ "titles": [ … ] }`: every film and series that has a file, without the ignored ones |
-| `GET /api/library/titles/<id>` | one title with `overview`, `trailer`, `ratings`, `imdbId`, `tmdbId` and its files; a series by seasons and episodes |
+| `GET /api/library/titles/<id>` | one title with `overview`, `trailer`, `ratings`, `imdbId`, `tmdbId`, `theme` and its files; a series by seasons and episodes |
+| `GET /api/library/titles/<id>/theme` | the [theme song](library.md#theme-songs) of the title as an audio file; `404` without one |
 | `POST /api/library/files/<id>/play` | `{ "url": "/play/…", "subtitles": [ { "language": "de", "url": "/play/…" } ] }` |
 | `GET /api/library/progress` | `{ "items": [ … ] }`: how far films and episodes were watched, the last watched first |
 | `PUT /api/library/files/<id>/progress` | takes where the player is, or a mark as watched; answers with `{ "items": [ … ] }` for this file |
@@ -168,6 +169,10 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
   request asks no source. `imdb`, `rottenTomatoes` and `metacritic` are only there with
   [IMDb ratings](library.md#imdb-ratings) and critics' ratings turned on. TheTVDB titles have a `tmdb` rating where
   their TMDB ID is known and TMDB's API key is set.
+- **The theme song:** `theme` (only for one title) says whether there is one. `…/theme` answers with the file itself
+  (`audio/mpeg`, `audio/mp4`, `audio/ogg`, `audio/flac`, `audio/aac` or `audio/wav`), also to `HEAD`: with HTTP range
+  requests (`206`, `416`) and an `ETag`; send it back as `If-None-Match` and get `304`. It needs the token in the
+  request, so a player loads it itself and does not hand the address to an `<audio>` element.
 - **Unchanged list:** send the answer's `ETag` back as `If-None-Match` and get `304` without a body.
 - **A series** has `seasons: [{ season, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
   with only the episodes that have a file; a file with several episodes appears at each of them, with the same `id`.

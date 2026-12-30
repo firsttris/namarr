@@ -1,6 +1,6 @@
 /**
  * Every file that goes when a film, one of its versions or a season is deleted: the videos, what the scanner counts to them (subtitles,
- * NFO, artwork) and, where the folder holds nothing else, its extras. What may belong to something else stays.
+ * NFO, artwork) and, where the folder holds nothing else, its extras and theme songs. What may belong to something else stays.
  */
 import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
@@ -8,6 +8,7 @@ import * as path from "node:path";
 import { isMainFile, isParked, resolveInRoots, SUBTITLE_EXTENSIONS, scan } from "@namarr/core";
 import { msg } from "@namarr/core/i18n";
 import { isExtra } from "~/lib/library-copies";
+import { themeFiles } from "./theme-files.server.ts";
 
 export type UnitFile = {
   path: string;
@@ -24,7 +25,7 @@ const EXTRA_DIR = /^(?:trailers|samples?|scenes|clips|interviews|behind the scen
 /** Art and information named after nothing but the folder. */
 const FOLDER_ART =
   /^(?:(?:poster|folder|fanart|backdrop|banner|clearlogo|clearart|logo|thumb|landscape|disc|movie)\.(?:jpe?g|png|webp|nfo))$/i;
-const SEASON_DIR = /^(?:(?:season|staffel|series|s)[ ._-]?\d{1,3}|specials)$/i;
+export const SEASON_DIR = /^(?:(?:season|staffel|series|s)[ ._-]?\d{1,3}|specials)$/i;
 const EXTRA_FILE = /\.(?:mkv|mp4|m4v|avi|mov|wmv|ts|webm|mpg|mpeg|iso|srt|ass|ssa|sub|idx|vtt|sup|nfo|jpe?g|png|webp|mp3|flac)$/i;
 
 const ext = (file: string) => path.extname(file).slice(1).toLowerCase();
@@ -57,7 +58,7 @@ export type UnitSource = {
 };
 
 /** Whether a video lies here or below that is neither one of these nor an extra: then the folder is its too. */
-async function otherVideo(dir: string, own: Set<string>): Promise<boolean> {
+export async function otherVideo(dir: string, own: Set<string>): Promise<boolean> {
   for (const e of await fs.readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name);
     if (e.name.startsWith(".")) continue;
@@ -82,11 +83,12 @@ async function ownFolders({ kind, videos, others, roots }: UnitSource): Promise<
   return out;
 }
 
-/** Folder art, extra videos and extras folders of the folders that are this one's alone. */
+/** Folder art, theme songs, extra videos and extras folders of the folders that are this one's alone. */
 async function extrasOf(videos: string[], folders: Set<string>): Promise<string[]> {
   const out: string[] = [];
   const own = new Set(videos);
   for (const dir of folders) {
+    out.push(...(await themeFiles(dir, { links: true })));
     const entries = await fs.readdir(dir, { withFileTypes: true });
     for (const e of entries) {
       const file = path.join(dir, e.name);

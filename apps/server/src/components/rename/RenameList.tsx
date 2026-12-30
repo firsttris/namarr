@@ -99,8 +99,8 @@ export function RenameList({
       const dir = commonDir(group.items);
       rows.push({ type: "group", key: group.key, group });
       const cover = group.items.some((i) => coverDue?.has(i.id));
-      // An album that has files of its own, or gets one, ends with their rows
-      const files = group.match?.best?.kind === "album" && (cover || group.items.some((i) => i.companions.some((c) => c.album)));
+      // A group with files of its own (an album's, a theme song), or that gets one, ends with their rows
+      const files = cover || group.items.some((i) => i.companions.some((c) => c.album));
       for (const [i, item] of group.items.entries())
         rows.push({ type: "file", key: `i${item.id}`, group, item, dir, last: !files && i === group.items.length - 1 });
       if (files) rows.push({ type: "album", key: `a:${group.key}`, group, cover });

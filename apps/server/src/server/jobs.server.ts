@@ -188,6 +188,7 @@ import {
   watchOff,
 } from "./job-recovery.server.ts";
 import { loadCovers, previewTags, recoverTags, restoreFromHistory, wantsTags, writeItemTags } from "./job-tags.server.ts";
+import { planThemes, themesDue } from "./job-theme.server.ts";
 import { type ArchiveNote, EMPTY_ARCHIVE, packedFiles } from "./job-unpack.server.ts";
 import { afterExecution, afterInbox, afterUndo, type InboxEntry, type JobSummary } from "./notify.server.ts";
 import { fileContradictsHint } from "./quasarr.server.ts";
@@ -1161,6 +1162,7 @@ export class JobService {
     });
     if (!current) return again();
     changed.push(...(await planAlbums(db, jobId, this.settings(), { cache: this.albumCache, preview: true })));
+    changed.push(...(await planThemes(db, jobId, this.settings(), { preview: true })));
     if (changed.length) this.deps.bus.emit({ type: "item.updated", jobId, itemIds: changed });
     return countItemsByState(db, jobId);
   }
@@ -2021,7 +2023,7 @@ export class JobService {
       await this.moveAlbumFiles(job, { signal, ids: chosen ?? new Set(all.map((i) => i.id)) });
       await loadCovers(this.deps, getJob(db, jobId)!, chosen ?? new Set(all.map((i) => i.id)), settings, signal);
       // What did not go along is offered to a track that still waits
-      const ids = await planAlbums(db, jobId, settings, { cache: this.albumCache });
+      const ids = [...(await planAlbums(db, jobId, settings, { cache: this.albumCache })), ...(await planThemes(db, jobId, settings))];
       if (ids.length) bus.emit({ type: "item.updated", jobId, itemIds: ids });
     }
 
@@ -2043,7 +2045,7 @@ export class JobService {
   }
 
   /**
-   * The files of the albums whose tracks are all through, last of all. A stop between two of them leaves the others
+   * The files of the albums whose tracks are all through, and the theme songs whose videos are, last of all. A stop between two of them leaves the others
    * where they are; each is moved like any file, and undone with the track that carries it.
    */
   private async moveAlbumFiles(job: Job, { signal, ids }: { signal: AbortSignal; ids: ReadonlySet<number> }) {
@@ -2052,9 +2054,11 @@ export class JobService {
     const action = job.config.action;
     const policy = job.config.conflictPolicy;
     const folders = settings.folders.map((f) => f.path);
-    for (const { carrier, moves, replaced, placed } of await albumsDue(db, job.id, settings, ids)) {
-      // Two covers cannot be compared: the old one gives way where a track of the album did
-      const conflict = policy === "keep-better" ? (replaced ? "overwrite" : "skip") : policy;
+    const albums = await albumsDue(db, job.id, settings, ids);
+    const themes = job.config.media === "music" ? [] : await themesDue(db, job.id, settings);
+    for (const { carrier, moves, replaced, placed } of [...albums, ...themes]) {
+      // Two covers cannot be compared: the old one gives way where a track of the album did. A theme song never does
+      const conflict = job.config.media !== "music" ? "skip" : policy === "keep-better" ? (replaced ? "overwrite" : "skip") : policy;
       const errors: string[] = [];
       for (const { from, to } of moves) {
         if (signal.aborted) break;

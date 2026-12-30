@@ -301,6 +301,17 @@ export function moveLibraryFilePath(db: AnyDb, oldPath: string, newPath: string,
   return true;
 }
 
+/** The titles with a file somewhere below this folder. */
+export function titlesBelow(db: AnyDb, folder: string): Pick<LibraryTitleRow, "provider" | "kind" | "externalId">[] {
+  const prefix = folder.endsWith("/") ? folder : `${folder}/`;
+  return db
+    .selectDistinct({ provider: libraryTitles.provider, kind: libraryTitles.kind, externalId: libraryTitles.externalId })
+    .from(libraryFiles)
+    .innerJoin(libraryTitles, eq(libraryFiles.titleId, libraryTitles.id))
+    .where(sql`substr(${libraryFiles.path}, 1, length(${prefix})) = ${prefix}`)
+    .all();
+}
+
 /**
  * Removes files whose path lies under `rootFolder` that are no longer in `presentPaths`, and drops
  * any titles that have no remaining files. Files of the same title in other library folders stay untouched.
