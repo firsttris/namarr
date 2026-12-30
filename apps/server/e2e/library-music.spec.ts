@@ -111,8 +111,17 @@ test("Musik in der Mediathek: einlesen, Liste, Albumseite, zum Umbenennen", asyn
   await expect(page.getByRole("searchbox", { name: "Album, Künstler oder Lied suchen" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Genre" })).toHaveCount(0);
   const tile = page.getByRole("link", { name: /First Light/ });
-  await expect(tile).toContainText("3/4 Lieder");
   await expect(tile).toContainText("1 fehlt");
+  await expect(tile).toContainText("The Sample Band");
+  await expect(tile).toContainText("FLAC");
+  // The mouse on the cover opens the large card with the songs; Escape closes it
+  await tile.hover();
+  const card = page.locator("[data-popup]");
+  await page.mouse.move(...(await tile.boundingBox().then((b) => [b!.x + b!.width / 2, b!.y + b!.height / 2] as const)));
+  await expect(card).toContainText("3/4 Lieder");
+  await expect(card).toContainText("Morning Run");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
   await page.getByRole("searchbox").fill("morning");
   await expect(tile).toBeVisible();
   await page.getByRole("searchbox").fill("nothing like it");

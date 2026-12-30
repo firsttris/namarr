@@ -113,7 +113,8 @@ test("Mediathek: Filmreihe mit Lücke und Speicher", async ({ page }) => {
     })
     .toBe(1);
   await expect(page.getByText("1 von 2 Filmen")).toBeVisible();
-  await expect(page.getByText("Dune: Part Two")).toBeVisible();
+  // Its poster is grey; its name is there for who does not see it
+  await expect(page.getByText("Dune: Part Two: Fehlt")).toHaveCount(1);
   await expect(page.getByText("Dune: Part Three")).toHaveCount(0);
   await page.getByRole("button", { name: "Reihe ignorieren: Dune Filmreihe" }).click();
   await expect(page.getByText("Ignoriert: Dune Filmreihe")).toBeVisible();
@@ -318,7 +319,8 @@ test("Mediathek: Filmreihen in drei Ansichten, gefunden auch über einen fehlend
     await panel.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: view }).click();
     await expect(panel.getByRole("heading", { name: "Dune Filmreihe" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Reihe wieder beachten: Dune Filmreihe" })).toBeVisible();
-    await expect(panel.getByText(/Dune: Part Two/)).toBeVisible();
+    // A poster with its name as tooltip, or in the list the name itself
+    await expect(panel.getByTitle(/^Dune: Part Two \(/).or(panel.getByText(/^Dune: Part Two \(/))).toBeVisible();
   }
 });
 
@@ -595,4 +597,71 @@ test("Der Link auf nicht sicher erkannte Dateien sagt, dass der Lauf auch die an
   } finally {
     fs.rmSync(unknown, { force: true });
   }
+});
+
+test("Mediathek: die große Karte am Poster, die Vorschau neben der Liste, sortiert wird an den Spalten", async ({ page, browser }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto("/library?tab=overview");
+  await page.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: "Poster" }).click();
+  const tile = page.getByRole("link", { name: /Dark/ });
+  const card = page.locator("[data-popup]");
+  const place = await tile.boundingBox();
+  await expect(card).toHaveCount(0);
+
+  // Keyboard focus opens it at once, without moving anything; Escape closes it
+  await page.getByRole("searchbox").focus();
+  for (let i = 0; i < 40 && !(await tile.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(card).toContainText("Dark");
+  expect(await tile.boundingBox()).toEqual(place);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await page.getByRole("searchbox").focus();
+
+  // The mouse opens it after a moment, within the window; the whole card leads to the title
+  await page.mouse.move(place!.x + 20, place!.y + 20);
+  await page.mouse.move(place!.x + 40, place!.y + 40);
+  await expect(card).toBeVisible();
+  const box = await card.boundingBox();
+  const { width, height } = page.viewportSize()!;
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+  // Leaving closes it
+  await page.mouse.move(5, 5);
+  await expect(card).toHaveCount(0);
+  await page.mouse.move(place!.x + 20, place!.y + 20);
+  await page.mouse.move(place!.x + 40, place!.y + 40);
+  await card.click();
+  await expect(page).toHaveURL(/\/library\/\d+/);
+  await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
+
+  // The list: a preview of the row under the mouse, sorted by a click on a column
+  await page.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: "Liste" }).click();
+  const preview = page.getByRole("tabpanel").getByRole("complementary");
+  await page.getByRole("link", { name: /Dune/ }).hover();
+  await page.mouse.move(
+    ...(await page
+      .getByRole("link", { name: /Dune/ })
+      .boundingBox()
+      .then((b) => [b!.x + 30, b!.y + 10] as const)),
+  );
+  await expect(preview.getByRole("heading", { name: "Dune" })).toBeVisible();
+  await expect(preview.getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", /\/library\/\d+/);
+  await page.getByRole("button", { name: "Jahr", exact: true }).click();
+  await expect(page).toHaveURL(/rank=year/);
+  await expect(page.getByLabel("Sortieren")).toHaveValue("year");
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(preview).toHaveCount(0);
+
+  // A touch screen never opens the card: a tap leads to the title
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: "de-DE" });
+  await phone.addCookies(await page.context().cookies());
+  const touch = await phone.newPage();
+  await touch.goto(`${new URL(page.url()).origin}/library?tab=overview`);
+  await touch.getByRole("link", { name: /Dark/ }).tap();
+  await expect(touch).toHaveURL(/\/library\/\d+/);
+  await phone.close();
 });

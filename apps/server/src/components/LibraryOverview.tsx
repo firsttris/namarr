@@ -1,9 +1,9 @@
 /** The overview of the library: the bar, and below it films and series, or the series of films. */
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Chip, chosen, LibraryBar, type ViewMode } from "~/components/LibraryBar";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
-import { LetterColumn, LetterStrip, letterId } from "~/components/LibraryLetters";
+import { LetterColumn, LetterStrip, showLetter } from "~/components/LibraryLetters";
 import { LibraryMusic } from "~/components/LibraryMusic";
 import type { Folder, Refresh } from "~/components/LibraryRefresh";
 import { LibraryTitles, type OverviewTitle } from "~/components/LibraryTitles";
@@ -190,7 +190,7 @@ export function LibraryOverview({
   const sortedByName = (collections ? collectionSort : titleSort) === "az";
   useEffect(() => {
     if (!jump || !sortedByName) return;
-    document.getElementById(letterId(jump))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    showLetter(jump);
     setJump(undefined);
   }, [jump, sortedByName]);
   const pickLetter = (letter: string) => {
@@ -202,6 +202,8 @@ export function LibraryOverview({
   const { find: _typed, ...others } = filteredSearch(search);
   const linkKey = JSON.stringify({ ...others, find: q || undefined });
   const link = useMemo(() => JSON.parse(linkKey) as Filtered, [linkKey]);
+  const changeRef = useRef(change);
+  changeRef.current = change;
   const linkRef = useRef(link);
   linkRef.current = link;
   const park = useRef(() => {
@@ -211,6 +213,9 @@ export function LibraryOverview({
     if (parked && parked.list === listKey(linkRef.current)) window.scrollTo(0, parked.top);
     parked = undefined;
   }, []);
+
+  // Of a list column; one and the same function, so that the tiles are not drawn anew with it
+  const sortBy = useCallback((next: TitleSort) => changeRef.current({ rank: next === "az" ? undefined : next }), []);
 
   const locale = localeOf();
   const nameOf = (code: string) => languageName(code, locale);
@@ -556,6 +561,8 @@ export function LibraryOverview({
               soundLanguage={language}
               format={format}
               rated={rated}
+              sort={titleSort}
+              onSort={sortBy}
             />
           )}
         </div>

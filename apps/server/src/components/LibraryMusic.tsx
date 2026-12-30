@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { LibraryAlbums } from "~/components/LibraryAlbums";
 import { type Chip, type Choice, chosen, LibraryBar, type ViewMode } from "~/components/LibraryBar";
-import { LetterColumn, LetterStrip } from "~/components/LibraryLetters";
+import { LetterColumn, LetterStrip, showLetter } from "~/components/LibraryLetters";
 import type { Folder } from "~/components/LibraryRefresh";
 import { Button, cx, ErrorNote, Panel, Select } from "~/components/ui";
 import { renameAlbumsFn } from "~/functions/music.functions";
@@ -77,7 +77,7 @@ export function LibraryMusic({
   const pickLetter = (letter: string) => {
     // Letters only stand together in their own order: sort first
     if (!byName) onChange({ rank: undefined });
-    requestAnimationFrame(() => document.getElementById(`lib-letter-${letter}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => showLetter(letter));
   };
 
   const years = new Set(albums.flatMap((a) => (a.year ? [a.year] : [])));
@@ -227,7 +227,15 @@ export function LibraryMusic({
           {listed.length === 0 ? (
             <Panel className="px-5 py-6 text-center text-sm text-muted">{m.library_noMatches()}</Panel>
           ) : (
-            <LibraryAlbums albums={listed} view={view} firstIdByLetter={anchors} link={link} onOpen={onOpen} />
+            <LibraryAlbums
+              albums={listed}
+              view={view}
+              firstIdByLetter={anchors}
+              link={link}
+              onOpen={onOpen}
+              sort={sort}
+              onSort={(next) => onChange({ rank: next === "az" ? undefined : next })}
+            />
           )}
         </div>
         {listed.length > 0 && <LetterColumn letters={letters} onPick={pickLetter} />}

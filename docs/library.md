@@ -57,6 +57,23 @@ oldest file stands for it.
 English, *The* in other languages. Its limits: no other languages' articles, and an English *Die …* is only kept under D
 if namarr knows the word after it (*Die Hard, Die Hart, Die Another Day, Die My Love, Die Trying, Die Young*).
 
+## The three views
+
+**Posters**, **Cards** and **List** show the same titles. Behind the top of the page lie the colours of the title under
+the mouse or keyboard focus, else of the first one.
+
+- **Posters:** under each the title, the year (series: the episodes there; albums: artist and format) and the IMDb
+  rating. On the picture stand what is missing and, where it applies, what is damaged, there twice or ignored; a series
+  has a bar for its episodes at the bottom edge. A dot beside the title: files named wrongly. Resting the mouse on a
+  poster, or keyboard focus, opens a large card with picture, rating, genres, resolution, episodes and plot (albums:
+  the first songs); Escape closes it. Touch screens open the title directly.
+- **Cards:** the wide picture behind poster, rating, plot and hints; albums list their first three songs.
+- **List:** a table with a preview of the row under the mouse or focus beside it (from 1280 px width). **Year** and
+  **IMDb** sort by a click.
+
+The rating on posters and in the list is IMDb's; cards name TMDB's where IMDb's is not there. Everything shown is what
+namarr has stored: looking through the views asks no source.
+
 ## The page of a film or series
 
 At the top the backdrop, the poster, year, age rating, running time or number of seasons, genres, directors or station
@@ -595,6 +612,9 @@ The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and
 missing. They come from
 TMDB, so this needs a TMDB key, also when your movies come from another source. Announced films do not count. *Ignore* hides
 a series you do not want to complete.
+
+As posters and cards each series is a box with its films in order, a bar with one part per film and the picture of one
+you have. A missing film is grey and, with Quasarr, has **Search** on it.
 
 ## Upcoming
 

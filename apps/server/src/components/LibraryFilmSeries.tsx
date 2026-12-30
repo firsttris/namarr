@@ -2,12 +2,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ViewMode } from "~/components/LibraryBar";
+import { LibraryGlow } from "~/components/LibraryGlow";
 import { letterId } from "~/components/LibraryLetters";
+import { Wide } from "~/components/LibraryParts";
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { Button, cx, ErrorNote, Panel, StatusNote, tileStyle } from "~/components/ui";
 import { type getLibraryOverview, searchFilmFn, setFilmSeriesIgnoredFn } from "~/functions/collection.functions";
+import { useOnScreen, useTitleCard } from "~/lib/library-cards";
 import type { Filtered } from "~/lib/library-health";
+import { type HoverStore, useHover, useHoverStore } from "~/lib/library-hover";
 import { type CollectionState, letterOf } from "~/lib/library-list";
+import { pictureSize } from "~/lib/library-pictures";
 import * as m from "~/paraglide/messages";
 
 type Series = Awaited<ReturnType<typeof getLibraryOverview>>["filmSeries"][number];
@@ -44,6 +49,7 @@ export function LibraryFilmSeries({
   onOpen: () => void;
 }) {
   const qc = useQueryClient();
+  const hover = useHoverStore();
   const [target, setTarget] = useState<{ series: string; film: Film }>();
   const search = useMutation({ mutationFn: (film: Film) => searchFilmFn({ data: { filmId: film.id } }) });
   const ignore = useMutation({
@@ -66,14 +72,81 @@ export function LibraryFilmSeries({
     const letter = letterOf(s.name, language);
     return firstByLetter.get(letter) === s.id ? letterId(letter) : undefined;
   };
-  const head = (s: Series) => (
-    <>
-      <h2 className="m-0 text-base font-semibold">{s.name}</h2>
-      <span className="font-mono text-xs text-muted">
-        {m.library_filmSeriesProgress({ have: s.films.length - s.missing, total: s.films.length })}
-      </span>
-    </>
-  );
+  /** A box of posters, large in the view of posters, small in that of cards. */
+  const box = (s: Series, small: boolean) => {
+    return (
+      <Box s={s}>
+        <div className="flex items-center gap-2.5">
+          <h2 className="m-0 min-w-0 flex-1 truncate text-xl font-semibold tracking-tight text-strong" title={s.name}>
+            {s.name}
+          </h2>
+          {ignoreButton(s)}
+        </div>
+        <div className="mt-0.5 mb-3 flex flex-wrap items-center gap-1 text-[13px] text-ink">
+          {s.films.map((film) => (
+            <span key={film.id} aria-hidden="true" className={cx("h-[5px] w-[22px] rounded-full", film.titleId ? "bg-ok" : "bg-line-3")} />
+          ))}
+          <span className="ml-1.5">{m.library_filmSeriesProgress({ have: owned(s), total: s.films.length })}</span>
+        </div>
+        <ol
+          // As many side by side as the box has room for; they shrink to fit, and further films go on below
+          style={
+            {
+              "--few": Math.min(s.films.length, 4),
+              "--some": Math.min(s.films.length, 6),
+              "--many": Math.min(s.films.length, 8),
+              "--poster": small ? "4.875rem" : "8.25rem",
+            } as React.CSSProperties
+          }
+          className="m-0 grid list-none grid-cols-[repeat(var(--few),minmax(0,var(--poster)))] gap-2.5 p-0 @min-[27rem]:grid-cols-[repeat(var(--some),minmax(0,var(--poster)))] @min-[36rem]:grid-cols-[repeat(var(--many),minmax(0,var(--poster)))]"
+        >
+          {s.films.map((film) => {
+            const name = film.year ? `${film.title} (${film.year})` : film.title;
+            const year = <span className="mt-1.5 block text-center text-[13px] text-ink">{film.year}</span>;
+            const searchable = !film.titleId && canSearch && !s.ignored;
+            const search = searchable && (
+              <button
+                type="button"
+                aria-label={m.library_filmSearch({ title: film.title })}
+                onClick={() => find(s, film)}
+                className={cx(
+                  "min-h-8 w-full cursor-pointer overflow-hidden rounded-lg border-0 p-0 text-xs [text-shadow:none] font-semibold whitespace-nowrap pointer-coarse:min-h-11",
+                  "bg-strong text-bg hover:bg-accent-fill hover:text-accent-ink",
+                  small ? "mt-1.5 block" : "absolute inset-x-1 bottom-9 w-auto @min-[36rem]:text-[13px]",
+                )}
+              >
+                {m.quasarr_search()}
+              </button>
+            );
+            return (
+              <li key={film.id} className="relative min-w-0" title={name}>
+                {film.titleId ? (
+                  <Link
+                    to="/library/$titleId"
+                    params={{ titleId: String(film.titleId) }}
+                    search={link}
+                    onClick={onOpen}
+                    aria-label={name}
+                    className="block rounded-lg text-ink no-underline"
+                  >
+                    <Poster film={film} small={small} />
+                    {year}
+                  </Link>
+                ) : (
+                  <>
+                    <Poster film={film} missing small={small} />
+                    <span className="sr-only">{`${film.title}: ${m.library_statusMissing()}`}</span>
+                    {year}
+                    {search}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </Box>
+    );
+  };
   const ignoreButton = (s: Series) => (
     <Button
       size="sm"
@@ -128,6 +201,7 @@ export function LibraryFilmSeries({
   const owned = (s: Series) => s.films.length - s.missing;
   return (
     <div className="flex flex-col gap-4">
+      <Glow series={series} store={hover} />
       <p className="m-0 text-[13px] text-muted">{m.library_filmSeriesHint()}</p>
       <ErrorNote error={ignore.error} />
       {done && (
@@ -143,92 +217,12 @@ export function LibraryFilmSeries({
         ) : (
           <Panel className="px-5 py-6 text-center text-sm text-muted">{m.library_noMatches()}</Panel>
         )
-      ) : view === "poster" ? (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {series.map((s) => (
-            <li key={s.id} id={anchor(s)} className="scroll-mt-4">
-              <Panel className="flex flex-col gap-3 px-4 py-4 sm:px-5">
-                <div className="flex items-start gap-3">
-                  <div className="flex min-w-0 flex-grow flex-wrap items-center gap-x-3 gap-y-1">{head(s)}</div>
-                  {ignoreButton(s)}
-                </div>
-                <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
-                  {s.films.map((film) => (
-                    <li key={film.id} className="flex min-w-0 flex-col gap-1.5">
-                      {film.titleId ? (
-                        <Link
-                          to="/library/$titleId"
-                          params={{ titleId: String(film.titleId) }}
-                          search={link}
-                          onClick={onOpen}
-                          className="flex flex-col gap-1.5 text-ink no-underline hover:text-accent"
-                        >
-                          <Poster film={film} />
-                          <Caption film={film} />
-                          <span className="text-[11px] text-ok">✓ {m.library_filmOwned()}</span>
-                        </Link>
-                      ) : (
-                        <>
-                          <Poster film={film} missing />
-                          <Caption film={film} />
-                          <span className="text-[11px] font-medium text-accent">{m.library_statusMissing()}</span>
-                          {canSearch && !s.ignored && (
-                            <Button size="sm" aria-label={m.library_filmSearch({ title: film.title })} onClick={() => find(s, film)}>
-                              {m.quasarr_search()}
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </Panel>
-              {target?.series === s.id && <div className="mt-3">{results(s)}</div>}
-            </li>
-          ))}
-        </ul>
-      ) : view === "compact" ? (
+      ) : view !== "list" ? (
         // Dense: what follows the results fills the place next to their series
-        <ul className="m-0 grid list-none grid-flow-row-dense gap-3 p-0 lg:grid-cols-2">
+        <ul {...hover.handlers(false)} className="m-0 grid list-none grid-flow-row-dense grid-cols-1 gap-4 p-0 lg:grid-cols-2">
           {series.flatMap((s) => [
-            <li key={s.id} id={anchor(s)} className="scroll-mt-4">
-              <Panel className="flex h-full flex-col gap-2 px-4 py-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex min-w-0 flex-grow flex-wrap items-center gap-x-3 gap-y-1">{head(s)}</div>
-                  {ignoreButton(s)}
-                </div>
-                <ol className="m-0 flex list-none flex-wrap gap-2 p-0">
-                  {s.films.map((film) => {
-                    const small = (
-                      <>
-                        <Poster film={film} missing={!film.titleId} small />
-                        <span className={cx("mt-1 block text-center font-mono text-[11px]", film.titleId ? "text-muted" : "text-accent")}>
-                          {film.year}
-                        </span>
-                      </>
-                    );
-                    return (
-                      <li key={film.id} className="w-14" title={film.title}>
-                        {film.titleId ? (
-                          <Link
-                            to="/library/$titleId"
-                            params={{ titleId: String(film.titleId) }}
-                            search={link}
-                            onClick={onOpen}
-                            aria-label={film.title}
-                            className="block no-underline"
-                          >
-                            {small}
-                          </Link>
-                        ) : (
-                          small
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-                {missing(s)}
-              </Panel>
+            <li key={s.id} id={anchor(s)} data-card={s.id} className="min-w-0 scroll-mt-4">
+              {box(s, view === "compact")}
             </li>,
             target?.series === s.id && (
               <li key={`${s.id} results`} className="lg:col-span-2">
@@ -266,25 +260,55 @@ export function LibraryFilmSeries({
   );
 }
 
+/** The film a series of films takes its picture from: the first the library has. */
+const pictured = (s: Series | undefined) => s?.films.find((f) => f.titleId);
+
+/** The wide picture at the right, running out to the left. */
+function Box({ s, children }: { s: Series; children: React.ReactNode }) {
+  const [ref, seen] = useOnScreen();
+  const film = pictured(s);
+  const card = useTitleCard(film?.titleId, seen);
+  return (
+    <section ref={ref} className="relative h-full overflow-hidden rounded-2xl border border-line-2 bg-panel">
+      <div className="absolute inset-y-0 right-0 left-[22%] [mask-image:linear-gradient(90deg,transparent,#000_75%)]">
+        {(card || (seen && !film)) && (
+          <Wide src={pictureSize(card?.backdrop, "w780")} fallback={pictureSize(film?.poster ?? s.poster, "w342")} title={s.name} />
+        )}
+      </div>
+      <div className="absolute inset-0 bg-linear-to-b from-panel/40 via-panel/20 to-panel/60" />
+      <div className="@container relative px-5 pt-4 pb-3.5 [text-shadow:0_1px_8px_var(--color-panel)]">{children}</div>
+    </section>
+  );
+}
+
+function Glow({ series, store }: { series: Series[]; store: HoverStore }) {
+  const over = useHover(store, (h) => h.over);
+  const shown = series.find((s) => s.id === over) ?? series[0];
+  const film = pictured(shown);
+  const card = useTitleCard(film?.titleId);
+  const poster = pictureSize(film?.poster ?? shown?.poster, "w185");
+  return <LibraryGlow src={film && !card ? undefined : (pictureSize(card?.backdrop, "w300") ?? poster)} />;
+}
+
 export function Poster({ film, missing, small }: { film: Pick<Film, "title" | "poster">; missing?: boolean; small?: boolean }) {
-  const shape = cx("aspect-[2/3] w-full rounded-lg border border-line-2", missing && "opacity-60 grayscale");
+  const shape = cx("aspect-[2/3] w-full rounded-lg shadow-[0_6px_16px_var(--color-shadow)]", missing && "brightness-60 grayscale");
   return film.poster ? (
-    <img src={film.poster} alt="" loading="lazy" className={cx(shape, "object-cover")} />
+    <img
+      src={pictureSize(film.poster, small ? "w185" : "w342")}
+      alt=""
+      width={342}
+      height={513}
+      loading="lazy"
+      decoding="async"
+      className={cx(shape, "object-cover")}
+    />
   ) : (
     <div
       aria-hidden="true"
       style={tileStyle(film.title)}
-      className={cx(shape, "poster-tile flex items-center justify-center font-mono font-bold", small ? "text-sm" : "text-xl")}
+      className={cx(shape, "poster-tile flex overflow-hidden p-1.5 font-semibold break-words", small ? "text-xs" : "text-base")}
     >
-      {film.title.slice(0, 2).toUpperCase()}
+      {film.title}
     </div>
-  );
-}
-
-function Caption({ film }: { film: Film }) {
-  return (
-    <span className="text-[13px] leading-snug font-medium">
-      {film.title} {film.year && <span className="font-mono text-xs font-normal text-muted">{film.year}</span>}
-    </span>
   );
 }
