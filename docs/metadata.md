@@ -172,6 +172,13 @@ English one, else one in another language; an official one before others, a trai
 neither, so there the name of the trailer has to say it. Where TheTVDB has none and the title's TMDB ID is known,
 TMDB is asked, if its API key is set.
 
+## Theme songs
+
+[ThemerrDB](https://github.com/Themerr/ThemerrDB) (BSD-3-Clause), a list kept by volunteers, names a YouTube video per
+TMDB ID. namarr reads it from `themerr.lizardbyte.dev`, one file per title, and only when
+[fetching theme songs](library.md#fetching-missing-ones) is turned on. What is missing or wrong there is
+[added or corrected there](https://github.com/Themerr/ThemerrDB#-contributing).
+
 ## Episode order
 
 The rename page offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order

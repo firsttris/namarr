@@ -467,6 +467,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       tvdbApiKey: z.string().max(500).optional(),
       tvdbPin: z.string().max(100).optional(),
       omdbApiKey: z.string().max(100).optional(),
+      themeDownload: z.boolean().optional(),
       anidbClient: z
         .string()
         .max(50)
@@ -559,6 +560,7 @@ export const saveSettings = createServerFn({ method: "POST" })
       keepLanguages: data.keepLanguages ? [...new Set(data.keepLanguages.flatMap((l) => trackLanguage(l) ?? []))] : stored.keepLanguages,
     };
     setSettings(rt.db, patch);
+    if (patch.themeDownload && !stored.themeDownload) void rt.themes.run();
     if (patch.omdbApiKey !== stored.omdbApiKey) {
       rt.omdb.cancel();
       rt.omdb.forget();
@@ -597,3 +599,8 @@ export const getShellInfo = createServerFn({ method: "GET" })
     canLogout: !desktop() && authMethod(rt, getRequest().headers) === "session",
     desktop: Boolean(desktop()),
   }));
+
+/** How many titles have a theme song, and what keeps the others from getting one. */
+export const getThemesFn = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => rt.themes.status());

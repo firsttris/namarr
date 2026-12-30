@@ -218,6 +218,13 @@
       "when": 1798625927837,
       "tag": "0030_ancient_stick",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798627860575,
+      "tag": "0031_pink_kylun",
+      "breakpoints": true
     }
   ]
 }

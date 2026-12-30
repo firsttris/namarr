@@ -14,6 +14,7 @@ import { RememberedMatches } from "~/components/RememberedMatches";
 import { type Access, SourceAccess } from "~/components/SourceAccess";
 import { SubtitleSettings } from "~/components/SubtitleSettings";
 import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
+import { ThemeSongs } from "~/components/ThemeSongs";
 import { Button, cx, ErrorNote, Field, inputClass, PageHeader, Panel, Select } from "~/components/ui";
 import { WatchPeople } from "~/components/WatchPeople";
 import { authStatus, changePassword } from "~/functions/auth.functions";
@@ -115,6 +116,7 @@ function SettingsPage() {
   const [subtitles, setSubtitles] = useState<Settings["subtitles"]>(initial.subtitles);
   const [keepLanguages, setKeepLanguages] = useState(initial.keepLanguages ?? []);
   const [checksums, setChecksums] = useState<ChecksumSettings>(initial.checksums ?? CHECK_DEFAULTS);
+  const [themeDownload, setThemeDownload] = useState(initial.themeDownload ?? false);
   const [libraryScanHours, setLibraryScanHours] = useState<number>(initial.libraryScanHours ?? 0);
   const [quasarrUrl, setQuasarrUrl] = useState(initial.quasarr?.url ?? "");
   const [quasarrApiKey, setQuasarrApiKey] = useState("");
@@ -139,6 +141,7 @@ function SettingsPage() {
     subtitles,
     keepLanguages,
     checksums,
+    themeDownload,
     libraryScanHours,
     quasarrUrl,
     quasarrApiKey,
@@ -212,6 +215,7 @@ function SettingsPage() {
           subtitles,
           keepLanguages,
           checksums,
+          themeDownload,
           libraryScanHours,
           quasarr: {
             url: quasarrUrl.trim(),
@@ -338,6 +342,7 @@ function SettingsPage() {
               ))}
             </Select>
           </Field>
+          <ThemeSongs checked={themeDownload} onChange={setThemeDownload} />
         </Panel>
 
         <Panel className="flex flex-col gap-4 p-5" {...tabPanel("folders", tab)}>

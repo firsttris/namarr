@@ -130,6 +130,8 @@ export type Settings = {
   };
   /** The user's own key for OMDb; only for critics' ratings. */
   omdbApiKey?: string;
+  /** Fetch missing theme songs (ThemerrDB, YouTube) by itself; off unless turned on. */
+  themeDownload?: boolean;
   /** IMDb's daily dataset, downloaded only when turned on. */
   imdb?: {
     enabled: boolean;

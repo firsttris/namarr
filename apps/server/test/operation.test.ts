@@ -48,7 +48,7 @@ describe("Sicherung der Datenbank", () => {
     const old = openDatabase(file);
     old.$client.exec("DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)");
     // As before the newest migration
-    for (const column of ["trailer_url", "tmdb_rating", "tmdb_votes"]) old.$client.exec(`ALTER TABLE library_titles DROP COLUMN ${column}`);
+    for (const column of ["theme_state", "theme_at"]) old.$client.exec(`ALTER TABLE library_titles DROP COLUMN ${column}`);
     old.$client.close();
     openDatabase(file).$client.close();
     openDatabase(file).$client.close();

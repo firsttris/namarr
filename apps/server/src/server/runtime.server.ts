@@ -46,6 +46,7 @@ import { QuasarrService } from "./quasarr.server.ts";
 import { SampleService } from "./sample.server.ts";
 import { SubsyncService } from "./subsync.server.ts";
 import { SubtitleService } from "./subtitles.server.ts";
+import { ThemeDownloads } from "./theme-download.server.ts";
 import { TitleChecks } from "./title-check.server.ts";
 import { TracksService } from "./tracks.server.ts";
 import { Transcoder } from "./transcode.server.ts";
@@ -85,6 +86,8 @@ export type Runtime = {
   watched: WatchedService;
   cleanup: CleanupService;
   omdb: OmdbRatings;
+  /** Fetches missing theme songs, when turned on. */
+  themes: ThemeDownloads;
   subtitleSource: SubtitleSource;
   unpacker: Unpacker;
   /** Running audio conversions of the video preview. */
@@ -187,6 +190,7 @@ const LIBRARY_RESCAN_CHECK_MS = 30 * 60_000;
 const INSPECT_FIRST_MS = 60_000;
 const CHECKSUMS_EVERY_MS = 60_000;
 const EPISODES_REFRESH_MS = 6 * 3600_000;
+const THEMES_EVERY_MS = 15 * 60_000;
 
 /** Interrupted jobs whose drive is not there yet: again every half minute. Some find that out only later. */
 function resumeLoop(jobs: JobService, log: pino.Logger, waiting: InterruptedJob[]) {
@@ -281,8 +285,8 @@ export function runtime(): Runtime {
     log,
     changed: () => {
       inspect();
-      // New titles: what genres they have
-      void filmInfo.fillAll();
+      // New titles: what genres they have, and their theme songs
+      void filmInfo.fillAll().then(() => themes.run());
     },
   });
   const music: MusicLibrary = new MusicLibrary({
@@ -380,6 +384,16 @@ export function runtime(): Runtime {
     episodes: (titleId) => library.refreshSeries(titleId),
     learned: () => bus.emit({ type: "library.updated" }),
   });
+  const themes: ThemeDownloads = new ThemeDownloads({
+    db,
+    log,
+    tools: { ytdlp: env.ytdlp, ffmpeg: env.ffmpeg, qjs: env.qjs },
+    work: path.join(env.configDir, "theme-downloads"),
+    inFileQueue: (work) => jobs.inFileQueue(work),
+    settleFirst: () => jobs.settleFirst(),
+    // The demo asks nobody
+    ...(env.demo ? { missing: async () => "ytdlp" as const } : {}),
+  });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
   const omdb = new OmdbRatings({ db, log });
   const cleanup = new CleanupService({ db, watched, ratings, omdb, info: filmInfo });
@@ -460,6 +474,7 @@ export function runtime(): Runtime {
     watched,
     cleanup,
     omdb,
+    themes,
     subtitleSource: source,
     unpacker,
     transcoder,
@@ -488,6 +503,10 @@ export function runtime(): Runtime {
   // Genres of titles from before this was asked, and what is due again
   setTimeout(() => void filmInfo.fillAll(), INSPECT_FIRST_MS).unref();
   setInterval(() => void filmInfo.fillAll(), EPISODES_REFRESH_MS).unref();
+  // Does nothing unless turned on; what a stop left of a download goes first
+  fs.rmSync(path.join(env.configDir, "theme-downloads"), { recursive: true, force: true });
+  setTimeout(() => void themes.run(), INSPECT_FIRST_MS).unref();
+  setInterval(() => void themes.run(), THEMES_EVERY_MS).unref();
   // First the interrupted jobs, so that no watch folder takes the files of one that goes on. Not for long,
   // though: a drive that hangs must not keep the other folders from being watched.
   const resumed = jobs

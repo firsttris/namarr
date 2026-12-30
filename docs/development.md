@@ -81,6 +81,7 @@ initial bundle.
 | Matcher | Jaro-Winkler, year, ambiguity (The Office US/UK), grouping (one search per series), overrides, absolute numbers, lookups by ID, one entry per season |
 | Formatter / rules | template language incl. error positions, presets, snapshots; property tests (fast-check): sanitising is idempotent and never produces invalid paths, rules never change the extension |
 | Samples | real tiny videos (same frame old and new, HDR10 carried, source untouched); the service with stand-ins for ffmpeg: one at a time, cancel, time and size limit, temporary files removed |
+| Theme songs | a stand-in script for yt-dlp (arguments, environment, time limit, refusals) and stand-ins for ThemerrDB; neither it nor YouTube is ever called |
 | FileOps | in temporary folders: all actions, conflicts, quality comparison for *keep better*, backup on overwrite, undo refused for changed files, cancel in the middle of a job |
 | Unpacking | small real archives (`packages/core/test/fixtures/archives`: RAR4, RAR5, volumes, encrypted, links, `../`, a bomb), skipped without 7-Zip and its RAR part; a stand-in script (`packages/core/test/unpack-helpers.ts`) for hanging, crashing and lying programs, always |
 | Providers | TMDB, TheTVDB, TVmaze and AniDB against responses in their documented format (no live API), cache TTL, 429 retry, login, error messages, IDs from folder names |

@@ -1,5 +1,5 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
@@ -109,6 +109,8 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
         ...(askTmdb ? { infoAt: null } : {}),
+        // Another TMDB ID may have a theme song where this one had none
+        ...(input.tmdbId && input.tmdbId !== existing.tmdbId && existing.themeState === "none" ? { themeState: null } : {}),
         updatedAt: now,
       })
       .where(eq(libraryTitles.id, existing.id))
@@ -311,11 +313,13 @@ export function moveLibraryFilePath(db: AnyDb, oldPath: string, newPath: string,
 /** The titles with a file somewhere below this folder. */
 export function titlesBelow(db: AnyDb, folder: string): Pick<LibraryTitleRow, "provider" | "kind" | "externalId">[] {
   const prefix = folder.endsWith("/") ? folder : `${folder}/`;
+  // What begins with "folder/" sorts before "folder0" ("0" follows "/"): found by the index on the path, not by
+  // reading every file, which counts when this is asked for thousands of folders
   return db
     .selectDistinct({ provider: libraryTitles.provider, kind: libraryTitles.kind, externalId: libraryTitles.externalId })
     .from(libraryFiles)
     .innerJoin(libraryTitles, eq(libraryFiles.titleId, libraryTitles.id))
-    .where(sql`substr(${libraryFiles.path}, 1, length(${prefix})) = ${prefix}`)
+    .where(and(gte(libraryFiles.path, prefix), lt(libraryFiles.path, `${prefix.slice(0, -1)}0`)))
     .all();
 }
 
@@ -681,6 +685,16 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
       .where(and(sameUnit(libraryChoices, k), eq(libraryChoices.choice, "keep")))
       .run();
   });
+
+/** How many titles a video was asked for since then. */
+export function countThemeFetches(db: AnyDb, since: Date): number {
+  const asked = and(ne(libraryTitles.themeState, "none"), gt(libraryTitles.themeAt, since));
+  return db.select({ n: count() }).from(libraryTitles).where(asked).get()!.n;
+}
+
+export function setThemeState(db: AnyDb, id: number, themeState: NonNullable<LibraryTitleRow["themeState"]>, themeAt: Date): void {
+  db.update(libraryTitles).set({ themeState, themeAt }).where(eq(libraryTitles.id, id)).run();
+}
 
 export function setFilmInfo(
   db: AnyDb,
