@@ -163,7 +163,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
 
 - **A title** in the list: `id`, `kind` (`movie` or `series`), `title`, `year`, `poster` and `backdrop` (addresses
   of pictures at the metadata source, or `null`), `genres`, `runtime` in minutes (a series: what an episode usually
-  runs, or `null`), `addedAt` (ISO 8601), `fileCount` and, for a series, `episodes` (how many have a file).
+  runs, or `null`), `addedAt` (ISO 8601), `fileCount`, `imdbId` (or `null`) and, for a series,
+  `episodes` (how many have a file).
 - **The trailer** (`trailer`, only for one title) is `https://www.youtube.com/watch?v=…` or `null`: in the language of
   the settings, else English, else any other ([where it comes from](metadata.md#descriptions-and-trailers)).
 - **Ratings** (`ratings`, only for one title): `imdb: { value, votes }` (0-10), `rottenTomatoes` (percent),

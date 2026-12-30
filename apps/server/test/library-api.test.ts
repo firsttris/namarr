@@ -176,6 +176,7 @@ describe("Bibliotheks-API: lesen", () => {
       runtime: null,
       addedAt: film.addedAt!.toISOString(),
       fileCount: 1,
+      imdbId: "tt0133093",
     });
     expect(list.find((t) => t.id === series.id)).toMatchObject({ kind: "series", runtime: 52, fileCount: 1, episodes: 2, genres: [] });
   });

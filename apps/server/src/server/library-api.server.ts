@@ -50,6 +50,7 @@ export type ApiTitle = {
   fileCount: number;
   /** Series: how many episodes have a file. */
   episodes?: number;
+  imdbId: string | null;
 };
 
 export type ApiFile = {
@@ -95,7 +96,6 @@ type StoredDetail = ApiTitle & {
   /** `https://www.youtube.com/watch?v=…` */
   trailer: string | null;
   ratings: ApiRatings;
-  imdbId: string | null;
   tmdbId: string | null;
 } & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] });
 
@@ -136,6 +136,7 @@ function summary(title: LibraryTitleRow, files: FileRef[], runtimes: number[]): 
     runtime: title.kind === "movie" ? title.runtime || null : median(runtimes),
     addedAt: new Date(added).toISOString(),
     fileCount: files.length,
+    imdbId: title.imdbId,
     ...(title.kind === "series" ? { episodes: new Set(files.flatMap(episodesOfFile)).size } : {}),
   };
 }
@@ -263,7 +264,6 @@ export function titleDetail(db: Db, id: number): StoredDetail | undefined {
     overview: title.overview,
     trailer: title.trailerUrl,
     ratings: heldRatings(db, title),
-    imdbId: title.imdbId,
     tmdbId: title.tmdbId,
   };
   if (title.kind === "movie") return { ...head, kind: "movie", files: files.map(apiFile) };
