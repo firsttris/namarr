@@ -85,7 +85,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | ▶️ [Watch](https://firsttris.github.io/namarr/library.html#in-an-external-player) | Preview in the browser, or open the unchanged file in VLC, mpv and other players over a short-lived link |
 | 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
 | 💬 [Subtitles](https://firsttris.github.io/namarr/automation.html#missing-subtitles) | Missing subtitles from OpenSubtitles in your languages, by file hash or title ID, with your own account; [fits their times](https://firsttris.github.io/namarr/library.html#check-subtitles) to the sound |
-| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: an agent previews, corrects, renames and undoes like you do on the rename page |
+| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: run the library from a chat (rename, find and load what is missing or better, clean up into the trash), with preview and undo |
 
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
 [health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
@@ -254,8 +254,9 @@ tell you so ([Automation](https://firsttris.github.io/namarr/automation.html)).
 <details>
 <summary><b>Can I use Claude or other agents with namarr?</b></summary>
 
-Yes, over MCP: an agent previews, corrects, renames and undoes like you do on the rename page. Nothing moves without an
-explicit `execute_job`, and `NAMARR_MCP=readonly` leaves out every tool that changes files.
+Yes, over MCP, and it can run the library from a chat: rename with preview and undo, find what is missing and load it,
+get better versions, clean up into the trash. Nothing is deleted for good from there, and `NAMARR_MCP=readonly` leaves
+out every tool that changes files or starts a download.
 
 ```bash
 claude mcp add --transport http namarr http://localhost:8420/api/mcp --header "Authorization: Bearer <token>"

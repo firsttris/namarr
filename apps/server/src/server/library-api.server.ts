@@ -30,6 +30,7 @@ import { isExtra } from "~/lib/library-copies";
 import { SUBTITLE_LANGUAGES } from "~/lib/subtitle-languages";
 import { linkOwner } from "./auth.server.ts";
 import type { Runtime } from "./runtime.server.ts";
+import { heldRatings } from "./title-ratings.server.ts";
 
 export type ApiTitle = {
   id: number;
@@ -72,10 +73,26 @@ export type ApiEpisode = {
   files: ApiFile[];
 };
 
-export type ApiTitleDetail = ApiTitle & { overview: string | null; imdbId: string | null; tmdbId: string | null } & (
-    | { kind: "movie"; files: ApiFile[] }
-    | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] }
-  );
+/** Null: the source has none, it was not asked yet, or it is turned off in the settings. */
+export type ApiRatings = {
+  /** 0-10. */
+  imdb: { value: number; votes: number } | null;
+  /** Percent of positive reviews. */
+  rottenTomatoes: number | null;
+  /** 0-100. */
+  metacritic: number | null;
+  /** 0-10. */
+  tmdb: { value: number; votes: number } | null;
+};
+
+export type ApiTitleDetail = ApiTitle & {
+  overview: string | null;
+  /** `https://www.youtube.com/watch?v=…` */
+  trailer: string | null;
+  ratings: ApiRatings;
+  imdbId: string | null;
+  tmdbId: string | null;
+} & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] });
 
 /** What the list needs of a file. */
 type FileRef = Pick<LibraryFileRow, "season" | "episode" | "episodeEnd" | "episodes"> & { mtime: number | null; updatedAt: Date };
@@ -189,6 +206,8 @@ export function titleDetail(db: Db, id: number): ApiTitleDetail | undefined {
       runtimesOf(known),
     ),
     overview: title.overview,
+    trailer: title.trailerUrl,
+    ratings: heldRatings(db, title),
     imdbId: title.imdbId,
     tmdbId: title.tmdbId,
   };

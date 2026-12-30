@@ -7,7 +7,6 @@ import {
   getLibraryTitle,
   getSettings,
   insertOperation,
-  listCollections,
   listLibraryFiles,
   listOperationsForPaths,
   reassignLibraryTitle,
@@ -20,6 +19,7 @@ import { z } from "zod";
 import { clearFinishedDownloads, describeDownloads } from "~/server/downloads.server";
 import { archiveDuplicate } from "~/server/library.server";
 import { albumOverview } from "~/server/music-overview.server";
+import { searchFilmReleases, searchTitleReleases } from "~/server/releases.server";
 import { ratingsFor } from "~/server/title-ratings.server";
 import { authed } from "./middleware";
 
@@ -450,20 +450,7 @@ export const searchQuasarrFn = createServerFn({ method: "POST" })
         .optional(),
     }),
   )
-  .handler(async ({ data, context: { rt } }) => {
-    const title = getLibraryTitle(rt.db, data.titleId);
-    if (!title) throw new Error("Title not found in library");
-    if (!title.imdbId) throw new Error(msg("quasarr_error_noImdb"));
-    return rt.quasarr.search({
-      kind: title.kind,
-      title: title.title,
-      imdbId: title.imdbId,
-      season: data.season,
-      episode: data.episode,
-      absoluteEpisode: data.absoluteEpisode,
-      airDate: data.airDate,
-    });
-  });
+  .handler(async ({ data, context: { rt } }) => searchTitleReleases(rt, data));
 
 export const setFilmSeriesIgnoredFn = createServerFn({ method: "POST" })
   .middleware([authed])
@@ -478,15 +465,7 @@ export const setFilmSeriesIgnoredFn = createServerFn({ method: "POST" })
 export const searchFilmFn = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(z.object({ filmId: z.string().regex(/^\d{1,12}$/) }))
-  .handler(async ({ data, context: { rt } }) => {
-    const film = listCollections(rt.db)
-      .flatMap((c) => c.parts)
-      .find((p) => p.id === data.filmId);
-    if (!film) throw new Error("Film not found");
-    const found = await rt.provider({ movies: "tmdb" })?.details("movie", film.id, { language: getSettings(rt.db).language });
-    if (!found?.ids?.imdb) throw new Error(msg("quasarr_error_noImdb"));
-    return rt.quasarr.search({ kind: "movie", title: film.title, imdbId: found.ids.imdb });
-  });
+  .handler(async ({ data, context: { rt } }) => (await searchFilmReleases(rt, data.filmId)).result);
 
 export const grabQuasarrFn = createServerFn({ method: "POST" })
   .middleware([authed])

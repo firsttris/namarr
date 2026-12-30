@@ -248,6 +248,8 @@ function LibraryTitlePage() {
   }
 
   const { title, seasons, files } = detail;
+  // The stored one for a title TheTVDB has no trailer of: it came from TMDB
+  const trailerUrl = meta?.trailerUrl ?? title.trailerUrl;
   const canSearch = quasarrConfigured && Boolean(title.imdbId);
   const fmtDateTime = new Intl.DateTimeFormat(localeOf(), { dateStyle: "short", timeStyle: "short" });
   const rated = (from: string) => ratings?.list.some((r) => r.source === from && r.url);
@@ -580,8 +582,8 @@ function LibraryTitlePage() {
               {m.library_fixNames({ n: wrong })}
             </Button>
           )}
-          {meta?.trailerUrl && (
-            <a href={meta.trailerUrl} target="_blank" rel="noopener noreferrer" className={headButton}>
+          {trailerUrl && (
+            <a href={trailerUrl} target="_blank" rel="noopener noreferrer" className={headButton}>
               {m.library_trailer()}
             </a>
           )}

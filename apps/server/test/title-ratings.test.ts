@@ -3,7 +3,14 @@ import { getLibraryTitle, openDatabase, replaceImdbRatings, saveOmdbRating, setS
 import { describe, expect, it } from "vitest";
 import { ratingsFor, titleRatings } from "~/server/title-ratings.server";
 
-const film = { provider: "tmdb" as const, kind: "movie" as const, externalId: "603", imdbId: "tt0133093", title: "Face/Off & Co?" };
+const film = {
+  provider: "tmdb" as const,
+  kind: "movie" as const,
+  externalId: "603",
+  imdbId: "tt0133093",
+  tmdbId: "603",
+  title: "Face/Off & Co?",
+};
 const tomatoes = "https://www.rottentomatoes.com/search?search=Face%20Off%20%26%20Co%3F";
 const metacritic = "https://www.metacritic.com/search/Face%20Off%20%26%20Co%3F/";
 const on = { imdb: true, critics: true, key: true };
@@ -11,8 +18,7 @@ const all = {
   title: film,
   on,
   own: { rating: 8.2, votes: 26000 },
-  imdb: { rating: 8.7, votes: 2100000 },
-  omdb: { tomatoes: 83, metascore: 73 },
+  held: { imdb: { value: 8.7, votes: 2100000 }, rottenTomatoes: 83, metacritic: 73, tmdb: null },
 };
 const sources = (r: ReturnType<typeof titleRatings>) => r.list.map((x) => x.source);
 
@@ -39,13 +45,29 @@ describe("Wertungen auf der Seite eines Titels", () => {
       ["anidb", "https://anidb.net/anime/82"],
       ["tvdb", undefined],
     ] as const) {
-      const r = titleRatings({ title: { provider, kind: "series", externalId: "82", imdbId: null, title: "X" }, on, own: { rating: 7.9 } });
+      const r = titleRatings({
+        title: { provider, kind: "series", externalId: "82", imdbId: null, tmdbId: null, title: "X" },
+        on,
+        own: { rating: 7.9 },
+      });
       expect(r.list).toEqual([{ source: provider, value: 7.9, ...(url ? { url } : {}) }]);
     }
   });
 
+  it("zeigt die gespeicherte TMDB-Wertung, auch für einen Titel von TheTVDB, und nennt sie TMDB", () => {
+    const held = { imdb: null, rottenTomatoes: null, metacritic: null, tmdb: { value: 7.4, votes: 120 } };
+    const tvdb = { ...film, provider: "tvdb" as const, kind: "series" as const, externalId: "121361", tmdbId: "1399" };
+    expect(titleRatings({ title: tvdb, on, held }).list).toEqual([
+      { source: "tmdb", value: 7.4, votes: 120, url: "https://www.themoviedb.org/tv/1399" },
+    ]);
+    // Once, and as stored: the API and the MCP tools say the same
+    expect(titleRatings({ title: film, on, held, own: { rating: 8.2, votes: 26000 } }).list).toEqual([
+      { source: "tmdb", value: 7.4, votes: 120, url: "https://www.themoviedb.org/movie/603" },
+    ]);
+  });
+
   it("lässt weg, was keinen Wert hat", () => {
-    const r = titleRatings({ title: film, on, own: {}, imdb: { rating: null, votes: null }, omdb: { tomatoes: null, metascore: 73 } });
+    const r = titleRatings({ title: film, on, own: {}, held: { imdb: null, rottenTomatoes: null, metacritic: 73, tmdb: null } });
     expect(sources(r)).toEqual(["metacritic"]);
   });
 
@@ -61,20 +83,21 @@ describe("Wertungen auf der Seite eines Titels", () => {
   });
 
   it("bietet ohne IMDb-ID nichts zum Einschalten an", () => {
-    const r = titleRatings({ title: { ...film, imdbId: null }, on: { imdb: false, critics: false, key: false }, own: {} });
+    const r = titleRatings({ title: { ...film, imdbId: null }, on: { imdb: false, critics: false, key: false } });
     expect(r.missing).toBeUndefined();
   });
 
   it("nimmt die Kritikerwertung des Medienservers nur, wo OMDb keine hat, wie unter „Aufräumen“", () => {
     const jellyfin = { percent: 31, server: "jellyfin" as const };
     expect(sources(titleRatings({ ...all, critic: jellyfin }))).not.toContain("server");
-    const r = titleRatings({ ...all, omdb: undefined, critic: jellyfin });
+    const none = { ...all.held, rottenTomatoes: null, metacritic: null };
+    const r = titleRatings({ ...all, held: none, critic: jellyfin });
     expect(r.list).toContainEqual({ source: "server", value: 31, server: "jellyfin" });
     // Plex keeps Rotten Tomatoes' share
     const plex = { percent: 64, server: "plex" as const };
-    const fromPlex = titleRatings({ ...all, omdb: { tomatoes: null, metascore: null }, critic: plex });
+    const fromPlex = titleRatings({ ...all, held: none, critic: plex });
     expect(fromPlex.list).toContainEqual({ source: "tomatoes", value: 64, server: "plex", url: tomatoes, search: true });
-    expect(sources(titleRatings({ ...all, omdb: { tomatoes: 83, metascore: null }, critic: plex }))).toEqual(["imdb", "tomatoes", "tmdb"]);
+    expect(sources(titleRatings({ ...all, held: { ...all.held, metacritic: null }, critic: plex }))).toEqual(["imdb", "tomatoes", "tmdb"]);
     // With critics off, nothing of the server's either
     expect(sources(titleRatings({ ...all, on: { ...on, critics: false }, critic: jellyfin }))).toEqual(["imdb", "tmdb"]);
   });

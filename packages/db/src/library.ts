@@ -26,7 +26,14 @@ export type LibraryTitleRow = typeof libraryTitles.$inferSelect;
 export type LibraryEpisodeRow = typeof libraryEpisodes.$inferSelect;
 export type LibraryFileRow = typeof libraryFiles.$inferSelect;
 export type LibraryCollectionRow = typeof libraryCollections.$inferSelect;
-export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect;
+export type QuasarrDownloadRow = typeof quasarrDownloads.$inferSelect & {
+  /** The title looked for, where the library had none: a hint for the import, not a wish. */
+  expected?: WishOf | null;
+};
+
+/** The one column holds a wish or what was looked for; only a wish may act like one. */
+const asRow = (row: typeof quasarrDownloads.$inferSelect): QuasarrDownloadRow =>
+  row.wish?.expected ? { ...row, wish: null, expected: row.wish } : row;
 export type TitleOperationRow = typeof operations.$inferSelect;
 
 export type UpsertLibraryTitleInput = {
@@ -73,7 +80,7 @@ export type UpsertLibraryEpisodeInput = {
 };
 
 /** Raise when more is taken from a title's details, or from an episode list: rows of an earlier one are read once more. */
-export const INFO_VERSION = 1;
+export const INFO_VERSION = 2;
 export const EPISODES_VERSION = 1;
 
 /** Inserts or updates a library title, preserving user ignore flags and external IDs when not provided. */
@@ -87,6 +94,8 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
     .get();
 
   if (existing) {
+    // Its trailer and rating are TMDB's to tell (film-info.server.ts)
+    const askTmdb = existing.provider === "tvdb" && input.tmdbId && input.tmdbId !== existing.tmdbId;
     return db
       .update(libraryTitles)
       .set({
@@ -99,6 +108,7 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         order: input.order ?? existing.order,
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
+        ...(askTmdb ? { infoAt: null } : {}),
         updatedAt: now,
       })
       .where(eq(libraryTitles.id, existing.id))
@@ -416,7 +426,13 @@ export function setMovieDetails(
   now = new Date(),
 ): void {
   db.update(libraryTitles)
-    .set({ ...details, ...(imdbId ? { imdbId } : {}), detailsRefreshedAt: now })
+    .set({
+      ...details,
+      ...(imdbId ? { imdbId } : {}),
+      detailsRefreshedAt: now,
+      // With another TMDB ID, TMDB is asked for a TheTVDB film's trailer and rating (film-info.server.ts)
+      infoAt: sql`iif(${libraryTitles.provider} = 'tvdb' and ${libraryTitles.tmdbId} is not ${details.tmdbId}, null, ${libraryTitles.infoAt})`,
+    })
     .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();
 }
@@ -496,7 +512,10 @@ export function reassignLibraryTitle(db: AnyDb, id: number, next: ReassignLibrar
     if (!current) return undefined;
     // Genres and plot belong to the old match
     if (next.provider !== current.provider || next.externalId !== current.externalId)
-      tx.update(libraryTitles).set({ genres: null, overview: null, infoAt: null }).where(eq(libraryTitles.id, id)).run();
+      tx.update(libraryTitles)
+        .set({ genres: null, overview: null, trailerUrl: null, tmdbRating: null, tmdbVotes: null, infoAt: null })
+        .where(eq(libraryTitles.id, id))
+        .run();
     // What is kept or chosen goes with the title
     // "Can go" and "later" were said of the old match; only what is kept moves along
     if (next.provider !== current.provider || next.externalId !== current.externalId) {
@@ -655,7 +674,19 @@ export const removeKeep = (db: AnyDb, k: LibraryKeepKey): void =>
 export function setFilmInfo(
   db: AnyDb,
   title: Pick<LibraryTitleRow, "id" | "externalId">,
-  info: { genres?: string[]; overview?: string; backdrop?: string; imdbId?: string; language?: string },
+  info: {
+    genres?: string[];
+    overview?: string;
+    backdrop?: string;
+    imdbId?: string;
+    language?: string;
+    /** Null: the source has none. Left out: not known, what is stored stays. */
+    trailerUrl?: string | null;
+    /** TMDB's rating, never another source's. Null and left out as with the trailer. */
+    tmdb?: { rating: number; votes: number } | null;
+    /** Something could not be asked: the title is not noted as done, and asked once more. */
+    incomplete?: boolean;
+  },
   now = new Date(),
 ): void {
   db.update(libraryTitles)
@@ -665,7 +696,10 @@ export function setFilmInfo(
       ...(info.imdbId ? { imdbId: info.imdbId } : {}),
       // Never over a picture that is there: the user may have chosen it
       ...(info.backdrop ? { backdrop: sql`coalesce(${libraryTitles.backdrop}, ${info.backdrop})` } : {}),
-      infoVersion: INFO_VERSION,
+      ...(info.trailerUrl !== undefined ? { trailerUrl: info.trailerUrl } : {}),
+      ...(info.tmdb !== undefined ? { tmdbRating: info.tmdb?.rating ?? null, tmdbVotes: info.tmdb?.votes ?? null } : {}),
+      // Incomplete: not this version, so it stays due. Language and time are noted, or the episodes would be due too
+      infoVersion: info.incomplete ? sql`nullif(${libraryTitles.infoVersion}, ${INFO_VERSION})` : INFO_VERSION,
       infoLanguage: info.language ?? null,
       infoAt: now,
     })
@@ -674,6 +708,9 @@ export function setFilmInfo(
 }
 
 export type ImdbRating = typeof imdbRatings.$inferSelect;
+
+export const getImdbRating = (db: AnyDb, imdbId: string): ImdbRating | undefined =>
+  db.select().from(imdbRatings).where(eq(imdbRatings.imdbId, imdbId)).get();
 
 export const listImdbRatings = (db: AnyDb): ImdbRating[] => db.select().from(imdbRatings).all();
 
@@ -691,13 +728,10 @@ export function replaceImdbRatings(db: AnyDb, rows: ImdbRating[]): void {
 
 export type OmdbRating = typeof omdbRatings.$inferSelect;
 
-export const listOmdbRatings = (db: AnyDb): OmdbRating[] => db.select().from(omdbRatings).all();
-
-export const getImdbRating = (db: AnyDb, imdbId: string): ImdbRating | undefined =>
-  db.select().from(imdbRatings).where(eq(imdbRatings.imdbId, imdbId)).get();
-
 export const getOmdbRating = (db: AnyDb, imdbId: string): OmdbRating | undefined =>
   db.select().from(omdbRatings).where(eq(omdbRatings.imdbId, imdbId)).get();
+
+export const listOmdbRatings = (db: AnyDb): OmdbRating[] => db.select().from(omdbRatings).all();
 
 export function saveOmdbRating(db: AnyDb, row: OmdbRating): void {
   db.insert(omdbRatings).values(row).onConflictDoUpdate({ target: omdbRatings.imdbId, set: row }).run();
@@ -817,6 +851,8 @@ export function upsertQuasarrDownload(
     error?: string | null;
     /** True: asked for in "could be better", for the title of `titleId`. A row's own value changes nothing. */
     wish?: boolean | WishOf | null;
+    /** The title looked for, where the library has none (`expected` of the row). */
+    expected?: WishOf | null;
   },
   now = new Date(),
 ): QuasarrDownloadRow {
@@ -833,7 +869,8 @@ export function upsertQuasarrDownload(
     : null;
   // Loaded again by a click after it was taken off the list: a new download, and it is shown again
   const again = row.wish === false && getQuasarrDownload(db, row.id)?.wish?.unlisted;
-  return db
+  const stored = wish ?? (row.expected ? { ...row.expected, expected: true } : null);
+  const saved = db
     .insert(quasarrDownloads)
     .values({
       id: row.id,
@@ -851,7 +888,7 @@ export function upsertQuasarrDownload(
       importReady: row.importReady ?? false,
       importedJobId: row.importedJobId ?? null,
       error: row.error ?? null,
-      wish,
+      wish: stored,
       updatedAt: now,
     })
     .onConflictDoUpdate({
@@ -865,19 +902,20 @@ export function upsertQuasarrDownload(
         importReady: row.importReady ?? false,
         ...(row.importedJobId !== undefined ? { importedJobId: row.importedJobId } : {}),
         // A click in the list turns a download into a wish; the polls leave it as it is
-        ...(wish ? { wish } : {}),
-        ...(again ? { wish: null, importedJobId: null } : {}),
+        ...(stored ? { wish: stored } : {}),
+        ...(again ? { wish: stored, importedJobId: null } : {}),
         error: row.error ?? null,
         updatedAt: now,
       },
     })
     .returning()
     .get();
+  return asRow(saved);
 }
 
 /** What the page lists; `all`: also what was taken off the list and is only remembered. */
 export function listQuasarrDownloads(db: AnyDb, { all = false } = {}): QuasarrDownloadRow[] {
-  const rows = db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all();
+  const rows = db.select().from(quasarrDownloads).orderBy(desc(quasarrDownloads.createdAt)).all().map(asRow);
   return all ? rows : rows.filter((r) => !r.wish?.unlisted);
 }
 
@@ -887,11 +925,13 @@ export function listActiveQuasarrDownloads(db: AnyDb): QuasarrDownloadRow[] {
     .from(quasarrDownloads)
     .where(and(isNull(quasarrDownloads.importedJobId), notInArray(quasarrDownloads.state, ["removed"])))
     .orderBy(desc(quasarrDownloads.createdAt))
-    .all();
+    .all()
+    .map(asRow);
 }
 
 export function getQuasarrDownload(db: AnyDb, id: string): QuasarrDownloadRow | undefined {
-  return db.select().from(quasarrDownloads).where(eq(quasarrDownloads.id, id)).get();
+  const row = db.select().from(quasarrDownloads).where(eq(quasarrDownloads.id, id)).get();
+  return row && asRow(row);
 }
 
 export function markQuasarrDownloadImported(db: AnyDb, id: string, jobId: number): void {

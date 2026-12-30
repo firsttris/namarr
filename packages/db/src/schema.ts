@@ -214,6 +214,11 @@ export type WishOf = {
   dismissed?: boolean;
   /** Also taken off the list of downloads: kept only so that its files stay a wish's. */
   unlisted?: boolean;
+  /**
+   * Not a wish: only what the download was looked for, where the library has no such title yet, so that the import
+   * matches it. Stored in the same column; the rows read it as `expected` (`listQuasarrDownloads` and friends).
+   */
+  expected?: boolean;
 };
 
 /** An operation that began and is not in the history yet. */
@@ -512,6 +517,11 @@ export const libraryTitles = sqliteTable(
     /** Genres and plot as the source writes them, and when they were asked for. */
     genres: text("genres_json", { mode: "json" }).$type<string[]>(),
     overview: text("overview"),
+    /** A YouTube watch link; null: the source has none, or it was not asked yet. */
+    trailerUrl: text("trailer_url"),
+    /** What TMDB's users gave it, 0-10, and how many of them; null: none, or TMDB was not asked. */
+    tmdbRating: real("tmdb_rating"),
+    tmdbVotes: integer("tmdb_votes"),
     infoAt: integer("info_at", { mode: "timestamp_ms" }),
     /** The language genres and plot were asked in. */
     infoLanguage: text("info_language"),

@@ -90,7 +90,6 @@ const DETAILS: Record<string, TitleDetails> = {
   "693134": DUNE,
   "438631": {
     ...DUNE,
-    runtime: 155,
     rating: 7.8,
     tagline: "Es beginnt.",
     overview:

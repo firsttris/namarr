@@ -1,4 +1,7 @@
-/** What the page of a film or series says about its ratings, each under the name of whoever gave it. */
+/**
+ * Which ratings a title has: the one place for it, for the page of a film or series, the library API and the MCP
+ * tools. The page adds where each one leads, and names each after whoever gave it.
+ */
 import { type Db, getImdbRating, getOmdbRating, getSettings, type LibraryTitleRow } from "@namarr/db";
 import type { MissingRatings, TitleRating, TitleRatings } from "~/lib/ratings";
 import type { WatchedService } from "./watched.server.ts";
@@ -6,23 +9,48 @@ import type { WatchedService } from "./watched.server.ts";
 /** How long the page of a film waits for the media servers; the answer is kept for the next time. */
 const PATIENCE_MS = 500;
 
+/** What is stored about a title, and as "Clean up" nothing of a source that is turned off; null: no value. */
+export type HeldRatings = {
+  imdb: { value: number; votes: number } | null;
+  rottenTomatoes: number | null;
+  metacritic: number | null;
+  tmdb: { value: number; votes: number } | null;
+};
+
+export function heldRatings(db: Db, title: Pick<LibraryTitleRow, "imdbId" | "tmdbRating" | "tmdbVotes">): HeldRatings {
+  const { imdb, critics } = getSettings(db);
+  const voted = imdb?.enabled && title.imdbId ? getImdbRating(db, title.imdbId) : undefined;
+  const reviewed = critics?.enabled && title.imdbId ? getOmdbRating(db, title.imdbId) : undefined;
+  const rated = (value: number | null | undefined, votes: number | null | undefined) => (value != null && votes ? { value, votes } : null);
+  return {
+    imdb: rated(voted?.rating, voted?.votes),
+    rottenTomatoes: reviewed?.tomatoes ?? null,
+    metacritic: reviewed?.metascore ?? null,
+    tmdb: rated(title.tmdbRating, title.tmdbVotes),
+  };
+}
+
 type Input = {
-  title: Pick<LibraryTitleRow, "provider" | "kind" | "externalId" | "imdbId" | "title">;
+  title: Pick<LibraryTitleRow, "provider" | "kind" | "externalId" | "imdbId" | "tmdbId" | "title">;
   /** Which of the optional sources are turned on; `key`: there is one for OMDb. */
   on: { imdb: boolean; critics: boolean; key: boolean };
-  /** The rating of the title's own source. */
+  held?: HeldRatings;
+  /** The rating of the title's own source as it just said it; TMDB's counts only while none is stored. */
   own?: { rating?: number; votes?: number };
-  imdb?: { rating: number | null; votes: number | null };
-  omdb?: { tomatoes: number | null; metascore: number | null };
   /** What a media server has stored; only where OMDb has nothing, as under "Clean up". */
   critic?: { percent: number; server: "plex" | "jellyfin" | "emby" };
 };
 
-function ownUrl({ provider, kind, externalId }: Input["title"]): string | undefined {
+function ownUrl({ provider, externalId }: Input["title"]): string | undefined {
   if (!/^\d+$/.test(externalId)) return;
-  if (provider === "tmdb") return `https://www.themoviedb.org/${kind === "movie" ? "movie" : "tv"}/${externalId}`;
   if (provider === "tvmaze") return `https://www.tvmaze.com/shows/${externalId}`;
   if (provider === "anidb") return `https://anidb.net/anime/${externalId}`;
+}
+
+/** The TMDB page of a title, also of one from another source that knows its TMDB ID. */
+function tmdbUrl({ provider, kind, externalId, tmdbId }: Input["title"]): string | undefined {
+  const id = provider === "tmdb" ? externalId : tmdbId;
+  if (id && /^\d+$/.test(id)) return `https://www.themoviedb.org/${kind === "movie" ? "movie" : "tv"}/${id}`;
 }
 
 /**
@@ -37,19 +65,14 @@ function search(site: "tomatoes" | "metacritic", title: string) {
 
 const present = (value: number | null | undefined): value is number => typeof value === "number";
 
-export function titleRatings({ title, on, own, imdb, omdb, critic }: Input): TitleRatings {
+export function titleRatings({ title, on, held, own, critic }: Input): TitleRatings {
   const list: TitleRating[] = [];
   const imdbId = title.imdbId && /^tt\d+$/.test(title.imdbId) ? title.imdbId : undefined;
-  if (on.imdb && present(imdb?.rating))
-    list.push({
-      source: "imdb",
-      value: imdb.rating,
-      ...(present(imdb.votes) ? { votes: imdb.votes } : {}),
-      ...(imdbId ? { url: `https://www.imdb.com/title/${imdbId}/` } : {}),
-    });
+  if (on.imdb && held?.imdb)
+    list.push({ source: "imdb", ...held.imdb, ...(imdbId ? { url: `https://www.imdb.com/title/${imdbId}/` } : {}) });
   if (on.critics) {
-    const tomatoes = omdb?.tomatoes;
-    const metascore = omdb?.metascore;
+    const tomatoes = held?.rottenTomatoes;
+    const metascore = held?.metacritic;
     // Plex keeps Rotten Tomatoes' share, the other servers a number out of 100
     if (present(tomatoes)) list.push({ source: "tomatoes", value: tomatoes, ...search("tomatoes", title.title) });
     else if (critic?.server === "plex")
@@ -57,10 +80,11 @@ export function titleRatings({ title, on, own, imdb, omdb, critic }: Input): Tit
     if (present(metascore)) list.push({ source: "metacritic", value: metascore, ...search("metacritic", title.title) });
     else if (critic && critic.server !== "plex") list.push({ source: "server", value: critic.percent, server: critic.server });
   }
-  if (own?.rating) {
-    const url = ownUrl(title);
-    list.push({ source: title.provider, value: own.rating, ...(own.votes ? { votes: own.votes } : {}), ...(url ? { url } : {}) });
-  }
+  const fresh = own?.rating ? { value: own.rating, ...(own.votes ? { votes: own.votes } : {}) } : undefined;
+  const tmdb = held?.tmdb ?? (title.provider === "tmdb" ? fresh : undefined);
+  const link = (url: string | undefined) => (url ? { url } : {});
+  if (tmdb) list.push({ source: "tmdb", ...tmdb, ...link(tmdbUrl(title)) });
+  if (title.provider !== "tmdb" && fresh) list.push({ source: title.provider, ...fresh, ...link(ownUrl(title)) });
   // Without an ID neither could say anything about this title
   const critics = !on.critics ? "off" : !on.key ? "key" : undefined;
   const missing: MissingRatings | undefined = !imdbId
@@ -105,15 +129,17 @@ export async function ratingsFor(
     critics: Boolean(settings.critics?.enabled),
     key: Boolean(settings.omdbApiKey),
   };
-  const omdb = title.imdbId && on.critics ? getOmdbRating(db, title.imdbId) : undefined;
+  const held = heldRatings(db, title);
   const asksServer =
-    on.critics && title.kind === "movie" && settings.libraryRefresh.length > 0 && (omdb?.metascore == null || omdb.tomatoes == null);
+    on.critics &&
+    title.kind === "movie" &&
+    settings.libraryRefresh.length > 0 &&
+    (held.metacritic === null || held.rottenTomatoes === null);
   return titleRatings({
     title,
     on,
     own,
-    imdb: title.imdbId && on.imdb ? getImdbRating(db, title.imdbId) : undefined,
-    omdb,
+    held,
     critic: asksServer ? await serverCritic(watched, title.id, patience) : undefined,
   });
 }

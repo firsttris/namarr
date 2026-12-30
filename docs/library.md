@@ -63,8 +63,8 @@ At the top the backdrop, the poster, year, age rating, running time or number of
 and the description (**more** unfolds a long one). Seldom needed actions are under **More**.
 
 **Ratings** stand under the facts, each under the name of whoever gave it: [IMDb](#imdb-ratings),
-[Rotten Tomatoes and Metacritic](#rotten-tomatoes-and-metacritic) and the rating of the title's source (TMDB, TVmaze or
-AniDB; TheTVDB gives none). IMDb and the source lead to the title's page there. namarr does not hold the addresses of
+[Rotten Tomatoes and Metacritic](#rotten-tomatoes-and-metacritic), TMDB (for titles from TheTVDB too, with a TMDB key) and
+the rating of another source (TVmaze or AniDB). IMDb, TMDB and the source lead to the title's page there. namarr does not hold the addresses of
 Rotten Tomatoes and Metacritic, so those two open their search for the title. A source without a value is left out; an
 IMDb or TMDB ID without a rating keeps a plain link in the line of facts. Where IMDb or the critics' ratings are off, or
 the OMDb key is missing, a link beside them leads to that place in the settings.

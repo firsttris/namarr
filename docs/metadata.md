@@ -162,6 +162,16 @@ A dash means the value stays empty, as for a movie without a collection. The nam
 "Filmreihe" or "Collection" at the end. The age rating is the one of the country of the title language (`de-DE`: Germany); without one
 there it stays empty.
 
+## Descriptions and trailers
+
+The title page and the [library API](installation.md) show a description and a trailer of films and series. TheTVDB's
+description is the one in the title language, else the English or the original one.
+
+Trailers come from TMDB and TheTVDB and are only ever YouTube links. The one in the title language is taken, else an
+English one, else one in another language; an official one before others, a trailer before a teaser. TheTVDB marks
+neither, so there the name of the trailer has to say it. Where TheTVDB has none and the title's TMDB ID is known,
+TMDB is asked, if its API key is set.
+
 ## Episode order
 
 The rename page offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order

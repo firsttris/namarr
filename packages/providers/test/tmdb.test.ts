@@ -430,3 +430,41 @@ describe("TMDB: Folgenbild und Inhalt", () => {
     expect(calls).toHaveLength(2);
   });
 });
+
+describe("TMDB: Trailer", () => {
+  const video = (key: string, iso_639_1: string, extra: object = {}) => ({ site: "YouTube", type: "Trailer", key, iso_639_1, ...extra });
+  const source = (results: object[]) => {
+    const cache = new MemoryCache();
+    let stored = "";
+    const set = cache.set.bind(cache);
+    cache.set = async (...args) => {
+      stored += JSON.stringify(args);
+      return set(...args);
+    };
+    const { fetchImpl, calls } = fakeFetch({ "GET /3/movie/603?*": { id: 603, title: "Matrix", videos: { results } } });
+    const provider = new TmdbProvider({ apiKey: "k", language: "de-DE", fetch: fetchImpl, baseUrl: "https://api.test/3", cache });
+    const trailer = async () => (await provider.details("movie", "603", { full: true })).details!.trailerUrl;
+    return { trailer, calls, stored: () => stored };
+  };
+
+  it("fragt auch nach Videos in anderen Sprachen und hält nur den gewählten im Zwischenspeicher", async () => {
+    const { trailer, calls, stored } = source([
+      video("englisch001", "en", { official: true }),
+      video("deutsch0001", "de", { type: "Teaser" }),
+      video("clip0000001", "de", { type: "Clip", official: true }),
+      { site: "Vimeo", type: "Trailer", key: "vimeo000001", iso_639_1: "de", official: true },
+    ]);
+    expect(await trailer()).toBe("https://www.youtube.com/watch?v=deutsch0001");
+    const languages = new URL(calls[0]!.url, "https://api.test").searchParams.get("include_video_language")!.split(",");
+    expect(languages.slice(0, 3)).toEqual(["de", "en", "null"]);
+    expect(languages).toContain("ja");
+    expect(stored()).not.toMatch(/englisch001|clip0000001|vimeo000001/);
+  });
+
+  it("ohne deutschen der englische, ein kaputter Schlüssel gar keiner", async () => {
+    expect(await source([video("franzos0001", "fr", { official: true }), video("englisch001", "en")]).trailer()).toBe(
+      "https://www.youtube.com/watch?v=englisch001",
+    );
+    expect(await source([video('x"><script>', "de")]).trailer()).toBeUndefined();
+  });
+});
