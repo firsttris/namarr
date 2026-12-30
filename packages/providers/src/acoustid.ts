@@ -54,6 +54,10 @@ const LENGTH = 120;
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const URL_LOOKUP = "https://api.acoustid.org/v2/lookup";
 
+/** Only what the program needs of namarr's environment. */
+const cleanEnv = () =>
+  Object.fromEntries(["PATH", "LANG", "LC_ALL", "LD_LIBRARY_PATH"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])));
+
 /** The fingerprint of a file; `undefined`: there is no `fpcalc`. */
 export function fingerprint(file: string, { fpcalc = "fpcalc", timeoutMs = 60_000, signal }: FpcalcOptions = {}) {
   return new Promise<Fingerprint | undefined>((resolve, reject) => {
@@ -62,7 +66,7 @@ export function fingerprint(file: string, { fpcalc = "fpcalc", timeoutMs = 60_00
       fpcalc,
       // An absolute path after "--" is never taken for an option
       ["-json", "-length", String(LENGTH), "--", path.resolve(file)],
-      { timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 1 << 20, signal },
+      { timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 1 << 20, signal, env: cleanEnv() },
       (error, stdout) => {
         if (error) {
           if ((error as NodeJS.ErrnoException).code === "ENOENT") return resolve(undefined);
@@ -83,7 +87,9 @@ export function fingerprint(file: string, { fpcalc = "fpcalc", timeoutMs = 60_00
 
 /** Whether there is an `fpcalc` that starts. */
 export const hasFpcalc = (fpcalc = "fpcalc") =>
-  new Promise<boolean>((resolve) => execFile(fpcalc, ["-version"], { timeout: 10_000, killSignal: "SIGKILL" }, (error) => resolve(!error)));
+  new Promise<boolean>((resolve) =>
+    execFile(fpcalc, ["-version"], { timeout: 10_000, killSignal: "SIGKILL", env: cleanEnv() }, (error) => resolve(!error)),
+  );
 
 /** One queue for the process: server.ts and the Start bundle each carry a copy of this module. */
 const holder = globalThis as { [key: symbol]: Bottleneck | undefined };

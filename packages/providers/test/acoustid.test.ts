@@ -71,6 +71,20 @@ describe("fpcalc", () => {
     expect(await fingerprint("x.mp3", { fpcalc: path.join(dir, "missing") })).toBeUndefined();
   });
 
+  it("bekommt nur, was es braucht, und keine Zugangsdaten aus der Umgebung", async () => {
+    process.env.NAMARR_TOKEN = "top-secret-token";
+    try {
+      const script = await fpcalcThat(`printf '%s' "\${NAMARR_TOKEN-none}" > '${dir}/token'\n${GOOD}`);
+      const seen = () => fs.readFile(path.join(dir, "token"), "utf8");
+      await fingerprint("x.mp3", { fpcalc: script });
+      expect(await seen()).toBe("none");
+      await hasFpcalc(script);
+      expect(await seen()).toBe("none");
+    } finally {
+      delete process.env.NAMARR_TOKEN;
+    }
+  });
+
   it("sagt, ob es da ist und startet", async () => {
     expect(await hasFpcalc(await fpcalcThat("exit 0"))).toBe(true);
     expect(await hasFpcalc(path.join(dir, "missing"))).toBe(false);
