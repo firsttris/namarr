@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/library/titles/$titleId")({
         if (!mayUseLibrary(rt, request.headers)) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const id = Number(params.titleId);
         if (!Number.isInteger(id) || id <= 0) return Response.json({ error: "Bad request" }, { status: 400 });
-        const title = await titleAnswer(rt.db, id);
+        const title = await titleAnswer(rt, id);
         return title ? Response.json(title) : Response.json({ error: "Not found" }, { status: 404 });
       },
     },

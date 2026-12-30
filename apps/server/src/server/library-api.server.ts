@@ -203,11 +203,20 @@ export function apiFile(file: LibraryFileRow): ApiFile {
   };
 }
 
-/** `titleDetail` and what is read from the disk for it. */
-export async function titleAnswer(db: Db, id: number): Promise<ApiTitleDetail | undefined> {
+/** `titleDetail`, what is read from the disk for it and, the first time, what OMDb says about it. */
+export async function titleAnswer({ db, omdb }: Pick<Runtime, "db" | "omdb">, id: number): Promise<ApiTitleDetail | undefined> {
+  const title = getLibraryTitle(db, id);
   const detail = titleDetail(db, id);
-  return detail && { ...detail, theme: await hasTheme(db, id) };
+  if (!title || !detail) return undefined;
+  const [theme] = await Promise.all([
+    hasTheme(db, id),
+    title.imdbId && within(omdb.ask({ imdbId: title.imdbId, year: title.year }), OMDB_WAIT_MS),
+  ]);
+  return { ...detail, ratings: heldRatings(db, title), theme };
 }
+
+/** An app shows the title only with the answer. What OMDb says later is stored and there the next time. */
+const OMDB_WAIT_MS = 2500;
 
 const THEME_WAIT_MS = 2000;
 /** A drive that hangs does not hold up the title. */
