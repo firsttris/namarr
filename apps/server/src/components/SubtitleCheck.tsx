@@ -14,29 +14,27 @@ const keyOf = (titleId: number) => ["subsync", titleId];
 const STEPS = [-1000, -100, 100, 1000];
 
 /** Asks whether the subtitle files of a title, a season or one file fit. */
-export function useStartSubtitleCheck(titleId: number, season?: number, fileId?: number) {
+export function useStartSubtitleCheck(titleId: number) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => startSubsyncFn({ data: { titleId, season, fileId } }),
+    mutationFn: (only: { season?: number; fileId?: number }) => startSubsyncFn({ data: { titleId, ...only } }),
     onSettled: () => client.invalidateQueries({ queryKey: keyOf(titleId) }),
   });
 }
 
 export function SubtitleCheckButton({
   titleId,
-  season,
   fileId,
   name,
   className,
 }: {
   titleId: number;
-  season?: number;
-  fileId?: number;
+  fileId: number;
   /** What it is about, for the screen reader where several buttons say the same. */
   name?: string;
   className?: string;
 }) {
-  const start = useStartSubtitleCheck(titleId, season, fileId);
+  const start = useStartSubtitleCheck(titleId);
   return (
     <>
       <button
@@ -44,7 +42,7 @@ export function SubtitleCheckButton({
         className={className}
         aria-label={name ? `${m.subsync_button()}: ${name}` : undefined}
         disabled={start.isPending}
-        onClick={() => start.mutate()}
+        onClick={() => start.mutate({ fileId })}
       >
         {m.subsync_button()}
       </button>
@@ -54,7 +52,16 @@ export function SubtitleCheckButton({
 }
 
 /** What a check found. Nothing is written until the user says so. */
-export function SubtitleCheck({ titleId, files }: { titleId: number; files: PlayTarget[] }) {
+export function SubtitleCheck({
+  titleId,
+  files,
+  shows,
+}: {
+  titleId: number;
+  files: PlayTarget[];
+  /** Whether the check of this season, or of these files, stands here. */
+  shows: (season: number | undefined, fileIds: number[]) => boolean;
+}) {
   const client = useQueryClient();
   const query = useQuery({ queryKey: keyOf(titleId), queryFn: () => getSubsyncFn({ data: { titleId } }) });
   const close = useMutation({
@@ -76,6 +83,13 @@ export function SubtitleCheck({ titleId, files }: { titleId: number; files: Play
     before.current = state;
   }, [query.data]);
   if (!check) return <ErrorNote error={query.error} />;
+  if (
+    !shows(
+      check.season,
+      check.rows.map((r) => r.fileId),
+    )
+  )
+    return null;
   const running = check.state === "running";
   return (
     <Panel aria-labelledby={heading}>

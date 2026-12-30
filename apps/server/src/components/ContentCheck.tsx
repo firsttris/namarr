@@ -13,34 +13,16 @@ const keyOf = (titleId: number) => ["content-check", titleId];
 const full = (n: Named) => [n.title, n.code, n.episodeTitle].filter(Boolean).join(" · ");
 
 /** Asks what the files of the title on screen are, or those of one season. */
-export function useStartContentCheck(titleId: number, season?: number) {
+export function useStartContentCheck(titleId: number) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => startContentCheckFn({ data: { titleId, season } }),
+    mutationFn: (season?: number) => startContentCheckFn({ data: { titleId, season } }),
     onSettled: () => client.invalidateQueries({ queryKey: keyOf(titleId) }),
   });
 }
 
-export function ContentCheckButton({ titleId, season, className }: { titleId: number; season?: number; className?: string }) {
-  const start = useStartContentCheck(titleId, season);
-  return (
-    <>
-      <button
-        type="button"
-        className={className}
-        aria-label={season === undefined ? undefined : `${m.content_check()}: ${m.content_season({ season })}`}
-        disabled={start.isPending}
-        onClick={() => start.mutate()}
-      >
-        {m.content_check()}
-      </button>
-      <ErrorNote error={start.error} />
-    </>
-  );
-}
-
-/** What a check found. Nothing is renamed here: the ticked suggestions go to the preview. */
-export function ContentCheck({ titleId }: { titleId: number }) {
+/** `shows`: whether the check stands here; the page of a series has a place for each season. */
+export function ContentCheck({ titleId, shows }: { titleId: number; shows: (season?: number) => boolean }) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: keyOf(titleId),
@@ -66,6 +48,7 @@ export function ContentCheck({ titleId }: { titleId: number }) {
     before.current = state;
   }, [query.data]);
   if (!check) return <ErrorNote error={query.error} />;
+  if (!shows(check.season)) return null;
   const running = check.state === "running";
   return (
     <Panel aria-labelledby={heading}>

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "~/components/ConfirmDialog";
-import { ContentCheck, ContentCheckButton, useStartContentCheck } from "~/components/ContentCheck";
+import { ContentCheck, useStartContentCheck } from "~/components/ContentCheck";
 import { ConvertDialog } from "~/components/ConvertDialog";
 import { ExternalPlayerDialog } from "~/components/ExternalPlayerDialog";
 import { CheckProgress, useTitleCheck } from "~/components/FileCheck";
@@ -11,10 +11,11 @@ import { needsBetter, wantedAudio } from "~/components/FileCondition";
 import { conversionOf, FileConversion, takesOver, useConversionsEnd } from "~/components/FileConversion";
 import { FilmCollection } from "~/components/FilmCollection";
 import { InfoFiles } from "~/components/InfoFiles";
-import { FindIntroButton, IntroFinder } from "~/components/IntroFinder";
+import { IntroFinder, useStartIntro } from "~/components/IntroFinder";
 import { type FileActions, LibraryFiles } from "~/components/LibraryFileCard";
 import { episodeCode, LibrarySeasons, type SeasonView } from "~/components/LibrarySeasons";
 import { ArtworkPickerDialog, type PlayTarget, ReassignTitleDialog, VideoPreviewDialog } from "~/components/LibraryTitleModals";
+import type { MenuEntry } from "~/components/Menu";
 import { Menu } from "~/components/Menu";
 import { QuasarrResults } from "~/components/QuasarrResults";
 import { RemoveTracksDialog } from "~/components/RemoveTracksDialog";
@@ -42,7 +43,7 @@ import {
 import { listConversionsFn } from "~/functions/convert.functions";
 import { checkNfoFn } from "~/functions/nfo.functions";
 import { type CleanupSearch, cleanupSearch } from "~/lib/cleanup";
-import { localeOf } from "~/lib/i18n";
+import { localeOf, useLocalize } from "~/lib/i18n";
 import { bestFirst } from "~/lib/library-copies";
 import { type Filtered, filteredSearch } from "~/lib/library-health";
 import { type Space, searchSpace } from "~/lib/library-space";
@@ -200,6 +201,10 @@ function LibraryTitlePage() {
 
   const contentStart = useStartContentCheck(numericId);
   const subtitleStart = useStartSubtitleCheck(numericId);
+  const introStart = useStartIntro(numericId);
+  const localize = useLocalize();
+  /** The seasons on the page: what concerns one of them stands there. */
+  const [shownSeasons, setShownSeasons] = useState<number[]>([]);
 
   // OMDb is asked about this title once the page is there; its answer comes with the next look
   const askedCritics = useRef<number>(undefined);
@@ -427,8 +432,8 @@ function LibraryTitlePage() {
         title.provider === "tmdb" && { label: m.library_changeArtwork(), onSelect: () => setArtworkOpen(true) },
         title.kind === "series" && files.length > 0 && query.data.infoFiles && { label: m.nfo_open(), onSelect: () => setInfoFiles({}) },
         "line",
-        { label: m.content_check(), disabled: contentStart.isPending, onSelect: () => contentStart.mutate() },
-        hasTextSubtitles && { label: m.subsync_button(), disabled: subtitleStart.isPending, onSelect: () => subtitleStart.mutate() },
+        { label: m.content_check(), disabled: contentStart.isPending, onSelect: () => contentStart.mutate(undefined) },
+        hasTextSubtitles && { label: m.subsync_button(), disabled: subtitleStart.isPending, onSelect: () => subtitleStart.mutate({}) },
         files.length > 0 && { label: m.checksum_checkNow(), disabled: checking.busy, onSelect: () => checking.start() },
         "line",
         { label: m.library_reassign(), onSelect: () => setReassignOpen(true) },
@@ -439,6 +444,43 @@ function LibraryTitlePage() {
         },
       ]}
     />
+  );
+
+  const here = (season?: number) => season !== undefined && title.kind === "series" && shownSeasons.includes(season);
+  const elsewhere = (season?: number) => !here(season);
+  /** A check of one file is that of its season. */
+  const seasonOf = (season: number | undefined, fileIds: number[]) =>
+    season ?? (fileIds.length === 1 ? (files.find((f) => f.id === fileIds[0])?.season ?? undefined) : undefined);
+  const subtitleTargets = files.map((f) => ({ id: f.id, label: title.title, path: f.path, quality: f.quality, size: f.size }));
+  const seasonFiles = (season: number) => files.filter((f) => f.season === season).map((f) => f.id);
+  const placed = new Set(shownSeasons.flatMap(seasonFiles));
+  const otherFiles = files.filter((f) => !placed.has(f.id)).map((f) => f.id);
+
+  const seasonItems = (season: number): MenuEntry[] => [
+    { label: m.content_check(), disabled: contentStart.isPending, onSelect: () => contentStart.mutate(season) },
+    files.some((f) => f.season === season && /\.mkv$/i.test(f.path)) && {
+      label: m.intro_find(),
+      disabled: introStart.isPending,
+      onSelect: () => introStart.mutate(season),
+    },
+    files.some((f) => f.season === season && canRetime(f.id)) && {
+      label: m.subsync_button(),
+      disabled: subtitleStart.isPending,
+      onSelect: () => subtitleStart.mutate({ season }),
+    },
+  ];
+
+  const below = (season: number) => (
+    <>
+      <ErrorNote error={contentStart.variables === season ? contentStart.error : null} />
+      <ErrorNote error={introStart.variables === season && introStart.error ? localize(introStart.error.message) : null} />
+      <ErrorNote error={subtitleStart.variables?.season === season ? subtitleStart.error : null} />
+      <ContentCheck titleId={numericId} shows={(s) => s === season} />
+      <IntroFinder titleId={numericId} shows={(s) => s === season} />
+      <SubtitleCheck titleId={numericId} files={subtitleTargets} shows={(s, ids) => seasonOf(s, ids) === season} />
+      <TrackTasks fileIds={seasonFiles(season)} />
+      <TrackTasks kind="chapters" fileIds={seasonFiles(season)} />
+    </>
   );
 
   return (
@@ -560,14 +602,12 @@ function LibraryTitlePage() {
         <ErrorNote error={toggleTitle.error ?? refreshSeries.error ?? openWorkbench.error ?? contentStart.error ?? subtitleStart.error} />
       </TitleHead>
 
-      <CheckProgress titleId={numericId} check={checking} />
-
-      <ContentCheck titleId={numericId} />
-
-      <SubtitleCheck
-        titleId={numericId}
-        files={files.map((f) => ({ id: f.id, label: title.title, path: f.path, quality: f.quality, size: f.size }))}
-      />
+      <div className="flex flex-col gap-5 empty:hidden">
+        <CheckProgress titleId={numericId} check={checking} />
+        <ContentCheck titleId={numericId} shows={elsewhere} />
+        <SubtitleCheck titleId={numericId} files={subtitleTargets} shows={(s, ids) => elsewhere(seasonOf(s, ids))} />
+        {title.kind === "series" && <IntroFinder titleId={numericId} shows={elsewhere} />}
+      </div>
 
       {resultsAt("title")}
 
@@ -596,10 +636,9 @@ function LibraryTitlePage() {
         <InfoFiles key={infoFiles.only?.join() ?? "all"} titleId={numericId} only={infoFiles.only} onClose={() => setInfoFiles(null)} />
       )}
 
-      {title.kind === "series" && <IntroFinder titleId={numericId} />}
-
-      <TrackTasks fileIds={files.map((f) => f.id)} />
-      {title.kind === "series" && <TrackTasks kind="chapters" fileIds={files.map((f) => f.id)} />}
+      {/* Of files whose season is not on the page */}
+      <TrackTasks fileIds={otherFiles} />
+      {title.kind === "series" && <TrackTasks kind="chapters" fileIds={otherFiles} />}
 
       {title.kind === "movie" ? (
         <>
@@ -620,22 +659,9 @@ function LibraryTitlePage() {
           doubtful={detail.doubtful}
           key={titleId}
           error={rowError}
-          seasonAction={(season) => (
-            <>
-              <ContentCheckButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
-              {files.some((f) => f.season === season && /\.mkv$/i.test(f.path)) && (
-                <FindIntroButton titleId={numericId} season={season} className={buttonClass({ size: "sm" })} />
-              )}
-              {files.some((f) => f.season === season && canRetime(f.id)) && (
-                <SubtitleCheckButton
-                  titleId={numericId}
-                  season={season}
-                  name={m.library_season({ n: season })}
-                  className={buttonClass({ size: "sm" })}
-                />
-              )}
-            </>
-          )}
+          seasonItems={seasonItems}
+          below={below}
+          onShown={setShownSeasons}
           seasons={seasons}
           files={files}
           title={title.title}
