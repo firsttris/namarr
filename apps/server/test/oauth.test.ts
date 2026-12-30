@@ -182,7 +182,7 @@ describe("Chat-Programme anmelden (OAuth)", () => {
     expect(registered.status).toBe(201);
     const { client_id } = (await registered.json()) as { client_id: string };
     const consent = await inspectConsent(rt, browser(), query(client_id));
-    expect(consent).toMatchObject({ clientName: "Claude", redirectHost: "claude.ai", user: "anna" });
+    expect(consent).toMatchObject({ clientName: "Claude", redirectHost: "claude.ai", user: "anna", canChange: true, canLoad: false });
     const { redirect } = await decideConsent(rt, browser(), consent.request, true);
     const back = new URL(redirect);
     expect(back.origin + back.pathname).toBe(CALLBACK);
@@ -205,6 +205,28 @@ describe("Chat-Programme anmelden (OAuth)", () => {
     expect(await status(second.access_token)).toBe(401);
     expect((await refresh(client_id, second.refresh_token)).status).toBe(400);
     expect(await listConnections(rt, browser({}, "GET"))).toEqual([]);
+  });
+
+  it("die Zustimmung sagt, was das Programm darf: ändern und laden nur, wenn namarr es zulässt", async () => {
+    const { client_id } = (await (await register()).json()) as { client_id: string };
+    const rights = async () => {
+      const { canChange, canLoad } = await inspectConsent(rt, browser(), query(client_id));
+      return { canChange, canLoad };
+    };
+    setSettings(db, { quasarr: { url: "http://quasarr:8080", apiKey: "k" } });
+    expect(await rights()).toEqual({ canChange: true, canLoad: true });
+    rt = runtimeWith({ NAMARR_MCP: "readonly" });
+    expect(await rights()).toEqual({ canChange: false, canLoad: false });
+  });
+
+  it("hinter einem Proxy-Login ohne Konto nennt die Zustimmung keinen Namen", async () => {
+    db.$client.exec("DELETE FROM users");
+    rt = runtimeWith({ NAMARR_AUTH_HEADER: "remote-user" });
+    const { client_id } = (await (await register()).json()) as { client_id: string };
+    const proxy = request("/_serverFn/x", { method: "POST", headers: { "remote-user": "anna", "sec-fetch-site": "same-origin" } });
+    const consent = await inspectConsent(rt, proxy, query(client_id));
+    expect(consent.user).toBeUndefined();
+    await expect(decideConsent(rt, proxy, consent.request, true)).resolves.toHaveProperty("redirect");
   });
 
   it("die 401 von /api/mcp nennt, wo die Beschreibung liegt", async () => {

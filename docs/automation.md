@@ -258,19 +258,20 @@ has to be **reachable from the internet** over `https` with a valid certificate;
 in a VPN does not do. To limit who gets through, see
 [Anthropic's IP addresses](https://platform.claude.com/docs/en/api/ip-addresses).
 
-1. In namarr's settings, enter the **Public address of namarr** (`https://…`) and turn on the sign-in of chat
-   programs. It is off until you do.
-2. In Claude, add a custom connector with the address `https://namarr.example/api/mcp` (yours, exactly as in step 1,
-   plus `/api/mcp`). Claude Code can do the same: `claude mcp add --transport http namarr
+1. Under **Settings → Notifications**, enter the **Public address of namarr** (`https://…`) and save.
+2. Under **Settings → API access → Connect the Claude app**, turn on **Chat programs may sign in**. It is off until
+   you do.
+3. In Claude, add a custom connector under **Connectors** with the address shown there (your public address plus
+   `/api/mcp`). Claude Code can do the same: `claude mcp add --transport http namarr
    https://namarr.example/api/mcp`, then `/mcp` to sign in.
-3. namarr opens in your browser. Sign in, check the program's name and where it goes back to, and allow it.
+4. namarr opens in your browser. Sign in, check the program's name and where it goes back to, and **Allow** it.
 
 A connected program gets what an MCP token gets, and nothing else of namarr: its sign-in opens `/api/mcp` only, not the
 API or the settings. `NAMARR_MCP=readonly` applies to it, `NAMARR_MCP=off` and the desktop app have no such sign-in.
 Only Claude's own return addresses (`claude.ai`, `claude.com`, and this computer for Claude Code) can register.
 
-**Disconnect** in namarr's settings, where each connection shows its name, since when and when it was last used; it
-ends at once. Turning the sign-in off or changing your password ends all of them. A connection not used for 30 days
+**Disconnect** under **Settings → API access**, where each connection shows its name, since when and when it was last
+used; it ends at once. Turning the sign-in off or changing your password ends all of them. A connection not used for 30 days
 ends on its own.
 
 **Behind a reverse proxy with its own login** (Authelia, Authentik, …), Claude cannot pass that login. Let these paths

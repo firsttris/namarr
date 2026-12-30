@@ -186,9 +186,10 @@ function person(rt: Runtime, request: Request) {
   const method = authMethod(rt, request.headers);
   if (crossSiteRefusal(request, method, () => getSettings(rt.db).publicUrl)) throw new Error(msg("connectors_error_crossSite"));
   const session = sessionToken(request.headers);
+  const account = getUser(rt.db)?.name;
   const proxyUser = method === "proxy" ? request.headers.get(rt.env.authHeader!)! : undefined;
-  const user = proxyUser ?? getUser(rt.db)!.name;
-  return { user, owner: method === "proxy" ? `proxy:${user}` : hashSessionToken(session!) };
+  const user = proxyUser ?? account!;
+  return { user, account, owner: method === "proxy" ? `proxy:${user}` : hashSessionToken(session!) };
 }
 
 /** A program's own name, without control or direction characters that would make it read as something else. */
@@ -207,7 +208,11 @@ export type ConsentRequest = {
   clientName: string;
   /** The host the answer goes back to (`claude.ai`; `localhost` for a program on this computer). */
   redirectHost: string;
-  user: string;
+  /** The account that is signed in; none behind a proxy login without one. */
+  user?: string;
+  /** Whether the program may change files, and load releases (not with NAMARR_MCP=readonly; loading needs Quasarr). */
+  canChange: boolean;
+  canLoad: boolean;
 };
 
 /** What the consent page shows for the query of an authorization request. */
@@ -223,7 +228,9 @@ export async function inspectConsent(rt: Runtime, request: Request, query: strin
     request: id,
     clientName: shownName(checked.clientName),
     redirectHost: new URL(checked.redirectUri).hostname,
-    user: who.user,
+    user: who.account,
+    canChange: rt.env.mcp === "on",
+    canLoad: rt.env.mcp === "on" && Boolean(getSettings(rt.db).quasarr?.url),
   };
 }
 

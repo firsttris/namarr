@@ -35,7 +35,7 @@ function RootComponent() {
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: false, retry: 1 } } }),
   );
   const { lang } = Route.useLoaderData();
-  const bare = useRouterState({ select: (s) => s.location.pathname === "/login" });
+  const bare = useRouterState({ select: (s) => s.location.pathname === "/login" || s.location.pathname === "/connect" });
   // Started again while signed in, the desktop window still carries its token in the address; the
   // login page reads it itself (it may mount after this)
   useEffect(() => {

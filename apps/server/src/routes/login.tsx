@@ -1,8 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
-import { LanguageSwitch } from "~/components/AppShell";
-import { Logo } from "~/components/icons";
-import { ThemeSwitch } from "~/components/ThemeSwitch";
+import { useEffect, useState } from "react";
+import { AuthCard } from "~/components/AuthCard";
 import { Button, cx, ErrorNote, Field, inputClass } from "~/components/ui";
 import { authStatus, desktopLogin, login, setup } from "~/functions/auth.functions";
 import { safeNext } from "~/lib/next";
@@ -19,40 +17,6 @@ export const Route = createFileRoute("/login")({
 /** The desktop window's token, from the address fragment (`#desktop=…`, never sent to the server). */
 export const DESKTOP_HASH = "#desktop=";
 const desktopToken = () => (window.location.hash.startsWith(DESKTOP_HASH) ? window.location.hash.slice(DESKTOP_HASH.length) : "");
-
-/** The card of the login page: name, language and theme, then the content. */
-function Card({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: React.FormEvent) => void }) {
-  const head = (
-    <>
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-fill">
-          <Logo />
-        </div>
-        <div className="m-0 flex-grow font-display text-[22px] font-bold">namarr</div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <LanguageSwitch />
-        <ThemeSwitch />
-      </div>
-    </>
-  );
-  const className = "flex w-full max-w-[380px] flex-col gap-4 rounded-[14px] border border-line bg-panel p-6";
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-bg p-4">
-      {onSubmit ? (
-        <form className={className} onSubmit={onSubmit}>
-          {head}
-          {children}
-        </form>
-      ) : (
-        <div className={className}>
-          {head}
-          {children}
-        </div>
-      )}
-    </main>
-  );
-}
 
 function Login() {
   const { next } = Route.useSearch();
@@ -82,25 +46,25 @@ function Login() {
 
   if (status.desktop) {
     return (
-      <Card>
+      <AuthCard>
         <p className="m-0 text-sm text-soft">{auto ? m.login_desktopSigningIn() : m.login_desktop()}</p>
         <ErrorNote error={error} />
-      </Card>
+      </AuthCard>
     );
   }
 
   const isSetup = status.setup;
   if (isSetup && status.setupGuard === "proxy") {
     return (
-      <Card>
+      <AuthCard>
         <h1 className="m-0 text-base font-semibold">{m.login_setup()}</h1>
         <p className="m-0 text-sm text-soft">{m.login_setupViaProxy()}</p>
-      </Card>
+      </AuthCard>
     );
   }
 
   return (
-    <Card
+    <AuthCard
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -181,6 +145,6 @@ function Login() {
       <Button type="submit" variant="accent" size="lg" disabled={busy}>
         {isSetup ? m.login_createUser() : m.login_submit()}
       </Button>
-    </Card>
+    </AuthCard>
   );
 }
