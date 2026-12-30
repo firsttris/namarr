@@ -8,6 +8,7 @@ import { cancelJob } from "~/functions/jobs.functions";
 import { useLive } from "~/lib/events";
 import { num } from "~/lib/format";
 import { localeOf, useLocalize } from "~/lib/i18n";
+import { joinJobs, NO_RUN, type Run, seenRunning } from "~/lib/library-run";
 import * as m from "~/paraglide/messages";
 
 type Library = Awaited<ReturnType<typeof getLibrary>>;
@@ -55,15 +56,7 @@ export function useRefresh(folders: Folder[]) {
       : [];
   });
 
-  type Run = {
-    jobs: { jobId: number; name: string }[];
-    failed: { name: string; error: unknown }[];
-    /** Still being collected: what is seen running now belongs to it, else it starts a new one. */
-    open: boolean;
-  };
-  const NONE: Run = { jobs: [], failed: [], open: false };
-  const [run, setRun] = useState<Run>(NONE);
-  const join = (a: Run["jobs"], b: Run["jobs"]) => [...new Map([...a, ...b].map((j) => [j.jobId, j])).values()];
+  const [run, setRun] = useState<Run>(NO_RUN);
   const busy = running.length > 0;
   const seen = running.map((r) => `${r.folder.check!.jobId}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: only what runs counts
@@ -74,7 +67,7 @@ export function useRefresh(folders: Folder[]) {
       return;
     }
     const now = running.map((x) => ({ jobId: x.folder.check!.jobId, name: x.folder.name }));
-    setRun((r) => (r.open ? { ...r, jobs: join(r.jobs, now) } : { jobs: now, failed: [], open: true }));
+    setRun((r) => seenRunning(r, now));
   }, [seen, busy]);
 
   const start = useMutation({
@@ -91,10 +84,10 @@ export function useRefresh(folders: Folder[]) {
       }
       return { jobs, failed };
     },
-    onMutate: () => setRun({ ...NONE, open: true }),
+    onMutate: () => setRun({ ...NO_RUN, open: true }),
     onSuccess: async (result) => {
       // Small folders are read before the page hears of them: they count all the same
-      setRun((r) => ({ jobs: join(r.jobs, result.jobs), failed: result.failed, open: true }));
+      setRun((r) => ({ jobs: joinJobs(r.jobs, result.jobs), failed: result.failed, open: true }));
       await qc.invalidateQueries({ queryKey: ["library"] });
       const now = qc.getQueryData<Library>(["library"]);
       if (!now?.folders.some((f) => isAnalyzing(f.check?.status ?? ""))) setRun((r) => ({ ...r, open: false }));
@@ -117,7 +110,7 @@ export function useRefresh(folders: Folder[]) {
     finished: busy || start.isPending ? undefined : run,
     start: (which: Folder[] = folders) => start.mutate(which),
     cancel: () => cancel.mutate(),
-    hide: () => setRun(NONE),
+    hide: () => setRun(NO_RUN),
     error: cancel.error,
   };
 }

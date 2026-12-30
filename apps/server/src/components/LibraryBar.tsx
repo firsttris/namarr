@@ -381,6 +381,7 @@ export function LibraryBar<S extends string, O extends string>({
                     }}
                   >
                     <YearPicker
+                      field
                       key={left}
                       years={years}
                       value={period.year === undefined ? undefined : [period.year, period.until ?? period.year]}

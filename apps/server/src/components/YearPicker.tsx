@@ -10,10 +10,13 @@ export function YearPicker({
   years,
   value,
   onChange,
+  field,
 }: {
   years: Set<number>;
   value: [number, number] | undefined;
   onChange: (years: [number, number] | undefined) => void;
+  /** Stands among selects and looks like one: the text at the left, their arrow at the right. */
+  field?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -64,10 +67,12 @@ export function YearPicker({
         onClick={() => setOpen(!open)}
         className={cx(
           "h-11 cursor-pointer rounded-lg border bg-field px-3 text-[13px]",
+          field && "bg-[image:var(--select-arrow)] bg-[length:0.75rem] bg-[position:right_0.7rem_center] bg-no-repeat pr-8 text-left",
           value ? "border-accent text-accent" : "border-line-3 text-ink",
         )}
       >
-        {label} <span aria-hidden="true">▾</span>
+        {label}
+        {!field && <span aria-hidden="true"> ▾</span>}
       </button>
       {open && (
         <div

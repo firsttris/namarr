@@ -156,6 +156,20 @@ test("Mediathek: Filter im Fenster – Fokus, Escape, Klick daneben, Chips und A
   await expect(page).not.toHaveURL(/filter=/);
 });
 
+test("Mediathek: das Jahr sieht im Filter aus wie die Auswahlfelder daneben", async ({ page }) => {
+  await page.goto("/library");
+  await page.getByRole("button", { name: /^Filter(?! entfernen)/ }).click();
+  const panel = page.getByRole("dialog", { name: "Filter" });
+  const look = (el: Element) => {
+    const s = getComputedStyle(el);
+    return [s.backgroundImage, s.backgroundPosition, s.paddingLeft, s.borderColor, s.backgroundColor, s.borderRadius, s.height];
+  };
+  const year = panel.getByRole("button", { name: "Alle Jahre" });
+  await expect(year).toHaveCSS("text-align", "left");
+  await expect(year).toHaveText("Alle Jahre");
+  expect(await year.evaluate(look)).toEqual(await panel.getByLabel("Genre").evaluate(look));
+});
+
 test("Mediathek: am Handy ist der Filter ein Blatt von unten, mit der Sortierung darin", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   await page.goto("/library");
