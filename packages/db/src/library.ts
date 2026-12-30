@@ -693,6 +693,12 @@ export type OmdbRating = typeof omdbRatings.$inferSelect;
 
 export const listOmdbRatings = (db: AnyDb): OmdbRating[] => db.select().from(omdbRatings).all();
 
+export const getImdbRating = (db: AnyDb, imdbId: string): ImdbRating | undefined =>
+  db.select().from(imdbRatings).where(eq(imdbRatings.imdbId, imdbId)).get();
+
+export const getOmdbRating = (db: AnyDb, imdbId: string): OmdbRating | undefined =>
+  db.select().from(omdbRatings).where(eq(omdbRatings.imdbId, imdbId)).get();
+
 export function saveOmdbRating(db: AnyDb, row: OmdbRating): void {
   db.insert(omdbRatings).values(row).onConflictDoUpdate({ target: omdbRatings.imdbId, set: row }).run();
 }

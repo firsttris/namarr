@@ -113,7 +113,7 @@ export type Settings = {
     goodRating?: number;
     apart?: number;
   };
-  /** Metacritic ratings in "Clean up", off unless turned on; and what namarr asked OMDb. */
+  /** Critics' ratings, off unless turned on; and what namarr asked OMDb. */
   critics?: {
     enabled: boolean;
     /** The day (UTC) of `used`, and how many requests went to OMDb on it. */
@@ -122,8 +122,8 @@ export type Settings = {
     error?: string;
     /** OMDb turned the key down: nothing is asked until it changes or somebody says to try again. */
     rejected?: boolean;
-    /** Films were left without an answer: worth looking again without the page being open. */
-    pending?: boolean;
+    /** Films or series were left without an answer: worth looking again without the page being open. */
+    titlesPending?: boolean;
     /** When OMDb last failed to answer. */
     failedAt?: number;
   };

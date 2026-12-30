@@ -404,7 +404,7 @@ test("Metacritic kommt erst nach dem Einschalten dazu, und der Schlüssel kommt 
   await page.getByRole("button", { name: "Kritikerwertungen einschalten" }).click();
   await page.getByLabel("OMDb-Schlüssel (Kritikerwertungen)").fill("e2esecret");
   await page.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText(/OMDb: (\d+) von \1 Filmen geladen\./)).toBeVisible();
+  await expect(page.getByText(/OMDb: (\d+) von \1 Filmen und Serien geladen\./)).toBeVisible();
   await page.reload();
   expect(await page.content()).not.toContain("e2esecret");
   await page.goto("/library?tab=cleanup");

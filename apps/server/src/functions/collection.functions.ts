@@ -20,6 +20,7 @@ import { z } from "zod";
 import { clearFinishedDownloads, describeDownloads } from "~/server/downloads.server";
 import { archiveDuplicate } from "~/server/library.server";
 import { albumOverview } from "~/server/music-overview.server";
+import { ratingsFor } from "~/server/title-ratings.server";
 import { authed } from "./middleware";
 
 const id = z.number().int().positive();
@@ -121,6 +122,8 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
     const settings = getSettings(rt.db);
     const subtitlesEnabled = Boolean(settings.subtitles.enabled && settings.subtitles.apiKey);
     let meta: TitleDetails | undefined;
+    /** The rating of the title's own source, with the votes where it says. */
+    let own: { rating?: number; votes?: number } | undefined;
     let sidecars: TitleSidecarSummary = { subtitlesByFileId: {}, extras: [] };
     let history: {
       id: number;
@@ -140,6 +143,7 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
           .details(detail.title.kind, detail.title.externalId, { language: settings.language, full: true })
           .catch(() => undefined);
         meta = full?.details;
+        own = full && { rating: full.details?.rating ?? full.rating, votes: full.votes };
       }
       if (detail.title.backdrop) {
         meta = { ...meta, backdrop: detail.title.backdrop };
@@ -182,6 +186,9 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       },
       detail,
       meta,
+      ratings: detail ? await ratingsFor(rt, detail.title, own) : undefined,
+      /** OMDb has no answer about this title yet and may be asked: the page does so once it is there. */
+      askCritics: Boolean(detail?.title.imdbId && rt.omdb.due({ imdbId: detail.title.imdbId, year: detail.title.year })),
       subtitlesEnabled,
       subtitleFileIds,
       sidecars,
@@ -191,6 +198,15 @@ export const getTitleDetailFn = createServerFn({ method: "GET" })
       /** Plex reads info files only with an agent of its own: with Plex alone they are not offered. */
       infoFiles: !settings.libraryRefresh.length || settings.libraryRefresh.some((t) => t.kind !== "plex"),
     };
+  });
+
+/** Asks OMDb about the one title whose page is open; returns once it has answered, or cannot. */
+export const askCriticsFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ titleId: id }))
+  .handler(async ({ data, context: { rt } }) => {
+    const title = getLibraryTitle(rt.db, data.titleId);
+    if (title?.imdbId) await rt.omdb.ask({ imdbId: title.imdbId, year: title.year });
   });
 
 /** Creates a workbench preview job scoped exclusively to the files of a single library title. */
