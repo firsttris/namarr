@@ -9,12 +9,12 @@ import { LibraryStorage } from "~/components/LibraryStorage";
 import { LibraryTrash } from "~/components/LibraryTrash";
 import { LibraryUpcoming } from "~/components/LibraryUpcoming";
 import { LibraryUpgrade } from "~/components/LibraryUpgrade";
-import { Tabs, tabId, tabPanelId } from "~/components/Tabs";
 import { PageHeader } from "~/components/ui";
 import { getLibrary } from "~/functions/check.functions";
 import { getLibraryOverview } from "~/functions/collection.functions";
 import { cleanupSearch } from "~/lib/cleanup";
-import { type LibraryTab, librarySearch } from "~/lib/library-address";
+import { type LibraryTab, librarySearch, shownTab } from "~/lib/library-address";
+import { useTitle } from "~/lib/title";
 import * as m from "~/paraglide/messages";
 
 export const Route = createFileRoute("/library")({
@@ -61,93 +61,82 @@ function Library() {
     else setPanel(true);
   }, [legacy, navigate, search]);
 
-  const tabs: { id: LibraryTab; label: string }[] = [
-    { id: "overview", label: m.library_tabOverview() },
-    { id: "upgrade", label: m.library_tabUpgrade() },
-    { id: "upcoming", label: m.library_tabUpcoming() },
-    { id: "storage", label: m.library_tabStorage() },
-    { id: "cleanup", label: m.library_tabCleanup() },
-    { id: "trash", label: m.library_tabTrash() },
-  ];
-  // An old link to the downloads has left before this
-  const requested = legacy || !search.tab || search.tab === "check" ? "overview" : (search.tab as LibraryTab);
-  const tab: LibraryTab = tabs.some((t) => t.id === requested) ? requested : "overview";
+  const tab = shownTab(search);
+  const names: Record<Exclude<LibraryTab, "overview">, string> = {
+    upcoming: m.library_tabUpcoming(),
+    upgrade: m.library_tabUpgrade(),
+    storage: m.library_tabStorage(),
+    cleanup: m.library_tabCleanup(),
+    trash: m.library_tabTrash(),
+  };
+
+  if (tab === "overview")
+    return (
+      <LibraryOverview
+        head={{
+          title: (
+            <>
+              <Heading />
+              <RefreshHeader folders={data.folders} scanHours={data.scanHours} refresh={refresh} open={panel} onOpen={setPanel} />
+            </>
+          ),
+          notice: (
+            <div className="empty:hidden">
+              <RefreshLine folders={data.folders} refresh={refresh} />
+            </div>
+          ),
+        }}
+        titles={overviewQuery.data.titles}
+        filmSeries={overviewQuery.data.filmSeries}
+        albums={overviewQuery.data.albums}
+        canSearch={overviewQuery.data.quasarrConfigured}
+        inspection={overviewQuery.data.inspection}
+        titleLanguage={overviewQuery.data.language}
+        search={search}
+        // From the address of that moment: the search field reports late
+        onChange={(next) => void navigate({ search: (now) => ({ ...now, tab: "overview", ...next }), replace: true, resetScroll: false })}
+        folders={data.folders}
+        refresh={refresh}
+      />
+    );
 
   return (
     <>
-      <PageHeader title={m.library_title()} subtitle={tab === "upgrade" ? m.upgrade_intro() : m.library_subtitle()}>
-        {tab === "overview" && (
-          <RefreshHeader folders={data.folders} scanHours={data.scanHours} refresh={refresh} open={panel} onOpen={setPanel} />
-        )}
-      </PageHeader>
-      <Tabs
-        label={m.library_title()}
-        prefix="library"
-        tabs={tabs}
-        value={tab}
-        onChange={(next) => navigate({ search: { ...search, folder: undefined, tab: next }, replace: true })}
-      />
-      {tab === "overview" && (
-        <div role="tabpanel" id={tabPanelId("library", "overview")} aria-labelledby={tabId("library", "overview")}>
-          <div className="mb-4 empty:hidden">
-            <RefreshLine folders={data.folders} refresh={refresh} />
-          </div>
-          <LibraryOverview
-            titles={overviewQuery.data.titles}
-            filmSeries={overviewQuery.data.filmSeries}
-            albums={overviewQuery.data.albums}
-            canSearch={overviewQuery.data.quasarrConfigured}
-            inspection={overviewQuery.data.inspection}
-            titleLanguage={overviewQuery.data.language}
-            search={search}
-            // From the address of that moment: the search field reports late
-            onChange={(next) =>
-              void navigate({ search: (now) => ({ ...now, tab: "overview", ...next }), replace: true, resetScroll: false })
-            }
-            folders={data.folders}
-            refresh={refresh}
-          />
-        </div>
-      )}
+      <PageHeader title={names[tab]} subtitle={tab === "upgrade" ? m.upgrade_intro() : undefined} />
       {tab === "upgrade" && (
-        <div role="tabpanel" id={tabPanelId("library", "upgrade")} aria-labelledby={tabId("library", "upgrade")}>
-          <LibraryUpgrade
-            search={search}
-            onChange={(next) => navigate({ search: { ...search, ...next }, replace: true, resetScroll: false })}
-          />
-        </div>
+        <LibraryUpgrade
+          search={search}
+          onChange={(next) => navigate({ search: { ...search, ...next }, replace: true, resetScroll: false })}
+        />
       )}
-      {tab === "upcoming" && (
-        <div role="tabpanel" id={tabPanelId("library", "upcoming")} aria-labelledby={tabId("library", "upcoming")}>
-          <LibraryUpcoming upcoming={overviewQuery.data.upcoming} />
-        </div>
-      )}
+      {tab === "upcoming" && <LibraryUpcoming upcoming={overviewQuery.data.upcoming} />}
       {tab === "storage" && (
-        <div role="tabpanel" id={tabPanelId("library", "storage")} aria-labelledby={tabId("library", "storage")}>
-          <LibraryStorage
-            titles={overviewQuery.data.titles}
-            inspection={overviewQuery.data.inspection}
-            space={search.space}
-            tracks={overviewQuery.data.tracks}
-            // A step of its own, so that the browser's back button leads up again
-            onSpace={(space) => navigate({ search: { ...search, tab: "storage", space }, resetScroll: false })}
-          />
-        </div>
+        <LibraryStorage
+          titles={overviewQuery.data.titles}
+          inspection={overviewQuery.data.inspection}
+          space={search.space}
+          tracks={overviewQuery.data.tracks}
+          // A step of its own, so that the browser's back button leads up again
+          onSpace={(space) => navigate({ search: { ...search, tab: "storage", space }, resetScroll: false })}
+        />
       )}
       {tab === "cleanup" && (
-        <div role="tabpanel" id={tabPanelId("library", "cleanup")} aria-labelledby={tabId("library", "cleanup")}>
-          <Cleanup
-            search={cleanupSearch(search)}
-            onSearch={(next) => navigate({ search: { ...search, tab: "cleanup", ...next }, replace: true, resetScroll: false })}
-          />
-        </div>
+        <Cleanup
+          search={cleanupSearch(search)}
+          onSearch={(next) => navigate({ search: { ...search, tab: "cleanup", ...next }, replace: true, resetScroll: false })}
+        />
       )}
-      {tab === "trash" && (
-        <div role="tabpanel" id={tabPanelId("library", "trash")} aria-labelledby={tabId("library", "trash")}>
-          <LibraryTrash />
-        </div>
-      )}
+      {tab === "trash" && <LibraryTrash />}
     </>
+  );
+}
+
+function Heading() {
+  useTitle(m.library_title());
+  return (
+    <h1 className="m-0 text-[20px] font-semibold tracking-[-0.02em] @max-[660px]/bar:flex-1 @max-[660px]/bar:text-[24px] @min-[940px]/bar:text-[22px] @min-[1100px]/bar:text-[24px]">
+      {m.library_title()}
+    </h1>
   );
 }
 

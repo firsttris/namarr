@@ -19,6 +19,10 @@ export type LibrarySearch = Filtered &
 /** The tab of the series of films is part of the overview now, and "Sort out" is "Clean up". */
 const OLD_TABS: Record<string, LibraryTab> = { series: "overview", gone: "cleanup" };
 
+/** The page of the library an address shows: an old link to the check or to a folder is the overview. */
+export const shownTab = ({ tab, folder }: LibrarySearch): LibraryTab =>
+  !tab || tab === "check" || tab === "downloads" || folder !== undefined ? "overview" : tab;
+
 export const librarySearch = (s: Search): LibrarySearch => ({
   space: searchSpace(s.space),
   folder: searchString(s.folder),

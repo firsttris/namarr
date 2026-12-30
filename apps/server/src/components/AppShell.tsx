@@ -5,7 +5,9 @@ import { logout } from "~/functions/auth.functions";
 import { getShellInfo } from "~/functions/library.functions";
 import { useLive } from "~/lib/events";
 import { LANGS, pickMsg, useLang } from "~/lib/i18n";
+import { type LibraryTab, librarySearch, shownTab } from "~/lib/library-address";
 import { msgGroup } from "~/lib/msg-groups";
+import type { Search } from "~/lib/search";
 import { APP_VERSION, releaseUrl } from "~/lib/version";
 import * as m from "~/paraglide/messages";
 import { DashboardIcon, EyeIcon, GearIcon, HistoryIcon, InboxIcon, LibraryIcon, ListIcon, Logo, MoreIcon, PenIcon } from "./icons";
@@ -22,6 +24,83 @@ const NAV = [
   { to: "/watch", key: "watch", icon: EyeIcon },
   { to: "/settings", key: "settings", icon: GearIcon },
 ] as const;
+
+/** The other pages of the library, below it in the menu while one is there. */
+const LIBRARY_PAGES: { tab: Exclude<LibraryTab, "overview">; label: () => string }[] = [
+  { tab: "upcoming", label: m.library_tabUpcoming },
+  { tab: "upgrade", label: m.library_tabUpgrade },
+  { tab: "storage", label: m.library_tabStorage },
+  { tab: "cleanup", label: m.library_tabCleanup },
+  { tab: "trash", label: m.library_tabTrash },
+];
+
+/** Whether one is in the library, and on which of its pages; a title or an album is on none. */
+function useLibraryPlace() {
+  const inside = useRouterState({ select: (s) => s.location.pathname === "/library" || s.location.pathname.startsWith("/library/") });
+  const tab = useRouterState({
+    select: (s) => (s.location.pathname === "/library" ? shownTab(librarySearch(s.location.search as Search)) : undefined),
+  });
+  return { inside, tab };
+}
+
+/** The entry "Mediathek" and, while one is there, the pages below it. */
+function LibraryNav({ icon, className, onClick, row }: { icon: ReactNode; className: string; onClick?: () => void; row?: boolean }) {
+  const { inside, tab } = useLibraryPlace();
+  // On one of the pages below, the entry stays marked, but only that page is the current one
+  const below = tab !== undefined && tab !== "overview";
+  const label = (
+    <>
+      {icon}
+      <span className="flex-grow">{m.nav_library()}</span>
+    </>
+  );
+  return (
+    <>
+      {below ? (
+        <Link
+          from="/library"
+          to="/library"
+          search={(prev) => ({ ...prev, folder: undefined, tab: "overview" as const })}
+          onClick={onClick}
+          className={cx(className, "bg-active !text-strong")}
+        >
+          {label}
+        </Link>
+      ) : (
+        <Link to="/library" onClick={onClick} className={className} activeProps={{ className: "bg-active !text-strong" }}>
+          {label}
+        </Link>
+      )}
+      {inside && (
+        <div
+          className={cx(
+            "ml-5 flex flex-col border-l border-line-2 pl-2",
+            // Below lg the menu is a row above the page: the pages get a row of their own
+            row &&
+              "order-last ml-0 basis-full flex-row flex-wrap border-l-0 pl-0 lg:order-none lg:ml-5 lg:basis-auto lg:flex-col lg:border-l lg:pl-2",
+          )}
+        >
+          {LIBRARY_PAGES.map((p) => (
+            <Link
+              key={p.tab}
+              from="/library"
+              to="/library"
+              search={(prev) => ({ ...prev, folder: undefined, tab: p.tab })}
+              onClick={onClick}
+              aria-current={tab === p.tab ? "page" : undefined}
+              className={cx(
+                "flex min-h-8 items-center rounded-lg px-2.5 text-[13px] font-medium no-underline hover:bg-hover hover:text-strong pointer-coarse:min-h-11",
+                tab === p.tab ? "bg-active text-strong" : "text-muted",
+              )}
+            >
+              {p.label()}
+            </Link>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 const noSubscribe = () => () => {};
 
@@ -66,28 +145,37 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav aria-label={m.nav_main()} className="flex basis-full flex-wrap gap-0.5 lg:basis-auto lg:flex-col lg:flex-nowrap">
-          {NAV.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              activeOptions={{ exact: "exact" in item }}
-              className={cx(
-                "flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted no-underline hover:bg-hover hover:text-strong pointer-coarse:h-11",
-                onJob && item.to === "/history" && "bg-active !text-strong",
-              )}
-              aria-current={onJob && item.to === "/history" ? "page" : undefined}
-              activeProps={{ className: "bg-active !text-strong", "aria-current": "page" }}
-            >
-              <item.icon />
-              <span className="flex-grow">{pickMsg(msgGroup.nav, item.key)}</span>
-              {"badge" in item && inbox > 0 && (
-                <span className="font-mono text-xs text-accent">
-                  {inbox}
-                  <span className="sr-only"> {m.nav_inboxOpen({ n: inbox })}</span>
-                </span>
-              )}
-            </Link>
-          ))}
+          {NAV.map((item) =>
+            item.key === "library" ? (
+              <LibraryNav
+                key={item.to}
+                row
+                icon={<item.icon />}
+                className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted no-underline hover:bg-hover hover:text-strong pointer-coarse:h-11"
+              />
+            ) : (
+              <Link
+                key={item.to}
+                to={item.to}
+                activeOptions={{ exact: "exact" in item }}
+                className={cx(
+                  "flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted no-underline hover:bg-hover hover:text-strong pointer-coarse:h-11",
+                  onJob && item.to === "/history" && "bg-active !text-strong",
+                )}
+                aria-current={onJob && item.to === "/history" ? "page" : undefined}
+                activeProps={{ className: "bg-active !text-strong", "aria-current": "page" }}
+              >
+                <item.icon />
+                <span className="flex-grow">{pickMsg(msgGroup.nav, item.key)}</span>
+                {"badge" in item && inbox > 0 && (
+                  <span className="font-mono text-xs text-accent">
+                    {inbox}
+                    <span className="sr-only"> {m.nav_inboxOpen({ n: inbox })}</span>
+                  </span>
+                )}
+              </Link>
+            ),
+          )}
         </nav>
 
         <div className="flex basis-full flex-col gap-3 lg:mt-auto lg:basis-auto">
@@ -228,18 +316,28 @@ function MobileBar({ inbox, demo, canLogout }: { inbox: number; demo?: boolean; 
       >
         <div className="flex flex-col gap-4 px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
           <div className="flex flex-col sm:grid sm:grid-cols-2">
-            {MORE.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                onClick={() => sheet.current?.close()}
-                className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-[15px] font-medium text-ink no-underline"
-                activeProps={{ className: "bg-active", "aria-current": "page" }}
-              >
-                <item.icon size={20} />
-                {pickMsg(msgGroup.nav, item.key)}
-              </Link>
-            ))}
+            {MORE.map((item) =>
+              item.key === "library" ? (
+                <div key={item.to} className="flex flex-col">
+                  <LibraryNav
+                    icon={<item.icon size={20} />}
+                    className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-[15px] font-medium text-ink no-underline"
+                    onClick={() => sheet.current?.close()}
+                  />
+                </div>
+              ) : (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => sheet.current?.close()}
+                  className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-[15px] font-medium text-ink no-underline"
+                  activeProps={{ className: "bg-active", "aria-current": "page" }}
+                >
+                  <item.icon size={20} />
+                  {pickMsg(msgGroup.nav, item.key)}
+                </Link>
+              ),
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
             <LanguageSwitch />

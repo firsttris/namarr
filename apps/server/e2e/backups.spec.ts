@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { insertOperation, openDatabase, setSettings } from "@namarr/db";
 import { expect, test } from "@playwright/test";
+import { menuLink } from "./filters";
 
 const root = path.resolve("e2e/.tmp/review2-d");
 const tv = path.join(root, "tv");
@@ -113,7 +114,7 @@ test("„Papierkorb leeren“ löscht nur, was die Seite als löschbar gezählt 
   await expect(page).toHaveURL(`${base}/`);
   // An old link to the list of the backups
   await page.goto("/library?tab=check#backups");
-  await expect(page.getByRole("tab", { name: "Papierkorb" })).toHaveAttribute("aria-selected", "true");
+  await expect(menuLink(page, "Papierkorb")).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Doppelte und entfernte Untertitel leert namarr nicht von selbst.")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Untertitel entfernt" })).toBeVisible();
   await page.getByRole("button", { name: "Papierkorb leeren" }).click();
