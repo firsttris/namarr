@@ -154,6 +154,7 @@ import {
   type JobServiceDeps,
   Leaving,
   movesOf,
+  NO_MATCH,
   NO_PROVIDER,
   recordOperation,
   replacesFiles,
@@ -891,7 +892,8 @@ export class JobService {
 
   /** Why a file waits, as the inbox says it. */
   private inboxReason(reasons: string[], job: Job): string {
-    const first = reasons.every(isNoteReason) ? undefined : reasons[0];
+    // Without any match, that AcoustID could not help comes first on purpose
+    const first = reasons.includes(NO_MATCH) ? reasons[0] : reasons.find((r) => !isNoteReason(r));
     const reason = first ?? msg("jobs_reason_belowThreshold");
     return job.config.alwaysReview ? (first ? `${ALWAYS_REVIEW}: ${reason}` : ALWAYS_REVIEW) : reason;
   }

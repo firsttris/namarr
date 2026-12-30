@@ -604,18 +604,23 @@ function chooseAlbum(
   rest: { candidate: MediaCandidate; score: number }[],
   repaired: boolean,
 ): AlbumMatch {
-  // For a file on its own a release that holds its title goes before one where only a length fits.
-  const holdsHeard = (s: AlbumScore) => files.length === 1 && s.assignments.some((a) => isHeard(a.file, a.track));
+  const byScore = loaded.map((c) => scoreAlbum(facts, files, c));
+  const single = files.length === 1;
+  const holdsHeard = (s: AlbumScore) => single && s.assignments.some((a) => isHeard(a.file, a.track));
+  const isListened = byScore.some(holdsHeard);
+  // Silence at the end or a useless title must not hide a recording known by its sound, where nothing else is found
+  const isLast = !byScore.some((s) => s.score >= 0.5);
+  // For a file on its own a release that holds its title goes before one where only a length fits. So does one that
+  // holds the recording heard, but not before one whose title is nearly the same: between those the score decides.
   const holdsTitle = (s: AlbumScore) =>
-    holdsHeard(s) || (files.length === 1 && s.score >= 0.5 && s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track)));
+    single &&
+    (s.score >= 0.5 || (isLast && holdsHeard(s))) &&
+    s.assignments.some((a) => hasTitle(ownHints(a.file.music), a.track) || isHeard(a.file, a.track) || (isListened && fitsTrack(a)));
   // Where title and length cannot tell two releases apart, the sound does
   const rank = (s: AlbumScore) => s.score + (holdsHeard(s) ? GAP_PENALTY_BELOW : 0);
-  const scored = loaded
-    .map((c) => scoreAlbum(facts, files, c))
-    .sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || rank(b) - rank(a) || (b.fit ?? 0) - (a.fit ?? 0));
+  const scored = byScore.sort((a, b) => Number(holdsTitle(b)) - Number(holdsTitle(a)) || rank(b) - rank(a) || (b.fit ?? 0) - (a.fit ?? 0));
   const [first] = scored;
   const second = scored.slice(1).find((s) => first && holdsTitle(s) === holdsTitle(first));
-  // Silence at the end or a useless title must not hide a recording that is known by its sound: it waits anyway
   if (!first || (first.score < 0.5 && !holdsHeard(first))) {
     return {
       alternatives: [...scored.map((s) => ({ candidate: s.candidate, score: s.score })), ...rest].slice(0, 6),

@@ -37,7 +37,13 @@ async function match(
     name: "musicbrainz",
     searchAlbum: async (q) => releases.filter((r) => r.title === q.album).map(bare),
     searchTrack: async (title, artist) =>
-      releases.filter((r) => (!artist || r.artist === artist) && r.tracks!.some((t) => t.title === title)).map(bare),
+      releases
+        .filter(
+          (r) =>
+            (!artist || r.artist === artist) &&
+            r.tracks!.some((t) => t.title.replace("Rumour", "Rumor") === title.replace("Rumour", "Rumor")),
+        )
+        .map(bare),
     album: async (id) => releases.find((r) => r.id === id)!,
     releasesOf: async (rec) => releases.filter((r) => r.tracks!.some((t) => t.recordingId === rec)).map(bare),
   };
@@ -106,5 +112,32 @@ describe("AcoustID: Länge, Fassungen, Gründe", () => {
     );
     expect(before[0]!.best!.id).toBe("w");
     expect(results[0]!.reasons).toEqual([...before[0]!.reasons, problem]);
+  });
+
+  it("widerspricht der Klang Titel, Interpret und Länge, bleibt der Treffer auch bei leicht anderer Schreibweise", async () => {
+    // "Rumor" for "Rumour"; two editions, so the match waits and AcoustID is asked
+    const releases = [
+      album("a1", "21", "Adele", [track(1, "Rumour Has It", 200, "rec-a"), track(2, "Turning Tables", 250, "t")]),
+      album("a2", "21 Live", "Adele", [track(1, "Rumour Has It", 200, "rec-b"), track(2, "Someone Like You", 285, "s")]),
+      album("w", "Tha Carter III", "Lil Wayne", [track(1, "A Milli", 262, "rec-w"), track(2, "Lollipop", 299, "l")]),
+    ];
+    const tags = { artist: "Adele", title: "Rumor Has It" };
+    const { before, results } = await match(releases, [{ name: FILE, tags }], { [FILE]: [{ recordingId: "rec-w", score: 0.55 }] });
+    expect(before[0]).toMatchObject({ best: { artist: "Adele" }, track: { title: "Rumour Has It" } });
+    expect(before[0]!.confidence).toBeLessThan(0.9);
+    expect(results[0]).toMatchObject({ best: { artist: "Adele" }, track: { title: "Rumour Has It" } });
+  });
+
+  it("auch ein sicherer Klang mit passender Länge schlägt nicht Titel und Länge zusammen", async () => {
+    const releases = [
+      album("a1", "21", "Adele", [track(1, "Rumour Has It", 200, "rec-a"), track(2, "Turning Tables", 250, "t")]),
+      album("a2", "21 Live", "Adele", [track(1, "Rumour Has It", 200, "rec-b"), track(2, "Someone Like You", 285, "s")]),
+      album("w", "Tha Carter III", "Lil Wayne", [track(1, "A Milli", 200, "rec-w"), track(2, "Lollipop", 299, "l")]),
+    ];
+    const tags = { artist: "Adele", title: "Rumor Has It" };
+    const { before, results } = await match(releases, [{ name: FILE, tags }], { [FILE]: [{ recordingId: "rec-w", score: 0.95 }] });
+    expect(before[0]).toMatchObject({ best: { artist: "Adele" }, track: { title: "Rumour Has It" } });
+    expect(before[0]!.confidence).toBeLessThan(0.9);
+    expect(results[0]).toMatchObject({ best: { artist: "Adele" }, track: { title: "Rumour Has It" } });
   });
 });

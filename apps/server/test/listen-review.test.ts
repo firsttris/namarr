@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { MediaCandidate, MusicProvider, } from "@namarr/core";
+import type { MediaCandidate, MusicProvider } from "@namarr/core";
 import { allItems, createWatchFolder, type Db, getJob, listInbox, openDatabase, setSettings } from "@namarr/db";
 import { MusicOnlyProvider } from "@namarr/providers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -119,5 +119,19 @@ describe("AcoustID: Release von Hand und Posteingang", () => {
     await run([name], found, true);
     expect(asked).toHaveLength(1);
     expect(localizeIn(listInbox(db)[0]!.reason, "de")).toBe(without);
+  });
+
+  it("der Posteingang nennt zwei Dateien mit demselben Ziel als Grund, nicht die Bestätigung durch AcoustID", async () => {
+    const release = { ...RELEASE, tracks: [{ ...RELEASE.tracks![0]!, lengthMs: 204_000 }] };
+    music = { ...music, searchTrack: async () => [{ ...release, tracks: undefined }], album: async () => release };
+    const names = ["a/Lil Wayne - A Milli.mp3", "the/Lil Wayne - A Milli.mp3"];
+    setSettings(db, { acoustidApiKey: undefined });
+    await run(names, found, true);
+    const without = listInbox(db).map((e) => localizeIn(e.reason, "de"));
+    db = openDatabase(":memory:");
+    setSettings(db, { folders: [{ path: dir, name: "root", kind: "folder" }], ...KEYS });
+    await run(names, found, true);
+    expect(asked).toHaveLength(2);
+    expect(listInbox(db).map((e) => localizeIn(e.reason, "de"))).toEqual(without);
   });
 });
