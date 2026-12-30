@@ -163,6 +163,7 @@ import {
 } from "./job-common.server.ts";
 import { judged, markDoubts, measureRunningTimes, NUMBERED, seasonAround, type Unread } from "./job-doubts.server.ts";
 import { askFiles } from "./job-evidence.server.ts";
+import { listener } from "./job-listen.server.ts";
 import { probeMissing, probeMusic, probeOnce, qualityOfFile } from "./job-media.server.ts";
 import {
   isOfOtherPart,
@@ -796,6 +797,7 @@ export class JobService {
       language: job.config.language ?? settings.language,
       order: job.config.order,
       overrides: listOverrides(this.deps.db),
+      listen: job.config.media === "music" ? listener(this.deps, job, new Map(open.map((i) => [i.key, i.file])), asking.signal) : undefined,
       onProgress,
       onError: (e, title) => {
         error ??= e;

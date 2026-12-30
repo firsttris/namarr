@@ -101,6 +101,7 @@ UI in English and German, including every server message, and in a light and a d
 | **TVmaze** | | ✅ | | none, free |
 | **AniDB** | | | ✅ | registered client |
 | **MusicBrainz** | | | | albums and tracks, none, free (1 request per second) |
+| **AcoustID** | | | | optional: tracks by their sound, your own keys, free for non-commercial use |
 
 Series and movies can come from different sources, and every watch folder can pick its own series source, for
 example AniDB for an anime folder. Details: [Metadata sources](https://firsttris.github.io/namarr/metadata.html).
@@ -130,7 +131,7 @@ example AniDB for an anime folder. Details: [Metadata sources](https://firsttris
 ## Quick start
 
 namarr runs as one container (`tristanteu/namarr` or `ghcr.io/firsttris/namarr`, amd64 and arm64) with a SQLite
-database and static builds of `ffmpeg` and `ffprobe` inside. You need a server with Docker or Podman and, for media, an API key for one of
+database and static builds of `ffmpeg`, `ffprobe` and `fpcalc` inside. You need a server with Docker or Podman and, for media, an API key for one of
 the [metadata sources](https://firsttris.github.io/namarr/metadata.html) (TVmaze needs none).
 
 ```bash

@@ -28,6 +28,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
   && grep " $name\$" sums | sha256sum --check --strict \
   && install -m755 "$name" /yt-dlp
 
+# fpcalc (Chromaprint) for recognising music by its sound: the project's own binary. Its releases carry no checksums, so
+# these are those of the files as they were when the version was entered; renew all three by hand.
+FROM docker.io/oven/bun:1.5-slim AS fpcalc
+ARG CHROMAPRINT_VERSION=1.6.0
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+  && case "$TARGETARCH" in \
+    arm64) arch=arm64 sum=c8667f556f77d8ebbe08b75a968c0592bd2a67aaa696eff91715feb5083b1cd4 ;; \
+    *) arch=x86_64 sum=946dc3eade645eb835c8d163c6bb354e092239988bff190b9c42589e8d5cf00a ;; esac \
+  && name="chromaprint-fpcalc-$CHROMAPRINT_VERSION-linux-$arch" \
+  && cd /tmp \
+  && curl -fsSL --retry 5 -o fpcalc.tar.gz \
+    "https://github.com/acoustid/chromaprint/releases/download/v$CHROMAPRINT_VERSION/$name.tar.gz" \
+  && echo "$sum  fpcalc.tar.gz" | sha256sum --check --strict \
+  && tar -xzf fpcalc.tar.gz \
+  && install -m755 "$name/fpcalc" /fpcalc
+
 # Runtime: the slim Bun image plus the bundle. No node_modules: everything is in dist/.
 FROM docker.io/oven/bun:1.5-slim AS runtime
 WORKDIR /app
@@ -41,6 +58,9 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
   && { 7zz i || 7z i; } | grep -q Rar5
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=ytdlp /yt-dlp /usr/local/bin/
+COPY --from=fpcalc /fpcalc /usr/local/bin/
+# The arm64 build is not static: fails here when the image lacks a library it needs
+RUN fpcalc -version
 COPY --from=build /app/apps/server/dist ./dist
 
 # Bound to all interfaces inside the container, the first setup asks for the code in the log.

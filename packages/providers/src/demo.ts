@@ -254,3 +254,9 @@ export const demoOpenSubtitles = (async (input: string, init?: RequestInit) => {
   }
 }) as typeof fetch;
 let demoDownloads = 0;
+
+/** AcoustID for the demo: takes every key but "wrong" and knows no recording. */
+export const demoAcoustId = (async (_input: string, init?: RequestInit) =>
+  new URLSearchParams(String(init?.body)).get("client") === "wrong"
+    ? Response.json({ status: "error", error: { code: 4, message: "invalid API key" } }, { status: 400 })
+    : Response.json({ status: "ok", results: [] })) as unknown as typeof fetch;

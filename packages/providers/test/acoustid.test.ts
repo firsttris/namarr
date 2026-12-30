@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AcoustId, type AcoustIdOptions, fingerprint } from "../src/acoustid.ts";
+import { AcoustId, type AcoustIdOptions, fingerprint, hasFpcalc } from "../src/acoustid.ts";
 
 // Hand-made answers in the form of https://acoustid.org/webservice, nothing was recorded from the service
 const MB1 = "00000000-0000-0000-0000-000000000001";
@@ -17,7 +17,7 @@ const can = (command: string, ...args: string[]) => {
     return false;
   }
 };
-const hasFpcalc = can("fpcalc", "-version") && can("ffmpeg", "-version");
+const realFpcalc = can("fpcalc", "-version") && can("ffmpeg", "-version");
 
 let dir: string;
 beforeEach(async () => {
@@ -44,7 +44,18 @@ function service(reply: () => Response, options: Partial<AcoustIdOptions> = {}) 
     });
     return reply();
   }) as typeof fetch;
-  return { acoustid: new AcoustId({ apiKey: "my-key", fetch: fetchImpl, minTimeMs: 0, version: "1.2.3", ...options }), calls };
+  return {
+    acoustid: new AcoustId({
+      apiKey: "my-key",
+      userKey: "my-user",
+      pausesMs: [],
+      fetch: fetchImpl,
+      minTimeMs: 0,
+      version: "1.2.3",
+      ...options,
+    }),
+    calls,
+  };
 }
 const ok = (results: unknown[]) => () => Response.json({ status: "ok", results });
 
@@ -60,6 +71,11 @@ describe("fpcalc", () => {
     expect(await fingerprint("x.mp3", { fpcalc: path.join(dir, "missing") })).toBeUndefined();
   });
 
+  it("sagt, ob es da ist und startet", async () => {
+    expect(await hasFpcalc(await fpcalcThat("exit 0"))).toBe(true);
+    expect(await hasFpcalc(path.join(dir, "missing"))).toBe(false);
+  });
+
   it.each([
     ["mit einem Fehler endet", "exit 2"],
     ["kein JSON schreibt", "echo nonsense"],
@@ -71,7 +87,7 @@ describe("fpcalc", () => {
     });
   });
 
-  it.skipIf(!hasFpcalc)("liest mit dem echten fpcalc eine erzeugte Datei", async () => {
+  it.skipIf(!realFpcalc)("liest mit dem echten fpcalc eine erzeugte Datei", async () => {
     const file = path.join(dir, "tone.flac");
     execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=8", file]);
     expect(await fingerprint(file)).toMatchObject({ duration: 8, fingerprint: expect.stringMatching(/^[\w-]{10,}$/) });
@@ -95,6 +111,7 @@ describe("AcoustID", () => {
     expect(calls[0]).toMatchObject({ url: "https://api.acoustid.org/v2/lookup", method: "POST" });
     expect(Object.fromEntries(calls[0]!.form)).toEqual({
       client: "my-key",
+      user: "my-user",
       duration: "215",
       fingerprint: "AQAAfake",
       meta: "recordingids",
@@ -103,8 +120,8 @@ describe("AcoustID", () => {
     expect(calls[0]!.agent).toBe("namarr/1.2.3 ( https://github.com/firsttris/namarr )");
   });
 
-  it("tut ohne Schlüssel nichts, auch fpcalc nicht", async () => {
-    const { acoustid, calls } = service(ok([]), { apiKey: "", fpcalc: await fpcalcThat(GOOD) });
+  it.each(["apiKey", "userKey"])("tut ohne einen der Schlüssel (%s) nichts, auch fpcalc nicht", async (key) => {
+    const { acoustid, calls } = service(ok([]), { [key]: "", fpcalc: await fpcalcThat(GOOD) });
     expect(await acoustid.identify("x.mp3")).toBeUndefined();
     expect(calls).toEqual([]);
     await expect(fs.access(path.join(dir, "args"))).rejects.toThrow();
@@ -123,6 +140,9 @@ describe("AcoustID", () => {
 
   it.each([
     ["einen falschen Schlüssel", 400, { status: "error", error: { code: 4, message: "invalid API key" } }, "key"],
+    ["einen falschen Benutzer-Schlüssel", 400, { status: "error", error: { code: 6, message: "invalid user API key" } }, "userKey"],
+    ["einen fehlenden Benutzer-Schlüssel", 400, { status: "error", error: { code: 21, message: "user key" } }, "userKey"],
+    ["einen Fingerabdruck, den er nicht nimmt", 400, { status: "error", error: { code: 3, message: "invalid" } }, "fingerprint"],
     ["zu viele Anfragen", 429, { status: "error", error: { code: 14, message: "rate limit" } }, "rate"],
     ["einen Fehler des Dienstes", 500, { status: "error", error: { code: 5, message: "internal" } }, "http"],
     ["eine Antwort ohne Ergebnisse", 200, { status: "ok" }, "answer"],
@@ -130,8 +150,24 @@ describe("AcoustID", () => {
     const { acoustid } = service(() => Response.json(body, { status }));
     await expect(acoustid.lookup({ duration: 1, fingerprint: "x" })).rejects.toMatchObject({
       code,
-      message: expect.not.stringContaining("my-key"),
+      message: expect.not.stringMatching(/my-key|my-user/),
     });
+  });
+
+  it("wartet, wenn es zu viele Anfragen sind, und versucht es noch einmal", async () => {
+    let n = 0;
+    const reply = () => (n++ ? ok([])() : Response.json({ status: "error", error: { code: 14 } }, { status: 429 }));
+    const { acoustid, calls } = service(reply, { pausesMs: [1] });
+    expect(await acoustid.lookup({ duration: 1, fingerprint: "x" })).toEqual([]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("prüft die Schlüssel ohne eine Datei", async () => {
+    const good = service(ok([]));
+    await good.acoustid.check();
+    expect(Object.fromEntries(good.calls[0]!.form)).toMatchObject({ client: "my-key", user: "my-user" });
+    const bad = service(() => Response.json({ status: "error", error: { code: 4 } }, { status: 400 }));
+    await expect(bad.acoustid.check()).rejects.toMatchObject({ code: "key" });
   });
 
   it("nimmt nur IDs, die welche sind, und Werte zwischen 0 und 1", async () => {

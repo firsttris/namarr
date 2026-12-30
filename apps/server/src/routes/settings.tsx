@@ -2,6 +2,7 @@ import type { ChecksumSettings, LibraryFolder, MovieProvider, NotificationEvent,
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { AcoustIdSettings } from "~/components/AcoustIdSettings";
 import { ApiTokens } from "~/components/ApiTokens";
 import { CHECK_DEFAULTS, ChecksumSettingsPanel } from "~/components/ChecksumSettings";
 import { ClaudeConnector } from "~/components/ClaudeConnector";
@@ -108,6 +109,7 @@ function SettingsPage() {
   });
   const editAccess = (patch: Partial<Access>) => setAccess((a) => ({ ...a, ...patch }));
   const [omdbApiKey, setOmdbApiKey] = useState("");
+  const [acoustId, setAcoustId] = useState({ apiKey: "", userKey: "" });
   const [otherOpen, setOtherOpen] = useState(false);
   const [language, setLanguage] = useState(initial.language);
   const [folders, setFolders] = useState<LibraryFolder[]>(initial.folders);
@@ -132,6 +134,7 @@ function SettingsPage() {
   const snapshot = JSON.stringify({
     access,
     omdbApiKey,
+    acoustId,
     seriesProvider,
     movieProvider,
     language,
@@ -206,6 +209,8 @@ function SettingsPage() {
           tvdbApiKey: access.tvdbApiKey || undefined,
           tvdbPin: access.tvdbPin || undefined,
           omdbApiKey: omdbApiKey.trim() || undefined,
+          acoustidApiKey: acoustId.apiKey.trim() || undefined,
+          acoustidUserKey: acoustId.userKey.trim() || undefined,
           seriesProvider,
           movieProvider,
           language,
@@ -230,7 +235,8 @@ function SettingsPage() {
       setAccess({ ...access, ...NO_SECRETS });
       setQuasarrApiKey("");
       setOmdbApiKey("");
-      const saved = { access: { ...access, ...NO_SECRETS }, omdbApiKey: "", quasarrApiKey: "" };
+      setAcoustId({ apiKey: "", userKey: "" });
+      const saved = { access: { ...access, ...NO_SECRETS }, omdbApiKey: "", acoustId: { apiKey: "", userKey: "" }, quasarrApiKey: "" };
       setSavedSnapshot(JSON.stringify({ ...JSON.parse(snapshot), ...saved }));
       qc.invalidateQueries();
       router.invalidate();
@@ -343,6 +349,12 @@ function SettingsPage() {
               ))}
             </Select>
           </Field>
+          <AcoustIdSettings
+            value={acoustId}
+            hasKey={initial.hasAcoustidKey}
+            hasUserKey={initial.hasAcoustidUserKey}
+            onChange={setAcoustId}
+          />
           <ThemeSongs checked={themeDownload} onChange={setThemeDownload} />
         </Panel>
 

@@ -1,11 +1,13 @@
 /**
  * Recognises a recording by its sound: `fpcalc` (Chromaprint, https://acoustid.org/chromaprint) makes a fingerprint,
  * AcoustID (https://acoustid.org/webservice) names the MusicBrainz recordings it knows for it. Only with both the
- * program and an API key; without one of them nothing happens. The service is free for non-commercial use and takes
- * at most three requests a second.
+ * program and the keys; without them nothing happens. The service is free for non-commercial use, takes at most three
+ * requests a second and asks for a pause when it is busy. From 2027 on a lookup needs the key of an application and
+ * that of a user (https://acoustid.org/webservice#api_keys).
  */
 import { execFile } from "node:child_process";
 import * as path from "node:path";
+import { msg } from "@namarr/core/i18n";
 import Bottleneck from "bottleneck";
 import { REPO_URL } from "./musicbrainz.ts";
 
@@ -20,19 +22,26 @@ export type FpcalcOptions = {
 };
 
 export type AcoustIdOptions = FpcalcOptions & {
+  /** Of the application: https://acoustid.org/new-application */
   apiKey: string;
+  /** Of the user: https://acoustid.org/api-key */
+  userKey: string;
   fetch?: typeof fetch;
   /** namarr's version for the User-Agent. */
   version?: string;
   /** Pause between two requests. Only tests lower it. */
   minTimeMs?: number;
+  /** Pauses before the next tries when there were too many requests. Only tests lower them. */
+  pausesMs?: number[];
 };
 
-export type AcoustIdErrorCode = "fingerprint" | "key" | "rate" | "http" | "answer" | "timeout" | "unreachable";
+/** `fingerprint`: only this file has none, or none the service takes; the next one may be fine. */
+export type AcoustIdErrorCode = "fingerprint" | "key" | "userKey" | "rate" | "http" | "answer" | "timeout" | "unreachable";
 
 export class AcoustIdError extends Error {
   constructor(
     readonly code: AcoustIdErrorCode,
+    /** For the user, see `msg`. */
     message: string,
   ) {
     super(message);
@@ -48,7 +57,7 @@ const URL_LOOKUP = "https://api.acoustid.org/v2/lookup";
 /** The fingerprint of a file; `undefined`: there is no `fpcalc`. */
 export function fingerprint(file: string, { fpcalc = "fpcalc", timeoutMs = 60_000, signal }: FpcalcOptions = {}) {
   return new Promise<Fingerprint | undefined>((resolve, reject) => {
-    const failed = (why: string) => reject(new AcoustIdError("fingerprint", `fpcalc: ${why}`));
+    const failed = (why: string) => reject(new AcoustIdError("fingerprint", msg("providers_acoustid_fingerprint", { detail: why })));
     execFile(
       fpcalc,
       // An absolute path after "--" is never taken for an option
@@ -72,6 +81,10 @@ export function fingerprint(file: string, { fpcalc = "fpcalc", timeoutMs = 60_00
   });
 }
 
+/** Whether there is an `fpcalc` that starts. */
+export const hasFpcalc = (fpcalc = "fpcalc") =>
+  new Promise<boolean>((resolve) => execFile(fpcalc, ["-version"], { timeout: 10_000, killSignal: "SIGKILL" }, (error) => resolve(!error)));
+
 /** One queue for the process: server.ts and the Start bundle each carry a copy of this module. */
 const holder = globalThis as { [key: symbol]: Bottleneck | undefined };
 const LIMITER = Symbol.for("namarr.acoustid");
@@ -82,9 +95,26 @@ type Answer = {
   results?: { score?: number; recordings?: { id?: string }[] }[];
 };
 
-/** The service's codes for an unknown API key and for too many requests. */
-const BAD_KEY = 4;
-const TOO_MANY = 14;
+/** The service's error codes, from acoustid/api/errors.py of https://github.com/acoustid/acoustid-server. */
+const ERRORS: Record<number, AcoustIdErrorCode> = {
+  3: "fingerprint",
+  4: "key",
+  6: "userKey",
+  8: "fingerprint",
+  13: "rate",
+  14: "rate",
+  21: "userKey",
+};
+/** The track of the examples in the documentation. */
+const KNOWN_TRACK = "9ff43b6a-4f16-427c-93c2-92307ca505e0";
+
+function messageOf(code: AcoustIdErrorCode, status: number): string {
+  if (code === "key") return msg("providers_acoustid_key");
+  if (code === "userKey") return msg("providers_acoustid_userKey");
+  if (code === "rate") return msg("providers_acoustid_rate");
+  if (code === "fingerprint") return msg("providers_acoustid_fingerprint", { detail: "AcoustID" });
+  return msg("providers_acoustid_http", { status });
+}
 
 export class AcoustId {
   private readonly fetchImpl: typeof fetch;
@@ -99,27 +129,17 @@ export class AcoustId {
     this.userAgent = `namarr/${options.version ?? "dev"} ( ${REPO_URL} )`;
   }
 
-  /** The recordings this file may be; `undefined`: no key or no `fpcalc`, so nobody was asked. */
+  /** The recordings this file may be; `undefined`: a key or `fpcalc` is missing, so nobody was asked. */
   async identify(file: string): Promise<AcoustIdMatch[] | undefined> {
-    if (!this.options.apiKey) return undefined;
+    if (!this.options.apiKey || !this.options.userKey) return undefined;
     const found = await fingerprint(file, this.options);
     return found && this.lookup(found);
   }
 
   /** Best first; a recording named by several results counts with its best one. */
   async lookup({ duration, fingerprint }: Fingerprint): Promise<AcoustIdMatch[]> {
-    const form = new URLSearchParams({
-      client: this.options.apiKey,
-      duration: String(duration),
-      fingerprint,
-      meta: "recordingids",
-      format: "json",
-    });
-    const { status, answer } = await this.limiter.schedule(() => this.send(form));
-    if (status === 429 || status === 503 || answer.error?.code === TOO_MANY) throw new AcoustIdError("rate", "AcoustID: too many requests");
-    if (answer.error?.code === BAD_KEY) throw new AcoustIdError("key", "AcoustID: the API key is not accepted");
-    if (status !== 200 || answer.status !== "ok") throw new AcoustIdError("http", `AcoustID: HTTP ${status}`);
-    if (!Array.isArray(answer.results)) throw new AcoustIdError("answer", "AcoustID: no results in the answer");
+    const answer = await this.ask({ duration: String(duration), fingerprint, meta: "recordingids" });
+    if (!Array.isArray(answer.results)) throw new AcoustIdError("answer", msg("providers_acoustid_answer"));
     const best = new Map<string, number>();
     for (const result of answer.results) {
       const score = result.score;
@@ -127,6 +147,27 @@ export class AcoustId {
       for (const { id } of result.recordings ?? []) if (id && MBID.test(id)) best.set(id, Math.max(score, best.get(id) ?? 0));
     }
     return [...best].map(([recordingId, score]) => ({ recordingId, score })).sort((a, b) => b.score - a.score);
+  }
+
+  /** Throws when the service does not take the keys. */
+  async check(): Promise<void> {
+    await this.ask({ trackid: KNOWN_TRACK });
+  }
+
+  private async ask(what: Record<string, string>): Promise<Answer> {
+    const { apiKey, userKey, pausesMs = [2000, 8000], signal } = this.options;
+    const form = new URLSearchParams({ client: apiKey, user: userKey, ...what, format: "json" });
+    // The pauses hold the queue: whoever comes next would hear the same
+    return this.limiter.schedule(async () => {
+      for (let tries = 0; ; tries++) {
+        const { status, answer } = await this.send(form);
+        if (status === 200 && answer.status === "ok") return answer;
+        const code = ERRORS[answer.error?.code ?? 0] ?? (status === 429 || status === 503 ? "rate" : "http");
+        const pause = code === "rate" ? pausesMs[tries] : undefined;
+        if (pause === undefined || signal?.aborted) throw new AcoustIdError(code, messageOf(code, status));
+        await new Promise((r) => setTimeout(r, pause));
+      }
+    });
   }
 
   private async send(body: URLSearchParams): Promise<{ status: number; answer: Answer }> {
@@ -142,9 +183,9 @@ export class AcoustId {
       const answer = (await res.json().catch(() => ({}))) as Answer | null;
       return { status: res.status, answer: answer ?? {} };
     } catch (e) {
-      if ((e as Error).name === "TimeoutError") throw new AcoustIdError("timeout", "AcoustID: no answer in time");
+      if ((e as Error).name === "TimeoutError") throw new AcoustIdError("timeout", msg("providers_acoustid_timeout"));
       // Not the error itself, which may hold the request with the key
-      throw new AcoustIdError("unreachable", "AcoustID: not reachable");
+      throw new AcoustIdError("unreachable", msg("providers_acoustid_unreachable"));
     }
   }
 }

@@ -1,7 +1,7 @@
 import { mapLimit } from "../concurrency.ts";
 import { idsLoaded } from "../formatter/index.ts";
 import { msg } from "../i18n.ts";
-import { type AlbumFile, type AlbumMatch, isNoAlbumOfThem, isPileOfSingles, matchAlbum } from "../music/match.ts";
+import { type AlbumFile, type AlbumMatch, hasNoTitle, isNoAlbumOfThem, isPileOfSingles, type Listen, matchAlbum } from "../music/match.ts";
 import { pacer } from "../pace.ts";
 import { behindGroup, isExactlyShort, isShortFor, joined, withoutTail } from "../parser/index.ts";
 import type {
@@ -90,6 +90,8 @@ export type MatchOptions = {
   onProgress?: (done: number, total: number) => void;
   /** A title whose lookup failed; its files get `sourceFailed`, the other titles go on. */
   onError?: (error: unknown, title: string) => void;
+  /** Music: what a file sounds like, asked only about those that would wait otherwise. */
+  listen?: Listen;
 };
 
 /** "2nd Season", "Season 2", "Staffel 2", "II", a trailing "2": which season a title names. */
@@ -678,6 +680,7 @@ function remembering(music: MusicProvider): MusicProvider {
     searchAlbum: (query) => music.searchAlbum(query),
     searchTrack: (title, artist) => once(JSON.stringify([title, artist]), () => music.searchTrack(title, artist)),
     album: (id) => once(id, () => music.album(id)),
+    releasesOf: music.releasesOf && ((id) => once(`recording|${id}`, () => music.releasesOf!(id))),
   };
 }
 
@@ -742,9 +745,12 @@ async function matchByName(
       : undefined;
     const ids = group.items.find((i) => i.parsed.ids?.musicbrainz)?.parsed.ids;
     const source = remembering(music);
-    const match = await matchAlbum(files, source, { overrideId: override?.externalId, ids });
+    const isPile = !override && !ids && isPileOfSingles(files);
+    // Singles are listened to one by one; "Track 01" and so on without any title may still be an album
+    const listen = !isPile || files.every(hasNoTitle) ? options.listen : undefined;
+    const match = await matchAlbum(files, source, { overrideId: override?.externalId, ids, listen });
     // A folder of single tracks, not an album: one file after the other.
-    if (!override && !ids && isPileOfSingles(files) && isNoAlbumOfThem(match)) return matchSingles(group, files, source);
+    if (isPile && isNoAlbumOfThem(match)) return matchSingles(group, files, source);
     setAlbumResults(group.items, match, override !== undefined);
   };
 
@@ -752,7 +758,7 @@ async function matchByName(
     for (const [i, file] of files.entries()) {
       const item = group.items[i]!;
       try {
-        const match = await matchAlbum([file], source, { byTitle: true });
+        const match = await matchAlbum([file], source, { byTitle: true, listen: options.listen });
         if (match.best) {
           match.confidence = Math.min(match.confidence, ASSUMED);
           match.reasons.push(msg("matcher_reason_singleFile"));
