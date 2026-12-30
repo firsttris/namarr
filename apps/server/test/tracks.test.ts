@@ -44,7 +44,7 @@ it("nennt die Bitrate des Bildes, sonst die der ganzen Datei und sagt das dazu",
 });
 
 const card = (media: object | null, language = "de") => {
-  const file = { media: media && { size: 1, mtime: 1, subtitles: [], audio: [], ...media }, sidecars: [] } as never;
+  const file = { size: 1, media: media && { size: 1, mtime: 1, subtitles: [], audio: [], ...media }, sidecars: [] } as never;
   return renderToStaticMarkup(createElement(FileCondition, { file, language, filtered: {} })).replace(/<[^>]+>/g, " ");
 };
 
@@ -101,7 +101,10 @@ describe("Eine Datei auf der Titelseite", () => {
   });
 
   it("sagt nichts über eine noch nicht untersuchte Datei", () => {
-    expect(card(null)).toBe("");
+    const text = card(null);
+    // The fields are there, with nothing claimed in them
+    expect(text).not.toMatch(/None|No German/);
+    expect(text.match(/–/g)).toHaveLength(3);
   });
 });
 
@@ -146,12 +149,12 @@ const forced = [
 ];
 
 it("führt erzwungene Untertitel mit auf", () => {
-  expect(card({ audio: [{ codec: "aac" }], subtitles: forced })).toMatch(/English, German \(forced\)/);
+  expect(card({ audio: [{ codec: "aac" }], subtitles: forced })).toMatch(/English[\s\S]*German \(forced\)/);
 });
 
 it("zeigt zu einer unlesbaren Datei keine leere Liste", () => {
-  const file = { media: { size: 1, mtime: 1, audio: [], subtitles: [], problem: "unreadable" }, sidecars: [] } as never;
-  expect(renderToStaticMarkup(createElement(FileCondition, { file, language: "de", filtered: {} }))).not.toContain("<dl");
+  const file = { size: 1, media: { size: 1, mtime: 1, audio: [], subtitles: [], problem: "unreadable" }, sidecars: [] } as never;
+  expect(renderToStaticMarkup(createElement(FileCondition, { file, language: "de", filtered: {} }))).not.toContain("<ul");
 });
 
 it("bietet „Spuren“ nur an, wo die Seite noch nicht alles zeigt", () => {

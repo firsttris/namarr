@@ -4,6 +4,7 @@ import * as http from "node:http";
 import * as path from "node:path";
 import { openDatabase, setFileMedia, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 const root = path.resolve("e2e/.tmp/title-review");
 const base = "http://127.0.0.1:8467";
@@ -102,9 +103,9 @@ test("Suchtreffer: nach einem Staffelwechsel bleibt geladen geladen und der Foku
   await expect(result).toBeDisabled();
   const seasons = page.getByRole("group", { name: "Staffeln" });
   await seasons.getByRole("button", { name: /^Staffel 2/ }).click();
-  await expect(page.getByText("Folge 2", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("Folge 2")).toBeVisible();
   await seasons.getByRole("button", { name: /^Staffel 1/ }).click();
-  await expect(page.getByText("Folge 1", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("Folge 1")).toBeVisible();
   await expect.soft(seasons.getByRole("button", { name: /^Staffel 1/ })).toBeFocused({ timeout: 3000 });
   if (await result.count()) await expect.soft(result).toBeDisabled({ timeout: 3000 });
 });
@@ -153,14 +154,14 @@ test("Folgenliste neu laden und Aktualisieren sagen, was herauskam", async ({ pa
   await expect(page).not.toHaveURL(/login/);
   await page.goto(`${base}/library/${id}`);
   const outcome = (text: RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
-  const reload = page.getByRole("button", { name: "Folgenliste neu laden" });
-  await reload.click();
+  const reload = async () => (await menuItem(page, "Folgenliste neu laden")).click();
+  await reload();
   await outcome(/neue Folgen/);
-  await reload.click();
+  await reload();
   await outcome(/^Keine Änderungen$/);
   // Nothing of it is on the disk, and the library folder is empty: as if the drive were gone
   await page.goto(`${base}/library/${film}`);
-  await page.getByRole("button", { name: "Aktualisieren", exact: true }).click();
+  await (await menuItem(page, "Aktualisieren")).click();
   await outcome(/nicht erreichbar/);
 
   await page.goto("/library?tab=overview");
@@ -178,4 +179,43 @@ test("eine Serie aus „Aufräumen“ führt zu den Serien zurück, nicht zu den
   await page.getByRole("link", { name: /Zurück zur Mediathek/ }).click();
   await expect(page).toHaveURL(/tab=cleanup/);
   await expect(page).toHaveURL(/kind=series/);
+});
+
+test("„Mehr“ geht mit der Tastatur auf, mit den Pfeilen durch und gibt den Fokus zurück", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(`/library/${film}`);
+  // Not the "Mehr" of the phone's navigation
+  const more = page.locator("#main").getByRole("button", { name: "Mehr", exact: true });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const items = page.getByRole("menuitem");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(items.last()).toBeFocused();
+  // Nothing of it over an edge
+  const box = (await page.getByRole("menu").boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(700);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
+test("Ohne IMDb und Kritiken führt ein Link zu ihrem Platz in den Einstellungen", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("mediathek");
+  await page.getByLabel("Passwort", { exact: true }).fill("e2e-geheim");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByText("Heute umbenannt")).toBeVisible();
+  await page.goto(`/library/${id}`);
+  await page.getByRole("link", { name: "IMDb und Kritiken einschalten" }).click();
+  await expect(page).toHaveURL(/\/settings#ratings/);
+  await expect(page.getByRole("button", { name: "Kritikerwertungen einschalten" })).toBeInViewport();
 });

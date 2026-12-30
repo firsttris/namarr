@@ -88,7 +88,13 @@ const DETAILS: Record<string, TitleDetails> = {
   "70523": { genres: ["Krimi", "Drama", "Mystery"], network: "Netflix" },
   "387": { genres: ["Drama", "Geschichte", "Kriegsfilm"], directors: ["Wolfgang Petersen"] },
   "693134": DUNE,
-  "438631": DUNE,
+  "438631": {
+    ...DUNE,
+    rating: 7.8,
+    tagline: "Es beginnt.",
+    overview:
+      "Paul Atreides muss auf den gefährlichsten Planeten des Universums reisen, um die Zukunft seiner Familie zu sichern. Dort wächst auf der ganzen Welt nur ein Stoff, um den sich alle streiten.",
+  },
   "603": {
     collection: "Matrix Filmreihe",
     collectionId: "2344",

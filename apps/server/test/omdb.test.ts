@@ -216,3 +216,66 @@ describe("Kritikerwertungen von OMDb", () => {
     expect(listOmdbRatings(db)).toHaveLength(2);
   });
 });
+
+describe("Kritikerwertungen: ein einzelner Titel, beim Öffnen seiner Seite", () => {
+  const one = { imdbId: "tt1", year: 2024 };
+
+  it("fragt nach ihm, merkt sich die Antwort und fragt nicht noch einmal", async () => {
+    expect(omdb.due(one)).toBe(true);
+    await omdb.ask(one);
+    expect(omdb.due(one)).toBe(false);
+    await omdb.ask(one);
+    expect(asked()).toEqual(["tt1"]);
+    expect(listOmdbRatings(db)[0]).toMatchObject({ imdbId: "tt1", tomatoes: 23, metascore: 31 });
+  });
+
+  it("fragt nicht, wenn ausgeschaltet, ohne Schlüssel oder nach dem Tageslimit", async () => {
+    for (const settings of [
+      { critics: { enabled: false } },
+      { critics: { enabled: true }, omdbApiKey: undefined },
+      { critics: { enabled: true, day: "2026-12-01", used: OMDB_PER_DAY }, omdbApiKey: KEY },
+      { critics: { enabled: true, rejected: true }, omdbApiKey: KEY },
+    ]) {
+      setSettings(db, settings);
+      expect(omdb.due(one)).toBe(false);
+      await omdb.ask(one);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("zählt die Anfrage zum Tageslimit", async () => {
+    await omdb.ask(one);
+    expect(getSettings(db).critics?.used).toBe(1);
+  });
+
+  it("fragt neben einem laufenden Durchgang, ohne dass ein Titel zweimal gefragt wird", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    answer = async (url) => {
+      await gate;
+      return found(url);
+    };
+    const run = omdb.load(films(3));
+    // The one the run is asking for right now, and one it has yet to reach
+    const first = omdb.ask({ imdbId: "tt1", year: 2024 });
+    const last = omdb.ask({ imdbId: "tt3", year: 2024 });
+    release();
+    await Promise.all([run, first, last]);
+    expect(asked().sort()).toEqual(["tt1", "tt2", "tt3"]);
+  });
+
+  it("lässt stehen, ob beim letzten Durchgang etwas offen blieb", async () => {
+    setSettings(db, { critics: { enabled: true, titlesPending: true } });
+    await omdb.ask(one);
+    expect(getSettings(db).critics?.titlesPending).toBe(true);
+  });
+
+  it("hält nach einem Fehler still, und nach dem Ausschalten bleibt nichts hängen", async () => {
+    answer = () => json({}, 500);
+    await omdb.ask(one);
+    expect(getSettings(db).critics?.error).toContain("omdb_http");
+    expect(omdb.due({ imdbId: "tt2", year: 2024 })).toBe(false);
+  });
+});

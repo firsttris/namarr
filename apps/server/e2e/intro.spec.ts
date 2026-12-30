@@ -5,6 +5,7 @@ import { openDatabase, setFileMedia, setSettings, syncLibraryEpisodes, upsertLib
 import { expect, type Page, test } from "@playwright/test";
 import { RATE } from "../../../packages/core/src/intro/fingerprint.ts";
 import { join, music, pcm, talk } from "../../../packages/core/test/intro-sound.ts";
+import { menuItem } from "./menu";
 
 /** Finding the intro of a season, from the title page to the history, with real small files. */
 
@@ -128,7 +129,7 @@ test("Vorspann einer Staffel finden, anhören, schreiben und rückgängig machen
   const original = fs.readFileSync(episode(1));
 
   await page.goto(`/library/${series}`);
-  await page.getByRole("button", { name: "Vorspann finden: Staffel 1" }).click();
+  await (await menuItem(page, "Vorspann finden", "Mehr: Staffel 1")).click();
   const panel = page.getByRole("region", { name: "Vorspann und Abspann · Staffel 1" });
   await expect(panel.getByRole("checkbox", { name: "Vorspann von S01E01 schreiben" })).toBeChecked({ timeout: 60_000 });
   await expect(panel.getByRole("checkbox", { name: "Vorspann von S01E02 schreiben" })).toBeChecked();

@@ -1,6 +1,6 @@
 /**
- * Critics' ratings from OMDb with the user's own key, only when turned on. Asked by IMDb ID, one film after the other
- * and no more than the day allows; answers are kept for months. The key is part of the address, so no address is ever
+ * Critics' ratings from OMDb with the user's own key, only when turned on. Asked by IMDb ID, films and series one
+ * after the other (and the one whose page is opened), no more than the day allows; answers are kept for months. The key is part of the address, so no address is ever
  * logged or noted.
  * https://www.omdbapi.com (free key: 1,000 requests a day, as far as known; OMDb's terms apply)
  */
@@ -27,7 +27,7 @@ export type CriticsFilm = { imdbId: string; year: number | null };
 
 export type OmdbStatus = {
   hasKey: boolean;
-  /** Of the films wanted, how many have an answer that still counts. */
+  /** Of the films and series wanted, how many have an answer that still counts. */
   loaded: number;
   wanted: number;
   /** Today's requests are used up. */
@@ -53,12 +53,12 @@ type Answer = {
   Ratings?: { Source?: string; Value?: string }[];
 };
 
-type Reviews = { tomatoes: number | null; metascore: number | null; imdb: { value: number; votes: number } | null };
+type ImdbVotes = { value: number; votes: number } | null;
 /** "off": OMDb is not set up or turned off. "failed": no answer now. */
-export type OmdbLookup = Reviews | "off" | "failed";
+export type OmdbLookup = { tomatoes: number | null; metascore: number | null; imdb: ImdbVotes } | "off" | "failed";
 
 /** OMDb writes "8.7" and "2,100,000", or "N/A". */
-function imdbOf({ imdbRating, imdbVotes }: Answer): Reviews["imdb"] {
+function imdbOf({ imdbRating, imdbVotes }: Answer): ImdbVotes {
   const value = Number(imdbRating);
   const votes = Number(imdbVotes?.replaceAll(",", ""));
   return value > 0 && value <= 10 && votes > 0 ? { value, votes } : null;
@@ -69,9 +69,16 @@ const numberOf = (text: string | undefined, pattern: RegExp) => {
   return value >= 0 && value <= 100 ? value : null;
 };
 
+/** What one request came to. `unusable`: nothing to be made of the answer. */
+type Outcome = { row: OmdbRating; imdb: ImdbVotes } | "stop" | { unusable: number };
+
 export class OmdbRatings {
   private running?: Promise<void>;
-  private abort?: AbortController;
+  private abort = new AbortController();
+  /** By IMDb ID: the requests that are on their way. */
+  private readonly asking = new Map<string, Promise<Outcome>>();
+  /** Asked by `ask` since the run began: not to be asked again by it. */
+  private readonly alone = new Set<string>();
   /** By IMDb ID: until when a film is left out. */
   private readonly skipped = new Map<string, number>();
 
@@ -132,13 +139,71 @@ export class OmdbRatings {
   forget(): void {
     // A limit OMDb named may be the old key's; asking once more says it again if not
     const limited = getSettings(this.deps.db).critics?.error?.includes("omdb_limit");
-    this.note({ error: undefined, failedAt: undefined, rejected: undefined, pending: undefined, ...(limited ? { used: 0 } : {}) });
+    this.note({ error: undefined, failedAt: undefined, rejected: undefined, titlesPending: undefined, ...(limited ? { used: 0 } : {}) });
     this.skipped.clear();
   }
 
-  /** Breaks off the request that is running; what was answered stays. */
+  /** Breaks off what is being asked; what was answered stays. */
   cancel(): void {
-    this.abort?.abort();
+    this.abort.abort();
+    this.abort = new AbortController();
+  }
+
+  /** After a failure, not before an hour is over; a time in the future is from a clock that was set back since. */
+  private resting(failedAt: number | undefined): boolean {
+    const since = failedAt === undefined ? undefined : this.now() - failedAt;
+    return since !== undefined && since >= 0 && since < AGAIN_MS;
+  }
+
+  /** The key to ask with, where OMDb may be asked at all. */
+  private allowed(): string | undefined {
+    const { critics, omdbApiKey: key } = getSettings(this.deps.db);
+    if (!critics?.enabled || !key || critics.rejected || this.resting(critics.failedAt)) return;
+    return key;
+  }
+
+  /** Whether there is no answer about this one yet and it could be asked for now. */
+  due(film: CriticsFilm): boolean {
+    return (
+      this.allowed() !== undefined &&
+      this.usedToday() < OMDB_PER_DAY &&
+      !((this.skipped.get(film.imdbId) ?? 0) > this.now()) &&
+      !this.fresh([film]).has(film.imdbId)
+    );
+  }
+
+  /** Asks for one, next to a run if there is one: its page is open. Never throws. */
+  async ask(film: CriticsFilm): Promise<void> {
+    try {
+      let request = this.asking.get(film.imdbId);
+      const key = this.allowed();
+      if (!request) {
+        if (!key || !this.due(film)) return;
+        this.alone.add(film.imdbId);
+        request = this.request(film.imdbId, key, this.abort.signal);
+      }
+      this.keep(await request);
+    } catch (err) {
+      this.deps.log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded");
+    }
+  }
+
+  /** The ratings of one title, asked at once, for a title that need not be in the library; nothing is stored. */
+  async lookup(imdbId: string): Promise<OmdbLookup> {
+    const { critics, omdbApiKey } = getSettings(this.deps.db);
+    if (!critics?.enabled || !omdbApiKey) return "off";
+    const key = this.allowed();
+    if (!key || this.usedToday() >= OMDB_PER_DAY || (this.skipped.get(imdbId) ?? 0) > this.now()) return "failed";
+    const outcome = await (this.asking.get(imdbId) ?? this.request(imdbId, key, this.abort.signal));
+    if (outcome === "stop" || !("row" in outcome)) return "failed";
+    return { tomatoes: outcome.row.tomatoes, metascore: outcome.row.metascore, imdb: outcome.imdb };
+  }
+
+  /** Whether there was an answer; it is stored then. */
+  private keep(outcome: Outcome): boolean {
+    if (outcome === "stop" || !("row" in outcome)) return false;
+    saveOmdbRating(this.deps.db, outcome.row);
+    return true;
   }
 
   /** Asks for the films without an answer, in their order. A run that is going is not joined by others; never throws. */
@@ -151,16 +216,47 @@ export class OmdbRatings {
     return this.running;
   }
 
-  /** One request, counted against the day's limit. "stop": nothing further can be asked now. */
-  private async ask(
-    imdbId: string,
-    key: string,
-    used: number,
-    signal: AbortSignal,
-  ): Promise<{ row: OmdbRating; imdb: Reviews["imdb"] } | "stop" | "unusable"> {
+  private async run(films: CriticsFilm[]): Promise<void> {
+    const { db, log } = this.deps;
+    const key = this.allowed();
+    if (!key) return;
+    const fresh = this.fresh(films);
+    const due = films.filter((f) => !fresh.has(f.imdbId) && !((this.skipped.get(f.imdbId) ?? 0) > this.now()));
+    this.alone.clear();
+    const { signal } = this.abort;
+    let asked = 0;
+    let unusable = 0;
+    for (const { imdbId } of due) {
+      if (this.alone.has(imdbId)) continue;
+      const settings = getSettings(db);
+      if (signal.aborted || !settings.critics?.enabled || settings.omdbApiKey !== key || this.usedToday() >= OMDB_PER_DAY) break;
+      const outcome = await (this.asking.get(imdbId) ?? this.request(imdbId, key, signal));
+      if (outcome === "stop") break;
+      if ("unusable" in outcome) {
+        if (++unusable < MAX_UNUSABLE) continue;
+        this.note({ error: msg("sort_omdb_http", { status: outcome.unusable }), failedAt: this.now() });
+        break;
+      }
+      unusable = 0;
+      this.keep(outcome);
+      asked++;
+    }
+    // Without films (nobody chosen yet, the server gone) nothing is known about what is missing
+    if (films.length) this.note({ titlesPending: this.fresh(films).size < new Set(films.map((f) => f.imdbId)).size });
+    if (asked) log.info({ asked }, "Critics' ratings read from OMDb");
+  }
+
+  private request(imdbId: string, key: string, signal: AbortSignal): Promise<Outcome> {
+    const request = this.fetchOne(imdbId, key, signal).finally(() => this.asking.delete(imdbId));
+    this.asking.set(imdbId, request);
+    return request;
+  }
+
+  /** One request: counts it, notes what OMDb said about it or why it could not be asked. */
+  private async fetchOne(imdbId: string, key: string, signal: AbortSignal): Promise<Outcome> {
     const { db } = this.deps;
     // Counted before it is sent: a request that fails counts at OMDb too
-    this.note({ day: this.today(), used: used + 1 });
+    this.note({ day: this.today(), used: this.usedToday() + 1 });
     const url = new URL(URL_OMDB);
     url.searchParams.set("apikey", key);
     url.searchParams.set("i", imdbId);
@@ -200,7 +296,7 @@ export class OmdbRatings {
       (body?.Response === "False" && /not found|incorrect imdb/i.test(said)) || (body?.Response === "True" && body.imdbID !== imdbId);
     if (!body || !(none || body.Response === "True")) {
       this.skipped.set(imdbId, this.now() + SKIP_MS);
-      return "unusable";
+      return { unusable: status };
     }
     const tomatoes = body.Ratings?.find((r) => r.Source === "Rotten Tomatoes")?.Value;
     const row: OmdbRating = {
@@ -209,54 +305,7 @@ export class OmdbRatings {
       metascore: none ? null : numberOf(body.Metascore, /^(\d+)$/),
       fetchedAt: this.now(),
     };
-    return { row, imdb: none ? null : imdbOf(body) };
-  }
-
-  /** The ratings of one title, asked at once, for a title that need not be in the library; nothing is stored. */
-  async lookup(imdbId: string): Promise<OmdbLookup> {
-    const { critics, omdbApiKey: key } = getSettings(this.deps.db);
-    if (!critics?.enabled || !key) return "off";
-    const since = critics.failedAt === undefined ? undefined : this.now() - critics.failedAt;
-    const waiting = since !== undefined && since >= 0 && since < AGAIN_MS;
-    const used = this.usedToday();
-    if (critics.rejected || waiting || used >= OMDB_PER_DAY || (this.skipped.get(imdbId) ?? 0) > this.now()) return "failed";
-    const answer = await this.ask(imdbId, key, used, new AbortController().signal);
-    if (typeof answer === "string") return "failed";
     this.note({ error: undefined, failedAt: undefined });
-    return { tomatoes: answer.row.tomatoes, metascore: answer.row.metascore, imdb: answer.imdb };
-  }
-
-  private async run(films: CriticsFilm[]): Promise<void> {
-    const { db, log } = this.deps;
-    const { critics, omdbApiKey: key } = getSettings(db);
-    if (!critics?.enabled || !key || critics.rejected) return;
-    // A time in the future is from a clock that was set back since
-    const since = critics.failedAt === undefined ? undefined : this.now() - critics.failedAt;
-    if (since !== undefined && since >= 0 && since < AGAIN_MS) return;
-    const fresh = this.fresh(films);
-    const due = films.filter((f) => !fresh.has(f.imdbId) && !((this.skipped.get(f.imdbId) ?? 0) > this.now()));
-    this.abort = new AbortController();
-    const { signal } = this.abort;
-    let asked = 0;
-    let unusable = 0;
-    for (const { imdbId } of due) {
-      const settings = getSettings(db);
-      const used = this.usedToday();
-      if (signal.aborted || !settings.critics?.enabled || settings.omdbApiKey !== key || used >= OMDB_PER_DAY) break;
-      const answer = await this.ask(imdbId, key, used, signal);
-      if (answer === "stop") break;
-      if (answer === "unusable") {
-        if (++unusable < MAX_UNUSABLE) continue;
-        this.note({ error: msg("sort_omdb_http", { status: 200 }), failedAt: this.now() });
-        break;
-      }
-      unusable = 0;
-      saveOmdbRating(db, answer.row);
-      this.note({ error: undefined, failedAt: undefined });
-      asked++;
-    }
-    // Without films (nobody chosen yet, the server gone) nothing is known about what is missing
-    if (films.length) this.note({ pending: this.fresh(films).size < new Set(films.map((f) => f.imdbId)).size });
-    if (asked) log.info({ asked }, "Critics' ratings read from OMDb");
+    return { row, imdb: none ? null : imdbOf(body) };
   }
 }

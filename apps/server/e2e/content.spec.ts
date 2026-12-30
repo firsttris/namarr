@@ -11,6 +11,7 @@ import {
   upsertLibraryTitle,
 } from "@namarr/db";
 import { expect, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 const root = path.resolve("e2e/.tmp/content");
 const base = "http://127.0.0.1:8479";
@@ -78,7 +79,7 @@ test("Inhalt prüfen: zwei vertauschte Folgen über die Vorschau zurücktauschen
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page.getByText("Heute umbenannt")).toBeVisible();
   await page.goto(`/library/${id}`);
-  await page.getByRole("button", { name: "Inhalt prüfen: Staffel 1" }).click();
+  await (await menuItem(page, "Inhalt prüfen", "Mehr: Staffel 1")).click();
   const check = page.getByRole("region", { name: /Inhaltsprüfung/ });
   await expect(check.getByText("2 Dateien sind wahrscheinlich etwas anderes.")).toBeVisible();
   await expect(check.getByRole("checkbox", { name: "Staffel 1: E01 und E02 sind vertauscht" })).toBeChecked();

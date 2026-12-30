@@ -6,8 +6,6 @@ import {
   getLibraryTitle,
   getSettings,
   listCollections,
-  listImdbRatings,
-  listOmdbRatings,
   listQuasarrDownloads,
   SERIES_PROVIDERS,
 } from "@namarr/db";
@@ -29,6 +27,7 @@ import {
   ticketOf,
 } from "./releases.server.ts";
 import type { Runtime } from "./runtime.server.ts";
+import { heldRatings } from "./title-ratings.server.ts";
 
 const id = z.number().int().positive();
 const language = z.string().regex(/^[a-z]{2,3}$/);
@@ -102,9 +101,9 @@ function getTitle(rt: Runtime, args: { titleId: number; season?: number; episode
   const detail = rt.library.getTitleDetail(args.titleId);
   if (!detail) throw toolError("No such title in the library: search_library finds the titleId.");
   const { title } = detail;
-  const settings = getSettings(rt.db);
-  const imdb = settings.imdb?.enabled ? listImdbRatings(rt.db).find((r) => r.imdbId === title.imdbId)?.rating : undefined;
-  const meta = settings.critics?.enabled ? listOmdbRatings(rt.db).find((r) => r.imdbId === title.imdbId)?.metascore : undefined;
+  const held = heldRatings(rt.db, title);
+  const imdb = held.imdb?.value;
+  const meta = held.metacritic ?? undefined;
   const facts = {
     titleId: title.id,
     kind: title.kind,

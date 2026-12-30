@@ -7,9 +7,10 @@ import type { MediaCandidate } from "@namarr/core";
 import { type Db, getSettings, listLibraryTitles } from "@namarr/db";
 import type { ProviderError } from "@namarr/providers";
 import { tmdbRating } from "./film-info.server.ts";
-import { type ApiRatings, etagged, hasTheme, ratingsOf, titleDetail, within } from "./library-api.server.ts";
+import { type ApiRatings, etagged, hasTheme, titleDetail, within } from "./library-api.server.ts";
 import type { OmdbLookup } from "./omdb.server.ts";
 import type { Runtime } from "./runtime.server.ts";
+import { heldRatings } from "./title-ratings.server.ts";
 
 type Kind = "movie" | "series";
 
@@ -111,7 +112,7 @@ function inLibrary(db: Db, kind: Kind, imdbId: string, tmdbId?: string, tvdbId?:
 function answerOf(db: Db, kind: Kind, imdbId: string, { candidate, reviews }: Found): ApiLookup {
   const { details } = candidate;
   const rated = tmdbRating(candidate);
-  const ratings = ratingsOf(db, { imdbId, tmdbRating: rated?.rating ?? null, tmdbVotes: rated?.votes ?? null });
+  const ratings = heldRatings(db, { imdbId, tmdbRating: rated?.rating ?? null, tmdbVotes: rated?.votes ?? null });
   const omdb = getSettings(db).critics?.enabled && typeof reviews === "object" ? reviews : undefined;
   return {
     titleId: null,

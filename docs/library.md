@@ -57,9 +57,29 @@ oldest file stands for it.
 English, *The* in other languages. Its limits: no other languages' articles, and an English *Die …* is only kept under D
 if namarr knows the word after it (*Die Hard, Die Hart, Die Another Day, Die My Love, Die Trying, Die Young*).
 
+## The page of a film or series
+
+At the top the backdrop, the poster, year, age rating, running time or number of seasons, genres, directors or station
+and the description (**more** unfolds a long one). Seldom needed actions are under **More**.
+
+**Ratings** stand under the facts, each under the name of whoever gave it: [IMDb](#imdb-ratings),
+[Rotten Tomatoes and Metacritic](#rotten-tomatoes-and-metacritic), TMDB (for titles from TheTVDB too, with a TMDB key) and
+the rating of another source (TVmaze or AniDB). IMDb, TMDB and the source lead to the title's page there. namarr does not hold the addresses of
+Rotten Tomatoes and Metacritic, so those two open their search for the title. A source without a value is left out; an
+IMDb or TMDB ID without a rating keeps a plain link in the line of facts. Where IMDb or the critics' ratings are off, or
+the OMDb key is missing, a link beside them leads to that place in the settings.
+
+A **film** shows its file as picture, audio, subtitles and size, with what can be done with it at the head of the section;
+of several files each has its own block and play buttons, and the best one is marked. Below come the other films of its
+series that are out (with Quasarr, **Search** for a missing one), what else is in the folder and the history.
+
+A **series** shows one season at a time, each episode with its picture (a click plays it), quality, languages and size,
+and on the right only what is wrong. The arrow unfolds the file. **More** at the head of a season checks its content or
+subtitles, finds its intro, removes tracks and ignores it.
+
 ## Read one title again
 
-After you added, renamed or deleted files of one series or film outside namarr, **Refresh** on its page
+After you added, renamed or deleted files of one series or film outside namarr, **Refresh** under **More** on its page
 looks only at the folders of that title and tells what came of it, for example "3 new files, 1 missing". It moves
 nothing.
 
@@ -278,7 +298,7 @@ stay, also when the new one brings its own; those namarr downloaded for the old 
 
 ## Check the content
 
-A file with the wrong name is never questioned: its name is clear, only wrong. **Check the content** on the page of a film or
+A file with the wrong name is never questioned: its name is clear, only wrong. **Check the content** (under **More**) on the page of a film or
 series, or on one season, leaves the name aside and asks what else speaks of each file:
 
 | Trace | What it is worth |
@@ -361,7 +381,7 @@ can:
   fine again,
 - or confirm **It is all right**, which takes the current content as baseline.
 
-**Check for damage** on the page of a title reads its files right away, also with the nightly check turned off.
+**Check for damage** under **More** on the page of a title reads its files right away, also with the nightly check turned off.
 
 The checksum goes with a file through renaming, moving, undo and the trash of namarr. After removing tracks there is a
 new one. A copy, and a file moved to another drive, count as not read until the check has read them there. A file
@@ -525,7 +545,7 @@ were not tried on a device.
 ## Check subtitles
 
 Subtitle files next to a video often run a few seconds early or late, or drift apart because they were made for another
-frame rate. **Check subtitles** on the page of a title (for a film, a season or one episode) compares when somebody
+frame rate. **Check subtitles** on the page of a title (for a film or a season under **More**, or on one episode's file) compares when somebody
 speaks with when the lines are shown. It reads SRT, WebVTT and ASS/SSA files that lie next to the video and are named
 after it; subtitles inside a video and picture subtitles (PGS, VobSub) are left alone. It needs ffmpeg, which the Docker
 image and the AppImage bring along. Looking changes nothing.
@@ -806,14 +826,17 @@ written against the documented format and tested with generated files, not yet w
 Genres come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the background
 when you open the tab, again after half a year and after you change the language of the titles.
 
-### Metacritic
+### Rotten Tomatoes and Metacritic
 
-Optional, off until you turn the critics' ratings on under **Settings → Metadata**; for Metacritic with your own
-[OMDb](https://www.omdbapi.com) key entered there. namarr asks over https by IMDb ID; only the ID and your key are sent, and the key is never shown again or
-logged. It asks about your films, the weakest first, at most 900 a day (the free key is said to allow 1,000; namarr keeps
-a margin). What was loaded is kept for 90 days, for films older than ten years for a year. The settings say how many are
-loaded; the rest follows on the next days, also without the page open. A film OMDb gives no usable answer for is left out
-for a day. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning it off stops a
+Optional, off until you turn the critics' ratings on under **Settings → Metadata**, with your own
+[OMDb](https://www.omdbapi.com) key entered there. The pages of films and series show both, *Clean up* shows Metacritic.
+namarr asks over https by IMDb ID; only the ID and your key are sent, and the key is never shown again or logged. It asks
+about your films first and then your series, in each the weakest first, at most 900 a day (the free key is said to allow
+1,000; namarr keeps a margin). Opening the page of a title that has no answer yet asks for that one, if the day's limit
+allows. What was loaded is kept for 90 days, for titles older than ten years for a year. The settings say how many are
+loaded; the rest follows on the next days, also without the page open. A title OMDb gives no usable answer for is left
+out for a day. Where OMDb has nothing for a film, its page shows the critics' rating your media server has stored, with
+the server's name, as *Clean up* does. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning it off stops a
 running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
 
 ## Trash
@@ -872,7 +895,7 @@ bit rate and running time of each track; what it counts is not counted again und
 
 ## Find intro
 
-**Find intro** on a season of a series finds the opening, and where the episodes share them the end credits, and writes
+**Find intro** under **More** on a season of a series finds the opening, and where the episodes share them the end credits, and writes
 them into the files as chapters. It needs `ffmpeg` and `ffprobe` (in the Docker image and the AppImage; without them
 namarr says so). Nothing runs on its own: only when you press the button.
 

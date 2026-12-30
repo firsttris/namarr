@@ -132,6 +132,8 @@ export type EpisodeDetail = {
   absolute: number | null;
   title: string | null;
   airDate: string | null;
+  /** A picture of the episode (URL). */
+  still: string | null;
   ignored: boolean;
   status: "have" | "missing" | "upcoming" | "ignored";
   files: CheckedFile[];
@@ -942,6 +944,7 @@ export class LibraryService {
         absolute: ep.absolute,
         title: ep.title,
         airDate: ep.airDate,
+        still: ep.still,
         ignored: ep.ignored,
         status,
         files: epFiles,

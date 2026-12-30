@@ -529,6 +529,49 @@ describe("Aufräumen: Kritikerwertungen", () => {
   });
 });
 
+describe("Aufräumen: Kritikerwertungen auch für Serien", () => {
+  const show = (externalId: string, imdbId: string) =>
+    upsertLibraryTitle(db, { provider: "tmdb", externalId, kind: "series", title: `Serie ${externalId}`, rootFolder: "/m", imdbId });
+  const asked: string[] = [];
+  let counted: number;
+  const omdb = {
+    load: async (titles: { imdbId: string }[]) => void asked.push(...titles.map((t) => t.imdbId)),
+    status: (titles: { imdbId: string }[]) => {
+      counted = titles.length;
+      return {} as never;
+    },
+    cancel: () => {},
+    forget: () => {},
+  };
+  beforeEach(async () => {
+    asked.length = 0;
+    await film("Gut");
+    show("91", "tt91");
+    show("92", "tt92");
+    replaceImdbRatings(db, [
+      { imdbId: "tt91", rating: 8, votes: 5000 },
+      { imdbId: "tt92", rating: 3, votes: 5000 },
+    ]);
+    setSettings(db, { imdb: { enabled: true }, critics: { enabled: true }, omdbApiKey: "key" });
+  });
+
+  it("fragt erst nach den Filmen, dann nach den Serien, die schwächsten zuerst", async () => {
+    await new CleanupService({ db, watched, omdb, now: () => NOW }).loadCritics();
+    expect(asked).toEqual(["tt1", "tt92", "tt91"]);
+  });
+
+  it("zählt Filme und Serien in den Einstellungen", async () => {
+    await new CleanupService({ db, watched, omdb, now: () => NOW }).settingsStatus();
+    expect(counted).toBe(3);
+  });
+
+  it("holt die Serien auch nach, wenn vor dem Update alle Filme beantwortet waren", async () => {
+    setSettings(db, { critics: { enabled: true, pending: false } as never });
+    await new CleanupService({ db, watched, omdb, now: () => NOW }).loadCritics();
+    expect(asked).toContain("tt92");
+  });
+});
+
 const skipped = (why: string) => [{ status: "skipped", reason: expect.stringContaining(why) }];
 
 /** Previews version `which`, does `between`, and deletes. */
