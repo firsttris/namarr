@@ -2,7 +2,16 @@
  * Which ratings a title has: the one place for it, for the page of a film or series, the library API and the MCP
  * tools. The page adds where each one leads, and names each after whoever gave it.
  */
-import { type Db, getImdbRating, getOmdbRating, getSettings, type LibraryTitleRow } from "@namarr/db";
+import {
+  type Db,
+  getImdbRating,
+  getOmdbRating,
+  getSettings,
+  type ImdbRating,
+  type LibraryTitleRow,
+  listImdbRatings,
+  type OmdbRating,
+} from "@namarr/db";
 import type { MissingRatings, TitleRating, TitleRatings } from "~/lib/ratings";
 import type { WatchedService } from "./watched.server.ts";
 
@@ -17,10 +26,25 @@ export type HeldRatings = {
   tmdb: { value: number; votes: number } | null;
 };
 
-export function heldRatings(db: Db, title: Pick<LibraryTitleRow, "imdbId" | "tmdbRating" | "tmdbVotes">): HeldRatings {
+type Rated = Pick<LibraryTitleRow, "imdbId" | "tmdbRating" | "tmdbVotes">;
+
+export function heldRatings(db: Db, title: Rated): HeldRatings {
   const { imdb, critics } = getSettings(db);
   const voted = imdb?.enabled && title.imdbId ? getImdbRating(db, title.imdbId) : undefined;
   const reviewed = critics?.enabled && title.imdbId ? getOmdbRating(db, title.imdbId) : undefined;
+  return ratingsOf(title, voted, reviewed);
+}
+
+/** For a list: the one rating of each title, IMDb's, else TMDB's. What is stored is read once, not per title. */
+export function headlineRatings(db: Db): (title: Rated) => number | null {
+  const voted = new Map(getSettings(db).imdb?.enabled ? listImdbRatings(db).map((r) => [r.imdbId, r]) : []);
+  return (title) => {
+    const { imdb, tmdb } = ratingsOf(title, title.imdbId ? voted.get(title.imdbId) : undefined);
+    return (imdb ?? tmdb)?.value ?? null;
+  };
+}
+
+function ratingsOf(title: Rated, voted?: ImdbRating, reviewed?: OmdbRating): HeldRatings {
   const rated = (value: number | null | undefined, votes: number | null | undefined) => (value != null && votes ? { value, votes } : null);
   return {
     imdb: rated(voted?.rating, voted?.votes),

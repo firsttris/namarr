@@ -163,8 +163,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
 
 - **A title** in the list: `id`, `kind` (`movie` or `series`), `title`, `year`, `poster` and `backdrop` (addresses
   of pictures at the metadata source, or `null`), `genres`, `runtime` in minutes (a series: what an episode usually
-  runs, or `null`), `addedAt` (ISO 8601), `fileCount`, `imdbId` (or `null`) and, for a series,
-  `episodes` (how many have a file).
+  runs, or `null`), `addedAt` (ISO 8601), `fileCount`, `imdbId` (or `null`), `rating`, `quality` and, for a series,
+  `episodes` (how many have a file) and `seasonCount` (how many seasons have one, without the specials).
+- **Only in the list:** `rating` (0-10) is the IMDb rating, with [IMDb ratings](library.md#imdb-ratings) turned on,
+  else the TMDB rating, or `null`. `quality` is the highest resolution among the title's files, such as `2160p`,
+  `1080p`, `720p` or `480p`: what was read from the video, else what its name says, or `null`; a film's trailers and
+  other extras do not count. Of one title there are `ratings`, each file's `quality` and `seasons` instead.
 - **The trailer** (`trailer`, only for one title) is `https://www.youtube.com/watch?v=…` or `null`: in the language of
   the settings, else English, else any other ([where it comes from](metadata.md#descriptions-and-trailers)).
 - **Ratings** (`ratings`, only for one title): `imdb: { value, votes }` (0-10), `rottenTomatoes` (percent),
