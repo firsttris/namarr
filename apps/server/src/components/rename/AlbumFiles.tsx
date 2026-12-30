@@ -8,7 +8,7 @@ import { Button } from "../ui";
 /** A few rows; a folder of scans can hold hundreds. */
 const SHOWN = 5;
 
-/** The end of an album's list: the files of the album itself. */
+/** The end of a group's list: the files of the album itself, or the theme song of a film or series. */
 export function AlbumFiles({ items, cover, rowIndex }: { items: JobItem[]; cover: boolean; rowIndex: number }) {
   const [all, setAll] = useState(false);
   const files = items.flatMap((item) => item.companions.filter((c) => c.album).map((c) => ({ item, c })));

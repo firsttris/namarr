@@ -640,6 +640,20 @@ or resolution (or with one that cannot be right), and the spare copies of duplic
 that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
 on the picture: grain needs more space, calm cartoons less.
 
+## Theme songs
+
+namarr finds the theme songs media servers keep next to a title and hands them to a player
+([library API](installation.md#library-api)):
+
+- `theme.mp3` (Plex, Jellyfin, Emby, Kodi), also `theme.` `m4a`, `ogg`, `oga`, `opus`, `flac`, `aac` or `wav`,
+- else the files in a `theme-music` folder ([Jellyfin](https://jellyfin.org/docs/general/server/media/movies/)), the
+  first by name,
+
+in the folder of the film, or of the series above its season folders. A film's only counts when the folder is that
+film's alone: not the library folder, and with no other video in it (trailers and other extras aside). That of a series
+not when the folder holds another series too. A link that leads out of the library folders is ignored. The theme song
+[moves with its title](workbench.md#what-comes-along-what-is-skipped).
+
 ## Clean up
 
 **Clean up** (tab of the library) lists your films or your series in one table, so that you find what can go or be made
@@ -717,7 +731,8 @@ says when no version of a film would stay. Without the filter, a tick on a dupli
 
 ### Removing
 
-- A preview lists every file: video, subtitles and extras. It says that the space is only free once the files are
+- A preview lists every file: video, subtitles and extras. A film's [theme song](#theme-songs) goes with its folder;
+  the one of a series stays in the series' folder, like its art. It says that the space is only free once the files are
   deleted from the trash, and when the trash empties itself; so does the message afterwards. Art and extras of a folder go only when the folder is that
   film's alone. Of a single version only its own files go. At most 100 films at once.
 - Right before, the media server is asked again. A film that was watched, made a favourite, kept or changed since the

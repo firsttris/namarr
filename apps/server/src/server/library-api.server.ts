@@ -1,6 +1,7 @@
 /**
  * The REST API of the library (`/api/library/…`), for other programs such as a player on a TV. The lists have only
- * titles with files, none the user ignores, and only what is stored: no such request reads a video or asks a source.
+ * titles with files, none the user ignores, and only what is stored: no such request reads a video or asks a source
+ * (of one title, the folder is looked into for its theme song).
  * A player also reports how far it got (kept here, never sent to a media server) and may ask for a subtitle.
  */
 import { createHash } from "node:crypto";
@@ -30,6 +31,8 @@ import { isExtra } from "~/lib/library-copies";
 import { SUBTITLE_LANGUAGES } from "~/lib/subtitle-languages";
 import { linkOwner } from "./auth.server.ts";
 import type { Runtime } from "./runtime.server.ts";
+import { rangeResponse } from "./stream.server.ts";
+import { findTheme } from "./theme.server.ts";
 import { heldRatings } from "./title-ratings.server.ts";
 
 export type ApiTitle = {
@@ -85,7 +88,8 @@ export type ApiRatings = {
   tmdb: { value: number; votes: number } | null;
 };
 
-export type ApiTitleDetail = ApiTitle & {
+/** What is stored of a title; `ApiTitleDetail` adds what is read from the disk. */
+type StoredDetail = ApiTitle & {
   overview: string | null;
   /** `https://www.youtube.com/watch?v=…` */
   trailer: string | null;
@@ -93,6 +97,11 @@ export type ApiTitleDetail = ApiTitle & {
   imdbId: string | null;
   tmdbId: string | null;
 } & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: { season: number; episodes: ApiEpisode[] }[] });
+
+export type ApiTitleDetail = StoredDetail & {
+  /** Whether `GET /api/library/titles/:id/theme` has a song to play. */
+  theme: boolean;
+};
 
 /** What the list needs of a file. */
 type FileRef = Pick<LibraryFileRow, "season" | "episode" | "episodeEnd" | "episodes"> & { mtime: number | null; updatedAt: Date };
@@ -193,7 +202,42 @@ export function apiFile(file: LibraryFileRow): ApiFile {
   };
 }
 
-export function titleDetail(db: Db, id: number): ApiTitleDetail | undefined {
+/** `titleDetail` and what is read from the disk for it. */
+export async function titleAnswer(db: Db, id: number): Promise<ApiTitleDetail | undefined> {
+  const detail = titleDetail(db, id);
+  // A drive that hangs does not hold up the title
+  return detail && { ...detail, theme: Boolean(await within(findTheme(db, id), THEME_WAIT_MS)) };
+}
+
+const THEME_WAIT_MS = 2000;
+
+/** The theme song of a title as it is on the disk: with `Range`, and 304 for the one a client has. */
+export async function themeResponse(db: Db, id: number, request: Request): Promise<Response> {
+  const theme = titleDetail(db, id) && (await findTheme(db, id));
+  if (!theme) return Response.json({ error: "Not found" }, { status: 404 });
+  const etag = `"${theme.size.toString(36)}-${theme.mtime.toString(36)}-${theme.inode.toString(36)}"`;
+  const headers = { "content-type": theme.type, etag, "cache-control": "private, no-cache", "x-content-type-options": "nosniff" };
+  if (
+    request.headers
+      .get("if-none-match")
+      ?.split(",")
+      .some((tag) => tag.trim().replace(/^W\//, "") === etag)
+  )
+    return new Response(null, { status: 304, headers });
+  // A range of a file that has another content by now is worth nothing: the whole one
+  const ifRange = request.headers.get("if-range");
+  const asked = ifRange && ifRange !== etag ? new Request(request.url, { method: request.method }) : request;
+  const whole = (start: number, end: number) => start === 0 && end === theme.size - 1;
+  return rangeResponse(
+    asked,
+    theme.path,
+    theme.size,
+    (start, end) => (whole(start, end) ? Bun.file(theme.path) : Bun.file(theme.path).slice(start, end + 1)),
+    headers,
+  );
+}
+
+export function titleDetail(db: Db, id: number): StoredDetail | undefined {
   const title = getLibraryTitle(db, id);
   if (!title || title.ignored) return undefined;
   const files = listLibraryFiles(db, id);

@@ -173,6 +173,10 @@ holds several videos, the subtitle has to name its video. Subtitles that are mis
 [fetched from OpenSubtitles](automation.md#missing-subtitles). Albums also take their pictures and rip files:
 [Files next to the tracks](#files-next-to-the-tracks).
 
+A [theme song](library.md#theme-songs) moves with its film or series, once all videos of its folder have moved. The
+preview lists it. It stays where it is when the folder also holds another video, when a film would go to a folder
+with other videos, or when there is a theme song at the target already.
+
 Samples, trailers and other extras (`…-trailer`, `Making of`, a `Featurettes` folder) are skipped, so none takes
 the place of the movie. A name that only might be an extra ("The Big Short", `06 - Das Blind-Interview`) is treated
 like any other file.

@@ -27,6 +27,7 @@ import { isNote } from "./job-common.server.ts";
 
 // The files next to the tracks of an album (cover, scans, rip files). They are companions of one of its tracks,
 // marked `album`, and move only once all of its tracks are through (`jobs.server.ts`). In doubt they stay.
+// The theme song of a film or series goes the same way (`job-theme.server.ts`).
 
 type Companion = JobItem["companions"][number];
 type Settings = Parameters<typeof allowedRoots>[0];
@@ -215,7 +216,7 @@ function plan(folder: string, group: JobItem[], all: JobItem[], ground: Ground):
 }
 
 /** Those of the album's files an item carries that are moved already. */
-function performed(db: Db, item: JobItem): Companion[] {
+export function performed(db: Db, item: JobItem): Companion[] {
   const listed = item.companions.filter((c) => c.album);
   if (!listed.length) return [];
   const done = new Set(operationsOfItem(db, item.id).map((o) => o.fromPath));
