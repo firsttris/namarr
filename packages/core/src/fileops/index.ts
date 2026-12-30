@@ -1009,7 +1009,9 @@ export async function undoOperation(
       }
       await fs.unlink(record.to);
     } else {
-      if (current.size !== record.size || current.ino !== record.inode) {
+      // Noted before it was written, and stopped right after: its number is not known (0), its content below tells
+      const noted = record.action === "download" && record.inode === 0;
+      if (current.size !== record.size || (current.ino !== record.inode && !noted)) {
         return {
           status: "failed",
           reason: msg("fileops_undo_targetChanged"),
