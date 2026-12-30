@@ -166,8 +166,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
 - **Ratings** (`ratings`, only for one title): `imdb: { value, votes }` (0-10), `rottenTomatoes` (percent),
   `metacritic` (0-100) and `tmdb: { value, votes }` (0-10), each `null` where there is none. They are what is stored: the
   request asks no source. `imdb`, `rottenTomatoes` and `metacritic` are only there with
-  [IMDb ratings](library.md#imdb-ratings) and critics' ratings turned on. TheTVDB titles have a `tmdb` rating only
-  where TMDB was asked for their trailer.
+  [IMDb ratings](library.md#imdb-ratings) and critics' ratings turned on. TheTVDB titles have a `tmdb` rating where
+  their TMDB ID is known and TMDB's API key is set.
 - **Unchanged list:** send the answer's `ETag` back as `If-None-Match` and get `304` without a body.
 - **A series** has `seasons: [{ season, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
   with only the episodes that have a file; a file with several episodes appears at each of them, with the same `id`.

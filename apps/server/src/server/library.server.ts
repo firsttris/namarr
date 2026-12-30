@@ -698,9 +698,9 @@ export class LibraryService {
       const details = await provider.details("series", title.externalId, { language, full: true }).catch(() => undefined);
       if (details) {
         const { genres, overview, backdrop, trailerUrl } = details.details ?? {};
-        // Without a trailer from TheTVDB, TMDB is still to be asked (film-info.server.ts)
-        const asked = title.infoVersion === INFO_VERSION && title.infoLanguage === language;
-        const incomplete = title.provider === "tvdb" && !trailerUrl && !asked;
+        // TMDB is still to be asked for a TheTVDB title (film-info.server.ts)
+        const asked = title.infoAt && title.infoVersion === INFO_VERSION && title.infoLanguage === language;
+        const incomplete = title.provider === "tvdb" && !asked;
         const tmdb = title.provider === "tmdb" ? tmdbRating(details) : undefined;
         if (genres?.length) setFilmInfo(db, title, { genres, overview, backdrop, language, trailerUrl, tmdb, incomplete });
         resolvedTitle = details.title || resolvedTitle;

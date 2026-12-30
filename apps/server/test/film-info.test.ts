@@ -6,6 +6,7 @@ import {
   INFO_VERSION,
   openDatabase,
   setFilmInfo,
+  setMovieDetails,
   setSettings,
   setTitleArtwork,
   syncLibraryEpisodes,
@@ -215,8 +216,9 @@ describe("Trailer nachladen", () => {
     const own = setup(() => trailer("vonTmdb0001"), trailer("vonTvdb0001"));
     await own.info.fillSeries();
     expect(getLibraryTitle(own.db, own.title.id)!.trailerUrl).toBe(trailer("vonTvdb0001"));
-    expect(own.asked).toEqual(["tvdb 1"]);
-    expect(getLibraryTitle(own.db, own.title.id)).toMatchObject({ tmdbRating: null, tmdbVotes: null });
+    // TMDB's rating also where its trailer is not needed
+    expect(own.asked).toEqual(["tvdb 1", "tmdb 2"]);
+    expect(getLibraryTitle(own.db, own.title.id)).toMatchObject({ tmdbRating: 7.5, tmdbVotes: 120 });
 
     const other = setup(() => trailer("vonTmdb0001"));
     await other.info.fillSeries();
@@ -239,6 +241,82 @@ describe("Trailer nachladen", () => {
     down = false;
     await info.fillSeries();
     expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("neu00000001"));
+  });
+
+  it("antwortet TMDB nicht, kommt an, was TheTVDB weiß, die Wertung bleibt und wird beim nächsten Mal geholt", async () => {
+    let down = true;
+    const { db, info, title } = setup(() => {
+      if (down) throw new Error("down");
+      return undefined;
+    }, trailer("vonTvdb0001"));
+    setFilmInfo(db, title, { tmdb: { rating: 6, votes: 10 }, language: "de-DE" });
+    db.$client.exec("UPDATE library_titles SET info_version = 1");
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)).toMatchObject({
+      overview: "Plot",
+      trailerUrl: trailer("vonTvdb0001"),
+      tmdbRating: 6,
+      tmdbVotes: 10,
+    });
+    down = false;
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)).toMatchObject({ trailerUrl: trailer("vonTvdb0001"), tmdbRating: 7.5, tmdbVotes: 120 });
+  });
+
+  describe("die TMDB-ID einer TheTVDB-Serie wird erst später gefunden", () => {
+    const withoutId = (own?: string) => {
+      const all = setup(() => trailer("vonTmdb0001"), own);
+      all.db.$client.exec("UPDATE library_titles SET tmdb_id = NULL");
+      return all;
+    };
+    const found = (db: Db) => void show(db);
+
+    it("dann fragt der nächste Lauf TMDB, und danach keiner mehr", async () => {
+      const { db, info, asked, title } = withoutId();
+      await info.fillSeries();
+      expect(asked).toEqual(["tvdb 1"]);
+      found(db);
+      await info.fillSeries();
+      expect(getLibraryTitle(db, title.id)).toMatchObject({ trailerUrl: trailer("vonTmdb0001"), tmdbRating: 7.5 });
+      const before = asked.length;
+      // The same ID once more is nothing new
+      found(db);
+      await info.fillSeries();
+      expect(asked).toHaveLength(before);
+    });
+
+    it("auch wenn sie während des Laufs gefunden wird", async () => {
+      const { db, title } = withoutId();
+      const info = new FilmInfo({
+        db,
+        provider: (from) =>
+          ({
+            details: async () => {
+              if (from === "tvdb") found(db);
+              return { rating: 7.5, votes: 120, details: { trailerUrl: from === "tmdb" ? trailer("vonTmdb0001") : undefined } };
+            },
+          }) as unknown as MetadataProvider,
+        log: { warn: () => {} },
+        pause: async () => {},
+      });
+      await info.fillSeries();
+      await info.fillSeries();
+      expect(getLibraryTitle(db, title.id)).toMatchObject({ trailerUrl: trailer("vonTmdb0001"), tmdbRating: 7.5 });
+    });
+  });
+
+  it("bei einem TheTVDB-Film, dessen TMDB-ID später gefunden wird, ebenso", async () => {
+    const { db, info, asked } = setup(() => trailer("vonTmdb0001"));
+    const film = upsertLibraryTitle(db, { provider: "tvdb", externalId: "7", kind: "movie", title: "Heat", rootFolder: "/films" });
+    await info.fill();
+    setMovieDetails(db, film, { runtime: 170, collectionId: null, tmdbId: "949" });
+    await info.fill();
+    expect(getLibraryTitle(db, film.id)).toMatchObject({ trailerUrl: trailer("vonTmdb0001"), tmdbRating: 7.5 });
+    const { length } = asked;
+    // The same ID once more is nothing new
+    setMovieDetails(db, film, { runtime: 170, collectionId: null, tmdbId: "949" });
+    await info.fill();
+    expect(asked).toHaveLength(length);
   });
 
   it("eine neu aufgenommene Serie gilt nach dem Lesen ihrer Folgen noch nicht als fertig", async () => {
@@ -303,6 +381,33 @@ describe("Trailer nachladen", () => {
     setSettings(db, { tmdbApiKey: "k" });
     await info.fillSeries();
     expect(getLibraryTitle(db, title.id)!.trailerUrl).toBe(trailer("vonTmdb0001"));
+  });
+
+  it("ein später eingetragener TMDB-Schlüssel holt auch die Wertung, wenn TheTVDB einen eigenen Trailer hat", async () => {
+    const { db, info, title } = setup(() => undefined, trailer("vonTvdb0001"));
+    setSettings(db, { tmdbApiKey: undefined });
+    await info.fillSeries();
+    setSettings(db, { tmdbApiKey: "k" });
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)).toMatchObject({ trailerUrl: trailer("vonTvdb0001"), tmdbRating: 7.5 });
+  });
+
+  it.each([
+    ["mit", trailer("vonTvdb0001")],
+    ["ohne", undefined],
+  ])("das Lesen der Folgen lässt eine Serie %s Trailer fällig, die TMDB noch gefragt werden soll", async (_, own) => {
+    const { db, info, title } = setup(() => undefined, own);
+    setSettings(db, { tmdbApiKey: undefined });
+    await info.fillSeries();
+    setSettings(db, { tmdbApiKey: "k" });
+    const provider = {
+      details: async () => ({ details: { genres: ["Drama"], trailerUrl: own } }),
+      episodes: async () => [],
+    } as unknown as MetadataProvider;
+    const log = { info: () => {}, warn: () => {}, error: () => {} };
+    await new LibraryService({ db, jobs: {} as never, provider: () => provider, bus: new EventBus(), log }).refreshSeries(title.id);
+    await info.fillSeries();
+    expect(getLibraryTitle(db, title.id)).toMatchObject({ trailerUrl: own ?? null, tmdbRating: 7.5 });
   });
 
   it("ohne TMDB-Schlüssel wird nicht gefragt und nichts geleert", async () => {

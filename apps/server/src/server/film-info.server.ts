@@ -6,6 +6,7 @@ import type { MediaCandidate, MetadataProvider } from "@namarr/core";
 import {
   type Db,
   EPISODES_VERSION,
+  getLibraryTitle,
   getSettings,
   INFO_VERSION,
   type LibraryTitleRow,
@@ -151,12 +152,10 @@ export class FilmInfo {
     try {
       const found = await provider.details(title.kind, title.externalId, { language, full: true });
       const { genres, overview, backdrop, trailerUrl } = found.details ?? {};
-      const own = {
-        ...(trailerUrl ? { trailerUrl } : {}),
-        ...(title.provider === "tmdb" ? { tmdb: tmdbRating(found) } : {}),
-      };
-      const other = trailerUrl ? {} : await this.fromTmdb(title, language, failed);
-      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language, ...own, ...other });
+      const other =
+        title.provider === "tmdb" ? { trailerUrl: null, tmdb: tmdbRating(found) } : await this.fromTmdb(title, language, failed);
+      const own = trailerUrl ? { trailerUrl } : {};
+      setFilmInfo(db, title, { genres, overview, backdrop, imdbId: found.ids?.imdb, language, ...other, ...own });
       return Boolean(genres?.length || backdrop || trailerUrl || other.trailerUrl);
     } catch (err) {
       // The source is there, it only does not have this one
@@ -167,23 +166,23 @@ export class FilmInfo {
   }
 
   /**
-   * TheTVDB often has no trailer where TMDB has one; the rating comes with the same answer. An answer that cannot be
-   * had leaves what is stored.
+   * TMDB's rating of a TheTVDB title, and its trailer, as TheTVDB often has none. An answer that cannot be had leaves
+   * what is stored.
    */
   private async fromTmdb(
     title: LibraryTitleRow,
     language: string,
     failed: Map<SeriesProvider, number>,
   ): Promise<Pick<Parameters<typeof setFilmInfo>[2], "trailerUrl" | "tmdb" | "incomplete">> {
-    // A TMDB title without a trailer has none; TMDB was asked already
-    if (title.provider === "tmdb") return { trailerUrl: null };
-    if (title.provider !== "tvdb" || !title.tmdbId) return { trailerUrl: null, tmdb: null };
+    // Read again: the ID may have been found since the run started
+    const tmdbId = getLibraryTitle(this.deps.db, title.id)?.tmdbId;
+    if (title.provider !== "tvdb" || !tmdbId) return { trailerUrl: null, tmdb: null };
     const tmdb = getSettings(this.deps.db).tmdbApiKey ? this.deps.provider("tmdb", title.kind) : undefined;
     if (!tmdb) return {};
     const times = failed.get("tmdb") ?? 0;
     if (times >= GIVE_UP) return { incomplete: true };
     try {
-      const found = await tmdb.details(title.kind, title.tmdbId, { language, full: true });
+      const found = await tmdb.details(title.kind, tmdbId, { language, full: true });
       failed.set("tmdb", 0);
       return { trailerUrl: found.details?.trailerUrl ?? null, tmdb: tmdbRating(found) };
     } catch (err) {

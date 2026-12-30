@@ -87,6 +87,8 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
     .get();
 
   if (existing) {
+    // Its trailer and rating are TMDB's to tell (film-info.server.ts)
+    const askTmdb = existing.provider === "tvdb" && input.tmdbId && input.tmdbId !== existing.tmdbId;
     return db
       .update(libraryTitles)
       .set({
@@ -99,6 +101,7 @@ export function upsertLibraryTitle(db: AnyDb, input: UpsertLibraryTitleInput, no
         order: input.order ?? existing.order,
         seasonsAsEntries: input.seasonsAsEntries ?? existing.seasonsAsEntries,
         rootFolder: input.rootFolder,
+        ...(askTmdb ? { infoAt: null } : {}),
         updatedAt: now,
       })
       .where(eq(libraryTitles.id, existing.id))
@@ -416,7 +419,13 @@ export function setMovieDetails(
   now = new Date(),
 ): void {
   db.update(libraryTitles)
-    .set({ ...details, ...(imdbId ? { imdbId } : {}), detailsRefreshedAt: now })
+    .set({
+      ...details,
+      ...(imdbId ? { imdbId } : {}),
+      detailsRefreshedAt: now,
+      // With another TMDB ID, TMDB is asked for a TheTVDB film's trailer and rating (film-info.server.ts)
+      infoAt: sql`iif(${libraryTitles.provider} = 'tvdb' and ${libraryTitles.tmdbId} is not ${details.tmdbId}, null, ${libraryTitles.infoAt})`,
+    })
     .where(and(eq(libraryTitles.id, title.id), eq(libraryTitles.externalId, title.externalId)))
     .run();
 }
