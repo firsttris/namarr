@@ -173,7 +173,7 @@ Jellyfin takes episode titles from TMDB. If you file a series by another source 
 differently, Jellyfin shows wrong titles for rightly named files. An info file (`.nfo`) next to each episode says what
 it is called. **You only need this if your media server shows other titles than namarr.**
 
-- **Writing:** *Write info files for Jellyfin* on the page of a series (not offered when only Plex is set up). A preview
+- **Writing:** *Write info files for Jellyfin* under **More** on the page of a series (not offered when only Plex is set up). A preview
   shows which video gets one, what is in it, which are left as they are and why. Nothing is written before you click,
   and namarr writes none on its own.
 - **Doubtful numbers:** a file that [waits because of a doubt](workbench.md#doubtful-seasons), or that runs about

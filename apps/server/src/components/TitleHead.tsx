@@ -47,7 +47,8 @@ export function TitleHead(props: {
           />
         </>
       )}
-      <div className="absolute top-3.5 left-4 sm:top-4.5 sm:left-6 lg:left-11">{props.back}</div>
+      {/* Above the text block, whose padding reaches up to here */}
+      <div className="absolute top-3.5 left-4 z-10 sm:top-4.5 sm:left-6 lg:left-11">{props.back}</div>
       <div className={cx("relative px-4 pb-6 sm:px-6 sm:pb-9 lg:px-11", backdrop ? "pt-[210px] sm:pt-24" : "pt-[72px] sm:pt-20")}>
         {backdrop && (
           // Fades in above the text, and lets a little more through where no text reaches, to the right

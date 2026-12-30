@@ -4,6 +4,7 @@ import * as http from "node:http";
 import * as path from "node:path";
 import { openDatabase, setFileMedia, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 const root = path.resolve("e2e/.tmp/title-review");
 const base = "http://127.0.0.1:8467";
@@ -102,9 +103,9 @@ test("Suchtreffer: nach einem Staffelwechsel bleibt geladen geladen und der Foku
   await expect(result).toBeDisabled();
   const seasons = page.getByRole("group", { name: "Staffeln" });
   await seasons.getByRole("button", { name: /^Staffel 2/ }).click();
-  await expect(page.getByText("Folge 2", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("Folge 2")).toBeVisible();
   await seasons.getByRole("button", { name: /^Staffel 1/ }).click();
-  await expect(page.getByText("Folge 1", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("Folge 1")).toBeVisible();
   await expect.soft(seasons.getByRole("button", { name: /^Staffel 1/ })).toBeFocused({ timeout: 3000 });
   if (await result.count()) await expect.soft(result).toBeDisabled({ timeout: 3000 });
 });
@@ -153,14 +154,14 @@ test("Folgenliste neu laden und Aktualisieren sagen, was herauskam", async ({ pa
   await expect(page).not.toHaveURL(/login/);
   await page.goto(`${base}/library/${id}`);
   const outcome = (text: RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
-  const reload = page.getByRole("button", { name: "Folgenliste neu laden" });
-  await reload.click();
+  const reload = async () => (await menuItem(page, "Folgenliste neu laden")).click();
+  await reload();
   await outcome(/neue Folgen/);
-  await reload.click();
+  await reload();
   await outcome(/^Keine Änderungen$/);
   // Nothing of it is on the disk, and the library folder is empty: as if the drive were gone
   await page.goto(`${base}/library/${film}`);
-  await page.getByRole("button", { name: "Aktualisieren", exact: true }).click();
+  await (await menuItem(page, "Aktualisieren")).click();
   await outcome(/nicht erreichbar/);
 
   await page.goto("/library?tab=overview");
