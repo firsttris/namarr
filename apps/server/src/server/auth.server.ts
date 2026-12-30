@@ -158,11 +158,11 @@ export const isLookupRequest = (method: string, pathname: string) => method === 
 export const mayUseLookup = (ctx: AuthContext, headers: Headers) => authMethod(ctx, headers, Date.now(), { lookup: true }) !== undefined;
 
 /**
- * The library API: GET /api/library/titles, /titles/:id and /progress, POST /api/library/files/:id/play and
- * /subtitles, PUT /api/library/files/:id/progress.
+ * The library API: GET /api/library/titles, /titles/:id, /lookup/:kind/:imdbId and /progress, POST
+ * /api/library/files/:id/play and /subtitles, PUT /api/library/files/:id/progress.
  */
 export const isLibraryRequest = (method: string, pathname: string) =>
-  (method === "GET" && /^\/api\/library\/(titles(\/\d+)?|progress)$/.test(pathname)) ||
+  (method === "GET" && /^\/api\/library\/(titles(\/\d+)?|lookup\/(movie|series)\/tt\d{7,10}|progress)$/.test(pathname)) ||
   (method === "POST" && /^\/api\/library\/files\/\d+\/(play|subtitles)$/.test(pathname)) ||
   (method === "PUT" && /^\/api\/library\/files\/\d+\/progress$/.test(pathname));
 

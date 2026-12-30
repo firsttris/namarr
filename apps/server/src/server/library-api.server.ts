@@ -1,6 +1,7 @@
 /**
  * The REST API of the library (`/api/library/…`), for other programs such as a player on a TV. The lists have only
  * titles with files, none the user ignores, and only what is stored: no such request reads a video or asks a source.
+ * (Only the lookup of a title by its IMDb ID asks sources: library-lookup.server.ts.)
  * A player also reports how far it got (kept here, never sent to a media server) and may ask for a subtitle.
  */
 import { createHash } from "node:crypto";
@@ -144,7 +145,7 @@ export function listTitles(db: Db): ApiTitle[] {
 }
 
 /** Only what is stored, and as "Clean up" nothing of a source that is turned off. */
-function ratingsOf(db: Db, title: LibraryTitleRow): ApiRatings {
+export function ratingsOf(db: Db, title: Pick<LibraryTitleRow, "imdbId" | "tmdbRating" | "tmdbVotes">): ApiRatings {
   const { imdb, critics } = getSettings(db);
   const voted = imdb?.enabled && title.imdbId ? getImdbRating(db, title.imdbId) : undefined;
   const reviewed = critics?.enabled && title.imdbId ? getOmdbRating(db, title.imdbId) : undefined;
@@ -158,7 +159,7 @@ function ratingsOf(db: Db, title: LibraryTitleRow): ApiRatings {
 }
 
 /** JSON with an ETag: unchanged, a client that sends it back gets 304 and no body. */
-function etagged(value: unknown, headers: Headers): Response {
+export function etagged(value: unknown, headers: Headers): Response {
   const body = JSON.stringify(value);
   // Weak: the server may send it compressed
   const etag = `W/"${createHash("sha256").update(body).digest("base64url")}"`;
