@@ -17,31 +17,16 @@ const AROUND = 5;
 const kindName = (kind: Kind) => (kind === "intro" ? m.intro_intro() : m.intro_credits());
 
 /** Starts the search for one season. */
-export function FindIntroButton({ titleId, season, className }: { titleId: number; season: number; className?: string }) {
+export function useStartIntro(titleId: number) {
   const client = useQueryClient();
-  const start = useMutation({
-    mutationFn: () => findIntroFn({ data: { titleId, season } }),
+  return useMutation({
+    mutationFn: (season: number) => findIntroFn({ data: { titleId, season } }),
     onSettled: () => client.invalidateQueries({ queryKey: keyOf(titleId) }),
   });
-  const localize = useLocalize();
-  return (
-    <>
-      <button
-        type="button"
-        className={className}
-        aria-label={`${m.intro_find()}: ${m.library_season({ n: season })}`}
-        disabled={start.isPending}
-        onClick={() => start.mutate()}
-      >
-        {m.intro_find()}
-      </button>
-      <ErrorNote error={start.error && localize(start.error.message)} />
-    </>
-  );
 }
 
 /** What the search found: listen, correct, tick, write. */
-export function IntroFinder({ titleId }: { titleId: number }) {
+export function IntroFinder({ titleId, shows }: { titleId: number; shows: (season: number) => boolean }) {
   const client = useQueryClient();
   const localize = useLocalize();
   const query = useQuery({
@@ -68,6 +53,7 @@ export function IntroFinder({ titleId }: { titleId: number }) {
     before.current = state;
   }, [query.data]);
   if (!intro) return <ErrorNote error={query.error} />;
+  if (!shows(intro.season)) return null;
   const running = intro.state === "running";
   return (
     <Panel aria-labelledby={heading}>

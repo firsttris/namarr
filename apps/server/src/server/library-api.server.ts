@@ -11,10 +11,8 @@ import {
   allowedRoots,
   type Db,
   episodesOfFile,
-  getImdbRating,
   getLibraryFileById,
   getLibraryTitle,
-  getOmdbRating,
   getSettings,
   type LibraryFileRow,
   type LibraryTitleRow,
@@ -35,6 +33,7 @@ import { linkOwner } from "./auth.server.ts";
 import type { Runtime } from "./runtime.server.ts";
 import { rangeResponse } from "./stream.server.ts";
 import { findTheme } from "./theme.server.ts";
+import { heldRatings } from "./title-ratings.server.ts";
 
 export type ApiTitle = {
   id: number;
@@ -152,20 +151,6 @@ export function listTitles(db: Db): ApiTitle[] {
   });
 }
 
-/** Only what is stored, and as "Clean up" nothing of a source that is turned off. */
-function ratingsOf(db: Db, title: LibraryTitleRow): ApiRatings {
-  const { imdb, critics } = getSettings(db);
-  const voted = imdb?.enabled && title.imdbId ? getImdbRating(db, title.imdbId) : undefined;
-  const reviewed = critics?.enabled && title.imdbId ? getOmdbRating(db, title.imdbId) : undefined;
-  const rated = (value: number | null | undefined, votes: number | null | undefined) => (value != null && votes ? { value, votes } : null);
-  return {
-    imdb: rated(voted?.rating, voted?.votes),
-    rottenTomatoes: reviewed?.tomatoes ?? null,
-    metacritic: reviewed?.metascore ?? null,
-    tmdb: rated(title.tmdbRating, title.tmdbVotes),
-  };
-}
-
 /** JSON with an ETag: unchanged, a client that sends it back gets 304 and no body. */
 function etagged(value: unknown, headers: Headers): Response {
   const body = JSON.stringify(value);
@@ -266,7 +251,7 @@ export function titleDetail(db: Db, id: number): StoredDetail | undefined {
     ),
     overview: title.overview,
     trailer: title.trailerUrl,
-    ratings: ratingsOf(db, title),
+    ratings: heldRatings(db, title),
     imdbId: title.imdbId,
     tmdbId: title.tmdbId,
   };

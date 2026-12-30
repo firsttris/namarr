@@ -216,5 +216,58 @@ it("zeigt bei gewähltem Format nur dessen Folgen als Treffer, mit dem Format in
   expect(html).toContain("Gesuchte");
   expect(html).not.toContain("Fehlende");
   expect(html).toMatch(/1 (match|Treffer)/);
-  expect(html).toContain(">H.264</span>");
+  // First in the line of the episode
+  expect(html).toContain("H.264, ");
+});
+
+// An episode as a row: still, number and title, one line of facts, and only what is wrong
+const withFile = (episode: number, extra: object = {}) => {
+  const id_ = upsertLibraryFile(db, { titleId: id, path: `/m/S01E0${episode}.mkv`, size: 2_147_483_648, season: 1, episode, ...extra });
+  const audio = [
+    { codec: "eac3", language: "de" },
+    { codec: "eac3", language: "en" },
+  ];
+  setFileMedia(db, id_, { size: 2_147_483_648, mtime: 1, resolution: "1080p", audio, subtitles: [] }, []);
+  return id_;
+};
+
+it("zeigt das Standbild nachladend in festem Format und spielt mit einem Klick darauf", () => {
+  syncLibraryEpisodes(db, id, [{ season: 1, episode: 1, title: "Pilot", airDate: "2020-01-01", still: "https://img.example/1.jpg" }]);
+  withFile(1);
+  const html = page(1);
+  expect(html).toMatch(/<button[^>]*aria-label="Play Pilot"[^>]*aspect-video/);
+  expect(html).toMatch(/<img[^>]*src="https:\/\/img\.example\/1\.jpg"[^>]*loading="lazy"/);
+});
+
+it("hat ohne Standbild eine neutrale Kachel und für eine fehlende Folge nichts zum Abspielen", () => {
+  syncLibraryEpisodes(db, id, [{ season: 1, episode: 1, title: "Pilot", airDate: "2020-01-01" }]);
+  const html = page(1);
+  expect(html).not.toContain("<img");
+  expect(html).toContain("aspect-video");
+  expect(html).not.toContain('aria-label="Play Pilot"');
+});
+
+it("nennt Folge, Titel, Qualität, Sprachen und Größe, und klappt die Datei über den Pfeil auf", () => {
+  syncLibraryEpisodes(db, id, [{ season: 1, episode: 1, title: "Pilot", airDate: "2020-01-01" }]);
+  withFile(1);
+  const html = page(1);
+  expect(html).toContain("Episode 1");
+  expect(html).toContain("1080p, German and English, 2.0 GB");
+  expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="File of S01E01 Pilot"/);
+});
+
+it("nennt rechts nur, was nicht stimmt", () => {
+  syncLibraryEpisodes(
+    db,
+    id,
+    [1, 2, 3].map((episode) => ({ season: 1, episode, title: `Teil ${episode}`, airDate: "2020-01-01" })),
+  );
+  withFile(1);
+  withFile(2, { wrongTarget: "/m/Serie - S01E02.mkv" });
+  const [fine, renamed, missing] = page(1).split("<li").slice(1);
+  expect(fine).not.toMatch(/Wrong name|Missing/);
+  expect(renamed).toContain("Wrong name");
+  expect(missing).toContain("Missing");
+  // With the date it aired, where the facts of a file would be
+  expect(missing).toContain("Aired on Jan 1, 2020");
 });

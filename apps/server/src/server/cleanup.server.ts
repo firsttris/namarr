@@ -152,12 +152,25 @@ export class CleanupService {
     else this.deps.omdb?.cancel();
   }
 
-  /** Every film OMDb is asked about, the weakest first: the day's requests may not reach them all. */
-  private wanted(films: Entry[]): (CriticsFilm & { rating?: number })[] {
-    const found = films.flatMap(({ title, film }) =>
+  /**
+   * Every film and series OMDb is asked about, films before series and in each the weakest first: the day's requests
+   * may not reach them all.
+   */
+  private wanted(films: Entry[]): CriticsFilm[] {
+    const { db } = this.deps;
+    const ratings = new Map(getSettings(db).imdb?.enabled ? listImdbRatings(db).map((r) => [r.imdbId, r]) : []);
+    const weakestFirst = (found: { imdbId: string; year: number | null; rating?: number }[]) =>
+      found.sort((a, b) => (a.rating ?? 11) - (b.rating ?? 11));
+    const movies = films.flatMap(({ title, film }) =>
       title.imdbId ? [{ imdbId: title.imdbId, year: title.year, rating: film.rating }] : [],
     );
-    found.sort((a, b) => (a.rating ?? 11) - (b.rating ?? 11));
+    const series = listLibraryTitles(db).flatMap((t) => {
+      if (t.kind !== "series" || !t.imdbId) return [];
+      const imdb = ratings.get(t.imdbId);
+      const rating = imdb && imdb.rating !== null && (imdb.votes ?? 0) >= MIN_VOTES ? imdb.rating : undefined;
+      return [{ imdbId: t.imdbId, year: t.year, rating }];
+    });
+    const found = [...weakestFirst(movies), ...weakestFirst(series)];
     return [...new Map(found.map(({ imdbId, year }) => [imdbId, { imdbId, year }])).values()];
   }
 
@@ -165,7 +178,7 @@ export class CleanupService {
   async loadCritics(): Promise<void> {
     const { critics, omdbApiKey } = getSettings(this.deps.db);
     // All answered last time: what is new since is asked for when the page is opened
-    if (!critics?.enabled || !omdbApiKey || critics.pending === false) return;
+    if (!critics?.enabled || !omdbApiKey || critics.titlesPending === false) return;
     await this.deps.omdb?.load(this.wanted(this.collect()));
   }
 

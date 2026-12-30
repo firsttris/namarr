@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { openDatabase, setFileMedia, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, type Page, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 /** Removing tracks, from the season to the history, with real small files. */
 
@@ -119,7 +120,7 @@ test("Spuren einer Staffel entfernen: Vorschlag, Grund der Ablehnung, Fortschrit
   await expect(page.getByRole("heading", { name: "Nicht benötigte Tonspuren" }).first()).toBeVisible();
 
   await page.goto(`/library/${series}`);
-  await page.getByRole("button", { name: "Spuren entfernen: Staffel 1" }).click();
+  await (await menuItem(page, "Spuren entfernen", "Mehr: Staffel 1")).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "2 Dateien" })).toBeVisible();
   await expect(dialog.getByText("Angekreuzte Spuren werden entfernt.")).toBeVisible();

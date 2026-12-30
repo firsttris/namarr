@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { openDatabase, setSettings, syncLibraryEpisodes, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, type Page, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 /** Info files for the episodes of a series, from the title page to the history and back. */
 
@@ -95,7 +96,7 @@ async function shot(page: Page, name: string) {
 test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ page }) => {
   await login(page);
   await page.goto(`/library/${series}`);
-  await page.getByRole("button", { name: "Infodateien für Jellyfin schreiben", exact: true }).click();
+  await (await menuItem(page, "Infodateien für Jellyfin schreiben")).click();
   const panel = page.getByRole("region", { name: "Infodateien für Jellyfin" });
   await expect(panel.getByRole("checkbox", { name: "Severance - S01E01.nfo" })).toBeChecked();
   await expect(panel.getByRole("checkbox", { name: "Severance - S01E03.nfo" })).toBeDisabled();
@@ -117,8 +118,12 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
   await shot(page, "written");
   await panel.getByRole("button", { name: "Schließen" }).click();
   // Seldom needed: once on the page, not on every season
-  await expect(page.getByRole("button", { name: /Infodateien/ })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Infodateien für Jellyfin schreiben", exact: true })).toBeFocused();
+  // The focus goes back to the menu it was started from
+  await expect(page.getByRole("button", { name: "Mehr", exact: true })).toBeFocused();
+  await menuItem(page, /Infodateien/);
+  await expect(page.getByRole("menuitem", { name: /Infodateien/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Mehr: / }).first()).toBeAttached();
+  await page.keyboard.press("Escape");
 
   await page.goto("/history");
   await expect(page.getByRole("cell", { name: "Infodatei", exact: true })).toHaveCount(2);
@@ -138,7 +143,7 @@ test("Infodateien ansehen, schreiben und im Verlauf zurücknehmen", async ({ pag
     await route.continue();
   });
   await page.goto(`/library/${series}`);
-  await expect(page.getByRole("button", { name: "Neu zuordnen" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mehr", exact: true })).toBeVisible();
   await expect.poll(() => waiting).toBeGreaterThan(0);
   await expect(page.getByText("Folgen ohne Infodatei: 1.")).toHaveCount(0);
   release();
@@ -157,7 +162,7 @@ test("wer nur Plex hat, bekommt den Knopf nicht angeboten", async ({ page }) => 
   setSettings(db, { libraryRefresh: [{ kind: "plex", url: "http://127.0.0.1:1", token: "t" }] });
   await login(page);
   await page.goto(`/library/${series}`);
-  await expect(page.getByRole("button", { name: "Neu zuordnen" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Infodateien/ })).toHaveCount(0);
+  await expect(await menuItem(page, "Neu zuordnen")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Infodateien/ })).toHaveCount(0);
   setSettings(db, { libraryRefresh: [] });
 });

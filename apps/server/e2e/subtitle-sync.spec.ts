@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { openDatabase, setFileMedia, setSettings, upsertLibraryFile, upsertLibraryTitle } from "@namarr/db";
 import { expect, type Page, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 /** "Untertitel prüfen": from the title page to the history, with a real small video. */
 
@@ -120,7 +121,7 @@ async function login(page: Page) {
 test("Untertitel prüfen: was nicht passt, die Vorschau, anpassen, Verlauf und Rückgängig", async ({ page }) => {
   await login(page);
   await page.goto(`/library/${film}`);
-  await page.getByRole("button", { name: "Untertitel prüfen" }).click();
+  await (await menuItem(page, "Untertitel prüfen")).click();
   const panel = page.getByRole("region", { name: "Untertitel prüfen" });
   await expect(panel.getByText(/Läuft 2,4 s zu spät/)).toBeVisible();
   await expect(panel.getByText("Lässt sich nicht sagen")).toBeVisible();

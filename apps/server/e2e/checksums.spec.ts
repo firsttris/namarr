@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
+import { menuItem } from "./menu";
 
 /** Its own process and library: the check reads every file of it. */
 const root = path.resolve("e2e/.tmp/checksums");
@@ -74,18 +75,22 @@ test("Dateiprüfung: einschalten, ein gekipptes Bit bemerken, übernehmen", asyn
   await page.goto("/library?tab=overview");
   await page.getByRole("link", { name: /Dune/ }).first().click();
   // By keyboard: the focus stays on the button
-  const check = page.getByRole("button", { name: "Auf Schäden prüfen" });
+  const more = page.getByRole("button", { name: "Mehr", exact: true });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const check = page.getByRole("menuitem", { name: "Auf Schäden prüfen" });
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
   await check.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Prüfsumme gemerkt am/)).toBeVisible();
-  await expect(check).toBeFocused();
+  await expect(more).toBeFocused();
 
   // Bit rot: one byte, same size and time
   const handle = fs.openSync(file, "r+");
   fs.writeSync(handle, "D", 0);
   fs.closeSync(handle);
   fs.utimesSync(file, 1_600_000_000, 1_600_000_000);
-  await page.getByRole("button", { name: "Auf Schäden prüfen" }).click();
+  await (await menuItem(page, "Auf Schäden prüfen")).click();
   await expect(page.getByText(/Vermutlich beschädigt/)).toBeVisible();
 
   await page.goto("/library?tab=overview&health=damaged");
