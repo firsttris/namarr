@@ -1,9 +1,9 @@
 /** The overview of the library: the bar, and below it films and series, or the series of films. */
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Chip, chosen, LibraryBar, type ViewMode } from "~/components/LibraryBar";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Chip, chosen, FilterField, LibraryBar, type LibraryHead, type ViewMode } from "~/components/LibraryBar";
 import { LibraryFilmSeries } from "~/components/LibraryFilmSeries";
-import { LetterColumn, LetterStrip, letterId } from "~/components/LibraryLetters";
+import { LetterColumn, LetterStrip, showLetter } from "~/components/LibraryLetters";
 import { LibraryMusic } from "~/components/LibraryMusic";
 import type { Folder, Refresh } from "~/components/LibraryRefresh";
 import { LibraryTitles, type OverviewTitle } from "~/components/LibraryTitles";
@@ -73,6 +73,7 @@ export function LibraryOverview({
   onChange: change,
   folders,
   refresh,
+  head,
 }: {
   titles: OverviewTitle[];
   filmSeries: Overview["filmSeries"];
@@ -86,6 +87,7 @@ export function LibraryOverview({
   onChange: (next: Partial<Filtered>) => void;
   folders: Folder[];
   refresh: Refresh;
+  head: LibraryHead;
 }) {
   const { health, language = titleLanguage, format, topic: genre, since: year, until } = search;
   // Without albums there is no such kind; with nothing but albums it is the one to start with
@@ -190,7 +192,7 @@ export function LibraryOverview({
   const sortedByName = (collections ? collectionSort : titleSort) === "az";
   useEffect(() => {
     if (!jump || !sortedByName) return;
-    document.getElementById(letterId(jump))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    showLetter(jump);
     setJump(undefined);
   }, [jump, sortedByName]);
   const pickLetter = (letter: string) => {
@@ -202,6 +204,8 @@ export function LibraryOverview({
   const { find: _typed, ...others } = filteredSearch(search);
   const linkKey = JSON.stringify({ ...others, find: q || undefined });
   const link = useMemo(() => JSON.parse(linkKey) as Filtered, [linkKey]);
+  const changeRef = useRef(change);
+  changeRef.current = change;
   const linkRef = useRef(link);
   linkRef.current = link;
   const park = useRef(() => {
@@ -211,6 +215,9 @@ export function LibraryOverview({
     if (parked && parked.list === listKey(linkRef.current)) window.scrollTo(0, parked.top);
     parked = undefined;
   }, []);
+
+  // Of a list column; one and the same function, so that the tiles are not drawn anew with it
+  const sortBy = useCallback((next: TitleSort) => changeRef.current({ rank: next === "az" ? undefined : next }), []);
 
   const locale = localeOf();
   const nameOf = (code: string) => languageName(code, locale);
@@ -229,7 +236,14 @@ export function LibraryOverview({
       )}
     </Panel>
   );
-  if (titles.length === 0 && !hasMusic) return nothing();
+  if (titles.length === 0 && !hasMusic)
+    return (
+      <>
+        <div className="flex items-center gap-3.5">{head.title}</div>
+        {head.notice}
+        {nothing()}
+      </>
+    );
   /** Folders whose last check found names the format would change. */
   const toFix = folders.filter((f) => (f.done?.wrong ?? 0) > 0);
 
@@ -313,6 +327,7 @@ export function LibraryOverview({
     ignored: m.library_filterIgnored(),
   };
   const STATE_NAMES: Record<CollectionState, string> = {
+    all: m.library_filterAll(),
     incomplete: m.library_filterIncomplete(),
     complete: m.library_collectionComplete(),
     ignored: m.library_filterIgnored(),
@@ -358,7 +373,15 @@ export function LibraryOverview({
             remove: () => change({ since: undefined, until: undefined }),
           },
         ]),
-    ...(health && !collections ? [{ name: HEALTH_NAMES[health], remove: () => change({ health: undefined, language: undefined }) }] : []),
+    ...(health && !collections
+      ? [
+          {
+            name: HEALTH_NAMES[health],
+            count: checked || health === "lowres" ? counts.health[health] : undefined,
+            remove: () => change({ health: undefined, language: undefined }),
+          },
+        ]
+      : []),
     ...(format && !collections ? [{ name: formatName(format), remove: () => change({ format: undefined }) }] : []),
   ];
   const clearQuery = () => {
@@ -372,6 +395,7 @@ export function LibraryOverview({
       <LibraryMusic
         albums={albums}
         search={search}
+        head={head}
         query={query}
         appliedQuery={q}
         onQuery={type}
@@ -396,13 +420,16 @@ export function LibraryOverview({
     sent.current = "";
     // Typed, so that a name that is not of this address does not pass
     const all: Partial<Filtered> = { find: undefined, topic: undefined, since: undefined, until: undefined };
-    change(collections ? all : { ...all, health: undefined, language: undefined, format: undefined });
+    change(
+      collections ? { ...all, filter: "all" } : { ...all, filter: undefined, health: undefined, language: undefined, format: undefined },
+    );
   };
   const shown = collections ? listedFilmSeries.length : listed.length;
 
   return (
     <div className="flex flex-col gap-4">
       <LibraryBar
+        head={head}
         placeholder={collections ? m.library_searchCollections() : m.library_searchTitles()}
         query={query}
         onQuery={type}
@@ -422,43 +449,54 @@ export function LibraryOverview({
         fileFilters={
           collections ? undefined : (
             <>
-              <Select
-                aria-label={m.library_healthFilter()}
-                title={health && healthLabel(health)}
-                className={cx("w-40 flex-grow sm:w-48 sm:flex-grow-0", chosen(Boolean(health)))}
-                value={health ?? ""}
-                onChange={(e) => change({ health: (e.target.value || undefined) as HealthFilter | undefined })}
-              >
-                <option value="">{m.library_healthAny()}</option>
-                {HEALTH_FILTERS.map((id) => (
-                  <option key={id} value={id}>
-                    {healthLabel(id)}
-                  </option>
-                ))}
-              </Select>
-              {(health === "audio" || health === "subtitles") && (
-                <Select aria-label={m.library_healthLanguage()} value={language} onChange={(e) => change({ language: e.target.value })}>
-                  {languages().map((l) => (
-                    <option key={l} value={l}>
-                      {nameOf(l)}
+              <FilterField label={m.library_fieldState()}>
+                <Select
+                  aria-label={m.library_healthFilter()}
+                  title={health && healthLabel(health)}
+                  className={cx("w-full", chosen(Boolean(health)))}
+                  value={health ?? ""}
+                  onChange={(e) => change({ health: (e.target.value || undefined) as HealthFilter | undefined })}
+                >
+                  <option value="">{m.library_healthAny()}</option>
+                  {HEALTH_FILTERS.map((id) => (
+                    <option key={id} value={id}>
+                      {healthLabel(id)}
                     </option>
                   ))}
                 </Select>
+              </FilterField>
+              {(health === "audio" || health === "subtitles") && (
+                <FilterField label={m.library_healthLanguage()}>
+                  <Select
+                    aria-label={m.library_healthLanguage()}
+                    className="w-full"
+                    value={language}
+                    onChange={(e) => change({ language: e.target.value })}
+                  >
+                    {languages().map((l) => (
+                      <option key={l} value={l}>
+                        {nameOf(l)}
+                      </option>
+                    ))}
+                  </Select>
+                </FilterField>
               )}
               {formats.length > 0 && (
-                <Select
-                  aria-label={m.library_filterFormat()}
-                  className={cx("w-36 flex-grow sm:flex-grow-0", chosen(Boolean(format)))}
-                  value={format ?? ""}
-                  onChange={(e) => change({ format: e.target.value || undefined })}
-                >
-                  <option value="">{m.library_formatAny()}</option>
-                  {formats.map((f) => (
-                    <option key={f} value={f}>
-                      {formatName(f)}
-                    </option>
-                  ))}
-                </Select>
+                <FilterField label={m.library_filterFormat()}>
+                  <Select
+                    aria-label={m.library_filterFormat()}
+                    className={cx("w-full", chosen(Boolean(format)))}
+                    value={format ?? ""}
+                    onChange={(e) => change({ format: e.target.value || undefined })}
+                  >
+                    <option value="">{m.library_formatAny()}</option>
+                    {formats.map((f) => (
+                      <option key={f} value={f}>
+                        {formatName(f)}
+                      </option>
+                    ))}
+                  </Select>
+                </FilterField>
               )}
             </>
           )
@@ -466,6 +504,7 @@ export function LibraryOverview({
         states={states}
         state={collections ? state : status}
         onState={(next) => change({ filter: next === (collections ? "incomplete" : "all") ? undefined : (next as Filtered["filter"]) })}
+        stateCounted={collections || most[status] > 0}
         sorts={sorts}
         sort={collections ? collectionSort : titleSort}
         onSort={(next) => change({ rank: next === "az" ? undefined : next })}
@@ -556,6 +595,8 @@ export function LibraryOverview({
               soundLanguage={language}
               format={format}
               rated={rated}
+              sort={titleSort}
+              onSort={sortBy}
             />
           )}
         </div>

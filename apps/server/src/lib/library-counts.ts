@@ -61,7 +61,7 @@ const narrowedSeries = <C extends ListedCollection>({ titles, series }: Library<
 
 export function listedSeries<C extends ListedCollection>(library: Library<Title, C>, s: Selection): C[] {
   const state = stateChosen(s);
-  return narrowedSeries(library, s).filter((c) => stateOf(c) === state);
+  return narrowedSeries(library, s).filter((c) => (state === "all" ? !c.ignored : stateOf(c) === state));
 }
 
 const listOf = (kind: Kind | undefined) => (kind === "collections" || kind === "music" ? kind : "titles");
@@ -85,14 +85,14 @@ export function choiceCounts(library: Library<Title, ListedCollection>, s: Selec
   const collections = s.show === "collections";
   const kinds = Object.fromEntries(
     KINDS.map((kind) => {
-      const then = chosenKind(s, kind);
+      // Series of films are counted all of them, though the list starts with the incomplete ones
+      const then = kind === "collections" ? { ...chosenKind(s, kind), filter: "all" as const } : chosenKind(s, kind);
       // Albums are counted by the page that has them
       return [kind, kind === "music" ? 0 : (kind === "collections" ? listedSeries(library, then) : listedTitles(library, then)).length];
     }),
   ) as Record<Kind, number>;
-  const series = collections ? narrowedSeries(library, s) : [];
   const states: Record<string, number> = collections
-    ? Object.fromEntries(COLLECTION_STATES.map((state) => [state, series.filter((c) => stateOf(c) === state).length]))
+    ? Object.fromEntries(COLLECTION_STATES.map((filter) => [filter, listedSeries(library, { ...s, filter }).length]))
     : countTitles(narrowed(library.titles, s), Boolean(s.format));
   const health = Object.fromEntries(
     HEALTH_FILTERS.map((id) => [id, collections ? 0 : listedTitles(library, { ...s, health: id }).length]),

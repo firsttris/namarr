@@ -370,6 +370,9 @@ export function listLibraryTitles(db: AnyDb): LibraryTitleRow[] {
   return db.select().from(libraryTitles).orderBy(asc(libraryTitles.title)).all();
 }
 
+export const listLibraryTitlesByIds = (db: AnyDb, ids: number[]): LibraryTitleRow[] =>
+  db.select().from(libraryTitles).where(inArray(libraryTitles.id, ids)).all();
+
 export function getLibraryTitle(db: AnyDb, id: number): LibraryTitleRow | undefined {
   return db.select().from(libraryTitles).where(eq(libraryTitles.id, id)).get();
 }

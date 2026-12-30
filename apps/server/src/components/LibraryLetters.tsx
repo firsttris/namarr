@@ -6,6 +6,14 @@ type Props = { letters: Set<string>; onPick: (letter: string) => void };
 
 export const letterId = (letter: string) => `lib-letter-${letter}`;
 
+/** To the first title of a letter. Not gliding: blocks on the way get their real height only then (LibraryChunks). */
+export function showLetter(letter: string) {
+  const go = () => document.getElementById(letterId(letter))?.scrollIntoView({ block: "start" });
+  go();
+  // Again once what came into view is drawn
+  requestAnimationFrame(() => requestAnimationFrame(go));
+}
+
 export function LetterStrip({ letters, onPick }: Props) {
   return (
     <nav
