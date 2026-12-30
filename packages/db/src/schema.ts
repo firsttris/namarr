@@ -214,6 +214,11 @@ export type WishOf = {
   dismissed?: boolean;
   /** Also taken off the list of downloads: kept only so that its files stay a wish's. */
   unlisted?: boolean;
+  /**
+   * Not a wish: only what the download was looked for, where the library has no such title yet, so that the import
+   * matches it. Stored in the same column; the rows read it as `expected` (`listQuasarrDownloads` and friends).
+   */
+  expected?: boolean;
 };
 
 /** An operation that began and is not in the history yet. */
