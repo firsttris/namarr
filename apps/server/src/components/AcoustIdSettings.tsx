@@ -16,6 +16,11 @@ export function AcoustIdSettings({ value, hasKey, hasUserKey, onChange }: Props)
   });
   const name = m.providers_acoustid();
   const result = test.data;
+  // "-" takes a stored one out
+  const isThere = (typed: string, stored: boolean) => (typed.trim() ? typed.trim() !== "-" : stored);
+  const hasApp = isThere(value.apiKey, hasKey);
+  const hasUser = isThere(value.userKey, hasUserKey);
+  const onlyOne = hasApp !== hasUser;
   const field = (id: string, label: string, key: keyof Keys, stored: boolean, link: string, href: string) => (
     <Field
       label={label}
@@ -46,7 +51,9 @@ export function AcoustIdSettings({ value, hasKey, hasUserKey, onChange }: Props)
     <div className="flex min-w-0 flex-col gap-3 border-t border-row pt-4">
       <h2 className="m-0 text-base font-semibold">{m.settings_acoustidTitle()}</h2>
       <p className="m-0 text-[13px] text-muted">{m.settings_acoustidIntro()}</p>
-      {tools && !tools.fpcalc && <p className="m-0 text-[13px] text-accent">{m.settings_acoustidMissing()}</p>}
+      {tools && !tools.fpcalc && (
+        <p className={cx("m-0 text-[13px]", hasApp || hasUser ? "text-accent" : "text-muted")}>{m.settings_acoustidMissing()}</p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         {field(
           "s-acoustid",
@@ -69,18 +76,23 @@ export function AcoustIdSettings({ value, hasKey, hasUserKey, onChange }: Props)
         <Button
           size="sm"
           onClick={() => test.mutate()}
-          disabled={!(value.apiKey || hasKey) || !(value.userKey || hasUserKey) || test.isPending}
+          disabled={!hasApp || !hasUser || test.isPending}
           aria-label={m.settings_testSourceOf({ name })}
         >
           {m.settings_testSource()}
         </Button>
         <span
           role="status"
-          className={cx("min-w-0 text-[13px]", test.isPending || !result ? "text-muted" : result.ok ? "text-ok" : "text-danger")}
+          className={cx(
+            "min-w-0 text-[13px]",
+            onlyOne ? "text-accent" : test.isPending || !result ? "text-muted" : result.ok ? "text-ok" : "text-danger",
+          )}
         >
-          {test.isPending
-            ? m.settings_testRunning({ name })
-            : result && (result.ok ? m.settings_testOk({ name }) : localize(result.reason))}
+          {onlyOne
+            ? m.settings_acoustidBoth()
+            : test.isPending
+              ? m.settings_testRunning({ name })
+              : result && (result.ok ? m.settings_testOk({ name }) : localize(result.reason))}
         </span>
       </div>
     </div>
