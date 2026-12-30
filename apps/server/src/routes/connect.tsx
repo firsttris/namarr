@@ -9,6 +9,8 @@ import * as m from "~/paraglide/messages";
 /** Where a chat program sends the browser to ask for access (OAuth authorization endpoint). */
 export const Route = createFileRoute("/connect")({ component: Connect });
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 function Connect() {
   useTitle(m.connect_title());
   // Only in the browser, and from its own address: the request has to reach the server exactly as the program wrote it
@@ -26,6 +28,8 @@ function Connect() {
   });
   const error = asked.error ?? decide.error;
   const request = asked.data;
+  // Any program on this computer can take such a sign-in: the host alone would not say so
+  const local = request !== undefined && LOOPBACK.has(request.redirectHost);
 
   if (error)
     return (
@@ -43,8 +47,9 @@ function Connect() {
             <h1 className="m-0 text-base font-semibold [overflow-wrap:anywhere]">{m.connect_heading({ client: request.clientName })}</h1>
             <p className="m-0 text-[13px] text-muted [overflow-wrap:anywhere]">
               {request.user !== undefined && `${m.connect_signedInAs({ user: request.user })} `}
-              {m.connect_backTo({ host: request.redirectHost })}
+              {local ? m.connect_backToLocal({ host: request.redirectHost }) : m.connect_backTo({ host: request.redirectHost })}
             </p>
+            {local && <p className="m-0 text-[13px] text-strong">{m.connect_localWarning()}</p>}
           </div>
           <ul className="m-0 flex list-none flex-col p-0 text-sm">
             <Right title={m.connect_read()} detail={m.connect_readDetail()} />

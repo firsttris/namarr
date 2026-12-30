@@ -4146,5 +4146,7 @@
   "connector_disconnectBody": "Das Programm verliert sofort den Zugriff. Du kannst es jederzeit neu verbinden.",
   "connector_offTitle": "Anmeldung von Chat-Programmen abschalten?",
   "connector_offBody": "Alle verbundenen Programme werden sofort getrennt.",
-  "connector_off": "Abschalten"
+  "connector_off": "Abschalten",
+  "connect_backToLocal": "Danach geht es zurück zu einem Programm auf diesem Computer ({host}).",
+  "connect_localWarning": "Erlaube das nur, wenn du die Anmeldung gerade selbst gestartet hast."
 }

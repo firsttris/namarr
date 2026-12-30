@@ -131,6 +131,7 @@ for (const width of [1360, 390]) {
     await expect(consent.getByText("Darf Dateien ändern")).toBeVisible();
     // No Quasarr set up: nothing to load with
     await expect(consent.getByText("Darf suchen und laden")).toHaveCount(0);
+    await expect(consent.getByText("Erlaube das nur, wenn du die Anmeldung gerade selbst gestartet hast.")).toHaveCount(0);
     await fits(consent);
     const allow = consent.getByRole("button", { name: "Erlauben" });
     const deny = consent.getByRole("button", { name: "Ablehnen" });
@@ -186,3 +187,28 @@ for (const width of [1360, 390]) {
     await request.dispose();
   });
 }
+
+test("Ein Programm auf diesem Computer wird so genannt, mit Warnung", async ({ page, request }) => {
+  // One registration for all three: an address may register only a few times a minute
+  const callbacks = ["localhost", "127.0.0.1", "[::1]"].map((host) => [host, `http://${host}:3118/callback`] as const);
+  const registered = await request.post("/api/oauth/register", {
+    data: { client_name: "Claude Code", redirect_uris: callbacks.map(([, uri]) => uri), token_endpoint_auth_method: "none" },
+  });
+  expect(registered.status()).toBe(201);
+  const { client_id } = (await registered.json()) as { client_id: string };
+  await page.setViewportSize({ width: 390, height: 900 });
+  for (const [host, uri] of callbacks) {
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id,
+      redirect_uri: uri,
+      code_challenge: createHash("sha256").update(randomBytes(32)).digest("base64url"),
+      code_challenge_method: "S256",
+      resource: `${PUBLIC}/api/mcp`,
+    });
+    await page.goto(`/connect?${query}`);
+    await expect(page.getByText(`Danach geht es zurück zu einem Programm auf diesem Computer (${host}).`)).toBeVisible();
+    await expect(page.getByText("Erlaube das nur, wenn du die Anmeldung gerade selbst gestartet hast.")).toBeVisible();
+    await fits(page);
+  }
+});

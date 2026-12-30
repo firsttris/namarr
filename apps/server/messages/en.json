@@ -4146,5 +4146,7 @@
   "connector_disconnectBody": "The program loses access at once. You can connect it again at any time.",
   "connector_offTitle": "Turn off the sign-in of chat programs?",
   "connector_offBody": "All connected programs are disconnected at once.",
-  "connector_off": "Turn off"
+  "connector_off": "Turn off",
+  "connect_backToLocal": "Afterwards you go back to a program on this computer ({host}).",
+  "connect_localWarning": "Only allow this if you have just started the sign-in yourself."
 }
