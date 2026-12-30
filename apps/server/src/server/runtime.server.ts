@@ -406,7 +406,8 @@ export function runtime(): Runtime {
   });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
   const omdb = new OmdbRatings({ db, log });
-  const introdb = new IntroDb({ db, log, before: () => filmInfo.fill() });
+  // Series too: IntroDB is mostly about episodes
+  const introdb = new IntroDb({ db, log, before: () => filmInfo.fillAll() });
   const cleanup = new CleanupService({ db, watched, ratings, omdb, info: filmInfo });
   const watch = new WatchService({
     db,
