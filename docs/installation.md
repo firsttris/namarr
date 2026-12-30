@@ -179,8 +179,10 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
 - **Unchanged list:** send the answer's `ETag` back as `If-None-Match` and get `304` without a body.
 - **A series** has `seasons: [{ season, poster, episodes: [{ season, episode, title, airDate, runtime, overview, still, files }] }]`
   with only the episodes that have a file; a file with several episodes appears at each of them, with the same `id`.
-  Season 0 holds the specials. A season's `poster` is the address of its own picture at TMDB, or `null`: there is one
-  only for a series from TMDB in aired order. It comes with the episode list.
+  Season 0 holds the specials. A season's `poster` is the address of its own picture at TMDB, or `null`. It comes with
+  the episode list, only in aired order. For a series from another source, such as TheTVDB, it needs the TMDB ID and
+  TMDB's API key, and TMDB must have a season of the same number with about as many episodes (two more or fewer, or a
+  tenth); for the specials it is enough that both have them.
 - **A file:** `id`, `name`, `size` in bytes, `quality`, `edition`, `part`, `duration` in seconds,
   `video: { codec, width, height, hdr }`, `audio: [{ language, codec, channels, title }]` and
   `subtitles: [{ language, codec, external }]` (`und`: the language is not known). These come from what namarr has

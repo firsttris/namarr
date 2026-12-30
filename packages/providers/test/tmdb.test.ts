@@ -448,7 +448,7 @@ describe("TMDB: Staffelposter", () => {
     await provider.episodes("1");
     const asked = calls.length;
     const routed = new RoutedProvider(new TvmazeProvider(), provider);
-    expect(await routed.seasonPosters("1")).toEqual({ 1: "https://image.tmdb.org/t/p/w185/s1.jpg" });
+    expect(await routed.seasonPosters("1")).toEqual({ 1: { poster: "https://image.tmdb.org/t/p/w185/s1.jpg", episodes: 1 } });
     expect(calls).toHaveLength(asked);
     expect(await new RoutedProvider(provider, new TvmazeProvider()).seasonPosters("1")).toEqual({});
   });

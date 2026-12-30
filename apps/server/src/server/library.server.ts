@@ -428,6 +428,13 @@ function owningRoot(db: Db, filePath: string): string | undefined {
   return sorted.find((f) => filePath === f.path || filePath.startsWith(`${f.path}/`))?.path;
 }
 
+/**
+ * Whether a season of the same number at two sources is the same: their counts of episodes differ by two at most, or by
+ * a tenth. The specials are collected differently everywhere, so they only need to be there at both.
+ */
+const sameSeason = (season: number, here: number, there: number) =>
+  season === 0 || Math.abs(here - there) <= Math.max(2, Math.round(Math.max(here, there) / 10));
+
 export class LibraryService {
   /** By check job: what it left open. Reading all its files each time the page asks would block the server. */
   private readonly left = new Map<number, ReturnType<typeof checkTallies>>();
@@ -753,9 +760,9 @@ export class LibraryService {
     }
 
     const episodes = await provider.episodes(title.externalId, { language, order: title.order, fresh });
-    // Before the list is noted as read. A DVD or absolute order numbers other seasons than the show has posters for
-    const posters = title.order === "aired" ? await provider.seasonPosters?.(title.externalId, { language }) : undefined;
-    setSeasonPosters(db, title.id, posters ?? null);
+    // Before the list is noted as read, so that it is there with the list
+    const posters = await this.seasonPosters(title, tmdbId, language, episodes);
+    if (posters !== undefined) setSeasonPosters(db, title.id, posters);
     const before = listLibraryEpisodes(db, title.id);
     syncLibraryEpisodes(
       db,
@@ -772,6 +779,41 @@ export class LibraryService {
       })),
     );
     return episodeChanges(before, listLibraryEpisodes(db, title.id));
+  }
+
+  /**
+   * The posters of the seasons, which TMDB has: of its own series, and by the TMDB ID of another source's. Those may
+   * number their seasons differently, so a season only gets one where both count about the same episodes. Undefined:
+   * TMDB cannot be asked now, what is stored stays.
+   */
+  private async seasonPosters(
+    title: LibraryTitleRow,
+    tmdbId: string | null,
+    language: string,
+    episodes: { season: number }[],
+  ): Promise<Record<number, string> | null | undefined> {
+    // A DVD or absolute order, and a season that is an entry of its own, number other seasons than TMDB does
+    if (title.order !== "aired" || title.seasonsAsEntries) return null;
+    const own = title.provider === "tmdb";
+    const id = own ? title.externalId : tmdbId;
+    if (!id) return null;
+    if (!own && !getSettings(this.deps.db).tmdbApiKey) return undefined;
+    try {
+      const found = await this.deps.provider({ series: "tmdb" })?.seasonPosters?.(id, { language });
+      if (!found) return undefined;
+      const stored = new Map<number, number>();
+      for (const { season } of episodes) stored.set(season, (stored.get(season) ?? 0) + 1);
+      return Object.fromEntries(
+        Object.entries(found).flatMap(([season, { poster, episodes: there }]) => {
+          const here = stored.get(Number(season));
+          return here && (own || sameSeason(Number(season), here, there)) ? [[season, poster]] : [];
+        }),
+      );
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return null;
+      this.deps.log.warn({ err, title: title.title }, "Season posters could not be read from TMDB");
+      return undefined;
+    }
   }
 
   /** "Reload episode list": asks the source, not the cache. */

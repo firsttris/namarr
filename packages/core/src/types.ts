@@ -260,6 +260,9 @@ export interface TitleImages {
   backdrops: TitleImage[];
 }
 
+/** `episodes`: how many the source counts in the season, to tell whether another source's season is the same. */
+export type SeasonPoster = { poster: string; episodes: number };
+
 export interface MetadataProvider {
   readonly name: string;
   /** Albums; absent when the provider has no music source. */
@@ -273,8 +276,8 @@ export interface MetadataProvider {
   searchSeries(query: string, opts?: SearchOptions): Promise<MediaCandidate[]>;
   /** `fresh`: ask the source even if the answer is still in the cache (not every source allows it). */
   episodes(seriesId: string, opts?: { season?: number; language?: string; order?: EpisodeOrder; fresh?: boolean }): Promise<EpisodeInfo[]>;
-  /** A series' posters by season number, in aired order; absent where the source has none. */
-  seasonPosters?(seriesId: string, opts?: { language?: string }): Promise<Record<number, string>>;
+  /** The seasons of a series that have a poster, by number in aired order; absent where the source has none. */
+  seasonPosters?(seriesId: string, opts?: { language?: string }): Promise<Record<number, SeasonPoster>>;
   details(kind: "movie" | "series", id: string, opts?: DetailsOptions): Promise<MediaCandidate>;
   /** Looks a title up by an ID from the folder name; undefined when none of the IDs fits. */
   findById?(kind: "movie" | "series", ids: ExternalIds, opts?: { language?: string }): Promise<MediaCandidate | undefined>;

@@ -430,7 +430,9 @@ export class TmdbProvider implements MetadataProvider {
   async seasonPosters(seriesId: string, opts?: { language?: string }) {
     const show = await this.get<TmdbTv>(`/tv/${seriesId}`, { language: this.language(opts) }, this.ttl.details);
     return Object.fromEntries(
-      (show.seasons ?? []).flatMap((s) => (s.poster_path ? [[s.season_number, IMAGE_BASE + s.poster_path] as const] : [])),
+      (show.seasons ?? []).flatMap((s) =>
+        s.poster_path ? [[s.season_number, { poster: IMAGE_BASE + s.poster_path, episodes: s.episode_count }] as const] : [],
+      ),
     );
   }
 
