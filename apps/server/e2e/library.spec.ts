@@ -678,7 +678,7 @@ test("Mediathek: die große Karte am Poster, die Vorschau neben der Liste, sorti
 
   // The list: a preview of the row under the mouse, sorted by a click on a column
   await page.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: "Liste" }).click();
-  const preview = page.getByRole("tabpanel").getByRole("complementary");
+  const preview = page.getByRole("main").getByRole("complementary");
   await page.getByRole("link", { name: /Dune/ }).hover();
   await page.mouse.move(
     ...(await page
