@@ -5,18 +5,24 @@ import { type ChapterScan, findSegments, msg, resolveInRoots, type Segment, type
 import {
   allowedRoots,
   type Db,
+  episodesOfFile,
+  getHeardSegments,
   getLibraryFileById,
   getLibraryTitle,
   getSettings,
   type LibraryFileRow,
   listLibraryFiles,
+  listLibraryTitles,
   saveHeardSegments,
 } from "@namarr/db";
+import { groupBy } from "./cleanup-shared.server.ts";
+import { segmentsReader } from "./library-api.server.ts";
 import type { ChapterChoice, TracksService, TrackTask } from "./tracks.server.ts";
 
 /**
- * "Find intro": listens to the episodes of one season, on request only. The list to look at is kept until the next
- * search or a restart, the times heard stay in the database for players. Writing the chapters is a new version of each file and goes through `TracksService`.
+ * "Find intro": listens to the episodes of one season, or of all that lack a time, on request only. The list to look at
+ * is kept until the next search or a restart, the times heard stay in the database for players. Writing the chapters is a
+ * new version of each file and goes through `TracksService`.
  */
 
 export type IntroRow = {
@@ -50,6 +56,58 @@ export type IntroPick = { fileId: number; intro?: Stretch; credits?: Stretch };
 
 type Run = IntroState & { controller: AbortController };
 
+/** "Find missing intros": how far it is, or what the last one came to. */
+export type IntroAllState = {
+  running: boolean;
+  cancelled: boolean;
+  /** Seasons searched or being searched, of `total`. */
+  season: number;
+  total: number;
+  /** Seasons with a file that could not be listened to. */
+  failed: number;
+};
+
+type Season = { titleId: number; season: number };
+
+/** One file per episode of the season: of several copies the largest. */
+function episodesOf(files: LibraryFileRow[], season: number): LibraryFileRow[] {
+  const best = new Map<number, LibraryFileRow>();
+  for (const file of files) {
+    if (file.season !== season || file.episode === null) continue;
+    const before = best.get(file.episode);
+    if (!before || file.size > before.size) best.set(file.episode, file);
+  }
+  return [...best.values()].sort((a, b) => a.episode! - b.episode!);
+}
+
+const isMkv = (file: LibraryFileRow) => /\.mkv$/i.test(file.path);
+
+/**
+ * The seasons with two MKV episodes to compare, one of them without an intro time from anywhere, and a file that was not
+ * listened to yet. What was heard is kept, also when nothing was found, so a search goes on where the last one stopped.
+ */
+export function seasonsWithoutIntro(db: Db): Season[] {
+  const byTitle = groupBy(listLibraryFiles(db), (f) => f.titleId);
+  return listLibraryTitles(db).flatMap((title) => {
+    const all = byTitle.get(title.id);
+    if (title.kind !== "series" || !all) return [];
+    const times = segmentsReader(db, title, all);
+    return [...new Set(all.flatMap((f) => (f.season === null ? [] : [f.season])))]
+      .sort((a, b) => a - b)
+      .filter((season) => {
+        const files = episodesOf(all, season).filter(isMkv);
+        // A file nobody has looked into yet: what it holds, and what was heard of it, is not known
+        if (files.length < 2 || files.some((f) => !f.media)) return false;
+        return (
+          // A file with several episodes is given no times, so none is missing
+          files.some((f) => episodesOfFile(f).length === 1 && !times(f).intro) &&
+          files.some((f) => !getHeardSegments(db, f.media!.size, f.media!.mtime))
+        );
+      })
+      .map((season) => ({ titleId: title.id, season }));
+  });
+}
+
 type Deps = {
   db: Db;
   log: { info: (o: object, m?: string) => void; error: (o: object, m?: string) => void };
@@ -65,6 +123,8 @@ const KEPT = 10;
 
 export class IntroService {
   private readonly runs = new Map<number, Run>();
+  private all: IntroAllState | undefined;
+  private allController = new AbortController();
 
   constructor(private readonly deps: Deps) {}
 
@@ -85,6 +145,7 @@ export class IntroService {
   }
 
   stop(): void {
+    this.cancelAll();
     for (const run of this.runs.values()) run.controller.abort();
   }
 
@@ -92,28 +153,24 @@ export class IntroService {
     return { ffmpeg: this.deps.ffmpeg, ffprobe: this.deps.ffprobe };
   }
 
-  /** One file per episode: of several copies the largest. */
   private episodes(titleId: number, season: number): LibraryFileRow[] {
-    const best = new Map<number, LibraryFileRow>();
-    for (const file of listLibraryFiles(this.deps.db, titleId)) {
-      if (file.season !== season || file.episode === null) continue;
-      const before = best.get(file.episode);
-      if (!before || file.size > before.size) best.set(file.episode, file);
-    }
-    return [...best.values()].sort((a, b) => a.episode! - b.episode!);
+    return episodesOf(listLibraryFiles(this.deps.db, titleId), season);
   }
 
-  /** One at a time: it decodes and compares for minutes. Throws right away when it cannot begin. */
-  async start(titleId: number, season: number): Promise<void> {
+  private async checkTools(): Promise<void> {
     const runs = (command: string) =>
       new Promise<boolean>((resolve) => execFile(command, ["-version"], { timeout: 30_000 }, (err) => resolve(!err)));
     if (!(await runs(this.deps.ffmpeg))) throw new Error(msg("intro_error_noFfmpeg"));
     if (!(await runs(this.deps.ffprobe))) throw new Error(msg("tracks_error_noFfprobe"));
-    if ([...this.runs.values()].some((r) => r.state === "running")) throw new Error(msg("intro_error_busy"));
-    if (!getLibraryTitle(this.deps.db, titleId)) throw new Error(msg("common_notFound"));
-    const files = this.episodes(titleId, season);
-    if (files.filter((f) => /\.mkv$/i.test(f.path)).length < 2) throw new Error(msg("intro_error_few"));
-    const run: Run = {
+  }
+
+  /** One search at a time: it decodes and compares for minutes. */
+  private checkIdle(): void {
+    if (this.all?.running || [...this.runs.values()].some((r) => r.state === "running")) throw new Error(msg("intro_error_busy"));
+  }
+
+  private newRun(titleId: number, season: number, files: LibraryFileRow[], controller = new AbortController()): Run {
+    return {
       titleId,
       season,
       state: "running",
@@ -125,8 +182,18 @@ export class IntroService {
         episode: f.episode!,
         episodeEnd: f.episodeEnd ?? undefined,
       })),
-      controller: new AbortController(),
+      controller,
     };
+  }
+
+  /** Throws right away when it cannot begin. */
+  async start(titleId: number, season: number): Promise<void> {
+    await this.checkTools();
+    this.checkIdle();
+    if (!getLibraryTitle(this.deps.db, titleId)) throw new Error(msg("common_notFound"));
+    const files = this.episodes(titleId, season);
+    if (files.filter(isMkv).length < 2) throw new Error(msg("intro_error_few"));
+    const run = this.newRun(titleId, season, files);
     this.runs.delete(titleId);
     this.runs.set(titleId, run);
     for (const old of [...this.runs.keys()].slice(0, -KEPT)) this.runs.delete(old);
@@ -142,6 +209,45 @@ export class IntroService {
         run.error = (err as Error).message;
       },
     );
+  }
+
+  allStatus(): IntroAllState | null {
+    return this.all ? { ...this.all } : null;
+  }
+
+  cancelAll(): void {
+    this.allController.abort();
+    if (this.all?.running) Object.assign(this.all, { running: false, cancelled: true });
+  }
+
+  /** Searches every season of `seasonsWithoutIntro`, one after the other, in the background. Only the times are kept. */
+  async startAll(): Promise<void> {
+    await this.checkTools();
+    this.checkIdle();
+    const seasons = seasonsWithoutIntro(this.deps.db);
+    const controller = new AbortController();
+    const all: IntroAllState = { running: seasons.length > 0, cancelled: false, season: 0, total: seasons.length, failed: 0 };
+    this.allController = controller;
+    this.all = all;
+    void this.searchAll(all, seasons, controller);
+  }
+
+  private async searchAll(all: IntroAllState, seasons: Season[], controller: AbortController): Promise<void> {
+    for (const { titleId, season } of seasons) {
+      if (controller.signal.aborted) return;
+      all.season++;
+      try {
+        const files = this.episodes(titleId, season);
+        const run = this.newRun(titleId, season, files, controller);
+        await this.search(run, files);
+        if (run.rows.some((row, i) => row.refused && isMkv(files[i]!))) all.failed++;
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        this.deps.log.error({ err, titleId, season }, "The openings could not be searched");
+        all.failed++;
+      }
+    }
+    all.running = false;
   }
 
   private async scan(row: IntroRow, file: string): Promise<void> {

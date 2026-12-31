@@ -35,3 +35,15 @@ export const writeIntroFn = createServerFn({ method: "POST" })
     }),
   )
   .handler(({ data, context: { rt } }) => rt.intro.write(data.titleId, data.picks));
+
+export const getIntroAllFn = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => rt.intro.allStatus());
+
+export const findAllIntrosFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .handler(({ context: { rt } }) => rt.intro.startAll());
+
+export const cancelAllIntrosFn = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .handler(async ({ context: { rt } }) => rt.intro.cancelAll());
