@@ -1,57 +1,58 @@
+---
+description: >-
+  Where namarr gets names from: TMDB, TheTVDB, TVmaze, AniDB and MusicBrainz, how a match is found, and episode order.
+---
+
 # Metadata sources
 
-Names come from a database, never from guesses. namarr knows five of them, four for video and one for music:
+Names come from a database, never from guesses. Here you find what each source needs, and why a file got its name or waits
+for you.
 
 | Source | For | Access | Notes |
 |---|---|---|---|
 | **TMDB** | movies and series | your own API key (themoviedb.org → Settings → API; v3 key or v4 token) | good localized titles; DVD and absolute order through episode groups |
 | **TheTVDB** | movies and series | API key (thetvdb.com → dashboard → API keys), with a user-supported key also your subscriber PIN | counts episodes like Sonarr and Jellyfin; aired, DVD and absolute order |
 | **TVmaze** | series only | none | free; titles mostly in English or the original language |
-| **MusicBrainz** | albums and tracks | none | free; at most one request per second, answers are cached; see [Music](#music) |
+| **MusicBrainz** | albums and tracks | none | free; see [Music](#music) |
 | **AniDB** | anime | a registered client (anidb.net → settings → register a client, HTTP API) | absolute numbers and specials; every season is an entry of its own |
 
 ## Choosing a source
 
-Under *Settings* you choose where **series** and where **movies** come from. TVmaze and AniDB have
-no movies, so movies come from TMDB or TheTVDB. A source without its key is marked right there.
-
-A **watch folder** can pick its own series source, for example AniDB for an anime folder, and the
-**rename page** can switch it per job. The download client hook uses the source of the watch folder
-it names.
+Under *Settings* choose where **series** and **movies** come from (movies: TMDB or TheTVDB). A source without its key is
+marked there. A **watch folder** can have its own series source (e.g. AniDB for anime), which the download client hook
+uses too when it names the folder. The **rename page** can switch it per job.
 
 ## Releases in another language
 
-The language set for titles decides how files are named. A release in another language
-(`Der.Teufel.traegt.Prada.2006.German.1080p…`) is recognised by its title in that language as well, and
-still gets the name in yours: `The Devil Wears Prada (2006)`.
+The language set for titles decides the names. A release in another language
+(`Der.Teufel.traegt.Prada.2006.German.1080p…`) is still recognised: `The Devil Wears Prada (2006)`.
 
 ## Titles with the same name
 
-Several entries with the same title are a question for you, unless one of them is clearly the known
-one: TMDB counts the votes of a title, and an entry with at least 100 votes and 20 times those of
-every namesake is taken ("Silo" with 3000 votes, not the one with none). The match then says *Several entries
-with this title – the by far best-known one was taken*, also when it runs on its own. It stays a question when
+namarr asks you, unless one title is clearly the known one. On TMDB that means at least 100 votes and 20 times those of
+every namesake; the match then says *Several entries with this title – the by far best-known one was taken*. A year in
+the file name counts for more than votes. If that year is wrong, pick the other title in the preview.
 
-- two of them are known (100 votes each, "The Office"),
-- the namesake is newer than the known show, started in the last three years, and the file name has no year (with fewer
-  than 5 votes only if it is of this year or the last one),
-- a film has no year in its name,
-- the name has a year that only the unknown one has: the known one goes first, but waits for your approval. If both are
-  of that year, the known one needs 1,000 votes and 100 times those of the other to run ("Mulan.1998"),
-- the known show does not have the episode.
+<details>
+<summary>When it still waits, in detail</summary>
 
-A year in the name counts for more than votes: exactly this title from exactly this year runs, however few people
-know it. TMDB answers a search with a year only with the titles of that year, so for `Silo.2024.S01E01` namarr takes the
-unknown show of 2024 and does not see the known one of 2023. That is how a brand-new show works; if the year in the
-file name is wrong, choose the other one in the preview.
+- Two are known (100 votes each, "The Office").
+- The namesake is newer than the known show, started in the last three years, and the name has no year (with fewer than
+  5 votes only if it is from this year or last).
+- A film has no year in its name, or has fewer than 5 votes. A new show without votes runs if it has the episode.
+- Only the unknown one has the year in the name: the known one goes first but waits. If both are of that year, the known
+  one needs 1,000 votes and 100 times the other's to run ("Mulan.1998").
+- The known show does not have the episode.
+- The source has no votes (all but TMDB) and titles are the same.
 
-A film with fewer than 5 votes always waits. A show does not when it has the episode: every new one starts without
-votes. Sources without votes (all but TMDB) ask whenever titles are the same.
+Otherwise exactly this title from exactly this year runs, however unknown (a film needs at least 5 votes). TMDB returns only that year's titles, so for
+`Silo.2024.S01E01` namarr takes the unknown show of 2024, not the known one of 2023.
+
+</details>
 
 ## IDs in folder names
 
-Sonarr, Radarr and Jellyfin write IDs into folder names. namarr reads them and skips the search: the
-entry is taken directly, at full confidence.
+IDs as written by Sonarr, Radarr and Jellyfin are taken directly, without a search, at full confidence:
 
 ```
 Star Trek - Deep Space Nine (1993) [tvdbid-72073]/Season 01/…
@@ -60,254 +61,247 @@ The Sopranos {imdb-tt0141842}/…
 Frieren [anidb-17617]/…
 ```
 
-Recognised: `[tvdbid-…]`, `{tvdb-…}`, `[tmdbid-…]`, `{tmdb-…}`, `[imdbid-tt…]`, `{imdb-tt…}`,
-`[anidb-…]`, in any folder above the file or in the file name itself (the nearest one wins). Foreign
-IDs are translated too: TMDB finds series by TVDB and IMDb IDs, TheTVDB by IMDb and TMDB IDs, TVmaze
-by TVDB and IMDb IDs.
+Recognised: `[tvdbid-…]`, `{tvdb-…}`, `[tmdbid-…]`, `{tmdb-…}`, `[imdbid-tt…]`, `{imdb-tt…}`, `[anidb-…]`, in the file
+name or any folder above (the nearest wins). Foreign IDs are translated: TMDB finds series by TVDB and IMDb IDs, TheTVDB
+by IMDb and TMDB IDs, TVmaze by TVDB and IMDb IDs.
 
 ## Titles from the release folder
 
-Scene releases often abbreviate the file name while the folder has the full one:
+Scene releases often shorten the file name while the folder has the full one:
 
 ```
 The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS/tvs-tmithc-1080p-301.mkv
 ```
 
-When the file name finds nothing, namarr searches once more by the name of the folder the file is in, if
-that is a release (year, season or episode together with resolution, source or codec), never by *Downloads*,
-*Filme* or *Staffel 1*. Without a year (`Jack.Reacher.German.1080p.BluRay.x264-RSG`) it is only ever a suggestion, and only for a file that is a short form of its title or scrambled. The match says *Title from the folder name*. It runs on its own only when the file
-confirms the folder: the season behind the name of the release group, or the same season or episode in a file that
-has no title of its own or a short form of the folder's. Short forms are the initials, the start or whole words of the
-title (`rsg-totoro.mkv` for *Mein Nachbar Totoro*) behind the group, which can be shortened too (`r-hannibal.s02e01.mkv`
-from RIPLEY). A film is confirmed too when the file has exactly its title in another language than the folder
-(`gma-itendswithus.mkv` in *Nur noch ein einziges Mal*). `Another.Show.S01E01` in the folder of `Show.S01E01` waits.
-If several files would become the same movie or episode this way (two unnumbered halves), they wait for review. Only the
-one that is called exactly like the folder, in full or by its initials, runs: `grp-tdwp.mkv` in *The Devil Wears
-Prada*, not the `grp-tdwp.bonusfilm.mkv` next to it.
+When the file name finds nothing, namarr searches by the folder name, if it is a release name (not *Downloads* or
+*Staffel 1*). The match says *Title from the folder name*. It runs on its own only if the file name confirms the folder,
+else it waits.
+
+<details>
+<summary>What counts as confirmation</summary>
+
+- A release name has a year, season or episode together with resolution, source or codec. Without a year
+  (`Jack.Reacher.German.1080p.BluRay.x264-RSG`) it is only a suggestion, and only for a short or scrambled file name.
+- Confirmed: the season behind the release group's name, or the same season or episode in a file with no title of its own
+  or a short form of the folder's.
+- Short forms are initials, the start or whole words of the title behind the group, which may be shortened too
+  (`rsg-totoro.mkv` for *Mein Nachbar Totoro*, `r-hannibal.s02e01.mkv` from RIPLEY).
+- A film also when the file has exactly its title in another language (`gma-itendswithus.mkv` in
+  *Nur noch ein einziges Mal*).
+- `Another.Show.S01E01` in the folder of `Show.S01E01` waits.
+- If several files would become the same movie or episode, they wait. Only one named exactly like the folder (in full or
+  by initials) runs: `grp-tdwp.mkv` in *The Devil Wears Prada*, not `grp-tdwp.bonusfilm.mkv` next to it.
+
+</details>
 
 ## NFO, inner title and fingerprint
 
-When the name and the folder are not enough and a video would wait for you, namarr asks what else speaks of it:
+A video that would wait is checked against further clues:
 
-1. **The NFO file** next to it, if it links to exactly one title at IMDb. Of several movies in one folder only an NFO
-   called like the video counts, and one that is called like another video or title never does. An
-   [info file namarr wrote itself](#info-files-for-jellyfin) does not count: it only says what namarr thought.
-2. **The title inside the file**, which many MKV files still carry when their name is scrambled (needs ffprobe, which is
-   in the Docker image). A title that only repeats the file name does not count.
-3. **OpenSubtitles**, if you turn on *Look up videos at OpenSubtitles* under *Settings → Subtitles*. It knows many
-   files by a checksum of their size, beginning and end; only that is sent. The API key is enough, no account name or
-   password. At most 100 files per job are looked up, one a second.
+1. **The NFO file** next to it, if it links to exactly one IMDb title. With several movies in a folder, only an NFO named
+   like the video counts; one named like another video or title never does, nor does an
+   [info file namarr wrote](#info-files-for-jellyfin).
+2. **The title inside the file** (many MKV files have one; needs ffprobe, which is in the Docker image), unless it only
+   repeats the file name.
+3. **OpenSubtitles**, if you turn on *Look up videos at OpenSubtitles* under *Settings → Subtitles*. Only a checksum
+   (from size, beginning and end) is sent. The API key is enough. At most 100 files per job, one a second.
 
-**Only two that agree run on their own**: the name and one of these, or two of these. One alone gives a suggestion that
-waits, and so does one that contradicts the name, also with a lower threshold for running on its own. The match says which one it was, e.g. *Title from the NFO file*. If
-several files in a folder could be the movie, nothing is asked, because the right title does not tell which one it is.
+**Only two that agree run on their own** (the name and one of these, or two of these). One alone, or one that contradicts
+the name, is a suggestion that waits, whatever your threshold. The match names the clue, e.g. *Title from the NFO file*.
+If several files in a folder could be the movie, nothing is asked.
 
-For files that are already named, and may be named wrongly, there is [*Check the content*](library.md#check-the-content).
+To check files that are already named, maybe wrongly, use [*Check the content*](library.md#check-the-content).
 
 ## AniDB
 
-AniDB has no search API. namarr downloads the daily title list (at most every three days) and
-searches it locally. AniDB bans clients that ask too often, so requests are at least 2.5 seconds
-apart and every answer is cached for a week. When AniDB answers "banned", namarr sends nothing for three hours; after
-a refused download of the title list it waits half an hour, after a failed one a minute.
+AniDB has no search, so namarr searches its daily title list locally (downloaded at most every three days).
 
-Every season is an entry of its own at AniDB. For `S02E05` namarr prefers the entry whose title names
-the second season and marks the match for review. Fansub names with absolute numbers
-(`[Group] Show - 05`) map directly onto the entry.
+- `S02E05`: namarr prefers the entry whose title names the second season and marks it for review. Absolute numbers
+  (`[Group] Show - 05`) map directly.
+- AniDB bans clients that ask too often, so namarr asks at most every 2.5 seconds and caches answers for a week. It
+  pauses three hours when AniDB answers "banned", half an hour after a refused title list, a minute after a failed one.
 
 ## Languages
 
-The **title language** (German, English, French, …) is set under *Settings* and is independent of
-the UI language. When TMDB or TheTVDB have no translation for an episode title and return a placeholder like
-"Episode 5", namarr takes the title from the original language, then from English. If there is none either, the
-name goes without an episode title.
+The **title language** is set under *Settings*, independent of the UI language.
 
-A file may carry the title of another language: `Money.Heist.S01E01` finds "Haus des Geldes". With TMDB this takes
-up to two more requests, only when no result is called like the file. When the release names its language, that one is
-asked first, and when nothing is found "ae" is tried as "ä". If an extra request fails, the match goes on without, but a title that is only
-nearly the file's then waits for your approval; the search with "ä" is repeated later like any other one.
+- If TMDB or TheTVDB only have a placeholder like "Episode 5", the episode title comes from the original language, then
+  English, else it is left out.
+- For German, a search without hits is repeated with "ae", "oe", "ue" read as "ä", "ö", "ü".
+- A file may use another language's title: `Money.Heist.S01E01` finds "Haus des Geldes". If such an extra lookup fails, a
+  title that only nearly matches waits.
 
 ## Split episodes
 
-Files that each hold a whole episode are not parts, whatever their names say: they wait for you
-([doubtful seasons](workbench.md#doubtful-seasons)).
+One episode in several files gets a `part` per file; built-in formats append `- pt1`, `- pt2` (for Plex). Own formats
+need `{?part} - part{part}{/}`, or the halves get the same name and wait as duplicates.
 
-An episode in several files gets one `part` per file, which the built-in formats append (`- pt1`,
-`- pt2` for Plex). A letter behind the number is always a part (`S08E20a`, `1x05b`), so is `CD1` in one word. `Teil 2`,
-`Part 2`, `CD 2` or a bare number before the language (`S01E02.Title.2.GERMAN`) counts only when a job holds several
-files of the same episode with different numbers: on its own it is usually just the title of the episode. Own
-formats need `{?part} - part{part}{/}` for it, otherwise both halves have the same name and wait as duplicates.
+- Always a part: a letter after the number (`S08E20a`, `1x05b`) and `CD1` as one word.
+- `Teil 2`, `Part 2`, `CD 2` or a bare number before the language (`S01E02.Title.2.GERMAN`): only if the job has several
+  files of that episode with different numbers. A number only one of two names has (`Apollo.2.German`) belongs to the
+  title.
+- Files that each hold a whole episode are not parts and wait ([doubtful seasons](workbench.md#doubtful-seasons)).
 
-Do the halves arrive one after the other, each in a job of its own, the first one does not know yet that it is one.
-*Overwrite* and *keep better* never put the second in its place by themselves: it waits with the reason *Another part of
-this episode is at the target*. Give it a name of its own there; approving it replaces the first, which goes to the trash.
-An approval from before the other part was there does not count for that. Unless you approved the replacement, a
-subtitle of the other part is not replaced either; the new one stays where it is, with the same reason. A bare number that only one of two names has (`Apollo.2.German`)
-is taken for the title.
+> [!WARNING]
+> If the halves arrive in separate jobs, with *Overwrite* or *Keep better* the second waits with *Another part of this
+> episode is at the target*. Give it another name there to keep both; approving it unchanged replaces the first, which
+> goes to the trash. An approval from before the first part arrived does not count. Without your approval, the other part's subtitle
+> is not replaced either.
 
 ## Collections, genres and more
 
-For `{collection}`, `{genre}`, `{genres}`, `{director}`, `{certification}` and `{network}` in a
+What `{collection}`, `{genre}`, `{genres}`, `{director}`, `{certification}` and `{network}` give in a
 [format](workbench.md#template-language):
 
 | | TMDB | TheTVDB | TVmaze, AniDB |
 |---|---|---|---|
-| collection | movies, in the title language | movies: the official list, in the title language if it is translated there | – |
+| collection | movies, in the title language | movies: the official list, in the title language if translated there | – |
 | genre, genres | in the title language | in English | – |
 | director | movies | movies | – |
 | certification | movies and series | movies and series | – |
 | network | series | series | – |
 
-A dash means the value stays empty, as for a movie without a collection. The names stay as the source writes them, with
-"Filmreihe" or "Collection" at the end. The age rating is the one of the country of the title language (`de-DE`: Germany); without one
-there it stays empty.
+A dash means empty, as for a movie without a collection. Collection names keep the source's "Filmreihe" or "Collection".
+The age rating is that of the title language's country (`de-DE`: Germany), else empty.
 
 ## Descriptions and trailers
 
-The title page and the [library API](installation.md) show a description and a trailer of films and series. TheTVDB's
-description is the one in the title language, else the English or the original one.
+The title page and the [library API](installation.md) show them for films and series. TheTVDB's description is in the
+title language, else English or the original.
 
-Trailers come from TMDB and TheTVDB and are only ever YouTube links. The one in the title language is taken, else an
-English one, else one in another language; an official one before others, a trailer before a teaser. TheTVDB marks
-neither, so there the name of the trailer has to say it. Where TheTVDB has none and the title's TMDB ID is known,
-TMDB is asked, if its API key is set.
+Trailers come from TMDB and TheTVDB, only as YouTube links: the title language first, then English, then others; official ones before others, trailers before teasers. Where
+TheTVDB has none and the TMDB ID is known, TMDB is asked (needs its API key).
 
 ## Theme songs
 
-[ThemerrDB](https://github.com/Themerr/ThemerrDB) (BSD-3-Clause), a list kept by volunteers, names a YouTube video per
-TMDB ID. namarr reads it from `themerr.lizardbyte.dev`, one file per title, and only when
-[fetching theme songs](library.md#fetching-missing-ones) is turned on. What is missing or wrong there is
-[added or corrected there](https://github.com/Themerr/ThemerrDB#-contributing).
+[ThemerrDB](https://github.com/Themerr/ThemerrDB) (BSD-3-Clause), kept by volunteers, names a YouTube video per TMDB ID.
+namarr asks it (`themerr.lizardbyte.dev`) only when [fetching theme songs](library.md#fetching-missing-ones) is on. Fix
+missing or wrong entries [there](https://github.com/Themerr/ThemerrDB#-contributing).
 
 ## Episode order
 
-The rename page offers **aired**, **DVD** and **absolute** order. TMDB maps DVD and absolute order
-through its episode groups, TheTVDB through its season types. TVmaze and AniDB have only one order.
+The rename page offers **aired**, **DVD** and **absolute** order (TMDB: episode groups; TheTVDB: season types). TVmaze
+and AniDB have only one.
 
 ## Info files for Jellyfin
 
-Jellyfin takes episode titles from TMDB. If you file a series by another source and the two number the episodes
-differently, Jellyfin shows wrong titles for rightly named files. An info file (`.nfo`) next to each episode says what
-it is called. **You only need this if your media server shows other titles than namarr.**
+**You only need this if your media server shows other titles than namarr.** Jellyfin takes episode titles from TMDB; if
+you use another source that numbers differently, an info file (`.nfo`) next to each episode sets them right.
+namarr writes none on its own.
 
-- **Writing:** *Write info files for Jellyfin* under **More** on the page of a series (not offered when only Plex is set up). A preview
-  shows which video gets one, what is in it, which are left as they are and why. Nothing is written before you click,
-  and namarr writes none on its own.
-- **Doubtful numbers:** a file that [waits because of a doubt](workbench.md#doubtful-seasons), or that runs about
-  double or is filed as a part though it is as long as an episode, gets none: nobody is sure of its number. One namarr wrote
-  before is still named on the series page when it no longer fits.
-- **What is in it:** per episode of the file an `<episodedetails>` with title, season, episode, air date, plot and the
-  source's ID of that episode, in the language for titles. Season and episode are those of the file name; for
-  `Show - 014`, as the source counts them. No `lockdata`, so the media server still adds pictures and whatever the file
-  leaves out. No `tvshow.nfo`: it is not needed to read the episode files.
-- **Your own files stay.** An info file namarr did not write, or one that was changed since, is never overwritten or
-  deleted. namarr knows its own by their content, which the history keeps a checksum of.
-- **Renaming:** an info file moves with its video like any other, and undo takes it back like any other. For a series
-  namarr has written info files of, the page then says how many no longer fit and how many episodes have none; *Show*
-  opens the preview with just those.
-- **History:** every file written is an entry and can be undone there. One that was written anew keeps the old content
-  in the [trash](library.md#trash). To undo a renaming, undo first what you wrote after
-  it: a changed file is not moved back. A swap whose
-  info files were written again needs that writing undone first, and cannot be undone once they are deleted from the trash.
+Click **More → *Write info files for Jellyfin*** on a series page (not offered when only Plex is set up). A preview shows
+which video gets one, its content, and which are skipped and why. Nothing is written before you confirm.
 
-What media servers do with them:
+- **Your own files stay:** an info file namarr did not write, or one changed since, is never overwritten or deleted.
+- **Doubtful numbers** get none: a file that [waits because of a doubt](workbench.md#doubtful-seasons), runs about double,
+  or is filed as a part though as long as an episode. The series page names earlier info files that no longer fit.
+- **Renaming** moves and undoes info files with their videos. The series page then says how many no longer fit or are
+  missing; *Show* previews just those.
+- **Undo** each file in the history; rewritten ones keep the old content in the [trash](library.md#trash). To undo a
+  renaming, first undo info files written after it (changed files are not moved back). For a swap this is impossible once
+  they are deleted from the trash.
 
-| Server | |
+<details>
+<summary>What is in an info file</summary>
+
+An `<episodedetails>` per episode: title, season, episode, air date, plot and the source's episode ID, in the title
+language. Season and episode are those of the file name (`Show - 014`: as the source counts). No `lockdata`, so the
+server still adds pictures and what is left out. No `tvshow.nfo` is needed.
+
+</details>
+
+| Server | What it does with them |
 |---|---|
-| Jellyfin | Reads `<video>.nfo`; it wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)). The ordinary library scan, which namarr's [refresh](automation.md#after-a-job) starts, also takes a new or changed file for an episode that is there already, if the file is newer than what Jellyfin last saved of it (recent versions want more than a minute); that is the first thing to try, also by hand (*Scan for new and updated files*, German *Nach neuen und aktualisierten Dateien scannen*). *Search for missing metadata* does not replace a title. *Replace all metadata* helps only if Jellyfin does not save NFO files itself for this library: if it does, it ignores the files and overwrites them, hand-written ones too; there, what helps is a newer modification time of the file, then the ordinary scan. Jellyfin 10.11 takes the episode number from the file but keeps the season of the folder; newer versions take both. Pictures, and a plot the source does not have, still come from TMDB by number and may be those of another episode. If the library saves NFO files, Jellyfin rewrites them, and namarr then leaves them alone. |
-| Kodi | Reads them when it adds a video; for one that is there, use *Refresh* on the episode. Newer versions may read only the first episode of a file with two. |
-| Emby | Uses the same names. Reports say it takes season and episode from the file name, and only the first episode of a file with two. |
-| Plex | Reads them only with its NFO agent (Plex Media Server 1.43.1 or later). |
+| Jellyfin | Reads `<video>.nfo`, which wins over TMDB ([docs](https://jellyfin.org/docs/general/server/metadata/nfo/)); see below. |
+| Kodi | Reads them when it adds a video; else use *Refresh* on the episode. Newer versions may read only the first episode of a file with two. |
+| Emby | Same names. Reportedly takes season and episode from the file name, and only the first episode of a file with two. |
+| Plex | Only with its NFO agent (Plex Media Server 1.43.1 or later). |
 
-The Jellyfin statements come from its source code
-([MediaBrowser.XbmcMetadata](https://github.com/jellyfin/jellyfin/tree/master/MediaBrowser.XbmcMetadata)); those about
-Emby and Plex rest on community reports.
+### If Jellyfin still shows the old title
 
-A deleted info file changes nothing in Jellyfin until the episode's metadata is fetched anew.
+1. Run *Scan for new and updated files* (German *Nach neuen und aktualisierten Dateien scannen*); namarr's
+   [refresh](automation.md#after-a-job) starts the same scan. The file must be newer than what Jellyfin last saved
+   (recent versions: by more than a minute).
+2. *Search for missing metadata* does not replace a title.
+3. *Replace all metadata* helps only if Jellyfin does **not** save NFO files for this library.
+
+> [!WARNING]
+> If the library saves NFO files, *Replace all metadata* ignores them and overwrites them, hand-written ones too. There,
+> give the file a newer modification time and run the ordinary scan. namarr leaves info files Jellyfin rewrote alone.
+
+- Jellyfin 10.11 takes the episode number from the file but the season from the folder; newer versions take both.
+- Pictures, and plots the source lacks, still come from TMDB by number and may be another episode's.
+- A deleted info file changes nothing until the episode's metadata is fetched anew.
+
+These statements come from
+[Jellyfin's source code](https://github.com/jellyfin/jellyfin/tree/master/MediaBrowser.XbmcMetadata); those about Emby
+and Plex from community reports.
 
 ## Music
 
-Albums come from **MusicBrainz**. It needs no key, allows one request per second (namarr keeps to
-that, retries when the service is busy and caches the answers) and identifies itself with a
-User-Agent of its own (namarr's version and the repository URL). A music job asks only MusicBrainz:
-no TMDB or TheTVDB key is needed.
+Albums come from **MusicBrainz**: no key, and no TMDB or TheTVDB key either. namarr sends it at most one request per
+second, with its version and repository URL as User-Agent.
 
-Covers come from the **Cover Art Archive** (`coverartarchive.org`, which serves its pictures from `archive.org`),
-only when you ask for them (see [Covers](workbench.md#covers)). It needs no key; it is told the release ID and
-namarr's User-Agent, nothing else.
+Covers come from the **Cover Art Archive** (`coverartarchive.org`, pictures from `archive.org`), only when you ask (see
+[Covers](workbench.md#covers)). It needs no key and gets the release ID and User-Agent only.
 
-A **folder of tracks is one unit**, like a season pack: it is matched as a whole, so all tracks end
-up on the same release. Disc folders (`CD 1`, `Disc 2`) belong to the album folder above them. A
-track without an album folder is a release with one track.
-For a single file an exactly matching title counts more than the length, an artist repeated in front of
-the title tag (`Lil Wayne - A Milli`) is left out, and a match found only that way or by the file name
-waits for you.
-
-The sound itself is a further signal, if you set up [AcoustID](#acoustid).
-
-namarr weighs these signals against the releases MusicBrainz offers:
+A **folder of tracks is one unit**, matched as a whole onto one release; disc folders (`CD 1`, `Disc 2`) belong to it. A
+track without an album folder is a release of its own. namarr compares:
 
 - the **tags** (album, artist, album artist, track and disc numbers),
 - the **names** of folder and files (`Artist - Album (Year)/01 - Title.flac`),
 - the **number of tracks** and discs,
-- the **track lengths** (ffprobe). They are the strongest signal when the tags are missing: a track
-  matches a title if the lengths differ by no more than 1.5 s plus 0.1 %.
+- the **track lengths** (needs ffprobe), the strongest signal without tags: they may differ by 1.5 s plus 0.1 %,
+- the **sound**, if you set up [AcoustID](#acoustid).
 
-The same album often exists in several editions (original, remaster, deluxe, another country).
-Track count and lengths decide which one the files are; when two editions fit equally well, the
-match is marked as uncertain and waits for you in the inbox. Candidates are searched by album and
-artist, and the five best are loaded with their track lists; of many editions with the identical
-track list, the right one can be missed.
+An ID in the folder name skips the search, as for video: `The Wall (1979) [mbid-9d14c055-…]` (the release ID from the
+MusicBrainz URL).
 
-Special cases:
+### When an album waits for you
 
-- **A folder of single tracks**: when no file has an album tag or a track number, and the folder matches
-  no release, or only one by a single track's title that fewer than half of the files fit, each file is
-  looked up on its own by its title and waits for you. A release you pick for such a file is not
-  remembered. Only for up to 30 files; a bigger folder stays one unit.
+- **Two editions fit equally well** (original, remaster, deluxe, country). Only the five best candidates are compared, so
+  among many editions with identical tracks the right one can be missed.
+- **No tags:** names and lengths are enough. Without ffprobe, names alone reach at most 85 %, so the album waits.
+- **No tags and no usable names** (`Track 01.mp3`): inbox, unless [AcoustID](#acoustid) knows it.
+- **A single file:** an exact title counts more than length, and an artist repeated before the title tag
+  (`Lil Wayne - A Milli`) is ignored; a match found only that way or by file name waits.
+- **A folder of single tracks** (no album tags or track numbers, no fitting release, up to 30 files): each file is looked
+  up by title and waits. A release you pick for one is not remembered.
 
-- **Compilations** (*Various Artists*): the folder uses the album artist of the release, every
-  track keeps its own `{artist}`.
-- **Multi-disc albums**: the disc number decides the position; the formats put discs into folders or
-  into the file name, as the media server expects (see [Formats](workbench.md#music)).
-- **Hidden tracks** and bonus tracks: an extra file that fits no track of the release (or is merged
-  into the last one in the other edition) stays with the album, with lower confidence and a note.
-- **No tags**: names and lengths are enough. Without ffprobe there are no lengths: names alone never
-  reach the automatic threshold (confidence at most 85 %), so the album waits for approval.
-- **No tags and no usable names** (`Track 01.mp3`): the file lands in the inbox, unless [AcoustID](#acoustid) knows it.
+<details>
+<summary>Compilations, multiple discs, hidden tracks</summary>
 
-An ID in the folder name skips the search and counts at full confidence, as for video:
-`The Wall (1979) [mbid-9d14c055-…]`. It is the release ID (the UUID from the MusicBrainz URL).
+- **Compilations** (*Various Artists*): the folder uses the album artist, every track keeps its own `{artist}`.
+- **Multi-disc albums:** the disc number decides the position; see [Formats](workbench.md#music).
+- **Hidden and bonus tracks** that fit no track stay with the album, with lower confidence and a note.
+
+</details>
 
 ### AcoustID
 
-Tags, name and length are sometimes not enough: `Track 05.mp3` without tags, or a title that only the web site it came
-from would understand. [AcoustID](https://acoustid.org) knows recordings by their sound. It is off until you enter two
-keys under *Settings → Metadata*, and *Test access* tells whether AcoustID takes them:
+[AcoustID](https://acoustid.org) recognises recordings by their sound, e.g. `Track 05.mp3` without tags. It is off until
+you enter two keys under *Settings → Metadata* (*Test access* checks them):
 
-- the **application key**, which you get by [registering an application](https://acoustid.org/new-application) (any name
-  will do),
-- your **user key**, shown on [your API key page](https://acoustid.org/api-key). AcoustID
-  [requires it](https://acoustid.org/webservice#api_keys) for every lookup from 1 January 2027 on.
+- the **application key**, from [registering an application](https://acoustid.org/new-application) (any name),
+- your **user key**, from [your API key page](https://acoustid.org/api-key)
+  ([required for lookups](https://acoustid.org/webservice#api_keys)).
 
-The service is **free for non-commercial use only**; for anything else see [acoustid.biz](https://acoustid.biz).
+> [!IMPORTANT]
+> The service is **free for non-commercial use only**; otherwise see [acoustid.biz](https://acoustid.biz).
 
-**What is sent:** to `api.acoustid.org` go a fingerprint of the first two minutes of sound, the length in seconds, your
-two keys and namarr's User-Agent; never the file, its name or its tags. The recordings it names are then looked up at
-MusicBrainz. The fingerprint is made on your server by `fpcalc` from
-[Chromaprint](https://acoustid.org/chromaprint). It is in the Docker image; for the AppImage or your own build install it
-(on Debian and Ubuntu `libchromaprint-tools`). Without it nothing is asked, and the settings say so.
+**What is sent** to `api.acoustid.org`: a fingerprint of the first two minutes, the length, your two keys and namarr's
+User-Agent; never the file, its name or tags. The recordings it names are looked up at MusicBrainz.
 
-**What is asked about:** only files of a run on the rename page, of a watch folder or of the download client hook that
-would wait otherwise, never those that are sure already.
+The fingerprint is made on your server by `fpcalc` ([Chromaprint](https://acoustid.org/chromaprint)). The Docker image
+has it; otherwise install it (Debian, Ubuntu: `libchromaprint-tools`). Without it nothing is asked, and the settings say
+so.
 
-- A **single file** is asked about when its match would not run by itself.
-- A **whole album** only when nothing was found for it, by its first three files; the release has to hold most of them.
-- At most 100 files per run. Files in an archive are not asked about.
+**When it is asked:** only for files that would otherwise wait.
 
-**What it changes:** the sound is weighed together with title, length and number. It never lowers a match, and a match
-that only the sound led to **waits for you** (*Recognised only by its sound*), also with a lower threshold for running on
-its own. When AcoustID confirms what was found, the match says so and otherwise stays as it was.
+- A **single file** whose match would not run by itself.
+- A **whole album** only when nothing was found, by its first three files; the release must hold most of them.
+- At most 100 files per job. None inside an archive.
 
-When AcoustID refuses a key, asks for a pause twice in a row or cannot be reached, the run goes on without it and the
-files it would have been asked about say why.
+It never lowers a match. A match found only by sound **waits for you** (*Recognised only by its sound*), whatever your
+threshold. If AcoustID rejects a key, keeps asking for a pause or cannot be reached, the job goes on without it and the
+affected files say why.

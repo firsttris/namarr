@@ -16,6 +16,8 @@ The skills are in `.agents/skills` (`.claude/skills` links there); without suppo
   are in English.
 - Texts the user sees are always German and English (`apps/server/messages/{de,en}.json`); the server sends them with
   `msg()`. The log and the API answer in English.
+- Docs are `docs/*.md`, built by `website/`: as much as needed, as little as possible. Start page and overview are
+  English and German (`docs/de/`), changed in the same pull request. Every change to Markdown: skill `docs-review`.
 - Schema changes: edit `packages/db/src/schema.ts`, then `bun run --cwd packages/db generate`. Never change a
   migration that is released.
 - `server.ts` and the Start bundle each carry a copy of the server modules: state they share belongs in `runtime()`,
