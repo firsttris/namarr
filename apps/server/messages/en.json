@@ -2403,7 +2403,7 @@
   "sort_unsure": "Not clear on the media server, could be a favourite there",
   "sort_goOnWithout": "Go on without a media server",
   "segments_title": "Intro and end credits",
-  "segments_off": "Turned on, your server downloads IntroDB's open data from data.introdb.app and keeps only the titles of your library, so that players can offer to skip the intro. Nothing about your library is sent. Chapters in a file and what “Find intro” heard are given to players without this too.",
+  "segments_off": "Turned on, your server downloads IntroDB's open data from data.introdb.app and keeps only the titles of your library, so that players can offer to skip the intro or go on to the next episode. Nothing about your library is sent. Players get the times from chapters in your files and from “Find intro” even without IntroDB.",
   "segments_loading": "Loading the times from IntroDB …",
   "segments_at": "Times from IntroDB, downloaded on {date}.",
   "segments_none": "IntroDB is on but not loaded yet.",

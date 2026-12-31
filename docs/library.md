@@ -765,7 +765,7 @@ The [library API](installation.md#library-api) says with each file of a film or 
 credits run, so a player can offer *Skip intro* and *Next episode*. No file is written. Each of the three comes from the
 first of these that has it:
 
-1. **Chapters in the file**, by name (`Intro`, `Opening`, `OP`, `Recap`, `Previously`, `Credits`, `Ending`, `ED`, `Outro`,
+1. **Chapters in the file** whose whole name is one of these, at most numbered (`Intro`, `Opening`, `OP`, `Recap`, `Previously`, `Credits`, `Ending`, `ED`, `Outro`,
    `Closing`, German `Vorspann`, `Rückblick`, `Was bisher`, `Abspann`). Needs `ffprobe`.
 2. **What [Find intro](#find-intro) heard** (intro and credits), as long as the file's size and modification time stay the
    same. A rename keeps them.

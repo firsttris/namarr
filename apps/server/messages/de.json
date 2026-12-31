@@ -2403,7 +2403,7 @@
   "sort_unsure": "Am Medienserver nicht eindeutig, dort vielleicht ein Favorit",
   "sort_goOnWithout": "Ohne Medienserver weitermachen",
   "segments_title": "Vorspann und Abspann",
-  "segments_off": "Eingeschaltet lädt dein Server die offenen Daten von IntroDB von data.introdb.app und behält nur die Titel deiner Bibliothek, damit Abspielprogramme anbieten können, den Vorspann zu überspringen. Über deine Bibliothek wird nichts gesendet. Kapitel einer Datei und was „Vorspann finden“ gehört hat, bekommen sie auch ohne das.",
+  "segments_off": "Eingeschaltet lädt dein Server die offenen Daten von IntroDB von data.introdb.app und behält nur die Titel deiner Bibliothek, damit Abspielprogramme anbieten können, den Vorspann zu überspringen oder zur nächsten Folge zu wechseln. Über deine Bibliothek wird nichts gesendet. Die Zeiten aus Kapiteln deiner Dateien und von „Vorspann finden“ bekommen Abspielprogramme auch ohne IntroDB.",
   "segments_loading": "Die Zeiten von IntroDB werden geladen …",
   "segments_at": "Zeiten von IntroDB, geladen am {date}.",
   "segments_none": "IntroDB ist eingeschaltet, aber noch nicht geladen.",

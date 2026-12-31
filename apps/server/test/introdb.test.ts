@@ -152,6 +152,20 @@ describe("Zeiten von IntroDB", () => {
     expect(held()).toEqual(EXPECTED);
   });
 
+  it("lädt neu, wenn während einer Prüfung aus- und wieder eingeschaltet wird", async () => {
+    await introdb.refresh();
+    const published = manifest;
+    manifest = () => {
+      manifest = published;
+      introdb.setEnabled(false);
+      introdb.setEnabled(true);
+      return published();
+    };
+    now += 25 * HOUR;
+    await introdb.refresh();
+    expect(held()).toEqual(EXPECTED);
+  });
+
   it("schreibt nichts mehr, wenn währenddessen ausgeschaltet wird", async () => {
     segments = () => {
       introdb.setEnabled(false);

@@ -478,7 +478,7 @@ describe("Bibliotheks-API: abspielen", () => {
 });
 
 describe("Bibliotheks-API: Vorspann, Rückblick und Abspann", () => {
-  const media = (duration: number, extra: object = {}) => ({ size: 1, mtime: 1, duration, audio: [], subtitles: [], ...extra });
+  const media = (duration: number, extra: object = {}) => ({ size: 1, mtime: 1000, duration, audio: [], subtitles: [], ...extra });
   const none = { intro: null, recap: null, credits: null, afterCredits: false };
 
   async function filled() {
@@ -497,14 +497,14 @@ describe("Bibliotheks-API: Vorspann, Rückblick und Abspann", () => {
       if (info) setFileMedia(db, file, info, []);
     };
     add("e1.mkv", { season: 1, episode: 1 }, media(3000));
-    add("e2.mkv", { season: 1, episode: 2 }, media(2000, { mtime: 2, segmentChapters: [{ kind: "intro", start: 10, end: 40 }] }));
+    add("e2.mkv", { season: 1, episode: 2 }, media(2000, { mtime: 2000, segmentChapters: [{ kind: "intro", start: 10, end: 40 }] }));
     add("e3.mkv", { season: 1, episode: 3, episodeEnd: 4 }, media(3000, { segmentChapters: [{ kind: "intro", start: 10, end: 40 }] }));
     replaceIntroDbSegments(db, [
       { imdbId: "tt0000001", season: 1, episode: 1, segment: "intro", startMs: 176_300, endMs: 192_100 },
       { imdbId: "tt0000001", season: 1, episode: 1, segment: "outro", startMs: 2_900_000, endMs: 3_000_000 },
       { imdbId: "tt0000001", season: 1, episode: 3, segment: "intro", startMs: 10_000, endMs: 40_000 },
     ]);
-    saveHeardSegments(db, { size: 1, mtime: 2, intro: null, credits: { start: 1900, end: 2000, sure: true } });
+    saveHeardSegments(db, { size: 1, mtime: 2000, intro: null, credits: { start: 1900, end: 2000, sure: true } });
     const segmentsOf = () => {
       const detail = titleDetail(db, series.id)!;
       if (detail.kind !== "series") throw new Error("series expected");
@@ -532,6 +532,14 @@ describe("Bibliotheks-API: Vorspann, Rückblick und Abspann", () => {
       none,
       none,
     ]);
+  });
+
+  it("behält Gehörtes, wenn ein Verschieben die Zeit der Datei um eine Millisekunde kürzt", async () => {
+    const { db, segmentsOf } = await filled();
+    // A copy to another file system sets the time cut to the millisecond, the key was rounded
+    saveHeardSegments(db, { size: 1, mtime: 2001, intro: null, credits: { start: 1900, end: 2000, sure: true } });
+    db.$client.exec("DELETE FROM heard_segments WHERE mtime = 2000");
+    expect(segmentsOf()[1]!.credits).toMatchObject({ source: "sound", start: 1900 });
   });
 
   it("nimmt IntroDB nicht, wenn die Folgen anders gezählt sind", async () => {

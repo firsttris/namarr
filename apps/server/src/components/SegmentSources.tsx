@@ -26,7 +26,7 @@ export function SegmentSources() {
       <h2 className="m-0 px-5 pt-5 text-base font-semibold">{m.segments_title()}</h2>
       <div className="flex flex-col gap-2 px-5 py-4 text-[13px]">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="min-w-0 flex-grow basis-64 text-muted">
+          <span className="min-w-0 flex-grow basis-64 text-muted" role="status">
             {!data.enabled ? m.segments_off() : data.busy ? m.segments_loading() : date ? m.segments_at({ date }) : m.segments_none()}
           </span>
           {data.enabled && data.error && (
@@ -38,7 +38,11 @@ export function SegmentSources() {
             {data.enabled ? m.segments_disable() : m.segments_enable()}
           </Button>
         </div>
-        {data.enabled && data.error && <span className="text-danger">{localize(data.error)}</span>}
+        {data.enabled && data.error && (
+          <span className="text-danger" role="alert">
+            {localize(data.error)}
+          </span>
+        )}
         <span className="text-muted">
           {m.segments_credit()}{" "}
           <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer" className="no-underline">

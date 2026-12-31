@@ -1,5 +1,5 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
@@ -797,11 +797,13 @@ export function replaceIntroDbSegments(db: AnyDb, rows: IntroDbSegmentRow[]): vo
 
 export type HeardSegmentsRow = typeof heardSegments.$inferSelect;
 
+/** A millisecond off is the same file: a copy sets the time cut to the millisecond, the key is rounded. */
 export const getHeardSegments = (db: AnyDb, size: number, mtime: number): HeardSegmentsRow | undefined =>
   db
     .select()
     .from(heardSegments)
-    .where(and(eq(heardSegments.size, size), eq(heardSegments.mtime, mtime)))
+    .where(and(eq(heardSegments.size, size), between(heardSegments.mtime, mtime, mtime + 1)))
+    .orderBy(sql`abs(${heardSegments.mtime} - ${mtime})`)
     .get();
 
 export const saveHeardSegments = (db: AnyDb, row: HeardSegmentsRow): void =>

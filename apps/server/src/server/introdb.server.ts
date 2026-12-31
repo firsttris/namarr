@@ -137,8 +137,11 @@ export class IntroDb {
     const state = getSettings(db).introdb;
     if (!state?.enabled) return;
     const wantedNow = () => new Set(listLibraryTitles(db).flatMap((t) => (t.imdbId ? [t.imdbId] : [])));
-    const held = new Set(listIntroDbTitles(db));
-    const holdsAll = (wanted: Set<string>) => [...wanted].every((id) => held.has(id));
+    // Read anew each time: turned off and on while this waits, nothing is held any more
+    const holdsAll = (wanted: Set<string>) => {
+      const held = new Set(listIntroDbTitles(db));
+      return [...wanted].every((id) => held.has(id));
+    };
     const recent = !forced && state.checkedAt && time() - state.checkedAt < DAY_MS;
     // A new title does not wait a day; after an error everything does
     if (recent && (state.error || holdsAll(wantedNow()))) return;
@@ -150,7 +153,7 @@ export class IntroDb {
       const manifest = manifestSchema.parse(JSON.parse((await bytesOf(await this.get(MANIFEST_URL), MAX_MANIFEST)).toString("utf8")));
       const file = manifest.files.find((f) => f.name === "segments.csv.gz");
       if (!file || file.bytes > MAX_BYTES) throw new Unusable();
-      if (holdsAll(wanted) && file.sha256 === state.sha256) {
+      if (holdsAll(wanted) && file.sha256 === getSettings(db).introdb?.sha256) {
         this.note({ at: time(), error: undefined });
         return;
       }

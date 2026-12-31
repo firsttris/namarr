@@ -79,4 +79,26 @@ describe("Zeiten für Vorspann, Rückblick und Abspann", () => {
       { kind: "credits", start: 2900, end: 3000 },
     ]);
   });
+
+  const named = (title: string) =>
+    parseFfprobe({ chapters: [{ start_time: "100", end_time: "250", tags: { title } }] }).segmentChapters?.[0]?.kind;
+
+  it("liest nur Kapitel, deren ganzer Name es sagt", () => {
+    // A scene that only contains one of the words; writing is generous, reading is not
+    for (const title of [
+      "Post-Credits Scene",
+      "After Credits Scene",
+      "Mid-Credits Scene",
+      "Nach dem Abspann",
+      "The Opening Night",
+      "Closing Time",
+      "A Never Ending Story",
+    ])
+      expect(named(title), title).toBeUndefined();
+    for (const title of ["Intro", "02. Opening", "OP1", "Opening Credits", "Vorspann", "Main Title"])
+      expect(named(title), title).toBe("intro");
+    for (const title of ["Credits", "End Credits", "Ending", "ED", "Outro", "Closing Credits", "Abspann"])
+      expect(named(title), title).toBe("credits");
+    for (const title of ["Recap", "Previously", "Rückblick", "Was bisher geschah"]) expect(named(title), title).toBe("recap");
+  });
 });

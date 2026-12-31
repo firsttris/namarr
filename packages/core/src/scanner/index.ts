@@ -13,7 +13,7 @@ import {
   splitExtension,
   VIDEO_EXTENSIONS,
 } from "../parser/index.ts";
-import { IS_CREDITS, IS_INTRO, IS_RECAP } from "../tracks/chapter-names.ts";
+import { namedSegment } from "../tracks/chapter-names.ts";
 import { packedIn } from "../unpack/names.ts";
 
 export type Companion = {
@@ -538,9 +538,7 @@ function segmentChaptersOf(json: { format?: { start_time?: string }; chapters?: 
   const clock = Number(json.format?.start_time) || 0;
   const at = (time?: string) => Math.max(0, Math.round((Number(time) - clock) * 1000) / 1000);
   const found = (json.chapters ?? []).flatMap((c): SegmentChapter[] => {
-    const name = c.tags?.title ?? "";
-    // As chapters.ts: "Opening Credits" is an intro, not the end credits
-    const kind = IS_RECAP.test(name) ? "recap" : IS_INTRO.test(name) ? "intro" : IS_CREDITS.test(name) ? "credits" : undefined;
+    const kind = namedSegment(c.tags?.title ?? "");
     const [start, end] = [at(c.start_time), at(c.end_time)];
     return kind && end > start ? [{ kind, start, end }] : [];
   });
