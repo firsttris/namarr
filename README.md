@@ -16,7 +16,7 @@ and every change can be undone.
 [![CI](https://github.com/firsttris/namarr/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/namarr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/namarr?logo=github&label=release)](https://github.com/firsttris/namarr/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e?logo=zensical&logoColor=white)](https://firsttris.github.io/namarr/)
+[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fnamarr-d9862e)](https://firsttris.github.io/namarr/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/namarr?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/namarr)
 [![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-lightgrey)](https://hub.docker.com/r/tristanteu/namarr/tags)
 [![AppImage](https://img.shields.io/badge/desktop-AppImage-3d7ab8?logo=linux&logoColor=white)](https://github.com/firsttris/namarr/releases/latest)
@@ -328,7 +328,7 @@ Checks, tests, the parser corpus and releases are described in [Development](htt
 | `apps/server` | TanStack Start: routes, server functions, MCP server, job queue and watch folders |
 | `docker` | Dockerfile, Compose example, Quadlet, templates for Synology, Unraid and TrueNAS |
 | `packaging/appimage` | AppImage for the Linux desktop: build script, desktop file, AppStream metadata, smoke test |
-| `docs` | The documentation, built with Zensical |
+| `docs` | The documentation; `website/` builds it for the web |
 
 ## Contributing
 

@@ -1,552 +1,434 @@
+---
+description: >-
+  The namarr library page: what is missing or wrong, videos that could be better, storage, clean up, trash and video conversion.
+---
+
 # Library
 
-The page **Library** shows what is already there and what is wrong with it. Looking at it moves nothing.
-
-The library page shows films, series, film series and albums. Its other pages (**Upcoming**, **Could be better**,
-**Storage**, **Clean up**, **Trash**) are in the menu below **Library** while you are there; on a phone they are in the
-menu **More**.
+**Library** shows your films, series, film series and albums, what is wrong with them, and what you can do about it.
+Looking moves nothing. Its other pages (**Upcoming**, **Could be better**, **Storage**, **Clean up**, **Trash**) are in
+the menu below **Library** while you are there; on a phone, under **More**.
 
 ## Refresh the library
 
-The **refresh** button next to the heading (two arrows in a circle) opens the state of the library: **Refresh all** reads
-every library folder again (type *Movies*, *Series* or *Music* under **Settings → Folders**) and recognizes each video in
-it, like the preview in the workbench. It moves nothing. Music folders are read as described under [Music](#music). While
-it runs, the button shows how far it is, the panel also the folder, **Cancel** stops it, and the page stays usable;
-several folders are read one after the other.
+The **refresh** button next to the heading (two arrows in a circle) opens the library's state. **Refresh all** reads
+every library folder (type *Movies*, *Series* or *Music* under **Settings → Folders**) and recognizes each video, like
+the preview in the workbench. Music folders are read as described under [Music](#music). It moves nothing, you can
+**Cancel**, and the page stays usable.
 
-**As of** says from when the list is, also in the tooltip of the button. With several folders that is the oldest of them,
-so that it never promises too much. Below, per folder: its path and time, what its last check found (also one that ran on
-its own), **Refresh** for this folder alone, and the files that were not recognized for sure, which the link shows on the
-rename page. There you also choose **Refresh on its own** (off until you do; the same setting as under **Settings →
-Folders**) and get to the folder settings.
+The panel shows:
 
-Afterwards a line says how many files are new and how many are gone, how many were not recognized for sure, and whether
-a folder could not be read, is empty although it had files, a source did not answer for a series or did not give the
-details a name needs. *Everything is up to date* is only said when nothing of that is the case. The same stays in the panel until
-the next check of the folder.
+- **As of**: how old the list is (with several folders, the oldest one; also in the button's tooltip).
+- Per folder: path, time, what its last check found, **Refresh** for this folder alone, and a link to the files not
+  recognized for sure on the rename page.
+- **Refresh on its own**, off until you choose it (also under **Settings → Folders**).
 
-What a refresh finds is on the library page:
+Afterwards a line says how many files are new, gone or unsure, and what went wrong: a folder that could not be read or
+is suddenly empty, a source that did not answer or lacked details a name needs. Only without any of that it says
+*Everything is up to date*.
 
-- **Wrong name:** files that your format would name differently. **Fix all in “Rename”** opens the files of a folder
-  there, with the preview, the actions and undo.
-- **Incomplete:** series with missing episodes, compared with the episode list of the source. Specials and episodes that
-  have not aired do not count. The page of a title says which ones.
-- **Duplicates:** the same movie or episode in several files. The parts of a movie (CD1, CD2) and different editions are
-  no duplicates. namarr deletes none of them on its own.
+A refresh finds:
+
+- **Wrong name:** files your format would name differently. **Fix all in “Rename”** opens them there, with preview and
+  undo.
+- **Incomplete:** series with missing episodes, by the source's episode list. Specials and unaired episodes don't count.
+- **Duplicates:** the same film or episode in several files (parts like CD1/CD2 and other editions don't count). namarr
+  deletes none on its own.
 
 Files without a sure match are not listed there.
 
 ## Search, filter and sort
 
-One row above the list holds the kinds, the search, **Filter**, the sorting and the view.
+One row above the list holds the kinds, search, **Filter**, sorting and view.
 
-- **Search** finds a title by its name; with **Film series** chosen also a series by any film in it, owned or missing.
-- **All** (films and series), **Films**, **Series**, **Film series**. The chosen one shows how many there are; for film
-  series that is all you have not ignored.
-- **Filter** opens a panel: **Show** (**Everything**, **Incomplete**, **Duplicates**, **Wrong name**, **Ignored**; for
-  film series **Everything**, **Incomplete**, **Complete**, **Ignored**), genre, year, condition of the files and format.
-  Condition and format are not there for film series. A year takes one click; a second year makes it a period. Film
-  series match if any of their films is from then, and have the genres of the films you own. Every choice applies at
-  once; the number next to each choice of **Show** counts within the other filters.
-- Sorting is apart from the filters: A–Z, newest year, recently added, best rated, problems first; for film series A–Z,
-  almost complete, newest film. On a narrow screen it is in the panel.
-- What is filtered for stands below the row, each removable, and the button shows how many. **Reset** in the panel
-  removes them all and leaves kind, sorting and view alone. Film series start with **Incomplete**: remove it to see all.
-  All of it is in the address, so it is still there after a look at a title. The view (posters, cards, list) is kept in
-  the browser.
+- **Kinds:** **All** (films and series), **Films**, **Series**, **Film series**.
+- **Search** finds a title by name; under **Film series** also by any film in it, owned or missing.
+- **Filter:** **Show** (**Everything**, **Incomplete**, **Duplicates**, **Wrong name**, **Ignored**; for film series
+  **Everything**, **Incomplete**, **Complete**, **Ignored**), genre, year (a second year makes a period), and for films
+  and series also condition and format. A film series matches a year if any of its films does, and has the genres of
+  those you own.
+- **Sorting:** A–Z, newest year, recently added, best rated, problems first; film series: A–Z, almost complete, newest
+  film. On a narrow screen it is inside **Filter**.
 
-Genres come from the source of each title and are filled in the background, one title after the other; until a title
-was asked for, the genre filter does not find it. AniDB names none. **Recently added** goes by when namarr
-took a title in. For what was there before (before this version, or at the first check of a folder) the date of the
-oldest file stands for it.
-**Best rated** needs the [IMDb ratings](#imdb-ratings); films and series without one come last.
+Active filters appear below the row, each removable; **Reset** removes all. Film series start with **Incomplete**: remove
+it to see all. Filters are part of the address; the view is remembered in your browser.
 
-**A–Z** leaves out a leading article: *Der, Die, Das* and *The* when titles are German, *The, A, An* when they are
-English, *The* in other languages. Its limits: no other languages' articles, and an English *Die …* is only kept under D
-if namarr knows the word after it (*Die Hard, Die Hart, Die Another Day, Die My Love, Die Trying, Die Young*).
+<details>
+<summary>How genres and sorting work</summary>
+
+- Genres come from each title's source and fill in the background; until then the genre filter misses a title. AniDB
+  has none.
+- **Recently added** is when namarr took a title in; for what was there before this version or a folder's first check,
+  the date of its oldest file.
+- **Best rated** needs the [IMDb ratings](#imdb-ratings); titles without one come last.
+- **A–Z** skips a leading article: *Der, Die, Das, The* for German titles, *The, A, An* for English, *The* otherwise. An
+  English *Die …* stays under D only if namarr knows the next word (*Die Hard, Die Hart, Die Another Day, Die My Love,
+  Die Trying, Die Young*).
+
+</details>
 
 ## The three views
 
-**Posters**, **Cards** and **List** show the same titles. Behind the top of the page lie the colours of the title under
-the mouse or keyboard focus, else of the first one.
+- **Posters:** title, year (series: episodes you have; albums: artist and format) and IMDb rating, with marks for what
+  is missing, damaged, duplicate or ignored. A dot beside the title means wrong file names. Hover or keyboard focus
+  opens a large card with the details (Escape closes it).
+- **Cards:** wide picture, poster, rating, plot and hints.
+- **List:** a table, sortable by **Year** and **IMDb**, with a preview beside it from 1280 px width.
 
-- **Posters:** under each the title, the year (series: the episodes there; albums: artist and format) and the IMDb
-  rating. On the picture stand what is missing and, where it applies, what is damaged, there twice or ignored; a series
-  has a bar for its episodes at the bottom edge. A dot beside the title: files named wrongly. Resting the mouse on a
-  poster, or keyboard focus, opens a large card with picture, rating, genres, resolution, episodes and plot (albums:
-  the first songs); Escape closes it. Touch screens open the title directly.
-- **Cards:** the wide picture behind poster, rating, plot and hints; albums list their first three songs.
-- **List:** a table with a preview of the row under the mouse or focus beside it (from 1280 px width). **Year** and
-  **IMDb** sort by a click.
-
-The rating on posters and in the list is IMDb's; cards name TMDB's where IMDb's is not there. Everything shown is what
-namarr has stored: looking through the views asks no source.
+Cards show TMDB's rating where IMDb's is missing. The views ask no source.
 
 ## The page of a film or series
 
-At the top the backdrop, the poster, year, age rating, running time or number of seasons, genres, directors or station
-and the description (**more** unfolds a long one). Seldom needed actions are under **More**.
+The top shows artwork, facts and description; seldom needed actions are under **More**.
 
-**Ratings** stand under the facts, each under the name of whoever gave it: [IMDb](#imdb-ratings),
-[Rotten Tomatoes and Metacritic](#rotten-tomatoes-and-metacritic), TMDB (for titles from TheTVDB too, with a TMDB key) and
-the rating of another source (TVmaze or AniDB). IMDb, TMDB and the source lead to the title's page there. namarr does not hold the addresses of
-Rotten Tomatoes and Metacritic, so those two open their search for the title. A source without a value is left out; an
-IMDb or TMDB ID without a rating keeps a plain link in the line of facts. Where IMDb or the critics' ratings are off, or
-the OMDb key is missing, a link beside them leads to that place in the settings.
-
-A **film** shows its file as picture, audio, subtitles and size, with what can be done with it at the head of the section;
-of several files each has its own block and play buttons, and the best one is marked. Below come the other films of its
-series that are out (with Quasarr, **Search** for a missing one), what else is in the folder and the history.
-
-A **series** shows one season at a time, each episode with its picture (a click plays it), quality, languages and size,
-and on the right only what is wrong. The arrow unfolds the file. **More** at the head of a season checks its content or
-subtitles, finds its intro, removes tracks and ignores it.
+- **Ratings:** [IMDb](#imdb-ratings), [Rotten Tomatoes and Metacritic](#rotten-tomatoes-and-metacritic), TMDB (needs a
+  TMDB key for TheTVDB titles) and TVmaze or AniDB. They link to the title there; Rotten Tomatoes and Metacritic open a
+  search. Where IMDb or critics' ratings are off, or the OMDb key is missing, a link leads to the setting.
+- **A film:** each file with picture, audio, subtitles, size and play buttons (the best one is marked), then the other
+  released films of its series (with Quasarr, **Search** for a missing one), other folder content and the history.
+- **A series:** one season at a time, each episode with quality, languages, size and what is wrong. A click on its
+  picture plays it, the arrow unfolds the file. **More** on a season checks content or subtitles, finds the intro,
+  removes tracks or ignores the season.
 
 ## Read one title again
 
-After you added, renamed or deleted files of one series or film outside namarr, **Refresh** under **More** on its page
-looks only at the folders of that title and tells what came of it, for example "3 new files, 1 missing". It moves
-nothing.
+Added, renamed or deleted files outside namarr? **Refresh** under **More** on the title's page reads just that title's
+folders and reports the result ("3 new files, 1 missing"). It moves nothing, and the library folder keeps its old
+refresh time.
 
-- New files are recognized like in a refresh of the folder. A file that belongs to another title goes there. In a
-  folder that several titles share, such as the library folder itself, only files that read like this title or look
-  like one of its renamed files are taken.
-- A new file that reads like the title's files next to it goes to that title, also if you assigned it by hand.
-- A file that is still where it was keeps its entry, also after you assigned the title by hand. A renamed file keeps
-  its entry too if its size and what its name says stayed the same, or if nothing can be made of the new name and it
-  is the only missing file of that size.
-- A file leaves the library only if it is gone while its folder can still be read. If the drive is away, the folder
-  cannot be read or is left empty, or the source does not answer about a new file, the files stay. **Refresh** on the library page reads
-  the whole folder.
-- A file moved into another library folder where the title had no file is only reported as missing; **Refresh** on the library page finds
-  it there.
-- It does not count as a refresh of the library folder: that one's time stays as it was.
+- A new file that reads like the files next to it joins their title, even if you assigned those by hand. In a folder
+  shared by several titles, only files that clearly belong to this one are taken.
+- A file still where it was keeps its entry, and so does a renamed one as a rule, also with a title you assigned by
+  hand. A file that now belongs to another title goes there.
+- A file leaves the library only if it is gone and its folder is still readable. If the drive is away, the folder is
+  unreadable or empty, or the source does not answer about a new file, the files stay.
+- After moving files to another library folder, use **Refresh** on the library page: it reads the whole folder.
 
-**Reload episode list**, for a series, asks the source for the episodes again and says what changed. AniDB is the
-exception: it bans who asks too often, so its answer may be up to a week old.
+**Reload episode list** (series) asks the source for the episodes again. AniDB's answer may be up to a week old, as it
+bans frequent requests.
 
 ## Condition of the files
 
-After a refresh and after every rename, namarr looks into the videos in the background, with the `ffprobe` that comes with
-the container. It reads each file once and again only when it changed. Under **Filter → Condition** you then find the
-titles where at least one file
+After each refresh and rename, namarr reads new and changed videos in the background with `ffprobe` (comes with the
+container). **Filter → Condition** then finds titles where at least one file:
 
-- has **no audio** or **no subtitles** in a language. It starts with the language of your titles; pick another one next
-  to it. Subtitle files next to the video count, forced subtitles do not. A track that names no language does not count as
-  missing: it may be the one.
-- has an **audio track without a language**, which players cannot choose on their own,
+- has **no audio** or **no subtitles** in a language (preset: your title language). Subtitle files next to the video
+  count, forced ones don't. A track without a language never counts as missing.
+- has an **audio track without a language**, which players can't choose on their own,
 - is **below 1080p**,
 - is **damaged or too short**:
-    - *not readable:* ffprobe finds no video in it,
-    - *cut off:* the file ends before its container says it does, as after a stopped download or copy (MKV, WebM, MP4, MOV,
-      AVI),
-    - *too short:* a movie runs less than 70 % of what TMDB says, an episode less than 70 % of the others of its season
-      (from four files on). That is a hint: a sample, a wrong match or a very different cut.
+    - *not readable:* no video found,
+    - *cut off:* ends before its container says, as after a stopped download or copy (MKV, WebM, MP4, MOV, AVI),
+    - *too short:* a film under 70 % of TMDB's running time, an episode under 70 % of the others in its season (from
+      four files). Only a hint: sample, wrong match or a very different cut.
 
-A season of a series also says when files are about twice as long as their episode, or filed as parts though each is as
-long as an episode ([doubtful seasons](workbench.md#doubtful-seasons)); **Check the content** next to it shows what
-they hold. Such a file does not count
-for how long the others should run, is not called the best version of its episode and does not make another file a
-spare copy. The running times of the episodes come with the episode list, for a series already in the library from its
-next refresh.
+A season also warns when files run about twice as long as their episode, or are filed as parts though each is as long as
+an episode ([doubtful seasons](workbench.md#doubtful-seasons)); **Check the content** shows what they hold. Such files
+don't count for the season's usual length, aren't called the best version and don't make another file a spare copy.
+Episode running times come with the episode list (for existing series, at their next refresh).
 
-The page of a title marks the episodes with a problem. *Needs a look* gathers them from all seasons, together with the
-missing and the duplicate ones; unfold an episode to see its files, languages and what is wrong. With [Quasarr](https://github.com/rix1337/Quasarr)
-connected, you can look for another version there. It is put next to the old file, which stays until you remove it.
-To replace a file instead, use [Could be better](#could-be-better).
+On the title's page, *Needs a look* collects problem, missing and duplicate episodes from all seasons. With
+[Quasarr](https://github.com/rix1337/Quasarr) you can search another version there; it is stored next to the old file,
+which stays until you remove it. To replace a file, use [Could be better](#could-be-better).
 
 ### What is in a file
 
-The page of a title shows for each file what `ffprobe` found, for a series once the episode is unfolded:
+The title page shows per file (unfold the episode for series):
 
-- **Video:** the exact width and height, the kind of HDR (Dolby Vision, HDR10, HLG), bit depth, frame rate and bit
-  rate. Where the file names no bit rate for the video, that of the whole file is shown and marked *total*.
-- **Audio:** one entry per track with language, format (Dolby Digital, TrueHD, DTS-HD MA …), channels (2.0, 5.1,
-  7.1) and, if the file names it, the bit rate. A track the file marks as commentary, audio description or for the
-  hearing impaired says so, and its title is shown where it says more than the rest. Atmos and DTS:X only show as the
-  format where ffprobe reports them, which needs a recent ffmpeg. With many tracks, the rest unfolds on request.
-- **Subtitles:** the languages in the file and next to it; forced ones are marked.
+- **Video:** width and height, HDR kind (Dolby Vision, HDR10, HLG), bit depth, frame rate, bit rate (marked *total* if
+  only the whole file's is known).
+- **Audio:** per track language, format, channels, bit rate, and whether it is commentary, audio description or for the
+  hearing impaired. Atmos and DTS:X show only with a recent ffmpeg.
+- **Subtitles:** in the file and next to it; forced ones marked.
 
-What the file does not say is left out. Files that were never read come first. Those read before namarr kept these
-details are read once more in the background. If ffprobe gives no answer, they stay as they were and are tried again
-the next time. Until a file has all of it, **View tracks** reads it on the spot.
+Until namarr has read all of it in the background, **View tracks** reads the file on the spot.
 
 ## Music
 
-With at least one album in a folder of type *Music*, the library has a fifth choice next to *All, Films, Series,
-Film series*: **Music**. *All* stays films and series; with no film or series at all the page starts with *Music*.
-Albums appear after the first **Refresh**; a folder that is both a film or series folder and a music folder is read for
-both.
+With at least one album in a *Music* folder, the library also has **Music** (*All* stays films and series). Albums
+appear after the first **Refresh**; a folder of both types is read as both.
 
-**Reading.** namarr reads the tags only (FLAC and MP3 from the start of the file, M4A and Ogg from their headers), and
-only of files that are new or changed (size or time). It writes nothing. It does not hold up the refresh of films. Files
-in disc folders (`CD 1`) belong to the album above, a folder with several album tags holds several albums, and loose files
-without an album tag directly in the music folder are none. A folder that cannot be read, or is suddenly empty (an
-unplugged drive), drops nothing. After a run or an undo only the folders of the touched files are read again.
+- **Reading:** tags only (FLAC, MP3, M4A, Ogg), only new or changed files, nothing is written. Disc folders (`CD 1`)
+  belong to the album above; a folder with several album tags holds several albums; loose files without an album tag
+  directly in the music folder are none. An unreadable or suddenly empty folder (unplugged drive) drops nothing.
+- **Matching:** against MusicBrainz, by the release ID in tags or folder name (`[mbid-…]`), else by tags and names as on
+  the rename page, but without [AcoustID](metadata.md#acoustid). It runs in the background at one request per second;
+  offline, albums are listed by their tags and looked up at a later refresh.
+- **Missing songs** show only for a sure match (by ID, or confident with track lengths from ffprobe). Otherwise the tile
+  says *9 songs*, not *9/12*.
 
-**Matching.** Albums are matched against MusicBrainz by the release ID in the tags or the folder name (`[mbid-…]`), else
-like on the rename page. This runs in the background, one request per second, and is cached; without a network the
-albums are listed with what their tags say and looked up at a later refresh. Only a **sure** match says which songs are
-missing: a match by ID, or a confident one with the track lengths (ffprobe). Otherwise the tile says *9 songs*, not
-*9/12*.
+**The list** searches album, artist and song, filters by year, format, *Condition* (*Without cover*, *Incomplete tags*,
+*Damaged*) and *Everything, Incomplete, Duplicates, Wrong name, Ignored*, and sorts A–Z, artist, newest year, recently
+added or problems first. Albums in two folders count as duplicates. What the notes mean:
 
-**The list** searches album, artist and song, filters by year, format and *Condition* (*Without cover*,
-*Incomplete tags*, *Damaged*), and by *Everything, Incomplete, Duplicates, Wrong name, Ignored*. Sorting: A–Z, artist,
-newest year, recently added, problems first. Each tile has one note: songs missing, songs there twice (also the same
-album in two folders), wrong name, no cover, tags missing.
+- **No cover:** no `cover`, `folder` or `front` picture in the folder and none inside a file. Pictures inside M4A or Ogg
+  count, but only FLAC and MP3 ones are shown.
+- **Tags missing:** album, artist, title or track number is empty (different spelling doesn't count). WAV and AAC aren't
+  judged.
+- **Damaged:** the start of a file can't be read. Damage further in goes unnoticed.
 
-- **No cover:** no `cover`, `folder` or `front` picture in the album folder and no picture inside a music file.
-- **Tags missing:** album, artist, title or track number is empty. A spelling that differs from MusicBrainz is not
-  missing. Formats whose tags namarr does not read (WAV, AAC) are not judged.
-- **Damaged:** the start of the file cannot be read as what it is. Damage further into the audio is not noticed.
-- A cover is shown as it is, in full size. Pictures embedded in M4A or Ogg files count as a cover, but only those of
-  FLAC and MP3 files are shown.
+With *Without cover*, *Incomplete tags* or *Wrong name* chosen, a button opens those albums on the rename page as a music
+job with the box ticked. **Nothing is written from the library**: preview and undo are on the rename page.
 
-With *Without cover*, *Incomplete tags* or *Wrong name* chosen, a button opens the shown albums on the rename page as a
-music job with the matching box ticked. **Nothing is written from the library**: preview and undo are on the rename page.
-
-**Album page:** cover, artist, how many songs, format and size, the folders, and every song with its length, file and
-state (*Fine*, *2 files*, *Wrong name*, *Tags missing*, *Missing*). **Fix names, tags and cover** opens the rename page
-when there is something to fix, **Wrong album** picks another release (it stays chosen), **Ignore** takes the album out
-of the counts. Albums take no part in *Could be better*, *Storage*, *Clean up* and ratings.
+**Album page:** every song with length, file and state, plus **Fix names, tags and cover** (opens the rename page),
+**Wrong album** (choose another release; it stays chosen) and **Ignore**. Albums are not part of *Could be better*,
+*Storage*, *Clean up* or ratings.
 
 ## Could be better
 
-One table of what is below what you want, from the same readings as above. **Films** and **Series** switch between the
-two, and the sentence next to it is your wish: at least a resolution (1080p unless you change it) with audio in a
-language (that of your titles at first). Series are listed by season, "Season 3, 8 episodes" or "Season 4, 2 of 8
-episodes"; **Show episodes** unfolds them, each with its own search.
+One table of what falls short of your wish: a minimum resolution (1080p unless changed) with audio in a language (at
+first your title language). Switch between **Films** and **Series**; series are listed by season, and **Show episodes**
+unfolds them.
 
-A row says what is wrong with it, the worst first:
+Each row says why, worst first:
 
-- **Broken or too short:** damaged, cut off or too short, also what the [file check](#silent-damage) found damaged or
-  unreadable.
-- **Filmed in a cinema:** the file name says CAM, TS or TELESYNC (and the like), now or before namarr renamed it. The
-  words of the title and the episode title do not count, nor the ending `.ts`.
+- **Broken or too short:** damaged, cut off, too short, or found damaged by the [file check](#silent-damage).
+- **Filmed in a cinema:** the file name (now or before renaming) says CAM, TS, TELESYNC or the like. Words of the
+  titles and the ending `.ts` don't count.
 - **No audio** in your language.
 - **Below** your resolution.
-- **Heavily compressed:** the picture has less than a quarter of the video bit rate usual for its resolution and codec.
-  Usual is what the storage page estimates a "balanced" H.265 with (2160p 17, 1080p 6, 720p 3, 576p 1.8, 480p 1.5
-  Mbit/s), times 1.6 for H.264, 1.1 for VP9 and 0.85 for AV1. At 1080p that is below 2.4 Mbit/s for H.264, 1.5 for
-  H.265 and 1.3 for AV1. The limit is set low on purpose, so that efficient files and calm pictures are not listed by
-  the dozen. Where the bit rate, the resolution or the codec is not known (also the older codecs), nothing is said.
+- **Heavily compressed:** video bit rate under a quarter of what is usual (below about 2.4 Mbit/s for 1080p H.264, 1.5
+  for H.265, 1.3 for AV1). Unknown codec, bit rate or resolution: not judged.
+  For other resolutions and codecs: a quarter of the [storage figure](#storage), ×1.6 for H.264, ×1.1 for VP9, ×0.85
+  for AV1.
 
-A film or episode is listed only when every file you have of it has the problem. Titles and seasons you ignore in the
-library are not listed. The list works without Quasarr.
+A film or episode is listed only if all your files of it have the problem; ignored titles and seasons aren't listed.
+Worst quality comes first (resolution, source, bit rate, size); click a column to sort, filter by reason or title.
+**Leave it** hides a film or season for good; take it back with the line that appears, or later via **left as they are**
+→ **Back into the list**.
 
-The table is sorted by quality, worst first: resolution, then source, then picture bit rate, then size. A click on a
-column head sorts by it, a second click turns it round; the line above the table says the order in words. Filtering is
-apart from that: by reason and by title. **Size** is that of the affected files. **IMDb** shows a rating only where the
-[IMDb ratings](#imdb-ratings) are turned on.
+### Find and replace a better version
 
-**Leave it** hides a film or a season for good; the line that appears takes that back, and later the link **left as
-they are** lists them, also those that have nothing wrong any more, with **Back into the list**. A title that left the
-library altogether is not listed there, and is left as it is again if it comes back.
+This needs [Quasarr](https://github.com/rix1337/Quasarr) (the list works without). **Find better** searches, only when
+you click, a film, an episode or a season pack. A title without an IMDb ID can't be searched.
 
-With [Quasarr](https://github.com/rix1337/Quasarr) connected, **Find better** searches one film or episode, or the
-season pack of a season, only when you click. A title without an IMDb ID cannot be searched. Each release starts with a
-verdict: better (and what), better but very large (20 GB and more, and four times what is there), not better, unclear,
-or careful (filmed in a cinema, or another title, season or episode). A name that says 3D, MD or LD sound or screener
-is never called better, only uncertain. The best comes first, and only the best one that
-is really better has the filled button. **Comparison** puts each next to what you have: resolution, audio, source,
-codec and size, each better, worse, the same or unknown. That is what the name says, nothing is checked yet. Nothing is
-downloaded until you click **Download**.
+- Each release gets a verdict: better, better but very large (20 GB and more and four times your file), not better,
+  unclear, or careful (filmed in a cinema, or another title, season or episode). 3D, MD/LD sound or screener is never
+  called better.
+- **Comparison** shows resolution, audio, source, codec and size against yours. It goes by the name only.
+- Nothing is downloaded until you click **Download**.
 
-A download asked for here never runs by itself, also not when the download client's hook or a watch folder reports it
-(also through a symbolic link), or when the title has left the library meanwhile. It stays on the page until you decide:
-while it loads (above the table and in its row), when it failed or Quasarr no longer knows it, and once it is here. Then
-namarr reads both files with `ffprobe` and shows them side by side, **Now** and **New**:
+A download requested here **never gets filed by itself**, not even via the download client's hook or a watch folder. When
+it has arrived, namarr reads both files and shows **Now** and **New**:
 
-- **Really better:** more resolution, HDR or channels, the missing language, or a whole file for a damaged one, and
-  nothing lost or open. Only these are ticked for you.
-- **Not clear / cannot be judged:** better in one way and worse in another; a much lower video bit rate, fewer channels
-  or a weaker audio format, a lesser source; a much longer running time; shorter than the other episodes but as long as
-  the old one; the language you look for is missing in both;
-  the old file cannot be read; a track that names no language; or only the name claims a better source or codec.
-- A commentary or audio description is no dub: it does not stand for a language, and losing one is named. A name that
-  says 3D, MD or LD sound (or line or mic dubbed) or a screener is a loss too. A new file without a running time, an
-  unnamed track on the old side, a sound format or channel count that cannot be compared, a release that names another
-  cut and one CD of a film in two leave it open.
-- **Not better:** nothing gained, or the new file is damaged or far too short. The old file stays, the new one is not
-  deleted.
+| Verdict | Meaning |
+| --- | --- |
+| Really better | More resolution, HDR or channels, the missing language, or a whole file for a damaged one, with nothing lost or open. Only these are ticked for you. |
+| Not clear / cannot be judged | Better in one way and worse in another, a much longer running time, the searched language missing in both, or something unknown. Everything lost or open is named. |
+| Not better | Nothing gained, or the new file is damaged or far too short. The old file stays, the new one is not deleted. |
 
-The bit rate compared is that of the picture. Where a file only names its total, the known rates of the sound come off
-it; where they are not known either, the bit rate is not compared.
+**Replace** acts without asking only if exactly one file is replaced and every fact is proven equal or better; anything
+unknown asks first and says why. It is checked again against the files at that moment. A season pack has a tick per
+episode.
 
-Everything that would be lost or stays open is named. **Replace** acts without a second question only where exactly one
-file is replaced and every fact is known on both sides and proven equal or better. Anything unknown asks first and says
-why. The server decides this again from the files at the moment of replacing. What is compared:
+<details>
+<summary>What is compared</summary>
 
-- **Picture:** resolution, bit rate for its codec, HDR with HDR10+ and the Dolby Vision profile, colour depth, frames
-  per second, shape, and no half pictures (interlaced) where there were none.
-- **Running time:** within a minute, or exactly the PAL speed-up at the frame rates both files name; for a damaged old
-  file against what the metadata says.
-- **Sound:** every track with a counterpart of the same language and role (commentary and audio description also where
-  only the track's title says it), with its channels, format, Atmos or DTS:X, sample rate and, for lossy sound, about
-  as much data.
-- **Subtitles:** one for one, told apart as full, forced, for the hard of hearing and commentary; captions in the
-  picture; chapters; and attached fonts where the old file has ASS or SSA subtitles.
-- **The rest:** the cut (also one namarr knows from the name a file had before), 3D, all parts, title and episode, the
-  source the old one is known to come from, no warning in the name, nothing the name says that the file does not hold,
-  and no word behind the title that namarr does not know (it is named; the release group does not count).
+Picture (resolution, bit rate, HDR, colour depth, frame rate, shape, interlacing), running time (within a minute, or the
+PAL speed-up), every sound and subtitle track, chapters, fonts, the cut, 3D, parts, title, episode and source. So *not
+clear* can also mean weaker sound, a track without a language, an unreadable old file, or a better source or codec that
+only the name claims. A commentary or audio description never counts as a language (it is no dub); 3D, MD/LD sound or a screener is a loss.
 
-Where a file names no bit rate for its picture, or one that does not fit its size and running time, namarr works with
-what is certain: the picture takes at most the whole file and at least what is left after the most its sound and
-subtitles can take; the least of the new one has to beat the most of the old one. Attached files are taken off where their size is named; with a cover picture or another stream of unknown size, or an old file that is cut off, nothing is certain and it asks. A season pack
-keeps a tick per episode. **Replace** then runs a
-normal rename: the new file takes the old one's folder and name (with its own ending), the old one stays as a
-file in the [trash](#trash), and **History** can undo it. The old name stays as it is, so a label like
-`[720p]` in it is pointed out. Your consent holds for exactly these two files: if either changed, if you undo it, or
-choose another match or target on the rename page, it is gone and nothing is replaced. **Keep the old ones** ends the
-comparison; **Stop showing** puts away a download that is still loading or failed. Either way the files stay in the
-download folder, which the page names, and nothing of them ever runs by itself; that stays so when you remove such a
-download from the **Downloads** view of the [inbox](automation.md#inbox).
+</details>
 
-After replacing, a note says that the old file is in the [trash](#trash)
-and offers **Undo**, the same as in the history, and **Delete for good**. The latter asks first, is final and deletes
-only the old files of this replacement; one whose new file is gone stays, as it may be the last copy. The note stays
-for this tab of the browser; the backups and **History** offer both later.
+**Replace** is a normal rename: the new file takes the old one's folder and name (with its own ending, so a label like
+`[720p]` stays and is pointed out), the old one goes to the [trash](#trash), and **History** can undo it.
 
-A film or season you have deleted under [Clean up](#clean-up) is not listed and nothing new is loaded for it. A download
-that was already on its way says that you deleted the old one.
+- Your consent covers these two files only. If either changes, you undo, or pick another match or target on the rename
+  page, nothing is replaced.
+- **Keep the old ones** ends the comparison; **Stop showing** puts away a loading or failed download. The files stay in
+  the download folder (named on the page) and are never filed by themselves, also if removed from
+  [inbox → Downloads](automation.md#inbox).
+- Afterwards a note offers **Undo** and **Delete for good** (asks first, final, deletes only the replaced old files; one
+  whose new file is gone stays). It lasts for this browser tab; **History** and the trash remain.
+- Once everything of a wish is replaced, it holds nothing back.
+- Watch folders and the hook leave alone what is loading or waiting; a failed download reported later joins the
+  comparison. Anything else at the same place or name waits for your approval in the workbench, with a log line.
+- A film or season deleted under [Clean up](#clean-up) is not listed or loaded; a download already running says so.
 
-Watch folders and the hook see these files too. They leave alone what is still loading or waits to be compared. A
-download that failed and is reported afterwards joins the comparison. Anything else at the same place or with the same
-name (the release loaded a second time, another film in its folder, a download you put away) is listed in the workbench
-and waits for your approval, with a line in the log. Once everything of a wish is replaced, it holds nothing back.
-
-Not replaced: files still packed in an archive, symbolic links, a double episode and a single one by each other (said
-as such), and a
-title with several files or parts where it cannot be told which one is meant. These stay a job in the workbench. A
-season pack replaces episode by episode and can bring episodes you did not have. Subtitle files you put next to a video
-stay, also when the new one brings its own; those namarr downloaded for the old file go into the trash with it.
+**Not replaced** (do these in the workbench): files still packed in an archive, symbolic links, a double episode by a
+single one or vice versa, and titles with several files or parts where it's unclear which is meant. A season pack
+replaces episode by episode and may add new ones. Your own subtitle files stay; those namarr downloaded for the old file
+go to the trash with it.
 
 ## Check the content
 
-A file with the wrong name is never questioned: its name is clear, only wrong. **Check the content** (under **More**) on the page of a film or
-series, or on one season, leaves the name aside and asks what else speaks of each file:
+A wrong name looks fine. **Check the content** (under **More** on a film, series or season) ignores the name and asks what
+else speaks for each file:
 
 | Trace | What it is worth |
 |---|---|
-| namarr's history | The names this very file had before. Enough on its own when namarr turned a clear name into another one, unless you chose it yourself. |
-| [OpenSubtitles](metadata.md#nfo-inner-title-and-fingerprint) | A checksum others have filed under a film or episode. On its own a suggestion that you tick yourself. |
-| Title inside the file | Often the original release name. One that only repeats the present name does not count. On its own only a hint. |
-| Running time | Proves nothing; it only keeps namarr from saying "fits" or from suggesting something of another length. |
+| namarr's history | Earlier names of this file. Enough alone if namarr replaced a clear name, unless you chose it. |
+| [OpenSubtitles](metadata.md#nfo-inner-title-and-fingerprint) | A checksum others filed under a title. Alone, a suggestion you tick yourself. |
+| Title inside the file | Often the original release name. Alone only a hint. |
+| Running time | Proves nothing; only blocks "fits" and suggestions of another length. |
 
-A file **fits**, is **probably something else**, or it **cannot be told**. It never says "fits" when nothing spoke of the
-file, or only the name this one was made from, and two traces of which one was made from the other count as one. When
-OpenSubtitles is not set up, refuses or has reached its limit, the page says so; that is no verdict on a file.
+A file **fits**, is **probably something else**, or it **cannot be told**. It never "fits" when nothing spoke of it; a
+title inside the file that only repeats the present name doesn't count, and two traces derived from each other count as
+one. The check changes nothing:
 
-What only works together is one group with one tick box and one sentence ("E02 and E03 are swapped"), and one line per
-file; **Why?** shows the traces and the file name. A group is ticked in advance only when every file of it has two
-independent kinds of trace or a clear history. A group that cannot be renamed says which file is in the way.
+- Files that only work together form one group with one tick box ("E02 and E03 are swapped"); **Why?** shows the traces.
+  Groups are pre-ticked only with two independent kinds of trace per file or a clear history. A blocked group names the
+  file in the way.
+- If at least two files with evidence are off by the same number of episodes, files between and after get a suggestion
+  marked **derived**. Other orders (DVD, absolute) are not tried.
+- Ticked groups go to the rename page preview. Swaps run in one go: a circle is done completely or not at all (cancel waits for its end), with
+  a file briefly named `namarr-swap-…`. Until the circle is in order, running the job again leaves its files alone. If interrupted, namarr restores it (under a free name if the old one is taken, and says
+  where). Undo takes back the whole circle. After a crash or lost drive, history, job and library are repaired; a file at neither
+  place is reported and looked for later, nothing is guessed, and a file that changed since the check is not renamed. A film found among a series' files goes to the film
+  folder.
+- It runs only on request, one at a time; the result lasts until the next check or restart.
 
-A season is judged as a whole. When at least two files with evidence of their own are off by the same number of
-episodes, the files without evidence between and after them get a suggestion marked **derived**. It goes into another
-season only when a file with evidence is there or goes there. Before the first such file, between two different shifts
-and past the last episode it stays "cannot be told". Nothing is suggested onto an episode whose file stays, and no two
-files get the same one. A file named as two episodes is never suggested as one of them while its running time is not
-known. A film found among the files of a series goes to the film folder of the settings. Other orders (DVD, absolute)
-of a title are not tried out.
-
-The check changes nothing. The ticked groups go to the preview on the rename page, where you run it like any rename:
-swapped and shifted names are done in one go, one file of a circle waiting under a `namarr-swap-…` name for a
-moment. A circle is done completely or not at all: cancelling waits for its end, and when a file cannot be moved the
-others go back. After a restart, or once a drive that went away is there again, namarr puts a waiting file back; if its
-old name is taken by then, it gets a free one with the same ending, and the message says where a file lies. Until a
-circle is in order, running the job again leaves its files alone. Undo takes back all of a circle or nothing.
-
-Every rename of a check is noted before it happens and closed afterwards. After a crash, or once a drive is back, namarr
-looks where the file is and puts history, job and library in order, in a circle as in a shift. Where the file is at
-neither place, nothing is guessed: the job says so and looks again later. A file that is another one by now than the one
-checked is not renamed.
-
-It runs only when you ask, in the background, one check at a time, and its result stays until the next check or a
-restart. OpenSubtitles is asked only when you turn on *Look up videos at OpenSubtitles* under *Settings →
-Subtitles*, at most for 100 files per check, one a second; only the checksum of each file is sent.
+OpenSubtitles is asked only with *Look up videos at OpenSubtitles* on (**Settings → Subtitles**): at most 100 files per
+check, one a second, only the checksum is sent. If it isn't set up, refuses or hits its limit, the page says so.
 
 ## Silent damage
 
-A disk can change a file without anybody writing to it (bit rot). The size and the date stay, and nothing notices until
-the film stutters. namarr can watch for that: it remembers a SHA-256 checksum of every video in the library, reads a part
-of the library again at night and compares. **Settings → File check** turns it on; it is off by default.
+Disks can corrupt files silently (bit rot): size and date stay, the film stutters. **Settings → File check** (off by
+default) keeps a SHA-256 checksum of every library video and re-reads part of the library at night.
 
-- **Time window and round:** 01:00 to 06:00 and 90 days by default. The window is in the time zone of the server, which
-  the settings show (in Docker it is UTC unless `TZ` is set). namarr spreads the reading evenly over the round and says
-  how much that is per night. It does not know the speed of your disks before the first night; then, or with a speed
-  limit, it says when the window is too short and a round takes longer. A missed night is not made up.
-- **Order:** the file that was tried longest ago comes first. One that was begun goes before all others until it is
-  finished, even when a night would not begin a new one; if it changes meanwhile, what was read is thrown away and it
-  waits for its turn. A library folder that is not there is left out, and its files do not count as read. After three
-  read errors in a row, a folder is left alone for that night.
-- **Kind to the disks:** one file at a time from start to end, at most as fast as you allow. It waits while namarr
-  renames, copies, unpacks or removes tracks, while the preview converts a video or a sample runs, and while one plays in namarr. It does not
-  notice other programs playing from the same disk. A large file may take more than one window: it goes on where it
-  stopped, also after a restart.
-- **The first checksum proves nothing** about what happened before it. It is what later readings are compared with.
+- **Window and round:** 01:00–06:00 and 90 days by default, in the server's time zone (shown there; UTC in Docker unless
+  `TZ` is set). The work is spread evenly; settings say if the window is too short (known after the first night, or with
+  a speed limit). Missed nights aren't made up.
+- **Gentle:** one file at a time, at most at your speed limit; it pauses while namarr renames, copies, unpacks or removes
+  tracks, the preview converts a video or a sample runs, and while a video plays in namarr (it doesn't notice other programs). Large files continue the next night. After three read
+  errors in a row a folder is skipped for the night.
+- **The first checksum proves nothing** about before; it is the baseline.
 
-What a later reading can say:
-
-| Found | Meaning | What namarr does |
+| Later reading | Meaning | What namarr does |
 | --- | --- | --- |
-| Same content | Confirmed | Notes the date |
-| Other content, same size and date, twice | **Probably damaged**: it changed although nobody changed it | Reports it |
-| Other content once, the old one again on the second reading | **Unstable reading:** cable, memory or drive | Reports it, not as damage |
-| Other size or date | Somebody changed it | Takes the new content as baseline, no alarm |
-| The disk answers with a read error, again after a pause | **Not readable:** a defect of the disk | Reports it |
-| Drive or folder missing, or the file changes while it is read | Unknown | Nothing, it is read again later |
+| Same content | Fine | Notes the date |
+| Different content, same size and date, twice | **Probably damaged** | Reports it |
+| Different once, old again | **Unstable reading:** cable, memory or drive | Reports it, not as damage |
+| Other size or date | Changed by someone | New baseline, no alarm |
+| Read error, also after a pause | **Not readable:** disk defect | Reports it |
+| Drive or folder missing, or file changing | Unknown | Reads it later |
 
-Nothing is ever repaired, moved or deleted. Damaged files show under **damaged or too short** on the library page and on the
-page of the title; a damaged copy of a duplicate is never the one that is kept. One notification per night goes to your
-[notification targets](automation.md#after-a-job); what could not be sent is sent the next night. For a damaged file you
-can:
+Nothing is repaired, moved or deleted. Damaged files appear under **damaged or too short**, never count as the duplicate to
+keep, and trigger one notification per night to your [notification targets](automation.md#after-a-job) (retried the next
+night if it fails). Then:
 
 - look for another version (with Quasarr),
-- copy it back from your own backup, then press **Check again** (or wait for the night): matching the old checksum, it is
-  fine again,
-- or confirm **It is all right**, which takes the current content as baseline.
+- restore it from your backup and press **Check again** (or wait), or
+- confirm **It is all right** to accept the current content.
 
-**Check for damage** under **More** on the page of a title reads its files right away, also with the nightly check turned off.
+**Check for damage** (title page → **More**) reads its files now, even with the nightly check off.
 
-The checksum goes with a file through renaming, moving, undo and the trash of namarr. After removing tracks there is a
-new one. A copy, and a file moved to another drive, count as not read until the check has read them there. A file
-renamed outside namarr starts over. The checksum of a file that is gone from the library and the disk is dropped after
-three months; not while its drive looks to be away. Music and subtitle files are not checked. The value is computed in
-segments of 256 MiB, so it is not the one `sha256sum` prints. Reading again is only worth something if it comes from the
-disk, so namarr drops the file from the page cache first (Linux with glibc: Docker image and AppImage); a network share
-may still answer from the cache of the other machine.
+<details>
+<summary>Details of the checksum</summary>
+
+The checksum follows a file through renaming, moving, undo and namarr's trash; removing tracks makes a new one. A copy,
+a file moved to another drive and a file renamed outside namarr start over. Music and subtitles aren't checked. It is computed
+in 256 MiB segments, so it differs from `sha256sum`. A network share may answer from the other machine's cache instead
+of its disk.
+
+</details>
 
 ## Video preview
 
-**Play** on the page of a title shows a video file in the browser, as it is. Browsers cannot play some audio codecs,
-above all AC3, E-AC3, DTS and TrueHD. If the first audio track of a file has a codec other than AAC, MP3, Opus, FLAC or
-Vorbis, namarr converts that track with `ffmpeg` to stereo AAC while you watch. The picture is copied unchanged; video is
-never re-encoded, so a picture format your browser does not know (e.g. HEVC in Firefox) still does not play. A browser
-that plays AC3 or E-AC3 in MP4 itself, such as Safari, gets the file as it is.
+**Play** on a title's page shows a video in the browser. Video is never re-encoded, so a format your browser doesn't know
+(e.g. HEVC in Firefox) won't play.
 
-The converted preview has its own controls. A jump starts a new conversion at a keyframe, the nearest one before the
-chosen time (after it when jumping forward a short way), and the time shown is where it really starts. At most three
-conversions run at once. A conversion ends when you close the preview; a paused one still counts.
+If the first audio track isn't AAC, MP3, Opus, FLAC or Vorbis (e.g. AC3, E-AC3, DTS, TrueHD), `ffmpeg` converts it to
+stereo AAC live (Safari and others that play AC3/E-AC3 in MP4 get the file as is).
 
-This needs `ffmpeg` and `ffprobe`; both come with the container and the AppImage (`NAMARR_FFMPEG` and `NAMARR_FFPROBE`,
-see [Installation](installation.md)). Without them the file is played as it is.
-
-If the converted preview does not play, **Play the original** shows the file as it is, possibly without sound. The
-converted preview was only tried in Chromium; Safari and iOS may refuse it, because it cannot be read in parts.
+- Jumps restart the conversion at a keyframe near the chosen time; the displayed time is the real one.
+- At most three conversions at once; closing the preview ends one, pausing doesn't.
+- It needs `ffmpeg` and `ffprobe` (in the container and AppImage; `NAMARR_FFMPEG`, `NAMARR_FFPROBE`, see
+  [Installation](installation.md)). Without them files play as they are.
+- If it fails, **Play the original** (possibly without sound). Only tried in Chromium; Safari and iOS may refuse it.
 
 ## Make a video smaller
 
-**Make smaller** on a file of a film or episode (page of its title; from *Worth it most* on the storage page, open the
-title) converts it. Nothing is ever converted that you did not start.
+**Make smaller** on a video file (title page; from *Worth it most* on the storage page, open the title) converts it, only
+when you start it.
 
-| Choice | Options (the first is preselected) |
+| Choice | Options (first preselected) |
 |---|---|
-| Format | **H.265** plays almost everywhere · **AV1** is smaller still and needs newer devices |
-| Quality | **Balanced** · **Like the original** (usually hardly a difference, saves less) · **Small** (visibly smoother) |
+| Format | **H.265** plays almost everywhere · **AV1** is smaller, needs newer devices |
+| Quality | **Balanced** · **Like the original** (hardly a difference, saves less) · **Small** (visibly smoother) |
 
-Quality is a constant quality (CRF) of `libx265` (preset medium) or `libsvtav1` (preset 6), not a fixed size: a calm
-picture gets smaller by itself than a grainy one. 10-bit video stays 10 bit, HDR10 and HLG stay HDR; resolution and
-frame rate are kept; colour resolution of 4:2:2 or 4:4:4 becomes 4:2:0, and the page says so.
+Quality is constant (CRF; `libx265` preset medium, `libsvtav1` preset 6), so calm pictures shrink more than grainy ones.
+10-bit, HDR10, HLG, resolution and frame rate stay; 4:2:2 and 4:4:4 become 4:2:0 (the page says so).
 
 ### What the dialog says at once
 
-The size now, **about** what it becomes, what that saves and how long it takes, for the chosen format and quality; each
-quality shows its own size.
+The current size, the **approximate** new size, savings and duration.
 
-- **Size:** running time × the usual video bit rate for the resolution, plus the sound tracks; the same figure as on the
-  storage page. It is a guess from the outside: a grainy film can come out several times as large, a calm or small
-  picture much smaller. It is never more than the file has now.
-- **Time:** frames and resolution of the file over the speed of this machine. namarr keeps what it really measured, from
-  samples and finished conversions, per format, quality and resolution. Before there is anything, it encodes two seconds
-  of a generated picture per format, once, with low priority and only while nothing plays and nothing is converted. Until
-  then the dialog says that it is still measuring. 10-bit and grainy films take longer than that first figure says.
+- **Size** is a guess from running time and usual bit rate plus sound, never more than now. Grainy films can come out
+  several times as large as guessed.
+- **Time** uses speeds measured on your machine; before any exist, namarr first encodes a short test picture. 10-bit and
+  grainy films take longer.
 
 ### Look at the picture first
 
-Optional. namarr converts a few short scenes and only reads your file; what it measures replaces the guess for that
-choice, and the dialog says which of the two it shows. You can try several combinations one after the other.
+Optional: namarr converts a few short scenes (only reading your file); the measured figures replace the guess.
 
-- **Scenes:** up to five of five seconds, spread between 8 % and 88 % of the running time (not the opening or the end
-  credits), the same every time for the same file. A short video has fewer.
-- **Compare:** the same frame before and after, with a slider (or drag on the picture) or a switch, and zoom up to 4×
-  (arrow keys or drag to move). Still pictures, because browsers do not play every format. HDR pictures are converted for ordinary screens,
-  both in the same way; where ffmpeg cannot do that they look washed out, and the page says so.
-- **On the TV:** **Download this scene** gives the converted scene as MKV with the sound of the original.
-- **Size:** the picture of the scenes against the same scenes of your file, applied to the whole picture; sound,
-  subtitles and other tracks are added as they are. It is a range, from five short pieces: treat it as a rough figure.
-  Where the scenes differ too much, the page says that it cannot be
-  estimated. *Worth it* means at least 30 % smaller; *rather not* 10 to 30 %; below that it is not worth it.
-- **Time:** how long the scenes took, for the whole running time, on this machine with low priority. A range too.
+- Up to five scenes of five seconds, between 8 % and 88 % of the film.
+- Compare before and after with a slider or switch, zoom up to 4×. HDR is converted for ordinary screens (may look
+  washed out, the page says so). **Download this scene** gives an MKV with the original sound for your TV.
+- **Size** and **Time** are rough ranges. *Worth it* means at least 30 % smaller, *rather not* 10–30 %. If scenes differ
+  too much, it says it can't estimate.
 
-One sample runs at a time. You can cancel it, or close the window: it goes on (at most two hours) and its result waits.
-Everything is written to `samples` in the config folder (at most 2 GB, three videos), in folders of its own (other files
-there are left alone), and removed on **Delete sample**, on cancel or error, six hours after you last looked at it, and
-when namarr stops or starts. namarr checks the free space before a sample starts and never writes into the last 200 MB.
-Trying a combination again keeps the result before until the new one is there.
+One sample runs at a time and continues if you close the window (at most two hours). Files are kept in `samples` in the
+config folder (at most 2 GB, three videos) until **Delete sample**, cancel, error, six hours unused, or a namarr restart.
+The last 200 MB of disk are never used.
 
 ### While it runs, and after
 
-One file at a time, with low priority; files you start meanwhile wait their turn. The file on the page of the title shows
-its progress and about how long is left, with **Pause** (ffmpeg stops where it is, and the queue with it) and
-**Cancel**. You can close the page. After a restart the queue goes on; the file that was being converted starts again
-from the beginning.
+One file at a time at low priority, the rest queue. The title page shows progress with **Pause** (it holds the whole queue) and **Cancel**; you can
+leave. After a restart the queue continues, the interrupted file from the start. When done, you see both sizes with
+**Play the new file**, **Undo**, **Delete the original** and **Hide**.
 
-When it is done the file shows the size before and after, with **Play the new file**, **Undo**, **Delete the original**
-and **Hide**.
+- The original goes to the [trash](#trash) (undo in History). **Space is freed only once it is deleted there**, and not at
+  all if another name holds the file (hard link, seeding download).
+- **If the result isn't at least 10 % smaller, the original stays.**
+- All sound tracks, subtitles, chapters, attachments, covers, languages, flags and HDR10/HLG data are kept (Blu-ray/DVD
+  PCM becomes lossless FLAC, MP4 subtitles SRT). Camera data tracks (timecode, telemetry) are not.
+- namarr verifies all that, running time, picture and packet counts, and decodes the whole new file before it replaces the
+  old one. It is written next to it under a hidden name no scanner takes for a video.
+- Non-MKV files (MP4, TS, AVI …) become MKV. The rest of the name stays, even `x264`.
 
-The new file is written next to the old one, under a hidden name that no scan and no media server takes for a video.
-All sound tracks, subtitles, chapters, attachments and covers, their languages and default and forced marks, HDR10 and
-HLG data, resolution and frame rate are kept; sound that MKV cannot hold as it is (Blu-ray and DVD PCM) becomes FLAC
-without loss, and MP4 subtitles become SRT. Data tracks, such as the timecode or the telemetry of a camera, are not kept. Before it takes the place of the old file, namarr checks that all of this is
-there, that the running time and the number of pictures and packets are the same, and that the new file can be read to
-its end, every picture decoded once (sound and subtitles are copied and counted). **If it did not get at least 10 % smaller, the original stays** and the page of the title says so; namarr stops as soon as
-the new file is too large.
+**Not converted** (the reason is shown): Dolby Vision and HDR10+ (data would be lost), interlaced video, damaged or
+incomplete files, unknown running time or resolution, symbolic links, several video tracks, closed captions in the picture
+with AV1 (H.265 keeps them), rotated pictures, ordered chapters, MKV tracks with a language too precise for ffmpeg
+(`pt-BR` next to `por`), and odd width or height with H.265. Files that changed or vanished are skipped; files on a
+missing drive wait. Free space is checked before and during, keeping 200 MB.
 
-The original is in the [trash](#trash), and the history can undo the
-conversion. **The space is only free once it is deleted there.** A file that another name still holds (a hard link, a
-download that is still seeding) frees nothing, and the dialog says so.
-
-A file that is not MKV (MP4, TS, AVI …) becomes MKV with the same name otherwise; undo brings the old one back. The
-rest of the name stays as it is, even if it names the old codec (`x264`).
-
-**Not converted, with the reason:** Dolby Vision and HDR10+ (their picture data would be lost), interlaced video (DVD,
-TV recordings, also where only the storage is interlaced), damaged or incomplete files, files without a running time or
-resolution, symbolic links, several video tracks, closed captions inside the picture when AV1 is chosen (H.265 keeps them), a picture marked as rotated, chapters in an order of their own, and
-MKV tracks with a more precise language than ffmpeg can write (`pt-BR` next to `por`). A file that changed, moved or
-disappeared since you started it is left out and the queue goes on. One whose drive is not there waits for it. namarr checks the
-free space before each file and while it runs, and never writes into the last 200 MB.
-
-H.265 cannot take a picture of an odd width or height. It needs `ffmpeg` and `ffprobe`, with `libx265` and `libsvtav1`
-(the image and the AppImage bring them; AV1 is greyed out if the encoder is missing).
+Needs `ffmpeg`, `ffprobe`, `libx265` and `libsvtav1` (included in image and AppImage; without the encoder AV1 is greyed
+out).
 
 ## In an external player
 
-**External player** (on the page of a title, and in the preview) hands a video to VLC, mpv or another player. The player
-gets the unchanged file over HTTP from namarr: no share to set up, nothing is converted.
+**External player** (title page and preview) opens a video in VLC, mpv or another player over HTTP, unchanged: no share to
+set up.
 
 | Where | What opens it |
 |---|---|
-| Android | **Choose a player** offers the installed video players; **Open in VLC** starts [VLC](https://www.videolan.org/vlc/) directly. When nothing takes it, the browser goes to VLC in the Play Store. |
-| iPhone, iPad | **Open in VLC** (VLC for iOS has to be installed). |
-| Computer | **Download playlist** gives a small `.m3u` file; open it with VLC or mpv. |
-| Desktop app (AppImage) | **Open on this computer** starts the program your system has for videos (`xdg-open`). |
+| Android | **Choose a player**, or **Open in VLC** ([VLC](https://www.videolan.org/vlc/); else the Play Store). |
+| iPhone, iPad | **Open in VLC** (install VLC for iOS first). |
+| Computer | **Download playlist** (`.m3u`); open it with VLC or mpv. |
+| Desktop app (AppImage) | **Open on this computer** uses your system's video program (`xdg-open`). |
 
-**Copy link** works everywhere, for example for *Open network stream* in a player. A program of your own can list
-the library and ask for such links through the [library API](installation.md#library-api), which also notes how far
-it got and fetches a missing subtitle.
+**Copy link** works everywhere (e.g. *Open network stream*). Programs can list the library and get links through the
+[library API](installation.md#library-api), which also records progress and fetches missing subtitles.
 
-**The link** needs no sign-in, because a player cannot sign in: whoever has it can watch this one file, and nothing
-else. It works for 12 hours from its last use, 24 hours at most. It ends earlier when you sign out of the browser that
-made it (or remove the token that asked through the API), change the password, restart namarr, or when the file is renamed, replaced or removed; signing out and a new
-password also break off what a player is just receiving. On a network drive that numbers its files anew after a
-reconnect, a link can end early; get a new one then. While a player reads, the nightly
-[file check](#silent-damage) waits. The file has to lie in
-one of your folders (**Settings → Folders**), also where it is a symbolic link. The address is the one your browser uses;
-only when that is `localhost`, the public address of the settings is taken instead. Over plain `http` the link and the
-film travel unencrypted, as the rest of namarr does.
+> [!WARNING]
+> **The link needs no sign-in:** anyone who has it can watch this one file. Over plain `http`, link and film travel
+> unencrypted.
 
-**Behind a proxy that asks for a sign-in** (Authelia and the like), let the path `/play/` through without it, for
-example in Authelia:
+The link lasts 12 hours from last use, 24 at most. It ends earlier if you sign out of the browser that made it (or remove
+the API token), change the password, restart namarr, or the file is renamed, replaced or removed. Signing out or a new
+password also stops running playback. On network drives that renumber files a link can die early; get a new one.
+
+- The file must be in one of your folders (**Settings → Folders**), also behind a symbolic link.
+- The address is your browser's; with `localhost`, the public address from the settings.
+- **Subtitle files** next to the video aren't passed on (the [library API](installation.md#library-api) has them);
+  embedded ones work.
+- Tried with VLC 3.0 and mpv 0.37 on Linux; the phone buttons weren't tried on a device.
+
+**Behind a sign-in proxy** (e.g. Authelia), let `/play/` through; namarr checks the secret in the path itself. Proxies and
+web servers may log that path.
 
 ```yaml
 access_control:
@@ -556,476 +438,374 @@ access_control:
       policy: bypass
 ```
 
-namarr itself checks the secret in the path. Such a proxy, like any web server in between, may write the path to its
-log.
-
-**Subtitle files** next to the video are not handed over here (the [library API](installation.md#library-api) has
-them): VLC on the computer refuses them from a playlist, mpv does not
-read VLC's options there, and VLC for Android takes only a file on the device. Subtitles inside the video are there as
-usual.
-
-Tried with VLC 3.0 and mpv 0.37 on Linux. The buttons for Android, iPhone and iPad follow the players' source code and
-were not tried on a device.
-
 ## Check subtitles
 
-Subtitle files next to a video often run a few seconds early or late, or drift apart because they were made for another
-frame rate. **Check subtitles** on the page of a title (for a film or a season under **More**, or on one episode's file) compares when somebody
-speaks with when the lines are shown. It reads SRT, WebVTT and ASS/SSA files that lie next to the video and are named
-after it; subtitles inside a video and picture subtitles (PGS, VobSub) are left alone. It needs ffmpeg, which the Docker
-image and the AppImage bring along. Looking changes nothing.
+Subtitles early, late or drifting? **Check subtitles** (title page: under **More** for a film or season, or on an episode's
+file) compares when people speak with when lines appear. It reads SRT, WebVTT and ASS/SSA files named after the video and
+next to it (not embedded or picture subtitles like PGS, VobSub), at most 200 per check. It needs ffmpeg (in Docker image
+and AppImage). Looking changes nothing.
 
-**What it compares with.** A text subtitle inside the video is the best reference, in any language, if it fits one clear
-shift. Otherwise namarr listens to the sound: the centre channel of surround sound (all channels if the centre is
-silent), else the main audio track, never a commentary. It takes how loud the band of the human voice is, and looks for
-the shift and frame rate at which lines and speech agree best. It does not recognise words. Signs and drawings in ASS
-files, and lines far behind the end of the video, have no say in this; they are moved with the rest.
-
-**What it says** for each file:
+It compares with an embedded text subtitle if there is a suitable one, else with when somebody speaks in the sound.
 
 | Answer | Meaning |
 | --- | --- |
-| Fits | Within 0.6 s of the sound, 0.4 s of a subtitle inside the video |
-| Runs … early or late | One shift for the whole file; ticked in advance |
-| Drifts | Made for another frame rate (23.976, 24, 25 fps); ticked in advance |
-| The shift changes at about … | Scenes cut or added: one shift would not do. Nothing is ticked |
-| Belongs to another version | Only said against a subtitle inside the video. Nothing is ticked |
-| Cannot be told | Too few lines (fewer than 50, e.g. forced subtitles), too little speech, music, or no clear answer |
+| Fits | Within 0.6 s of the sound, 0.4 s of an embedded subtitle |
+| Runs … early or late | One shift for all; pre-ticked |
+| Drifts | Made for another frame rate (23.976, 24, 25 fps); pre-ticked |
+| The shift changes at about … | Scenes cut or added; not ticked |
+| Belongs to another version | Only against an embedded subtitle; not ticked |
+| Cannot be told | Under 50 lines (e.g. forced), little speech, music, or no clear answer |
 
-namarr stands behind "early", "late" and "drifts" only if the best shift clearly beats all others and the parts of the
-film, taken one by one, agree. Shifts of more than five minutes are not looked for.
+Before changing, compare lines, nudge them by hand (0.1 or 1 s) and play the video. **Adjust** rewrites only the times;
+the old file goes to the [trash](#trash), with undo in History. Undoing the video's rename or download also restores the
+old times. If you already emptied that from the trash, a renamed file keeps the new times and a downloaded one stays
+(with swapped video names, nothing is undone). Files changed since the check are left alone.
 
-**Before you change anything** compare a few lines with old and new time, move them by hand in steps of 0.1 and 1 s, and
-play the video with the new times. **Adjust** rewrites only the times; text, encoding, line ends and styles stay byte for
-byte. The old file is in the [trash](#trash), the change is in the history and can be undone, and
-undoing the rename or download of the file takes the new times back first. If you have emptied it from the trash in the
-meantime, a renamed file goes back with its video and keeps the adjusted times, and a downloaded one is not deleted but
-stays. Video files that swapped names are the exception: there nothing is undone. A file that changed since the check is left
-alone.
+For downloads, turn on *Check and adjust the times of downloaded subtitles* (**Settings → Subtitles**, off by default);
+only clear "early", "late" or "drifts" results are applied.
 
-Subtitles that namarr downloads can be checked too: *Check and adjust the times of downloaded subtitles* under *Settings
-→ Subtitles*, off unless you turn it on. They are only changed when the answer above is "early", "late" or "drifts".
+> [!NOTE]
+> **A scene cut or added in the last minutes can go unnoticed** (about 1 in 8 at 95 % of the film, over 1 in 3 at 98 %):
+> check the last lines. Shifts over five minutes aren't searched. Tested on 16 real films (none with modern surround,
+> little singing) and synthetic ones (`bun scripts/subsync-fuzz.ts`).
 
-**Limits.** Listening is less certain than reading. **A scene cut or added in the last minutes of a film can go
-unnoticed**: about 1 in 8 when it happens at 95 % of the film, more than 1 in 3 at 98 %. The shift shown is then right for the
-film but not for the end, so look at the last lines. The check was tried with 16 real films, none with a modern surround
-mix and little with sung material, and with made-up ones (`bun scripts/subsync-fuzz.ts`).
-
-The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and
-[alass](https://github.com/kaegi/alass) (GPL-3.0); no code of theirs is used.
+The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and [alass](https://github.com/kaegi/alass)
+(GPL-3.0); no code of theirs is used.
 
 ## Film series
 
-**Film series**, a kind on the library page, lists the series of films you have at least one film of, with the ones that are
-missing. They come from
-TMDB, so this needs a TMDB key, also when your movies come from another source. Announced films do not count. *Ignore* hides
-a series you do not want to complete.
-
-As posters and cards each series is a box with its films in order, a bar with one part per film and the picture of one
-you have. A missing film is grey and, with Quasarr, has **Search** on it.
+**Film series** (a kind on the library page) shows the series you own at least one film of, including missing ones. It
+needs a TMDB key, even if your films come from another source. Announced films don't count; *Ignore* hides a series.
+Missing films are grey and, with Quasarr, have **Search**.
 
 ## Upcoming
 
-**Upcoming** shows the episodes that have not aired yet, as a list or as a calendar. Ignored titles, seasons and episodes
-are left out, and so are specials and episodes without a date. The list holds the next 100.
+**Upcoming** lists the next 100 unaired episodes, or shows a month **calendar**. Specials, undated and ignored episodes are
+left out.
 
-The **calendar** shows a month. Several episodes of a series on one day are one entry (`S02E01–08`); open a day to see
-their names. Past days stay, each marked as in the library or missing, so you can see whether last week's episode arrived.
-Films appear only when they belong to a [film series](#film-series) whose release dates TMDB has named; that date is often
-the cinema release. On a narrow screen the month shows a small poster per day, and the chosen day is listed below it. The
-view and the month are part of the address.
+In the calendar, past days are marked as in the library or missing, and several episodes of a series on one day are one
+entry (`S02E01–08`). Films appear only if they belong to a [film series](#film-series) with a TMDB release date (often the
+cinema release).
 
 ## Storage
 
-**Storage** shows what takes the space and where some can be won back. It changes no file.
+**Storage** shows what takes space and where to win some back. It changes nothing.
 
-- **Where the space is:** rings for films and series, their titles and the seasons of the series, next to a list of the
-  same level, largest first. Every entry shows its size and what converting it would save: *saves about …*, *fine as it
-  is*, or *better left as it is* with the reason (Dolby Vision, HDR10+). A slice or an entry leads into it, the middle
-  and the path above lead back, and so does the browser's back button. A film or a season opens its title page. What is
-  too small to see is one slice with its number. Where that would be many and a large part of the ring, as with
-  thousands of films, they are divided by size instead (*10 GB and more*, *3–5 GB* …), and so are very many small series;
-  the seasons of a series never are. A click on such a slice leads to them in the list; from the overview it takes two
-  clicks, the first one opens the films or series. The list has all of it, and does everything the chart does, by
-  keyboard too.
-- Everything below follows the level chosen above, the whole library or one series:
-  - **What you can save:** converting large files to H.265 or AV1 (an estimate, for a balanced picture), audio tracks that are not needed (with the
-    files), and the smaller copies of duplicates. No byte is counted twice. The switch **Convert to H.265 | AV1** at the top
-    changes every estimate on the page. You convert on the page of a title with
-    [Make smaller](#make-a-video-smaller).
-  - **By format** and **by resolution:** a format leads to the titles that have files in it, ignored ones included. The
-    overview can filter by format too, and a series then lists its episodes in that format.
-  - **Worth it most:** sorted by the estimated saving, with resolution, format, bit rate and the size now and
-    afterwards. For the whole library, films and seasons have a list each, so that whole seasons do not push the films
-    out. Under it stands what is not in the list and why: Dolby Vision and HDR10+ with the titles, files not looked into
-    yet, damaged ones and so on.
+- **Where the space is:** ring charts and a list, largest first, down to seasons. Click to drill in (the path or the back
+  button leads up). Each entry says *saves about …*, *fine as it is*, or *better left as it is* (with the reason).
+- All of this follows the level chosen: the whole library or one series.
+- **What you can save:** converting to H.265 or AV1 (switch at the top), unneeded audio tracks, and smaller duplicate
+  copies; no byte counted twice. Convert with [Make smaller](#make-a-video-smaller).
+- **By format** and **by resolution**: a format leads to its titles, ignored ones included.
+- **Worth it most:** by estimated saving, films and seasons separately, followed by what is left out and why.
 
-The estimate compares the bit rate of a file (size by running time) with what H.265 usually needs for its resolution:
-about 17 Mbit/s for 2160p, 6 for 1080p, 3 for 720p, 1.8 for 576p and 1.5 for 480p, plus the sound tracks, which would
-stay as they are. For AV1 the picture is taken to need about 85 % of that. A file is listed when at least 30 % and 500 MB would be saved. Not listed: AV1, Dolby Vision, HDR10+
-(told by the name only), DivX, XviD and VVC, damaged or too short files, extras of movies, files without a running time
-or resolution (or with one that cannot be right), and the spare copies of duplicates. A copy is spare only if the files
-that stay hold all of it: damaged or too short ones go first, then the smaller ones. Files that were not looked into yet are missing from the estimate. Real sizes depend
-on the picture: grain needs more space, calm cartoons less.
+<details>
+<summary>How the saving is estimated</summary>
+
+The file's bit rate is compared with what H.265 usually needs (2160p 17, 1080p 6, 720p 3, 576p 1.8, 480p 1.5 Mbit/s;
+AV1 about 85 % of that), sound kept as is. A file is listed from 30 % and 500 MB saved. Not listed: AV1, Dolby Vision,
+HDR10+ (by name only), DivX, XviD, VVC, damaged or short files, film extras, unknown or implausible running time or
+resolution, spare duplicate copies (damaged and short ones are spare first, then the smaller), and files not read yet.
+Real sizes depend on the picture: grain needs more.
+
+</details>
 
 ## Theme songs
 
-namarr finds the theme songs media servers keep next to a title and hands them to a player
+namarr finds the theme songs media servers keep next to a title and serves them to players
 ([library API](installation.md#library-api)):
 
-- `theme.mp3` (Plex, Jellyfin, Emby, Kodi), also `theme.` `m4a`, `ogg`, `oga`, `opus`, `flac`, `aac` or `wav`,
-- else the files in a `theme-music` folder ([Jellyfin](https://jellyfin.org/docs/general/server/media/movies/)), the
-  first by name,
+- `theme.mp3` (or `.m4a`, `.ogg`, `.oga`, `.opus`, `.flac`, `.aac`, `.wav`),
+- else the first file by name in a `theme-music` folder
+  ([Jellyfin](https://jellyfin.org/docs/general/server/media/movies/)).
 
-in the folder of the film, or of the series above its season folders. A film's only counts when the folder is that
-film's alone: not the library folder, and with no other video in it (trailers and other extras aside). That of a series
-not when the folder holds another series too. A link that leads out of the library folders is ignored. The theme song
+It must be in the film's own folder (not the library folder, no other videos besides extras) or in the series folder (no
+other series in it). Links leaving the library are ignored. A theme song
 [moves with its title](workbench.md#what-comes-along-what-is-skipped).
 
 ### Fetching missing ones
 
-Off until you turn on *Fetch missing theme songs* (**Settings → Metadata**). Which video is a title's theme song is
-looked up by its TMDB ID in [ThemerrDB](metadata.md#theme-songs), never guessed by name. yt-dlp fetches the sound of
-that YouTube video and namarr writes it as `theme.mp3` (MP3, a few MB) next to the film, or into the series folder.
-**The videos belong to their owners, and YouTube's terms do not simply allow downloading: turn it on only if you may.**
+Off until you turn on *Fetch missing theme songs* (**Settings → Metadata**). The video is found by TMDB ID in
+[ThemerrDB](metadata.md#theme-songs), never by name; yt-dlp takes its sound and namarr saves it as `theme.mp3` next to the
+film or in the series folder.
 
-- Only titles with a TMDB ID and a folder of their own that has no theme song. None is ever replaced.
-- One after the other, a minute apart, at most 40 a day; new titles come in by themselves.
-- When YouTube refuses (too many requests, "confirm you're not a bot"), nothing is asked for 12 hours; after three
-  failures in a row for 6 hours.
-- A title ThemerrDB has nothing for is asked about again after 60 days, one whose video is gone after 90, one that
-  failed after 7.
-- Videos longer than 15 minutes or larger than 30 MB are left out.
-- Each one is in the [history](workbench.md#history) and can be undone; it is not fetched again. Deleting the
-  file does not bring it back either.
+> [!WARNING]
+> **The videos belong to their owners, and YouTube's terms do not simply allow downloading: turn it on only if you may.**
 
-The settings show how many titles have a theme song, how many do not and how many failed, and say what is missing:
+- Only for titles with a TMDB ID, their own folder and no theme song; none is ever replaced.
+- One a minute, at most 40 a day, new titles included automatically.
+- If YouTube refuses (too many requests, bot check), it pauses 12 hours; after three failures in a row, 6 hours.
+- Retried after 60 days if ThemerrDB had nothing, 90 if the video was gone, 7 after a failure.
+- Videos over 15 minutes or 30 MB are skipped.
+- Each is in the [history](workbench.md#history) and can be undone; undone or deleted ones aren't fetched again.
 
-- **Docker**: the image brings yt-dlp and QuickJS. A new yt-dlp comes with a new namarr image; to use a newer one
-  before that, mount it and point `NAMARR_YTDLP` at it.
-- **AppImage and your own build**: install [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) (2025.11.12 or
-  newer) and a JavaScript runtime it knows, QuickJS (`qjs`) or Deno. Keep yt-dlp current: YouTube changes often.
-  With yt-dlp from pip, install `yt-dlp[default]`, which brings the scripts for YouTube.
+The settings show how many titles have one, lack one or failed, and what is missing:
+
+- **Docker:** yt-dlp and QuickJS are included. For a newer yt-dlp before the next image, mount it and set
+  `NAMARR_YTDLP`.
+- **AppImage and own builds:** install [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) (2025.11.12 or newer;
+  with pip `yt-dlp[default]`) and QuickJS (`qjs`) or Deno. Keep yt-dlp current.
 
 ## Clean up
 
-**Clean up** (tab of the library) lists your films or your series in one table, so that you find what can go or be made
-smaller without looking at all of them. It never ticks anything, and nothing is deleted except through the preview below.
-**Films** and **Series** above the table switch between the two; what follows is about films, [Series](#series-and-seasons)
-differ as said there.
+**Clean up** lists your films or series in one table to find what can go or shrink. It ticks nothing on its own, and
+nothing is deleted without a preview. The sections below describe **Films**; [Series](#series-and-seasons) differ as noted.
 
 ### The table
 
-Each film shows its poster, title, genre, running time and, where it belongs to a series of films, which part it is
-(*Part 2 of 3*, counted among the films of the series that are out; needs TMDB details), its IMDb rating, its Metacritic
-rating, the quality and video format of its best file, and its size, with a bar against your largest film. In amber under
-the title:
+Each film shows poster, title, genre, running time, part number in its film series (*Part 2 of 3*, needs TMDB), IMDb and
+Metacritic rating (else the critics' rating of your media server), quality, format and size. Amber hints:
 
-| Hint | When it holds |
+| Hint | When |
 |---|---|
-| Weak for *genre* | Its IMDb rating is among the worst tenth of your films of that genre (from 20 rated films of the genre), and below 6.5. |
-| Duplicate: *n* versions | The same film in several files of the same edition. The parts of a film (CD1, CD2) are one version, also when they differ in quality or format. |
-| Only *language* | No audio track and no subtitle (forced ones aside) in a language you understand, and every track names its language. |
-| Incomplete | A split film of which a part is missing. It stands behind the whole versions and does not count as one that stays: removing the last whole copy is warned about. |
-| Damaged | Cut off, unreadable by the [file check](#silent-damage), or far shorter than the film runs. A damaged version stands behind the whole ones. |
+| Weak for *genre* | IMDb rating in the worst tenth of your films of that genre (from 20 rated ones) and below 6.5. |
+| Duplicate: *n* versions | Same film and edition in several files (CD parts are one version). |
+| Only *language* | No audio or subtitle (forced aside) in a language you understand, all tracks labelled. |
+| Incomplete | A part of a split film is missing. It ranks behind whole versions and isn't one that stays: removing the last whole copy is warned about. |
+| Damaged | Cut off, unreadable to the [file check](#silent-damage), or far too short. Ranks behind whole versions. |
 
-Framed below it, what speaks against ticking a film blindly: **Favourite**, **Watched recently** (started or watched in
-the last 6 months), **Added lately** (in the last 6 months), **Watch state unknown** (the media server does not say for
-sure), **Watched, date unknown**, and **A better version is on its way** ([Could be better](#could-be-better)).
-**Select all** leaves all but the last out and says how many and why; you can still tick them one by one, and the delete
-preview says what is among them.
+Framed below, reasons not to tick blindly: **Favourite**, **Watched recently** (started or watched in the last 6 months),
+**Added lately** (6 months), **Watch state unknown**, **Watched, date unknown**, and **A better version is on its way**
+([Could be better](#could-be-better)). **Select all** leaves out all but the last and says why; you can still tick them, and the delete preview names them
+again.
 
-Ratings are red below 5.0 (Metacritic below 40) and green from 7.0 (from 61). **–** means no rating. An IMDb rating with
-fewer than 1,000 votes says nothing: it is shown in plain grey with the number of votes as its explanation, the film goes
-to the end when sorting by IMDb, and it is never *weak for the genre*. Where there is no Metacritic rating, the column
-shows the critics' rating your media server has stored, with its name. The languages you understand are those under
-**Settings → Audio tracks → Languages to keep** and those once chosen under *Sort out*.
+Ratings are red below 5.0 (Metacritic 40), green from 7.0 (61). An IMDb rating with under 1,000 votes is grey, sorts last
+and never counts as weak. Understood languages are those in **Settings → Audio tracks → Languages to keep**, plus any
+chosen in the former *Sort out* page.
 
 ### Sorting and filters
 
-Click a column header to sort by it, again to turn it around, a third time to switch it off. **Several columns count at
-the same time**, equally: each gives every listed film its place, and the places are combined, so the films far ahead in
-all of them come first. A film without a value in one of these columns goes to the end; equal ones are ordered by size.
-**Film** sorts by name and switches the others off. The page starts with *low on IMDb* and *large*.
+Click column headers to sort (again reverses, third time off). **Several columns count equally at once**; films without a
+value go last. **Film** sorts by name alone. Default: low on IMDb and large.
 
-On the right you filter by genre, by release year and by note: weak for the genre, duplicates, foreign language, old
-format (anything but H.265 and AV1; an unknown format is not old) and, with a media server whose answer is known, never
-watched and not watched for long (a year). In the year panel, a second year makes a period. *Never watched* counts only
-where the server could have told for two years: the files are that old, and so is the oldest sign that anybody watched
-something there. What the server does not know, or says in a way that contradicts itself, is never *never watched*.
+Filter by genre, release year (a second year makes a period) and note: weak for the genre, duplicates, foreign language,
+old format (not H.265 or AV1; an unknown one is not old), and, with a media server, never watched and not watched for long (a year). *Never watched*
+counts only if the server could have told for two years; unknown or contradictory data never counts.
 
 ### Ticking
 
-The bar at the bottom says how many films are ticked and their size. Ticks stay when you change genre, year or note
-(switching **Duplicates** on or off clears them); the bar counts all of them, says how many are not listed right now, and
-acts on all of them. **Select all** ticks or unticks only what is listed.
+The bottom bar shows the count and size ticked. Ticks survive changing filters (toggling **Duplicates** clears them) and
+the bar says how many aren't listed; it acts on all of them. **Select all** affects only listed ones. Filters and sorting
+are in the address; **Back to the library** or the back button from a film restores list and ticks, other ways lose ticks.
 
-Filters and sorting are part of the address. From a film's page, **Back to the library** or the browser's back button
-brings you to the list as you left it, ticks and position included. Leave another way and the ticks are gone.
+- **Keep** removes them from the list; filter **Kept** shows them, *Stop keeping* reverts. What you kept under the
+  former *Sort out* page is still kept.
+- **Shrink** opens [Make a video smaller](#make-a-video-smaller) for all ticked files; a line above the table counts
+  conversions done and failed (with reasons) in the whole queue until you hide it. Already queued files aren't sent again.
+- **Remove** opens the preview below, at most 100 films at a time; the rest stays ticked.
 
-- **Keep** takes them out of the list. The filter **Kept** shows them again, where *Stop keeping* takes it back. What you
-  kept under *Sort out* is still kept.
-- **Shrink** opens the same window as [Make a video smaller](#make-a-video-smaller) for the ticked files, with the same
-  estimate.
-  Above the table a line then says how many conversions are done and, with their reasons, which did not work. It counts
-  everything in the queue, wherever it was sent from, and stays until you hide it (remembered in this browser).
-- **Remove** opens the preview below.
+A line above the table says when the media server doesn't answer (**Ask again**), when whose state counts isn't
+confirmed or someone is missing or new, and how many films it couldn't match surely.
 
-**Remove** takes at most 100 films at a time; with more ticked the bar says so. What is left stays ticked for the next
-time. **Shrink** takes everything ticked, however much it is; the dialog puts it into the queue in portions, and files
-already waiting to be made smaller are not sent again.
-
-One line above the table says when the media server does not answer (with **Ask again**), whose state counts is not
-confirmed, a chosen person or the server is missing, or somebody new on the server does not count yet: then favourites
-may be unknown. It also says how many films the server could not match surely.
-
-With the filter **Duplicates**, each film has its versions under it, the best first, each with its own checkbox. The bar
-says when no version of a film would stay. Without the filter, a tick on a duplicate film means all its versions.
+With the **Duplicates** filter each version has its own box, best first, and the bar warns if no version would stay.
+Without it, ticking a duplicate film means all versions.
 
 ### Removing
 
-- A preview lists every file: video, subtitles and extras. A film's [theme song](#theme-songs) goes with its folder;
-  the one of a series stays in the series' folder, like its art. It says that the space is only free once the files are
-  deleted from the trash, and when the trash empties itself; so does the message afterwards. Art and extras of a folder go only when the folder is that
-  film's alone. Of a single version only its own files go. At most 100 films at once.
-- Right before, the media server is asked again. A film that was watched, made a favourite, kept or changed since the
-  preview, a file waiting to be made smaller or whose conversion is not settled, and a version whose other version is
-  gone, empty or in truth the same file (a second mount of its folder) meanwhile are skipped and named. The preview warns
-  when what stays is damaged.
-- When the trash empties itself is said before you confirm; if it was changed meanwhile, the deletion is refused.
-- The files are not deleted at once: they **move to the [trash](#trash)** as `*.namarr-bak-*` (see below), a name media servers
-  do not read as a video. **Undo** here or in **History** brings them back, until they are deleted from the trash, by you or after
-  the time set under *Keep*. **The space is free only then.** A file with a second name (hard link, a download still
-  seeding) frees nothing even then.
-- What was deleted here is not reported as missing: not in the library check, the calendar or the film series. Undo takes
-  it back, and so does a file of that film entering the library again.
+- The preview lists every file: video, subtitles, extras. A film's [theme song](#theme-songs), art and extras go only if
+  the folder is that film's alone; a series' theme stays. Removing one version removes only its own files.
+- Just before deleting, the media server is asked again. Skipped and named: films watched, favourited, kept or changed
+  since the preview, files queued or unsettled in conversion, and versions whose other version is gone, empty or really
+  the same file. The preview warns if what stays is damaged, and deletion is refused if the trash emptying time changed.
+- Files **move to the [trash](#trash)** as `*.namarr-bak-*`; **Undo** (here or in History) brings them back.
+  **Space is freed only when deleted there** (by you or after the *Keep* time), and not at all with a second name (hard
+  link, seeding).
+- Deleted films aren't reported as missing (library check, calendar, film series), until undone or added again.
 
 ### Series and seasons
 
-One row per series, its seasons under it (the arrow opens them): genre and number of seasons, when somebody last watched
-it, its IMDb rating where one is held (**–** otherwise), the quality of most of its episodes, and its size. Seasons show
-their number of episodes. Click a column header to sort; one column at a time, the largest first at the start.
+One row per series with its seasons under the arrow: genre, season count, last watched, IMDb rating, usual quality, size.
+Sort by one column (default: largest first).
 
-- **Filters:** genre (of the series that have one), release year and note: *never watched*, *not watched for long*, *old
-  format* (an episode of the season is neither H.265 nor AV1) and *kept*. With a note only the matching seasons are
-  shown, opened, as *2 seasons of 4*. A season is never watched, or not watched for long, only when every episode is,
-  also one only the media server has, and the file dates count as for films.
-- **What stays** cannot be ticked, is named in the row and is refused when deleting: a favourite (the series, the season
-  or one of its episodes), anything started or not watched to the end, the newest season of a series that is still going
-  on (by the media server, or an episode that has yet to air; Plex does not say when a series has ended; where nobody can tell, it stays), and a season
-  that shares a file with another one.
-- Ticking a series ticks its seasons that do not stay. **Select all** takes only what is listed, and leaves out what was
-  watched lately, added lately, or whose state is unknown or undated.
-- **Keep** keeps seasons; those kept under *Sort out* are still kept. **Shrink** sends all episodes of the ticked seasons.
-  **Remove** takes at most 100 seasons at a time, lists each with its episodes, when it was last watched and its size,
-  then every file, and is confirmed once more. Deleted seasons are not reported as missing.
-- Without a media server the list, the sizes and the quality work; nothing is said about watching.
-- Files without a season number are not listed.
+- **Filters:** genre, release year, note (*never watched*, *not watched for long*, *old format*, *kept*); only matching
+  seasons show (*2 seasons of 4*). A season counts as unwatched only if every episode is, also ones only the server has.
+- **Cannot be ticked or deleted** (the row says why): favourites (series, season or episode), anything started or
+  unfinished, the newest season of an ongoing series (if unknown it stays; Plex doesn't say when a series ended), and a
+  season sharing a file with another.
+- Ticking a series ticks the seasons that don't stay. **Select all** also skips recently watched or added and unknown or
+  undated ones.
+- **Keep**, **Shrink** and **Remove** work on seasons; what you kept under the former *Sort out* page is still kept.
+  **Remove** takes at most 100, lists episodes and files, and is confirmed again. Deleted seasons aren't reported as
+  missing.
+- Without a media server, list, sizes and quality work, but nothing about watching. Files without a season number aren't
+  listed.
 
 ### What was watched
 
-This comes from the Jellyfin, Emby or Plex server set up under **Settings → Media server refresh**; namarr only reads
-there. Without one, the page shows nothing about watching and knows no favourites.
+This comes from the Jellyfin, Emby or Plex server under **Settings → Media server refresh**; namarr only reads. Without
+one there is nothing about watching or favourites.
 
-- **Whose state counts** is chosen in that place in the settings. Until you have confirmed the choice once (everybody is
-  preselected), nothing is removed. *All have watched it* (default) or *one person is enough*, which means one person has
-  watched the whole of it. When a chosen person or a server is missing from the answer (also after its address changed),
-  nothing is removed until you confirm the choice again. People new on a server are named and do not count until you tick
-  them. When you take the server out of the settings, nothing is removed until you choose to go on without it.
-- When the server cannot be reached, the films are listed without anything about watching, and nothing is removed.
-- A film the server does not know surely is not *never watched*. The preview says when it could be a favourite there.
-- Files are matched by path (with `NAMARR_PATH_MAP`), otherwise by TMDB, IMDb or TVDB ID.
-- **Plex** has no favourites. The token has to be the owner's; what others only started or marked by hand is not visible
-  to it. When its history names films or episodes it no longer has, *never watched* says nothing for Plex.
+- There you choose **whose state counts**: *All have watched it* (default) or *one person is enough* (one watched it
+  completely). **Nothing is removed until you confirm this once** (everyone preselected), and again if a chosen person or
+  server goes missing (also after an address change). New people don't count until ticked. After removing the server from
+  settings, nothing is removed until you choose to go on without it.
+- If the server is unreachable, nothing is removed. A film it doesn't surely know is not *never watched*; the preview
+  says if it could be a favourite.
+- Files are matched by path (`NAMARR_PATH_MAP`), else by TMDB, IMDb or TVDB ID.
+- **Plex** has no favourites, needs the owner's token and can't see what others only started or marked. If its history
+  names items it no longer has, *never watched* means nothing.
 
-The requests follow the sources of Jellyfin 10.11 and of python-plexapi; those to Emby use the part of the API Jellyfin
-took over from it and were not checked against Emby's documentation. All are tested against stand-ins only, not against a
-real server.
+Tested only against stand-ins (Jellyfin 10.11, Plex; Emby unchecked), not a real server.
 
 ### IMDb ratings
 
-Off until you turn them on under **Settings → Metadata**. namarr then downloads `title.ratings.tsv.gz` from
-[IMDb's datasets](https://developer.imdb.com/non-commercial-datasets/) (`datasets.imdbws.com`, no key) on your server,
-at most once a day and only if it changed, and keeps only the titles of your library. The data is for **personal and
-non-commercial use** and is not part of namarr. *Information courtesy of IMDb (https://www.imdb.com). Used with
-permission.* [Could be better](#could-be-better) shows them too, for films and series. Turning them off deletes the ratings held; turning them on again downloads them anew. The download was
-written against the documented format and tested with generated files, not yet with the real one.
+Off until turned on (**Settings → Metadata**). namarr downloads `title.ratings.tsv.gz` from
+[IMDb's datasets](https://developer.imdb.com/non-commercial-datasets/) (`datasets.imdbws.com`, no key) at most daily, keeps
+only your titles, and deletes them when turned off. The data is for **personal and non-commercial use** and not part of
+namarr. *Information courtesy of IMDb (https://www.imdb.com). Used with permission.* Also used by
+[Could be better](#could-be-better). Tested only with generated files.
 
-Genres come from the source each film was matched with (TMDB or TheTVDB), fetched one film at a time in the background
-when you open the page, again after half a year and after you change the language of the titles.
+Genres come from each film's source (TMDB or TheTVDB), fetched in the background when you open the page, again after half
+a year or a title language change.
 
 ### Rotten Tomatoes and Metacritic
 
-Optional, off until you turn the critics' ratings on under **Settings → Metadata**, with your own
-[OMDb](https://www.omdbapi.com) key entered there. The pages of films and series show both, *Clean up* shows Metacritic.
-namarr asks over https by IMDb ID; only the ID and your key are sent, and the key is never shown again or logged. It asks
-about your films first and then your series, in each the weakest first, at most 900 a day (the free key is said to allow
-1,000; namarr keeps a margin). Opening the page of a title that has no answer yet asks for that one, if the day's limit
-allows. What was loaded is kept for 90 days, for titles older than ten years for a year. The settings say how many are
-loaded; the rest follows on the next days, also without the page open. A title OMDb gives no usable answer for is left
-out for a day. Where OMDb has nothing for a film, its page shows the critics' rating your media server has stored, with
-the server's name, as *Clean up* does. When OMDb turns the key down or says the limit is reached, namarr stops and says so. Turning it off stops a
-running request. [OMDb's terms](https://www.omdbapi.com) apply to its data.
+Optional: turn on critics' ratings and enter your [OMDb](https://www.omdbapi.com) key (**Settings → Metadata**). Title
+pages show both, *Clean up* Metacritic. Only the IMDb ID and key are sent over https; the key is never shown or logged
+again. [OMDb's terms](https://www.omdbapi.com) apply.
+
+- At most 900 requests a day (the free key allows 1,000, it is said), films before series, weakest first; opening a title
+  asks for it too. The settings show progress.
+- Kept 90 days (a year for titles older than ten years); unusable answers retried after a day. What is left over is
+  loaded on the following days, also without the page open.
+- Where OMDb has nothing for a film, the media server's critics' rating shows, with its name.
+- namarr stops and says so if the key is refused or the limit reached.
 
 ## Trash
 
-What you delete or replace with namarr is not gone at once. It stays next to where it was as `*.namarr-bak-*`, a name
-media servers do not read, so undo can bring it back. **The files stay where they are:** the page **Trash** is a view of
-them, and they still take their space until you delete them there.
+What you delete or replace stays next to its old place as `*.namarr-bak-*` (ignored by media servers), so undo works.
+**Trash** is a view of these files; **they take space until deleted there.**
 
-There is one entry for each thing you did: a deleted film with its pictures and info file is one, episodes replaced or
-deleted together are one per season. It shows what happened (deleted under *Clean up*, replaced by a new file, a
-duplicate, tracks removed, made smaller, chapters written, subtitle times adjusted, tags written, an info file written anew), since when, and the
-size; the files and where they lie unfold.
+There is one entry per action (per season for episodes), with what happened, when and size; unfold for the files.
 
-- **Bring back** is the ordinary undo, with all its checks. Where something newer is in the way it says why.
-- **Delete for good** and **Empty the trash** ask first and name the size. Afterwards nothing brings the files back.
-- **Empty on its own** deletes after 30, 90, 180 days or 1 year what was deleted or replaced. By default it stays until
-  you delete it. Duplicates you set aside and subtitles you removed are never deleted on their own.
-- When the new file is no longer there, is damaged or cannot be read, or was given another title since, the old one may be the last copy. namarr never
-  deletes it, says so and shows where it lies; the same for a duplicate when namarr finds no other file in the library that replaces it: a damaged one does not, nor one that runs far
-  too long. The one
-  exception: you deleted exactly that file under *Clean up*, under the title the old one was replaced by. Then the older
-  version goes with it, after the same time counted from that deletion.
-- A replaced file may be deleted when the new one is the link namarr made (action *Symlink*) and it still leads to a real,
-  undamaged file outside the trash.
-  Files behind a linked folder inside a library folder are listed and never deleted.
-- The version from before [tags were written](workbench.md#writing-tags) is the same music and goes by the same rules.
-  Deleting it does not stop the undo: the history keeps the old tags.
-- Of a replaced file namarr's history records no identity: it checks the size where one is known and that the file was
-  not written after the replacement, and keeps the file when in doubt.
+- **Bring back** is the normal undo; if something newer is in the way, it says why.
+- **Delete for good** and **Empty the trash** ask first and are final.
+- **Empty on its own** deletes after 30, 90, 180 days or 1 year; off by default. Set-aside duplicates and removed subtitles
+  are never auto-deleted.
+- namarr never deletes an old file that may be the last copy (new one missing, damaged or reassigned; no intact
+  replacement for a duplicate: a damaged or far too long one does not count) and shows where it is. Exception: you deleted the replacement under *Clean up*, then the
+  old one goes too, after the same time.
+
+<details>
+<summary>Special cases</summary>
+
+- A replaced file may be deleted if the new one is namarr's *Symlink* to a real, undamaged file outside the trash. Files
+  behind a linked folder inside the library are listed, never deleted.
+- Versions from before [writing tags](workbench.md#writing-tags) are the same music and follow the same rules; the history
+  keeps the old tags for undo.
+- namarr records no identity of replaced files: it checks size where known and that it wasn't written after replacement,
+  and keeps it if unsure.
+
+</details>
 
 ## Remove tracks that are not needed
 
-**Remove tracks** on the page of a title takes audio and subtitle tracks out of an MKV file, for a film, one file or a
-whole season. It needs `ffprobe` (in the Docker image and the AppImage; without it the action is not offered).
+**Remove tracks** (title page; film, file or season) takes audio and subtitle tracks out of MKV files. It needs `ffprobe`
+(in image and AppImage).
 
-- The dialog lists the tracks of the files; files with the same tracks are one decision. Files that cannot be changed
-  are listed with the reason. **Ticked tracks are removed**, and nothing happens before you press **Remove**.
-- Nothing is converted or written anew. The file is copied byte for byte, leaving out the removed tracks with their
-  blocks, index entries and tags. Titles, chapters, attachments, the identity of the file, statistics and everything
-  about the tracks that stay are kept.
-- The copy is then read again and compared with the old file, block by block, and `ffprobe` has to find the same
-  streams and running time. Both versions are read once, so a big film on a network drive takes a while.
-- Refused: files that are damaged or cut off (damage inside a picture or a sound frame is copied as it is), encrypted
-  tracks, a track or chapter that needs a removed track (3D from two tracks, joined tracks), and elements namarr does
-  not know where they could name a track.
-- The old file is in the [trash](#trash), and **History** can undo it. The space is free only once it is
-  deleted, and until then both versions need room. A file with a second name (a download that is still seeding) frees
-  nothing even then.
-- Owner, permissions and times are carried over, **extended attributes and ACLs are not**.
+- The dialog groups files with the same tracks and names those it can't change. **Ticked tracks are removed**, only when
+  you press **Remove**.
+- Nothing is re-encoded: the file is copied without those tracks, then verified block by block and with `ffprobe` (slow for
+  big files on network drives). Damage inside a picture or sound frame is copied as it is. Titles, chapters, attachments and other metadata stay.
+- Refused: damaged or cut-off files, encrypted tracks, tracks or chapters needing a removed one (3D, joined tracks), and
+  unknown elements that could refer to a track.
+- The old file goes to the [trash](#trash) (undo in History); until deleted, both need room, and a second name (seeding)
+  frees nothing.
 
-**Settings → Audio tracks → Languages to keep** ticks the suggestion: audio tracks in other languages, never
-commentaries, audio descriptions, tracks without a language or a language the file marks as the original one, and only
-while a normal audio track in a wanted language stays. Subtitles are tiny and never ticked. With nothing set there is
-no suggestion, and **Storage** shows no estimate. There the third way, *Audio tracks not needed*, is estimated from the
-bit rate and running time of each track; what it counts is not counted again under converting.
+> [!WARNING]
+> Owner, permissions and times are kept; **extended attributes and ACLs are not**.
+
+**Settings → Audio tracks → Languages to keep** pre-ticks other-language audio tracks (never commentary, audio
+description, unlabelled or original-language ones, and only while a normal wanted track remains; subtitles never). Without
+it there is no suggestion and **Storage** shows no estimate for *Audio tracks not needed*.
 
 ## Find intro
 
-**Find intro** under **More** on a season of a series finds the opening, and where the episodes share them the end credits, and writes
-them into the files as chapters. It needs `ffmpeg` and `ffprobe` (in the Docker image and the AppImage; without them
-namarr says so). Nothing runs on its own: only when you press the button.
+**Find intro** (**More** on a season) finds the opening, and shared end credits, and writes them as chapters. Only when you
+press it; needs `ffmpeg` and `ffprobe` (in image and AppImage).
 
-- **How it finds them:** namarr compares the sound of the episodes with each other. It listens to the first part of
-  every episode (a third, 3 to 10 minutes) and to the last part (a quarter, 2 to 8 minutes), on the first audio track,
-  each never more than half the episode: what lies in the second half is no opening. Where a shared stretch runs up to
-  the end of what was listened to, it listens further once. What is the same in enough episodes, at whatever time, is
-  the opening (15 to 150 seconds) or the credits (15 seconds to 7½ minutes). It needs at least two episodes as MKV
-  files.
-- **Sure or not sure:** only what many episodes agree on, at least 20 seconds long, is marked *sure* and ticked. It is
-  not sure when it may go on beyond what was listened to, when the episodes share a second stretch that could be meant
-  as well (the other one is offered beside it), or, for credits, when more than 45 seconds of the episode follow. A
-  recurring piece of score, a long studio logo or a "previously on" can still be mistaken for an opening, and a clip that
-  all episodes share for an opening or, near the end, for credits: listen before you write. Two episodes alone are never
-  sure. A studio logo right before the opening counts as part of it.
-- **Where *sure* can still be wrong:** when every episode has different speech over the end of the opening, the end can
-  be 9 to 16 seconds early (the start is right, the skip lands inside the opening). A sponsor message that all episodes
-  share after credits that differ is taken for the credits.
-- **What it does not match:** copies that run at another speed (a PAL release next to film speed) or episodes from
-  other versions with another theme or another mix of it.
-- **Check it:** each result can be played at its start and end and corrected by hand. The list is kept until the next
-  search or a restart. The times heard are kept for [players](#times-for-players), also without writing them.
-- **Writing:** only MKV. The file is copied byte for byte with the chapters added, then read again and compared, as for
-  [removing tracks](#remove-tracks-that-are-not-needed): trash, History with undo, check of the free space. **Every
-  ticked file is written anew once** (a whole season is copied once), and the old files take that space in the trash until you
-  delete them. A file with a second name (a download that is still seeding) does not free it even then.
-- **Clean up afterwards:** a file written anew carries the date of that day. So under [Clean up](#clean-up) it is not
-  *not watched for long* or *never watched* for a while, as after removing tracks.
-- **Chapters the file has** are kept. If it already has an intro or credits chapter (by name), that one stays and
-  nothing is added for it. A new chapter never starts at the same moment as one that is there: it is set a millisecond
-  after it. Files with several chapter lists or ordered chapters are refused.
-- The chapters are named `Opening` and `Ending`. So that a skip ends where it should, `Episode` marks where the episode
-  goes on (`Cold Open` and `Epilogue` what is before and after, in a file that had no chapters).
+It compares the episodes' sound (first audio track): the start (a third, 3–10 min) and end (a quarter, 2–8 min), at most
+half the episode. A shared stretch of 15–150 s is the opening, 15 s to 7½ min the credits. It needs at least two MKV
+episodes.
 
-What players make of them:
+**Listen before you write.** Each result can be played at start and end and corrected by hand; the list is kept until the
+next search or restart. The times heard are kept for [players](#times-for-players), also without writing them.
+
+- Only what many episodes agree on, at least 20 s, is *sure* and ticked. Not sure: it may continue beyond the listened
+  part, there is a second candidate, over 45 s follow the credits, or only two episodes.
+- Recurring score, long studio logos, "previously on" or shared clips can be mistaken; a logo just before the opening
+  counts as part of it.
+- Even *sure* can be wrong: with different speech over the opening's end in every episode, the end can be 9–16 s early; a
+  shared sponsor message after differing credits is taken for credits.
+- Not matched: different speeds (PAL vs. film) or other theme mixes.
+
+**Writing** (MKV only): the file is copied with chapters added and verified like
+[removing tracks](#remove-tracks-that-are-not-needed), with trash, undo and free space check. **Every ticked file is
+written anew**, and the old files take space until deleted (a second name never frees it). The new date means
+[Clean up](#clean-up) doesn't see them as unwatched for a while.
+
+- Existing intro or credits chapters stay and nothing is added for them. A new chapter at an existing time starts 1 ms
+  later. Files with several chapter lists or ordered chapters are refused.
+- Names: `Opening`, `Ending`, and `Episode` where the episode goes on (`Cold Open`, `Epilogue` around them in files
+  without chapters).
 
 | Player | With these chapters |
 |---|---|
-| Jellyfin 10.10+ | Offers to skip only with the official [Chapter Segments Provider](https://github.com/jellyfin/jellyfin-plugin-chapter-segments) plugin, which turns chapters named `Opening`/`Ending` into media segments. Without the plugin, they are just chapters. |
-| mpv | The [chapterskip](https://github.com/po5/chapterskip) script can skip `Opening` and `Ending` by itself, once set to `skip=opening;ending` (it skips nothing by default). |
-| Kodi, VLC and others | You can jump to the next chapter. As far as known, Kodi skips on its own only from EDL files, not from chapter names. |
-| Plex, Emby | They detect intros themselves. As far as known, chapter names give you no skip button there. |
+| Jellyfin 10.10+ | Skip button only with the [Chapter Segments Provider](https://github.com/jellyfin/jellyfin-plugin-chapter-segments) plugin. |
+| mpv | [chapterskip](https://github.com/po5/chapterskip) script, set to `skip=opening;ending` (skips nothing by default). |
+| Kodi, VLC and others | Jump to next chapter. As far as known, Kodi only auto-skips with EDL files. |
+| Plex, Emby | Detect intros themselves; as far as known, no skip button from chapter names. |
 
-The statements about Plex and Emby rest on community reports, not on their documentation.
+The Plex and Emby statements rest on community reports.
 
 ## Times for players
 
-A program that uses the [library API](installation.md#library-api) gets, with every file of a film or episode, when its
-intro, recap and end credits run, and whether something follows the credits. It can offer *Skip intro* and *Next
-episode* with that. No file is written for it. Each of the three comes from the first of these that has it:
+The [library API](installation.md#library-api) says with each file of a film or episode when its intro, recap and end
+credits run, so a player can offer *Skip intro* and *Next episode*. No file is written. Each of the three comes from the
+first of these that has it:
 
-1. **Chapters in the file**, by their name: `Intro`, `Opening`, `Vorspann`; `Recap`, `Previously`, `Rückblick`;
-   `Credits`, `Ending`, `Outro`, `Abspann`. Read when namarr looks into a new or changed file (needs `ffprobe`).
+1. **Chapters in the file**, by name (`Intro`, `Opening`, `Recap`, `Previously`, `Credits`, `Ending`, `Outro`, German
+   `Vorspann`, `Rückblick`, `Abspann`). Needs `ffprobe`.
 2. **What [Find intro](#find-intro) heard** (intro and credits), until the file's content changes. A rename keeps it.
 3. **IntroDB**, when turned on.
 
-An intro or recap shorter than 5 seconds, longer than 5 minutes or starting in the second half is left out, as are
-credits that start in the first half or after the end. A file with several episodes has no times.
+Left out: intros and recaps under 5 s, over 5 min or starting in the second half; credits starting in the first half or
+after the end; files with several episodes.
 
 ### IntroDB
 
-Off until you turn it on under **Settings → Metadata**. namarr then downloads
-[IntroDB's](https://introdb.app) open data (`data.introdb.app`, no key) on your server and keeps only the titles of your
-library; nothing about your library is sent. It looks at most once a day, and when a title is new, and loads the file
-again only if it changed or a title is new. Turning it off deletes the times held.
+Off until you turn it on under **Settings → Metadata**. namarr then downloads [IntroDB's](https://introdb.app) open data
+(`data.introdb.app`, no key) and keeps only the titles of your library; nothing about your library is sent. It looks at
+most once a day, and when a title is new. Turning it off deletes the times.
 
 Contains data from IntroDB (introdb.app), available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
 
-- **Sure or not sure:** a film or episode comes in different cuts. Where IntroDB's credits end no more than 8 seconds
-  before and 20 seconds after your file does, it is the same cut, and all its times of that film or episode are *sure*.
-  Without that proof they are given, but not as sure.
-- **Left out:** series that are not in aired order (IntroDB counts as aired), films in several parts and the extras next
-  to a film.
-
-The download was written against the published format and tested with made-up files, not yet with the real one.
+- *Sure* only where IntroDB's credits end 8 s before to 20 s after your file does: then it is the same cut.
+- Not used for series out of aired order, films in several parts and film extras.
+- Tested with made-up files, not yet with the real download.
 
 ## Look up a title you do not have
 
-A program that uses the [library API](installation.md#library-api) can ask what namarr knows about any film or series
-by its IMDb ID, for example to show titles from elsewhere like those of the library. It takes the same token.
+Programs using the [library API](installation.md#library-api) can ask about any film or series by IMDb ID (`tt` plus 7–10
+digits), with the same token.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" http://nas:8420/api/library/lookup/movie/tt0133093
 ```
 
-`GET /api/library/lookup/<movie|series>/<IMDb ID>` answers with `titleId`, `kind`, `title`, `year`, `overview`,
-`genres`, `runtime`, `poster`, `backdrop`, `trailer`, `ratings` and `theme`, each as for a title of the library (`null`
-or `[]` where there is none). The ID is `tt` and 7 to 10 digits.
+`GET /api/library/lookup/<movie|series>/<IMDb ID>` returns `titleId`, `kind`, `title`, `year`, `overview`, `genres`,
+`runtime`, `poster`, `backdrop`, `trailer`, `ratings` and `theme`, as for library titles (`null` or `[]` if none).
 
-- **In the library after all:** `titleId` is its number and everything is what is stored, `theme` too. For any other
-  title `titleId` is `null`, and `theme` is always `false`.
-- **Where it comes from:** TMDB, in the language of the settings; its API key is needed. `ratings.tmdb` is TMDB's.
-  `rottenTomatoes` and `metacritic` come from OMDb, only with critics' ratings turned on and its key set; each lookup
-  counts against the day's limit. `imdb` is what [IMDb ratings](#imdb-ratings) stored, else what OMDb says. The IMDb
-  dataset only holds titles of the library, so for other titles it needs OMDb.
-- **Asking again:** an answer is kept in memory for 24 hours (the last 500 titles), for 5 minutes if a source did not
-  answer. TMDB's answers are also cached as usual. The `ETag` works as for the list of titles.
+- In the library, `titleId` is set and stored data is returned; else `titleId` is `null` and `theme` `false`.
+- Data comes from TMDB (key needed) in the settings' language; `ratings.tmdb` is TMDB's. `rottenTomatoes` and
+  `metacritic` need critics' ratings and the OMDb key, and count against the daily limit. `imdb` comes from
+  [IMDb ratings](#imdb-ratings) (library titles only), else OMDb.
+- Answers are cached 24 hours (last 500 titles), 5 minutes if a source didn't answer. `ETag` works as for the title list.
 
 | Status | `error` | Meaning |
 |---|---|---|
 | 400 | `bad-request` | not `movie` or `series`, or not an IMDb ID |
-| 404 | `not-found` | TMDB knows no film or series (as asked) with this ID |
-| 502 | `access-refused` | TMDB does not accept the key |
-| 502 | `unavailable` | TMDB cannot be reached or answers with an error |
+| 404 | `not-found` | TMDB knows nothing of that kind with this ID |
+| 502 | `access-refused` | TMDB rejects the key |
+| 502 | `unavailable` | TMDB unreachable or failing |
 | 503 | `not-set-up` | no TMDB API key |
