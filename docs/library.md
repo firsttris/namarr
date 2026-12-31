@@ -788,7 +788,6 @@ Contains data from IntroDB (introdb.app), available under the [ODbL](https://ope
 - *Sure* only where IntroDB's credits end 8 s before to 20 s after your file does: then it is the same cut.
 - Not used for titles without an IMDb ID, series out of aired order or with one entry per season (AniDB), films in
   several parts and film extras.
-- Tested with made-up files, not yet with the real download.
 
 ## Look up a title you do not have
 
