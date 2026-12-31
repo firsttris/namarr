@@ -1,6 +1,7 @@
-/** IntroDB's times of intros and end credits for players, off until turned on; in the settings. */
+/** Times of intros and end credits for players: from IntroDB, off until turned on, and heard in the files; in the settings. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Panel } from "~/components/ui";
+import { cancelAllIntrosFn, findAllIntrosFn, getIntroAllFn } from "~/functions/intro.functions";
 import { getIntroDb, setIntroDb } from "~/functions/segments.functions";
 import { localeOf, useLocalize } from "~/lib/i18n";
 import * as m from "~/paraglide/messages";
@@ -50,7 +51,46 @@ export function SegmentSources() {
           </a>
         </span>
         <ErrorNote error={turn.error} />
+        <MissingIntros />
       </div>
     </Panel>
+  );
+}
+
+/** "Find intro" for every season that lacks a time; it runs on the server, the page only asks how far it is. */
+function MissingIntros() {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["introAll"],
+    queryFn: () => getIntroAllFn(),
+    refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
+  });
+  const run = useMutation({
+    mutationFn: (start: boolean) => (start ? findAllIntrosFn() : cancelAllIntrosFn()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["introAll"] }),
+  });
+
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t border-row pt-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-grow basis-64 text-muted">{m.intro_allHint()}</span>
+        <Button size="sm" disabled={run.isPending} onClick={() => run.mutate(!data?.running)}>
+          {data?.running ? m.common_cancel() : m.intro_allFind()}
+        </Button>
+      </div>
+      {data && (
+        <span className="text-muted" role="status">
+          {data.running
+            ? m.intro_allRunning({ season: data.season, total: data.total })
+            : data.cancelled
+              ? m.intro_cancelled()
+              : data.total
+                ? m.intro_allDone({ total: data.total })
+                : m.intro_allNothing()}
+          {data.failed ? ` ${m.intro_allFailed({ n: data.failed })}` : ""}
+        </span>
+      )}
+      <ErrorNote error={run.error} />
+    </div>
   );
 }

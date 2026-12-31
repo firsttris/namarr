@@ -722,7 +722,8 @@ it there is no suggestion and **Storage** shows no estimate for *Audio tracks no
 ## Find intro
 
 **Find intro** (**More** on a season) finds the opening, and shared end credits, and writes them as chapters. Only when you
-press it; needs `ffmpeg` and `ffprobe` (in image and AppImage).
+press it; needs `ffmpeg` and `ffprobe` (in image and AppImage). [Find missing intros](#find-missing-intros) does the same
+search for the whole library, without writing.
 
 It compares the episodes' sound (first audio track): the start (a third, 3–10 min) and end (a quarter, 2–8 min), at most
 half the episode. A shared stretch of 15–150 s is the opening, 15 s to 7½ min the credits. It needs at least two MKV
@@ -758,6 +759,18 @@ written anew**, and the old files take space until deleted (a second name never 
 | Plex, Emby | Detect intros themselves; as far as known, no skip button from chapter names. |
 
 The Plex and Emby statements rest on community reports.
+
+### Find missing intros
+
+**Settings → Metadata → Intro and end credits → Find missing intros** searches every season that has at least two MKV
+episodes and an episode without an intro time (chapter, earlier search or IntroDB), one after the other. It only keeps the
+times for [players](#times-for-players): **no video file is changed and no chapter is written**.
+
+- It runs on the server, also with the page closed, and can be cancelled. Meanwhile **Find intro** says that a season is
+  being searched.
+- After a cancel or restart, pressing again goes on with what is left: files heard once are not searched again, also when
+  nothing was found. A new or replaced file brings its season back.
+- A season with a broken file or a missing drive is counted and tried again on the next press; the others go on.
 
 ## Times for players
 

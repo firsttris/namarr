@@ -123,6 +123,20 @@ async function shot(page: Page, name: string) {
   await page.setViewportSize({ width: 1440, height: 1000 });
 }
 
+test("fehlende Vorspanne aus den Einstellungen suchen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await login(page);
+  const original = fs.readFileSync(episode(1));
+  await page.goto("/settings");
+  const find = page.getByRole("button", { name: "Fehlende Vorspanne suchen" });
+  await find.click();
+  await expect(page.getByText("Durchsuchte Staffeln: 1.")).toBeVisible({ timeout: 60_000 });
+  await shot(page, "missing");
+  await find.click();
+  await expect(page.getByText("Keine Staffel mehr zu durchsuchen.")).toBeVisible();
+  expect(fs.readFileSync(episode(1)).equals(original)).toBe(true);
+});
+
 test("Vorspann einer Staffel finden, anhören, schreiben und rückgängig machen", async ({ page }) => {
   test.setTimeout(120_000);
   await login(page);

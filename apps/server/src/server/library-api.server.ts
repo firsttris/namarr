@@ -265,7 +265,7 @@ export function apiFile(file: LibraryFileRow): ApiFile {
 }
 
 /** Of one title's files. A file with several episodes has none. */
-function segmentsReader(db: Db, title: LibraryTitleRow, files: LibraryFileRow[]) {
+export function segmentsReader(db: Db, title: LibraryTitleRow, files: LibraryFileRow[]) {
   const rows = title.imdbId ? listIntroDbSegments(db, title.imdbId) : [];
   const byEpisode = groupBy(rows, (r) => `${r.season}x${r.episode}`);
   // IntroDB counts seasons and episodes as aired; one entry per season (AniDB) counts on its own
