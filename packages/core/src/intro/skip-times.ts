@@ -8,12 +8,12 @@ export type SegmentKind = "intro" | "recap" | "credits";
 /** Seconds from the start of the file. */
 type Stretch = { start: number; end: number };
 
-/** A chapter of the file whose name says what it is. */
-export type SegmentChapter = Stretch & { kind: SegmentKind };
+/** A chapter of the file whose name says what it is; `post-credits`: a scene during or after the end credits. */
+export type SegmentChapter = Stretch & { kind: SegmentKind | "post-credits" };
 
 export type HeardSegment = Stretch & { sure: boolean };
 
-/** What IntroDB says about the film or episode: `intro`, `recap`, `outro` or `post_credits`, in seconds. */
+/** What IntroDB says about the film or episode: `intro`, `recap`, `outro` or `post-credits`, in seconds. */
 export type IntroDbRow = { segment: string; start: number; end: number | null };
 
 export type SkipSegment = Stretch & { source: "chapters" | "sound" | "introdb"; sure: boolean };
@@ -84,6 +84,6 @@ export function skipTimes({ duration, marks = [], heard, introdb = [] }: SkipInp
     intro: first("intro"),
     recap: first("recap"),
     credits,
-    afterCredits: trailing || introdb.some((r) => r.segment === "post_credits"),
+    afterCredits: trailing || marks.some((m) => m.kind === "post-credits") || introdb.some((r) => r.segment === "post-credits"),
   };
 }

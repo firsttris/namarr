@@ -26,7 +26,7 @@ import { errorCode } from "./notify.server.ts";
 export const MANIFEST_URL = "https://data.introdb.app/latest/manifest.json";
 export const SEGMENTS_URL = "https://data.introdb.app/latest/segments.csv.gz";
 const HEADER = "imdb_id,is_movie,season,episode,segment,start_ms,end_ms,confidence,submission_count,updated_at";
-const SEGMENTS = new Set(["intro", "recap", "outro", "post_credits"]);
+const SEGMENTS = new Set(["intro", "recap", "outro", "post-credits"]);
 const DAY_MS = 24 * 3600_000;
 const TIMEOUT_MS = 10 * 60_000;
 

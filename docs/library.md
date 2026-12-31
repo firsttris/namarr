@@ -771,6 +771,9 @@ first of these that has it:
    same. A rename keeps them.
 3. **IntroDB**, when turned on.
 
+A chapter named `Post-Credits`, `After Credits` or `Mid-Credits Scene` (German `Nach dem Abspann`) says that something
+follows the credits.
+
 Left out: intros and recaps under 5 s, over 5 min or starting in the second half; credits starting in the first half or
 after the end; files with several episodes.
 

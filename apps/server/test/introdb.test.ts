@@ -49,7 +49,8 @@ beforeEach(() => {
     "tt0000001,f,1,1,intro,360500,375000",
     "tt0000001,f,1,1,outro,2900000,",
     "tt0000001,f,1,2,something_new,1,2",
-    "tt0000002,t,,,outro,7000000,7100000",
+    "tt0000001,f,1,1,post-credits,2990000,3000000",
+    "tt0000002,t,0,0,outro,7000000,7100000",
     "tt0000009,f,1,1,intro,1000,30000",
   ]);
   introdb = new IntroDb({
@@ -63,7 +64,12 @@ beforeEach(() => {
   });
 });
 
-const EXPECTED = ["tt0000001 1x1 intro 360500-375000", "tt0000001 1x1 outro 2900000-null", "tt0000002 -1x-1 outro 7000000-7100000"];
+const EXPECTED = [
+  "tt0000001 1x1 intro 360500-375000",
+  "tt0000001 1x1 outro 2900000-null",
+  "tt0000001 1x1 post-credits 2990000-3000000",
+  "tt0000002 -1x-1 outro 7000000-7100000",
+];
 
 describe("Zeiten von IntroDB", () => {
   it("lädt nichts, solange es nicht eingeschaltet ist", async () => {

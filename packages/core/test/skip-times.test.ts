@@ -52,7 +52,7 @@ describe("Zeiten für Vorspann, Rückblick und Abspann", () => {
   it("sagt, ob nach dem Abspann noch etwas kommt", () => {
     expect(times({ marks: [{ kind: "credits", start: 2800, end: 2950 }] }).afterCredits).toBe(true);
     expect(times({ marks: [{ kind: "credits", start: 2800, end: 2996 }] }).afterCredits).toBe(false);
-    expect(times({ introdb: [row("outro", 2900, 3000), row("post_credits", 2990, 3000)] }).afterCredits).toBe(true);
+    expect(times({ introdb: [row("outro", 2900, 3000), row("post-credits", 2990, 3000)] }).afterCredits).toBe(true);
     expect(times({ introdb: [row("preview", 2990, 3000)] })).toEqual(nothing);
   });
 
@@ -80,21 +80,19 @@ describe("Zeiten für Vorspann, Rückblick und Abspann", () => {
     ]);
   });
 
+  it("liest aus einem Kapitel für die Szene nach dem Abspann, dass noch etwas kommt", () => {
+    for (const title of ["Post-Credits", "After Credits", "Mid-Credits Scene", "Post Credits Scene 2", "Nach dem Abspann"]) {
+      const info = parseFfprobe({ chapters: [{ start_time: "2900", end_time: "3000", tags: { title } }] });
+      expect(times({ marks: info.segmentChapters }), title).toEqual({ ...nothing, afterCredits: true });
+    }
+  });
+
   const named = (title: string) =>
     parseFfprobe({ chapters: [{ start_time: "100", end_time: "250", tags: { title } }] }).segmentChapters?.[0]?.kind;
 
   it("liest nur Kapitel, deren ganzer Name es sagt", () => {
     // A scene that only contains one of the words; writing is generous, reading is not
-    for (const title of [
-      "Post-Credits Scene",
-      "After Credits Scene",
-      "Mid-Credits Scene",
-      "Nach dem Abspann",
-      "The Opening Night",
-      "Closing Time",
-      "A Never Ending Story",
-    ])
-      expect(named(title), title).toBeUndefined();
+    for (const title of ["The Opening Night", "Closing Time", "A Never Ending Story"]) expect(named(title), title).toBeUndefined();
     for (const title of ["Intro", "02. Opening", "OP1", "Opening Credits", "Vorspann", "Main Title"])
       expect(named(title), title).toBe("intro");
     for (const title of ["Credits", "End Credits", "Ending", "ED", "Outro", "Closing Credits", "Abspann"])

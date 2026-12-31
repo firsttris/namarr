@@ -14,7 +14,8 @@ const NAMED = {
   recap: whole("recap|previously(?: on .*)?|rückblick|was bisher(?: geschah)?"),
   intro: whole("intro|opening(?: credits| theme)?|op|vorspann|title sequence|main titles?"),
   credits: whole("(?:end |closing )?credits|end titles|ending|ed|outro|closing|abspann"),
+  "post-credits": whole("(?:post|after|mid)[- ]?credits(?: scene)?|nach dem abspann"),
 };
 
 export const namedSegment = (name: string): keyof typeof NAMED | undefined =>
-  (["recap", "intro", "credits"] as const).find((kind) => NAMED[kind].test(name));
+  (["recap", "intro", "credits", "post-credits"] as const).find((kind) => NAMED[kind].test(name));
