@@ -540,6 +540,19 @@ describe("Bibliotheks-API: Vorspann, Rückblick und Abspann", () => {
     expect(segmentsOf()[0]).toEqual(none);
   });
 
+  it("nimmt IntroDB nicht, wo jede Staffel ein eigener Eintrag ist", async () => {
+    const { db, segmentsOf } = await filled();
+    upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: "1",
+      kind: "series",
+      title: "Show",
+      seasonsAsEntries: true,
+      rootFolder: movies,
+    });
+    expect(segmentsOf()[0]).toEqual(none);
+  });
+
   it("nennt sie auch bei einem Film, aber nicht bei dessen Trailer oder Teilen", async () => {
     const { db } = setup();
     const film = upsertLibraryTitle(db, {

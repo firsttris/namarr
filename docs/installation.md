@@ -208,7 +208,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"language":"en"}' http://nas
   `video: { codec, width, height, hdr }`, `audio: [{ language, codec, channels, title }]` and
   `subtitles: [{ language, codec, external }]` (`und`: unknown language). `duration` and `video` are `null` for a file
   not read yet (that needs `ffprobe`). External subtitles have no `codec`; forced ones are left out.
-- **A file's `segments`** (intro and credits): `{ intro, recap, credits, afterCredits }`. The first three are `null` or
+- **A file's `segments`** (intro, recap and end credits): `{ intro, recap, credits, afterCredits }`. The first three are `null` or
   `{ start, end, source, sure }`, in seconds; `source` is `chapters`, `sound` or `introdb`; `sure: false` means they may
   not fit this file. `afterCredits`: something follows the credits. See
   [times for players](library.md#times-for-players), also for IntroDB's attribution.

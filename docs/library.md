@@ -729,7 +729,8 @@ half the episode. A shared stretch of 15–150 s is the opening, 15 s to 7½ min
 episodes.
 
 **Listen before you write.** Each result can be played at start and end and corrected by hand; the list is kept until the
-next search or restart. The times heard are kept for [players](#times-for-players), also without writing them.
+next search or restart. The times as heard are kept for
+[players](#times-for-players), also without writing them; your corrections reach players only once written.
 
 - Only what many episodes agree on, at least 20 s, is *sure* and ticked. Not sure: it may continue beyond the listened
   part, there is a second candidate, over 45 s follow the credits, or only two episodes.
@@ -764,9 +765,10 @@ The [library API](installation.md#library-api) says with each file of a film or 
 credits run, so a player can offer *Skip intro* and *Next episode*. No file is written. Each of the three comes from the
 first of these that has it:
 
-1. **Chapters in the file**, by name (`Intro`, `Opening`, `Recap`, `Previously`, `Credits`, `Ending`, `Outro`, German
-   `Vorspann`, `Rückblick`, `Abspann`). Needs `ffprobe`.
-2. **What [Find intro](#find-intro) heard** (intro and credits), until the file's content changes. A rename keeps it.
+1. **Chapters in the file**, by name (`Intro`, `Opening`, `OP`, `Recap`, `Previously`, `Credits`, `Ending`, `ED`, `Outro`,
+   `Closing`, German `Vorspann`, `Rückblick`, `Was bisher`, `Abspann`). Needs `ffprobe`.
+2. **What [Find intro](#find-intro) heard** (intro and credits), as long as the file's size and modification time stay the
+   same. A rename keeps them.
 3. **IntroDB**, when turned on.
 
 Left out: intros and recaps under 5 s, over 5 min or starting in the second half; credits starting in the first half or
@@ -781,7 +783,8 @@ most once a day, and when a title is new. Turning it off deletes the times.
 Contains data from IntroDB (introdb.app), available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
 
 - *Sure* only where IntroDB's credits end 8 s before to 20 s after your file does: then it is the same cut.
-- Not used for series out of aired order, films in several parts and film extras.
+- Not used for titles without an IMDb ID, series out of aired order or with one entry per season (AniDB), films in
+  several parts and film extras.
 - Tested with made-up files, not yet with the real download.
 
 ## Look up a title you do not have

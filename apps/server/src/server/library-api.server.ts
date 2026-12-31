@@ -268,10 +268,12 @@ export function apiFile(file: LibraryFileRow): ApiFile {
 function segmentsReader(db: Db, title: LibraryTitleRow, files: LibraryFileRow[]) {
   const rows = title.imdbId ? listIntroDbSegments(db, title.imdbId) : [];
   const byEpisode = groupBy(rows, (r) => `${r.season}x${r.episode}`);
-  // IntroDB counts as aired, and speaks of the whole film
+  // IntroDB counts seasons and episodes as aired; one entry per season (AniDB) counts on its own
+  const asAired = title.order === "aired" && !title.seasonsAsEntries;
+  // IntroDB speaks of the whole film
   const known = (file: LibraryFileRow) => {
     if (title.kind === "movie") return file.part === null && !isFilmExtra(title, file, files) ? byEpisode.get("-1x-1") : undefined;
-    return title.order === "aired" ? byEpisode.get(episodesOfFile(file)[0] ?? "") : undefined;
+    return asAired ? byEpisode.get(episodesOfFile(file)[0] ?? "") : undefined;
   };
   return (file: LibraryFileRow): SkipTimes => {
     if (title.kind === "series" && episodesOfFile(file).length > 1) return NO_SKIP_TIMES;
