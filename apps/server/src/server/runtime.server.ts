@@ -32,6 +32,7 @@ import { EventBus } from "./events.server.ts";
 import { FilmInfo } from "./film-info.server.ts";
 import { ImdbRatings } from "./imdb.server.ts";
 import { IntroService } from "./intro.server.ts";
+import { IntroDb } from "./introdb.server.ts";
 import { JobService } from "./jobs.server.ts";
 import { LibraryService } from "./library.server.ts";
 import { LibraryInspector } from "./library-health.server.ts";
@@ -72,6 +73,8 @@ export type Runtime = {
   nfo: NfoService;
   /** Finding the opening of a season. */
   intro: IntroService;
+  /** IntroDB's times of intros and credits, when turned on. */
+  introdb: IntroDb;
   /** Trying out what converting a video would do. */
   samples: SampleService;
   /** The queue of videos to convert. */
@@ -290,7 +293,10 @@ export function runtime(): Runtime {
     changed: () => {
       inspect();
       // New titles: what genres they have, and their theme songs
-      void filmInfo.fillAll().then(() => themes.run());
+      void filmInfo.fillAll().then(() => {
+        void introdb.refresh();
+        return themes.run();
+      });
     },
   });
   const music: MusicLibrary = new MusicLibrary({
@@ -400,6 +406,8 @@ export function runtime(): Runtime {
   });
   const ratings = new ImdbRatings({ db, log, before: () => filmInfo.fill() });
   const omdb = new OmdbRatings({ db, log });
+  // Series too: IntroDB is mostly about episodes
+  const introdb = new IntroDb({ db, log, before: () => filmInfo.fillAll() });
   const cleanup = new CleanupService({ db, watched, ratings, omdb, info: filmInfo });
   const watch = new WatchService({
     db,
@@ -466,6 +474,7 @@ export function runtime(): Runtime {
     content,
     nfo,
     intro,
+    introdb,
     samples,
     convert,
     inspector,
@@ -528,6 +537,7 @@ export function runtime(): Runtime {
     void watched.recover().catch((err) => log.error({ err }, "Interrupted deletion could not be tidied up"));
     // Downloads only when turned on, and at most once a day
     void ratings.refresh();
+    void introdb.refresh();
     // Only with critics' ratings on and a key; what the day's limit left over goes on here
     void cleanup.loadCritics().catch((err) => log.error({ reason: errorCode(err) }, "Critics' ratings could not be loaded"));
     try {

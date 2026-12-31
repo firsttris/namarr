@@ -5,6 +5,8 @@ import {
   deleteApiToken,
   openDatabase,
   replaceImdbRatings,
+  replaceIntroDbSegments,
+  saveHeardSegments,
   saveOmdbRating,
   setFileMedia,
   setFilmInfo,
@@ -472,5 +474,115 @@ describe("Bibliotheks-API: abspielen", () => {
     expect(await playLink(ctx, bearer("from-env"), 999)).toBeUndefined();
     setSettings(ctx.db, { folders: [] });
     expect(await playLink(ctx, bearer("from-env"), ctx.filmFile.id)).toBeUndefined();
+  });
+});
+
+describe("Bibliotheks-API: Vorspann, Rückblick und Abspann", () => {
+  const media = (duration: number, extra: object = {}) => ({ size: 1, mtime: 1000, duration, audio: [], subtitles: [], ...extra });
+  const none = { intro: null, recap: null, credits: null, afterCredits: false };
+
+  async function filled() {
+    const ctx = setup();
+    const { db } = ctx;
+    const series = upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: "1",
+      kind: "series",
+      title: "Show",
+      imdbId: "tt0000001",
+      rootFolder: movies,
+    });
+    const add = (name: string, numbers: { season: number; episode: number; episodeEnd?: number }, info?: ReturnType<typeof media>) => {
+      const file = upsertLibraryFile(db, { titleId: series.id, path: path.join(movies, name), size: 1, ...numbers });
+      if (info) setFileMedia(db, file, info, []);
+    };
+    add("e1.mkv", { season: 1, episode: 1 }, media(3000));
+    add("e2.mkv", { season: 1, episode: 2 }, media(2000, { mtime: 2000, segmentChapters: [{ kind: "intro", start: 10, end: 40 }] }));
+    add("e3.mkv", { season: 1, episode: 3, episodeEnd: 4 }, media(3000, { segmentChapters: [{ kind: "intro", start: 10, end: 40 }] }));
+    replaceIntroDbSegments(db, [
+      { imdbId: "tt0000001", season: 1, episode: 1, segment: "intro", startMs: 176_300, endMs: 192_100 },
+      { imdbId: "tt0000001", season: 1, episode: 1, segment: "outro", startMs: 2_900_000, endMs: 3_000_000 },
+      { imdbId: "tt0000001", season: 1, episode: 3, segment: "intro", startMs: 10_000, endMs: 40_000 },
+    ]);
+    saveHeardSegments(db, { size: 1, mtime: 2000, intro: null, credits: { start: 1900, end: 2000, sure: true } });
+    const segmentsOf = () => {
+      const detail = titleDetail(db, series.id)!;
+      if (detail.kind !== "series") throw new Error("series expected");
+      return detail.seasons[0]!.episodes.map((e) => e.files[0]!.segments);
+    };
+    return { ...ctx, series, segmentsOf };
+  }
+
+  it("nennt sie bei jeder Datei einer Folge, mit Quelle und ob sie sicher sind", async () => {
+    const { segmentsOf } = await filled();
+    expect(segmentsOf()).toEqual([
+      {
+        intro: { start: 176.3, end: 192.1, source: "introdb", sure: true },
+        recap: null,
+        credits: { start: 2900, end: 3000, source: "introdb", sure: true },
+        afterCredits: false,
+      },
+      {
+        intro: { start: 10, end: 40, source: "chapters", sure: true },
+        recap: null,
+        credits: { start: 1900, end: 2000, source: "sound", sure: true },
+        afterCredits: false,
+      },
+      // A file with several episodes has none
+      none,
+      none,
+    ]);
+  });
+
+  it("behält Gehörtes, wenn ein Verschieben die Zeit der Datei um eine Millisekunde kürzt", async () => {
+    const { db, segmentsOf } = await filled();
+    // A copy to another file system sets the time cut to the millisecond, the key was rounded
+    saveHeardSegments(db, { size: 1, mtime: 2001, intro: null, credits: { start: 1900, end: 2000, sure: true } });
+    db.$client.exec("DELETE FROM heard_segments WHERE mtime = 2000");
+    expect(segmentsOf()[1]!.credits).toMatchObject({ source: "sound", start: 1900 });
+  });
+
+  it("nimmt IntroDB nicht, wenn die Folgen anders gezählt sind", async () => {
+    const { db, segmentsOf } = await filled();
+    upsertLibraryTitle(db, { provider: "tmdb", externalId: "1", kind: "series", title: "Show", order: "dvd", rootFolder: movies });
+    expect(segmentsOf()[0]).toEqual(none);
+  });
+
+  it("nimmt IntroDB nicht, wo jede Staffel ein eigener Eintrag ist", async () => {
+    const { db, segmentsOf } = await filled();
+    upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: "1",
+      kind: "series",
+      title: "Show",
+      seasonsAsEntries: true,
+      rootFolder: movies,
+    });
+    expect(segmentsOf()[0]).toEqual(none);
+  });
+
+  it("nennt sie auch bei einem Film, aber nicht bei dessen Trailer oder Teilen", async () => {
+    const { db } = setup();
+    const film = upsertLibraryTitle(db, {
+      provider: "tmdb",
+      externalId: "9",
+      kind: "movie",
+      title: "Film",
+      imdbId: "tt0000009",
+      rootFolder: movies,
+    });
+    for (const [name, part] of [
+      ["Film.mkv", undefined],
+      ["Film-trailer.mkv", undefined],
+      ["Film part1.mkv", 1],
+    ] as const) {
+      const file = upsertLibraryFile(db, { titleId: film.id, path: path.join(movies, name), size: 1, part });
+      setFileMedia(db, file, media(7200), []);
+    }
+    replaceIntroDbSegments(db, [{ imdbId: "tt0000009", season: -1, episode: -1, segment: "outro", startMs: 7_000_000, endMs: 7_200_000 }]);
+    const detail = titleDetail(db, film.id)!;
+    if (detail.kind !== "movie") throw new Error("movie expected");
+    const credits = Object.fromEntries(detail.files.map((f) => [f.name, f.segments.credits?.start ?? null]));
+    expect(credits).toEqual({ "Film.mkv": 7000, "Film-trailer.mkv": null, "Film part1.mkv": null });
   });
 });

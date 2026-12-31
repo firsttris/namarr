@@ -728,8 +728,9 @@ It compares the episodes' sound (first audio track): the start (a third, 3–10 
 half the episode. A shared stretch of 15–150 s is the opening, 15 s to 7½ min the credits. It needs at least two MKV
 episodes.
 
-**Listen before you write.** Each result can be played at start and end and corrected by hand; it is kept until the next
-search or restart.
+**Listen before you write.** Each result can be played at start and end and corrected by hand; the list is kept until the
+next search or restart. The times as heard are kept for
+[players](#times-for-players), also without writing them; your corrections reach players only once written.
 
 - Only what many episodes agree on, at least 20 s, is *sure* and ticked. Not sure: it may continue beyond the listened
   part, there is a second candidate, over 45 s follow the credits, or only two episodes.
@@ -757,6 +758,36 @@ written anew**, and the old files take space until deleted (a second name never 
 | Plex, Emby | Detect intros themselves; as far as known, no skip button from chapter names. |
 
 The Plex and Emby statements rest on community reports.
+
+## Times for players
+
+The [library API](installation.md#library-api) says with each file of a film or episode when its intro, recap and end
+credits run, so a player can offer *Skip intro* and *Next episode*. No file is written. Each of the three comes from the
+first of these that has it:
+
+1. **Chapters in the file** whose whole name is one of these, at most numbered (`Intro`, `Opening`, `OP`, `Recap`, `Previously`, `Credits`, `Ending`, `ED`, `Outro`,
+   `Closing`, German `Vorspann`, `Rückblick`, `Was bisher`, `Abspann`). Needs `ffprobe`.
+2. **What [Find intro](#find-intro) heard** (intro and credits), as long as the file's size and modification time stay the
+   same. A rename keeps them.
+3. **IntroDB**, when turned on.
+
+A chapter named `Post-Credits`, `After Credits` or `Mid-Credits Scene` (German `Nach dem Abspann`) says that something
+follows the credits.
+
+Left out: intros and recaps under 5 s, over 5 min or starting in the second half; credits starting in the first half or
+after the end; files with several episodes.
+
+### IntroDB
+
+Off until you turn it on under **Settings → Metadata**. namarr then downloads [IntroDB's](https://introdb.app) open data
+(`data.introdb.app`, no key) and keeps only the titles of your library; nothing about your library is sent. It looks at
+most once a day, and when a title is new. Turning it off deletes the times.
+
+Contains data from IntroDB (introdb.app), available under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
+
+- *Sure* only where IntroDB's credits end 8 s before to 20 s after your file does: then it is the same cut.
+- Not used for titles without an IMDb ID, series out of aired order or with one entry per season (AniDB), films in
+  several parts and film extras.
 
 ## Look up a title you do not have
 

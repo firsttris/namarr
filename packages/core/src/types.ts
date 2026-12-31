@@ -292,4 +292,4 @@ export interface MetadataProvider {
 }
 
 /** What the library reads from a video file; raise it when that is more, and rows of an earlier one are read once more. */
-export const MEDIA_VERSION = 1;
+export const MEDIA_VERSION = 2;

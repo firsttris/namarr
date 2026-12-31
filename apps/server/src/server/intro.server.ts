@@ -1,12 +1,22 @@
 import { execFile } from "node:child_process";
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { type ChapterScan, findSegments, msg, resolveInRoots, type Segment, type Stretch, scanChapters } from "@namarr/core";
-import { allowedRoots, type Db, getLibraryFileById, getLibraryTitle, getSettings, type LibraryFileRow, listLibraryFiles } from "@namarr/db";
+import {
+  allowedRoots,
+  type Db,
+  getLibraryFileById,
+  getLibraryTitle,
+  getSettings,
+  type LibraryFileRow,
+  listLibraryFiles,
+  saveHeardSegments,
+} from "@namarr/db";
 import type { ChapterChoice, TracksService, TrackTask } from "./tracks.server.ts";
 
 /**
- * "Find intro": listens to the episodes of one season, on request only, and keeps what it found until the next search
- * or a restart. Writing the chapters is a new version of each file and goes through `TracksService`.
+ * "Find intro": listens to the episodes of one season, on request only. The list to look at is kept until the next
+ * search or a restart, the times heard stay in the database for players. Writing the chapters is a new version of each file and goes through `TracksService`.
  */
 
 export type IntroRow = {
@@ -47,6 +57,8 @@ type Deps = {
   ffprobe: string;
   tracks: () => TracksService;
 };
+
+const kept = (s?: Segment) => (s ? { start: s.start, end: s.end, sure: s.sure } : null);
 
 /** Results kept: a season is small, but nobody looks at twenty of them. */
 const KEPT = 10;
@@ -143,7 +155,7 @@ export class IntroService {
   private async search(run: Run, files: LibraryFileRow[]): Promise<void> {
     const signal = run.controller.signal;
     // Before listening: a file that changes meanwhile is then refused when it is written
-    const listen: { row: IntroRow; file: string }[] = [];
+    const listen: { row: IntroRow; file: string; size: number; mtime: number }[] = [];
     for (const [i, file] of files.entries()) {
       signal.throwIfAborted();
       const row = run.rows[i]!;
@@ -153,7 +165,8 @@ export class IntroService {
         row.refused = (e as Error).message;
       }
       // What cannot be written is not listened to either: it is no MKV, damaged or gone
-      if (row.scan) listen.push({ row, file: file.path });
+      const stat = row.scan && (await fs.stat(file.path).catch(() => undefined));
+      if (stat) listen.push({ row, file: file.path, size: stat.size, mtime: Math.round(stat.mtimeMs) });
     }
     if (listen.length < 2) throw new Error(msg("intro_error_few"));
     const found = await findSegments(
@@ -167,10 +180,12 @@ export class IntroService {
       },
     );
     signal.throwIfAborted();
-    for (const [i, { row }] of listen.entries()) {
+    for (const [i, { row, size, mtime }] of listen.entries()) {
       const f = found[i]!;
       Object.assign(row, { duration: f.duration, intro: f.intro, credits: f.credits });
       if (f.error) row.refused = f.error;
+      // Kept for players, past a restart
+      else saveHeardSegments(this.deps.db, { size, mtime, intro: kept(f.intro), credits: kept(f.credits) });
     }
     this.deps.log.info({ titleId: run.titleId, season: run.season, files: listen.length }, "Openings searched");
   }

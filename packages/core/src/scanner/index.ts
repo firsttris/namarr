@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import picomatch from "picomatch";
 import { mapLimit } from "../concurrency.ts";
+import type { SegmentChapter } from "../intro/skip-times.ts";
 import { pacer } from "../pace.ts";
 import {
   AUDIO_EXTENSIONS,
@@ -12,6 +13,7 @@ import {
   splitExtension,
   VIDEO_EXTENSIONS,
 } from "../parser/index.ts";
+import { namedSegment } from "../tracks/chapter-names.ts";
 import { packedIn } from "../unpack/names.ts";
 
 export type Companion = {
@@ -403,6 +405,8 @@ export type ProbeInfo = {
   captions?: boolean;
   /** How many chapters and attached fonts; unset: not asked for. */
   chapters?: number;
+  /** Chapters that name an intro, a recap or the end credits. */
+  segmentChapters?: SegmentChapter[];
   fonts?: number;
   /** Bytes of what lies in the file beside picture, sound and subtitles, where ffprobe names them (attachments). */
   otherBytes?: number;
@@ -524,11 +528,28 @@ const audioFlags = (d: FfprobeStream["disposition"] = {}) => ({
   ...(d.descriptions ? { descriptions: true } : {}),
 });
 
+type FfprobeChapter = { start_time?: string; end_time?: string; tags?: { title?: string } };
+
+/** More chapters of one kind than any file has; the result is kept in the database. */
+const MAX_SEGMENT_CHAPTERS = 10;
+
+/** The chapters whose name says what they are, in seconds from the start of the file. */
+function segmentChaptersOf(json: { format?: { start_time?: string }; chapters?: FfprobeChapter[] }) {
+  const clock = Number(json.format?.start_time) || 0;
+  const at = (time?: string) => Math.max(0, Math.round((Number(time) - clock) * 1000) / 1000);
+  const found = (json.chapters ?? []).flatMap((c): SegmentChapter[] => {
+    const kind = namedSegment(c.tags?.title ?? "");
+    const [start, end] = [at(c.start_time), at(c.end_time)];
+    return kind && end > start ? [{ kind, start, end }] : [];
+  });
+  return found.length ? { segmentChapters: found.slice(0, MAX_SEGMENT_CHAPTERS) } : {};
+}
+
 /** Turns `ffprobe -print_format json -show_streams -show_format` output into release fields. */
 export function parseFfprobe(json: {
   streams?: FfprobeStream[];
-  format?: { duration?: string; bit_rate?: string; tags?: Record<string, string> };
-  chapters?: unknown[];
+  format?: { start_time?: string; duration?: string; bit_rate?: string; tags?: Record<string, string> };
+  chapters?: FfprobeChapter[];
 }): ProbeInfo {
   const streams = json.streams ?? [];
   // A cover picture is a "video" stream too, and may come first
@@ -572,6 +593,7 @@ export function parseFfprobe(json: {
     ...(dvProfile === undefined ? {} : { dvProfile }),
     ...(video?.closed_captions ? { captions: true } : {}),
     ...(json.chapters ? otherContent(streams, video) : {}),
+    ...segmentChaptersOf(json),
     // Asked for together: a run without chapters says nothing about attachments either
     ...(json.chapters
       ? { chapters: json.chapters.length, fonts: streams.filter((s) => s.codec_type === "attachment" && isFont(s)).length }

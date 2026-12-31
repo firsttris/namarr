@@ -1,10 +1,12 @@
 import type { FilmCollection, MediaInfo } from "@namarr/core";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { OPEN } from "./repo.ts";
 import type * as schema from "./schema.ts";
 import {
+  heardSegments,
   imdbRatings,
+  introdbSegments,
   libraryChoices,
   libraryCollections,
   libraryEpisodes,
@@ -765,6 +767,51 @@ export function replaceImdbRatings(db: AnyDb, rows: ImdbRating[]): void {
         .run();
   });
 }
+
+export type IntroDbSegmentRow = typeof introdbSegments.$inferSelect;
+
+export const listIntroDbSegments = (db: AnyDb, imdbId?: string): IntroDbSegmentRow[] =>
+  db
+    .select()
+    .from(introdbSegments)
+    .where(imdbId === undefined ? undefined : eq(introdbSegments.imdbId, imdbId))
+    .all();
+
+export const listIntroDbTitles = (db: AnyDb): string[] =>
+  db
+    .selectDistinct({ imdbId: introdbSegments.imdbId })
+    .from(introdbSegments)
+    .all()
+    .map((r) => r.imdbId);
+
+/** A whole download at once: what was not asked for this time goes. */
+export function replaceIntroDbSegments(db: AnyDb, rows: IntroDbSegmentRow[]): void {
+  db.transaction((tx) => {
+    tx.delete(introdbSegments).run();
+    for (let i = 0; i < rows.length; i += 500)
+      tx.insert(introdbSegments)
+        .values(rows.slice(i, i + 500))
+        .run();
+  });
+}
+
+export type HeardSegmentsRow = typeof heardSegments.$inferSelect;
+
+/** A millisecond off is the same file: a copy sets the time cut to the millisecond, the key is rounded. */
+export const getHeardSegments = (db: AnyDb, size: number, mtime: number): HeardSegmentsRow | undefined =>
+  db
+    .select()
+    .from(heardSegments)
+    .where(and(eq(heardSegments.size, size), between(heardSegments.mtime, mtime, mtime + 1)))
+    .orderBy(sql`abs(${heardSegments.mtime} - ${mtime})`)
+    .get();
+
+export const saveHeardSegments = (db: AnyDb, row: HeardSegmentsRow): void =>
+  void db
+    .insert(heardSegments)
+    .values(row)
+    .onConflictDoUpdate({ target: [heardSegments.size, heardSegments.mtime], set: { intro: row.intro, credits: row.credits } })
+    .run();
 
 export type OmdbRating = typeof omdbRatings.$inferSelect;
 

@@ -7,6 +7,7 @@ import { msg, partialOf, replaceFile } from "@namarr/core";
 import {
   type Db,
   getChecksum,
+  getHeardSegments,
   getLibraryFileById,
   listOperations,
   openDatabase,
@@ -117,6 +118,10 @@ describe.skipIf(!hasFfmpeg)("Vorspann finden", { timeout: 60_000 }, () => {
       expect(Math.abs(row.intro!.end - (38 + 11 * i))).toBeLessThan(2);
       expect(row.scan).toMatchObject({ keptIntro: false });
     }
+    // Kept for players, also after a restart
+    const first = await fs.stat(getLibraryFileById(db, ids[0]!)!.path);
+    const kept = getHeardSegments(db, first.size, Math.round(first.mtimeMs));
+    expect(kept?.intro).toEqual({ start: state.rows[0]!.intro!.start, end: state.rows[0]!.intro!.end, sure: true });
     // Searching changes nothing
     expect(await listing()).toEqual(["Show S01E01.mkv", "Show S01E02.mkv", "Show S01E03.mkv"]);
     expect(listOperations(db)).toEqual([]);

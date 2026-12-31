@@ -7,16 +7,18 @@
  */
 import { createHash } from "node:crypto";
 import * as path from "node:path";
-import { rankOf, trackLanguage } from "@namarr/core";
+import { NO_SKIP_TIMES, rankOf, type SkipTimes, skipTimes, trackLanguage } from "@namarr/core";
 import {
   allowedRoots,
   type Db,
   episodesOfFile,
+  getHeardSegments,
   getLibraryFileById,
   getLibraryTitle,
   getSettings,
   type LibraryFileRow,
   type LibraryTitleRow,
+  listIntroDbSegments,
   listLibraryEpisodes,
   listLibraryFileRefs,
   listLibraryFiles,
@@ -77,6 +79,9 @@ export type ApiFile = {
   subtitles: { language: string; codec?: string; external: boolean }[];
 };
 
+/** A file in the detail of a title: also when its intro, recap and end credits run. */
+export type ApiDetailFile = ApiFile & { segments: SkipTimes };
+
 export type ApiEpisode = {
   season: number;
   episode: number;
@@ -85,7 +90,7 @@ export type ApiEpisode = {
   runtime: number | null;
   overview: string | null;
   still: string | null;
-  files: ApiFile[];
+  files: ApiDetailFile[];
 };
 
 export type ApiSeason = {
@@ -114,7 +119,7 @@ type StoredDetail = ApiTitle & {
   trailer: string | null;
   ratings: ApiRatings;
   tmdbId: string | null;
-} & ({ kind: "movie"; files: ApiFile[] } | { kind: "series"; seasons: ApiSeason[] });
+} & ({ kind: "movie"; files: ApiDetailFile[] } | { kind: "series"; seasons: ApiSeason[] });
 
 export type ApiTitleDetail = StoredDetail & {
   /** Whether `GET /api/library/titles/:id/theme` has a song to play. */
@@ -259,6 +264,29 @@ export function apiFile(file: LibraryFileRow): ApiFile {
   };
 }
 
+/** Of one title's files. A file with several episodes has none. */
+function segmentsReader(db: Db, title: LibraryTitleRow, files: LibraryFileRow[]) {
+  const rows = title.imdbId ? listIntroDbSegments(db, title.imdbId) : [];
+  const byEpisode = groupBy(rows, (r) => `${r.season}x${r.episode}`);
+  // IntroDB counts seasons and episodes as aired; one entry per season (AniDB) counts on its own
+  const asAired = title.order === "aired" && !title.seasonsAsEntries;
+  // IntroDB speaks of the whole film
+  const known = (file: LibraryFileRow) => {
+    if (title.kind === "movie") return file.part === null && !isFilmExtra(title, file, files) ? byEpisode.get("-1x-1") : undefined;
+    return asAired ? byEpisode.get(episodesOfFile(file)[0] ?? "") : undefined;
+  };
+  return (file: LibraryFileRow): SkipTimes => {
+    if (title.kind === "series" && episodesOfFile(file).length > 1) return NO_SKIP_TIMES;
+    const media = file.media;
+    return skipTimes({
+      duration: media?.duration,
+      marks: media?.segmentChapters,
+      heard: media ? getHeardSegments(db, media.size, media.mtime) : undefined,
+      introdb: known(file)?.map((r) => ({ segment: r.segment, start: r.startMs / 1000, end: r.endMs === null ? null : r.endMs / 1000 })),
+    });
+  };
+}
+
 /** `titleDetail`, what is read from the disk for it and, the first time, what OMDb says about it. */
 export async function titleAnswer({ db, omdb }: Pick<Runtime, "db" | "omdb">, id: number): Promise<ApiTitleDetail | undefined> {
   const title = getLibraryTitle(db, id);
@@ -321,7 +349,9 @@ export function titleDetail(db: Db, id: number): StoredDetail | undefined {
     ratings: heldRatings(db, title),
     tmdbId: title.tmdbId,
   };
-  if (title.kind === "movie") return { ...head, kind: "movie", files: files.map(apiFile) };
+  const segments = segmentsReader(db, title, files);
+  const detailFile = (file: LibraryFileRow): ApiDetailFile => ({ ...apiFile(file), segments: segments(file) });
+  if (title.kind === "movie") return { ...head, kind: "movie", files: files.map(detailFile) };
 
   const byEpisode = new Map<string, LibraryFileRow[]>();
   // A file with several episodes appears at each of them
@@ -341,7 +371,7 @@ export function titleDetail(db: Db, id: number): StoredDetail | undefined {
         runtime: e?.runtime ?? null,
         overview: e?.overview ?? null,
         still: e?.still ?? null,
-        files: own.map(apiFile),
+        files: own.map(detailFile),
       };
     })
     .sort((a, b) => a.season - b.season || a.episode - b.episode);

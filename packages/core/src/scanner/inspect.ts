@@ -28,6 +28,7 @@ export type MediaInfo = {
   dvProfile?: number;
   captions?: boolean;
   chapters?: number;
+  segmentChapters?: ProbeInfo["segmentChapters"];
   fonts?: number;
   otherBytes?: number;
   otherUnsized?: boolean;
@@ -103,6 +104,7 @@ export async function inspectVideo(
       dvProfile: info.dvProfile,
       captions: info.captions,
       chapters: info.chapters,
+      segmentChapters: info.segmentChapters,
       fonts: info.fonts,
       otherBytes: info.otherBytes,
       otherUnsized: info.otherUnsized,
