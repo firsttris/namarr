@@ -191,6 +191,19 @@ describe("Zustand der Dateien", () => {
       await add("neu.mkv");
       const unread: Record<string, number> = {};
       let later: Promise<void> | undefined;
+      // ffprobe takes far longer than looking at a file: an old one answers only once the unread one is stored. Both
+      // readers held at old ones while the awaited files are unread means that those were passed over: go on, and fail below
+      const read = (name: string) => listLibraryFiles(db, id).some((f) => f.path.endsWith(name) && f.media);
+      const held: string[] = [];
+      let passedOver = false;
+      const answerAfter = async (name: string) => {
+        held.push(name);
+        while (!read(name) && !passedOver) {
+          passedOver = held.length === 2 && !held.some(read);
+          await new Promise((r) => setImmediate(r));
+        }
+        held.splice(held.indexOf(name), 1);
+      };
       const running: LibraryInspector = new LibraryInspector({
         db,
         bus: new EventBus(),
@@ -200,9 +213,10 @@ describe("Zustand der Dateien", () => {
           probed.push(name);
           unread[name] = running.state.unread;
           if (name === "alt1.mkv") {
+            await answerAfter("neu.mkv");
             await add("spaeter.mkv");
             later = running.run([id]);
-          }
+          } else if (name.startsWith("alt")) await answerAfter("spaeter.mkv");
           return verdict(["ger"]);
         },
         hasProbe: async () => true,
