@@ -37,6 +37,12 @@
   ],
   packageRules: [
     {
+      // Has to be the version @speicherstadt/mcp pins: with two copies of the SDK their types do not match.
+      // Raise it by hand together with a new @speicherstadt/mcp.
+      matchPackageNames: ["@modelcontextprotocol/server"],
+      enabled: false,
+    },
+    {
       // YouTube changes often and an old yt-dlp stops working: a pull request for each release, not once a month.
       // Its version is a date, so a new year would otherwise wait in the dashboard as a major.
       matchPackageNames: ["yt-dlp/yt-dlp"],
