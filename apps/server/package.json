@@ -12,7 +12,7 @@
     "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@namarr/core": "workspace:*",
     "@namarr/db": "workspace:*",
     "@namarr/providers": "workspace:*",
