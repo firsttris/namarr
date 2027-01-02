@@ -60,8 +60,6 @@ collections, and for everything else (photos, scans) rules like in ReNamer.
 - **Undo, always**: per file, per job or everything since a day, as long as the target is unchanged
 - **Your library at a glance**: what is missing, there twice or wrongly named, what could be better and what takes
   the space
-- **Missing or not good enough? Search for it**: with [Quasarr](https://firsttris.github.io/namarr/automation.html#quasarr)
-  connected, find missing films and episodes or a better version, load them on a click and compare before you replace
 - **Your names, your format**: Plex, Jellyfin, Emby and Kodi built in, or your own template, or the format
   **detected from your existing library**
 
@@ -79,7 +77,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
 | ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style steps (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rules as YAML |
 | 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
-| 🔎 [Search and download](https://firsttris.github.io/namarr/automation.html#quasarr) | Optional, through your own [Quasarr](https://github.com/rix1337/Quasarr): search missing films, episodes and seasons, or a better version with each release judged against your file; the download is renamed on its own, or [compared with the old file](https://firsttris.github.io/namarr/library.html#find-and-replace-a-better-version) before it replaces it |
+| 🔎 [Quasarr](https://firsttris.github.io/namarr/automation.html#quasarr) | Optional connection to [Quasarr](https://github.com/rix1337/Quasarr), a separate program you run yourself, for content you may download: search missing films, episodes and seasons, or a better version with each release judged against your file; the download is renamed on its own, or [compared with the old file](https://firsttris.github.io/namarr/library.html#find-and-replace-a-better-version) before it replaces it |
 | 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
 | 📦 [Packed downloads](https://firsttris.github.io/namarr/automation.html#packed-downloads) | Takes videos and subtitles out of RAR, ZIP and 7z archives, also in volumes, and leaves the archives for seeding |
 | 📁 [Folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
@@ -256,11 +254,14 @@ tell you so ([Automation](https://firsttris.github.io/namarr/automation.html)).
 </details>
 
 <details>
-<summary><b>Can namarr download missing episodes or better versions?</b></summary>
+<summary><b>Does namarr download anything?</b></summary>
 
-Yes, if you connect [Quasarr](https://github.com/rix1337/Quasarr), which searches your sites and hands the links to
-JDownloader, pyLoad or [Haul](https://github.com/firsttris/haul). namarr searches and loads only when you ask for it, and
-a better version replaces your file only after you have compared the two
+No films or episodes by itself: namarr comes with none, and with no sites or links to get them from. It can fetch
+subtitles and, if you turn it on, [theme songs](https://firsttris.github.io/namarr/library.html#fetching-missing-ones).
+
+You can connect [Quasarr](https://github.com/rix1337/Quasarr), a separate program you set up yourself, and pass searches
+and downloads to it, only when you, or an AI agent you asked, start them. **Use it only for what you may download where you
+live.** To replace a file with a better version, compare the two first
 ([Quasarr](https://firsttris.github.io/namarr/automation.html#quasarr),
 [Could be better](https://firsttris.github.io/namarr/library.html#could-be-better)).
 </details>
@@ -361,7 +362,8 @@ their skills in [`.agents/skills`](.agents/skills).
 
 <sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors<br>
 Changed versions you pass on or run for others must offer their source code under the AGPL; a commercial license without these obligations is available via <a href="https://teufel-it.de">teufel-it.de</a>.<br>
-namarr is not affiliated with TMDB, TheTVDB, TVmaze, AniDB, FileBot, ReNamer, Sonarr or Radarr.<br>
+namarr is not affiliated with TMDB, TheTVDB, TVmaze, AniDB, FileBot, ReNamer, Sonarr, Radarr or Quasarr.<br>
+namarr contains and provides no media. You are responsible for having the rights to what you download and manage with it.<br>
 This product uses the TMDB API but is not endorsed or certified by TMDB.</sub>
 
 </div>
