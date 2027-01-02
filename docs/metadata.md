@@ -67,10 +67,10 @@ by IMDb and TMDB IDs, TVmaze by TVDB and IMDb IDs.
 
 ## Titles from the release folder
 
-Scene releases often shorten the file name while the folder has the full one:
+Sometimes the file name is short while the folder has the full one:
 
 ```
-The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-TVS/tvs-tmithc-1080p-301.mkv
+The.Man.in.the.High.Castle.S03E01.German.1080p.WEB.x264-GRP/grp-tmithc-1080p-301.mkv
 ```
 
 When the file name finds nothing, namarr searches by the folder name, if it is a release name (not *Downloads* or
@@ -81,12 +81,12 @@ else it waits.
 <summary>What counts as confirmation</summary>
 
 - A release name has a year, season or episode together with resolution, source or codec. Without a year
-  (`Jack.Reacher.German.1080p.BluRay.x264-RSG`) it is only a suggestion, and only for a short or scrambled file name.
+  (`Jack.Reacher.German.1080p.BluRay.x264-GRP`) it is only a suggestion, and only for a short or scrambled file name.
 - Confirmed: the season behind the release group's name, or the same season or episode in a file with no title of its own
   or a short form of the folder's.
 - Short forms are initials, the start or whole words of the title behind the group, which may be shortened too
-  (`rsg-totoro.mkv` for *Mein Nachbar Totoro*, `r-hannibal.s02e01.mkv` from RIPLEY).
-- A film also when the file has exactly its title in another language (`gma-itendswithus.mkv` in
+  (`grp-totoro.mkv` for *Mein Nachbar Totoro*, `g-hannibal.s02e01.mkv` from GRP).
+- A film also when the file has exactly its title in another language (`grp-itendswithus.mkv` in
   *Nur noch ein einziges Mal*).
 - `Another.Show.S01E01` in the folder of `Show.S01E01` waits.
 - If several files would become the same movie or episode, they wait. Only one named exactly like the folder (in full or
