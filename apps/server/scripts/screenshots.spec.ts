@@ -29,9 +29,13 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });
 
-/** Pictures load on their own, after the page */
-const picturesLoaded = (page: Page) =>
-  expect.poll(() => page.locator("main img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).complete))).toBe(true);
+/** Pictures load on their own, after the page: so many are there, none is broken, and all are ready to paint */
+async function picturesLoaded(page: Page, count: number) {
+  const images = page.locator("main img");
+  await expect(images).toHaveCount(count);
+  await expect.poll(() => images.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await images.evaluateAll((all) => Promise.all(all.map((i) => (i as HTMLImageElement).decode())));
+}
 
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(DOCS, `screenshot-${name}.png`), animations: "disabled", caret: "hide" });
@@ -98,8 +102,7 @@ test("rename page with a season of Severance", async ({ page }) => {
   setPosters();
   await page.reload();
   await expect(grid.getByText("Hallo, Frau Cobel").first()).toBeVisible();
-  await expect(page.locator("main img").first()).toBeVisible();
-  await picturesLoaded(page);
+  await picturesLoaded(page, 1);
   await page.mouse.move(0, 0);
   await shot(page, "workbench");
 
@@ -114,7 +117,7 @@ test("inbox with two matches waiting for approval", async ({ page }) => {
   await expect(page.getByText("Dune").first()).toBeVisible();
   await expect(page.getByText("The Office").first()).toBeVisible();
   await page.waitForLoadState("networkidle");
-  await picturesLoaded(page);
+  await picturesLoaded(page, 2);
   await page.mouse.move(0, 0);
   await shot(page, "inbox");
 });
@@ -132,6 +135,7 @@ test("dashboard", async ({ page }) => {
   await expect(page.getByText("Renamed today")).toBeVisible();
   await expect(page.getByText("Waiting for approval")).toBeVisible();
   await page.waitForLoadState("networkidle");
+  await picturesLoaded(page, 3);
   await shot(page, "dashboard");
 });
 
@@ -148,16 +152,15 @@ test("library with films and series, and its albums", async ({ page }) => {
   setPosters();
   await page.reload();
   await expect(page.getByRole("link", { name: /Frieren/ })).toBeVisible();
-  await expect(page.locator("main img")).toHaveCount(7);
   await page.waitForLoadState("networkidle");
-  await picturesLoaded(page);
+  await picturesLoaded(page, 7);
   await page.mouse.move(0, 0);
   await shot(page, "library");
 
   await page.getByRole("button", { name: /^Music/ }).click();
   await expect(page.getByRole("link", { name: /Static Garden/ })).toBeVisible();
   await page.waitForLoadState("networkidle");
-  await picturesLoaded(page);
+  await picturesLoaded(page, 5);
   await page.mouse.move(0, 0);
   await shot(page, "albums");
 });
