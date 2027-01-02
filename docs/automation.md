@@ -189,7 +189,7 @@ Releases that look like another title, season or episode are marked. A title wit
 2. In namarr, enter both under **Settings → Quasarr** and press **Test connection**. Between containers, use the
    container's name (`http://quasarr:8080`), not `localhost`.
 3. In Quasarr, connect Radarr (**Settings → Radarr**) for film searches and Sonarr (**Settings → Sonarr**) for series.
-   Without them Quasarr refuses these searches, and **Test connection** does not tell you. You have neither? namarr
+   Without them Quasarr refuses these searches; **Test connection** says what is missing. You have neither? namarr
    answers in their place:
     - Make a token under **Settings → API access** that may do *Title lookups only (Quasarr / Arr)*.
     - Enter namarr's address and this token in Quasarr as URL and API key of both.

@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { createJob, isQuasarrManagedPath, openDatabase, setSettings, upsertLibraryTitle } from "@namarr/db";
 import { describe, expect, it } from "vitest";
 import { EventBus } from "../src/server/events.server.ts";
-import { evaluateRelease, fileContradictsHint, QuasarrService, sortReleases } from "../src/server/quasarr.server.ts";
+import { evaluateRelease, fileContradictsHint, QuasarrClient, QuasarrService, sortReleases } from "../src/server/quasarr.server.ts";
 
 const silentLog = { info: () => {}, warn: () => {}, error: () => {} };
 
@@ -43,6 +43,19 @@ describe("Stufen 3 & 4: Quasarr-Suche, Polling mit ETag und Import", () => {
     expect(fileContradictsHint("/downloads/completely_random_S01E02.mkv", hint)).toBe(true);
     expect(fileContradictsHint("/downloads/Breaking.Bad.S02E01.1080p.mkv", hint)).toBe(true);
     expect(fileContradictsHint("/downloads/Breaking.Bad.S01E09.1080p.mkv", hint)).toBe(true);
+  });
+
+  it("sagt bei der Verbindungsprüfung nichts über eine Kategorie, die Quasarr nicht aufführt", async () => {
+    // native-api.md: only categories at least one source supports are listed, so a missing one says nothing of Radarr
+    const answer = (async (url: string) =>
+      Response.json(
+        url.endsWith("/categories")
+          ? { search: [{ id: 5000, name: "TV", search: { available: false } }] }
+          : { api_version: "1", server: { name: "Quasarr" } },
+      )) as unknown as typeof fetch;
+    const result = await new QuasarrClient({ url: "http://quasarr.local:8080", apiKey: "k" }, answer).testConnection();
+    expect(result.ok).toBe(true);
+    expect(result.searchAvailable).toEqual({ movies: undefined, tv: false });
   });
 
   it("pollt Downloads mit ETag, behandelt CAPTCHA/offline, startet Import mit Pfad-Mapping und sperrt Watch-Folder", async () => {

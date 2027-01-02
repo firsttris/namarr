@@ -35,7 +35,7 @@ export type QuasarrConnectionTest = {
   apiVersion?: string;
   healthStatus?: string;
   downloaderConnected?: boolean;
-  searchAvailable?: { movies: boolean; tv: boolean };
+  searchAvailable?: { movies?: boolean; tv?: boolean };
   error?: string;
 };
 
@@ -269,7 +269,7 @@ export class QuasarrClient {
         if (dlCheck && typeof dlCheck.ok === "boolean") downloaderConnected = dlCheck.ok;
       }
 
-      let searchAvailable: { movies: boolean; tv: boolean } | undefined;
+      let searchAvailable: QuasarrConnectionTest["searchAvailable"];
       if (catRes?.ok) {
         const cats = (await catRes.json()) as {
           search?: { id: number; available?: boolean }[];
@@ -278,7 +278,7 @@ export class QuasarrClient {
         const list = cats.categories ?? cats.search ?? [];
         const findAvail = (id: number) => {
           const entry = list.find((c) => c.id === id);
-          if (!entry) return false;
+          if (!entry) return undefined;
           if ("search" in entry && entry.search && typeof entry.search.available === "boolean") return entry.search.available;
           if ("available" in entry && typeof entry.available === "boolean") return entry.available;
           return true;

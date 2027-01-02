@@ -9,6 +9,8 @@ const root = path.resolve("e2e/.tmp/downloads");
 const base = "http://127.0.0.1:8478";
 let proc: ChildProcess;
 let quasarr: http.Server;
+/** Which searches the stand-in offers, as Quasarr does with Radarr and Sonarr connected. */
+let available = { movies: true, tv: true };
 test.use({ storageState: { cookies: [], origins: [] }, baseURL: base });
 
 const SEEDED = [
@@ -25,8 +27,16 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(root, "movies"), { recursive: true });
   fs.mkdirSync(path.join(root, "config"), { recursive: true });
   quasarr = http
-    .createServer((_req, res) => {
+    .createServer((req, res) => {
       res.setHeader("content-type", "application/json");
+      if (req.url === "/api/v1") return res.end(JSON.stringify({ api_version: "1", server: { name: "Quasarr" } }));
+      if (req.url === "/api/v1/categories") {
+        const search = [
+          { id: 2000, name: "Movies", search: { available: available.movies } },
+          { id: 5000, name: "TV", search: { available: available.tv } },
+        ];
+        return res.end(JSON.stringify({ search }));
+      }
       const items = SEEDED.map((d) => ({
         id: d.id,
         title: d.title,
@@ -163,4 +173,28 @@ test("Alle Jobs: von der Übersicht in die Liste, zum Job und zurück mit den Fi
   await page.getByRole("link", { name: "Alle Jobs" }).click();
   await expect(page).toHaveURL(/view=jobs&state=review/);
   await expect(page.getByText("1 Job", { exact: true })).toBeVisible();
+});
+
+test("Einstellungen: Die Verbindungsprüfung sagt, wenn Quasarr ohne Radarr oder Sonarr nicht suchen kann", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings?tab=quasarr");
+  const check = page.getByRole("button", { name: "Verbindung prüfen" });
+  const answer = page.getByRole("tabpanel").getByRole("status");
+  const noFilms = "Filme kann Quasarr noch nicht suchen: Verbinde dort Radarr.";
+  const noSeries = "Serien kann Quasarr noch nicht suchen: Verbinde dort Sonarr.";
+
+  available = { movies: false, tv: true };
+  await check.click();
+  await expect(answer).toContainText("Verbunden mit Quasarr");
+  await expect(answer).toContainText(noFilms);
+  await expect(answer).not.toContainText(noSeries);
+
+  available = { movies: true, tv: false };
+  await check.click();
+  await expect(answer).toContainText(noSeries);
+  await expect(answer).not.toContainText(noFilms);
+
+  available = { movies: true, tv: true };
+  await check.click();
+  await expect(answer).toHaveText("Verbunden mit Quasarr (DDL API 1).");
 });
