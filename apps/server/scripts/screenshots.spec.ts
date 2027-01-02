@@ -95,6 +95,11 @@ test("rename page with a season of Severance", async ({ page }) => {
   const grid = page.getByRole("grid");
   await expect(grid.getByText("Skipped: sample file")).toBeVisible();
   await expect(grid.getByText("Hallo, Frau Cobel").first()).toBeVisible();
+  setPosters();
+  await page.reload();
+  await expect(grid.getByText("Hallo, Frau Cobel").first()).toBeVisible();
+  await expect(page.locator("main img").first()).toBeVisible();
+  await picturesLoaded(page);
   await page.mouse.move(0, 0);
   await shot(page, "workbench");
 
