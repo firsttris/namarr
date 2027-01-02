@@ -79,7 +79,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | 🧩 [Naming formats](https://firsttris.github.io/namarr/workbench.html#formats) | Template language with live example, built in: Plex, Jellyfin, Emby, Kodi, own formats per kind, **detect the format of your existing library** |
 | ✏️ [Rules](https://firsttris.github.io/namarr/workbench.html#rules) | 16 ReNamer-style steps (replace, regex, numbering, clean up …), photos by EXIF date, tags as values, rules as YAML |
 | 📥 [Watch folders](https://firsttris.github.io/namarr/automation.html#watch-folders) · [Inbox](https://firsttris.github.io/namarr/automation.html#inbox) | Wait for finished downloads, one job per season pack or album, auto threshold, uncertain matches wait for your approval |
-| 🔎 [Search and download](https://firsttris.github.io/namarr/automation.html#quasarr) | Optional, through your own [Quasarr](https://github.com/rix1337/Quasarr): search missing films, episodes and seasons or a better version, each release judged against your file; the download is renamed on its own, or [compared with the old file](https://firsttris.github.io/namarr/library.html#find-and-replace-a-better-version) before it replaces it |
+| 🔎 [Search and download](https://firsttris.github.io/namarr/automation.html#quasarr) | Optional, through your own [Quasarr](https://github.com/rix1337/Quasarr): search missing films, episodes and seasons, or a better version with each release judged against your file; the download is renamed on its own, or [compared with the old file](https://firsttris.github.io/namarr/library.html#find-and-replace-a-better-version) before it replaces it |
 | 🔗 [Download clients](https://firsttris.github.io/namarr/automation.html#download-client-hook) | Hook for qBittorrent, SABnzbd and NZBGet, path mapping between containers |
 | 📦 [Packed downloads](https://firsttris.github.io/namarr/automation.html#packed-downloads) | Takes videos and subtitles out of RAR, ZIP and 7z archives, also in volumes, and leaves the archives for seeding |
 | 📁 [Folders](https://firsttris.github.io/namarr/installation.html#folders-and-libraries) | One default folder each for movies, series and music, move, copy or rename in place, folder browser for every path |
@@ -88,7 +88,7 @@ Short per area; the details are on the linked page of the [documentation](https:
 | ▶️ [Watch](https://firsttris.github.io/namarr/library.html#in-an-external-player) | Preview in the browser, or open the unchanged file in VLC, mpv and other players over a short-lived link |
 | 🔔 [After a job](https://firsttris.github.io/namarr/automation.html#after-a-job) | Library refresh for Jellyfin, Emby and Plex, notifications via ntfy, Gotify, Telegram, Discord or webhook |
 | 💬 [Subtitles](https://firsttris.github.io/namarr/automation.html#missing-subtitles) | Missing subtitles from OpenSubtitles in your languages, by file hash or title ID, with your own account; [fits their times](https://firsttris.github.io/namarr/library.html#check-subtitles) to the sound |
-| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: run the library from a chat (rename, clean up into the trash, with [Quasarr](https://firsttris.github.io/namarr/automation.html#quasarr) also find and load what is missing or better), with preview and undo |
+| 🤖 [AI agents](https://firsttris.github.io/namarr/automation.html#ai-agents-mcp) | MCP server: run the library from a chat (rename, see what is missing or could be better and load it with [Quasarr](https://firsttris.github.io/namarr/automation.html#quasarr), clean up into the trash), with preview and undo |
 
 Also: [REST API and live events](https://firsttris.github.io/namarr/installation.html#health-and-live-events),
 [health check](https://firsttris.github.io/namarr/installation.html#health-and-live-events) for Docker and Quadlet,
@@ -268,8 +268,8 @@ a better version replaces your file only after you have compared the two
 <details>
 <summary><b>Can I use Claude or other agents with namarr?</b></summary>
 
-Yes, over MCP, and it can run the library from a chat: rename with preview and undo, clean up into the trash, and with
-Quasarr connected find and load what is missing or better. Nothing is deleted for good from there, and `NAMARR_MCP=readonly` leaves
+Yes, over MCP, and it can run the library from a chat: rename with preview and undo, clean up into the trash, see what
+is missing or could be better, and load it with Quasarr connected. Nothing is deleted for good from there, and `NAMARR_MCP=readonly` leaves
 out every tool that changes files or starts a download.
 
 ```bash

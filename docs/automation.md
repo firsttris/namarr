@@ -175,7 +175,7 @@ asked, start it.
 | a missing episode or season | the series' page: **Search** at the episode, **Search season** |
 | a missing film of a series | **Search** under [Film series](library.md#film-series) or on the page of a film you have from it |
 | a better file in place of yours | [Could be better](library.md#find-and-replace-a-better-version): **Find better** |
-| another version next to yours | the film's page: **Search** or **Find another version** |
+| another version next to yours | the film's page: **Search** or **Find another version**; a series' page: **Find another version** in an unfolded episode that falls short |
 
 Releases that look like another title, season or episode are marked. A title without an IMDb ID cannot be searched.
 
@@ -184,29 +184,27 @@ Releases that look like another title, season or episode are marked. A title wit
 1. In Quasarr, copy URL and API key from **Settings → Add Quasarr to your apps**.
 2. In namarr, enter both under **Settings → Quasarr** and press **Test connection**. Between containers, use the
    container's name (`http://quasarr:8080`), not `localhost`.
-3. Make sure namarr sees the folder your downloader saves to: it has to lie in one of the
+3. In Quasarr, connect Radarr (**Settings → Radarr**) for film searches and Sonarr (**Settings → Sonarr**) for series.
+   Without them Quasarr refuses these searches, and **Test connection** does not tell you. You have neither? namarr
+   answers in their place:
+    - Make a token under **Settings → API access** that may do *Title lookups only (Quasarr / Arr)*.
+    - Enter namarr's address and this token in Quasarr as URL and API key of both.
+    - namarr needs a [TMDB key](metadata.md) for it.
+4. Make sure namarr sees the folder your downloader saves to: it has to lie in one of the
    [folders](installation.md#folders-and-libraries). If the downloader knows it under another path, add a
    **Path mapping**, such as `/downloads` → `/data/downloads` (`NAMARR_PATH_MAP` counts too).
-4. Optional: **After sorting in Quasarr** removes the finished entry there, with or without its files. By default it
+5. Optional: **After sorting in Quasarr** removes the finished entry there, with or without its files. By default it
    stays.
-5. **Save.**
+6. **Save** in namarr.
 
 ### What happens to a download
 
-- **Progress**, captchas and failed downloads are in the [inbox](#inbox) under **Downloads**.
+- **While it loads**, follow it in the [inbox](#inbox) under **Downloads**.
 - **Once it is complete**, namarr unpacks it if needed and moves it to your default library. Matches below 90 % wait in
   the inbox.
-- **Another version** of something you have goes next to the old file.
+- **Another version** of a film or episode you have goes next to the old file. From a season pack, an episode whose
+  target file exists already is skipped.
 - **A better version** you searched under *Could be better* waits until you have compared it with your file.
-
-<details>
-<summary>Quasarr asks for Radarr or Sonarr</summary>
-
-Some sites need them to look up titles. namarr can answer in their place: make a token under **Settings → API access**
-that may do *Title lookups only (Quasarr / Arr)*, and enter namarr's address and this token in Quasarr as URL and API key
-of Radarr and Sonarr. namarr needs a [TMDB key](metadata.md) for it.
-
-</details>
 
 ## AI agents (MCP)
 

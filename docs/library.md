@@ -200,7 +200,7 @@ Worst quality comes first (resolution, source, bit rate, size); click a column t
 ### Find and replace a better version
 
 This needs [Quasarr](automation.md#quasarr) (the list works without). **Find better** searches, only when
-you click, a film, an episode or a season pack. A title without an IMDb ID can't be searched.
+you click, a film, an episode or a season pack.
 
 - Each release gets a verdict: better, better but very large (20 GB and more and four times your file), not better,
   unclear, or careful (filmed in a cinema, or another title, season or episode). 3D, MD/LD sound or screener is never
