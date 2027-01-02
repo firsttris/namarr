@@ -256,10 +256,12 @@ tell you so ([Automation](https://firsttris.github.io/namarr/automation.html)).
 <details>
 <summary><b>Does namarr download anything?</b></summary>
 
-Not films or episodes by itself: namarr comes with no content, no sources and no links. You can connect
-[Quasarr](https://github.com/rix1337/Quasarr), an independent program you set up yourself, and pass searches and downloads
-to it on a click. **Use it only for what you may download where you live.** A better version replaces your file only after
-you have compared the two
+No films or episodes by itself: namarr comes with none, and with no sites or links to get them from. It can fetch
+subtitles and, if you turn it on, [theme songs](https://firsttris.github.io/namarr/library.html#fetching-missing-ones).
+
+You can connect [Quasarr](https://github.com/rix1337/Quasarr), a separate program you set up yourself, and pass searches
+and downloads to it, only when you, or an AI agent you asked, start them. **Use it only for what you may download where you
+live.** To replace a file with a better version, compare the two first
 ([Quasarr](https://firsttris.github.io/namarr/automation.html#quasarr),
 [Could be better](https://firsttris.github.io/namarr/library.html#could-be-better)).
 </details>
