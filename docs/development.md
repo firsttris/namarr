@@ -113,8 +113,9 @@ After a change to the look, run **Update screenshots** (Actions → Run workflow
 `docs/screenshot-*.png` and commits the ones that changed.
 
 Locally, `bun run docs:screenshots` does the same from the demo backend (`apps/server/scripts/screenshots.spec.ts`,
-fake files from `scripts/screenshots-setup.ts`) and renders `docs/social-preview.png`; `bun run docs:social-preview`
-renders only that. The fake files go to `/data`; `SHOTS_DATA=/tmp/namarr-shots` puts them elsewhere.
+fake files from `scripts/screenshots-setup.ts`, drawn posters from `scripts/screenshots-posters.ts`) and renders
+`docs/social-preview.png`; `bun run docs:social-preview` renders only that. The fake files go to `/data`;
+`SHOTS_DATA=/tmp/namarr-shots` puts them elsewhere.
 
 ## AppImage
 

@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { servePosters, setPosters } from "./screenshots-posters";
 import { shotsData } from "./screenshots-setup";
 
 /**
@@ -7,7 +8,8 @@ import { shotsData } from "./screenshots-setup";
  * docs/screenshot-library.png and docs/screenshot-albums.png, and
  * docs/screenshot-inbox.png and docs/screenshot-history.png for the AppImage catalog (its AppStream
  * metadata in packaging/appimage), in English,
- * from the demo backend (offline catalog) and the fake files of scripts/screenshots-setup.ts:
+ * from the demo backend (offline catalog), the fake files of scripts/screenshots-setup.ts and the drawn posters of
+ * scripts/screenshots-posters.ts:
  * three library folders, two watch folders, three hook jobs (one renamed right away, two waiting in the
  * inbox), a season of Severance on the rename page, then the library. Run: bun run docs:screenshots
  */
@@ -19,12 +21,17 @@ const at = (...segments: string[]) => path.join(shotsData, ...segments);
 
 // The account of playwright.screenshots.config.ts
 test.beforeEach(async ({ page }) => {
+  await servePosters(page);
   await page.goto("/login");
   await page.getByLabel("User name").fill("demo");
   await page.getByLabel("Password", { exact: true }).fill("demo-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });
+
+/** Pictures load on their own, after the page */
+const picturesLoaded = (page: Page) =>
+  expect.poll(() => page.locator("main img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).complete))).toBe(true);
 
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(DOCS, `screenshot-${name}.png`), animations: "disabled", caret: "hide" });
@@ -76,6 +83,7 @@ test("download-client hook: one renamed, two for the inbox", async ({ page }) =>
       .poll(async () => (await (await request.get(`/api/jobs/${jobId}`)).json()).status, { timeout: 15_000 })
       .not.toMatch(/^(queued|running)$/);
   }
+  setPosters();
 });
 
 test("rename page with a season of Severance", async ({ page }) => {
@@ -101,6 +109,7 @@ test("inbox with two matches waiting for approval", async ({ page }) => {
   await expect(page.getByText("Dune").first()).toBeVisible();
   await expect(page.getByText("The Office").first()).toBeVisible();
   await page.waitForLoadState("networkidle");
+  await picturesLoaded(page);
   await page.mouse.move(0, 0);
   await shot(page, "inbox");
 });
@@ -131,17 +140,19 @@ test("library with films and series, and its albums", async ({ page }) => {
   const done = page.getByRole("status").filter({ hasText: "new files" });
   await expect(done).toBeVisible({ timeout: 60_000 });
   await done.locator("..").getByRole("button", { name: "Hide" }).click();
+  setPosters();
+  await page.reload();
   await expect(page.getByRole("link", { name: /Frieren/ })).toBeVisible();
+  await expect(page.locator("main img")).toHaveCount(7);
   await page.waitForLoadState("networkidle");
+  await picturesLoaded(page);
   await page.mouse.move(0, 0);
   await shot(page, "library");
 
   await page.getByRole("button", { name: /^Music/ }).click();
   await expect(page.getByRole("link", { name: /Static Garden/ })).toBeVisible();
   await page.waitForLoadState("networkidle");
-  await expect
-    .poll(() => page.locator("main img").evaluateAll((images) => images.every((i) => (i as HTMLImageElement).complete)))
-    .toBe(true);
+  await picturesLoaded(page);
   await page.mouse.move(0, 0);
   await shot(page, "albums");
 });
