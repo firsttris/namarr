@@ -165,12 +165,14 @@ The API takes a [token](installation.md#sign-in), not your user and password; ch
 
 ## Quasarr
 
-Optional: connect [Quasarr](https://github.com/rix1337/Quasarr), a separate program you run yourself, and start its searches and downloads from namarr. Quasarr works with the sites and the downloader you set up there. Nothing is
+Optional: connect [Quasarr](https://github.com/rix1337/Quasarr), a separate program you run yourself, and
+start its searches and downloads from namarr. Quasarr works with the sites and the downloader you set up there. Nothing is
 searched or loaded until you, or an [AI agent](#ai-agents-mcp) you asked, start it.
 
 > [!WARNING]
-> **Download only what you may.** namarr comes with no films or series and no sites or links to download them from, and does
-> not check the rights to what Quasarr finds. Films and series are usually protected by copyright; what is allowed depends on where you live.
+> **Download only what you may.** namarr comes with no films or series and no sites or links to download them from,
+> and does not check the rights to what Quasarr finds. Films and series are usually protected by copyright; what is
+> allowed depends on where you live.
 
 | You want | Where |
 |---|---|
