@@ -1219,6 +1219,8 @@
   "settings_quasarrAfterDelete": "Remove entry and files",
   "settings_quasarrTest": "Test connection",
   "settings_quasarrTestOk": "Connected to {server} (DDL API {version}).",
+  "settings_quasarrTestNoMovies": "Quasarr cannot search for films yet: connect Radarr there.",
+  "settings_quasarrTestNoSeries": "Quasarr cannot search for series yet: connect Sonarr there.",
   "settings_quasarrTestFailed": "Quasarr unreachable: {error}",
   "library_tabUpcoming": "Upcoming",
   "library_filterAll": "Everything",

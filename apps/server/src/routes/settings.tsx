@@ -421,14 +421,21 @@ function SettingsPage() {
               {m.settings_quasarrTest()}
             </Button>
             {quasarrTest && quasarrTest !== "pending" && (
-              <span role="status" className={cx("text-[13px]", quasarrTest.ok ? "text-ok" : "text-danger")}>
+              <div role="status" className={cx("text-[13px]", quasarrTest.ok ? "text-ok" : "text-danger")}>
                 {quasarrTest.ok
                   ? m.settings_quasarrTestOk({
                       server: quasarrTest.serverName ?? "Quasarr",
                       version: quasarrTest.apiVersion ?? "1",
                     })
                   : m.settings_quasarrTestFailed({ error: quasarrTest.error ?? "" })}
-              </span>
+                {/* Connected, and yet every search would fail */}
+                {quasarrTest.ok && quasarrTest.searchAvailable?.movies === false && (
+                  <p className="m-0 text-danger">{m.settings_quasarrTestNoMovies()}</p>
+                )}
+                {quasarrTest.ok && quasarrTest.searchAvailable?.tv === false && (
+                  <p className="m-0 text-danger">{m.settings_quasarrTestNoSeries()}</p>
+                )}
+              </div>
             )}
           </div>
           <Field label={m.settings_quasarrAfterImport()} htmlFor="s-quasarr-after">
