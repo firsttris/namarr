@@ -15,7 +15,7 @@ namarr renames movies, series, anime and music on your own server. New here? Sta
 | [Installation](installation.md) | Docker, Podman or AppImage, sign-in, folders, updates |
 | [On a NAS](nas.md) | Synology, Unraid and TrueNAS from a template |
 | [Rename](workbench.md) | Preview, conflicts, undo, naming formats, rules, music |
-| [Automation](automation.md) | Watch folders, inbox, download clients, AI agents, notifications |
+| [Automation](automation.md) | Watch folders, inbox, download clients, Quasarr, AI agents, notifications |
 | [Library](library.md) | What is missing or wrong, what could be better, what takes the space |
 | [Metadata sources](metadata.md) | Where names and descriptions come from, and how a match is found |
 | [Development](development.md) | Setup, checks, architecture, releases |

@@ -143,7 +143,7 @@ Scripts, [download clients](automation.md#download-client-hook) and [MCP clients
 | The token may | It can only |
 |---|---|
 | *only hand over downloads* | start a job (`POST /api/jobs`) and ask about it (`GET /api/jobs/<id>`): for a download client |
-| *Title lookups only (Quasarr / Arr)* | answer the Radarr and Sonarr style lookups (`/api/v3/…`), also with `X-Api-Key` |
+| *Title lookups only (Quasarr / Arr)* | answer the Radarr and Sonarr style lookups (`/api/v3/…`), also with `X-Api-Key`: for [Quasarr](automation.md#quasarr) |
 | *only the library: read, play, remember progress, fetch subtitles* | use the [library API](#library-api) |
 | *do everything* | do all you can in the UI, except manage tokens; MCP needs it |
 

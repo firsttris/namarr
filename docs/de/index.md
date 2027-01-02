@@ -74,9 +74,9 @@ Job, sobald einer fertig ist. Sichere Treffer laufen durch, unsichere warten im 
 
 Filme, Serien, Filmreihen und Alben mit dem, was fehlt, doppelt oder falsch benannt ist. Videos, die
 besser sein könnten, was den Platz belegt, eine Tabelle zum Aufräumen und das Umwandeln in H.265 oder AV1,
-wobei das Original bleibt, bis du es löschst.
+wobei das Original bleibt, bis du es löschst. Mit Quasarr suchst du Fehlendes oder eine bessere Version direkt dort.
 
-[Mediathek](../library.md) · [Geht besser](../library.md#could-be-better) · [Aufräumen](../library.md#clean-up)
+[Mediathek](../library.md) · [Geht besser](../library.md#could-be-better) · [Aufräumen](../library.md#clean-up) · [Quasarr](../automation.md#quasarr)
 </div>
 <div class="showcase-shot" markdown>
 ![Die Mediathek von namarr: sieben Filme und Serien, markiert mit fehlenden Folgen, einem Duplikat und falschen Namen](../screenshot-library.png){ width="1600" height="960" loading="lazy" }

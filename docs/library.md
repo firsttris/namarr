@@ -13,7 +13,7 @@ the menu below **Library** while you are there; on a phone, under **More**.
 
 The **refresh** button next to the heading (two arrows in a circle) opens the library's state. **Refresh all** reads
 every library folder (type *Movies*, *Series* or *Music* under **Settings → Folders**) and recognizes each video, like
-the preview in the workbench. Music folders are read as described under [Music](#music). It moves nothing, you can
+the preview under [Rename](workbench.md). Music folders are read as described under [Music](#music). It moves nothing, you can
 **Cancel**, and the page stays usable.
 
 The panel shows:
@@ -85,7 +85,7 @@ The top shows artwork, facts and description; seldom needed actions are under **
   TMDB key for TheTVDB titles) and TVmaze or AniDB. They link to the title there; Rotten Tomatoes and Metacritic open a
   search. Where IMDb or critics' ratings are off, or the OMDb key is missing, a link leads to the setting.
 - **A film:** each file with picture, audio, subtitles, size and play buttons (the best one is marked), then the other
-  released films of its series (with Quasarr, **Search** for a missing one), other folder content and the history.
+  released films of its series (with [Quasarr](automation.md#quasarr), **Search** for a missing one), other folder content and the history.
 - **A series:** one season at a time, each episode with quality, languages, size and what is wrong. A click on its
   picture plays it, the arrow unfolds the file. **More** on a season checks content or subtitles, finds the intro,
   removes tracks or ignores the season.
@@ -128,7 +128,7 @@ don't count for the season's usual length, aren't called the best version and do
 Episode running times come with the episode list (for existing series, at their next refresh).
 
 On the title's page, *Needs a look* collects problem, missing and duplicate episodes from all seasons. With
-[Quasarr](https://github.com/rix1337/Quasarr) you can search another version there; it is stored next to the old file,
+[Quasarr](automation.md#quasarr) you can search another version there; it is stored next to the old file,
 which stays until you remove it. To replace a file, use [Could be better](#could-be-better).
 
 ### What is in a file
@@ -199,8 +199,8 @@ Worst quality comes first (resolution, source, bit rate, size); click a column t
 
 ### Find and replace a better version
 
-This needs [Quasarr](https://github.com/rix1337/Quasarr) (the list works without). **Find better** searches, only when
-you click, a film, an episode or a season pack. A title without an IMDb ID can't be searched.
+This needs [Quasarr](automation.md#quasarr) (the list works without). **Find better** searches, only when
+you click, a film, an episode or a season pack.
 
 - Each release gets a verdict: better, better but very large (20 GB and more and four times your file), not better,
   unclear, or careful (filmed in a cinema, or another title, season or episode). 3D, MD/LD sound or screener is never
@@ -243,10 +243,10 @@ only the name claims. A commentary or audio description never counts as a langua
   whose new file is gone stays). It lasts for this browser tab; **History** and the trash remain.
 - Once everything of a wish is replaced, it holds nothing back.
 - Watch folders and the hook leave alone what is loading or waiting; a failed download reported later joins the
-  comparison. Anything else at the same place or name waits for your approval in the workbench, with a log line.
+  comparison. Anything else at the same place or name waits for your approval in the [inbox](automation.md#inbox), with a log line.
 - A film or season deleted under [Clean up](#clean-up) is not listed or loaded; a download already running says so.
 
-**Not replaced** (do these in the workbench): files still packed in an archive, symbolic links, a double episode by a
+**Not replaced** (do these under [Rename](workbench.md)): files still packed in an archive, symbolic links, a double episode by a
 single one or vice versa, and titles with several files or parts where it's unclear which is meant. A season pack
 replaces episode by episode and may add new ones. Your own subtitle files stay; those namarr downloaded for the old file
 go to the trash with it.
@@ -476,7 +476,7 @@ The idea follows [ffsubsync](https://github.com/smacke/ffsubsync) (MIT) and [ala
 
 **Film series** (a kind on the library page) shows the series you own at least one film of, including missing ones. It
 needs a TMDB key, even if your films come from another source. Announced films don't count; *Ignore* hides a series.
-Missing films are grey and, with Quasarr, have **Search**.
+Missing films are grey and, with [Quasarr](automation.md#quasarr), have **Search**.
 
 ## Upcoming
 

@@ -77,9 +77,9 @@ when one is done. Sure matches go through, uncertain ones wait in the inbox for 
 
 Films, series, film series and albums with what is missing, there twice or wrongly named. Videos that
 could be better, what takes the space, a table to clean up, and conversion to H.265 or AV1 with the
-original kept until you delete it.
+original kept until you delete it. Connect Quasarr to search for what is missing or a better version right there.
 
-[Library](library.md) · [Could be better](library.md#could-be-better) · [Clean up](library.md#clean-up)
+[Library](library.md) · [Could be better](library.md#could-be-better) · [Clean up](library.md#clean-up) · [Quasarr](automation.md#quasarr)
 </div>
 <div class="showcase-shot" markdown>
 ![namarr library: seven films and series, marked with missing episodes, a duplicate and wrong names](screenshot-library.png){ width="1600" height="960" loading="lazy" }

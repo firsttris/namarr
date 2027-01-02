@@ -1,6 +1,6 @@
 ---
 description: >-
-  Let namarr rename on its own: watch folders, the inbox, the download client hook, AI agents over MCP, library refresh and notifications.
+  Let namarr rename on its own: watch folders, the inbox, the download client hook, downloads with Quasarr, AI agents over MCP, library refresh and notifications.
 ---
 
 # Automation
@@ -95,7 +95,7 @@ page), and namarr takes the videos out of RAR (4 and 5), ZIP and 7z archives, al
 
 Everything namarr is not sure about waits here. The number at *Inbox* counts what needs you.
 
-With [Quasarr](https://github.com/rix1337/Quasarr) connected there is also a **Downloads** view next to **To check**.
+With [Quasarr](#quasarr) connected there is also a **Downloads** view next to **To check**.
 The number then includes failed downloads (also ones that arrived but could not be taken in) and captchas.
 
 - It lists first what needs you, then what is loading, waiting and finished, and what became of each.
@@ -163,6 +163,49 @@ The API takes a [token](installation.md#sign-in), not your user and password; ch
 > Profiles are gone. A call that still sends `profile` gets a 400: send `watchFolder` instead. The watch folders that
 > used a profile took over its settings.
 
+## Quasarr
+
+Search for missing films and episodes or a better version in namarr, and load them on a click. This needs
+[Quasarr](https://github.com/rix1337/Quasarr): it searches your sites and hands the links to JDownloader, pyLoad or
+[Haul](https://github.com/firsttris/haul). Nothing is searched or loaded until you, or an [AI agent](#ai-agents-mcp) you
+asked, start it.
+
+| You want | Where |
+|---|---|
+| a missing episode or season | the series' page: **Search** at the episode, **Search season** |
+| a missing film of a series | **Search** under [Film series](library.md#film-series) or on the page of a film you have from it |
+| a better file in place of yours | [Could be better](library.md#find-and-replace-a-better-version): **Find better** |
+| another version next to yours | the film's page: **Search** or **Find another version**; a series' page: **Find another version** in an unfolded episode that falls short |
+
+Releases that look like another title, season or episode are marked. A title without an IMDb ID cannot be searched.
+
+### Connect Quasarr
+
+1. In Quasarr, copy URL and API key from **Settings → Add Quasarr to your apps**.
+2. In namarr, enter both under **Settings → Quasarr** and press **Test connection**. Between containers, use the
+   container's name (`http://quasarr:8080`), not `localhost`.
+3. In Quasarr, connect Radarr (**Settings → Radarr**) for film searches and Sonarr (**Settings → Sonarr**) for series.
+   Without them Quasarr refuses these searches, and **Test connection** does not tell you. You have neither? namarr
+   answers in their place:
+    - Make a token under **Settings → API access** that may do *Title lookups only (Quasarr / Arr)*.
+    - Enter namarr's address and this token in Quasarr as URL and API key of both.
+    - namarr needs a [TMDB key](metadata.md) for it.
+4. Make sure namarr sees the folder your downloader saves to: it has to lie in one of the
+   [folders](installation.md#folders-and-libraries). If the downloader knows it under another path, add a
+   **Path mapping**, such as `/downloads` → `/data/downloads` (`NAMARR_PATH_MAP` counts too).
+5. Optional: **After sorting in Quasarr** removes the finished entry there, with or without its files. By default it
+   stays.
+6. **Save** in namarr.
+
+### What happens to a download
+
+- **While it loads**, follow it in the [inbox](#inbox) under **Downloads**.
+- **Once it is complete**, namarr unpacks it if needed and moves it to your default library. Matches below 90 % wait in
+  the inbox.
+- **Another version** of a film or episode you have goes next to the old file. From a season pack, an episode whose
+  target file exists already is skipped.
+- **A better version** you searched under *Could be better* waits until you have compared it with your file.
+
 ## AI agents (MCP)
 
 Run your library from a chat with Claude Code, Claude Desktop, Cursor, VS Code or another
@@ -200,7 +243,7 @@ Things you can say:
 - *"What could be better? Get me a better version of The Matrix."*
 - *"Clean up: what can go? Put the duplicates in the trash."* and *"Bring that one back."*
 
-Releases and downloads (search, load, progress, retry) need Quasarr under *Settings*.
+Releases and downloads (search, load, progress, retry) need [Quasarr](#quasarr).
 
 ### What an agent can do to your files
 
@@ -239,9 +282,9 @@ Set `NAMARR_MCP=readonly` to let the agent only look and prepare previews: it ca
 | `list_history`, `undo` | Operations; undo per job, file, operation or point in time |
 | `search_library`, `get_title` | Films and series by name or problem; a title's files and missing episodes |
 | `list_missing` | Missing episodes, and films missing from your film series |
-| `search_releases`, `grab_release` | Asks [Quasarr](https://github.com/rix1337/Quasarr) for releases and loads one, which namarr then renames |
+| `search_releases`, `grab_release` | Asks [Quasarr](#quasarr) for releases and loads one, which namarr then renames |
 | `list_downloads`, `retry_download` | Progress, final path or why it waits |
-| `list_better`, `replace_files` | What [could be better](library.md), what arrived as a replacement, and replacing |
+| `list_better`, `replace_files` | What [could be better](library.md#could-be-better), what arrived as a replacement, and replacing |
 | `list_cleanup`, `clean_up` | What can go, with reasons and sizes; your picks go to the trash |
 | `list_trash`, `restore_trash` | The trash, and bringing something back |
 
