@@ -165,10 +165,13 @@ The API takes a [token](installation.md#sign-in), not your user and password; ch
 
 ## Quasarr
 
-Search for missing films and episodes or a better version in namarr, and load them on a click. This needs
-[Quasarr](https://github.com/rix1337/Quasarr): it searches your sites and hands the links to JDownloader, pyLoad or
-[Haul](https://github.com/firsttris/haul). Nothing is searched or loaded until you, or an [AI agent](#ai-agents-mcp) you
-asked, start it.
+Optional: connect [Quasarr](https://github.com/rix1337/Quasarr), a separate, independent program you run yourself, and
+start its searches and downloads from namarr. Quasarr works with the sites and the downloader you set up there. Nothing is
+searched or loaded until you, or an [AI agent](#ai-agents-mcp) you asked, start it.
+
+> [!WARNING]
+> **Download only what you may.** namarr comes with no content, sources or links, and does not check the rights to what
+> Quasarr finds. Films and series are usually protected by copyright; what is allowed depends on where you live.
 
 | You want | Where |
 |---|---|
@@ -237,10 +240,10 @@ For clients that configure servers in JSON:
 Things you can say:
 
 - *"Are there new downloads? Rename them."*
-- *"Episode 4 of season 2 of Severance is missing. Find it and load it."*
+- *"Which episodes of Severance are missing?"*
 - *"What is missing from my series and film collections?"*
-- *"Look for the film Heat and load it in German."* (also for titles the library does not have)
-- *"What could be better? Get me a better version of The Matrix."*
+- *"Look for the open film Sintel and load it."* (also for titles the library does not have)
+- *"What could be better? Get me a better version of Big Buck Bunny."*
 - *"Clean up: what can go? Put the duplicates in the trash."* and *"Bring that one back."*
 
 Releases and downloads (search, load, progress, retry) need [Quasarr](#quasarr).
